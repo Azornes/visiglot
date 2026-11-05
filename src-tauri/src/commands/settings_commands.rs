@@ -1,0 +1,16 @@
+use crate::config::{AppSettings, SettingsManager};
+use std::sync::Arc;
+use tauri::State;
+
+#[tauri::command]
+pub fn get_settings(settings_state: State<'_, Arc<SettingsManager>>) -> AppSettings {
+    settings_state.get()
+}
+
+#[tauri::command]
+pub fn save_settings(
+    settings: AppSettings,
+    settings_state: State<'_, Arc<SettingsManager>>,
+) -> Result<(), String> {
+    settings_state.save(settings)
+}

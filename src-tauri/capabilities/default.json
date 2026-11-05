@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for OCR and Subtitle Translator",
+  "windows": [
+    "*"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "fs:default",
+    "clipboard-manager:default",
+    "global-shortcut:default",
+    "shell:default"
+  ]
+}

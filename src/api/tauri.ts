@@ -1,0 +1,119 @@
+import { invoke } from '@tauri-apps/api/core';
+import type {
+  AppSettings,
+  ChunkTranslationResponse,
+  FullScreenCaptureResult,
+  OcrResultPayload,
+  SubtitleEntry,
+  SubtitleProject,
+} from '../types';
+
+export const api = {
+  // OCR Commands
+  async captureFullScreen(): Promise<FullScreenCaptureResult> {
+    return await invoke<FullScreenCaptureResult>('capture_full_screen');
+  },
+
+  async captureAndOcr(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    lang: string = 'auto'
+  ): Promise<OcrResultPayload> {
+    return await invoke<OcrResultPayload>('capture_and_ocr', { x1, y1, x2, y2, lang });
+  },
+
+  async ocrLastSavedArea(lang: string = 'auto'): Promise<OcrResultPayload> {
+    return await invoke<OcrResultPayload>('ocr_last_saved_area', { lang });
+  },
+
+  async ocrImageBase64(imageBase64: string, lang: string = 'auto'): Promise<string> {
+    return await invoke<string>('ocr_image_base64', { imageBase64, lang });
+  },
+
+  // Translation Commands
+  async translateText(
+    text: string,
+    fromLang: string,
+    toLang: string,
+    provider?: string
+  ): Promise<string> {
+    return await invoke<string>('translate_text', {
+      text,
+      fromLang,
+      toLang,
+      provider: provider || null,
+    });
+  },
+
+  async getLanguages(): Promise<[string, string][]> {
+    return await invoke<[string, string][]>('get_languages');
+  },
+
+  // Subtitle Commands
+  async loadSubtitles(filePath: string): Promise<SubtitleProject> {
+    return await invoke<SubtitleProject>('load_subtitles', { filePath });
+  },
+
+  async checkProgress(filePath: string): Promise<boolean> {
+    return await invoke<boolean>('check_progress', { filePath });
+  },
+
+  async loadProgress(filePath: string): Promise<SubtitleProject> {
+    return await invoke<SubtitleProject>('load_progress', { filePath });
+  },
+
+  async saveProgress(project: SubtitleProject): Promise<void> {
+    return await invoke<void>('save_progress', { project });
+  },
+
+  async exportSubtitles(params: {
+    outputPath: string;
+    project: SubtitleProject;
+    useTranslated: boolean;
+    mergeDual: boolean;
+    secondaryOnTop: boolean;
+    secondaryScale: number;
+    secondaryAlpha: number;
+    lineCharLimit: number;
+  }): Promise<void> {
+    return await invoke<void>('export_subtitles', {
+      params: {
+        output_path: params.outputPath,
+        project: params.project,
+        use_translated: params.useTranslated,
+        merge_dual: params.mergeDual,
+        secondary_on_top: params.secondaryOnTop,
+        secondary_scale: params.secondaryScale,
+        secondary_alpha: params.secondaryAlpha,
+        line_char_limit: params.lineCharLimit,
+      },
+    });
+  },
+
+  async translateSubtitleChunk(
+    entries: SubtitleEntry[],
+    fromLang: string,
+    toLang: string,
+    promptProfile: string,
+    customPrompt?: string
+  ): Promise<ChunkTranslationResponse> {
+    return await invoke<ChunkTranslationResponse>('translate_subtitle_chunk', {
+      entries,
+      fromLang,
+      toLang,
+      promptProfile,
+      customPrompt: customPrompt || null,
+    });
+  },
+
+  // Settings Commands
+  async getSettings(): Promise<AppSettings> {
+    return await invoke<AppSettings>('get_settings');
+  },
+
+  async saveSettings(settings: AppSettings): Promise<void> {
+    return await invoke<void>('save_settings', { settings });
+  },
+};
