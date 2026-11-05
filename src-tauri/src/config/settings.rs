@@ -1,0 +1,208 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OcrSettings {
+    pub google_free: bool,
+    pub windows_local: bool,
+    pub tesseract: bool,
+    pub rapid_ocr: bool,
+    pub baidu: bool,
+    pub capture2text: bool,
+    pub google_api: bool,
+    pub last_ocr_area_mode: String, // "off", "on", "saved"
+    pub last_ocr_x: i32,
+    pub last_ocr_y: i32,
+    pub last_ocr_x2: i32,
+    pub last_ocr_y2: i32,
+    pub tesseract_exe_path: String,
+    pub capture2text_exe_path: String,
+    pub baidu_app_id: String,
+    pub baidu_api_key: String,
+    pub baidu_secret_key: String,
+    pub google_vision_creds_path: String,
+}
+
+impl Default for OcrSettings {
+    fn default() -> Self {
+        Self {
+            google_free: true,
+            windows_local: true,
+            tesseract: false,
+            rapid_ocr: false,
+            baidu: false,
+            capture2text: false,
+            google_api: false,
+            last_ocr_area_mode: "off".to_string(),
+            last_ocr_x: 0,
+            last_ocr_y: 0,
+            last_ocr_x2: 0,
+            last_ocr_y2: 0,
+            tesseract_exe_path: r"C:\Program Files\Tesseract-OCR\tesseract.exe".to_string(),
+            capture2text_exe_path: "".to_string(),
+            baidu_app_id: "".to_string(),
+            baidu_api_key: "".to_string(),
+            baidu_secret_key: "".to_string(),
+            google_vision_creds_path: "".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranslationSettings {
+    pub active_provider: String, // "GoogleFree", "DeepL", "OpenAI", "EdgeGPT", "Grok", "Bing", "MyMemory", "Reverso", "Disabled"
+    pub source_language: String,
+    pub target_language: String,
+    pub results_to_clipboard: bool,
+    pub window_mode: bool,
+    pub game_mode: bool,
+    pub deepl_api_key: String,
+    pub openai_api_key: String,
+    pub openai_api_url: String,
+    pub openai_model: String,
+    pub grok_chrome_path: String,
+    pub grok_chromedriver_path: String,
+    pub edge_gpt_cookies_path: String,
+}
+
+impl Default for TranslationSettings {
+    fn default() -> Self {
+        Self {
+            active_provider: "GoogleFree".to_string(),
+            source_language: "auto".to_string(),
+            target_language: "Polish".to_string(),
+            results_to_clipboard: true,
+            window_mode: false,
+            game_mode: false,
+            deepl_api_key: "".to_string(),
+            openai_api_key: "".to_string(),
+            openai_api_url: "https://api.openai.com/v1".to_string(),
+            openai_model: "gpt-4o-mini".to_string(),
+            grok_chrome_path: r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+            grok_chromedriver_path: r"D:\Programowanie\chromedriver.exe".to_string(),
+            edge_gpt_cookies_path: "".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubtitleSettings {
+    pub default_chunk_size: usize,
+    pub auto_save_interval_mins: u32,
+    pub prompt_profile: String, // "general", "english_polish", "chinese_cultivation", "custom"
+    pub custom_prompt: String,
+    pub merge_dual_subs: bool,
+    pub secondary_on_top: bool,
+    pub secondary_scale: u32,
+    pub secondary_alpha: u32,
+    pub line_char_limit: u32,
+}
+
+impl Default for SubtitleSettings {
+    fn default() -> Self {
+        Self {
+            default_chunk_size: 50,
+            auto_save_interval_mins: 5,
+            prompt_profile: "general".to_string(),
+            custom_prompt: "".to_string(),
+            merge_dual_subs: false,
+            secondary_on_top: false,
+            secondary_scale: 80,
+            secondary_alpha: 50,
+            line_char_limit: 35,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UiSettings {
+    pub theme: String, // "dark", "light", "system"
+    pub scaling: String,
+    pub global_hotkey: String,
+}
+
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self {
+            theme: "dark".to_string(),
+            scaling: "100%".to_string(),
+            global_hotkey: "Control+Alt+x".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AppSettings {
+    pub ocr: OcrSettings,
+    pub translation: TranslationSettings,
+    pub subtitles: SubtitleSettings,
+    pub ui: UiSettings,
+}
+
+pub struct SettingsManager {
+    config_path: PathBuf,
+    settings: Arc<Mutex<AppSettings>>,
+}
+
+impl SettingsManager {
+    pub fn new(app_data_dir: PathBuf) -> Self {
+        let config_path = app_data_dir.join("ocr_subtitle_config.json");
+        let settings = if config_path.exists() {
+            match fs::read_to_string(&config_path) {
+                Ok(content) => serde_json::from_str::<AppSettings>(&content).unwrap_or_default(),
+                Err(_) => AppSettings::default(),
+            }
+        } else {
+            AppSettings::default()
+        };
+
+        Self {
+            config_path,
+            settings: Arc::new(Mutex::new(settings)),
+        }
+    }
+
+    pub fn get(&self) -> AppSettings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    pub fn update<F>(&self, update_fn: F) -> Result<AppSettings, String>
+    where
+        F: FnOnce(&mut AppSettings),
+    {
+        let mut settings = self.settings.lock().unwrap();
+        update_fn(&mut settings);
+        let updated = settings.clone();
+
+        if let Some(parent) = self.config_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+
+        match serde_json::to_string_pretty(&*settings) {
+            Ok(json) => match fs::write(&self.config_path, json) {
+                Ok(_) => Ok(updated),
+                Err(e) => Err(format!("Failed to write config: {}", e)),
+            },
+            Err(e) => Err(format!("Failed to serialize config: {}", e)),
+        }
+    }
+
+    pub fn save(&self, new_settings: AppSettings) -> Result<(), String> {
+        let mut settings = self.settings.lock().unwrap();
+        *settings = new_settings.clone();
+
+        if let Some(parent) = self.config_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+
+        match serde_json::to_string_pretty(&new_settings) {
+            Ok(json) => match fs::write(&self.config_path, json) {
+                Ok(_) => Ok(()),
+                Err(e) => Err(format!("Failed to write config: {}", e)),
+            },
+            Err(e) => Err(format!("Failed to serialize config: {}", e)),
+        }
+    }
+}

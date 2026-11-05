@@ -1,0 +1,140 @@
+export interface OcrSettings {
+  google_free: boolean;
+  windows_local: boolean;
+  tesseract: boolean;
+  rapid_ocr: boolean;
+  baidu: boolean;
+  capture2text: boolean;
+  google_api: boolean;
+  last_ocr_area_mode: 'off' | 'on' | 'saved';
+  last_ocr_x: number;
+  last_ocr_y: number;
+  last_ocr_x2: number;
+  last_ocr_y2: number;
+  tesseract_exe_path: string;
+  capture2text_exe_path: string;
+  baidu_app_id: string;
+  baidu_api_key: string;
+  baidu_secret_key: string;
+  google_vision_creds_path: string;
+}
+
+export interface TranslationSettings {
+  active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "Multi" | "Disabled"
+  source_language: string;
+  target_language: string;
+  results_to_clipboard: boolean;
+  window_mode: boolean;
+  game_mode: boolean;
+  deepl_api_key: string;
+  openai_api_key: string;
+  openai_api_url: string;
+  openai_model: string;
+  grok_chrome_path: string;
+  grok_chromedriver_path: string;
+  edge_gpt_cookies_path: string;
+}
+
+export interface SubtitleSettings {
+  default_chunk_size: number;
+  auto_save_interval_mins: number;
+  prompt_profile: string; // "general" | "english_polish" | "chinese_cultivation" | "custom"
+  custom_prompt: string;
+  merge_dual_subs: boolean;
+  secondary_on_top: boolean;
+  secondary_scale: number;
+  secondary_alpha: number;
+  line_char_limit: number;
+}
+
+export interface UiSettings {
+  theme: 'dark' | 'light' | 'system';
+  scaling: string;
+  global_hotkey: string;
+}
+
+export interface AppSettings {
+  ocr: OcrSettings;
+  translation: TranslationSettings;
+  subtitles: SubtitleSettings;
+  ui: UiSettings;
+}
+
+export interface SubtitleEntry {
+  index: number;
+  start_time: string;
+  end_time: string;
+  start_ms: number;
+  end_ms: number;
+  original_text: string;
+  translated_text: string;
+  is_edited: boolean;
+  is_translated: boolean;
+  open_style: string;
+  close_style: string;
+  style_name: string;
+}
+
+export interface SubtitleProject {
+  source_file: string;
+  target_language: string;
+  chunk_size: number;
+  format: string;
+  headers: string[];
+  entries: SubtitleEntry[];
+}
+
+export interface ChunkTranslationResponse {
+  success: boolean;
+  translations: string[];
+  error_message: string;
+  raw_response: string;
+  chunk_indices: number[];
+}
+
+export interface ScreenBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface FullScreenCaptureResult {
+  bounds: ScreenBounds;
+  image_base64: string;
+}
+
+export interface OcrResultPayload {
+  recognized_text: string;
+  image_base64?: string;
+}
+
+export interface HistoryItem {
+  id: string;
+  timestamp: string;
+  type: 'ocr' | 'translation' | 'subtitles';
+  source_text: string;
+  translated_text?: string;
+  provider: string;
+  source_lang?: string;
+  target_lang?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+  provider?: string;
+}
+
+export interface QueueItem {
+  id: string;
+  filePath: string;
+  fileName: string;
+  status: 'pending' | 'translating' | 'completed' | 'error';
+  progress: number; // 0 - 100
+  totalLines: number;
+  translatedLines: number;
+  error?: string;
+}
