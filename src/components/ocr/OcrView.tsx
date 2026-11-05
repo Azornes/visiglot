@@ -27,6 +27,7 @@ interface OcrViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   onAddHistory: (item: OcrItemHistory) => void;
+  onStatusChange?: (status: string) => void;
 }
 
 export interface OcrItemHistory {
@@ -42,12 +43,17 @@ export const OcrView = ({
   settings,
   onUpdateSettings,
   onAddHistory,
+  onStatusChange,
 }: OcrViewProps) => {
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [statusMessage, setStatusMessage] = useState('Gotowy do pracy');
+
+  useEffect(() => {
+    onStatusChange?.(statusMessage || 'Gotowy do pracy');
+  }, [statusMessage, onStatusChange]);
 
   const [copiedOcr, setCopiedOcr] = useState(false);
   const [copiedTrans, setCopiedTrans] = useState(false);
@@ -81,10 +87,27 @@ export const OcrView = ({
 
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
+  const [audioVolume, setAudioVolume] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recorderRef = useRef<AudioRecorder | null>(null);
   const webSpeechStopRef = useRef<(() => void) | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
+
+  const getWebSpeechErrorMessage = (err: string): string => {
+    if (err === 'network') {
+      return 'Błąd sieci (network): Web Speech API nie działa w aplikacji desktopowej (WebView2 nie posiada kluczy Google). W Ustawieniach przełącz na Groq Whisper (darmowy).';
+    }
+    if (err === 'not-allowed' || err === 'permission-denied') {
+      return 'Brak uprawnień do mikrofonu. Zezwól na dostęp do mikrofonu w Ustawieniach Prywatności Windows.';
+    }
+    if (err === 'no-speech') {
+      return 'Nie wykryto mowy z mikrofonu.';
+    }
+    if (err === 'audio-capture') {
+      return 'Nie wykryto mikrofonu lub urządzenie jest zajęte przez inną aplikację.';
+    }
+    return `Błąd Web Speech (${err}). W aplikacji desktopowej zalecamy Groq Whisper w Ustawieniach.`;
+  };
 
   useEffect(() => {
     return () => {
@@ -109,7 +132,11 @@ export const OcrView = ({
       clearInterval(recordingTimerRef.current);
     }
     recordingTimerRef.current = window.setInterval(() => {
-      setRecordingSeconds((prev) => prev + 1);
+      setRecordingSeconds((prev) => {
+        const next = prev + 1;
+        setStatusMessage(`Dyktowanie z mikrofonu (${next}s)...`);
+        return next;
+      });
     }, 1000);
 
     const provider = settings.speech?.active_provider || 'GroqWhisper';
@@ -127,8 +154,8 @@ export const OcrView = ({
           }
         },
         (err) => {
-          setStatusMessage(`Błąd Web Speech: ${err}`);
-          stopVoiceRecording();
+          const friendly = getWebSpeechErrorMessage(err);
+          stopVoiceRecording(friendly);
         }
       );
       webSpeechStopRef.current = stop;
@@ -139,11 +166,12 @@ export const OcrView = ({
       const recorder = new AudioRecorder();
       recorderRef.current = recorder;
       await recorder.start(
-        undefined,
+        (vol) => setAudioVolume(vol),
         settings.speech?.microphone_device_id
       );
     } catch (err: unknown) {
       setIsRecording(false);
+      setAudioVolume(0);
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
       }
@@ -151,17 +179,18 @@ export const OcrView = ({
     }
   };
 
-  const stopVoiceRecording = async () => {
+  const stopVoiceRecording = async (customMessage?: string) => {
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
     }
     setIsRecording(false);
+    setAudioVolume(0);
 
     if (webSpeechStopRef.current) {
       webSpeechStopRef.current();
       webSpeechStopRef.current = null;
-      setStatusMessage('Zakończono dyktowanie Web Speech.');
+      setStatusMessage(customMessage || 'Zakończono dyktowanie Web Speech.');
       return;
     }
 
@@ -358,9 +387,13 @@ export const OcrView = ({
         settings.translation.target_language
       );
       const transMs = Math.round(performance.now() - t0);
-      setPerfMetrics((prev) => ({ ...prev, transMs }));
+      setPerfMetrics((prev) => {
+        const next = { ...prev, transMs };
+        const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms • ` : '';
+        setStatusMessage(`Gotowe (${ocrPart}Tłumaczenie: ${transMs}ms)`);
+        return next;
+      });
       setTranslatedText(trans);
-      setStatusMessage(`Gotowe (Tłumaczenie: ${transMs}ms)`);
 
       if (settings.translation.results_to_clipboard) {
         navigator.clipboard.writeText(trans);
@@ -839,7 +872,7 @@ export const OcrView = ({
                   {isRecording ? (
                     <>
                       <MicOff size={16} />
-                      <span>ZAKOŃCZ NAGRYWANIE ({recordingSeconds}s)</span>
+                      <span>ZAKOŃCZ NAGRYWANIE ({recordingSeconds}s{audioVolume > 0 ? `, poziom: ${audioVolume}%` : ''})</span>
                     </>
                   ) : (
                     <>

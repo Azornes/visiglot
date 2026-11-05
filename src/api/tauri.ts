@@ -174,4 +174,14 @@ export const api = {
   async saveSettings(settings: AppSettings): Promise<void> {
     return await invoke<void>('save_settings', { settings });
   },
+
+  async setWindowTitle(title: string): Promise<void> {
+    try {
+      await invoke('set_window_title', { title });
+    } catch {
+      if (typeof document !== 'undefined') {
+        document.title = title;
+      }
+    }
+  },
 };

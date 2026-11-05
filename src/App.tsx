@@ -79,6 +79,24 @@ export function App() {
   });
 
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [ocrStatus, setOcrStatus] = useState<string>('Gotowy do pracy');
+
+  // Synchronize window title bar status with current tab and operation state
+  useEffect(() => {
+    let title = 'OCR & Subtitle Translator';
+    if (activeTab === 'ocr') {
+      title = ocrStatus ? `OCR & Subtitle Translator • ${ocrStatus}` : 'OCR & Subtitle Translator';
+    } else if (activeTab === 'subtitles') {
+      title = `OCR & Subtitle Translator • ${t('nav.subtitles')}`;
+    } else if (activeTab === 'chat') {
+      title = `OCR & Subtitle Translator • ${t('nav.chat')}`;
+    } else if (activeTab === 'history') {
+      title = `OCR & Subtitle Translator • ${t('nav.history')}`;
+    } else if (activeTab === 'settings') {
+      title = `OCR & Subtitle Translator • ${t('nav.settings')}`;
+    }
+    api.setWindowTitle(title);
+  }, [activeTab, ocrStatus, t]);
 
   // Draggable Edge to Collapse / Expand state (from agent-monitor)
   const [isDragging, setIsDragging] = useState(false);
@@ -168,12 +186,12 @@ export function App() {
       line_char_limit: 35,
     },
     speech: {
-      active_provider: 'WebSpeech',
+      active_provider: 'GroqWhisper',
       language: 'auto',
       groq_api_key: '',
       openai_api_key: '',
-      custom_endpoint: '',
-      custom_model: '',
+      custom_endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
+      custom_model: 'whisper-large-v3-turbo',
       auto_translate: false,
       microphone_device_id: 'default',
     },
@@ -573,6 +591,7 @@ export function App() {
               settings={settings}
               onUpdateSettings={setSettings}
               onAddHistory={handleAddHistory}
+              onStatusChange={setOcrStatus}
             />
           )}
 

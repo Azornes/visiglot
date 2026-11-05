@@ -103,6 +103,7 @@ pub fn run() {
             commands::extract_video_subtitles,
             commands::get_settings,
             commands::save_settings,
+            commands::set_window_title,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {
