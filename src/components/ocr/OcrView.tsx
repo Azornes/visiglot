@@ -16,7 +16,7 @@ import {
   Mic,
   MicOff,
 } from 'lucide-react';
-import type { AppSettings, FullScreenCaptureResult } from '../../types';
+import type { AppSettings, DynamicTranslatorInfo, FullScreenCaptureResult } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
@@ -54,6 +54,11 @@ export const OcrView = ({
 
   // Screen selection state
   const [captureModalData, setCaptureModalData] = useState<FullScreenCaptureResult | null>(null);
+  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
+
+  useEffect(() => {
+    api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
+  }, []);
 
   // Game Mode HUD state
   const [hudText, setHudText] = useState<string | null>(null);
@@ -660,12 +665,23 @@ export const OcrView = ({
                   }
                   className="sort-select w-full"
                 >
-                  <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
-                  <option value="DeepL">DeepL API (Free / Pro)</option>
-                  <option value="CustomLLM">Custom LLM / OpenAI / Ollama</option>
-                  <option value="Grok">Grok API / Selenium</option>
-                  <option value="Multi">Multi-Translators Pool</option>
-                  <option value="Disabled">Wyłączone (Tylko OCR)</option>
+                  <optgroup label="Wbudowane silniki">
+                    <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
+                    <option value="DeepL">DeepL API (Free / Pro)</option>
+                    <option value="CustomLLM">Custom LLM / OpenAI / Ollama</option>
+                    <option value="Grok">Grok API / Selenium</option>
+                    <option value="Multi">Multi-Translators Pool</option>
+                    <option value="Disabled">Wyłączone (Tylko OCR)</option>
+                  </optgroup>
+                  {dynamicTranslators.length > 0 && (
+                    <optgroup label="Dynamiczne Wtyczki JS (QuickJS)">
+                      {dynamicTranslators.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} (v{t.version})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 

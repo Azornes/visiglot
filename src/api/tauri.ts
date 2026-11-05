@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AppSettings,
   ChunkTranslationResponse,
+  DynamicTranslatorInfo,
   FullScreenCaptureResult,
   OcrResultPayload,
   SubtitleEntry,
@@ -64,6 +65,14 @@ export const api = {
 
   async getLanguages(): Promise<[string, string][]> {
     return await invoke<[string, string][]>('get_languages');
+  },
+
+  async getDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
+    return await invoke<DynamicTranslatorInfo[]>('get_dynamic_translators');
+  },
+
+  async reloadDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
+    return await invoke<DynamicTranslatorInfo[]>('reload_dynamic_translators');
   },
 
   // Subtitle Commands

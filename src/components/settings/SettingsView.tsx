@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Save,
   Camera,
@@ -13,8 +13,10 @@ import {
   KeyRound,
   FileCode,
   Mic,
+  Puzzle,
+  RefreshCw,
 } from 'lucide-react';
-import type { AppSettings } from '../../types';
+import type { AppSettings, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
 
 interface SettingsViewProps {
@@ -29,6 +31,28 @@ export const SettingsView = ({
   const [formData, setFormData] = useState<AppSettings>(settings);
   const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'speech' | 'ui'>('ocr');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
+  const [isReloadingPlugins, setIsReloadingPlugins] = useState(false);
+  const [pluginReloadMsg, setPluginReloadMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
+  }, []);
+
+  const handleReloadPlugins = async () => {
+    setIsReloadingPlugins(true);
+    try {
+      const list = await api.reloadDynamicTranslators();
+      setDynamicTranslators(list);
+      setPluginReloadMsg(`Przeładowano (${list.length} wtyczek)`);
+      setTimeout(() => setPluginReloadMsg(null), 3500);
+    } catch (err) {
+      setPluginReloadMsg(`Błąd: ${err}`);
+      setTimeout(() => setPluginReloadMsg(null), 4000);
+    } finally {
+      setIsReloadingPlugins(false);
+    }
+  };
 
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
 
@@ -242,6 +266,143 @@ export const SettingsView = ({
         {/* TAB 2: Translation Settings */}
         {activeTab === 'translation' && (
           <div className="settings-cards-grid">
+            {/* Card: Aktywny Dostawca Tłumaczeń */}
+            <div className="settings-card full-width">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Languages size={17} color="var(--accent)" />
+                  <h3>Główny Dostawca Tłumaczeń</h3>
+                </div>
+                <span className="settings-badge active">{formData.translation.active_provider}</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Domyślny silnik translacji:</label>
+                  <select
+                    value={formData.translation.active_provider}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        translation: {
+                          ...formData.translation,
+                          active_provider: e.target.value,
+                        },
+                      })
+                    }
+                    className="sort-select w-full"
+                  >
+                    <optgroup label="Wbudowane silniki">
+                      <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
+                      <option value="DeepL">DeepL API (Wymaga klucza)</option>
+                      <option value="CustomLLM">OpenAI & Custom LLM (Ollama, LM Studio)</option>
+                      <option value="Grok">Grok API / Automatyzacja</option>
+                      <option value="Multi">Multi-Translators Pool</option>
+                      <option value="Disabled">Wyłączone</option>
+                    </optgroup>
+                    {dynamicTranslators.length > 0 && (
+                      <optgroup label="Dynamiczne Wtyczki JS (QuickJS)">
+                        {dynamicTranslators.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (v{t.version})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                  <span className="form-hint">
+                    Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card: Dynamiczne Wtyczki Tłumaczy (JS QuickJS) */}
+            <div className="settings-card full-width">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Puzzle size={17} color="var(--accent)" />
+                  <h3>Dynamiczne Wtyczki Tłumaczy (QuickJS)</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  {pluginReloadMsg && (
+                    <span className="text-xs text-[var(--accent)] font-medium">{pluginReloadMsg}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleReloadPlugins}
+                    disabled={isReloadingPlugins}
+                    className="btn btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
+                    title="Przeładuj wtyczki z dysku bez rekompilacji"
+                  >
+                    <RefreshCw size={13} className={isReloadingPlugins ? 'animate-spin' : ''} />
+                    <span>{isReloadingPlugins ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}</span>
+                  </button>
+                </div>
+              </div>
+              <div className="settings-card-body">
+                <p className="text-xs text-[var(--fg-dim)] mb-3">
+                  Wtyczki są wykonywane wewnątrz wbudowanego w Rusta silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki <code>provider.js</code> w folderze <code>extensions/translators/</code> bez konieczności ponownego budowania aplikacji.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {dynamicTranslators.map((plugin) => {
+                    const isSelected =
+                      formData.translation.active_provider.toLowerCase() === plugin.id.toLowerCase();
+                    return (
+                      <div
+                        key={plugin.id}
+                        className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/5'
+                            : 'border-[var(--border)] bg-[var(--bg-card)]'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
+                              v{plugin.version}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
+                            {plugin.description || 'Brak opisu wtyczki'}
+                          </p>
+                        </div>
+
+                        <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                          <span>Autor: {plugin.author || 'Nieznany'}</span>
+                          {isSelected ? (
+                            <span className="text-[var(--accent)] font-medium">Aktywny</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormData({
+                                  ...formData,
+                                  translation: {
+                                    ...formData.translation,
+                                    active_provider: plugin.id,
+                                  },
+                                })
+                              }
+                              className="text-xs text-[var(--accent)] hover:underline font-medium"
+                            >
+                              Ustaw aktywny
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {dynamicTranslators.length === 0 && (
+                    <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                      Brak zainstalowanych wtyczek w folderze extensions/translators.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Card: DeepL API */}
             <div className="settings-card">
               <div className="settings-card-header">

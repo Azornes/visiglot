@@ -1,0 +1,9 @@
+{
+  "id": "mymemory",
+  "name": "MyMemory Translated",
+  "version": "1.0.0",
+  "description": "Darmowe otwarte API pamięci tłumaczeniowej MyMemory",
+  "author": "Translated",
+  "enabled": true,
+  "priority": 100
+}

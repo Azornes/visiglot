@@ -1,5 +1,6 @@
 pub mod custom_llm;
 pub mod deepl;
+pub mod dynamic;
 pub mod google_free;
 pub mod grok;
 pub mod languages;
@@ -8,6 +9,7 @@ pub mod trait_def;
 
 pub use custom_llm::CustomLlmTranslator;
 pub use deepl::DeepLTranslator;
+pub use dynamic::{DynamicTranslatorInfo, DynamicTranslatorManager, DynamicTranslatorProvider};
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
 pub use languages::{get_available_languages, normalize_language_code};
@@ -20,7 +22,22 @@ pub struct TranslationManager;
 
 impl TranslationManager {
     pub fn get_provider(settings: &TranslationSettings) -> Box<dyn TranslationProvider> {
-        match settings.active_provider.as_str() {
+        let active = settings.active_provider.as_str();
+
+        // 1. Sprawdź, czy to wtyczka dynamiczna (np. "dynamic:bing" lub po ID "bing")
+        let dynamic_id = if let Some(stripped) = active.strip_prefix("dynamic:") {
+            Some(stripped)
+        } else if dynamic::get_manager().get_translator(active).is_some() {
+            Some(active)
+        } else {
+            None
+        };
+
+        if let Some(id) = dynamic_id {
+            return Box::new(DynamicTranslatorProvider::new(id));
+        }
+
+        match active {
             "DeepL" => Box::new(DeepLTranslator::new(settings.deepl_api_key.clone())),
             "OpenAI" | "ChatGPT" | "CustomLLM" => Box::new(CustomLlmTranslator::new(
                 settings.openai_api_url.clone(),
@@ -33,8 +50,15 @@ impl TranslationManager {
                 settings.grok_chrome_path.clone(),
                 settings.grok_chromedriver_path.clone(),
             )),
-            "Multi" | "Bing" | "MyMemory" => {
+            "Multi" | "MyMemory" => {
                 Box::new(MultiTranslators::new("MyMemory".to_string()))
+            }
+            "Bing" => {
+                if dynamic::get_manager().get_translator("bing").is_some() {
+                    Box::new(DynamicTranslatorProvider::new("bing"))
+                } else {
+                    Box::new(MultiTranslators::new("Bing".to_string()))
+                }
             }
             _ => Box::new(GoogleFreeTranslator::new()),
         }

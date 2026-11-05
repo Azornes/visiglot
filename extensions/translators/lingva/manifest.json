@@ -1,0 +1,9 @@
+{
+  "id": "lingva",
+  "name": "Lingva Translate",
+  "version": "1.0.0",
+  "description": "Otwarty serwer proxy tłumaczeń Lingva (bezpłatny, bez logowania)",
+  "author": "TheDavidDelta",
+  "enabled": true,
+  "priority": 90
+}
