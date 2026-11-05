@@ -21,6 +21,19 @@
         "resizable": true,
         "fullscreen": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech"
+      },
+      {
+        "label": "quick-popup",
+        "title": "Quick Translate",
+        "url": "index.html?window=quick-popup",
+        "width": 460,
+        "height": 280,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "resizable": true
       }
     ],
     "security": {

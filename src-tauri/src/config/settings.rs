@@ -58,6 +58,10 @@ pub struct TranslationSettings {
     pub results_to_clipboard: bool,
     pub window_mode: bool,
     pub game_mode: bool,
+    #[serde(default)]
+    pub clipboard_watcher_enabled: bool,
+    #[serde(default)]
+    pub clipboard_watcher_auto_translate: bool,
     pub deepl_api_key: String,
     pub openai_api_key: String,
     pub openai_api_url: String,
@@ -76,6 +80,8 @@ impl Default for TranslationSettings {
             results_to_clipboard: true,
             window_mode: false,
             game_mode: false,
+            clipboard_watcher_enabled: false,
+            clipboard_watcher_auto_translate: false,
             deepl_api_key: "".to_string(),
             openai_api_key: "".to_string(),
             openai_api_url: "https://api.openai.com/v1".to_string(),
@@ -174,6 +180,12 @@ pub struct UiSettings {
     pub theme: String, // "dark", "light", "system"
     pub scaling: String,
     pub global_hotkey: String,
+    #[serde(default = "default_selection_hotkey")]
+    pub selection_hotkey: String,
+}
+
+fn default_selection_hotkey() -> String {
+    "Control+Alt+S".to_string()
 }
 
 impl Default for UiSettings {
@@ -182,6 +194,7 @@ impl Default for UiSettings {
             theme: "dark".to_string(),
             scaling: "100%".to_string(),
             global_hotkey: "Control+Alt+x".to_string(),
+            selection_hotkey: "Control+Alt+S".to_string(),
         }
     }
 }

@@ -18,7 +18,7 @@ import {
   MicOff,
   ShieldCheck,
 } from 'lucide-react';
-import type { AppSettings, DynamicTranslatorInfo, FullScreenCaptureResult, MultiTranslationResult } from '../../types';
+import type { AppSettings, ClipboardCapturedPayload, DynamicTranslatorInfo, FullScreenCaptureResult, MultiTranslationResult } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { LanguageSelect } from '../common/LanguageSelect';
@@ -61,6 +61,28 @@ export const OcrView = ({
 
   const [copiedOcr, setCopiedOcr] = useState(false);
   const [copiedTrans, setCopiedTrans] = useState(false);
+  const [copiedMultiProvider, setCopiedMultiProvider] = useState<string | null>(null);
+
+  // Multi-Engine comparison mode
+  const [isMultiEngine, setIsMultiEngine] = useState(false);
+  const [selectedMultiProviders, setSelectedMultiProviders] = useState<string[]>([
+    'GoogleFree',
+    'DeepL',
+    'dynamic:bing',
+  ]);
+  const [multiResults, setMultiResults] = useState<MultiTranslationResult[]>([]);
+
+  const toggleMultiProvider = (id: string) => {
+    setSelectedMultiProviders((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((p) => p !== id);
+      } else {
+        if (prev.length >= 6) return prev;
+        return [...prev, id];
+      }
+    });
+  };
 
   // Typography & Readability state
   const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg'>('base');
@@ -456,6 +478,54 @@ export const OcrView = ({
 
     setIsLoading(true);
     const t0 = performance.now();
+
+    if (isMultiEngine) {
+      try {
+        const activeList = selectedMultiProviders.length > 0 ? selectedMultiProviders : ['GoogleFree'];
+        setStatusMessage(`Tłumaczenie równoległe (${activeList.length} silników)...`);
+        const results = await api.translateTextMulti(
+          text,
+          settings.translation.source_language,
+          settings.translation.target_language,
+          activeList
+        );
+        const transMs = Math.round(performance.now() - t0);
+        setMultiResults(results);
+
+        const firstSuccess = results.find((r) => r.success && r.text.trim());
+        if (firstSuccess) {
+          setTranslatedText(firstSuccess.text);
+          if (settings.translation.results_to_clipboard) {
+            navigator.clipboard.writeText(firstSuccess.text);
+          }
+          if (settings.translation.game_mode) {
+            setHudText(firstSuccess.text);
+          }
+        }
+
+        setPerfMetrics((prev) => {
+          const next = { ...prev, transMs };
+          const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms • ` : '';
+          setStatusMessage(`Gotowe (${ocrPart}Multi-Engine ${results.length}: ${transMs}ms)`);
+          return next;
+        });
+
+        onAddHistory({
+          type: 'ocr',
+          source_text: text,
+          translated_text: firstSuccess ? firstSuccess.text : 'Multi-Engine',
+          provider: `Multi (${results.map((r) => r.provider).join(', ')})`,
+          source_lang: settings.translation.source_language,
+          target_lang: settings.translation.target_language,
+        });
+      } catch (err: unknown) {
+        setStatusMessage(`Błąd tłumaczenia wielosilnikowego: ${err}`);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     try {
       const trans = await api.translateText(
         text,
@@ -493,6 +563,28 @@ export const OcrView = ({
       setIsLoading(false);
     }
   };
+
+  // Listen for background clipboard capture events
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<ClipboardCapturedPayload>('clipboard-text-captured', (event) => {
+      const { text, autoTranslate } = event.payload;
+      if (text && text.trim()) {
+        setOcrText(text);
+        if (autoTranslate) {
+          runTranslation(text);
+        } else {
+          setStatusMessage(`Przechwycono ze schowka (${text.length} zn.)`);
+        }
+      }
+    }).then((un) => {
+      unlisten = un;
+    });
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [runTranslation]);
 
   const swapLanguages = () => {
     const from = settings.translation.source_language;
@@ -1204,6 +1296,20 @@ export const OcrView = ({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* Multi-Engine Toggle Button */}
+              <button
+                type="button"
+                onClick={() => setIsMultiEngine(!isMultiEngine)}
+                className={`font-toggle-btn flex items-center gap-1 px-2 ${isMultiEngine ? 'active' : ''}`}
+                style={isMultiEngine ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
+                title="Włącz/wyłącz tryb porównywania wielu silników jednocześnie"
+              >
+                <Layers size={13} />
+                <span>{isMultiEngine ? 'Multi-Engine' : 'Single'}</span>
+              </button>
+
+              <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
+
               {/* Typography controls */}
               <button
                 type="button"
@@ -1264,8 +1370,11 @@ export const OcrView = ({
 
               <button
                 type="button"
-                onClick={() => setTranslatedText('')}
-                disabled={!translatedText}
+                onClick={() => {
+                  setTranslatedText('');
+                  setMultiResults([]);
+                }}
+                disabled={!translatedText && multiResults.length === 0}
                 className="icon-btn"
                 style={{ width: '28px', height: '28px' }}
                 title="Wyczyść tłumaczenie"
@@ -1275,30 +1384,169 @@ export const OcrView = ({
             </div>
           </div>
 
-          <div className="relative p-4 flex-1 flex flex-col min-h-0 bg-[var(--bg)]">
-            {!translatedText && (
-              <div className="editor-empty-state">
-                <Sparkles size={32} opacity={0.3} color="var(--accent)" />
-                <span className="font-semibold text-xs text-[var(--fg-heading)]">Tłumaczenie pojawi się tutaj natychmiast</span>
-                <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
-                  Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
-                  <br />
-                  Kierunek: <strong className="text-[var(--accent)]">{getLanguageDisplayName(settings.translation.source_language)} &rarr; {getLanguageDisplayName(settings.translation.target_language)}</strong>
-                </span>
-              </div>
+          {/* Multi-Engine Selector Bar */}
+          {isMultiEngine && (
+            <div className="px-4 py-2 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
+                <Layers size={12} color="var(--accent)" /> Silniki ({selectedMultiProviders.length}/6):
+              </span>
+              {[
+                { id: 'GoogleFree', label: 'Google Free' },
+                { id: 'DeepL', label: 'DeepL' },
+                { id: 'OpenAI', label: 'OpenAI' },
+                { id: 'dynamic:bing', label: 'Bing' },
+                { id: 'dynamic:reverso', label: 'Reverso' },
+                { id: 'dynamic:cambridge', label: 'Cambridge' },
+                { id: 'dynamic:duckduckgo', label: 'DuckDuckGo' },
+                { id: 'dynamic:lingva', label: 'Lingva' },
+                { id: 'dynamic:mymemory', label: 'MyMemory' },
+              ].map((p) => {
+                const isSelected = selectedMultiProviders.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleMultiProvider(p.id)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
+                      isSelected
+                        ? 'bg-[var(--accent)] text-white shadow-sm'
+                        : 'bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                    }`}
+                  >
+                    {isSelected ? '✓ ' : '+ '}
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="relative p-4 flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-auto">
+            {isMultiEngine ? (
+              multiResults.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full">
+                  {multiResults.map((res) => {
+                    const cleanProvider = res.provider.replace(/^dynamic:/, '');
+                    const isCopied = copiedMultiProvider === res.provider;
+                    return (
+                      <div
+                        key={res.provider}
+                        className="flex flex-col bg-[var(--bg-card)] border border-[var(--border)] rounded-lg p-3 shadow-xs hover:border-[var(--accent)] transition-colors"
+                      >
+                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-xs text-[var(--fg-heading)] capitalize">
+                              {cleanProvider}
+                            </span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                                res.success
+                                  ? 'bg-[rgba(16,185,129,0.12)] text-emerald-500'
+                                  : 'bg-[rgba(239,68,68,0.12)] text-red-500'
+                              }`}
+                            >
+                              {res.success ? `${res.duration_ms}ms` : 'Błąd'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {res.success && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => speakText(res.text)}
+                                  className="icon-btn p-1"
+                                  title="Odsłuchaj wymowę (TTS)"
+                                >
+                                  <Volume2 size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(res.text);
+                                    setCopiedMultiProvider(res.provider);
+                                    setTimeout(() => setCopiedMultiProvider(null), 1500);
+                                  }}
+                                  className="icon-btn p-1"
+                                  title="Kopiuj ten wynik"
+                                >
+                                  {isCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTranslatedText(res.text);
+                                    setStatusMessage(`Ustawiono ${cleanProvider} jako główne tłumaczenie`);
+                                  }}
+                                  className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--fg)]"
+                                  title="Ustaw ten wynik jako główny tekst"
+                                >
+                                  Główny
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex-1 overflow-auto">
+                          {res.success ? (
+                            <p
+                              className={`text-xs leading-relaxed text-[var(--fg)] ${
+                                isMono ? 'font-mono' : 'font-sans'
+                              } whitespace-pre-wrap`}
+                            >
+                              {res.text}
+                            </p>
+                          ) : (
+                            <p className="text-xs text-red-400 italic">
+                              {res.error || 'Wystąpił błąd podczas tłumaczenia.'}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="editor-empty-state">
+                  <Layers size={32} opacity={0.3} color="var(--accent)" />
+                  <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                    Tryb porównywania silników (Multi-Engine)
+                  </span>
+                  <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
+                    Wybierz silniki z paska powyżej i kliknij <strong>Przetłumacz ten tekst</strong>, aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
+                  </span>
+                </div>
+              )
+            ) : (
+              <>
+                {!translatedText && (
+                  <div className="editor-empty-state">
+                    <Sparkles size={32} opacity={0.3} color="var(--accent)" />
+                    <span className="font-semibold text-xs text-[var(--fg-heading)]">Tłumaczenie pojawi się tutaj natychmiast</span>
+                    <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
+                      Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
+                      <br />
+                      Kierunek: <strong className="text-[var(--accent)]">{getLanguageDisplayName(settings.translation.source_language)} &rarr; {getLanguageDisplayName(settings.translation.target_language)}</strong>
+                    </span>
+                  </div>
+                )}
+                <textarea
+                  value={translatedText}
+                  onChange={(e) => setTranslatedText(e.target.value)}
+                  className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
+                    fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
+                  } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
+                />
+              </>
             )}
-            <textarea
-              value={translatedText}
-              onChange={(e) => setTranslatedText(e.target.value)}
-              className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
-                fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
-              } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
-            />
           </div>
 
           <div className="settings-card-footer">
             <span className="text-xs text-[var(--fg-dim)]">
-              Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
+              {isMultiEngine ? (
+                <>Aktywne silniki: <strong className="text-[var(--fg-heading)]">{selectedMultiProviders.length}</strong></>
+              ) : (
+                <>Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong></>
+              )}
               {perfMetrics?.transMs ? ` (${perfMetrics.transMs}ms)` : ''}
             </span>
             <span className="text-xs text-[var(--fg-dim)]">

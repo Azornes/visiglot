@@ -98,3 +98,18 @@ pub fn reload_dynamic_translators() -> Result<Vec<DynamicTranslatorInfo>, String
     reload_dyn()?;
     Ok(list_dyn())
 }
+
+#[tauri::command]
+pub async fn trigger_selection_translate_now(app_handle: tauri::AppHandle) -> Result<(), String> {
+    crate::clipboard_watcher::trigger_selection_translate(&app_handle).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_quick_popup(app_handle: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(popup) = app_handle.get_webview_window("quick-popup") {
+        let _ = popup.hide();
+    }
+    Ok(())
+}

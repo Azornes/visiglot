@@ -120,6 +120,14 @@ export const api = {
     return await invoke<[string, string][]>('get_languages');
   },
 
+  async triggerSelectionTranslateNow(): Promise<void> {
+    return await invoke<void>('trigger_selection_translate_now');
+  },
+
+  async hideQuickPopup(): Promise<void> {
+    return await invoke<void>('hide_quick_popup');
+  },
+
   async getDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
     return await invoke<DynamicTranslatorInfo[]>('get_dynamic_translators');
   },

@@ -13,9 +13,10 @@ import {
   Sparkles,
   PanelLeftOpen,
 } from 'lucide-react';
-import type { AppSettings, HistoryItem } from './types';
+import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types';
 import { api } from './api/tauri';
 import { OcrView, type OcrItemHistory } from './components/ocr/OcrView';
+import { QuickTranslatePopup } from './components/ocr/QuickTranslatePopup';
 import { SubtitleView } from './components/subtitles/SubtitleView';
 import { ChatView } from './components/chat/ChatView';
 import { HistoryView } from './components/history/HistoryView';
@@ -241,6 +242,34 @@ export function App() {
       }
     };
   }, []);
+
+  // Listen for background clipboard capture events
+  useEffect(() => {
+    let unlistenFn: UnlistenFn | null = null;
+    listen<ClipboardCapturedPayload>('clipboard-text-captured', (event) => {
+      const { text, autoTranslate } = event.payload;
+      if (text) {
+        showToast(
+          `Schowek: Przechwycono ${text.length} znaków${autoTranslate ? ' (auto-tłumaczenie)' : ''}`,
+          'info'
+        );
+      }
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+
+    return () => {
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
+  }, []);
+
+  const isPopupMode = typeof window !== 'undefined' && window.location.search.includes('window=quick-popup');
+
+  if (isPopupMode) {
+    return <QuickTranslatePopup settings={settings} />;
+  }
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ message, type });
