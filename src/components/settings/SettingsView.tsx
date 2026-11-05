@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
+import { open as openUrl } from '@tauri-apps/plugin-shell';
 import {
   getAudioInputDevices,
   type AudioInputDevice,
@@ -1286,14 +1287,13 @@ export const SettingsView = ({
                   <div className="form-group">
                     <div className="flex justify-between items-center">
                       <label className="form-label">Groq API Key:</label>
-                      <a
-                        href="https://console.groq.com/keys"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-[var(--accent)] hover:underline"
+                      <button
+                        type="button"
+                        onClick={() => openUrl('https://console.groq.com/keys').catch(() => window.open('https://console.groq.com/keys', '_blank'))}
+                        className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer bg-transparent border-none p-0 font-medium"
                       >
-                        Pobierz darmowy klucz Groq &rarr;
-                      </a>
+                        Pobierz bezpłatny klucz Groq &rarr;
+                      </button>
                     </div>
                     <input
                       type="password"
