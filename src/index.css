@@ -1355,3 +1355,85 @@ body.resizing-sidebar * {
   background: rgba(217, 119, 87, 0.08);
   border-color: rgba(217, 119, 87, 0.4);
 }
+
+/* ==========================================================================
+   Typography & Keyboard Shortcuts (Agent Monitor Style)
+   ========================================================================== */
+
+kbd {
+  font-family: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2.5px 6.5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--fg-heading);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+[data-theme='light'] kbd {
+  background: #f0eee6;
+  border-color: #c9c5b8;
+  color: #1f1e1b;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.font-toggle-btn {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  line-height: 1.2;
+}
+
+.font-toggle-btn:hover {
+  background: var(--panel-hover);
+  color: var(--fg-heading);
+  border-color: var(--border-strong);
+}
+
+.font-toggle-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.copied-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(62, 207, 142, 0.15);
+  color: var(--c-new);
+  border: 1px solid rgba(62, 207, 142, 0.35);
+  animation: fadeIn 0.15s ease-out;
+}
+
+.editor-empty-state {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fg-dim);
+  opacity: 0.45;
+  user-select: none;
+  text-align: center;
+  padding: 20px;
+}

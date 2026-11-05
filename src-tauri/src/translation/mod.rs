@@ -4,7 +4,6 @@ pub mod dynamic;
 pub mod google_free;
 pub mod grok;
 pub mod languages;
-pub mod multi;
 pub mod trait_def;
 
 pub use custom_llm::CustomLlmTranslator;
@@ -13,7 +12,6 @@ pub use dynamic::{DynamicTranslatorInfo, DynamicTranslatorManager, DynamicTransl
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
 pub use languages::{get_available_languages, normalize_language_code};
-pub use multi::MultiTranslators;
 pub use trait_def::TranslationProvider;
 
 use crate::config::TranslationSettings;
@@ -50,16 +48,9 @@ impl TranslationManager {
                 settings.grok_chrome_path.clone(),
                 settings.grok_chromedriver_path.clone(),
             )),
-            "Multi" | "MyMemory" => {
-                Box::new(MultiTranslators::new("MyMemory".to_string()))
-            }
-            "Bing" => {
-                if dynamic::get_manager().get_translator("bing").is_some() {
-                    Box::new(DynamicTranslatorProvider::new("bing"))
-                } else {
-                    Box::new(MultiTranslators::new("Bing".to_string()))
-                }
-            }
+            "Multi" | "MyMemory" => Box::new(DynamicTranslatorProvider::new("mymemory")),
+            "Bing" => Box::new(DynamicTranslatorProvider::new("bing")),
+            "Lingva" => Box::new(DynamicTranslatorProvider::new("lingva")),
             _ => Box::new(GoogleFreeTranslator::new()),
         }
     }

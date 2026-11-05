@@ -33,14 +33,10 @@ impl OcrEngineManager {
             providers.push(("Windows OCR", Box::new(WindowsOcr::new())));
         }
         if settings.google_free {
-            if dynamic::get_manager().get_provider("google_vision_free").is_some() {
-                providers.push((
-                    "Google Vision Free (Wtyczka)",
-                    Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
-                ));
-            } else {
-                providers.push(("Google Free", Box::new(GoogleVisionOcr::new_free())));
-            }
+            providers.push((
+                "Google Vision Free (Wtyczka)",
+                Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
+            ));
         }
         if settings.tesseract {
             providers.push((
