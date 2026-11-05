@@ -1003,7 +1003,16 @@ export const OcrView = ({
           </div>
 
           <div className="settings-card-footer">
-            <span className="text-xs text-[var(--fg-dim)]">Wpisz tekst lub wykonaj zrzut</span>
+            <span
+              className="text-xs text-[var(--fg-dim)] truncate max-w-[280px]"
+              title={statusMessage || undefined}
+            >
+              {statusMessage
+                ? statusMessage
+                : perfMetrics?.ocrMs
+                ? `OCR: ${perfMetrics.ocrMs}ms`
+                : 'Wpisz tekst lub wykonaj zrzut'}
+            </span>
             <button
               type="button"
               onClick={() => runTranslation(ocrText)}
@@ -1123,6 +1132,7 @@ export const OcrView = ({
           <div className="settings-card-footer">
             <span className="text-xs text-[var(--fg-dim)]">
               Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
+              {perfMetrics?.transMs ? ` (${perfMetrics.transMs}ms)` : ''}
             </span>
             <span className="text-xs text-[var(--fg-dim)] font-mono">
               {settings.translation.source_language} &rarr; {settings.translation.target_language}
