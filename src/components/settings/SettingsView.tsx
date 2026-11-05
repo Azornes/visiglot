@@ -22,6 +22,7 @@ import {
   Cpu,
   Globe,
   Download,
+  ShieldCheck,
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
@@ -1312,16 +1313,73 @@ export const SettingsView = ({
                 </div>
 
                 {formData.speech.active_provider === 'ChromeWebSpeech' && (
-                  <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-start gap-2 mb-3">
-                    <Sparkles size={15} className="mt-0.5 shrink-0 text-emerald-400" />
-                    <div className="leading-relaxed flex-1">
-                      <strong>Google Web Speech (Oficjalny silnik Google Chrome w tle):</strong> Dokładnie taki sam mechanizm jak w aplikacji <code>ocrTranslator3</code>. Aplikacja w tle zarządza procesem Google Chrome (poza ekranem), łączącym się z oficjalnymi darmowymi serwerami rozpoznawania mowy Google Speech.
-                      <br />
-                      <span className="text-[11px] text-emerald-200 block mt-1">
-                        &bull; Działa całkowicie bezpłatnie i bez żadnych kluczy API.<br />
-                        &bull; Precyzyjne rozpoznawanie mowy w czasie rzeczywistym z podglądem na żywo (język polski, angielski i inne).<br />
-                        &bull; Pełna automatyczna ciągłość dyktowania — brak limitów czasowych i brak niespodziewanego wyłączania mikrofonu.
-                      </span>
+                  <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex flex-col gap-2.5 mb-3">
+                    <div className="flex items-start gap-2">
+                      <Sparkles size={15} className="mt-0.5 shrink-0 text-emerald-400" />
+                      <div className="leading-relaxed flex-1">
+                        <strong>Google Web Speech (Oficjalny silnik Google Chrome w tle):</strong> Dokładnie taki sam mechanizm jak w aplikacji <code>ocrTranslator3</code>. Aplikacja w tle zarządza dedykowanym procesem Google Chrome (poza ekranem), łączącym się z oficjalnymi darmowymi serwerami rozpoznawania mowy Google Speech.
+                        <br />
+                        <span className="text-[11px] text-emerald-200 block mt-1">
+                          &bull; Działa całkowicie bezpłatnie i bez żadnych kluczy API.<br />
+                          &bull; Precyzyjne rozpoznawanie mowy w czasie rzeczywistym z podglądem na żywo (język polski, angielski i inne).<br />
+                          &bull; Pełna automatyczna ciągłość dyktowania — brak limitów czasowych i brak niespodziewanego wyłączania mikrofonu.
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-emerald-500/25 flex flex-col gap-1.5">
+                      <label className="text-xs font-semibold text-emerald-100 flex items-center gap-1.5">
+                        <Cpu size={14} className="text-emerald-400" />
+                        Zarządzanie pamięcią RAM procesu Google Chrome:
+                      </label>
+                      <select
+                        value={formData.speech.chrome_process_mode || 'close_on_stop'}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            speech: {
+                              ...formData.speech,
+                              chrome_process_mode: e.target.value as 'close_on_stop' | 'keep_alive' | 'timeout_30s',
+                            },
+                          })
+                        }
+                        className="sort-select w-full bg-[var(--bg-secondary)] text-[var(--fg)] border-[var(--border)]"
+                      >
+                        <option value="close_on_stop">
+                          Zamykaj natychmiast po wyłączeniu dyktowania (Zalecane — 0 MB RAM w spoczynku)
+                        </option>
+                        <option value="timeout_30s">
+                          Zamykaj po 30 sekundach bezczynności (Inteligentny kompromis — brak opóźnień przy częstym mówieniu)
+                        </option>
+                        <option value="keep_alive">
+                          Utrzymuj w tle do zamknięcia aplikacji (Błyskawiczny start, ok. 60 MB RAM)
+                        </option>
+                      </select>
+
+                      <div className="text-[11px] text-emerald-200/90 leading-relaxed mt-0.5">
+                        {formData.speech.chrome_process_mode === 'close_on_stop' && (
+                          <span>
+                            Proces Chrome w tle jest natychmiast zamykany po kliknięciu stopu. Całkowicie zwalnia pamięć RAM. Przy kolejnym naciśnięciu mikrofonu Chrome startuje w tle w ułamku sekundy (~300ms).
+                          </span>
+                        )}
+                        {formData.speech.chrome_process_mode === 'timeout_30s' && (
+                          <span>
+                            Gdy dyktujesz zdanie po zdaniu, proces Chrome pozostaje otwarty bez opóźnień. Jeśli nie powiesz nic przez 30 sekund, proces automatycznie się zamknie i zwolni pamięć RAM.
+                          </span>
+                        )}
+                        {formData.speech.chrome_process_mode === 'keep_alive' && (
+                          <span>
+                            Proces Chrome oczekuje w uśpieniu w tle do momentu wyłączenia aplikacji, gwarantując zerowy czas oczekiwania na start dyktowania.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-300 font-medium pt-1">
+                        <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
+                        <span>
+                          <strong>Pełne bezpieczeństwo:</strong> Aplikacja zamyka wyłącznie swój własny dedykowany proces (po numerze PID). Twoje prywatne okna i karty przeglądarki Google Chrome nigdy nie zostaną naruszone ani zamknięte!
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}

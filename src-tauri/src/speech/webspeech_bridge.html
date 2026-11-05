@@ -114,6 +114,16 @@
                   console.warn('Stop error:', e);
                 }
               }
+            } else if (data && data.action === 'exit') {
+              desiredState = 'idle';
+              if (recognition) {
+                try {
+                  recognition.stop();
+                } catch(e) {}
+              }
+              try {
+                window.close();
+              } catch(e) {}
             }
           }
         } catch (err) {
