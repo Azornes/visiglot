@@ -136,3 +136,38 @@ pub async fn translate_subtitle_chunk(
         chunk_indices,
     })
 }
+
+#[tauri::command]
+pub fn list_video_subtitle_tracks(
+    video_path: String,
+) -> Result<Vec<crate::subtitles::SubtitleTrackInfo>, String> {
+    crate::subtitles::FfmpegExtractor::list_subtitle_tracks(&video_path)
+}
+
+#[tauri::command]
+pub fn extract_video_subtitles(
+    video_path: String,
+    track_index: usize,
+    output_path: Option<String>,
+) -> Result<String, String> {
+    let out_file = if let Some(p) = output_path {
+        p
+    } else {
+        let temp_dir = std::env::temp_dir();
+        // Check codec if possible, default to srt
+        let ext = if let Ok(tracks) = crate::subtitles::FfmpegExtractor::list_subtitle_tracks(&video_path) {
+            tracks
+                .iter()
+                .find(|t| t.track_index == track_index)
+                .map(|t| if t.codec_name.contains("ass") { "ass" } else { "srt" })
+                .unwrap_or("srt")
+        } else {
+            "srt"
+        };
+        let file_name = format!("extracted_sub_{}_{}.{}", track_index, uuid::Uuid::new_v4(), ext);
+        temp_dir.join(file_name).to_string_lossy().to_string()
+    };
+
+    crate::subtitles::FfmpegExtractor::extract_subtitles(&video_path, track_index, &out_file)?;
+    Ok(out_file)
+}

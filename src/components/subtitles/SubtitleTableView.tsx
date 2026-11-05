@@ -151,6 +151,7 @@ export const SubtitleTableView = ({
           return (
             <div
               key={entry.index}
+              id={`sub-row-${entry.index}`}
               onClick={(e) => handleRowClick(entry.index, e)}
               className={`grid grid-cols-[60px_190px_1fr_1fr] py-2 px-3 items-center transition cursor-pointer select-none ${rowStyle}`}
             >

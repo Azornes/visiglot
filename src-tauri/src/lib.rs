@@ -45,6 +45,8 @@ pub fn run() {
             commands::export_subtitles,
             commands::translate_subtitle_chunk,
             commands::transcribe_audio,
+            commands::list_video_subtitle_tracks,
+            commands::extract_video_subtitles,
             commands::get_settings,
             commands::save_settings,
         ])

@@ -10,6 +10,9 @@ import {
   ClipboardPaste,
   HelpCircle,
   Layers,
+  Film,
+  Hash,
+  ArrowUpDown,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -25,6 +28,9 @@ import { BulkPasteDialog } from './BulkPasteDialog';
 import { FindDialog } from './FindDialog';
 import { DualSubSettingsDialog } from './DualSubSettingsDialog';
 import { QueuePanel } from './QueuePanel';
+import { GoToLineDialog } from './GoToLineDialog';
+import { ShiftLinesDialog } from './ShiftLinesDialog';
+import { VideoExtractDialog } from './VideoExtractDialog';
 
 interface SubtitleViewProps {
   settings: AppSettings;
@@ -56,10 +62,28 @@ export const SubtitleView = ({
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showResumePrompt, setShowResumePrompt] = useState<string | null>(null);
 
+  // Go to Line, Shift Lines, and Video Extract Dialog States
+  const [showGoToLine, setShowGoToLine] = useState(false);
+  const [showShiftLines, setShowShiftLines] = useState(false);
+  const [showVideoExtract, setShowVideoExtract] = useState(false);
+  const [extractVideoPath, setExtractVideoPath] = useState<string | null>(null);
+
   // Queue State
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [isQueueProcessing] = useState(false);
   const [showQueuePanel, setShowQueuePanel] = useState(false);
+
+  // Global keydown for Ctrl+G (Go to line)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        setShowGoToLine(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Auto-save interval (e.g. every 5 minutes)
   useEffect(() => {
@@ -71,6 +95,58 @@ export const SubtitleView = ({
     return () => clearInterval(timer);
   }, [project, settings.subtitles.auto_save_interval_mins]);
 
+  const handleGoToLine = (lineNumber: number) => {
+    if (!project) return;
+    const targetIdx = lineNumber - 1;
+    if (targetIdx >= 0 && targetIdx < project.entries.length) {
+      const entryId = project.entries[targetIdx].index;
+      setSelectedIndices([entryId]);
+      setStatusMessage(`Przejście do wiersza #${lineNumber}`);
+
+      setTimeout(() => {
+        const row = document.getElementById(`sub-row-${entryId}`);
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 60);
+    }
+  };
+
+  const handleApplyShift = (startIndex: number, direction: 'down' | 'up') => {
+    if (!project) return;
+    const updatedEntries = [...project.entries];
+
+    if (direction === 'down') {
+      for (let i = updatedEntries.length - 1; i > startIndex; i--) {
+        updatedEntries[i].translated_text = updatedEntries[i - 1].translated_text;
+        updatedEntries[i].is_translated = Boolean(updatedEntries[i].translated_text);
+        updatedEntries[i].is_edited = true;
+      }
+      if (startIndex < updatedEntries.length) {
+        updatedEntries[startIndex].translated_text = '';
+        updatedEntries[startIndex].is_translated = false;
+        updatedEntries[startIndex].is_edited = true;
+      }
+    } else {
+      for (let i = startIndex; i < updatedEntries.length - 1; i++) {
+        updatedEntries[i].translated_text = updatedEntries[i + 1].translated_text;
+        updatedEntries[i].is_translated = Boolean(updatedEntries[i].translated_text);
+        updatedEntries[i].is_edited = true;
+      }
+      if (updatedEntries.length > 0) {
+        const last = updatedEntries.length - 1;
+        updatedEntries[last].translated_text = '';
+        updatedEntries[last].is_translated = false;
+        updatedEntries[last].is_edited = true;
+      }
+    }
+
+    setProject({ ...project, entries: updatedEntries });
+    setStatusMessage(
+      `Przesunięto wiersze (${direction === 'down' ? '+1 w dół' : '-1 w górę'}) od wiersza #${startIndex + 1}`
+    );
+  };
+
   // Open Subtitle File
   const handleOpenFile = async (customPath?: string) => {
     let filePath = customPath;
@@ -79,8 +155,8 @@ export const SubtitleView = ({
         multiple: false,
         filters: [
           {
-            name: 'Subtitles & Video',
-            extensions: ['srt', 'ass', 'ssa', 'mkv', 'mp4'],
+            name: 'Napisy i Kontenery Wideo',
+            extensions: ['srt', 'ass', 'ssa', 'mkv', 'mp4', 'webm', 'avi'],
           },
         ],
       });
@@ -90,6 +166,13 @@ export const SubtitleView = ({
     }
 
     if (!filePath) return;
+
+    const lower = filePath.toLowerCase();
+    if (lower.endsWith('.mkv') || lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.avi')) {
+      setExtractVideoPath(filePath);
+      setShowVideoExtract(true);
+      return;
+    }
 
     try {
       setStatusMessage(`Wczytywanie pliku: ${filePath}...`);
@@ -498,6 +581,35 @@ export const SubtitleView = ({
         />
       )}
 
+      {/* Go to Line Dialog */}
+      <GoToLineDialog
+        isOpen={showGoToLine}
+        onClose={() => setShowGoToLine(false)}
+        maxLine={project ? project.entries.length : 1}
+        onGoToLine={handleGoToLine}
+      />
+
+      {/* Shift Lines Dialog (editsub.py functionality) */}
+      {project && (
+        <ShiftLinesDialog
+          isOpen={showShiftLines}
+          onClose={() => setShowShiftLines(false)}
+          entries={project.entries}
+          selectedIndex={selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0}
+          onApplyShift={handleApplyShift}
+        />
+      )}
+
+      {/* Video Extract Dialog (FFmpeg MKV/MP4 Subtitle Stream Extractor) */}
+      <VideoExtractDialog
+        isOpen={showVideoExtract}
+        onClose={() => setShowVideoExtract(false)}
+        initialVideoPath={extractVideoPath}
+        onSubtitlesExtracted={async (extractedPath) => {
+          await loadProjectDirect(extractedPath);
+        }}
+      />
+
       {/* Resume Progress Dialog */}
       {showResumePrompt && (
         <div className="modal-overlay">
@@ -546,6 +658,19 @@ export const SubtitleView = ({
               <span>Otwórz Plik Napisów</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setExtractVideoPath(null);
+                setShowVideoExtract(true);
+              }}
+              className="btn-secondary flex items-center gap-1.5"
+              title="Wyodrębnij ścieżkę napisów z pliku MKV/MP4 za pomocą FFmpeg"
+            >
+              <Film size={15} color="var(--accent)" />
+              <span>Wideo (FFmpeg)</span>
+            </button>
+
             <span className="pill calm max-w-sm truncate" title={project ? project.source_file : undefined}>
               {project ? project.source_file.split('\\').pop() : 'Brak wczytanego pliku'}
             </span>
@@ -571,6 +696,24 @@ export const SubtitleView = ({
 
           {/* Quick Tools */}
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowGoToLine(true)}
+              disabled={!project}
+              className="icon-btn"
+              title="Skocz do wiersza (Ctrl+G)"
+            >
+              <Hash size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowShiftLines(true)}
+              disabled={!project}
+              className="icon-btn"
+              title="Korekta przesunięcia wierszy (Shift ±1)"
+            >
+              <ArrowUpDown size={14} />
+            </button>
             <button
               type="button"
               onClick={() => setShowFindDialog(true)}
