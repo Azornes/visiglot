@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X, Download, Sliders, Check } from 'lucide-react';
 import type { SubtitleSettings } from '../../types';
 
@@ -17,12 +17,12 @@ interface DualSubSettingsDialogProps {
   onClose: () => void;
 }
 
-export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
+export const DualSubSettingsDialog = ({
   initialSettings,
   suggestedFileName,
   onExport,
   onClose,
-}) => {
+}: DualSubSettingsDialogProps) => {
   const [outputPath, setOutputPath] = useState(suggestedFileName);
   const [useTranslated, setUseTranslated] = useState(true);
   const [mergeDual, setMergeDual] = useState(initialSettings.merge_dual_subs);
@@ -45,41 +45,48 @@ export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/50">
-          <div className="flex items-center gap-2 font-bold text-white">
-            <Download className="w-5 h-5 text-emerald-400" />
+    <div className="modal-overlay">
+      <div className="modal-card" style={{ maxWidth: '560px' }}>
+        <div className="modal-header">
+          <h3>
+            <Download size={18} color="var(--accent)" />
             Eksport Napisów i Napisy Dwujęzyczne (Dual-Subs)
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
-            <X className="w-5 h-5" />
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="icon-btn"
+            style={{ width: '28px', height: '28px' }}
+          >
+            <X size={15} />
           </button>
         </div>
 
-        <div className="p-6 flex flex-col gap-4 text-xs">
-          <div>
-            <label className="block text-slate-300 font-semibold mb-1">Ścieżka pliku wyjściowego:</label>
+        <div className="modal-body text-xs">
+          <div className="form-group">
+            <label className="form-label">Ścieżka pliku wyjściowego:</label>
             <input
               type="text"
               value={outputPath}
               onChange={(e) => setOutputPath(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-blue-500 font-mono"
+              className="form-input font-mono text-xs w-full"
             />
           </div>
 
-          <div className="pt-2 border-t border-slate-800 space-y-3">
-            <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+          <div className="pt-2 border-t border-[var(--border)] flex flex-col gap-2.5">
+            <label className="checkbox-tile compact">
               <input
                 type="checkbox"
                 checked={useTranslated}
                 onChange={(e) => setUseTranslated(e.target.checked)}
-                className="rounded bg-slate-800 border-slate-700 text-blue-500"
               />
-              Eksportuj przetłumaczony tekst (jeśli wyłączone: eksportuje tylko oryginał)
+              <div className="checkbox-tile-content">
+                <span className="tile-title">Eksportuj przetłumaczony tekst</span>
+                <span className="tile-desc">Gdy odznaczone: eksportuje napisy z tekstem oryginalnym</span>
+              </div>
             </label>
 
-            <label className="flex items-center gap-2 text-slate-200 font-semibold cursor-pointer">
+            <label className="checkbox-tile compact">
               <input
                 type="checkbox"
                 checked={mergeDual}
@@ -89,36 +96,39 @@ export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
                     setOutputPath(outputPath.replace(/\.[^.]+$/, '.ass'));
                   }
                 }}
-                className="rounded bg-slate-800 border-slate-700 text-emerald-500"
               />
-              <span className="text-emerald-400">Scal napisy dwujęzyczne (Dual-Subs w formacie ASS)</span>
+              <div className="checkbox-tile-content">
+                <span className="tile-title text-[var(--accent)]">Scal napisy dwujęzyczne (Dual-Subs w formacie ASS)</span>
+                <span className="tile-desc">Wyświetla oba języki jednocześnie z konfigurowalną stylizacją</span>
+              </div>
             </label>
           </div>
 
           {mergeDual && (
-            <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-4 animate-in fade-in">
-              <div className="flex items-center gap-2 font-semibold text-slate-200">
-                <Sliders className="w-4 h-4 text-emerald-400" />
-                Ustawienia napisów dwujęzycznych:
+            <div className="settings-card" style={{ padding: '14px', background: 'var(--bg)' }}>
+              <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)] mb-3">
+                <Sliders size={15} color="var(--accent)" />
+                Ustawienia stylizacji napisów dwujęzycznych:
               </div>
 
               <div className="space-y-3">
-                <label className="flex items-center justify-between text-slate-300 cursor-pointer">
-                  <span>Pozycja napisów podrzędnych (oryginalnych):</span>
+                <div className="flex items-center justify-between text-[var(--fg)]">
+                  <span>Pozycja napisów podrzędnych (oryginału):</span>
                   <select
                     value={secondaryOnTop ? 'top' : 'bottom'}
                     onChange={(e) => setSecondaryOnTop(e.target.value === 'top')}
-                    className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                    className="sort-select"
+                    style={{ padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
                   >
                     <option value="top">Na górze ekranu</option>
                     <option value="bottom">Na dole ekranu (pod tłumaczeniem)</option>
                   </select>
-                </label>
+                </div>
 
                 <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
+                  <div className="flex justify-between text-[var(--fg-dim)] mb-1">
                     <span>Skala wielkości napisów podrzędnych:</span>
-                    <span className="font-mono text-emerald-400">{secondaryScale}%</span>
+                    <span className="font-mono text-[var(--accent)] font-semibold">{secondaryScale}%</span>
                   </div>
                   <input
                     type="range"
@@ -126,14 +136,14 @@ export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
                     max="120"
                     value={secondaryScale}
                     onChange={(e) => setSecondaryScale(Number(e.target.value))}
-                    className="w-full accent-emerald-500"
+                    className="w-full accent-[var(--accent)]"
                   />
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
+                  <div className="flex justify-between text-[var(--fg-dim)] mb-1">
                     <span>Przezroczystość napisów podrzędnych (Alpha):</span>
-                    <span className="font-mono text-emerald-400">{secondaryAlpha}%</span>
+                    <span className="font-mono text-[var(--accent)] font-semibold">{secondaryAlpha}%</span>
                   </div>
                   <input
                     type="range"
@@ -141,14 +151,14 @@ export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
                     max="90"
                     value={secondaryAlpha}
                     onChange={(e) => setSecondaryAlpha(Number(e.target.value))}
-                    className="w-full accent-emerald-500"
+                    className="w-full accent-[var(--accent)]"
                   />
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-slate-300 mb-1">
-                    <span>Limit znaków w linii (zawijanie):</span>
-                    <span className="font-mono text-emerald-400">{lineCharLimit} znaków</span>
+                  <div className="flex justify-between text-[var(--fg-dim)] mb-1">
+                    <span>Limit znaków w linii (zawijanie wierszy):</span>
+                    <span className="font-mono text-[var(--accent)] font-semibold">{lineCharLimit} znaków</span>
                   </div>
                   <input
                     type="range"
@@ -156,7 +166,7 @@ export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
                     max="80"
                     value={lineCharLimit}
                     onChange={(e) => setLineCharLimit(Number(e.target.value))}
-                    className="w-full accent-emerald-500"
+                    className="w-full accent-[var(--accent)]"
                   />
                 </div>
               </div>
@@ -164,19 +174,21 @@ export const DualSubSettingsDialog: React.FC<DualSubSettingsDialogProps> = ({
           )}
         </div>
 
-        <div className="px-6 py-3.5 border-t border-slate-800 bg-slate-950/50 flex justify-end gap-3">
+        <div className="modal-footer">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition"
+            className="btn-secondary"
           >
             Anuluj
           </button>
           <button
+            type="button"
             onClick={handleSubmit}
-            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-emerald-600/20"
+            className="btn-primary"
           >
-            <Check className="w-4 h-4" />
-            Zapisz i eksportuj
+            <Check size={14} />
+            <span>Zapisz i eksportuj</span>
           </button>
         </div>
       </div>

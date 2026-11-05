@@ -9,6 +9,7 @@ import {
   Search,
   ClipboardPaste,
   HelpCircle,
+  Layers,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -30,10 +31,10 @@ interface SubtitleViewProps {
   onUpdateSettings: (settings: AppSettings) => void;
 }
 
-export const SubtitleView: React.FC<SubtitleViewProps> = ({
+export const SubtitleView = ({
   settings,
   onUpdateSettings,
-}) => {
+}: SubtitleViewProps) => {
   const [project, setProject] = useState<SubtitleProject | null>(null);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [activeTranslatingIndices, setActiveTranslatingIndices] = useState<number[]>([]);
@@ -99,7 +100,7 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
       }
 
       await loadProjectDirect(filePath);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatusMessage(`Błąd ładowania pliku: ${err}`);
     }
   };
@@ -121,8 +122,9 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
         const loaded = await api.loadProgress(path);
         setProject(loaded);
         setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-        setStatusMessage(`Wznowiono postęp z pliku .progress.json (${loaded.entries.length} napisów)`);
-      } catch (e) {
+        setStatusMessage(`Wznowiono stan projektu (${loaded.entries.length} napisów)`);
+      } catch (err: unknown) {
+        setStatusMessage(`Błąd wznawiania: ${err}, ładowanie bezpośrednie...`);
         await loadProjectDirect(path);
       }
     } else {
@@ -130,17 +132,13 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
     }
   };
 
-  // Selection Handler
   const handleSelectIndex = (index: number, isMulti: boolean, isRange: boolean) => {
-    if (!project) return;
-
     if (isRange && selectedIndices.length > 0) {
-      const lastIndex = selectedIndices[selectedIndices.length - 1];
-      const start = Math.min(lastIndex, index);
-      const end = Math.max(lastIndex, index);
-      const range = project.entries
-        .filter((e) => e.index >= start && e.index <= end)
-        .map((e) => e.index);
+      const last = selectedIndices[selectedIndices.length - 1];
+      const start = Math.min(last, index);
+      const end = Math.max(last, index);
+      const range: number[] = [];
+      for (let i = start; i <= end; i++) range.push(i);
       setSelectedIndices(range);
     } else if (isMulti) {
       if (selectedIndices.includes(index)) {
@@ -153,276 +151,253 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
     }
   };
 
-  // In-Place Cell Edit
   const handleEditCell = (index: number, field: 'original' | 'translated', value: string) => {
     if (!project) return;
-    const updated = project.entries.map((entry) => {
-      if (entry.index === index) {
-        const copy = { ...entry };
-        if (field === 'original') {
-          copy.original_text = value;
-        } else {
+    const updatedEntries = project.entries.map((e) => {
+      if (e.index === index) {
+        const copy = { ...e };
+        if (field === 'original') copy.original_text = value;
+        if (field === 'translated') {
           copy.translated_text = value;
-          copy.is_edited = true;
           copy.is_translated = true;
+          copy.is_edited = true;
         }
         return copy;
       }
-      return entry;
+      return e;
     });
 
-    const newProj = { ...project, entries: updated };
-    setProject(newProj);
-    api.saveProgress(newProj);
+    const updatedProject = { ...project, entries: updatedEntries };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
   };
 
-  // Context Menu Operations
   const handleShiftTranslationsUp = (indices: number[]) => {
     if (!project || indices.length === 0) return;
-    const minIdx = Math.min(...indices);
-    if (minIdx <= 1) return; // Cannot shift above line 1
+    const sorted = [...indices].sort((a, b) => a - b);
+    const minIdx = sorted[0];
+    if (minIdx <= 1) return; // Cannot shift above 1
 
     const updated = [...project.entries];
-    // Find all entries sorted by index
-    const sortedSelected = indices.slice().sort((a, b) => a - b);
-
-    for (const idx of sortedSelected) {
-      const curPos = updated.findIndex((e) => e.index === idx);
-      const prevPos = updated.findIndex((e) => e.index === idx - 1);
-      if (curPos !== -1 && prevPos !== -1) {
-        updated[prevPos].translated_text = updated[curPos].translated_text;
-        updated[prevPos].is_translated = updated[curPos].is_translated;
-        updated[prevPos].is_edited = true;
-
-        updated[curPos].translated_text = '';
-        updated[curPos].is_translated = false;
-        updated[curPos].is_edited = false;
-      }
+    for (let i = 0; i < sorted.length; i++) {
+      const currIdx = sorted[i] - 1; // 0-based
+      const targetIdx = currIdx - 1;
+      updated[targetIdx].translated_text = updated[currIdx].translated_text;
+      updated[targetIdx].is_translated = updated[currIdx].is_translated;
+      updated[currIdx].translated_text = '';
+      updated[currIdx].is_translated = false;
     }
 
-    const newProj = { ...project, entries: updated };
-    setProject(newProj);
-    setSelectedIndices(indices.map((i) => i - 1));
-    api.saveProgress(newProj);
+    const updatedProject = { ...project, entries: updated };
+    setProject(updatedProject);
+    setSelectedIndices(sorted.map((idx) => idx - 1));
+    api.saveProgress(updatedProject);
+    setStatusMessage('Przesunięto tłumaczenia o 1 wiersz w górę');
   };
 
   const handleShiftTranslationsDown = (indices: number[]) => {
     if (!project || indices.length === 0) return;
-    const maxIdx = Math.max(...indices);
-    if (maxIdx >= project.entries.length) return; // Cannot shift past the end
+    const sorted = [...indices].sort((a, b) => b - a); // reverse order for down shift
+    const maxIdx = sorted[0];
+    if (maxIdx >= project.entries.length) return; // Cannot shift below max
 
     const updated = [...project.entries];
-    const sortedSelected = indices.slice().sort((a, b) => b - a); // reverse order
-
-    for (const idx of sortedSelected) {
-      const curPos = updated.findIndex((e) => e.index === idx);
-      const nextPos = updated.findIndex((e) => e.index === idx + 1);
-      if (curPos !== -1 && nextPos !== -1) {
-        updated[nextPos].translated_text = updated[curPos].translated_text;
-        updated[nextPos].is_translated = updated[curPos].is_translated;
-        updated[nextPos].is_edited = true;
-
-        updated[curPos].translated_text = '';
-        updated[curPos].is_translated = false;
-        updated[curPos].is_edited = false;
-      }
+    for (let i = 0; i < sorted.length; i++) {
+      const currIdx = sorted[i] - 1; // 0-based
+      const targetIdx = currIdx + 1;
+      updated[targetIdx].translated_text = updated[currIdx].translated_text;
+      updated[targetIdx].is_translated = updated[currIdx].is_translated;
+      updated[currIdx].translated_text = '';
+      updated[currIdx].is_translated = false;
     }
 
-    const newProj = { ...project, entries: updated };
-    setProject(newProj);
-    setSelectedIndices(indices.map((i) => i + 1));
-    api.saveProgress(newProj);
+    const updatedProject = { ...project, entries: updated };
+    setProject(updatedProject);
+    setSelectedIndices(sorted.map((idx) => idx + 1));
+    api.saveProgress(updatedProject);
+    setStatusMessage('Przesunięto tłumaczenia o 1 wiersz w dół');
   };
 
   const handleDeleteTranslations = (indices: number[]) => {
     if (!project) return;
     const updated = project.entries.map((e) => {
       if (indices.includes(e.index)) {
-        const copy = { ...e };
-        copy.translated_text = '';
-        copy.is_translated = false;
-        copy.is_edited = false;
-        return copy;
+        return { ...e, translated_text: '', is_translated: false, is_edited: false };
       }
       return e;
     });
 
-    const newProj = { ...project, entries: updated };
-    setProject(newProj);
-    api.saveProgress(newProj);
+    const updatedProject = { ...project, entries: updated };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
+    setStatusMessage(`Wyczyszczono tłumaczenie dla ${indices.length} wierszy`);
   };
 
   const handleDeleteEntries = (indices: number[]) => {
     if (!project) return;
     const filtered = project.entries.filter((e) => !indices.includes(e.index));
-    // Re-index
-    filtered.forEach((e, idx) => {
-      e.index = idx + 1;
-    });
+    const reindexed = filtered.map((e, i) => ({ ...e, index: i + 1 }));
 
-    const newProj = { ...project, entries: filtered };
-    setProject(newProj);
-    setSelectedIndices(filtered.length > 0 ? [filtered[0].index] : []);
-    api.saveProgress(newProj);
+    const updatedProject = { ...project, entries: reindexed };
+    setProject(updatedProject);
+    setSelectedIndices(reindexed.length > 0 ? [1] : []);
+    api.saveProgress(updatedProject);
+    setStatusMessage(`Usunięto całkowicie ${indices.length} napisów`);
   };
 
-  // Bulk Paste Callback
-  const handleBulkPaste = (lines: string[]) => {
-    if (!project) return;
-    const startIdx = selectedIndices.length > 0 ? selectedIndices[0] : 1;
-    const startPos = project.entries.findIndex((e) => e.index === startIdx);
-    if (startPos === -1) return;
+  const handleBulkPaste = (pastedLines: string[]) => {
+    if (!project || selectedIndices.length === 0) return;
+    const startIdx = selectedIndices[0] - 1; // 0-based
 
     const updated = [...project.entries];
-    for (let i = 0; i < lines.length; i++) {
-      const targetPos = startPos + i;
-      if (targetPos < updated.length) {
-        updated[targetPos].translated_text = lines[i];
-        updated[targetPos].is_edited = true;
-        updated[targetPos].is_translated = true;
-      }
+    let appliedCount = 0;
+    for (let i = 0; i < pastedLines.length && startIdx + i < updated.length; i++) {
+      updated[startIdx + i].translated_text = pastedLines[i];
+      updated[startIdx + i].is_translated = true;
+      updated[startIdx + i].is_edited = true;
+      appliedCount++;
     }
 
-    const newProj = { ...project, entries: updated };
-    setProject(newProj);
-    api.saveProgress(newProj);
-    setStatusMessage(`Wklejono masowo ${lines.length} przetłumaczonych linii`);
+    const updatedProject = { ...project, entries: updated };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
+    setShowBulkPaste(false);
+    setStatusMessage(`Wklejono pomyślnie ${appliedCount} przetłumaczonych linii`);
   };
 
-  // Find in Subtitles
-  const handleFind = (text: string, matchCase: boolean, inTranslated: boolean, direction: 'next' | 'prev') => {
-    if (!project) return;
-    const current = selectedIndices.length > 0 ? selectedIndices[0] : 1;
+  const handleFind = (query: string, matchCase: boolean, direction: 'forward' | 'backward') => {
+    if (!project || !query) return;
+    const current = selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0;
+    const len = project.entries.length;
 
-    const searchStr = matchCase ? text : text.toLowerCase();
-
-    const matches: number[] = [];
-    project.entries.forEach((e) => {
-      const orig = matchCase ? e.original_text : e.original_text.toLowerCase();
-      const trans = matchCase ? e.translated_text : e.translated_text.toLowerCase();
-      if (orig.includes(searchStr) || (inTranslated && trans.includes(searchStr))) {
-        matches.push(e.index);
+    let foundIdx = -1;
+    if (direction === 'forward') {
+      for (let i = 1; i <= len; i++) {
+        const checkIdx = (current + i) % len;
+        const entry = project.entries[checkIdx];
+        const matchOrig = matchCase
+          ? entry.original_text.includes(query)
+          : entry.original_text.toLowerCase().includes(query.toLowerCase());
+        const matchTrans = matchCase
+          ? entry.translated_text.includes(query)
+          : entry.translated_text.toLowerCase().includes(query.toLowerCase());
+        if (matchOrig || matchTrans) {
+          foundIdx = checkIdx;
+          break;
+        }
       }
-    });
-
-    if (matches.length === 0) {
-      setStatusMessage(`Nie znaleziono: "${text}"`);
-      return;
-    }
-
-    if (direction === 'next') {
-      const nextMatch = matches.find((m) => m > current) || matches[0];
-      setSelectedIndices([nextMatch]);
     } else {
-      const prevMatches = matches.filter((m) => m < current);
-      const prevMatch = prevMatches.length > 0 ? prevMatches[prevMatches.length - 1] : matches[matches.length - 1];
-      setSelectedIndices([prevMatch]);
+      for (let i = 1; i <= len; i++) {
+        const checkIdx = (current - i + len) % len;
+        const entry = project.entries[checkIdx];
+        const matchOrig = matchCase
+          ? entry.original_text.includes(query)
+          : entry.original_text.toLowerCase().includes(query.toLowerCase());
+        const matchTrans = matchCase
+          ? entry.translated_text.includes(query)
+          : entry.translated_text.toLowerCase().includes(query.toLowerCase());
+        if (matchOrig || matchTrans) {
+          foundIdx = checkIdx;
+          break;
+        }
+      }
+    }
+
+    if (foundIdx !== -1) {
+      setSelectedIndices([project.entries[foundIdx].index]);
+      setStatusMessage(`Znaleziono w wierszu #${project.entries[foundIdx].index}`);
+    } else {
+      setStatusMessage(`Nie znaleziono frazy: "${query}"`);
     }
   };
 
-  // Translate Chunk Single
-  const translateSingleChunk = async (chunkEntries: SubtitleEntry[]): Promise<boolean> => {
-    if (!project || chunkEntries.length === 0) return true;
-
-    setActiveTranslatingIndices(chunkEntries.map((c) => c.index));
+  const translateSingleChunk = async (chunk: SubtitleEntry[]): Promise<boolean> => {
+    setActiveTranslatingIndices(chunk.map((e) => e.index));
     try {
-      const resp = await api.translateSubtitleChunk(
-        chunkEntries,
+      const res = await api.translateSubtitleChunk(
+        chunk,
         settings.translation.source_language,
-        project.target_language || settings.translation.target_language,
+        settings.translation.target_language,
         settings.subtitles.prompt_profile,
         settings.subtitles.custom_prompt
       );
 
-      if (resp.success) {
-        // Apply translations
-        applyChunkTranslations(chunkEntries, resp.translations);
-        setActiveTranslatingIndices([]);
+      if (res.success && res.translations.length === chunk.length) {
+        applyChunkTranslations(chunk, res.translations);
         return true;
       } else {
-        // Validation mismatch: prompt user with ManualInputDialog
-        setActiveTranslatingIndices([]);
-        return new Promise<boolean>((resolve) => {
-          setShowManualInput({
-            chunk: chunkEntries,
-            rawResponse: resp.raw_response,
-            errorMessage: resp.error_message,
-          });
-
-          // Handled via modal callback
-          resolve(false);
+        setShowManualInput({
+          chunk,
+          rawResponse: res.raw_response,
+          errorMessage: res.error_message || 'Niezgodność liczby zwróconych linii',
         });
+        return false;
       }
-    } catch (err: any) {
-      setStatusMessage(`Błąd tłumacza: ${err}`);
-      setActiveTranslatingIndices([]);
+    } catch (err: unknown) {
+      setShowManualInput({
+        chunk,
+        rawResponse: '',
+        errorMessage: `Błąd połączenia / API: ${err}`,
+      });
       return false;
+    } finally {
+      setActiveTranslatingIndices([]);
     }
   };
 
-  const applyChunkTranslations = (chunkEntries: SubtitleEntry[], translations: string[]) => {
+  const applyChunkTranslations = (chunk: SubtitleEntry[], translations: string[]) => {
     if (!project) return;
-    const updated = [...project.entries];
-
-    chunkEntries.forEach((chunkItem, i) => {
-      if (i < translations.length) {
-        const pos = updated.findIndex((e) => e.index === chunkItem.index);
-        if (pos !== -1 && !updated[pos].is_edited) {
-          updated[pos].translated_text = translations[i];
-          updated[pos].is_translated = true;
-          updated[pos].is_edited = false;
-        }
-      }
+    const chunkIndices = chunk.map((e) => e.index);
+    const transMap = new Map<number, string>();
+    chunk.forEach((entry, i) => {
+      transMap.set(entry.index, translations[i] || '');
     });
 
-    const newProj = { ...project, entries: updated };
-    setProject(newProj);
-    api.saveProgress(newProj);
+    const updated = project.entries.map((e) => {
+      if (chunkIndices.includes(e.index)) {
+        const text = transMap.get(e.index) || '';
+        return {
+          ...e,
+          translated_text: text,
+          is_translated: text.trim().length > 0,
+        };
+      }
+      return e;
+    });
+
+    const updatedProject = { ...project, entries: updated };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
   };
 
-  // Translate Selected Chunk
   const handleTranslateSelected = async () => {
-    if (!project || isTranslating) return;
-    const startIdx = selectedIndices.length > 0 ? selectedIndices[0] : 1;
-    const startPos = project.entries.findIndex((e) => e.index === startIdx);
-    if (startPos === -1) return;
-
-    const chunkSize = settings.subtitles.default_chunk_size || 50;
-    const chunk = project.entries.slice(startPos, startPos + chunkSize);
-
+    if (!project || selectedIndices.length === 0 || isTranslating) return;
     setIsTranslating(true);
-    setStatusMessage(`Tłumaczenie paczki ${chunk.length} linii od #${startIdx}...`);
+    stopRequestedRef.current = false;
+
+    const chunk = project.entries.filter((e) => selectedIndices.includes(e.index));
+    setStatusMessage(`Tłumaczenie zaznaczonych ${chunk.length} linii...`);
     await translateSingleChunk(chunk);
     setIsTranslating(false);
-    setStatusMessage('Ukończono tłumaczenie wybranej paczki');
   };
 
-  // Translate All Remaining Loop
-  const handleTranslateAll = async (autoSaveAfter = false) => {
+  const handleTranslateAll = async (autoSaveAfter: boolean = false) => {
     if (!project || isTranslating) return;
-
     setIsTranslating(true);
     stopRequestedRef.current = false;
 
     const chunkSize = settings.subtitles.default_chunk_size || 50;
-    let hasMore = true;
+    const untranslated = project.entries.filter((e) => !e.is_translated);
 
-    while (hasMore && !stopRequestedRef.current) {
-      // Find next untranslated entries
-      const remaining = project.entries.filter((e) => !e.is_translated && !e.is_edited);
-      if (remaining.length === 0) {
-        setStatusMessage('Wszystkie napisy zostały przetłumaczone!');
-        break;
-      }
+    setStatusMessage(`Rozpoczynanie tłumaczenia ${untranslated.length} pozostałych linii...`);
 
-      const chunk = remaining.slice(0, chunkSize);
-      setStatusMessage(`Tłumaczenie paczki ${chunk.length} linii (pozostało ${remaining.length})...`);
+    for (let i = 0; i < untranslated.length; i += chunkSize) {
+      if (stopRequestedRef.current) break;
+      const chunk = untranslated.slice(i, i + chunkSize);
+      setStatusMessage(`Tłumaczenie paczki ${i + 1} - ${Math.min(i + chunkSize, untranslated.length)} z ${untranslated.length}...`);
 
       const ok = await translateSingleChunk(chunk);
-      if (!ok) {
-        // Paused for manual edit or error
-        break;
-      }
+      if (!ok) break;
     }
 
     setIsTranslating(false);
@@ -438,7 +413,6 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
     setStatusMessage('Zatrzymano proces tłumaczenia');
   };
 
-  // Manual Input Modal Callbacks
   const handleManualInputSubmit = (translations: string[]) => {
     if (showManualInput) {
       applyChunkTranslations(showManualInput.chunk, translations);
@@ -452,8 +426,15 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
     setStatusMessage('Pominięto paczkę');
   };
 
-  // Export Subtitles Callback
-  const handleExport = async (options: any) => {
+  const handleExport = async (options: {
+    outputPath: string;
+    useTranslated: boolean;
+    mergeDual: boolean;
+    secondaryOnTop: boolean;
+    secondaryScale: number;
+    secondaryAlpha: number;
+    lineCharLimit: number;
+  }) => {
     if (!project) return;
     try {
       await api.exportSubtitles({
@@ -467,12 +448,11 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
         lineCharLimit: options.lineCharLimit,
       });
       setStatusMessage(`Wyeksportowano napisy do: ${options.outputPath}`);
-    } catch (e: any) {
+    } catch (e: unknown) {
       setStatusMessage(`Błąd eksportu: ${e}`);
     }
   };
 
-  // Progress Calculations
   const translatedCount = project
     ? project.entries.filter((e) => e.is_translated).length
     : 0;
@@ -480,8 +460,8 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
   const progressPct = totalCount > 0 ? (translatedCount / totalCount) * 100 : 0;
 
   return (
-    <div className="flex flex-col h-full overflow-hidden p-5 gap-4">
-      {/* Modals & Dialogs */}
+    <div className="flex flex-col h-full overflow-hidden p-6 gap-4">
+      {/* Dialogs */}
       {showManualInput && (
         <ManualInputDialog
           chunk={showManualInput.chunk}
@@ -520,25 +500,31 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
 
       {/* Resume Progress Dialog */}
       {showResumePrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-md shadow-2xl flex flex-col gap-4">
-            <h3 className="font-bold text-white text-base flex items-center gap-2">
-              <HelpCircle className="w-5 h-5 text-blue-400" />
-              Znaleziono zapisany postęp
-            </h3>
-            <p className="text-xs text-slate-300">
-              Dla tego pliku istnieje zapisany stan w pliku <span className="font-mono text-orange-400">.progress.json</span>. Czy chcesz wznowić tłumaczenie od zapisanego momentu?
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
+        <div className="modal-overlay">
+          <div className="modal-card" style={{ maxWidth: '480px' }}>
+            <div className="modal-header">
+              <h3>
+                <HelpCircle size={18} color="var(--accent)" />
+                Znaleziono zapisany postęp
+              </h3>
+            </div>
+            <div className="modal-body text-xs">
+              <p>
+                Dla tego pliku istnieje zapisany stan w pliku <span className="font-mono text-[var(--accent)]">.progress.json</span>. Czy chcesz wznowić tłumaczenie od zapisanego momentu?
+              </p>
+            </div>
+            <div className="modal-footer">
               <button
+                type="button"
                 onClick={() => handleResumeProgress(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium"
+                className="btn-secondary"
               >
                 Rozpocznij od nowa
               </button>
               <button
+                type="button"
                 onClick={() => handleResumeProgress(true)}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow"
+                className="btn-primary"
               >
                 Wznów postęp
               </button>
@@ -547,33 +533,37 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
         </div>
       )}
 
-      {/* Project Status & Top Control Panel */}
-      <div className="bg-slate-800/80 backdrop-blur rounded-xl p-4 border border-slate-700 shadow-sm flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Project Status & Top Control Panel (Agent Monitor Style) */}
+      <div className="settings-card">
+        <div className="p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => handleOpenFile()}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow transition"
+              className="btn-primary"
             >
-              <FolderOpen className="w-4 h-4" />
-              Otwórz Plik Napisów
+              <FolderOpen size={15} />
+              <span>Otwórz Plik Napisów</span>
             </button>
 
-            <span className="text-xs text-slate-400 font-mono truncate max-w-sm">
+            <span className="pill calm max-w-sm truncate" title={project ? project.source_file : undefined}>
               {project ? project.source_file.split('\\').pop() : 'Brak wczytanego pliku'}
             </span>
           </div>
 
           {/* Progress bar */}
           {project && (
-            <div className="flex items-center gap-4 flex-1 max-w-md">
-              <div className="flex-1 bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-700">
+            <div className="flex items-center gap-3 flex-1 max-w-md">
+              <div className="flex-1 bg-[var(--control-bg)] rounded-full h-2.5 overflow-hidden border border-[var(--border)]">
                 <div
-                  className="bg-gradient-to-r from-blue-500 to-emerald-400 h-full transition-all duration-300"
-                  style={{ width: `${progressPct}%` }}
+                  className="h-full transition-all duration-300"
+                  style={{
+                    width: `${progressPct}%`,
+                    background: 'linear-gradient(90deg, var(--c-working) 0%, var(--accent) 100%)',
+                  }}
                 />
               </div>
-              <span className="text-xs font-mono text-slate-300 shrink-0">
+              <span className="text-xs font-mono text-[var(--fg-dim)] shrink-0 tabular-nums">
                 {translatedCount}/{totalCount} ({progressPct.toFixed(1)}%)
               </span>
             </div>
@@ -582,85 +572,97 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
           {/* Quick Tools */}
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setShowFindDialog(true)}
               disabled={!project}
-              className="p-2 hover:bg-slate-700 text-slate-300 rounded-lg text-xs flex items-center gap-1.5 transition disabled:opacity-40"
-              title="Szukaj (Ctrl+F)"
+              className="icon-btn"
+              title="Szukaj w napisach (Ctrl+F)"
             >
-              <Search className="w-4 h-4" />
+              <Search size={14} />
             </button>
             <button
+              type="button"
               onClick={() => setShowBulkPaste(true)}
               disabled={!project}
-              className="p-2 hover:bg-slate-700 text-slate-300 rounded-lg text-xs flex items-center gap-1.5 transition disabled:opacity-40"
-              title="Wklej masowo (Ctrl+Shift+V)"
+              className="icon-btn"
+              title="Wklej masowo tłumaczenia (Ctrl+Shift+V)"
             >
-              <ClipboardPaste className="w-4 h-4" />
+              <ClipboardPaste size={14} />
             </button>
             <button
+              type="button"
               onClick={() => setShowQueuePanel(!showQueuePanel)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
-                showQueuePanel ? 'bg-orange-600 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
-              }`}
+              className={`filter-chip ${showQueuePanel ? 'active' : ''}`}
             >
-              Kolejka ({queue.length})
+              <Layers size={13} />
+              <span>Kolejka ({queue.length})</span>
             </button>
           </div>
         </div>
 
-        {/* Action Controls & Settings */}
+        {/* Action Controls & Settings Bar */}
         {project && (
-          <div className="pt-3 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--topbar-bg)] flex flex-wrap items-center justify-between gap-3 rounded-b-xl">
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handleTranslateSelected}
                 disabled={isTranslating}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow transition"
+                className="btn-secondary"
+                style={{ padding: '6px 12px', fontSize: '12px' }}
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                Przetłumacz zaznaczone
+                <Play size={13} color="var(--c-working)" />
+                <span>Przetłumacz zaznaczone</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => handleTranslateAll(false)}
                 disabled={isTranslating}
-                className="px-3.5 py-1.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-40 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow transition"
+                className="btn-primary"
+                style={{ padding: '6px 14px', fontSize: '12px' }}
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                Przetłumacz wszystkie pozostałe
+                <Play size={13} fill="currentColor" />
+                <span>Przetłumacz pozostałe</span>
               </button>
 
               {isTranslating && (
                 <button
+                  type="button"
                   onClick={handleStopTranslation}
-                  className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow transition"
+                  className="btn-secondary"
+                  style={{ color: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
                 >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  Zatrzymaj
+                  <Square size={13} fill="currentColor" />
+                  <span>Zatrzymaj</span>
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={() => project && api.saveProgress(project)}
-                className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-medium flex items-center gap-1.5 transition"
+                className="btn-secondary"
+                style={{ padding: '6px 12px', fontSize: '12px' }}
               >
-                <Save className="w-3.5 h-3.5" />
-                Zapisz postęp
+                <Save size={13} />
+                <span>Zapisz postęp</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setShowExportDialog(true)}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow transition"
+                className="btn-secondary"
+                style={{ padding: '6px 12px', fontSize: '12px', color: 'var(--c-new)' }}
               >
-                <Download className="w-3.5 h-3.5" />
-                Eksportuj napisy
+                <Download size={13} />
+                <span>Eksportuj napisy</span>
               </button>
             </div>
 
-            {/* Prompt Profile & Settings */}
+            {/* Prompt Profile & Chunk Size Selectors */}
             <div className="flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Profil Promptu:</span>
+                <span className="text-[var(--fg-dim)]">Profil Promptu:</span>
                 <select
                   value={settings.subtitles.prompt_profile}
                   onChange={(e) =>
@@ -672,17 +674,18 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
                       },
                     })
                   }
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-200 focus:outline-none"
+                  className="sort-select"
+                  style={{ padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
                 >
                   <option value="general">Standardowy (General)</option>
-                  <option value="english_polish">Angielski → Polski</option>
+                  <option value="english_polish">Angielski &rarr; Polski</option>
                   <option value="chinese_cultivation">Chiński (Donghua / Kultywacja)</option>
                   <option value="custom">Niestandardowy</option>
                 </select>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Paczka:</span>
+                <span className="text-[var(--fg-dim)]">Paczka:</span>
                 <input
                   type="number"
                   min="10"
@@ -697,9 +700,10 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
                       },
                     })
                   }
-                  className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-center font-mono text-slate-200"
+                  className="form-input text-center font-mono"
+                  style={{ width: '56px', padding: '3px 6px', fontSize: '11.5px' }}
                 />
-                <span className="text-slate-400">linii</span>
+                <span className="text-[var(--fg-dim)]">linii</span>
               </div>
             </div>
           </div>
@@ -743,28 +747,35 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
           onDeleteEntries={handleDeleteEntries}
         />
       ) : (
-        <div className="flex-1 bg-slate-900/60 border-2 border-dashed border-slate-800 rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3">
-          <FileText className="w-12 h-12 text-slate-600" />
-          <h3 className="font-semibold text-slate-300 text-base">Nie wczytano żadnego pliku napisów</h3>
-          <p className="text-xs text-slate-500 max-w-sm">
+        <div className="flex-1 bg-[var(--panel)] border-2 border-dashed border-[var(--border)] rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3">
+          <div className="stat-icon-wrap" style={{ width: '48px', height: '48px' }}>
+            <FileText size={24} color="var(--accent)" />
+          </div>
+          <h3 className="font-semibold text-[var(--fg-heading)] text-base">Nie wczytano żadnego pliku napisów</h3>
+          <p className="text-xs text-[var(--fg-dim)] max-w-sm">
             Kliknij poniższy przycisk lub przeciągnij plik napisów (.srt, .ass, .ssa) albo plik wideo (.mkv, .mp4), aby rozpocząć edycję i tłumaczenie.
           </p>
           <button
+            type="button"
             onClick={() => handleOpenFile()}
-            className="mt-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 transition"
+            className="btn-primary mt-2"
           >
-            <FolderOpen className="w-4 h-4" />
-            Wybierz plik z dysku
+            <FolderOpen size={16} />
+            <span>Wybierz plik z dysku</span>
           </button>
         </div>
       )}
 
       {/* Bottom Status Line */}
-      <div className="text-xs text-slate-400 px-1 flex items-center justify-between">
-        <span>Status: <strong className="text-slate-200">{statusMessage}</strong></span>
+      <div className="text-xs text-[var(--fg-dim)] px-1 flex items-center justify-between">
+        <span className="flex items-center gap-2">
+          <span className="dot-indicator dot-working" />
+          <span>Status:</span>
+          <strong className="text-[var(--fg-heading)] font-medium">{statusMessage}</strong>
+        </span>
         {project && (
-          <span className="text-slate-500 text-[11px]">
-            Podwójny klik = edycja komórki | Prawy przycisk myszy = menu przesunięcia (Shift Up/Down)
+          <span className="text-[var(--fg-dim)] text-[11px]">
+            Podwójny klik = edycja | Prawy przycisk myszy = menu przesunięcia (Shift Up/Down)
           </span>
         )}
       </div>

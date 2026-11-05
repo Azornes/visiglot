@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import {
   Save,
-  Sliders,
   Camera,
   Languages,
   Subtitles,
   Monitor,
   Check,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+  Bot,
+  KeyRound,
+  FileCode,
 } from 'lucide-react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -24,134 +29,127 @@ export const SettingsView = ({
   const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'ui'>('ocr');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
+  const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
+
   const handleSave = async () => {
     try {
       await api.saveSettings(formData);
       onUpdateSettings(formData);
       setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2000);
+      setTimeout(() => setSavedSuccess(false), 2500);
     } catch (e) {
       alert(`Błąd zapisu ustawień: ${e}`);
     }
   };
 
+  const handleReset = () => {
+    setFormData(settings);
+  };
+
   return (
-    <div className="flex flex-col h-full p-5 gap-4 overflow-hidden">
-      {/* Top Banner */}
-      <div className="bg-slate-800/80 rounded-xl p-4 border border-slate-700 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3">
-          <Sliders className="w-5 h-5 text-orange-400" />
-          <div>
-            <h3 className="font-semibold text-slate-100 text-sm">Ustawienia Systemu i Dostawców</h3>
-            <p className="text-xs text-slate-400">
-              Wspólna konfiguracja dla OCR Translator i Subtitle Translator
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {savedSuccess && (
-            <span className="text-emerald-400 text-xs font-semibold flex items-center gap-1 animate-in fade-in">
-              <Check className="w-4 h-4" /> Zapisano!
-            </span>
-          )}
-          <button
-            onClick={handleSave}
-            className="px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-orange-500/20 transition"
-          >
-            <Save className="w-4 h-4" />
-            Zapisz Ustawienia
-          </button>
-        </div>
-      </div>
-
-      {/* Tabs Header */}
-      <div className="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs font-medium">
+    <div className="flex flex-col h-full p-6 gap-5 overflow-hidden">
+      {/* Category Tabs Header (Agent Monitor Filter Chips) */}
+      <div className="flex items-center gap-2 flex-wrap">
         <button
+          type="button"
           onClick={() => setActiveTab('ocr')}
-          className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition ${
-            activeTab === 'ocr' ? 'bg-slate-800 text-orange-400 shadow' : 'text-slate-400 hover:text-slate-200'
-          }`}
+          className={`filter-chip ${activeTab === 'ocr' ? 'active' : ''}`}
         >
-          <Camera className="w-4 h-4" />
-          Silniki OCR
+          <Camera size={14} />
+          <span>Silniki OCR</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('translation')}
-          className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition ${
-            activeTab === 'translation' ? 'bg-slate-800 text-blue-400 shadow' : 'text-slate-400 hover:text-slate-200'
-          }`}
+          className={`filter-chip ${activeTab === 'translation' ? 'active' : ''}`}
         >
-          <Languages className="w-4 h-4" />
-          Dostawcy Tłumaczeń
+          <Languages size={14} />
+          <span>Dostawcy Tłumaczeń & LLM</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('subtitles')}
-          className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition ${
-            activeTab === 'subtitles' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-400 hover:text-slate-200'
-          }`}
+          className={`filter-chip ${activeTab === 'subtitles' ? 'active' : ''}`}
         >
-          <Subtitles className="w-4 h-4" />
-          Subtitle Translator
+          <Subtitles size={14} />
+          <span>Napisy & Prompty</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('ui')}
-          className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-2 transition ${
-            activeTab === 'ui' ? 'bg-slate-800 text-purple-400 shadow' : 'text-slate-400 hover:text-slate-200'
-          }`}
+          className={`filter-chip ${activeTab === 'ui' ? 'active' : ''}`}
         >
-          <Monitor className="w-4 h-4" />
-          Interfejs i Skróty
+          <Monitor size={14} />
+          <span>Interfejs & Skróty</span>
         </button>
       </div>
 
-      {/* Settings Form Body */}
-      <div className="flex-1 bg-slate-900/80 border border-slate-800 rounded-xl p-6 overflow-y-auto space-y-6 text-xs text-slate-300">
-        {/* OCR Settings */}
+      {/* Main Settings Form Body */}
+      <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-5">
+        {/* TAB 1: OCR Settings */}
         {activeTab === 'ocr' && (
-          <div className="space-y-5 max-w-3xl">
-            <div>
-              <h4 className="text-sm font-bold text-white mb-1">Tesseract OCR</h4>
-              <label className="block text-slate-400 mb-1">Ścieżka do tesseract.exe:</label>
-              <input
-                type="text"
-                value={formData.ocr.tesseract_exe_path}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    ocr: { ...formData.ocr, tesseract_exe_path: e.target.value },
-                  })
-                }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono focus:outline-none focus:border-orange-500"
-                placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
-              />
+          <div className="settings-cards-grid">
+            {/* Card: Tesseract & Capture2Text paths */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <FileCode size={17} color="var(--accent)" />
+                  <h3>Lokalne Ścieżki Silników OCR</h3>
+                </div>
+                <span className="settings-badge">Lokalne pliki EXE</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Ścieżka tesseract.exe:</label>
+                  <input
+                    type="text"
+                    value={formData.ocr.tesseract_exe_path}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ocr: { ...formData.ocr, tesseract_exe_path: e.target.value },
+                      })
+                    }
+                    className="form-input"
+                    placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
+                  />
+                  <span className="form-hint">Wymagane do działania silnika Tesseract OCR</span>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Ścieżka Capture2Text_CLI.exe:</label>
+                  <input
+                    type="text"
+                    value={formData.ocr.capture2text_exe_path}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ocr: { ...formData.ocr, capture2text_exe_path: e.target.value },
+                      })
+                    }
+                    className="form-input"
+                    placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
+                  />
+                  <span className="form-hint">Opcjonalna ścieżka do narzędzia Capture2Text</span>
+                </div>
+              </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <h4 className="text-sm font-bold text-white mb-1">Capture2Text</h4>
-              <label className="block text-slate-400 mb-1">Ścieżka do Capture2Text_CLI.exe:</label>
-              <input
-                type="text"
-                value={formData.ocr.capture2text_exe_path}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    ocr: { ...formData.ocr, capture2text_exe_path: e.target.value },
-                  })
-                }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono focus:outline-none focus:border-orange-500"
-                placeholder="C:\Capture2Text\Capture2Text_CLI.exe"
-              />
-            </div>
-
-            <div className="pt-4 border-t border-slate-800">
-              <h4 className="text-sm font-bold text-white mb-2">Baidu AIP OCR</h4>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-slate-400 mb-1">App ID:</label>
+            {/* Card: Baidu AIP Cloud OCR */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <KeyRound size={17} color="var(--accent)" />
+                  <h3>Baidu AIP OCR (Klucze API)</h3>
+                </div>
+                <span className="settings-badge">Chmura</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">App ID:</label>
                   <input
                     type="text"
                     value={formData.ocr.baidu_app_id}
@@ -161,13 +159,15 @@ export const SettingsView = ({
                         ocr: { ...formData.ocr, baidu_app_id: e.target.value },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
+                    className="form-input"
+                    placeholder="np. 12345678"
                   />
                 </div>
-                <div>
-                  <label className="block text-slate-400 mb-1">API Key:</label>
+
+                <div className="form-group">
+                  <label className="form-label">API Key:</label>
                   <input
-                    type="text"
+                    type="password"
                     value={formData.ocr.baidu_api_key}
                     onChange={(e) =>
                       setFormData({
@@ -175,11 +175,12 @@ export const SettingsView = ({
                         ocr: { ...formData.ocr, baidu_api_key: e.target.value },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
+                    className="form-input"
                   />
                 </div>
-                <div>
-                  <label className="block text-slate-400 mb-1">Secret Key:</label>
+
+                <div className="form-group">
+                  <label className="form-label">Secret Key:</label>
                   <input
                     type="password"
                     value={formData.ocr.baidu_secret_key}
@@ -189,55 +190,89 @@ export const SettingsView = ({
                         ocr: { ...formData.ocr, baidu_secret_key: e.target.value },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
+                    className="form-input"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <h4 className="text-sm font-bold text-white mb-1">Google Cloud Vision API</h4>
-              <label className="block text-slate-400 mb-1">Ścieżka do pliku service_account_creds.json lub Klucz API:</label>
-              <input
-                type="text"
-                value={formData.ocr.google_vision_creds_path}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    ocr: { ...formData.ocr, google_vision_creds_path: e.target.value },
-                  })
-                }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono focus:outline-none focus:border-orange-500"
-              />
+            {/* Card: Google Cloud Vision API */}
+            <div className="settings-card full-width">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <KeyRound size={17} color="var(--accent)" />
+                  <h3>Google Cloud Vision API</h3>
+                </div>
+                <span className="settings-badge">Service Account</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Ścieżka do pliku poświadczeń JSON (service account):</label>
+                  <input
+                    type="text"
+                    value={formData.ocr.google_vision_creds_path}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ocr: { ...formData.ocr, google_vision_creds_path: e.target.value },
+                      })
+                    }
+                    className="form-input"
+                    placeholder="C:\Users\User\credentials.json"
+                  />
+                  <span className="form-hint">
+                    Klucz konta usługi Google Cloud z uprawnieniami Cloud Vision API
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Translation Settings */}
+        {/* TAB 2: Translation Settings */}
         {activeTab === 'translation' && (
-          <div className="space-y-5 max-w-3xl">
-            <div>
-              <h4 className="text-sm font-bold text-white mb-1">DeepL API</h4>
-              <label className="block text-slate-400 mb-1">Klucz DeepL Auth Key (Free lub Pro):</label>
-              <input
-                type="password"
-                value={formData.translation.deepl_api_key}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    translation: { ...formData.translation, deepl_api_key: e.target.value },
-                  })
-                }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono focus:outline-none focus:border-blue-500"
-                placeholder="np. xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx"
-              />
+          <div className="settings-cards-grid">
+            {/* Card: DeepL API */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <KeyRound size={17} color="var(--accent)" />
+                  <h3>DeepL Translator</h3>
+                </div>
+                <span className="settings-badge">Free / Pro</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">DeepL API Key:</label>
+                  <input
+                    type="password"
+                    value={formData.translation.deepl_api_key}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        translation: { ...formData.translation, deepl_api_key: e.target.value },
+                      })
+                    }
+                    className="form-input"
+                    placeholder="Klucz API DeepL (kończący się na :fx dla wersji darmowej)"
+                  />
+                  <span className="form-hint">Obsługuje zarówno konta darmowe jak i komercyjne</span>
+                </div>
+              </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <h4 className="text-sm font-bold text-white mb-2">OpenAI / Dowolny Custom LLM (Ollama, LM Studio, vLLM)</h4>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-slate-400 mb-1">API Base URL:</label>
+            {/* Card: Custom LLM / OpenAI */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Bot size={17} color="var(--accent)" />
+                  <h3>OpenAI & Custom LLM</h3>
+                </div>
+                <span className="settings-badge active">Ollama / LM Studio / OpenAI</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Adres URL punktu końcowego API:</label>
                   <input
                     type="text"
                     value={formData.translation.openai_api_url}
@@ -247,50 +282,57 @@ export const SettingsView = ({
                         translation: { ...formData.translation, openai_api_url: e.target.value },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
+                    className="form-input"
                     placeholder="https://api.openai.com/v1 lub http://localhost:11434/v1"
                   />
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-400 mb-1">API Key:</label>
-                    <input
-                      type="password"
-                      value={formData.translation.openai_api_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: { ...formData.translation, openai_api_key: e.target.value },
-                        })
-                      }
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
-                      placeholder="sk-..."
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Model Name:</label>
-                    <input
-                      type="text"
-                      value={formData.translation.openai_model}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: { ...formData.translation, openai_model: e.target.value },
-                        })
-                      }
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
-                      placeholder="gpt-4o-mini lub llama3"
-                    />
-                  </div>
+
+                <div className="form-group">
+                  <label className="form-label">Nazwa Modelu:</label>
+                  <input
+                    type="text"
+                    value={formData.translation.openai_model}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        translation: { ...formData.translation, openai_model: e.target.value },
+                      })
+                    }
+                    className="form-input"
+                    placeholder="gpt-4o-mini lub llama3:latest"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Klucz API:</label>
+                  <input
+                    type="password"
+                    value={formData.translation.openai_api_key}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        translation: { ...formData.translation, openai_api_key: e.target.value },
+                      })
+                    }
+                    className="form-input"
+                    placeholder="sk-..."
+                  />
                 </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <h4 className="text-sm font-bold text-white mb-2">Grok Free (Chrome Automation)</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-400 mb-1">Chrome Executable Path:</label>
+            {/* Card: Grok & EdgeGPT */}
+            <div className="settings-card full-width">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Sparkles size={17} color="var(--accent)" />
+                  <h3>Grok & Pozostali Dostawcy</h3>
+                </div>
+                <span className="settings-badge">Automatyzacja</span>
+              </div>
+              <div className="settings-card-body grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="form-group">
+                  <label className="form-label">Ścieżka do przeglądarki Chrome:</label>
                   <input
                     type="text"
                     value={formData.translation.grok_chrome_path}
@@ -300,11 +342,12 @@ export const SettingsView = ({
                         translation: { ...formData.translation, grok_chrome_path: e.target.value },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
+                    className="form-input"
                   />
                 </div>
-                <div>
-                  <label className="block text-slate-400 mb-1">ChromeDriver Path:</label>
+
+                <div className="form-group">
+                  <label className="form-label">Ścieżka do chromedriver.exe:</label>
                   <input
                     type="text"
                     value={formData.translation.grok_chromedriver_path}
@@ -314,7 +357,7 @@ export const SettingsView = ({
                         translation: { ...formData.translation, grok_chromedriver_path: e.target.value },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
+                    className="form-input"
                   />
                 </div>
               </div>
@@ -322,149 +365,238 @@ export const SettingsView = ({
           </div>
         )}
 
-        {/* Subtitle Settings */}
+        {/* TAB 3: Subtitles Settings */}
         {activeTab === 'subtitles' && (
-          <div className="space-y-5 max-w-3xl">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-slate-400 mb-1">Domyślny rozmiar paczki (chunk size):</label>
-                <input
-                  type="number"
-                  min="10"
-                  max="300"
-                  value={formData.subtitles.default_chunk_size}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      subtitles: { ...formData.subtitles, default_chunk_size: Number(e.target.value) },
-                    })
-                  }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
-                />
+          <div className="settings-cards-grid">
+            {/* Batch & Auto-Save Card */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Sliders size={17} color="var(--accent)" />
+                  <h3>Parametry Paczek (Chunking)</h3>
+                </div>
+                <span className="settings-badge">Tłumaczenie napisów</span>
               </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">Interwał auto-zapisu (.progress.json):</label>
-                <div className="flex items-center gap-2">
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Domyślny rozmiar paczki (liczba linii):</label>
                   <input
                     type="number"
-                    min="1"
-                    max="60"
+                    value={formData.subtitles.default_chunk_size}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        subtitles: {
+                          ...formData.subtitles,
+                          default_chunk_size: parseInt(e.target.value) || 50,
+                        },
+                      })
+                    }
+                    min={5}
+                    max={500}
+                    className="form-input"
+                  />
+                  <span className="form-hint">Zalecane: 50–100 linii dla optymalnej stabilności LLM</span>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Interwał automatycznego zapisu (minuty):</label>
+                  <input
+                    type="number"
                     value={formData.subtitles.auto_save_interval_mins}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
-                        subtitles: { ...formData.subtitles, auto_save_interval_mins: Number(e.target.value) },
+                        subtitles: {
+                          ...formData.subtitles,
+                          auto_save_interval_mins: parseInt(e.target.value) || 5,
+                        },
                       })
                     }
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
+                    min={1}
+                    max={60}
+                    className="form-input"
                   />
-                  <span className="text-slate-400">minut</span>
+                  <span className="form-hint">Zapis do pliku .progress.json</span>
                 </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <label className="block text-slate-400 mb-1">Domyślny Profil Promptu:</label>
-              <select
-                value={formData.subtitles.prompt_profile}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    subtitles: { ...formData.subtitles, prompt_profile: e.target.value },
-                  })
-                }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
-              >
-                <option value="general">Standardowy (General)</option>
-                <option value="english_polish">Angielski → Polski</option>
-                <option value="chinese_cultivation">Chiński (Donghua / Kultywacja / Mitologia)</option>
-                <option value="custom">Własny niestandardowy prompt</option>
-              </select>
-            </div>
-
-            {formData.subtitles.prompt_profile === 'custom' && (
-              <div>
-                <label className="block text-slate-400 mb-1">Własna treść promptu systemowego:</label>
-                <textarea
-                  value={formData.subtitles.custom_prompt}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      subtitles: { ...formData.subtitles, custom_prompt: e.target.value },
-                    })
-                  }
-                  rows={4}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono text-xs"
-                />
+            {/* Prompts Profile Card */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Sparkles size={17} color="var(--accent)" />
+                  <h3>Profile Promptów Tłumaczeniowych</h3>
+                </div>
+                <span className="settings-badge active">{formData.subtitles.prompt_profile}</span>
               </div>
-            )}
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Domyślny profil tłumaczenia:</label>
+                  <select
+                    value={formData.subtitles.prompt_profile}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        subtitles: {
+                          ...formData.subtitles,
+                          prompt_profile: e.target.value,
+                        },
+                      })
+                    }
+                    className="sort-select w-full"
+                  >
+                    <option value="general">Ogólny (Dialogi filmowe)</option>
+                    <option value="english_polish">Angielski &rarr; Polski</option>
+                    <option value="chinese_cultivation">Chiński (Donghua / Kultywacja / Mitologia)</option>
+                    <option value="custom">Własny niestandardowy prompt</option>
+                  </select>
+                </div>
+
+                {formData.subtitles.prompt_profile === 'custom' && (
+                  <div className="form-group">
+                    <label className="form-label">Własna treść promptu systemowego:</label>
+                    <textarea
+                      value={formData.subtitles.custom_prompt}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          subtitles: { ...formData.subtitles, custom_prompt: e.target.value },
+                        })
+                      }
+                      rows={4}
+                      className="form-input font-mono text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
-        {/* UI Settings */}
+        {/* TAB 4: UI & Shortcuts */}
         {activeTab === 'ui' && (
-          <div className="space-y-5 max-w-3xl">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-slate-400 mb-1">Motyw Aplikacji:</label>
-                <select
-                  value={formData.ui.theme}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      ui: { ...formData.ui, theme: e.target.value as any },
-                    })
-                  }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
-                >
-                  <option value="dark">Ciemny (Dark)</option>
-                  <option value="light">Jasny (Light)</option>
-                  <option value="system">Zgodny z systemem Windows</option>
-                </select>
+          <div className="settings-cards-grid">
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Monitor size={17} color="var(--accent)" />
+                  <h3>Wygląd i Skalowanie</h3>
+                </div>
+                <span className="settings-badge">Interfejs</span>
               </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Motyw Aplikacji:</label>
+                  <select
+                    value={formData.ui.theme}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ui: { ...formData.ui, theme: e.target.value as 'dark' | 'light' | 'system' },
+                      })
+                    }
+                    className="sort-select w-full"
+                  >
+                    <option value="dark">Ciemny (Dark / Claude Warm Charcoal)</option>
+                    <option value="light">Jasny (Light / Paper Warm)</option>
+                    <option value="system">Zgodny z systemem Windows</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block text-slate-400 mb-1">Skalowanie UI:</label>
-                <select
-                  value={formData.ui.scaling}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      ui: { ...formData.ui, scaling: e.target.value },
-                    })
-                  }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
-                >
-                  <option value="80%">80%</option>
-                  <option value="90%">90%</option>
-                  <option value="100%">100% (Domyślne)</option>
-                  <option value="110%">110%</option>
-                  <option value="120%">120%</option>
-                </select>
+                <div className="form-group">
+                  <label className="form-label">Skalowanie interfejsu:</label>
+                  <select
+                    value={formData.ui.scaling}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ui: { ...formData.ui, scaling: e.target.value },
+                      })
+                    }
+                    className="sort-select w-full"
+                  >
+                    <option value="80%">80%</option>
+                    <option value="90%">90%</option>
+                    <option value="100%">100% (Domyślne)</option>
+                    <option value="110%">110%</option>
+                    <option value="120%">120%</option>
+                  </select>
+                </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800">
-              <label className="block text-slate-400 mb-1">Globalny Skrót Klawiszowy (OCR Capture):</label>
-              <input
-                type="text"
-                value={formData.ui.global_hotkey}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    ui: { ...formData.ui, global_hotkey: e.target.value },
-                  })
-                }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 font-mono"
-                placeholder="Control+Alt+x"
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Kombinacja klawiszy wywołująca OCR z dowolnego miejsca w systemie (np. Control+Alt+x lub Alt+Win+t).
-              </p>
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <KeyRound size={17} color="var(--accent)" />
+                  <h3>Globalny Skrót Klawiszowy</h3>
+                </div>
+                <span className="settings-badge active">Windows Hook</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Skrót natychmiastowego OCR:</label>
+                  <input
+                    type="text"
+                    value={formData.ui.global_hotkey}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ui: { ...formData.ui, global_hotkey: e.target.value },
+                      })
+                    }
+                    className="form-input font-mono"
+                    placeholder="Control+Alt+x"
+                  />
+                  <span className="form-hint">
+                    Kombinacja klawiszy wywołująca OCR z dowolnego programu (np. Control+Alt+x lub Alt+Win+t).
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Sticky Action Bar (Exact Agent Monitor style) */}
+      <div className="settings-action-bar">
+        <div className="action-bar-status">
+          {savedSuccess ? (
+            <span className="saved-badge">
+              <Check size={16} /> Ustawienia pomyślnie zapisane!
+            </span>
+          ) : hasUnsavedChanges ? (
+            <span className="unsaved-badge">
+              <span className="dot-indicator dot-needs" /> Masz niezapisane zmiany
+            </span>
+          ) : (
+            <span className="text-xs text-[var(--fg-dim)]">Wszystkie ustawienia są zsynchronizowane</span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          {hasUnsavedChanges && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="btn-secondary"
+            >
+              <RotateCcw size={14} />
+              <span>Cofnij zmiany</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleSave}
+            className="btn-primary"
+          >
+            <Save size={14} />
+            <span>Zapisz Ustawienia</span>
+          </button>
+        </div>
       </div>
     </div>
   );

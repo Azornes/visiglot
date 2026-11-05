@@ -56,7 +56,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       };
 
       setMessages((prev) => [...prev, botMsg]);
-    } catch (e: any) {
+    } catch (e: unknown) {
       const errorMsg: ChatMessage = {
         id: Math.random().toString(),
         sender: 'assistant',
@@ -76,65 +76,79 @@ export const ChatView = ({ settings }: ChatViewProps) => {
   };
 
   return (
-    <div className="flex flex-col h-full p-5 gap-4 overflow-hidden">
-      {/* Top Banner */}
-      <div className="bg-slate-800/80 rounded-xl p-4 border border-slate-700 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3">
-          <Bot className="w-5 h-5 text-purple-400" />
-          <div>
-            <h3 className="font-semibold text-slate-100 text-sm">Czat ze Sztuczną Inteligencją (Chat AI)</h3>
-            <p className="text-xs text-slate-400">
-              Dostawca: <strong className="text-slate-200">{settings.translation.active_provider}</strong>
-            </p>
+    <div className="flex flex-col h-full p-6 gap-4 overflow-hidden">
+      {/* Top Banner (Agent Monitor Style) */}
+      <div className="settings-card">
+        <div className="settings-card-header">
+          <div className="settings-card-title">
+            <Bot size={18} color="var(--accent)" />
+            <h3>Asystent Językowy & Terminologia (Chat AI)</h3>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="settings-badge active">
+              {settings.translation.active_provider}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setMessages([
+                  {
+                    id: '1',
+                    sender: 'assistant',
+                    content: 'Historia czatu została wyczyszczona.',
+                    timestamp: new Date().toLocaleTimeString(),
+                  },
+                ])
+              }
+              className="btn-secondary"
+              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+              title="Wyczyść historię czatu"
+            >
+              <Trash2 size={13} />
+              <span>Wyczyść</span>
+            </button>
           </div>
         </div>
-
-        <button
-          onClick={() =>
-            setMessages([
-              {
-                id: '1',
-                sender: 'assistant',
-                content: 'Historia czatu została wyczyszczona.',
-                timestamp: new Date().toLocaleTimeString(),
-              },
-            ])
-          }
-          className="p-1.5 hover:bg-slate-700 text-slate-400 hover:text-red-400 rounded-lg text-xs flex items-center gap-1 transition"
-          title="Wyczyść historię czatu"
-        >
-          <Trash2 className="w-4 h-4" />
-          Wyczyść
-        </button>
       </div>
 
-      {/* Suggested Prompts Pill Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-        <span className="text-slate-500 flex items-center gap-1 shrink-0">
-          <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Szablony:
+      {/* Suggested Prompts / Filter Chips */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <span className="text-xs text-[var(--fg-dim)] flex items-center gap-1 shrink-0 font-medium">
+          <Sparkles size={13} color="var(--accent)" /> Szablony:
         </span>
         <button
+          type="button"
           onClick={() =>
             setInputText(
               'Wyjaśnij i przetłumacz poziomy chińskiej kultywacji (Qi Condensation, Foundation Establishment, Core Formation, Nascent Soul) na język polski.'
             )
           }
-          className="px-3 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-full text-slate-300 transition shrink-0"
+          className="filter-chip"
         >
           Donghua: Poziomy Kultywacji
         </button>
         <button
+          type="button"
           onClick={() =>
             setInputText('Sprawdź poniższe zdanie pod kątem naturalnego brzmienia w języku polskim: ')
           }
-          className="px-3 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-full text-slate-300 transition shrink-0"
+          className="filter-chip"
         >
-          Korekta językowa
+          Korekta językowa dialogów
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setInputText('Przetłumacz i sformatuj ten fragment dialogu do pliku napisów ASS zachowując znaczniki: ')
+          }
+          className="filter-chip"
+        >
+          Formatowanie tagów ASS
         </button>
       </div>
 
-      {/* Chat Messages Log */}
-      <div className="flex-1 bg-slate-900/80 border border-slate-800 rounded-xl p-4 overflow-y-auto space-y-4 shadow-inner">
+      {/* Chat Messages Stream */}
+      <div className="flex-1 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-4 shadow-inner">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -143,35 +157,40 @@ export const ChatView = ({ settings }: ChatViewProps) => {
             }`}
           >
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                msg.sender === 'user' ? 'bg-blue-600 text-white' : 'bg-purple-600/80 text-white'
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-xs ${
+                msg.sender === 'user'
+                  ? 'bg-[var(--accent)] shadow-md'
+                  : 'bg-[var(--control-bg)] border border-[var(--border-strong)] text-[var(--fg-heading)]'
               }`}
             >
-              {msg.sender === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+              {msg.sender === 'user' ? <User size={15} /> : <Bot size={15} color="var(--accent)" />}
             </div>
 
             <div
-              className={`rounded-2xl p-3.5 text-xs leading-relaxed shadow-sm relative group ${
+              className={`rounded-2xl p-3.5 text-xs leading-relaxed shadow-sm relative group border ${
                 msg.sender === 'user'
-                  ? 'bg-blue-600 text-white rounded-tr-none'
-                  : 'bg-slate-800 border border-slate-700 text-slate-100 rounded-tl-none'
+                  ? 'bg-[var(--accent)] text-white border-transparent rounded-tr-none'
+                  : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg)] rounded-tl-none'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1 gap-4">
-                <span>{msg.sender === 'user' ? 'Ty' : msg.provider || 'Asystent'}</span>
+              <div className={`flex items-center justify-between text-[10.5px] mb-1.5 gap-4 ${
+                msg.sender === 'user' ? 'text-white/80' : 'text-[var(--fg-dim)]'
+              }`}>
+                <span className="font-semibold">{msg.sender === 'user' ? 'Ty' : msg.provider || 'Asystent'}</span>
                 <span>{msg.timestamp}</span>
               </div>
-              <div className="whitespace-pre-wrap select-text">{msg.content}</div>
+              <div className="whitespace-pre-wrap select-text font-sans">{msg.content}</div>
 
               <button
+                type="button"
                 onClick={() => copyMessage(msg.id, msg.content)}
-                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 hover:bg-black/30 rounded text-slate-400 hover:text-white transition"
-                title="Kopiuj"
+                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 hover:bg-black/30 rounded text-slate-300 hover:text-white transition"
+                title="Kopiuj treść"
               >
                 {copiedId === msg.id ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check size={13} color="var(--c-new)" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy size={13} />
                 )}
               </button>
             </div>
@@ -179,33 +198,38 @@ export const ChatView = ({ settings }: ChatViewProps) => {
         ))}
       </div>
 
-      {/* Input Box */}
-      <div className="bg-slate-800 rounded-xl p-2 border border-slate-700 flex items-center gap-2 shadow-sm">
-        <textarea
-          value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSend();
-            }
-          }}
-          placeholder="Napisz wiadomość... (Enter aby wysłać, Shift+Enter nowa linia)"
-          rows={2}
-          className="flex-1 bg-transparent resize-none focus:outline-none text-xs text-slate-100 placeholder:text-slate-500 px-2 py-1"
-        />
+      {/* Bottom Message Input Box */}
+      <div className="settings-card" style={{ padding: '10px 14px' }}>
+        <div className="flex items-center gap-3">
+          <textarea
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder="Napisz wiadomość do asystenta... (Wciśnij Enter aby wysłać, Shift+Enter dla nowej linii)"
+            rows={2}
+            className="flex-1 bg-transparent resize-none border-none outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed"
+          />
 
-        <button
-          onClick={() => handleSend()}
-          disabled={!inputText.trim() || isLoading}
-          className="p-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-xl shadow transition"
-        >
-          {isLoading ? (
-            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <Send className="w-4 h-4" />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => handleSend()}
+            disabled={!inputText.trim() || isLoading}
+            className="btn-primary"
+            style={{ padding: '10px 16px' }}
+          >
+            {isLoading ? (
+              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Send size={15} />
+            )}
+            <span>Wyślij</span>
+          </button>
+        </div>
       </div>
     </div>
   );

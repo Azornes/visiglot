@@ -1,0 +1,150 @@
+@echo off
+setlocal EnableExtensions EnableDelayedExpansion
+cd /d "%~dp0"
+chcp 65001 >nul
+title OCR Subtitle Translator - Szybki Start DEV
+
+:: Inicjalizacja kolorów ANSI dla Windows 10/11
+for /f "tokens=1,2 delims=#" %%a in ('"prompt #$H#$E# & echo on & for %%b in (1) do rem"') do set "ESC=%%b"
+set "C_RESET=%ESC%[0m"
+set "C_BOLD=%ESC%[1m"
+set "C_CYAN=%ESC%[96m"
+set "C_GREEN=%ESC%[92m"
+set "C_YELLOW=%ESC%[93m"
+set "C_RED=%ESC%[91m"
+set "C_WHITE=%ESC%[97m"
+set "C_GRAY=%ESC%[90m"
+
+echo.
+echo   %C_CYAN%╭────────────────────────────────────────────────────────────────────────╮%C_RESET%
+echo   %C_CYAN%│%C_RESET%        %C_BOLD%%C_WHITE%OCR SUBTITLE TRANSLATOR - ŚRODOWISKO DEWELOPERSKIE%C_RESET%        %C_CYAN%│%C_RESET%
+echo   %C_CYAN%╰────────────────────────────────────────────────────────────────────────╯%C_RESET%
+echo.
+
+:: 1. Pre-flight checks narzędzi systemowych
+echo %C_CYAN%[PRE-FLIGHT]%C_RESET% Sprawdzanie wymaganych narzędzi systemowych...
+
+set "MISSING_TOOL=0"
+
+where git >nul 2>&1
+if errorlevel 1 (
+    echo   %C_RED%  ✗ Brak narzędzia Git w zmiennej PATH.%C_RESET%
+    set "MISSING_TOOL=1"
+) else (
+    echo   %C_GREEN%  ✓ Git jest dostępny.%C_RESET%
+)
+
+where node >nul 2>&1
+if errorlevel 1 (
+    echo   %C_RED%  ✗ Brak środowiska Node.js w zmiennej PATH.%C_RESET%
+    set "MISSING_TOOL=1"
+) else (
+    echo   %C_GREEN%  ✓ Node.js jest dostępny.%C_RESET%
+)
+
+where npm >nul 2>&1
+if errorlevel 1 (
+    echo   %C_RED%  ✗ Brak menedżera npm w zmiennej PATH.%C_RESET%
+    set "MISSING_TOOL=1"
+) else (
+    echo   %C_GREEN%  ✓ npm jest dostępny.%C_RESET%
+)
+
+where cargo >nul 2>&1
+if errorlevel 1 (
+    echo   %C_RED%  ✗ Brak narzędzia Cargo [Rust] w zmiennej PATH.%C_RESET%
+    set "MISSING_TOOL=1"
+) else (
+    echo   %C_GREEN%  ✓ Cargo jest dostępny.%C_RESET%
+)
+
+where rustc >nul 2>&1
+if errorlevel 1 (
+    echo   %C_RED%  ✗ Brak kompilatora rustc w zmiennej PATH.%C_RESET%
+    set "MISSING_TOOL=1"
+) else (
+    echo   %C_GREEN%  ✓ Kompilator rustc jest dostępny.%C_RESET%
+)
+
+if "!MISSING_TOOL!"=="1" (
+    echo.
+    echo %C_RED%[BŁĄD] Zainstaluj brakujące narzędzia i upewnij się, że są dodane do PATH.%C_RESET%
+    pause
+    exit /b 1
+)
+
+:: 2. Sprawdzanie i auto-instalacja zależności
+echo %C_CYAN%[DEPENDENCY]%C_RESET% Sprawdzanie zależności projektu...
+if not exist "node_modules\" (
+    echo %C_YELLOW%[DEPENDENCY] Brak folderu node_modules. Uruchamianie instalacji npm install...%C_RESET%
+    call npm install
+    if errorlevel 1 (
+        echo %C_RED%[BŁĄD] Instalacja zależności npm zakończona niepowodzeniem.%C_RESET%
+        pause
+        exit /b 1
+    )
+) else (
+    echo   %C_GREEN%  ✓ Zależności Node.js [node_modules] są obecne.%C_RESET%
+)
+
+:: 3. Bezpieczne zamykanie WYŁĄCZNIE instancji TEJ aplikacji (nigdy globalnych narzędzi typu cargo/python!)
+call :check_running_process "ocr-subtitle-translator.exe"
+call :check_running_process "ocr_subtitle_translator.exe"
+
+:: 4. Kontrola kolizji portu deweloperskiego (port 5173 dla Vite)
+echo %C_CYAN%[PORT-CHECK]%C_RESET% Sprawdzanie dostępności portu 5173...
+set "PORT_IN_USE=0"
+set "PORT_PID="
+for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 "') do (
+    set "PORT_PID=%%p"
+    set "PORT_IN_USE=1"
+)
+if "!PORT_IN_USE!"=="1" (
+    echo %C_YELLOW%[PORT-CHECK] Wykryto aktywność na porcie 5173 [PID: !PORT_PID!].%C_RESET%
+    echo %C_GRAY%Czyszczenie zawieszonych procesów powiązanych z projektem ocrTranslator-Rust...%C_RESET%
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in 'cargo.exe','rustc.exe','node.exe') -and ($_.CommandLine -like '*ocrTranslator-Rust*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+    ping 127.0.0.1 -n 2 >nul
+) else (
+    echo   %C_GREEN%  ✓ Port deweloperski 5173 jest wolny.%C_RESET%
+)
+
+:: 5. Uruchomienie środowiska deweloperskiego z automatycznym wywołaniem naprawy w razie błędu
+set "DEV_RETRIED=0"
+
+:launch_dev
+echo.
+echo %C_GREEN%[DEV]%C_RESET% Uruchamianie środowiska deweloperskiego Tauri 2...
+call npx tauri dev %*
+set "EXIT_CODE=%ERRORLEVEL%"
+
+if %EXIT_CODE% neq 0 (
+    echo.
+    echo   %C_YELLOW%[AUTO-NAPRAWA] Wykryto nieoczekiwane zakończenie procesu [kod: %EXIT_CODE%].%C_RESET%
+    echo   %C_GRAY%[AUTO-NAPRAWA] Uruchamianie cichej procedury naprawy pamięci podręcznej...%C_RESET%
+    call "%~dp0START_MENU.bat" repair --silent
+    if "!DEV_RETRIED!"=="0" (
+        set "DEV_RETRIED=1"
+        echo.
+        echo   %C_CYAN%[AUTO-NAPRAWA] Ponawianie próby uruchomienia [próba 2/2]...%C_RESET%
+        ping 127.0.0.1 -n 2 >nul
+        goto :launch_dev
+    ) else (
+        echo.
+        echo   %C_RED%[BŁĄD] Uruchomienie nie powiodło się po zresetowaniu pamięci podręcznej.%C_RESET%
+        echo   %C_GRAY%Sprawdź powyższe logi błędów kompilacji lub kodu aplikacji.%C_RESET%
+        pause
+    )
+)
+
+endlocal
+exit /b %EXIT_CODE%
+
+:check_running_process
+set "PNAME=%~1"
+tasklist /FI "IMAGENAME eq %PNAME%" 2>nul | find /I /N "%PNAME%">nul
+if "%ERRORLEVEL%"=="0" (
+    echo %C_YELLOW%[OSTRZEŻENIE] Proces %PNAME% jest uruchomiony. Zamykanie instancji...%C_RESET%
+    taskkill /F /IM %PNAME% >nul 2>&1
+    ping 127.0.0.1 -n 2 >nul
+)
+exit /b 0

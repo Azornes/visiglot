@@ -5,6 +5,12 @@ import {
   Bot,
   History as HistoryIcon,
   Settings as SettingsIcon,
+  ChevronsLeft,
+  ChevronsRight,
+  Sun,
+  Moon,
+  Sparkles,
+  Command,
 } from 'lucide-react';
 import type { AppSettings, HistoryItem } from './types';
 import { api } from './api/tauri';
@@ -16,6 +22,9 @@ import { SettingsView } from './components/settings/SettingsView';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>('ocr');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>({
     ocr: {
@@ -84,9 +93,35 @@ export function App() {
   useEffect(() => {
     api
       .getSettings()
-      .then((s) => setSettings(s))
+      .then((s) => {
+        setSettings(s);
+        if (s.ui?.theme === 'light' || s.ui?.theme === 'dark') {
+          setTheme(s.ui.theme);
+        }
+      })
       .catch((err) => console.error('Failed to load settings:', err));
   }, []);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast(null);
+    }, 3200);
+  };
+
+  const handleToggleTheme = () => {
+    const nextTheme: 'dark' | 'light' = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    const updated: AppSettings = {
+      ...settings,
+      ui: {
+        ...settings.ui,
+        theme: nextTheme,
+      },
+    };
+    setSettings(updated);
+    api.saveSettings(updated).catch(() => {});
+  };
 
   const handleAddHistory = (item: OcrItemHistory) => {
     const newItem: HistoryItem = {
@@ -105,143 +140,227 @@ export function App() {
       localStorage.setItem('ocr_translator_history', JSON.stringify(updated));
       return updated;
     });
+
+    showToast('Dodano do historii operacji', 'success');
   };
 
   const handleClearHistory = () => {
     setHistory([]);
     localStorage.removeItem('ocr_translator_history');
+    showToast('Wyczyszczono historię', 'info');
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 font-sans">
+    <div className="app-container" data-theme={theme}>
       {/* Sidebar Navigation */}
-      <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between p-4 shrink-0 select-none">
-        <div>
-          {/* Logo */}
-          <div className="flex items-center gap-3 px-2 py-3 mb-6 border-b border-slate-800/80">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-orange-500 to-amber-400 flex items-center justify-center text-white shadow-lg shadow-orange-500/20 font-black text-lg">
-              Ω
+      <aside className={`app-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+        {/* Sidebar Header */}
+        <div className="sidebar-header">
+          <div
+            className="sidebar-brand"
+            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            title={isSidebarCollapsed ? 'Rozwiń pasek boczny' : 'OCR & Subtitle Translator'}
+          >
+            <div className="sidebar-logo">
+              <span>Ω</span>
             </div>
-            <div>
-              <h1 className="font-bold text-sm tracking-tight text-white flex items-center gap-1.5">
-                OCR Translator <span className="text-orange-400 text-xs">v3</span>
-              </h1>
-              <p className="text-[11px] text-slate-400 font-medium">& Subtitle Studio</p>
-            </div>
+            {!isSidebarCollapsed && (
+              <div className="sidebar-brand-text">
+                <span className="sidebar-title">OCR Translator</span>
+                <span className="sidebar-subtitle">& Subtitle Studio</span>
+              </div>
+            )}
           </div>
 
-          {/* Navigation Buttons */}
-          <nav className="space-y-1.5">
-            <button
-              onClick={() => setActiveTab('ocr')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === 'ocr'
-                  ? 'bg-gradient-to-r from-orange-500/20 to-amber-500/10 text-orange-400 border border-orange-500/30 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <Camera className="w-4 h-4" />
-              OCR Translator
-            </button>
-
-            <button
-              onClick={() => setActiveTab('subtitles')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === 'subtitles'
-                  ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-400 border border-emerald-500/30 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <Subtitles className="w-4 h-4" />
-              Subtitle Translator
-            </button>
-
-            <button
-              onClick={() => setActiveTab('chat')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === 'chat'
-                  ? 'bg-gradient-to-r from-purple-500/20 to-indigo-500/10 text-purple-400 border border-purple-500/30 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <Bot className="w-4 h-4" />
-              Chat AI
-            </button>
-
-            <button
-              onClick={() => setActiveTab('history')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === 'history'
-                  ? 'bg-gradient-to-r from-blue-500/20 to-cyan-500/10 text-blue-400 border border-blue-500/30 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <HistoryIcon className="w-4 h-4" />
-              Historia ({history.length})
-            </button>
-
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                activeTab === 'settings'
-                  ? 'bg-gradient-to-r from-slate-700/50 to-slate-800 text-slate-100 border border-slate-600 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <SettingsIcon className="w-4 h-4" />
-              Ustawienia
-            </button>
-          </nav>
+          <button
+            type="button"
+            className="sidebar-toggle-btn"
+            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            title={isSidebarCollapsed ? 'Rozwiń pasek' : 'Zwiń pasek'}
+          >
+            {isSidebarCollapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
+          </button>
         </div>
 
-        {/* Bottom Badge / System Info */}
-        <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3 text-[11px] text-slate-400 space-y-1">
-          <div className="flex items-center justify-between">
-            <span>Dostawca tłumaczeń:</span>
-            <span className="font-semibold text-slate-200">{settings.translation.active_provider}</span>
+        {/* Navigation List */}
+        <nav className="sidebar-nav">
+          <div className="sidebar-nav-list">
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeTab === 'ocr' ? 'active' : ''}`}
+              onClick={() => setActiveTab('ocr')}
+              title={isSidebarCollapsed ? 'OCR Translator' : undefined}
+            >
+              <span className="nav-item-icon">
+                <Camera size={18} />
+              </span>
+              {!isSidebarCollapsed && <span className="nav-item-label">OCR Translator</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeTab === 'subtitles' ? 'active' : ''}`}
+              onClick={() => setActiveTab('subtitles')}
+              title={isSidebarCollapsed ? 'Tłumacz Napisów' : undefined}
+            >
+              <span className="nav-item-icon">
+                <Subtitles size={18} />
+              </span>
+              {!isSidebarCollapsed && <span className="nav-item-label">Napisy (Subtitles)</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeTab === 'chat' ? 'active' : ''}`}
+              onClick={() => setActiveTab('chat')}
+              title={isSidebarCollapsed ? 'Asystent AI (Chat)' : undefined}
+            >
+              <span className="nav-item-icon">
+                <Bot size={18} />
+              </span>
+              {!isSidebarCollapsed && <span className="nav-item-label">Asystent AI</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeTab === 'history' ? 'active' : ''}`}
+              onClick={() => setActiveTab('history')}
+              title={isSidebarCollapsed ? `Historia (${history.length})` : undefined}
+            >
+              <span className="nav-item-icon">
+                <HistoryIcon size={18} />
+              </span>
+              {!isSidebarCollapsed && <span className="nav-item-label">Historia</span>}
+              {history.length > 0 && (
+                <span className="nav-item-badge">{history.length}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+              onClick={() => setActiveTab('settings')}
+              title={isSidebarCollapsed ? 'Ustawienia' : undefined}
+            >
+              <span className="nav-item-icon">
+                <SettingsIcon size={18} />
+              </span>
+              {!isSidebarCollapsed && <span className="nav-item-label">Ustawienia</span>}
+            </button>
           </div>
-          <div className="flex items-center justify-between text-slate-500">
-            <span>Skrót globalny:</span>
-            <span className="font-mono text-slate-400">{settings.ui.global_hotkey}</span>
-          </div>
+        </nav>
+
+        {/* Sidebar Footer with Theme Switcher and Quick Info */}
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-nav-item"
+            onClick={handleToggleTheme}
+            title={isSidebarCollapsed ? `Przełącz motyw (${theme === 'dark' ? 'Jasny' : 'Ciemny'})` : undefined}
+          >
+            <span className="nav-item-icon">
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </span>
+            {!isSidebarCollapsed && (
+              <span className="nav-item-label">
+                {theme === 'dark' ? 'Tryb jasny' : 'Tryb ciemny'}
+              </span>
+            )}
+          </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-hidden bg-slate-950 flex flex-col">
-        {activeTab === 'ocr' && (
-          <OcrView
-            settings={settings}
-            onUpdateSettings={setSettings}
-            onAddHistory={handleAddHistory}
-          />
-        )}
+      {/* Main Viewport */}
+      <div className="main-viewport">
+        {/* Topbar Header */}
+        <header className="topbar">
+          <div className="app-header">
+            <div className="brand">
+              <div className="brand-text">
+                <h1>
+                  {activeTab === 'ocr' && 'Przechwytywanie i Rozpoznawanie Ekranu (OCR)'}
+                  {activeTab === 'subtitles' && 'Zaawansowane Studio Napisów Filmowych'}
+                  {activeTab === 'chat' && 'Zintegrowany Asystent Językowy AI'}
+                  {activeTab === 'history' && 'Historia Operacji i Tłumaczeń'}
+                  {activeTab === 'settings' && 'Konfiguracja Silników i Narzędzi'}
+                </h1>
+                <div className="subtitle">
+                  {activeTab === 'ocr' && 'Przechwytuj obszar ekranu, rozpoznawaj tekst wieloma silnikami i tłumacz w czasie rzeczywistym'}
+                  {activeTab === 'subtitles' && 'Tłumaczenie wsadowe SRT i ASS z zachowaniem dokładnych stylów i znaczników'}
+                  {activeTab === 'chat' && 'Konsultacja terminologii, stylu kultywacji Donghua i promptów tłumaczeniowych'}
+                  {activeTab === 'history' && `Przeglądaj, kopiuj lub wczytuj ponownie (${history.length} zapisanych wpisów)`}
+                  {activeTab === 'settings' && 'Wspólna baza kluczy API, silniki OCR, dostawcy tłumaczeń i preferencje'}
+                </div>
+              </div>
+            </div>
 
-        {activeTab === 'subtitles' && (
-          <SubtitleView
-            settings={settings}
-            onUpdateSettings={setSettings}
-          />
-        )}
+            <div className="header-actions">
+              <div className="pill calm">
+                <span className="dot-indicator dot-working" />
+                <span>{settings.translation.active_provider}</span>
+              </div>
 
-        {activeTab === 'chat' && (
-          <ChatView settings={settings} />
-        )}
+              <div className="pill calm" title="Globalny skrót klawiszowy">
+                <Command size={13} />
+                <span className="font-mono">{settings.ui.global_hotkey}</span>
+              </div>
 
-        {activeTab === 'history' && (
-          <HistoryView
-            history={history}
-            onClearHistory={handleClearHistory}
-          />
-        )}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleToggleTheme}
+                title={`Przełącz motyw (${theme === 'dark' ? 'Jasny' : 'Ciemny'})`}
+              >
+                {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+            </div>
+          </div>
+        </header>
 
-        {activeTab === 'settings' && (
-          <SettingsView
-            settings={settings}
-            onUpdateSettings={setSettings}
-          />
-        )}
-      </main>
+        {/* View Component Content */}
+        <main className="flex-1 overflow-hidden flex flex-col relative">
+          {activeTab === 'ocr' && (
+            <OcrView
+              settings={settings}
+              onUpdateSettings={setSettings}
+              onAddHistory={handleAddHistory}
+            />
+          )}
+
+          {activeTab === 'subtitles' && (
+            <SubtitleView
+              settings={settings}
+              onUpdateSettings={setSettings}
+            />
+          )}
+
+          {activeTab === 'chat' && (
+            <ChatView settings={settings} />
+          )}
+
+          {activeTab === 'history' && (
+            <HistoryView
+              history={history}
+              onClearHistory={handleClearHistory}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              settings={settings}
+              onUpdateSettings={setSettings}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Floating Toast Notification */}
+      {toast && (
+        <div className={`floating-toast ${toast.type}`}>
+          <Sparkles size={15} />
+          <span>{toast.message}</span>
+        </div>
+      )}
     </div>
   );
 }
