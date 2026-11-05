@@ -1,6 +1,5 @@
 use super::trait_def::OcrProvider;
 use base64::Engine;
-use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE, USER_AGENT};
 use reqwest::Client;
 use serde_json::{json, Value};
 use std::future::Future;
@@ -8,47 +7,29 @@ use std::pin::Pin;
 
 pub struct GoogleVisionOcr {
     pub client: Client,
-    pub is_free_proxy: bool,
     pub api_key: Option<String>,
 }
 
 impl GoogleVisionOcr {
-    pub fn new_free() -> Self {
-        Self {
-            client: Client::new(),
-            is_free_proxy: true,
-            api_key: None,
-        }
-    }
-
     pub fn new_api(api_key: String) -> Self {
         Self {
             client: Client::new(),
-            is_free_proxy: false,
             api_key: if api_key.trim().is_empty() {
                 None
             } else {
-                Some(api_key)
+                Some(api_key.trim().to_string())
             },
         }
     }
 }
 
 impl OcrProvider for GoogleVisionOcr {
-    fn name(&self) -> &'static str {
-        if self.is_free_proxy {
-            "Google Free Vision"
-        } else {
-            "Google Cloud Vision API"
-        }
+    fn name(&self) -> &str {
+        "Google Cloud Vision API"
     }
 
     fn is_available(&self) -> bool {
-        if self.is_free_proxy {
-            true
-        } else {
-            self.api_key.is_some()
-        }
+        self.api_key.is_some()
     }
 
     fn recognize<'a>(
@@ -57,6 +38,11 @@ impl OcrProvider for GoogleVisionOcr {
         _lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
+            let key = match &self.api_key {
+                Some(k) if !k.is_empty() => k,
+                _ => return Err("Klucz API Google Cloud Vision nie został skonfigurowany w Ustawieniach".to_string()),
+            };
+
             let base64_image =
                 base64::engine::general_purpose::STANDARD.encode(image_bytes);
 
@@ -74,51 +60,28 @@ impl OcrProvider for GoogleVisionOcr {
                 ]
             });
 
-            let response_val: Value = if self.is_free_proxy {
-                let url = "https://cxl-services.appspot.com/proxy?url=https://vision.googleapis.com/v1/images:annotate&token=03AG";
-                let mut headers = HeaderMap::new();
-                headers.insert(
-                    USER_AGENT,
-                    HeaderValue::from_static("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
-                );
-                headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain;charset=UTF-8"));
+            let url = format!(
+                "https://vision.googleapis.com/v1/images:annotate?key={}",
+                key
+            );
 
-                let res = self
-                    .client
-                    .post(url)
-                    .headers(headers)
-                    .body(payload.to_string())
-                    .send()
-                    .await
-                    .map_err(|e| format!("Google Free Vision network error: {}", e))?;
+            let res = self
+                .client
+                .post(&url)
+                .json(&payload)
+                .send()
+                .await
+                .map_err(|e| format!("Google Vision API network error: {}", e))?;
 
-                if !res.status().is_success() {
-                    return Err(format!("Google Free Vision HTTP status: {}", res.status()));
-                }
+            if !res.status().is_success() {
+                let err_body = res.text().await.unwrap_or_default();
+                return Err(format!("Google Vision API HTTP error: {}", err_body));
+            }
 
-                res.json().await.map_err(|e| format!("Google Free Vision json parse error: {}", e))?
-            } else {
-                let key = self.api_key.as_deref().unwrap_or_default();
-                let url = format!(
-                    "https://vision.googleapis.com/v1/images:annotate?key={}",
-                    key
-                );
-
-                let res = self
-                    .client
-                    .post(&url)
-                    .json(&payload)
-                    .send()
-                    .await
-                    .map_err(|e| format!("Google Vision API network error: {}", e))?;
-
-                if !res.status().is_success() {
-                    let err_body = res.text().await.unwrap_or_default();
-                    return Err(format!("Google Vision API HTTP error: {}", err_body));
-                }
-
-                res.json().await.map_err(|e| format!("Google Vision API json parse error: {}", e))?
-            };
+            let response_val: Value = res
+                .json()
+                .await
+                .map_err(|e| format!("Google Vision API json parse error: {}", e))?;
 
             // Extract text from responses[0].fullTextAnnotation.text or responses[0].textAnnotations[0].description
             if let Some(responses) = response_val.get("responses").and_then(|r| r.as_array()) {
