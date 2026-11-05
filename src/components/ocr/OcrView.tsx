@@ -106,6 +106,7 @@ export const OcrView = ({
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recorderRef = useRef<AudioRecorder | null>(null);
   const webSpeechStopRef = useRef<(() => void) | null>(null);
+  const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
 
   const getWebSpeechErrorMessage = (err: string): string => {
@@ -138,6 +139,10 @@ export const OcrView = ({
       if (webSpeechStopRef.current) {
         webSpeechStopRef.current();
       }
+      if (chromeSpeechUnlistenRef.current) {
+        chromeSpeechUnlistenRef.current();
+        api.stopChromeSpeech().catch(() => {});
+      }
     };
   }, []);
 
@@ -157,7 +162,44 @@ export const OcrView = ({
       });
     }, 1000);
 
-    const provider = settings.speech?.active_provider || 'GroqWhisper';
+    const provider = settings.speech?.active_provider || 'ChromeWebSpeech';
+
+    if (provider === 'ChromeWebSpeech') {
+      const lang = settings.speech?.language || settings.translation.source_language || 'pl-PL';
+      setStatusMessage('Uruchamianie silnika Google Chrome w tle...');
+
+      try {
+        const unlisten = await listen<{ type: string; text?: string; error?: string }>(
+          'chrome-speech-event',
+          async (event) => {
+            const payload = event.payload;
+            if (payload.type === 'started') {
+              setStatusMessage('Google Chrome nasłuchuje (mów do mikrofonu)...');
+            } else if (payload.type === 'interim' && payload.text) {
+              setStatusMessage(`Google Speech (na żywo): ${payload.text}`);
+            } else if (payload.type === 'final' && payload.text) {
+              setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
+              if (settings.speech?.auto_translate) {
+                await runTranslation(payload.text!);
+              }
+            } else if (payload.type === 'error') {
+              setStatusMessage(`Błąd Google Chrome Speech: ${payload.error || 'Błąd'}`);
+              stopVoiceRecording();
+            }
+          }
+        );
+        chromeSpeechUnlistenRef.current = unlisten;
+        await api.startChromeSpeech(lang);
+      } catch (err: unknown) {
+        setIsRecording(false);
+        setAudioVolume(0);
+        if (recordingTimerRef.current) {
+          clearInterval(recordingTimerRef.current);
+        }
+        setStatusMessage(`Błąd uruchamiania Google Chrome: ${err}`);
+      }
+      return;
+    }
 
     if ((provider === 'WebSpeech' || provider === 'EdgeSpeech') && isWebSpeechSupported()) {
       const isEdge = provider === 'EdgeSpeech' || (provider === 'WebSpeech' && settings.speech?.edge_process_locally);
@@ -209,6 +251,14 @@ export const OcrView = ({
     }
     setIsRecording(false);
     setAudioVolume(0);
+
+    if (chromeSpeechUnlistenRef.current) {
+      chromeSpeechUnlistenRef.current();
+      chromeSpeechUnlistenRef.current = null;
+      api.stopChromeSpeech().catch(() => {});
+      setStatusMessage(customMessage || 'Zakończono dyktowanie Google Chrome.');
+      return;
+    }
 
     if (webSpeechStopRef.current) {
       webSpeechStopRef.current();

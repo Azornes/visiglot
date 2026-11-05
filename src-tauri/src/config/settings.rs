@@ -118,7 +118,7 @@ impl Default for SubtitleSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeechSettings {
-    pub active_provider: String, // "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech"
+    pub active_provider: String, // "ChromeWebSpeech", "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech"
     pub language: String,        // "auto", "pl", "en", "zh", etc.
     pub groq_api_key: String,
     pub openai_api_key: String,

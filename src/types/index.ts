@@ -60,6 +60,12 @@ export interface SpeechSettings {
   edge_quality?: 'dictation' | 'command';
 }
 
+export interface ChromeSpeechEvent {
+  type: 'started' | 'interim' | 'final' | 'error' | 'ended';
+  text?: string;
+  error?: string;
+}
+
 export interface UiSettings {
   theme: 'dark' | 'light' | 'system';
   scaling: string;
