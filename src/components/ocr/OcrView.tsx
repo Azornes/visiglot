@@ -139,7 +139,7 @@ export const OcrView = ({
       const recorder = new AudioRecorder();
       recorderRef.current = recorder;
       await recorder.start(
-        (vol) => setAudioVolume(vol),
+        undefined,
         settings.speech?.microphone_device_id
       );
     } catch (err: unknown) {
@@ -157,7 +157,6 @@ export const OcrView = ({
       recordingTimerRef.current = null;
     }
     setIsRecording(false);
-    setAudioVolume(0);
 
     if (webSpeechStopRef.current) {
       webSpeechStopRef.current();
@@ -326,11 +325,8 @@ export const OcrView = ({
     }
   };
 
-  const handleOcrResult = async (recognized: string, imgBase64?: string, ocrMs?: number) => {
+  const handleOcrResult = async (recognized: string, _imgBase64?: string, ocrMs?: number) => {
     setOcrText(recognized);
-    if (imgBase64) {
-      setCapturedImageBase64(imgBase64);
-    }
 
     if (settings.translation.results_to_clipboard) {
       navigator.clipboard.writeText(recognized);
@@ -876,69 +872,6 @@ export const OcrView = ({
               )}
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Modern Refined Status Bar */}
-      <div className="flex items-center justify-between text-xs px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xs">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-3">
-          <span
-            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-              isRecording
-                ? 'bg-red-500 animate-ping'
-                : isLoading
-                ? 'bg-blue-400 animate-pulse'
-                : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
-            }`}
-          />
-          <span className="text-[var(--fg-dim)] font-medium shrink-0">Status:</span>
-          <span className="text-[var(--fg-heading)] font-semibold truncate">{statusMessage}</span>
-          {perfMetrics && (perfMetrics.ocrMs || perfMetrics.transMs) && (
-            <span className="text-[11px] text-[var(--fg-dim)] font-mono shrink-0 pl-2 border-l border-[var(--border)] hidden sm:inline">
-              {perfMetrics.ocrMs ? `OCR: ${perfMetrics.ocrMs}ms` : ''}
-              {perfMetrics.ocrMs && perfMetrics.transMs ? ' • ' : ''}
-              {perfMetrics.transMs ? `Tłumaczenie: ${perfMetrics.transMs}ms` : ''}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          {(ocrText || translatedText) && (
-            <button
-              type="button"
-              onClick={() => {
-                setOcrText('');
-                setTranslatedText('');
-                setCapturedImageBase64(null);
-                setPerfMetrics(null);
-                setStatusMessage('Wyczyszczono oba pola.');
-              }}
-              className="text-xs text-[var(--fg-dim)] hover:text-red-400 flex items-center gap-1 transition px-2 py-0.5 rounded hover:bg-[var(--panel-hover)]"
-              title="Wyczyść oba edytory"
-            >
-              <Trash2 size={12} />
-              <span>Wyczyść oba</span>
-            </button>
-          )}
-
-          {isRecording && (
-            <div className="flex items-center gap-2 px-2.5 py-0.5 bg-red-500/10 border border-red-500/30 rounded-md text-red-400">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-              <span className="font-mono text-xs font-semibold">Mikrofon: {recordingSeconds}s</span>
-              <div className="w-16 h-2 bg-black/40 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-red-500 transition-all duration-75"
-                  style={{ width: `${Math.max(4, audioVolume)}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {capturedImageBase64 && (
-            <span className="text-[var(--c-new)] flex items-center gap-1 font-medium text-xs">
-              <Check size={14} /> Zrzut załadowany
-            </span>
-          )}
         </div>
       </div>
 
