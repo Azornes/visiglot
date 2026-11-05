@@ -420,23 +420,29 @@ export const ArFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Returns matching SVG flag or fallback icon for a given locale code
+ * Component that returns matching SVG flag or fallback icon for a given locale code
  */
+export const LocaleFlagIcon: React.FC<
+  FlagIconProps & { code?: string }
+> = ({ code = '', size = 18, variant = 'circle', className, style }) => {
+  switch (code.toLowerCase()) {
+    case 'en':
+      return <UsFlagIcon size={size} variant={variant} className={className} style={style} />;
+    case 'pl':
+      return <PlFlagIcon size={size} variant={variant} className={className} style={style} />;
+    case 'de':
+      return <DeFlagIcon size={size} variant={variant} className={className} style={style} />;
+    case 'ar':
+      return <ArFlagIcon size={size} variant={variant} className={className} style={style} />;
+    default:
+      return <Globe size={size} className={className} style={style} />;
+  }
+};
+
 export const getLocaleFlagIcon = (
   code: string,
   size = 18,
   variant: 'circle' | 'squircle' | 'rectangle' = 'circle'
 ): React.ReactElement => {
-  switch (code?.toLowerCase()) {
-    case 'en':
-      return <UsFlagIcon size={size} variant={variant} />;
-    case 'pl':
-      return <PlFlagIcon size={size} variant={variant} />;
-    case 'de':
-      return <DeFlagIcon size={size} variant={variant} />;
-    case 'ar':
-      return <ArFlagIcon size={size} variant={variant} />;
-    default:
-      return <Globe size={size} />;
-  }
+  return <LocaleFlagIcon code={code} size={size} variant={variant} />;
 };
