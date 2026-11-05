@@ -5,6 +5,7 @@ import type {
   DynamicOcrInfo,
   DynamicTranslatorInfo,
   FullScreenCaptureResult,
+  MultiTranslationResult,
   OcrResultPayload,
   SubtitleEntry,
   SubtitleProject,
@@ -98,6 +99,20 @@ export const api = {
       fromLang,
       toLang,
       provider: provider || null,
+    });
+  },
+
+  async translateTextMulti(
+    text: string,
+    fromLang: string,
+    toLang: string,
+    providers: string[]
+  ): Promise<MultiTranslationResult[]> {
+    return await invoke<MultiTranslationResult[]>('translate_text_multi', {
+      text,
+      fromLang,
+      toLang,
+      providers,
     });
   },
 

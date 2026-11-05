@@ -96,6 +96,10 @@ export const SettingsView = ({
       label: string;
       onClick: () => void;
     };
+    secondaryAction?: {
+      label: string;
+      onClick: () => void;
+    };
   } | null>(null);
 
   // Edge Speech model management
@@ -371,10 +375,24 @@ export const SettingsView = ({
         if (sttTimerRef.current) clearInterval(sttTimerRef.current);
         setSttFeedback({
           type: 'error',
-          title: 'Język nieobsługiwany przez Edge On-Device',
-          message: `Lokalny silnik Edge nie obsługuje języka "${formData.speech.language || 'auto'}". Wspierane języki on-device: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Dla języka polskiego przełącz dostawcę na Groq Whisper.`,
+          title: 'Język nieobsługiwany przez silnik Edge WebView2',
+          message: `Lokalny silnik Edge WebView2 nie obsługuje języka "${formData.speech.language || 'auto'}". Wspierane języki on-device w Edge: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Aby dyktować po polsku bez ograniczeń, wybierz "Google Web Speech (Chrome w tle)" lub "Groq Whisper".`,
           action: {
-            label: 'Przełącz na Groq Whisper (Zalecane)',
+            label: '👉 Przełącz na Google Web Speech (Chrome w tle)',
+            onClick: () => {
+              setFormData((prev) => ({
+                ...prev,
+                speech: { ...prev.speech, active_provider: 'ChromeWebSpeech' },
+              }));
+              setSttFeedback({
+                type: 'info',
+                title: 'Przełączono na Google Web Speech',
+                message: 'Dostawca transkrypcji zmieniony na Google Web Speech (Chrome w tle). Kliknij "Przetestuj transkrypcję (ChromeWebSpeech)".',
+              });
+            },
+          },
+          secondaryAction: {
+            label: 'Przełącz na Groq Whisper',
             onClick: () => {
               setFormData((prev) => ({
                 ...prev,
@@ -383,7 +401,7 @@ export const SettingsView = ({
               setSttFeedback({
                 type: 'info',
                 title: 'Przełączono na Groq Whisper',
-                message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)", aby sprawdzić działanie.',
+                message: 'Dostawca transkrypcji zmieniony na Groq Whisper. Kliknij "Przetestuj transkrypcję (GroqWhisper)".',
               });
             },
           },
@@ -426,7 +444,21 @@ export const SettingsView = ({
             title: 'Błąd rozpoznawania mowy',
             message: friendly,
             action: (isLangError || isNetError) ? {
-              label: 'Przełącz na Groq Whisper (Zalecane)',
+              label: '👉 Przełącz na Google Web Speech (Chrome w tle)',
+              onClick: () => {
+                setFormData((prev) => ({
+                  ...prev,
+                  speech: { ...prev.speech, active_provider: 'ChromeWebSpeech' },
+                }));
+                setSttFeedback({
+                  type: 'info',
+                  title: 'Przełączono dostawcę na Google Web Speech',
+                  message: 'Dostawca transkrypcji został zmieniony na Google Web Speech (Chrome w tle). Kliknij "Przetestuj transkrypcję (ChromeWebSpeech)".',
+                });
+              },
+            } : undefined,
+            secondaryAction: (isLangError || isNetError) ? {
+              label: 'Przełącz na Groq Whisper',
               onClick: () => {
                 setFormData((prev) => ({
                   ...prev,
@@ -1400,24 +1432,44 @@ export const SettingsView = ({
                       <strong>Standardowy tryb Web Speech API:</strong> W aplikacji desktopowej WebView2 (silnik Edge) standardowe Web Speech API nie łączy się z chmurą Google (brak kluczy Google) i próbuje korzystać z lokalnego pakietu mowy Windows. Ponieważ system Windows domyślnie nie posiada pakietu mowy dla języka polskiego, a tryb <code>auto</code> nie jest obsługiwany przez specyfikację Web Speech, występuje błąd <em>language-not-supported</em>.
                       <br />
                       <div className="mt-2 flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-amber-500/20">
-                        <span><strong>Rekomendowane rozwiązanie:</strong> Przełącz na Groq Whisper (darmowy Whisper AI, obsługuje <code>auto</code>).</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData({
-                              ...formData,
-                              speech: { ...formData.speech, active_provider: 'GroqWhisper' },
-                            });
-                            setSttFeedback({
-                              type: 'info',
-                              title: 'Przełączono na Groq Whisper',
-                              message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)" poniżej.',
-                            });
-                          }}
-                          className="bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition"
-                        >
-                          Przełącz na Groq Whisper &rarr;
-                        </button>
+                        <span><strong>Rozwiązanie:</strong> Wybierz działający silnik dla języka polskiego:</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormData({
+                                ...formData,
+                                speech: { ...formData.speech, active_provider: 'ChromeWebSpeech' },
+                              });
+                              setSttFeedback({
+                                type: 'info',
+                                title: 'Przełączono na Google Web Speech',
+                                message: 'Dostawca zmieniony na Google Web Speech (Chrome w tle). Kliknij "Przetestuj transkrypcję (ChromeWebSpeech)".',
+                              });
+                            }}
+                            className="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/50 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1"
+                          >
+                            <span>👉 Przełącz na Google Web Speech (Chrome)</span>
+                            <span>&rarr;</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormData({
+                                ...formData,
+                                speech: { ...formData.speech, active_provider: 'GroqWhisper' },
+                              });
+                              setSttFeedback({
+                                type: 'info',
+                                title: 'Przełączono na Groq Whisper',
+                                message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)" poniżej.',
+                              });
+                            }}
+                            className="bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition"
+                          >
+                            Przełącz na Groq Whisper &rarr;
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1592,16 +1644,28 @@ export const SettingsView = ({
                       <div className="flex-1">
                         <span className="font-semibold block">{sttFeedback.title}</span>
                         <span>{sttFeedback.message}</span>
-                        {sttFeedback.action && (
-                          <div className="mt-2.5">
-                            <button
-                              type="button"
-                              onClick={sttFeedback.action.onClick}
-                              className="bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 border border-amber-500/50 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1.5"
-                            >
-                              <span>{sttFeedback.action.label}</span>
-                              <span>&rarr;</span>
-                            </button>
+                        {(sttFeedback.action || sttFeedback.secondaryAction) && (
+                          <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                            {sttFeedback.action && (
+                              <button
+                                type="button"
+                                onClick={sttFeedback.action.onClick}
+                                className="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/50 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1.5"
+                              >
+                                <span>{sttFeedback.action.label}</span>
+                                <span>&rarr;</span>
+                              </button>
+                            )}
+                            {sttFeedback.secondaryAction && (
+                              <button
+                                type="button"
+                                onClick={sttFeedback.secondaryAction.onClick}
+                                className="bg-amber-600/25 hover:bg-amber-600/40 text-amber-200 border border-amber-500/40 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1.5"
+                              >
+                                <span>{sttFeedback.secondaryAction.label}</span>
+                                <span>&rarr;</span>
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
