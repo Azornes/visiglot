@@ -28,9 +28,43 @@ import {
 } from './utils/sidebarDrag';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>('ocr');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
+    try {
+      const saved = localStorage.getItem('ocr_active_tab');
+      if (saved && ['ocr', 'subtitles', 'chat', 'history', 'settings'].includes(saved)) {
+        return saved as 'ocr' | 'subtitles' | 'chat' | 'history' | 'settings';
+      }
+    } catch {}
+    return 'ocr';
+  });
+
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ocr_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [customSidebarWidth, setCustomSidebarWidth] = useState<number | null>(() => {
+    try {
+      const saved = localStorage.getItem('ocr_sidebar_width');
+      if (saved) {
+        const num = parseInt(saved, 10);
+        if (!isNaN(num) && num >= 160 && num <= 360) return num;
+      }
+    } catch {}
+    return null;
+  });
+
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem('ocr_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {}
+    return 'dark';
+  });
+
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   // Draggable Edge to Collapse / Expand state (from agent-monitor)
@@ -42,10 +76,29 @@ export function App() {
   const sidebarRef = useRef<HTMLElement>(null);
   const isPointerDownRef = useRef(false);
   const startXRef = useRef(0);
-  const startWidthRef = useRef(isSidebarCollapsed ? 68 : 220);
+  const startWidthRef = useRef(isSidebarCollapsed ? 68 : (customSidebarWidth ?? 220));
   const hasMovedRef = useRef(false);
   const directedDeltaXRef = useRef(0);
   const currentDragWidthRef = useRef<number | null>(null);
+
+  // Sync state changes with localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('ocr_active_tab', activeTab);
+    } catch {}
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ocr_sidebar_collapsed', isSidebarCollapsed ? 'true' : 'false');
+    } catch {}
+  }, [isSidebarCollapsed]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ocr_theme', theme);
+    } catch {}
+  }, [theme]);
 
   // Clean up global cursor class on unmount
   useEffect(() => {
@@ -187,7 +240,7 @@ export function App() {
 
     isPointerDownRef.current = true;
     startXRef.current = e.clientX;
-    startWidthRef.current = sidebarRef.current?.getBoundingClientRect().width || (isSidebarCollapsed ? 68 : 220);
+    startWidthRef.current = sidebarRef.current?.getBoundingClientRect().width || (isSidebarCollapsed ? 68 : (customSidebarWidth ?? 220));
     hasMovedRef.current = false;
     directedDeltaXRef.current = 0;
     currentDragWidthRef.current = null;
@@ -245,6 +298,11 @@ export function App() {
     );
     if (willToggle) {
       handleToggleCollapse();
+    } else if (hasMovedRef.current && !isSidebarCollapsed && finalWidth >= 160 && finalWidth <= 360) {
+      setCustomSidebarWidth(finalWidth);
+      try {
+        localStorage.setItem('ocr_sidebar_width', finalWidth.toString());
+      } catch {}
     }
   };
 
@@ -310,12 +368,20 @@ export function App() {
         className={`app-sidebar ${isSidebarCollapsed ? 'collapsed' : ''} ${isDragging ? 'is-resizing' : ''}`}
         aria-label="Sidebar Navigation"
         style={
-          dragWidth !== null
+          isSidebarCollapsed
+            ? undefined
+            : dragWidth !== null
             ? {
                 width: `${dragWidth}px`,
                 minWidth: `${dragWidth}px`,
                 maxWidth: `${dragWidth}px`,
                 transition: 'none',
+              }
+            : customSidebarWidth !== null
+            ? {
+                width: `${customSidebarWidth}px`,
+                minWidth: `${customSidebarWidth}px`,
+                maxWidth: `${customSidebarWidth}px`,
               }
             : undefined
         }
