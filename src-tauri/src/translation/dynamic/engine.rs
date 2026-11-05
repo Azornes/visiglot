@@ -405,19 +405,27 @@ fn setup_globals<'js>(
                         }
                     }
                 }
+                let mut headers_map_res = serde_json::Map::new();
+                for (name, val) in resp.headers().iter() {
+                    if let Ok(s) = val.to_str() {
+                        headers_map_res.insert(name.as_str().to_lowercase(), serde_json::Value::String(s.to_string()));
+                    }
+                }
+                let headers_json = serde_json::to_string(&headers_map_res).unwrap_or_else(|_| "{}".to_string());
+
                 let text = resp
                     .text()
                     .await
                     .map_err(|e| format!("Błąd odczytu odpowiedzi: {e}"))?;
 
-                Ok::<_, String>((status, final_url, text, cookie_header))
+                Ok::<_, String>((status, final_url, text, cookie_header, headers_json))
             });
 
             match res {
-                Ok((status, final_url, text, cookies)) => {
-                    Ok(vec![status.to_string(), final_url, text, cookies])
+                Ok((status, final_url, text, cookies, headers_json)) => {
+                    Ok(vec![status.to_string(), final_url, text, cookies, headers_json])
                 }
-                Err(err) => Ok(vec!["0".to_string(), url, err, String::new()]),
+                Err(err) => Ok(vec!["0".to_string(), url, err, String::new(), "{}".to_string()]),
             }
         },
     )?;
@@ -433,17 +441,30 @@ fn setup_globals<'js>(
             toLang: {to_lang:?},
             md5: globalThis.md5,
             fetch: function(fetchUrl, options) {{
-                const [statusStr, finalUrl, body, cookies] = globalThis.__rawFetch(fetchUrl, options);
+                const [statusStr, finalUrl, body, cookies, headersJson] = globalThis.__rawFetch(fetchUrl, options);
                 const status = parseInt(statusStr, 10);
                 if (status === 0) {{
                     throw new Error(body);
                 }}
+                let parsedHeaders = {{}};
+                try {{
+                    parsedHeaders = JSON.parse(headersJson || "{{}}");
+                }} catch(e) {{}}
+
                 return {{
                     status: status,
                     ok: status >= 200 && status < 300,
                     url: finalUrl,
                     body: body,
                     cookies: cookies || "",
+                    headers: {{
+                        get: function(name) {{
+                            if (!name) return null;
+                            const key = String(name).toLowerCase();
+                            return parsedHeaders[key] !== undefined ? parsedHeaders[key] : null;
+                        }},
+                        ...parsedHeaders
+                    }},
                     text: function() {{ return this.body; }},
                     json: function() {{ return JSON.parse(this.body); }}
                 }};

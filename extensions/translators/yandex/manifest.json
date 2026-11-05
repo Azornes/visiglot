@@ -1,0 +1,9 @@
+{
+  "id": "yandex",
+  "name": "Yandex Translate (Public)",
+  "version": "1.0.0",
+  "description": "Publiczny widget tłumaczeń Yandex z automatycznym pobieraniem tokenu sesji SID",
+  "author": "Yandex / TranslateTools",
+  "enabled": true,
+  "priority": 70
+}

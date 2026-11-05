@@ -51,6 +51,13 @@ impl TranslationManager {
             "Multi" | "MyMemory" => Box::new(DynamicTranslatorProvider::new("mymemory")),
             "Bing" => Box::new(DynamicTranslatorProvider::new("bing")),
             "Lingva" => Box::new(DynamicTranslatorProvider::new("lingva")),
+            "Reverso" => Box::new(DynamicTranslatorProvider::new("reverso")),
+            "LibreTranslate" => Box::new(DynamicTranslatorProvider::new("libretranslate")),
+            "TartuNLP" => Box::new(DynamicTranslatorProvider::new("tartunlp")),
+            "Yandex" => Box::new(DynamicTranslatorProvider::new("yandex")),
+            "DuckDuckGo" | "DuckDuckGoLLM" => Box::new(DynamicTranslatorProvider::new("duckduckgo")),
+            "Gemini" => Box::new(DynamicTranslatorProvider::new("gemini")),
+            "Fallback" => Box::new(DynamicTranslatorProvider::new("fallback")),
             _ => Box::new(GoogleFreeTranslator::new()),
         }
     }

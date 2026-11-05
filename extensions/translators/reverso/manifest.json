@@ -1,0 +1,9 @@
+{
+  "id": "reverso",
+  "name": "Reverso Context",
+  "version": "1.0.0",
+  "description": "Kontekstowy silnik tłumaczeń Reverso (wysoka jakość tłumaczeń idiomów i zwrotów)",
+  "author": "Reverso / TranslateTools",
+  "enabled": true,
+  "priority": 85
+}
