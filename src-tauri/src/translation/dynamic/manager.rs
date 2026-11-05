@@ -407,6 +407,40 @@ mod tests {
         assert_eq!(result.unwrap(), "uryyb");
     }
 
+    #[tokio::test]
+    async fn test_engine_headers_getter_structure() {
+        let engine = DynamicScriptEngine::new();
+        let client = reqwest::Client::new();
+        let script = r#"
+        export default {
+            async translate(text, fromLang, toLang, context) {
+                // Test dummy fetch response headers structure
+                const dummyResp = {
+                    headers: {
+                        get: function(name) {
+                            return name === "x-test" ? "success" : null;
+                        }
+                    }
+                };
+                return dummyResp.headers.get("x-test");
+            }
+        };
+        "#;
+
+        let result = engine
+            .execute_translate(
+                script.to_string(),
+                "test".to_string(),
+                "en".to_string(),
+                "pl".to_string(),
+                client,
+            )
+            .await;
+
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "success");
+    }
+
     #[test]
     fn test_manager_discovery_of_bundled_extensions() {
         let nonce = std::time::SystemTime::now()
@@ -428,10 +462,41 @@ mod tests {
             mgr.get_translator("lingva").is_some(),
             "Wtyczka 'lingva' powinna zostać odnaleziona w katalogu projektu"
         );
+        assert!(
+            mgr.get_translator("reverso").is_some(),
+            "Wtyczka 'reverso' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("libretranslate").is_some(),
+            "Wtyczka 'libretranslate' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("tartunlp").is_some(),
+            "Wtyczka 'tartunlp' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("yandex").is_some(),
+            "Wtyczka 'yandex' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("duckduckgo").is_some(),
+            "Wtyczka 'duckduckgo' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("gemini").is_some(),
+            "Wtyczka 'gemini' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("fallback").is_some(),
+            "Wtyczka 'fallback' powinna zostać odnaleziona w katalogu projektu"
+        );
 
         let list = mgr.list();
         assert!(list.iter().any(|t| t.id == "bing"));
         assert!(list.iter().any(|t| t.id == "mymemory"));
+        assert!(list.iter().any(|t| t.id == "reverso"));
+        assert!(list.iter().any(|t| t.id == "duckduckgo"));
+        assert!(list.iter().any(|t| t.id == "fallback"));
     }
 
     #[test]

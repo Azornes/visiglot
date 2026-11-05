@@ -1,0 +1,9 @@
+{
+  "id": "tartunlp",
+  "name": "TartuNLP (Nordic & Baltic)",
+  "version": "1.0.0",
+  "description": "Neuronowy tłumacz Uniwersytetu w Tartu (specjalizacja: estoński, fiński, łotewski, litewski, ugrofińskie)",
+  "author": "TartuNLP / TranslateTools",
+  "enabled": true,
+  "priority": 75
+}

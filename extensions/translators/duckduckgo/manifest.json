@@ -1,0 +1,9 @@
+{
+  "id": "duckduckgo",
+  "name": "DuckDuckGo LLM (Free)",
+  "version": "1.0.0",
+  "description": "Darmowe tłumaczenia oparte o modele językowe LLM przez interfejs DuckDuckGo Chat (bez klucza API)",
+  "author": "DuckDuckGo / TranslateTools",
+  "enabled": true,
+  "priority": 88
+}

@@ -1,0 +1,9 @@
+{
+  "id": "libretranslate",
+  "name": "LibreTranslate",
+  "version": "1.0.0",
+  "description": "Wolny, otwartoźródłowy silnik LibreTranslate (obsługuje instancje publiczne oraz self-hosted na localhost)",
+  "author": "LibreTranslate / TranslateTools",
+  "enabled": true,
+  "priority": 80
+}

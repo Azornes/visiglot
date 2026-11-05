@@ -1,0 +1,9 @@
+{
+  "id": "gemini",
+  "name": "Google Gemini REST",
+  "version": "1.0.0",
+  "description": "Natywny tłumacz Google Gemini API (używa oficjalnego endpointu generateContent)",
+  "author": "Google / TranslateTools",
+  "enabled": true,
+  "priority": 87
+}
