@@ -19,6 +19,8 @@ import {
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
 import { getAudioInputDevices, type AudioInputDevice } from '../../utils/audioRecorder';
+import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
+import { getLocaleFlagIcon } from '../FlagIcons';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -29,6 +31,14 @@ export const SettingsView = ({
   settings,
   onUpdateSettings,
 }: SettingsViewProps) => {
+  const { t, i18n } = useTranslation();
+  const selectedLang = normalizeLocale(i18n.language);
+
+  const handleLanguageChange = async (newLocale: string) => {
+    const norm = normalizeLocale(newLocale);
+    await changeLanguage(norm);
+  };
+
   const [formData, setFormData] = useState<AppSettings>(settings);
   const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'speech' | 'ui'>('ocr');
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -120,58 +130,98 @@ export const SettingsView = ({
     setFormData(settings);
   };
 
+  const enabledOcrCount = [
+    formData.ocr.google_free,
+    formData.ocr.windows_local,
+    formData.ocr.tesseract,
+    formData.ocr.rapid_ocr,
+    formData.ocr.baidu,
+    formData.ocr.capture2text,
+    formData.ocr.google_api,
+    ...dynamicOcrEngines.filter((e) => e.enabled),
+  ].filter(Boolean).length;
+
   return (
-    <div className="flex flex-col h-full p-6 gap-5 overflow-hidden">
-      {/* Category Tabs Header (Agent Monitor Filter Chips) */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => setActiveTab('ocr')}
-          className={`filter-chip ${activeTab === 'ocr' ? 'active' : ''}`}
-        >
-          <Camera size={14} />
-          <span>Silniki OCR</span>
-        </button>
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Chrome-Style Tab Bar Header */}
+      <div className="chrome-tabs-wrapper">
+        <div className="chrome-tabs-bar">
+          <button
+            type="button"
+            onClick={() => setActiveTab('ocr')}
+            className={`chrome-tab ${activeTab === 'ocr' ? 'active' : ''}`}
+            title="Konfiguracja silników rozpoznawania znaków (OCR)"
+          >
+            <Camera size={15} className="chrome-tab-icon" />
+            <span className="chrome-tab-label">{t('settings.tabOcr')}</span>
+            {enabledOcrCount > 0 && (
+              <span className="chrome-tab-badge">{enabledOcrCount}</span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('translation')}
-          className={`filter-chip ${activeTab === 'translation' ? 'active' : ''}`}
-        >
-          <Languages size={14} />
-          <span>Dostawcy Tłumaczeń & LLM</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('translation')}
+            className={`chrome-tab ${activeTab === 'translation' ? 'active' : ''}`}
+            title="Dostawcy tłumaczeń, API i modele LLM"
+          >
+            <Languages size={15} className="chrome-tab-icon" />
+            <span className="chrome-tab-label">{t('settings.tabTranslation')}</span>
+            {dynamicTranslators.length > 0 && (
+              <span className="chrome-tab-badge">+{dynamicTranslators.length}</span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('subtitles')}
-          className={`filter-chip ${activeTab === 'subtitles' ? 'active' : ''}`}
-        >
-          <Subtitles size={14} />
-          <span>Napisy & Prompty</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('subtitles')}
+            className={`chrome-tab ${activeTab === 'subtitles' ? 'active' : ''}`}
+            title="Ustawienia chunkingu, promptów i napisów dwujęzycznych"
+          >
+            <Subtitles size={15} className="chrome-tab-icon" />
+            <span className="chrome-tab-label">{t('settings.tabSubtitles')}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('speech')}
-          className={`filter-chip ${activeTab === 'speech' ? 'active' : ''}`}
-        >
-          <Mic size={14} />
-          <span>Mowa & Mikrofon (STT)</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('speech')}
+            className={`chrome-tab ${activeTab === 'speech' ? 'active' : ''}`}
+            title="Rozpoznawanie mowy na żywo i mikrofon (Speech-to-Text)"
+          >
+            <Mic size={15} className="chrome-tab-icon" />
+            <span className="chrome-tab-label">{t('settings.tabSpeech')}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('ui')}
-          className={`filter-chip ${activeTab === 'ui' ? 'active' : ''}`}
-        >
-          <Monitor size={14} />
-          <span>Interfejs & Skróty</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('ui')}
+            className={`chrome-tab ${activeTab === 'ui' ? 'active' : ''}`}
+            title="Motyw graficzny, skalowanie i globalne skróty klawiszowe"
+          >
+            <Monitor size={15} className="chrome-tab-icon" />
+            <span className="chrome-tab-label">{t('settings.tabUi')}</span>
+          </button>
+        </div>
+
+        {/* Quick status indicator / unsaved notice in the tab bar */}
+        <div className="flex items-center gap-3 pb-2 text-xs">
+          {hasUnsavedChanges && (
+            <span className="text-[11px] font-medium text-[var(--accent)] flex items-center gap-1.5 animate-pulse">
+              <span className="w-2 h-2 rounded-full bg-[var(--accent)] inline-block" />
+              Niezapisane zmiany
+            </span>
+          )}
+          {savedSuccess && (
+            <span className="text-[11px] font-medium text-[var(--c-new)] flex items-center gap-1">
+              <Check size={13} />
+              Zapisano
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Main Settings Form Body */}
-      <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-5">
+      <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-5">
         {/* TAB 1: OCR Settings */}
         {activeTab === 'ocr' && (
           <div className="settings-cards-grid">
@@ -1009,17 +1059,66 @@ export const SettingsView = ({
         {/* TAB 5: UI & Shortcuts */}
         {activeTab === 'ui' && (
           <div className="settings-cards-grid">
+            {/* Card: Application Language */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Languages size={17} color="var(--accent)" />
+                  <h3>{t('settings.languageTitle')}</h3>
+                </div>
+                <span className="settings-badge">i18n</span>
+              </div>
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">{t('settings.languageTitle')}:</label>
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex items-center justify-center p-1.5 bg-black/25 rounded-md border border-[var(--border)] shrink-0">
+                      {getLocaleFlagIcon(selectedLang, 22, 'circle')}
+                    </span>
+                    <select
+                      value={selectedLang}
+                      onChange={(e) => handleLanguageChange(e.target.value)}
+                      className="sort-select flex-1"
+                    >
+                      {Object.values(SUPPORTED_LOCALES).map((loc) => (
+                        <option key={loc.code} value={loc.code}>
+                          {loc.flag} {loc.nativeName} ({loc.name})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="form-hint">
+                    {t('settings.languageDesc')}
+                  </span>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">{t('settings.layoutDirection')}:</label>
+                  <div className="flex items-center gap-3">
+                    <span className="pill calm text-xs px-2.5 py-1 rounded-full bg-[var(--bg-card)] border border-[var(--border)] font-medium">
+                      {SUPPORTED_LOCALES[selectedLang]?.dir === 'rtl'
+                        ? t('settings.directionRtl')
+                        : t('settings.directionLtr')}
+                    </span>
+                    <span className="text-xs text-[var(--fg-dim)] font-mono">
+                      {SUPPORTED_LOCALES[selectedLang]?.bcp47}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="settings-card">
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Monitor size={17} color="var(--accent)" />
-                  <h3>Wygląd i Skalowanie</h3>
+                  <h3>{t('settings.appearanceCard')}</h3>
                 </div>
                 <span className="settings-badge">Interfejs</span>
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">Motyw Aplikacji:</label>
+                  <label className="form-label">{t('settings.themeLabel')}:</label>
                   <select
                     value={formData.ui.theme}
                     onChange={(e) =>
@@ -1030,14 +1129,14 @@ export const SettingsView = ({
                     }
                     className="sort-select w-full"
                   >
-                    <option value="dark">Ciemny (Dark / Claude Warm Charcoal)</option>
-                    <option value="light">Jasny (Light / Paper Warm)</option>
-                    <option value="system">Zgodny z systemem Windows</option>
+                    <option value="dark">{t('settings.themeDark')}</option>
+                    <option value="light">{t('settings.themeLight')}</option>
+                    <option value="system">{t('settings.themeSystem')}</option>
                   </select>
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Skalowanie interfejsu:</label>
+                  <label className="form-label">{t('settings.scalingLabel')}:</label>
                   <select
                     value={formData.ui.scaling}
                     onChange={(e) =>
@@ -1096,7 +1195,7 @@ export const SettingsView = ({
         <div className="action-bar-status">
           {savedSuccess ? (
             <span className="saved-badge">
-              <Check size={16} /> Ustawienia pomyślnie zapisane!
+              <Check size={16} /> {t('settings.savedSuccess')}
             </span>
           ) : hasUnsavedChanges ? (
             <span className="unsaved-badge">
@@ -1125,7 +1224,7 @@ export const SettingsView = ({
             className="btn-primary"
           >
             <Save size={14} />
-            <span>Zapisz Ustawienia</span>
+            <span>{t('settings.saveSettings')}</span>
           </button>
         </div>
       </div>

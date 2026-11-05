@@ -173,21 +173,35 @@ export const ChatView = ({ settings }: ChatViewProps) => {
   };
 
   return (
-    <div className="flex flex-col h-full p-6 gap-4 overflow-hidden">
-      {/* Top Bot Selection Tabs (Matching Python TabviewChats) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {channels.map((ch) => (
-          <button
-            key={ch.id}
-            type="button"
-            onClick={() => setActiveChannelId(ch.id)}
-            className={`filter-chip ${activeChannelId === ch.id ? 'active' : ''}`}
-          >
-            <MessageSquare size={13} />
-            <span>{ch.name}</span>
-          </button>
-        ))}
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Top Bot Selection Tabs (Chrome Style) */}
+      <div className="chrome-tabs-wrapper">
+        <div className="chrome-tabs-bar">
+          {channels.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              onClick={() => setActiveChannelId(ch.id)}
+              className={`chrome-tab ${activeChannelId === ch.id ? 'active' : ''}`}
+              title={ch.systemHint}
+            >
+              <MessageSquare size={14} className="chrome-tab-icon" />
+              <span className="chrome-tab-label">{ch.name}</span>
+              {ch.messages.length > 0 && (
+                <span className="chrome-tab-badge">{ch.messages.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 pb-2">
+          <span className="settings-badge active text-[10.5px]">
+            {activeChannel.provider}
+          </span>
+        </div>
       </div>
+
+      <div className="flex-1 overflow-hidden p-6 pt-4 flex flex-col gap-4">
 
       {/* Channel Header Banner */}
       <div className="settings-card">
@@ -340,6 +354,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
             <span>Wyślij</span>
           </button>
         </div>
+      </div>
       </div>
     </div>
   );
