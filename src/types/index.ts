@@ -55,6 +55,7 @@ export interface SpeechSettings {
   custom_endpoint: string;
   custom_model: string;
   auto_translate: boolean;
+  microphone_device_id?: string;
 }
 
 export interface UiSettings {

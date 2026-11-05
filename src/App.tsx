@@ -10,7 +10,6 @@ import {
   Sun,
   Moon,
   Sparkles,
-  Command,
   PanelLeftOpen,
 } from 'lucide-react';
 import type { AppSettings, HistoryItem } from './types';
@@ -109,6 +108,7 @@ export function App() {
       custom_endpoint: '',
       custom_model: '',
       auto_translate: false,
+      microphone_device_id: 'default',
     },
     ui: {
       theme: 'dark',
@@ -452,42 +452,6 @@ export function App() {
 
       {/* Main Viewport */}
       <div className="main-viewport">
-        {/* Topbar Header */}
-        <header className="topbar">
-          <div className="app-header">
-            <div className="brand">
-              <div className="brand-text">
-                <h1>
-                  {activeTab === 'ocr' && 'Przechwytywanie i Rozpoznawanie Ekranu (OCR)'}
-                  {activeTab === 'subtitles' && 'Zaawansowane Studio Napisów Filmowych'}
-                  {activeTab === 'chat' && 'Zintegrowany Asystent Językowy AI'}
-                  {activeTab === 'history' && 'Historia Operacji i Tłumaczeń'}
-                  {activeTab === 'settings' && 'Konfiguracja Silników i Narzędzi'}
-                </h1>
-                <div className="subtitle">
-                  {activeTab === 'ocr' && 'Przechwytuj obszar ekranu, rozpoznawaj tekst wieloma silnikami i tłumacz w czasie rzeczywistym'}
-                  {activeTab === 'subtitles' && 'Tłumaczenie wsadowe SRT i ASS z zachowaniem dokładnych stylów i znaczników'}
-                  {activeTab === 'chat' && 'Konsultacja terminologii, stylu kultywacji Donghua i promptów tłumaczeniowych'}
-                  {activeTab === 'history' && `Przeglądaj, kopiuj lub wczytuj ponownie (${history.length} zapisanych wpisów)`}
-                  {activeTab === 'settings' && 'Wspólna baza kluczy API, silniki OCR, dostawcy tłumaczeń i preferencje'}
-                </div>
-              </div>
-            </div>
-
-            <div className="header-actions">
-              <div className="pill calm">
-                <span className="dot-indicator dot-working" />
-                <span>{settings.translation.active_provider}</span>
-              </div>
-
-              <div className="pill calm" title="Globalny skrót klawiszowy">
-                <Command size={13} />
-                <span className="font-mono">{settings.ui.global_hotkey}</span>
-              </div>
-            </div>
-          </div>
-        </header>
-
         {/* View Component Content */}
         <main className="flex-1 overflow-hidden flex flex-col relative">
           {activeTab === 'ocr' && (
