@@ -1,0 +1,9 @@
+{
+  "id": "niutrans",
+  "name": "NiuTrans",
+  "version": "1.0.0",
+  "description": "Wielojęzyczny neuronowy silnik tłumaczeń Northeastern University (ponad 300 par językowych)",
+  "author": "NiuTrans / pot-desktop",
+  "enabled": true,
+  "priority": 81
+}

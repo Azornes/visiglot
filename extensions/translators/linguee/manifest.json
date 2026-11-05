@@ -1,0 +1,9 @@
+{
+  "id": "linguee",
+  "name": "Linguee Context",
+  "version": "1.0.0",
+  "description": "Dwujęzyczny słownik korpusowy Linguee (kontekstowe przykłady użycia fraz)",
+  "author": "Linguee / deep-translator",
+  "enabled": true,
+  "priority": 77
+}

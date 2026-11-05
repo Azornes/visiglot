@@ -1,0 +1,9 @@
+{
+  "id": "qcri",
+  "name": "QCRI Arabic MT",
+  "version": "1.0.0",
+  "description": "Wyspecjalizowany arabski instytut translacji neuronowej (Qatar Computing Research Institute)",
+  "author": "QCRI / deep-translator",
+  "enabled": true,
+  "priority": 76
+}

@@ -23,6 +23,7 @@ import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { getLanguageDisplayName } from '../../utils/languages';
+import { getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { GameHudOverlay } from './GameHudOverlay';
 
@@ -579,7 +580,10 @@ export const OcrView = ({
                   onChange={(e) => updateOcrEngine('windows_local', e.target.checked)}
                 />
                 <div className="checkbox-tile-content">
-                  <span className="tile-title">Windows OCR</span>
+                  <span className="tile-title flex items-center justify-between">
+                    <span>Windows OCR</span>
+                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
+                  </span>
                   <span className="tile-desc opacity-90">Natywny WinRT offline</span>
                 </div>
               </label>
@@ -592,7 +596,10 @@ export const OcrView = ({
                     onChange={(e) => updateOcrEngine('google_free', e.target.checked)}
                   />
                   <div className="checkbox-tile-content">
-                    <span className="tile-title">Google Free</span>
+                    <span className="tile-title flex items-center justify-between">
+                      <span>Google Free</span>
+                      <span className="pill active text-[9px] px-1.5 py-0 font-normal">Web Free</span>
+                    </span>
                     <span className="tile-desc opacity-90">Szybki endpoint API</span>
                   </div>
                 </label>
@@ -623,7 +630,10 @@ export const OcrView = ({
                   onChange={(e) => updateOcrEngine('tesseract', e.target.checked)}
                 />
                 <div className="checkbox-tile-content">
-                  <span className="tile-title">Tesseract</span>
+                  <span className="tile-title flex items-center justify-between">
+                    <span>Tesseract</span>
+                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
+                  </span>
                   <span className="tile-desc opacity-90">Lokalny binarny silnik</span>
                 </div>
               </label>
@@ -635,7 +645,10 @@ export const OcrView = ({
                   onChange={(e) => updateOcrEngine('rapid_ocr', e.target.checked)}
                 />
                 <div className="checkbox-tile-content">
-                  <span className="tile-title">RapidOCR</span>
+                  <span className="tile-title flex items-center justify-between">
+                    <span>RapidOCR</span>
+                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
+                  </span>
                   <span className="tile-desc opacity-90">ONNX Runtime</span>
                 </div>
               </label>
@@ -647,7 +660,10 @@ export const OcrView = ({
                   onChange={(e) => updateOcrEngine('baidu', e.target.checked)}
                 />
                 <div className="checkbox-tile-content">
-                  <span className="tile-title">Baidu AIP</span>
+                  <span className="tile-title flex items-center justify-between">
+                    <span>Baidu AIP</span>
+                    <span className="pill awaiting_permission text-[9px] px-1.5 py-0 font-normal">Klucz API</span>
+                  </span>
                   <span className="tile-desc opacity-90">REST API Chiny</span>
                 </div>
               </label>
@@ -659,7 +675,10 @@ export const OcrView = ({
                   onChange={(e) => updateOcrEngine('capture2text', e.target.checked)}
                 />
                 <div className="checkbox-tile-content">
-                  <span className="tile-title">Capture2Text</span>
+                  <span className="tile-title flex items-center justify-between">
+                    <span>Capture2Text</span>
+                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
+                  </span>
                   <span className="tile-desc opacity-90">Narzędzie zewnętrzne</span>
                 </div>
               </label>
@@ -823,51 +842,73 @@ export const OcrView = ({
         </div>
 
         {/* Card 3: Translation Provider & Language Selection */}
-        <div className="settings-card flex flex-col h-full">
-          <div className="settings-card-header">
-            <div className="settings-card-title">
-              <Sparkles size={17} color="var(--accent)" />
-              <h3>Dostawca & Języki</h3>
-            </div>
-            <span className="settings-badge active">{settings.translation.active_provider}</span>
-          </div>
+        {(() => {
+          const transMeta = getTranslatorMeta(settings.translation.active_provider);
+          const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
 
-          <div className="settings-card-body flex-1 flex flex-col justify-between">
-            <div className="flex flex-col gap-2.5">
-              <div className="form-group">
-                <label className="form-label text-xs">Dostawca tłumaczeń:</label>
-                <select
-                  value={settings.translation.active_provider}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      ...settings,
-                      translation: {
-                        ...settings.translation,
-                        active_provider: e.target.value,
-                      },
-                    })
-                  }
-                  className="sort-select w-full"
-                >
-                  <optgroup label="Wbudowane silniki">
-                    <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
-                    <option value="DeepL">DeepL API (Free / Pro)</option>
-                    <option value="CustomLLM">Custom LLM / OpenAI / Ollama</option>
-                    <option value="Grok">Grok API / Selenium</option>
-                    <option value="Multi">Multi-Translators Pool</option>
-                    <option value="Disabled">Wyłączone (Tylko OCR)</option>
-                  </optgroup>
-                  {dynamicTranslators.length > 0 && (
-                    <optgroup label="Dynamiczne Wtyczki JS (QuickJS)">
-                      {dynamicTranslators.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} (v{t.version})
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
+          return (
+            <div className="settings-card flex flex-col h-full">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Sparkles size={17} color="var(--accent)" />
+                  <h3>Dostawca & Języki</h3>
+                </div>
+                <span className={`pill ${transMeta.badgeClass} text-[10px]`} title={transMeta.description}>
+                  {transMeta.badgeLabel}
+                </span>
               </div>
+
+              <div className="settings-card-body flex-1 flex flex-col justify-between">
+                <div className="flex flex-col gap-2.5">
+                  <div className="form-group">
+                    <label className="form-label text-xs">Dostawca tłumaczeń:</label>
+                    <select
+                      value={settings.translation.active_provider}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          translation: {
+                            ...settings.translation,
+                            active_provider: e.target.value,
+                          },
+                        })
+                      }
+                      className="sort-select w-full"
+                    >
+                      <optgroup label="🌐 Darmowe Web (Bez klucza API)">
+                        <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
+                        {webFreeDynamic.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (v{t.version})
+                          </option>
+                        ))}
+                      </optgroup>
+
+                      <optgroup label="🔑 Oficjalne API (Wymaga własnego klucza)">
+                        <option value="DeepL">DeepL API (Free / Pro)</option>
+                        <option value="Grok">Grok API (x.ai)</option>
+                        {apiKeyDynamic.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (v{t.version})
+                          </option>
+                        ))}
+                      </optgroup>
+
+                      <optgroup label="🤖 Sztuczna Inteligencja (LLM & Offline)">
+                        <option value="CustomLLM">Custom LLM (OpenAI, Claude, Ollama [Offline])</option>
+                        <option value="Multi">Multi-Translators Pool</option>
+                        {llmDynamic.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} (v{t.version})
+                          </option>
+                        ))}
+                      </optgroup>
+
+                      <optgroup label="🚫 Wyłączone">
+                        <option value="Disabled">Wyłączone (Tylko OCR)</option>
+                      </optgroup>
+                    </select>
+                  </div>
 
               {/* Language Pair Selectors */}
               <div className="flex items-center gap-2">
@@ -997,6 +1038,8 @@ export const OcrView = ({
             </div>
           </div>
         </div>
+          );
+        })()}
       </div>
 
       {/* Main Dual Text Editors */}

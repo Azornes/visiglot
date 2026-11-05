@@ -1,0 +1,9 @@
+{
+  "id": "baidu",
+  "name": "Baidu Fanyi",
+  "version": "1.0.0",
+  "description": "Największy chiński silnik translacji neuronowej Baidu (wspiera API oraz integrację z platformą)",
+  "author": "Baidu / pot-desktop / deep-translator",
+  "enabled": true,
+  "priority": 86
+}

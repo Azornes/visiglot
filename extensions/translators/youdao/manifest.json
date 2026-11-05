@@ -1,0 +1,9 @@
+{
+  "id": "youdao",
+  "name": "NetEase Youdao",
+  "version": "1.0.0",
+  "description": "Popularny silnik słownikowo-translacyjny NetEase Youdao (wysoka jakość tłumaczeń fraz azjatyckich i angielskich)",
+  "author": "NetEase / pot-desktop",
+  "enabled": true,
+  "priority": 83
+}

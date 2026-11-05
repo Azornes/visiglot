@@ -1,0 +1,9 @@
+{
+  "id": "transmart",
+  "name": "Tencent TranSmart",
+  "version": "1.0.0",
+  "description": "Zaawansowany neuronowy system tłumaczeń AI od Tencent (optymalizowany dla języków azjatyckich i donghua)",
+  "author": "Tencent / pot-desktop",
+  "enabled": true,
+  "priority": 89
+}

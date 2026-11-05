@@ -1,0 +1,9 @@
+{
+  "id": "cambridge",
+  "name": "Cambridge Dictionary",
+  "version": "1.0.0",
+  "description": "Oficjalny słownik definicyjny i translacyjny Cambridge University (angielski -> polski i inne języki)",
+  "author": "Cambridge / pot-desktop",
+  "enabled": true,
+  "priority": 75
+}

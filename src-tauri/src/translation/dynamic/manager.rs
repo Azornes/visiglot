@@ -490,6 +490,54 @@ mod tests {
             mgr.get_translator("fallback").is_some(),
             "Wtyczka 'fallback' powinna zostać odnaleziona w katalogu projektu"
         );
+        assert!(
+            mgr.get_translator("papago").is_some(),
+            "Wtyczka 'papago' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("transmart").is_some(),
+            "Wtyczka 'transmart' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("baidu").is_some(),
+            "Wtyczka 'baidu' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("caiyun").is_some(),
+            "Wtyczka 'caiyun' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("youdao").is_some(),
+            "Wtyczka 'youdao' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("volcengine").is_some(),
+            "Wtyczka 'volcengine' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("niutrans").is_some(),
+            "Wtyczka 'niutrans' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("alibaba").is_some(),
+            "Wtyczka 'alibaba' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("pons").is_some(),
+            "Wtyczka 'pons' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("linguee").is_some(),
+            "Wtyczka 'linguee' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("qcri").is_some(),
+            "Wtyczka 'qcri' powinna zostać odnaleziona w katalogu projektu"
+        );
+        assert!(
+            mgr.get_translator("cambridge").is_some(),
+            "Wtyczka 'cambridge' powinna zostać odnaleziona w katalogu projektu"
+        );
 
         let list = mgr.list();
         assert!(list.iter().any(|t| t.id == "bing"));
@@ -497,6 +545,8 @@ mod tests {
         assert!(list.iter().any(|t| t.id == "reverso"));
         assert!(list.iter().any(|t| t.id == "duckduckgo"));
         assert!(list.iter().any(|t| t.id == "fallback"));
+        assert!(list.iter().any(|t| t.id == "papago"));
+        assert!(list.iter().any(|t| t.id == "transmart"));
     }
 
     #[test]
