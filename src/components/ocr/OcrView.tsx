@@ -121,7 +121,10 @@ export const OcrView = ({
     if (err === 'audio-capture') {
       return 'Nie wykryto mikrofonu lub urządzenie jest zajęte przez inną aplikację.';
     }
-    return `Błąd Web Speech (${err}). W aplikacji desktopowej zalecamy Groq Whisper w Ustawieniach.`;
+    if (err === 'language-not-supported') {
+      return 'Wybrany język nie jest obsługiwany przez model mowy. Zmień język w Ustawieniach.';
+    }
+    return `Błąd rozpoznawania mowy (${err}).`;
   };
 
   useEffect(() => {
@@ -156,7 +159,8 @@ export const OcrView = ({
 
     const provider = settings.speech?.active_provider || 'GroqWhisper';
 
-    if (provider === 'WebSpeech' && isWebSpeechSupported()) {
+    if ((provider === 'WebSpeech' || provider === 'EdgeSpeech') && isWebSpeechSupported()) {
+      const isEdge = provider === 'EdgeSpeech' || (provider === 'WebSpeech' && settings.speech?.edge_process_locally);
       const stop = startWebSpeechRecognition(
         settings.speech?.language || settings.translation.source_language || 'pl-PL',
         (interim) => {
@@ -171,6 +175,10 @@ export const OcrView = ({
         (err) => {
           const friendly = getWebSpeechErrorMessage(err);
           stopVoiceRecording(friendly);
+        },
+        {
+          processLocally: isEdge ? (settings.speech?.edge_process_locally ?? true) : false,
+          quality: settings.speech?.edge_quality || 'dictation',
         }
       );
       webSpeechStopRef.current = stop;
