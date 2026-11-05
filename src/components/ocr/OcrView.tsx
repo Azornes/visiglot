@@ -81,7 +81,6 @@ export const OcrView = ({
 
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
-  const [audioVolume, setAudioVolume] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recorderRef = useRef<AudioRecorder | null>(null);
   const webSpeechStopRef = useRef<(() => void) | null>(null);
@@ -103,7 +102,6 @@ export const OcrView = ({
 
   const startVoiceRecording = async () => {
     setIsRecording(true);
-    setAudioVolume(0);
     setRecordingSeconds(0);
     setStatusMessage('Nasłuchiwanie mikrofonu... Mów teraz.');
 
