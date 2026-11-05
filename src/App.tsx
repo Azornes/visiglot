@@ -26,6 +26,8 @@ import {
   shouldToggleSidebarOnPointerUp,
   normalizeDragDelta,
 } from './utils/sidebarDrag';
+import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, type SupportedLocale } from './i18n';
+import { getLocaleFlagIcon } from './components/FlagIcons';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -45,6 +47,17 @@ export function App() {
       return false;
     }
   });
+
+  const { t, i18n } = useTranslation();
+  const currentLang = normalizeLocale(i18n.language);
+  const currentMeta = getLocaleMetadata(currentLang);
+
+  const handleCycleLanguage = async () => {
+    const list: SupportedLocale[] = ['en', 'pl', 'de', 'ar'];
+    const curIdx = list.indexOf(currentLang);
+    const nextIdx = (curIdx >= 0 ? curIdx + 1 : 0) % list.length;
+    await changeLanguage(list[nextIdx]);
+  };
 
   const [customSidebarWidth, setCustomSidebarWidth] = useState<number | null>(() => {
     try {
@@ -351,13 +364,13 @@ export function App() {
       return updated;
     });
 
-    showToast('Dodano do historii operacji', 'success');
+    showToast(t('history.addedToHistory'), 'success');
   };
 
   const handleClearHistory = () => {
     setHistory([]);
     localStorage.removeItem('ocr_translator_history');
-    showToast('Wyczyszczono historię', 'info');
+    showToast(t('history.clearedHistory'), 'info');
   };
 
   return (
@@ -391,7 +404,7 @@ export function App() {
           <div
             className="sidebar-brand"
             onClick={() => (isSidebarCollapsed ? handleToggleCollapse() : setActiveTab('ocr'))}
-            title={isSidebarCollapsed ? 'Kliknij, aby rozwinąć pasek boczny' : 'OCR & Subtitle Translator'}
+            title={isSidebarCollapsed ? t('nav.expandSidebar') : `${t('nav.brandTitle')} ${t('nav.brandSubtitle')}`}
           >
             <div className="sidebar-logo">
               <span className="sidebar-logo-text">Ω</span>
@@ -399,8 +412,8 @@ export function App() {
             </div>
             {!isSidebarCollapsed && (
               <div className="sidebar-brand-text">
-                <span className="sidebar-title">OCR Translator</span>
-                <span className="sidebar-subtitle">& Subtitle Studio</span>
+                <span className="sidebar-title">{t('nav.brandTitle')}</span>
+                <span className="sidebar-subtitle">{t('nav.brandSubtitle')}</span>
               </div>
             )}
           </div>
@@ -410,8 +423,8 @@ export function App() {
               type="button"
               className="sidebar-toggle-btn"
               onClick={handleToggleCollapse}
-              title="Zwiń pasek boczny"
-              aria-label="Zwiń pasek boczny"
+              title={t('nav.collapseSidebar')}
+              aria-label={t('nav.collapseSidebar')}
             >
               <ChevronsLeft size={16} />
             </button>
@@ -425,48 +438,48 @@ export function App() {
               type="button"
               className={`sidebar-nav-item ${activeTab === 'ocr' ? 'active' : ''}`}
               onClick={() => setActiveTab('ocr')}
-              title={isSidebarCollapsed ? 'OCR Translator' : undefined}
+              title={isSidebarCollapsed ? t('nav.ocr') : undefined}
             >
               <span className="nav-item-icon">
                 <Camera size={18} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">OCR Translator</span>}
+              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.ocr')}</span>}
             </button>
 
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'subtitles' ? 'active' : ''}`}
               onClick={() => setActiveTab('subtitles')}
-              title={isSidebarCollapsed ? 'Tłumacz Napisów' : undefined}
+              title={isSidebarCollapsed ? t('nav.subtitles') : undefined}
             >
               <span className="nav-item-icon">
                 <Subtitles size={18} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">Napisy (Subtitles)</span>}
+              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.subtitles')}</span>}
             </button>
 
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'chat' ? 'active' : ''}`}
               onClick={() => setActiveTab('chat')}
-              title={isSidebarCollapsed ? 'Asystent AI (Chat)' : undefined}
+              title={isSidebarCollapsed ? t('nav.chat') : undefined}
             >
               <span className="nav-item-icon">
                 <Bot size={18} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">Asystent AI</span>}
+              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.chat')}</span>}
             </button>
 
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'history' ? 'active' : ''}`}
               onClick={() => setActiveTab('history')}
-              title={isSidebarCollapsed ? `Historia (${history.length})` : undefined}
+              title={isSidebarCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
             >
               <span className="nav-item-icon">
                 <HistoryIcon size={18} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">Historia</span>}
+              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.history')}</span>}
               {history.length > 0 && (
                 <span className={`nav-item-badge ${isSidebarCollapsed ? 'badge-dot' : ''}`}>
                   {!isSidebarCollapsed ? history.length : ''}
@@ -476,20 +489,38 @@ export function App() {
           </div>
         </nav>
 
-        {/* Sidebar Footer with Theme Switcher and Settings at the very bottom */}
+        {/* Sidebar Footer with Language Switcher, Theme Switcher, and Settings */}
         <div className="sidebar-footer">
+          {/* Quick Language Toggle */}
+          <button
+            type="button"
+            className="sidebar-nav-item lang-item"
+            onClick={handleCycleLanguage}
+            title={`${currentMeta.nativeName} (${currentMeta.name}) - ${t('nav.switchLanguage', { defaultValue: 'Switch language' })}`}
+            aria-label={t('nav.switchLanguage', { defaultValue: 'Switch language' })}
+          >
+            <span className="nav-item-icon nav-item-flag">
+              {getLocaleFlagIcon(currentMeta.code, 18, 'circle')}
+            </span>
+            {!isSidebarCollapsed && (
+              <span className="nav-item-label">
+                {currentMeta.nativeName}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             className="sidebar-nav-item"
             onClick={handleToggleTheme}
-            title={isSidebarCollapsed ? `Przełącz motyw (${theme === 'dark' ? 'Jasny' : 'Ciemny'})` : undefined}
+            title={isSidebarCollapsed ? t('nav.switchTheme', { mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode') }) : undefined}
           >
             <span className="nav-item-icon">
               {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             </span>
             {!isSidebarCollapsed && (
               <span className="nav-item-label">
-                {theme === 'dark' ? 'Tryb jasny' : 'Tryb ciemny'}
+                {theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode')}
               </span>
             )}
           </button>
@@ -498,12 +529,12 @@ export function App() {
             type="button"
             className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
             onClick={() => setActiveTab('settings')}
-            title={isSidebarCollapsed ? 'Ustawienia' : undefined}
+            title={isSidebarCollapsed ? t('nav.settings') : undefined}
           >
             <span className="nav-item-icon">
               <SettingsIcon size={18} />
             </span>
-            {!isSidebarCollapsed && <span className="nav-item-label">Ustawienia</span>}
+            {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.settings')}</span>}
           </button>
         </div>
 

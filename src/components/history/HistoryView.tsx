@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { History, Trash2, Copy, Check, Search, Calendar, ArrowUpRight } from 'lucide-react';
 import type { HistoryItem } from '../../types';
+import { useTranslation } from '../../i18n';
 
 interface HistoryViewProps {
   history: HistoryItem[];
@@ -13,6 +14,7 @@ export const HistoryView = ({
   onClearHistory,
   onSelectForOcr,
 }: HistoryViewProps) => {
+  const { t } = useTranslation();
   const [searchTerm, setSearchTerm] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -36,8 +38,8 @@ export const HistoryView = ({
         <div className="settings-card-header">
           <div className="settings-card-title">
             <History size={18} color="var(--accent)" />
-            <h3>Historia Operacji OCR i Tłumaczeń</h3>
-            <span className="pill calm">{history.length} wpisów</span>
+            <h3>{t('history.title')}</h3>
+            <span className="pill calm">{history.length}</span>
           </div>
 
           <div className="flex items-center gap-3">
@@ -48,7 +50,7 @@ export const HistoryView = ({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Szukaj w historii..."
+                placeholder={t('history.searchPlaceholder')}
               />
             </div>
 
@@ -58,10 +60,10 @@ export const HistoryView = ({
               disabled={history.length === 0}
               className="btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px' }}
-              title="Wyczyść całą historię"
+              title={t('history.clearAll')}
             >
               <Trash2 size={13} />
-              <span>Wyczyść</span>
+              <span>{t('common.clear')}</span>
             </button>
           </div>
         </div>
@@ -72,7 +74,7 @@ export const HistoryView = ({
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-[var(--fg-dim)] text-xs gap-2">
             <History size={32} opacity={0.35} color="var(--accent)" />
-            <span>Brak zapisanych operacji w historii</span>
+            <span>{t('history.empty')}</span>
           </div>
         ) : (
           filtered.map((item) => (
@@ -96,7 +98,7 @@ export const HistoryView = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="bg-[var(--control-bg)] p-3 rounded-lg border border-[var(--border)] flex flex-col justify-between">
                     <div className="text-[var(--fg-dim)] text-[10.5px] uppercase font-semibold mb-1">
-                      Rozpoznany Tekst
+                      {t('ocr.recognizedText')}
                     </div>
                     <div className="text-[var(--fg)] font-mono text-xs whitespace-pre-wrap select-text mb-2">
                       {item.source_text}
@@ -118,7 +120,7 @@ export const HistoryView = ({
                         onClick={() => copyText(`${item.id}-src`, item.source_text)}
                         className="icon-btn"
                         style={{ width: '26px', height: '26px' }}
-                        title="Kopiuj tekst oryginalny"
+                        title={t('ocr.copyOriginal')}
                       >
                         {copiedId === `${item.id}-src` ? (
                           <Check size={12} color="var(--c-new)" />
@@ -132,7 +134,7 @@ export const HistoryView = ({
                   {item.translated_text && (
                     <div className="bg-[var(--control-bg)] p-3 rounded-lg border border-[var(--border)] flex flex-col justify-between">
                       <div className="text-[var(--accent)] text-[10.5px] uppercase font-semibold mb-1">
-                        Tłumaczenie
+                        {t('ocr.translatedText')}
                       </div>
                       <div className="text-[var(--fg)] font-mono text-xs whitespace-pre-wrap select-text mb-2">
                         {item.translated_text}
@@ -143,7 +145,7 @@ export const HistoryView = ({
                           onClick={() => copyText(`${item.id}-trans`, item.translated_text!)}
                           className="icon-btn"
                           style={{ width: '26px', height: '26px' }}
-                          title="Kopiuj przetłumaczony tekst"
+                          title={t('ocr.copyTranslation')}
                         >
                           {copiedId === `${item.id}-trans` ? (
                             <Check size={12} color="var(--c-new)" />
