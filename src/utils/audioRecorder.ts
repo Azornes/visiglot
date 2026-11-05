@@ -1,0 +1,316 @@
+/**
+ * Audio Recorder Utility for Speech-to-Text
+ * Captures microphone input, computes volume levels, and exports 16kHz 16-bit mono WAV.
+ */
+
+export function writeString(view: DataView, offset: number, string: string): void {
+  for (let i = 0; i < string.length; i++) {
+    view.setUint8(offset + i, string.charCodeAt(i));
+  }
+}
+
+export function pcmToWav(samples: Float32Array, sampleRate: number = 16000): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+
+  // RIFF identifier
+  writeString(view, 0, 'RIFF');
+  // RIFF chunk length
+  view.setUint32(4, 36 + samples.length * 2, true);
+  // RIFF type
+  writeString(view, 8, 'WAVE');
+
+  // format chunk identifier
+  writeString(view, 12, 'fmt ');
+  // format chunk length
+  view.setUint32(16, 16, true);
+  // sample format (1 = raw PCM)
+  view.setUint16(20, 1, true);
+  // channel count (1 = mono)
+  view.setUint16(22, 1, true);
+  // sample rate
+  view.setUint32(24, sampleRate, true);
+  // byte rate (sample rate * block align)
+  view.setUint32(28, sampleRate * 2, true);
+  // block align (channel count * bytes per sample)
+  view.setUint16(32, 2, true);
+  // bits per sample
+  view.setUint16(34, 16, true);
+
+  // data chunk identifier
+  writeString(view, 36, 'data');
+  // data chunk length
+  view.setUint32(40, samples.length * 2, true);
+
+  // write 16-bit PCM samples
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++, offset += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+export function downsampleBuffer(
+  buffer: Float32Array,
+  inputRate: number,
+  outputRate: number = 16000
+): Float32Array {
+  if (inputRate === outputRate) {
+    return buffer;
+  }
+  const ratio = inputRate / outputRate;
+  const newLength = Math.round(buffer.length / ratio);
+  const result = new Float32Array(newLength);
+  let offsetResult = 0;
+  let offsetBuffer = 0;
+
+  while (offsetResult < result.length) {
+    const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+    let accum = 0;
+    let count = 0;
+    for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
+      accum += buffer[i];
+      count++;
+    }
+    result[offsetResult] = count > 0 ? accum / count : 0;
+    offsetResult++;
+    offsetBuffer = nextOffsetBuffer;
+  }
+
+  return result;
+}
+
+export async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = reader.result as string;
+      // Strip data:audio/wav;base64, prefix
+      const commaIdx = res.indexOf(',');
+      resolve(commaIdx >= 0 ? res.substring(commaIdx + 1) : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+export class AudioRecorder {
+  private mediaStream: MediaStream | null = null;
+  private audioContext: AudioContext | null = null;
+  private scriptProcessor: ScriptProcessorNode | null = null;
+  private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private recordedChunks: Float32Array[] = [];
+  private recording = false;
+  private startTime = 0;
+
+  public isRecording(): boolean {
+    return this.recording;
+  }
+
+  public async start(onVolume?: (volume: number) => void): Promise<void> {
+    if (this.recording) {
+      return;
+    }
+
+    this.mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.audioContext = new AudioContextClass();
+
+    if (this.audioContext.state === 'suspended') {
+      await this.audioContext.resume();
+    }
+
+    this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
+    // Buffer size 4096 gives ~85ms latency per frame
+    this.scriptProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
+
+    this.recordedChunks = [];
+    this.recording = true;
+    this.startTime = Date.now();
+
+    this.scriptProcessor.onaudioprocess = (event) => {
+      if (!this.recording) return;
+
+      const input = event.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(input.length);
+      copy.set(input);
+      this.recordedChunks.push(copy);
+
+      if (onVolume) {
+        let sum = 0;
+        for (let i = 0; i < input.length; i++) {
+          sum += input[i] * input[i];
+        }
+        const rms = Math.sqrt(sum / input.length);
+        // Normalize 0 - 100 with sensitivity scaling
+        const level = Math.min(100, Math.round(rms * 400));
+        onVolume(level);
+      }
+    };
+
+    this.sourceNode.connect(this.scriptProcessor);
+    this.scriptProcessor.connect(this.audioContext.destination);
+  }
+
+  public async stop(): Promise<{ base64: string; blob: Blob; durationSec: number }> {
+    if (!this.recording) {
+      throw new Error('Nagrywanie nie jest aktywne');
+    }
+
+    this.recording = false;
+    const durationSec = (Date.now() - this.startTime) / 1000;
+
+    // Disconnect and release audio stream
+    if (this.scriptProcessor && this.sourceNode) {
+      this.sourceNode.disconnect();
+      this.scriptProcessor.disconnect();
+    }
+
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach((track) => track.stop());
+      this.mediaStream = null;
+    }
+
+    const inputRate = this.audioContext ? this.audioContext.sampleRate : 44100;
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      await this.audioContext.close();
+      this.audioContext = null;
+    }
+
+    // Merge recorded PCM chunks
+    let totalLength = 0;
+    for (const chunk of this.recordedChunks) {
+      totalLength += chunk.length;
+    }
+
+    const fullBuffer = new Float32Array(totalLength);
+    let offset = 0;
+    for (const chunk of this.recordedChunks) {
+      fullBuffer.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    // Downsample to 16kHz
+    const downsampled = downsampleBuffer(fullBuffer, inputRate, 16000);
+    const wavBlob = pcmToWav(downsampled, 16000);
+    const base64 = await blobToBase64(wavBlob);
+
+    this.recordedChunks = [];
+    return { base64, blob: wavBlob, durationSec };
+  }
+
+  public cancel(): void {
+    this.recording = false;
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach((track) => track.stop());
+      this.mediaStream = null;
+    }
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      this.audioContext.close().catch(() => {});
+      this.audioContext = null;
+    }
+    this.recordedChunks = [];
+  }
+}
+
+// Web Speech API fallback interface
+interface SpeechRecognitionEventLike extends Event {
+  results: {
+    length: number;
+    [index: number]: {
+      [index: number]: {
+        transcript: string;
+      };
+      isFinal: boolean;
+    };
+  };
+}
+
+interface SpeechRecognitionErrorEventLike extends Event {
+  error: string;
+}
+
+interface SpeechRecognitionLike extends EventTarget {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+}
+
+export function isWebSpeechSupported(): boolean {
+  return typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+}
+
+export function startWebSpeechRecognition(
+  lang: string,
+  onInterim: (text: string) => void,
+  onFinal: (text: string) => void,
+  onError: (err: string) => void
+): () => void {
+  const SpeechRec = (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ||
+    (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
+
+  if (!SpeechRec) {
+    onError('Web Speech API nie jest obsługiwane w tym środowisku.');
+    return () => {};
+  }
+
+  const recognition = new SpeechRec();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = lang === 'auto' || !lang ? 'pl-PL' : lang;
+
+  recognition.onresult = (event: SpeechRecognitionEventLike) => {
+    let interim = '';
+    let final = '';
+
+    for (let i = 0; i < event.results.length; i++) {
+      const res = event.results[i];
+      if (res.isFinal) {
+        final += res[0].transcript + ' ';
+      } else {
+        interim += res[0].transcript;
+      }
+    }
+
+    if (final.trim()) {
+      onFinal(final.trim());
+    }
+    if (interim) {
+      onInterim(interim);
+    }
+  };
+
+  recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+    onError(event.error);
+  };
+
+  try {
+    recognition.start();
+  } catch (err) {
+    onError(String(err));
+  }
+
+  return () => {
+    try {
+      recognition.stop();
+    } catch {
+      // Ignored
+    }
+  };
+}

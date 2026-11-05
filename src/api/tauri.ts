@@ -32,6 +32,21 @@ export const api = {
     return await invoke<string>('ocr_image_base64', { imageBase64, lang });
   },
 
+  // Speech-to-Text Commands
+  async transcribeAudio(
+    audioBase64: string,
+    format: string = 'wav',
+    lang: string = 'auto',
+    provider?: string
+  ): Promise<string> {
+    return await invoke<string>('transcribe_audio', {
+      audioBase64,
+      format,
+      lang,
+      provider: provider || null,
+    });
+  },
+
   // Translation Commands
   async translateText(
     text: string,

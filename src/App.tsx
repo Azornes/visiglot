@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Camera,
   Subtitles,
@@ -11,6 +11,7 @@ import {
   Moon,
   Sparkles,
   Command,
+  PanelLeftOpen,
 } from 'lucide-react';
 import type { AppSettings, HistoryItem } from './types';
 import { api } from './api/tauri';
@@ -19,12 +20,39 @@ import { SubtitleView } from './components/subtitles/SubtitleView';
 import { ChatView } from './components/chat/ChatView';
 import { HistoryView } from './components/history/HistoryView';
 import { SettingsView } from './components/settings/SettingsView';
+import {
+  calculateSidebarDragWidth,
+  shouldCommitSidebarToggle,
+  shouldToggleSidebarOnPointerUp,
+  normalizeDragDelta,
+} from './utils/sidebarDrag';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>('ocr');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+
+  // Draggable Edge to Collapse / Expand state (from agent-monitor)
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const [collapsePending, setCollapsePending] = useState(false);
+  const [isHandleHovered, setIsHandleHovered] = useState(false);
+
+  const sidebarRef = useRef<HTMLElement>(null);
+  const isPointerDownRef = useRef(false);
+  const startXRef = useRef(0);
+  const startWidthRef = useRef(isSidebarCollapsed ? 68 : 220);
+  const hasMovedRef = useRef(false);
+  const directedDeltaXRef = useRef(0);
+  const currentDragWidthRef = useRef<number | null>(null);
+
+  // Clean up global cursor class on unmount
+  useEffect(() => {
+    return () => {
+      document.body.classList.remove('resizing-sidebar');
+    };
+  }, []);
 
   const [settings, setSettings] = useState<AppSettings>({
     ocr: {
@@ -72,6 +100,15 @@ export function App() {
       secondary_scale: 80,
       secondary_alpha: 50,
       line_char_limit: 35,
+    },
+    speech: {
+      active_provider: 'WebSpeech',
+      language: 'auto',
+      groq_api_key: '',
+      openai_api_key: '',
+      custom_endpoint: '',
+      custom_model: '',
+      auto_translate: false,
     },
     ui: {
       theme: 'dark',
@@ -123,6 +160,104 @@ export function App() {
     api.saveSettings(updated).catch(() => {});
   };
 
+  const handleToggleCollapse = () => {
+    setIsSidebarCollapsed((prev) => !prev);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+
+    isPointerDownRef.current = true;
+    startXRef.current = e.clientX;
+    startWidthRef.current = sidebarRef.current?.getBoundingClientRect().width || (isSidebarCollapsed ? 68 : 220);
+    hasMovedRef.current = false;
+    directedDeltaXRef.current = 0;
+    currentDragWidthRef.current = null;
+    setCollapsePending(false);
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPointerDownRef.current) return;
+    e.stopPropagation();
+
+    const rawDeltaX = e.clientX - startXRef.current;
+    const dragDist = normalizeDragDelta(rawDeltaX);
+    directedDeltaXRef.current = dragDist;
+
+    if (!hasMovedRef.current) {
+      if (Math.abs(dragDist) < 4) return;
+      hasMovedRef.current = true;
+      setIsDragging(true);
+      document.body.classList.add('resizing-sidebar');
+    }
+
+    const newWidth = calculateSidebarDragWidth(dragDist, startWidthRef.current, isSidebarCollapsed);
+    currentDragWidthRef.current = newWidth;
+    setDragWidth(newWidth);
+
+    const willToggle = shouldCommitSidebarToggle(dragDist, newWidth, isSidebarCollapsed);
+    setCollapsePending(willToggle);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPointerDownRef.current) return;
+    isPointerDownRef.current = false;
+    e.stopPropagation();
+
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+
+    document.body.classList.remove('resizing-sidebar');
+    setIsDragging(false);
+    setDragWidth(null);
+    setCollapsePending(false);
+
+    const finalDist = directedDeltaXRef.current;
+    const finalWidth = currentDragWidthRef.current ?? startWidthRef.current;
+    const willToggle = shouldToggleSidebarOnPointerUp(
+      hasMovedRef.current,
+      finalDist,
+      finalWidth,
+      isSidebarCollapsed
+    );
+    if (willToggle) {
+      handleToggleCollapse();
+    }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPointerDownRef.current) return;
+    isPointerDownRef.current = false;
+    e.stopPropagation();
+
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+
+    document.body.classList.remove('resizing-sidebar');
+    setIsDragging(false);
+    setDragWidth(null);
+    setCollapsePending(false);
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    handleToggleCollapse();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleToggleCollapse();
+    }
+  };
+
   const handleAddHistory = (item: OcrItemHistory) => {
     const newItem: HistoryItem = {
       id: Math.random().toString(),
@@ -153,16 +288,31 @@ export function App() {
   return (
     <div className="app-container" data-theme={theme}>
       {/* Sidebar Navigation */}
-      <aside className={`app-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+      <aside
+        ref={sidebarRef}
+        className={`app-sidebar ${isSidebarCollapsed ? 'collapsed' : ''} ${isDragging ? 'is-resizing' : ''}`}
+        aria-label="Sidebar Navigation"
+        style={
+          dragWidth !== null
+            ? {
+                width: `${dragWidth}px`,
+                minWidth: `${dragWidth}px`,
+                maxWidth: `${dragWidth}px`,
+                transition: 'none',
+              }
+            : undefined
+        }
+      >
         {/* Sidebar Header */}
         <div className="sidebar-header">
           <div
             className="sidebar-brand"
-            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            title={isSidebarCollapsed ? 'Rozwiń pasek boczny' : 'OCR & Subtitle Translator'}
+            onClick={() => (isSidebarCollapsed ? handleToggleCollapse() : setActiveTab('ocr'))}
+            title={isSidebarCollapsed ? 'Kliknij, aby rozwinąć pasek boczny' : 'OCR & Subtitle Translator'}
           >
             <div className="sidebar-logo">
-              <span>Ω</span>
+              <span className="sidebar-logo-text">Ω</span>
+              {isSidebarCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={20} />}
             </div>
             {!isSidebarCollapsed && (
               <div className="sidebar-brand-text">
@@ -172,14 +322,17 @@ export function App() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="sidebar-toggle-btn"
-            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            title={isSidebarCollapsed ? 'Rozwiń pasek' : 'Zwiń pasek'}
-          >
-            {isSidebarCollapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
-          </button>
+          {!isSidebarCollapsed && (
+            <button
+              type="button"
+              className="sidebar-toggle-btn"
+              onClick={handleToggleCollapse}
+              title="Zwiń pasek boczny"
+              aria-label="Zwiń pasek boczny"
+            >
+              <ChevronsLeft size={16} />
+            </button>
+          )}
         </div>
 
         {/* Navigation List */}
@@ -267,6 +420,31 @@ export function App() {
             </span>
             {!isSidebarCollapsed && <span className="nav-item-label">Ustawienia</span>}
           </button>
+        </div>
+
+        {/* Draggable Edge Handle (Exact Agent Monitor QoL) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={isSidebarCollapsed ? 'Przeciągnij lub kliknij, aby rozwinąć' : 'Przeciągnij lub kliknij, aby zwinąć'}
+          tabIndex={0}
+          className={`sidebar-resize-handle ${isDragging ? 'is-dragging' : ''} ${isHandleHovered ? 'is-hovered' : ''}`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+          onDoubleClick={handleDoubleClick}
+          onKeyDown={handleKeyDown}
+          onMouseEnter={() => setIsHandleHovered(true)}
+          onMouseLeave={() => setIsHandleHovered(false)}
+          title={isSidebarCollapsed ? 'Przeciągnij lub kliknij, aby rozwinąć' : 'Przeciągnij lub kliknij dwukrotnie, aby zwinąć'}
+        >
+          <div className="sidebar-resize-handle-bar" />
+          {isDragging && (
+            <div className={`sidebar-resize-indicator ${collapsePending ? 'pending' : ''}`}>
+              {isSidebarCollapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
+            </div>
+          )}
         </div>
       </aside>
 

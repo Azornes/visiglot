@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Play,
   Copy,
@@ -13,9 +13,12 @@ import {
   Layers,
   Crop,
   Radio,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 import type { AppSettings, FullScreenCaptureResult } from '../../types';
 import { api } from '../../api/tauri';
+import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { GameHudOverlay } from './GameHudOverlay';
 
@@ -62,9 +65,142 @@ export const OcrView = ({
   });
 
   // Input source mode
-  const [inputMode, setInputMode] = useState<'screen' | 'text' | 'clipboard'>('screen');
+  const [inputMode, setInputMode] = useState<'screen' | 'text' | 'clipboard' | 'voice'>('screen');
+
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioVolume, setAudioVolume] = useState(0);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const recorderRef = useRef<AudioRecorder | null>(null);
+  const webSpeechStopRef = useRef<(() => void) | null>(null);
+  const recordingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+      }
+      if (recorderRef.current) {
+        recorderRef.current.cancel();
+      }
+      if (webSpeechStopRef.current) {
+        webSpeechStopRef.current();
+      }
+    };
+  }, []);
+
+  const startVoiceRecording = async () => {
+    setIsRecording(true);
+    setAudioVolume(0);
+    setRecordingSeconds(0);
+    setStatusMessage('Nasłuchiwanie mikrofonu... Mów teraz.');
+
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+    }
+    recordingTimerRef.current = window.setInterval(() => {
+      setRecordingSeconds((prev) => prev + 1);
+    }, 1000);
+
+    const provider = settings.speech?.active_provider || 'GroqWhisper';
+
+    if (provider === 'WebSpeech' && isWebSpeechSupported()) {
+      const stop = startWebSpeechRecognition(
+        settings.speech?.language || settings.translation.source_language || 'pl-PL',
+        (interim) => {
+          setStatusMessage(`Rozpoznawanie na żywo: ${interim}`);
+        },
+        async (final) => {
+          setOcrText((prev) => (prev ? `${prev} ${final}` : final));
+          if (settings.speech?.auto_translate) {
+            await runTranslation(final);
+          }
+        },
+        (err) => {
+          setStatusMessage(`Błąd Web Speech: ${err}`);
+          stopVoiceRecording();
+        }
+      );
+      webSpeechStopRef.current = stop;
+      return;
+    }
+
+    try {
+      const recorder = new AudioRecorder();
+      recorderRef.current = recorder;
+      await recorder.start((vol) => setAudioVolume(vol));
+    } catch (err: unknown) {
+      setIsRecording(false);
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+      }
+      setStatusMessage(`Błąd dostępu do mikrofonu: ${err}`);
+    }
+  };
+
+  const stopVoiceRecording = async () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    setIsRecording(false);
+    setAudioVolume(0);
+
+    if (webSpeechStopRef.current) {
+      webSpeechStopRef.current();
+      webSpeechStopRef.current = null;
+      setStatusMessage('Zakończono dyktowanie Web Speech.');
+      return;
+    }
+
+    if (!recorderRef.current) return;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+
+    try {
+      setIsLoading(true);
+      setStatusMessage('Przetwarzanie nagrania i transkrypcja AI (Whisper)...');
+      const { base64, durationSec } = await recorder.stop();
+
+      const lang = settings.speech?.language || settings.translation.source_language || 'auto';
+      const provider = settings.speech?.active_provider || 'GroqWhisper';
+
+      const transcript = await api.transcribeAudio(base64, 'wav', lang, provider);
+      const trimmed = transcript.trim();
+
+      if (!trimmed) {
+        setStatusMessage('Nie wykryto mowy w nagraniu.');
+        setIsLoading(false);
+        return;
+      }
+
+      setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
+      setStatusMessage(`Rozpoznano mowę (${durationSec.toFixed(1)}s): ${trimmed.substring(0, 35)}...`);
+
+      if (settings.speech?.auto_translate) {
+        await runTranslation(trimmed);
+      }
+    } catch (err: unknown) {
+      setStatusMessage(`Błąd transkrypcji mowy: ${err}`);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const toggleVoiceRecording = () => {
+    if (isRecording) {
+      stopVoiceRecording();
+    } else {
+      startVoiceRecording();
+    }
+  };
 
   const handleStart = async () => {
+    if (inputMode === 'voice') {
+      toggleVoiceRecording();
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -429,6 +565,25 @@ export const OcrView = ({
                   <span className="tile-desc">Pobierz aktualny tekst schowka Windows i przetłumacz</span>
                 </div>
               </label>
+
+              <label className="checkbox-tile" onClick={() => setInputMode('voice')}>
+                <input
+                  type="radio"
+                  name="input_mode"
+                  checked={inputMode === 'voice'}
+                  onChange={() => setInputMode('voice')}
+                />
+                <div className="checkbox-tile-content">
+                  <span className="tile-title flex items-center gap-1.5">
+                    <Mic size={14} color={isRecording ? '#ef4444' : 'currentColor'} /> Dyktowanie z mikrofonu (Speech-to-Text)
+                  </span>
+                  <span className="tile-desc">
+                    {isRecording
+                      ? `Nagrywanie w toku... (${recordingSeconds}s)`
+                      : 'Mów do mikrofonu, transkrybuj przez AI Whisper i tłumacz na żywo'}
+                  </span>
+                </div>
+              </label>
             </div>
 
             {/* Presentation toggles */}
@@ -568,22 +723,47 @@ export const OcrView = ({
 
             {/* Primary Action Button (Claude / Agent Monitor styled) */}
             <div className="pt-3 border-t border-[var(--border)]">
-              <button
-                type="button"
-                onClick={handleStart}
-                disabled={isLoading}
-                className="btn-primary w-full py-2.5 text-sm font-bold shadow-md"
-              >
-                {isLoading ? (
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <Play size={16} fill="currentColor" />
-                )}
-                <span>URUCHOM ROZPOZNAWANIE (START)</span>
-                <span className="text-[11px] bg-black/20 px-2 py-0.5 rounded ml-1 font-mono">
-                  {settings.ui.global_hotkey || 'Ctrl+Alt+X'}
-                </span>
-              </button>
+              {inputMode === 'voice' ? (
+                <button
+                  type="button"
+                  onClick={toggleVoiceRecording}
+                  disabled={isLoading}
+                  className={`w-full py-2.5 text-sm font-bold shadow-md rounded-lg flex items-center justify-center gap-2 transition-all ${
+                    isRecording
+                      ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
+                      : 'btn-primary'
+                  }`}
+                >
+                  {isRecording ? (
+                    <>
+                      <MicOff size={16} />
+                      <span>ZAKOŃCZ NAGRYWANIE ({recordingSeconds}s)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic size={16} />
+                      <span>ROZPOCZNIJ DYKTOWANIE (MIKROFON)</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleStart}
+                  disabled={isLoading}
+                  className="btn-primary w-full py-2.5 text-sm font-bold shadow-md"
+                >
+                  {isLoading ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <Play size={16} fill="currentColor" />
+                  )}
+                  <span>URUCHOM ROZPOZNAWANIE (START)</span>
+                  <span className="text-[11px] bg-black/20 px-2 py-0.5 rounded ml-1 font-mono">
+                    {settings.ui.global_hotkey || 'Ctrl+Alt+X'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -592,15 +772,29 @@ export const OcrView = ({
       {/* Status Bar */}
       <div className="flex items-center justify-between text-xs text-[var(--fg-dim)] px-1">
         <span className="flex items-center gap-2">
-          <span className="dot-indicator dot-working" />
+          <span className={`dot-indicator ${isRecording ? 'bg-red-500 animate-ping' : 'dot-working'}`} />
           <span>Status:</span>
           <span className="text-[var(--fg-heading)] font-medium">{statusMessage}</span>
         </span>
-        {capturedImageBase64 && (
-          <span className="text-[var(--c-new)] flex items-center gap-1 font-medium">
-            <Check size={14} /> Zrzut ekranu załadowany
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          {isRecording && (
+            <div className="flex items-center gap-2 px-2.5 py-0.5 bg-red-500/10 border border-red-500/30 rounded-md text-red-400">
+              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+              <span className="font-mono text-xs font-semibold">Mikrofon: {recordingSeconds}s</span>
+              <div className="w-20 h-2 bg-black/40 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-red-500 transition-all duration-75"
+                  style={{ width: `${Math.max(4, audioVolume)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {capturedImageBase64 && (
+            <span className="text-[var(--c-new)] flex items-center gap-1 font-medium">
+              <Check size={14} /> Zrzut ekranu załadowany
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Main Dual Text Editors */}
@@ -610,11 +804,20 @@ export const OcrView = ({
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Layers size={15} color="var(--accent)" />
-              <h3 className="text-sm">Rozpoznany Tekst (OCR)</h3>
+              <h3 className="text-sm">Rozpoznany Tekst (OCR & Mowa)</h3>
               <span className="text-xs text-[var(--fg-dim)]">({ocrText.length} znaków)</span>
             </div>
 
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleVoiceRecording}
+                className={`icon-btn ${isRecording ? 'text-red-500 bg-red-500/15 border border-red-500/40 animate-pulse' : ''}`}
+                style={{ width: '28px', height: '28px' }}
+                title={isRecording ? 'Zatrzymaj nagrywanie mowy' : 'Dyktuj z mikrofonu (Speech-to-Text)'}
+              >
+                {isRecording ? <MicOff size={13} color="#ef4444" /> : <Mic size={13} />}
+              </button>
               <button
                 type="button"
                 onClick={() => speakText(ocrText)}
