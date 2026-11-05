@@ -117,6 +117,31 @@ impl Default for SubtitleSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpeechSettings {
+    pub active_provider: String, // "GroqWhisper", "OpenAIWhisper", "CustomWhisper", "WebSpeech"
+    pub language: String,        // "auto", "pl", "en", "zh", etc.
+    pub groq_api_key: String,
+    pub openai_api_key: String,
+    pub custom_endpoint: String,
+    pub custom_model: String,
+    pub auto_translate: bool,
+}
+
+impl Default for SpeechSettings {
+    fn default() -> Self {
+        Self {
+            active_provider: "GroqWhisper".to_string(),
+            language: "auto".to_string(),
+            groq_api_key: "".to_string(),
+            openai_api_key: "".to_string(),
+            custom_endpoint: "https://api.groq.com/openai/v1/audio/transcriptions".to_string(),
+            custom_model: "whisper-large-v3-turbo".to_string(),
+            auto_translate: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
     pub theme: String, // "dark", "light", "system"
     pub scaling: String,
@@ -135,9 +160,15 @@ impl Default for UiSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppSettings {
+    #[serde(default)]
     pub ocr: OcrSettings,
+    #[serde(default)]
     pub translation: TranslationSettings,
+    #[serde(default)]
     pub subtitles: SubtitleSettings,
+    #[serde(default)]
+    pub speech: SpeechSettings,
+    #[serde(default)]
     pub ui: UiSettings,
 }
 

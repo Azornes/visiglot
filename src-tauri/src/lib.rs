@@ -2,6 +2,7 @@ pub mod commands;
 pub mod config;
 pub mod ocr;
 pub mod screen;
+pub mod speech;
 pub mod subtitles;
 pub mod translation;
 
@@ -41,6 +42,7 @@ pub fn run() {
             commands::save_progress,
             commands::export_subtitles,
             commands::translate_subtitle_chunk,
+            commands::transcribe_audio,
             commands::get_settings,
             commands::save_settings,
         ])

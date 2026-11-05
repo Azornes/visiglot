@@ -47,6 +47,16 @@ export interface SubtitleSettings {
   line_char_limit: number;
 }
 
+export interface SpeechSettings {
+  active_provider: 'GroqWhisper' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech';
+  language: string;
+  groq_api_key: string;
+  openai_api_key: string;
+  custom_endpoint: string;
+  custom_model: string;
+  auto_translate: boolean;
+}
+
 export interface UiSettings {
   theme: 'dark' | 'light' | 'system';
   scaling: string;
@@ -57,6 +67,7 @@ export interface AppSettings {
   ocr: OcrSettings;
   translation: TranslationSettings;
   subtitles: SubtitleSettings;
+  speech: SpeechSettings;
   ui: UiSettings;
 }
 

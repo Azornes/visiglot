@@ -12,6 +12,7 @@ import {
   Bot,
   KeyRound,
   FileCode,
+  Mic,
 } from 'lucide-react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -26,7 +27,7 @@ export const SettingsView = ({
   onUpdateSettings,
 }: SettingsViewProps) => {
   const [formData, setFormData] = useState<AppSettings>(settings);
-  const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'ui'>('ocr');
+  const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'speech' | 'ui'>('ocr');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
@@ -75,6 +76,15 @@ export const SettingsView = ({
         >
           <Subtitles size={14} />
           <span>Napisy & Prompty</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('speech')}
+          className={`filter-chip ${activeTab === 'speech' ? 'active' : ''}`}
+        >
+          <Mic size={14} />
+          <span>Mowa & Mikrofon (STT)</span>
         </button>
 
         <button
@@ -475,7 +485,204 @@ export const SettingsView = ({
           </div>
         )}
 
-        {/* TAB 4: UI & Shortcuts */}
+        {/* TAB 4: Speech-to-Text (Voice / Microphone) */}
+        {activeTab === 'speech' && (
+          <div className="settings-cards-grid">
+            {/* Card 1: Provider & Core Audio Settings */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Mic size={17} color="var(--accent)" />
+                  <h3>Silnik Rozpoznawania Mowy (STT)</h3>
+                </div>
+                <span className="settings-badge active">{formData.speech.active_provider}</span>
+              </div>
+
+              <div className="settings-card-body">
+                <div className="form-group">
+                  <label className="form-label">Aktywny dostawca transkrypcji:</label>
+                  <select
+                    value={formData.speech.active_provider}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        speech: {
+                          ...formData.speech,
+                          active_provider: e.target.value as 'GroqWhisper' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech',
+                        },
+                      })
+                    }
+                    className="sort-select w-full"
+                  >
+                    <option value="GroqWhisper">Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo)</option>
+                    <option value="OpenAIWhisper">OpenAI Whisper (Model whisper-1)</option>
+                    <option value="CustomWhisper">Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM)</option>
+                    <option value="WebSpeech">Web Speech API (Wbudowany silnik przeglądarki)</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Język mowy (Speech Language):</label>
+                  <input
+                    type="text"
+                    value={formData.speech.language}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        speech: { ...formData.speech, language: e.target.value },
+                      })
+                    }
+                    className="form-input text-xs"
+                    placeholder="auto (lub pl, en, zh, de, ja...)"
+                  />
+                  <span className="text-[11px] text-[var(--fg-dim)]">
+                    Użyj <code>auto</code> dla automatycznego wykrywania lub podaj kod ISO (np. <code>pl</code>, <code>en</code>).
+                  </span>
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border)]">
+                  <label className="switch-control justify-between">
+                    <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
+                      <Sparkles size={13} color="var(--accent)" /> Automatyczne tłumaczenie podyktowanego tekstu:
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="switch-input"
+                      checked={formData.speech.auto_translate}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          speech: { ...formData.speech, auto_translate: e.target.checked },
+                        })
+                      }
+                    />
+                    <span className="switch-track" />
+                  </label>
+                  <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
+                    Po zakończeniu nagrania mowa zostanie od razu przetłumaczona na wybrany język docelowy.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Credentials & Endpoints */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <KeyRound size={17} color="var(--accent)" />
+                  <h3>Klucze API i Konfiguracja Modeli</h3>
+                </div>
+                <span className="settings-badge">Autoryzacja</span>
+              </div>
+
+              <div className="settings-card-body">
+                {formData.speech.active_provider === 'GroqWhisper' && (
+                  <div className="form-group">
+                    <div className="flex justify-between items-center">
+                      <label className="form-label">Groq API Key:</label>
+                      <a
+                        href="https://console.groq.com/keys"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] text-[var(--accent)] hover:underline"
+                      >
+                        Pobierz darmowy klucz Groq &rarr;
+                      </a>
+                    </div>
+                    <input
+                      type="password"
+                      value={formData.speech.groq_api_key}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          speech: { ...formData.speech, groq_api_key: e.target.value },
+                        })
+                      }
+                      className="form-input text-xs font-mono"
+                      placeholder="gsk_..."
+                    />
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Groq oferuje bezpłatną, ultra-szybką transkrypcję modelem <code>whisper-large-v3-turbo</code>.
+                    </span>
+                  </div>
+                )}
+
+                {formData.speech.active_provider === 'OpenAIWhisper' && (
+                  <div className="form-group">
+                    <label className="form-label">OpenAI API Key:</label>
+                    <input
+                      type="password"
+                      value={formData.speech.openai_api_key}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          speech: { ...formData.speech, openai_api_key: e.target.value },
+                        })
+                      }
+                      className="form-input text-xs font-mono"
+                      placeholder="sk-proj-... (pozostaw puste aby użyć klucza z Tłumaczeń)"
+                    />
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Jeśli pozostawisz to pole puste, aplikacja automatycznie użyje klucza z zakładki Dostawcy Tłumaczeń.
+                    </span>
+                  </div>
+                )}
+
+                {formData.speech.active_provider === 'CustomWhisper' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label">Custom Whisper Endpoint URL:</label>
+                      <input
+                        type="text"
+                        value={formData.speech.custom_endpoint}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            speech: { ...formData.speech, custom_endpoint: e.target.value },
+                          })
+                        }
+                        className="form-input text-xs font-mono"
+                        placeholder="https://api.groq.com/openai/v1/audio/transcriptions"
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">Nazwa modelu (Model Name):</label>
+                      <input
+                        type="text"
+                        value={formData.speech.custom_model}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            speech: { ...formData.speech, custom_model: e.target.value },
+                          })
+                        }
+                        className="form-input text-xs font-mono"
+                        placeholder="whisper-large-v3-turbo"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {formData.speech.active_provider === 'WebSpeech' && (
+                  <div className="p-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-md text-xs text-[var(--fg-dim)] flex flex-col gap-1.5">
+                    <span className="font-semibold text-[var(--fg)]">Tryb Web Speech API</span>
+                    <span>
+                      Używa wbudowanego w przeglądarkę silnika mowy. Nie wymaga żadnych kluczy API, lecz jego dostępność zależy od konfiguracji systemowego środowiska WebView2.
+                    </span>
+                  </div>
+                )}
+
+                <div className="p-3 bg-black/20 rounded border border-[var(--border)] text-xs text-[var(--fg-dim)] mt-1">
+                  <span className="font-semibold text-[var(--fg)] block mb-1">Architektura bez Selenium:</span>
+                  Dźwięk jest pobierany bezpośrednio z Twojego mikrofonu przez Web Audio API w 16kHz mono WAV i wysyłany asynchronicznie przez backend Rust. Brak ukrytych procesów Chrome i znikome zużycie RAM.
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: UI & Shortcuts */}
         {activeTab === 'ui' && (
           <div className="settings-cards-grid">
             <div className="settings-card">
