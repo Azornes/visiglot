@@ -19,6 +19,9 @@ import {
   Activity,
   AlertCircle,
   Volume2,
+  Cpu,
+  Globe,
+  Download,
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
@@ -29,6 +32,9 @@ import {
   AudioRecorder,
   isWebSpeechSupported,
   startWebSpeechRecognition,
+  checkEdgeModelStatus,
+  installEdgeSpeechModel,
+  type EdgeModelStatus,
 } from '../../utils/audioRecorder';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
@@ -81,6 +87,56 @@ export const SettingsView = ({
     title: string;
     message: string;
   } | null>(null);
+
+  // Edge Speech model management
+  const [edgeModelStatus, setEdgeModelStatus] = useState<EdgeModelStatus | null>(null);
+  const [isCheckingEdgeModel, setIsCheckingEdgeModel] = useState(false);
+  const [isInstallingEdgeModel, setIsInstallingEdgeModel] = useState(false);
+  const [edgeModelFeedback, setEdgeModelFeedback] = useState<string | null>(null);
+
+  const handleCheckEdgeModel = async () => {
+    setIsCheckingEdgeModel(true);
+    setEdgeModelFeedback(null);
+    try {
+      const status = await checkEdgeModelStatus(
+        formData.speech.language || 'pl-PL',
+        formData.speech.edge_quality || 'dictation'
+      );
+      setEdgeModelStatus(status);
+      if (status === 'available') {
+        setEdgeModelFeedback('Model lokalny jest zainstalowany i gotowy do użycia offline.');
+      } else if (status === 'downloadable') {
+        setEdgeModelFeedback('Model dla tego języka jest dostępny do pobrania. Kliknij "Pobierz / Zainstaluj model".');
+      } else if (status === 'unavailable') {
+        setEdgeModelFeedback('Model lokalny dla tego języka nie jest obecnie dostępny w silniku Microsoft Edge.');
+      } else {
+        setEdgeModelFeedback('Silnik WebView2 nie udostępnia metody sprawdzania modeli on-device (używane będzie standardowe przetwarzanie).');
+      }
+    } catch (e) {
+      setEdgeModelFeedback(`Błąd sprawdzania statusu: ${e}`);
+    } finally {
+      setIsCheckingEdgeModel(false);
+    }
+  };
+
+  const handleInstallEdgeModel = async () => {
+    setIsInstallingEdgeModel(true);
+    setEdgeModelFeedback('Trwa instalacja pakietu językowego Microsoft Edge... Proszę czekać.');
+    try {
+      const res = await installEdgeSpeechModel(
+        formData.speech.language || 'pl-PL',
+        formData.speech.edge_quality || 'dictation'
+      );
+      setEdgeModelFeedback(res.message);
+      if (res.success) {
+        setEdgeModelStatus('available');
+      }
+    } catch (e) {
+      setEdgeModelFeedback(`Błąd podczas instalacji: ${e}`);
+    } finally {
+      setIsInstallingEdgeModel(false);
+    }
+  };
 
   const refreshAudioDevices = useCallback(async () => {
     setIsLoadingDevices(true);
@@ -216,24 +272,26 @@ export const SettingsView = ({
       setSttTestSeconds((prev) => prev + 1);
     }, 1000);
 
-    if (provider === 'WebSpeech') {
+    if (provider === 'WebSpeech' || provider === 'EdgeSpeech') {
       if (!isWebSpeechSupported()) {
         setIsTestingStt(false);
         if (sttTimerRef.current) clearInterval(sttTimerRef.current);
         setSttFeedback({
           type: 'error',
-          title: 'Web Speech API nie jest obsługiwane',
+          title: 'SpeechRecognition API nie jest obsługiwane',
           message: 'Silnik WebView2 nie udostępnia interfejsu SpeechRecognition.',
         });
         return;
       }
+
+      const isEdge = provider === 'EdgeSpeech' || (provider === 'WebSpeech' && formData.speech.edge_process_locally);
 
       const stop = startWebSpeechRecognition(
         formData.speech.language || 'pl-PL',
         (interim) => {
           setSttFeedback({
             type: 'info',
-            title: 'Rozpoznawanie na żywo (Web Speech)...',
+            title: isEdge ? 'Rozpoznawanie lokalne Edge (On-Device)...' : 'Rozpoznawanie na żywo (Web Speech)...',
             message: interim,
           });
         },
@@ -242,7 +300,7 @@ export const SettingsView = ({
           if (sttTimerRef.current) clearInterval(sttTimerRef.current);
           setSttFeedback({
             type: 'success',
-            title: 'Web Speech API rozpoznało mowę!',
+            title: isEdge ? 'Microsoft Edge (On-Device) rozpoznał mowę!' : 'Web Speech API rozpoznało mowę!',
             message: `Rozpoznany tekst: "${final}"`,
           });
         },
@@ -250,13 +308,21 @@ export const SettingsView = ({
           setIsTestingStt(false);
           if (sttTimerRef.current) clearInterval(sttTimerRef.current);
           const friendly = err === 'network'
-            ? 'Błąd sieci (network): Silnik WebView2 (Chromium) blokuje chmurę Google Speech z powodu braku wbudowanych kluczy Google. W aplikacji desktopowej zalecany jest dostawca Groq Whisper (darmowy i błyskawiczny).'
-            : `Błąd silnika Web Speech: ${err}`;
+            ? 'Błąd sieci (network): Silnik WebView2 próbował połączyć się z zewnętrzną chmurą mowy bez kluczy. Upewnij się, że lokalny model Edge jest pobrany lub wybierz Groq Whisper.'
+            : err === 'not-allowed'
+            ? 'Brak uprawnień do mikrofonu w systemie Windows.'
+            : err === 'language-not-supported'
+            ? 'Wybrany język nie jest obsługiwany przez model mowy.'
+            : `Błąd silnika mowy: ${err}`;
           setSttFeedback({
             type: 'error',
-            title: 'Błąd Web Speech API',
+            title: 'Błąd rozpoznawania mowy',
             message: friendly,
           });
+        },
+        {
+          processLocally: isEdge ? (formData.speech.edge_process_locally ?? true) : false,
+          quality: formData.speech.edge_quality || 'dictation',
         }
       );
       sttWebSpeechStopRef.current = stop;
@@ -1074,26 +1140,36 @@ export const SettingsView = ({
                         ...formData,
                         speech: {
                           ...formData.speech,
-                          active_provider: e.target.value as 'GroqWhisper' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech',
+                          active_provider: e.target.value as 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech',
                         },
                       })
                     }
                     className="sort-select w-full"
                   >
                     <option value="GroqWhisper">Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo)</option>
+                    <option value="EdgeSpeech">Microsoft Edge Speech Recognition (Lokalny model On-Device / Offline)</option>
                     <option value="OpenAIWhisper">OpenAI Whisper (Model whisper-1)</option>
                     <option value="CustomWhisper">Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM)</option>
-                    <option value="WebSpeech">Web Speech API (Wymaga Chrome; niedostępny w WebView2 desktop)</option>
+                    <option value="WebSpeech">Web Speech API (Standardowy tryb przeglądarki)</option>
                   </select>
                 </div>
+
+                {formData.speech.active_provider === 'EdgeSpeech' && (
+                  <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs flex items-start gap-2 mb-3">
+                    <Cpu size={15} className="mt-0.5 shrink-0 text-blue-400" />
+                    <div className="leading-relaxed">
+                      <strong>Microsoft Edge On-Device Speech:</strong> Rozpoznawanie mowy oparte o wbudowany w Edge silnik i pakiet językowy pobierany na dysk. Działa lokalnie (offline) bez kluczy API i bez opóźnień sieciowych.
+                    </div>
+                  </div>
+                )}
 
                 {formData.speech.active_provider === 'WebSpeech' && (
                   <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2 mb-3">
                     <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-400" />
                     <div className="leading-relaxed">
-                      <strong>Ograniczenie Web Speech API:</strong> W aplikacjach desktopowych (silnik WebView2) przeglądarka blokuje dostęp do chmury Google Speech z powodu braku wbudowanych kluczy Google. Przycisk mikrofonu może natychmiast się rozłączać z błędem <code>network</code>.
+                      <strong>Standardowy tryb Web Speech API:</strong> W aplikacjach desktopowych (silnik WebView2) przeglądarka bez kluczy Google może rozłączać połączenie z błędem <code>network</code>.
                       <br />
-                      <strong>Zalecenie:</strong> Wybierz <strong>Groq Whisper</strong> (błyskawiczny, darmowy) lub <strong>OpenAI Whisper</strong>.
+                      <strong>Zalecenie:</strong> Dla pracy offline wybierz <strong>Microsoft Edge Speech Recognition</strong>, a dla maksymalnej precyzji w chmurze wybierz <strong>Groq Whisper</strong> (darmowy).
                     </div>
                   </div>
                 )}
@@ -1368,6 +1444,120 @@ export const SettingsView = ({
                       />
                     </div>
                   </>
+                )}
+
+                {formData.speech.active_provider === 'EdgeSpeech' && (
+                  <div className="flex flex-col gap-3">
+                    <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg text-xs leading-relaxed text-blue-200">
+                      <div className="flex items-center gap-2 mb-1.5 font-semibold text-blue-100">
+                        <Cpu size={15} className="text-blue-400" />
+                        <span>Microsoft Edge Speech Recognition (On-Device Model)</span>
+                      </div>
+                      Używa oficjalnego lokalnego modelu mowy Microsoft Edge wbudowanego w silnik WebView2.
+                      Dźwięk jest przetwarzany w 100% lokalnie na Twoim komputerze bez opłat, limitów tokenów i bez wysyłania danych do chmury (zgodnie ze standardem W3C Web Speech On-Device).
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="form-group">
+                        <label className="form-label">Tryb jakości / zastosowanie:</label>
+                        <select
+                          value={formData.speech.edge_quality || 'dictation'}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              speech: {
+                                ...formData.speech,
+                                edge_quality: e.target.value as 'dictation' | 'command',
+                              },
+                            })
+                          }
+                          className="sort-select w-full"
+                        >
+                          <option value="dictation">Dyktowanie ciągłe (dictation) - zdania, napisy, mowa</option>
+                          <option value="command">Krótkie polecenia (command) - komendy głosowe</option>
+                        </select>
+                        <span className="form-hint">
+                          Określa docelową złożoność akustyczną przekazywaną do silnika mowy Edge.
+                        </span>
+                      </div>
+
+                      <div className="form-group">
+                        <label className="form-label">Wymuszenie trybu lokalnego:</label>
+                        <div className="flex items-center gap-2 mt-2">
+                          <input
+                            type="checkbox"
+                            id="edge_process_locally"
+                            checked={formData.speech.edge_process_locally ?? true}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                speech: {
+                                  ...formData.speech,
+                                  edge_process_locally: e.target.checked,
+                                },
+                              })
+                            }
+                            className="form-checkbox"
+                          />
+                          <label htmlFor="edge_process_locally" className="text-xs text-[var(--fg)] cursor-pointer">
+                            Wymuś przetwarzanie lokalne (<code>processLocally = true</code>)
+                          </label>
+                        </div>
+                        <span className="form-hint">
+                          Blokuje wysyłanie audio do chmury — sesja działa wyłącznie na lokalnym modelu.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Model Management Section */}
+                    <div className="p-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-md flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[var(--fg)] flex items-center gap-1.5">
+                          <Globe size={14} className="text-[var(--accent)]" />
+                          Zarządzanie modelem dla języka: <code>{formData.speech.language || 'pl-PL'}</code>
+                        </span>
+                        {edgeModelStatus && (
+                          <span className={`text-[11px] px-2 py-0.5 rounded font-mono font-medium ${
+                            edgeModelStatus === 'available'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              : edgeModelStatus === 'downloadable'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              : 'bg-zinc-500/20 text-zinc-300 border border-zinc-500/30'
+                          }`}>
+                            Status: {edgeModelStatus}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleCheckEdgeModel}
+                          disabled={isCheckingEdgeModel}
+                          className="btn btn-secondary text-xs flex items-center gap-1.5 py-1.5 px-3"
+                        >
+                          <RefreshCw size={13} className={isCheckingEdgeModel ? 'animate-spin' : ''} />
+                          {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź dostępność modelu (available)'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleInstallEdgeModel}
+                          disabled={isInstallingEdgeModel}
+                          className="btn btn-primary text-xs flex items-center gap-1.5 py-1.5 px-3"
+                        >
+                          <Download size={13} className={isInstallingEdgeModel ? 'animate-spin' : ''} />
+                          {isInstallingEdgeModel ? 'Instalowanie pakietu...' : 'Pobierz / Zainstaluj model (install)'}
+                        </button>
+                      </div>
+
+                      {edgeModelFeedback && (
+                        <div className="text-xs p-2 rounded bg-black/30 border border-[var(--border)] text-[var(--fg-dim)]">
+                          {edgeModelFeedback}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
 
                 {formData.speech.active_provider === 'WebSpeech' && (
