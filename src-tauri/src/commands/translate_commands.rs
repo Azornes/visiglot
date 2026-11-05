@@ -1,4 +1,8 @@
 use crate::config::SettingsManager;
+use crate::translation::dynamic::{
+    get_dynamic_translators as list_dyn, reload_dynamic_translators as reload_dyn,
+    DynamicTranslatorInfo,
+};
 use crate::translation::{get_available_languages, TranslationManager};
 use std::sync::Arc;
 use tauri::State;
@@ -22,4 +26,15 @@ pub async fn translate_text(
 #[tauri::command]
 pub fn get_languages() -> Vec<(&'static str, &'static str)> {
     get_available_languages()
+}
+
+#[tauri::command]
+pub fn get_dynamic_translators() -> Vec<DynamicTranslatorInfo> {
+    list_dyn()
+}
+
+#[tauri::command]
+pub fn reload_dynamic_translators() -> Result<Vec<DynamicTranslatorInfo>, String> {
+    reload_dyn()?;
+    Ok(list_dyn())
 }

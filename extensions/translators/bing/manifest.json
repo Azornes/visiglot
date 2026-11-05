@@ -1,0 +1,9 @@
+{
+  "id": "bing",
+  "name": "Bing Translator",
+  "version": "1.0.0",
+  "description": "Dynamiczny tłumacz Microsoft Bing z automatycznym pobieraniem tokenów sesyjnych",
+  "author": "Community",
+  "enabled": true,
+  "priority": 120
+}

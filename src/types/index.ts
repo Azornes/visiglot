@@ -149,3 +149,15 @@ export interface QueueItem {
   translatedLines: number;
   error?: string;
 }
+
+export interface DynamicTranslatorInfo {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  author?: string;
+  enabled: boolean;
+  priority: number;
+  supportedLanguages?: string[];
+  path: string;
+}

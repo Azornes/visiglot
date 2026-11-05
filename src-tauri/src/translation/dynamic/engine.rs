@@ -195,11 +195,9 @@ fn setup_globals<'js>(
                     timeout_secs = to;
                 }
                 if let Ok(headers_obj) = opts.get::<_, Object>("headers") {
-                    for key in headers_obj.keys::<String>() {
-                        if let Ok(k) = key {
-                            if let Ok(v) = headers_obj.get::<_, String>(&k) {
-                                headers_map.insert(k, v);
-                            }
+                    for k in headers_obj.keys::<String>().flatten() {
+                        if let Ok(v) = headers_obj.get::<_, String>(&k) {
+                            headers_map.insert(k, v);
                         }
                     }
                 }

@@ -36,6 +36,8 @@ pub fn run() {
             commands::ocr_image_base64,
             commands::translate_text,
             commands::get_languages,
+            commands::get_dynamic_translators,
+            commands::reload_dynamic_translators,
             commands::load_subtitles,
             commands::check_progress,
             commands::load_progress,
