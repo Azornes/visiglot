@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
+import { listen } from '@tauri-apps/api/event';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
 import {
   getAudioInputDevices,
@@ -83,6 +84,7 @@ export const SettingsView = ({
   const [sttTestSeconds, setSttTestSeconds] = useState(0);
   const sttRecorderRef = useRef<AudioRecorder | null>(null);
   const sttWebSpeechStopRef = useRef<(() => void) | null>(null);
+  const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
   const sttTimerRef = useRef<number | null>(null);
   const [sttFeedback, setSttFeedback] = useState<{
     type: 'success' | 'error' | 'info';
@@ -214,6 +216,13 @@ export const SettingsView = ({
     }
     setIsTestingStt(false);
 
+    if (chromeSpeechUnlistenRef.current) {
+      chromeSpeechUnlistenRef.current();
+      chromeSpeechUnlistenRef.current = null;
+      api.stopChromeSpeech().catch(() => {});
+      return;
+    }
+
     if (sttWebSpeechStopRef.current) {
       sttWebSpeechStopRef.current();
       sttWebSpeechStopRef.current = null;
@@ -284,6 +293,62 @@ export const SettingsView = ({
     sttTimerRef.current = window.setInterval(() => {
       setSttTestSeconds((prev) => prev + 1);
     }, 1000);
+
+    if (provider === 'ChromeWebSpeech') {
+      const lang = formData.speech.language || 'pl-PL';
+      setSttFeedback({
+        type: 'info',
+        title: 'Uruchamianie silnika Google Chrome w tle...',
+        message: 'Nawiązywanie połączenia z procesem Google Speech (Chrome)...',
+      });
+
+      try {
+        const unlisten = await listen<{ type: string; text?: string; error?: string }>(
+          'chrome-speech-event',
+          (event) => {
+            const payload = event.payload;
+            if (payload.type === 'started') {
+              setSttFeedback({
+                type: 'info',
+                title: 'Google Chrome nasłuchuje (mów do mikrofonu)...',
+                message: 'Mów teraz do mikrofonu. Rozpoznawanie Google Speech działa w czasie rzeczywistym.',
+              });
+            } else if (payload.type === 'interim' && payload.text) {
+              setSttFeedback({
+                type: 'info',
+                title: 'Rozpoznawanie na żywo (Google Chrome)...',
+                message: payload.text,
+              });
+            } else if (payload.type === 'final' && payload.text) {
+              setSttFeedback({
+                type: 'success',
+                title: 'Google Chrome rozpoznał mowę!',
+                message: `Rozpoznany tekst: "${payload.text}"`,
+              });
+              finishSttTest();
+            } else if (payload.type === 'error') {
+              setSttFeedback({
+                type: 'error',
+                title: 'Błąd Google Chrome Speech',
+                message: payload.error || 'Nieznany błąd',
+              });
+              finishSttTest();
+            }
+          }
+        );
+        chromeSpeechUnlistenRef.current = unlisten;
+        await api.startChromeSpeech(lang);
+      } catch (err) {
+        setIsTestingStt(false);
+        if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+        setSttFeedback({
+          type: 'error',
+          title: 'Nie udało się uruchomić Google Chrome Speech',
+          message: String(err),
+        });
+      }
+      return;
+    }
 
     if (provider === 'WebSpeech' || provider === 'EdgeSpeech') {
       if (!isWebSpeechSupported()) {
@@ -409,6 +474,10 @@ export const SettingsView = ({
       }
       if (sttWebSpeechStopRef.current) {
         sttWebSpeechStopRef.current();
+      }
+      if (chromeSpeechUnlistenRef.current) {
+        chromeSpeechUnlistenRef.current();
+        api.stopChromeSpeech().catch(() => {});
       }
       if (sttTimerRef.current) {
         clearInterval(sttTimerRef.current);
@@ -1194,19 +1263,35 @@ export const SettingsView = ({
                         ...formData,
                         speech: {
                           ...formData.speech,
-                          active_provider: e.target.value as 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech',
+                          active_provider: e.target.value as AppSettings['speech']['active_provider'],
                         },
                       })
                     }
                     className="sort-select w-full"
                   >
+                    <option value="ChromeWebSpeech">Google Web Speech (Chrome w tle - Działa bez kluczy API, jak w ocrTranslator3)</option>
                     <option value="GroqWhisper">Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo)</option>
                     <option value="EdgeSpeech">Microsoft Edge Speech Recognition (Lokalny model On-Device / Offline)</option>
                     <option value="OpenAIWhisper">OpenAI Whisper (Model whisper-1)</option>
                     <option value="CustomWhisper">Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM)</option>
-                    <option value="WebSpeech">Web Speech API (Standardowy tryb przeglądarki)</option>
+                    <option value="WebSpeech">Web Speech API (Standardowy tryb WebView2)</option>
                   </select>
                 </div>
+
+                {formData.speech.active_provider === 'ChromeWebSpeech' && (
+                  <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-start gap-2 mb-3">
+                    <Sparkles size={15} className="mt-0.5 shrink-0 text-emerald-400" />
+                    <div className="leading-relaxed flex-1">
+                      <strong>Google Web Speech (Oficjalny silnik Google Chrome w tle):</strong> Dokładnie taki sam mechanizm jak w aplikacji <code>ocrTranslator3</code>. Aplikacja w tle zarządza procesem Google Chrome (poza ekranem), łączącym się z oficjalnymi darmowymi serwerami rozpoznawania mowy Google Speech.
+                      <br />
+                      <span className="text-[11px] text-emerald-200 block mt-1">
+                        &bull; Działa całkowicie bezpłatnie i bez żadnych kluczy API.<br />
+                        &bull; Precyzyjne rozpoznawanie mowy w czasie rzeczywistym z podglądem na żywo (język polski, angielski i inne).<br />
+                        &bull; Pełna automatyczna ciągłość dyktowania — brak limitów czasowych i brak niespodziewanego wyłączania mikrofonu.
+                      </span>
+                    </div>
+                  </div>
+                )}
 
                 {formData.speech.active_provider === 'EdgeSpeech' && (
                   <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs flex items-start gap-2 mb-3">

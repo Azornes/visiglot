@@ -12,6 +12,7 @@
   <script>
     let recognition = null;
     let isListening = false;
+    let desiredState = 'idle'; // 'listening' | 'idle'
     let targetLang = 'pl-PL';
     const statusEl = document.getElementById('status');
     const textEl = document.getElementById('text');
@@ -26,7 +27,7 @@
 
     if (!('webkitSpeechRecognition' in window)) {
       statusEl.innerText = 'Brak obsługi webkitSpeechRecognition';
-      notify({ type: 'error', error: 'Brak webkitSpeechRecognition w tym oknie' });
+      notify({ type: 'error', error: 'Brak webkitSpeechRecognition w tej przeglądarce Chrome' });
     } else {
       recognition = new webkitSpeechRecognition();
       recognition.continuous = true;
@@ -39,12 +40,25 @@
       };
 
       recognition.onerror = function(event) {
+        // 'no-speech' is normal when the user pauses; do not treat it as a fatal error
+        if (event.error === 'no-speech') {
+          return;
+        }
         statusEl.innerText = 'Błąd: ' + event.error;
         notify({ type: 'error', error: event.error });
       };
 
       recognition.onend = function() {
         isListening = false;
+        if (desiredState === 'listening') {
+          // Auto-restart if Chrome ended the session due to silence or timeout
+          try {
+            recognition.start();
+            return;
+          } catch(e) {
+            console.warn('Auto-restart onend failed:', e);
+          }
+        }
         statusEl.innerText = 'Zakończono nasłuchiwanie';
         notify({ type: 'ended' });
       };
@@ -79,16 +93,20 @@
           if (resp.ok) {
             const data = await resp.json();
             if (data && data.action === 'start') {
+              desiredState = 'listening';
               targetLang = data.lang || 'pl-PL';
               if (recognition) {
                 recognition.lang = targetLang;
-                try {
-                  recognition.start();
-                } catch(e) {
-                  console.warn('Start error:', e);
+                if (!isListening) {
+                  try {
+                    recognition.start();
+                  } catch(e) {
+                    console.warn('Start error:', e);
+                  }
                 }
               }
             } else if (data && data.action === 'stop') {
+              desiredState = 'idle';
               if (recognition && isListening) {
                 try {
                   recognition.stop();

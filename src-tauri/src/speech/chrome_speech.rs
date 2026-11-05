@@ -31,6 +31,7 @@ pub struct ChromeSpeechService {
     app_data_dir: PathBuf,
     is_running: Arc<AtomicBool>,
     command_tx: broadcast::Sender<ChromeCommand>,
+    pending_cmd: Arc<Mutex<Option<ChromeCommand>>>,
     server_port: Arc<Mutex<Option<u16>>>,
     child_process: Arc<Mutex<Option<Child>>>,
 }
@@ -46,6 +47,7 @@ impl ChromeSpeechService {
             app_data_dir,
             is_running: Arc::new(AtomicBool::new(false)),
             command_tx,
+            pending_cmd: Arc::new(Mutex::new(None)),
             server_port: Arc::new(Mutex::new(None)),
             child_process: Arc::new(Mutex::new(None)),
         });
@@ -149,12 +151,21 @@ impl ChromeSpeechService {
                     );
                     let _ = socket.write_all(response.as_bytes()).await;
                 } else if method == "GET" && path.starts_with("/command") {
-                    let mut rx = service_arc.command_tx.subscribe();
-                    let cmd = tokio::select! {
-                        Ok(c) = rx.recv() => c,
-                        _ = tokio::time::sleep(Duration::from_secs(25)) => ChromeCommand {
-                            action: "idle".to_string(),
-                            lang: String::new(),
+                    let pending = {
+                        let mut guard = service_arc.pending_cmd.lock().unwrap();
+                        guard.take()
+                    };
+
+                    let cmd = if let Some(p) = pending {
+                        p
+                    } else {
+                        let mut rx = service_arc.command_tx.subscribe();
+                        tokio::select! {
+                            Ok(c) = rx.recv() => c,
+                            _ = tokio::time::sleep(Duration::from_secs(25)) => ChromeCommand {
+                                action: "idle".to_string(),
+                                lang: String::new(),
+                            }
                         }
                     };
 
@@ -279,6 +290,11 @@ impl ChromeSpeechService {
             lang: lang_code,
         };
 
+        {
+            let mut guard = self.pending_cmd.lock().unwrap();
+            *guard = Some(cmd.clone());
+        }
+
         let _ = self.command_tx.send(cmd);
         Ok(())
     }
@@ -289,6 +305,12 @@ impl ChromeSpeechService {
             action: "stop".to_string(),
             lang: String::new(),
         };
+
+        {
+            let mut guard = self.pending_cmd.lock().unwrap();
+            *guard = Some(cmd.clone());
+        }
+
         let _ = self.command_tx.send(cmd);
         Ok(())
     }
