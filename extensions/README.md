@@ -1,120 +1,113 @@
-# 🧩 Dynamiczne Wtyczki Tłumaczy (Dynamic Translator Extensions)
+# 🧩 Dynamiczne Wtyczki (QuickJS Extensions)
 
-Architektura rozszerzeń wzorowana na systemie wtyczek **QuickJS** (`rquickjs`), pozwalająca na tworzenie, naprawianie i dodawanie dowolnych serwisów tłumaczeń bez konieczności rekompilacji aplikacji desktopowej!
-
----
-
-## 📁 Gdzie znajdują się wtyczki?
-
-Wtyczki są automatycznie skanowane z dwóch lokalizacji:
-1. **Wersja deweloperska / wbudowana**:
-   `extensions/translators/` (w katalogu głównym projektu lub obok pliku `.exe`)
-2. **Katalog użytkownika (AppData)**:
-   * **Windows**: `%LOCALAPPDATA%\ocr-subtitle-translator\extensions\translators\`
-   * **Linux**: `~/.local/share/ocr-subtitle-translator/extensions/translators/`
-   * **macOS**: `~/Library/Application Support/ocr-subtitle-translator/extensions/translators/`
-
-Każde rozszerzenie znajduje się w osobnym podfolderze o identyfikatorze wtyczki:
-```
-extensions/translators/
-├── bing/
-│   ├── manifest.json
-│   └── provider.js
-├── mymemory/
-│   ├── manifest.json
-│   └── provider.js
-└── moj-nowy-tlumacz/
-    ├── manifest.json
-    └── provider.js
-```
+Architektura rozszerzeń wzorowana na systemie wtyczek **QuickJS** (`rquickjs`), pozwalająca na tworzenie, naprawianie i dodawanie dowolnych serwisów tłumaczeń i OCR bez konieczności rekompilacji aplikacji desktopowej!
 
 ---
 
-## 📄 Struktura wtyczki
+## 📁 Katalogi Wtyczek
+
+Wtyczki są podzielone na dwie główne kategorie:
+1. **Tłumacze**: `extensions/translators/`
+2. **Rozpoznawanie tekstu (OCR)**: `extensions/ocr/`
+
+Są one automatycznie skanowane z:
+- **Katalogu aplikacji / projektu**: `extensions/translators/` oraz `extensions/ocr/`
+- **Katalogu danych użytkownika (AppData)**:
+  - `%LOCALAPPDATA%\ocr-subtitle-translator\extensions\translators\`
+  - `%LOCALAPPDATA%\ocr-subtitle-translator\extensions\ocr\`
+
+```
+extensions/
+├── translators/
+│   ├── bing/
+│   │   ├── manifest.json
+│   │   └── provider.js
+│   ├── mymemory/
+│   │   ├── manifest.json
+│   │   └── provider.js
+│   └── lingva/
+│       ├── manifest.json
+│       └── provider.js
+└── ocr/
+    ├── google_vision_free/
+    │   ├── manifest.json
+    │   └── provider.js
+    └── ocr_space/
+        ├── manifest.json
+        └── provider.js
+```
+
+---
+
+## 📄 Struktura Wtyczki
+
+Każda wtyczka składa się z dwóch plików w dedykowanym folderze:
 
 ### 1. `manifest.json`
-Plik z metadanymi wyświetlanymi w interfejsie użytkownika:
+Metadane wtyczki konfiguracyjnej:
 ```json
 {
-  "id": "bing",
-  "name": "Bing Translator",
+  "id": "moj_serwis",
+  "name": "Mój Nowy Serwis",
   "version": "1.0.0",
-  "description": "Dynamiczny tłumacz Microsoft Bing z tokenami sesyjnymi",
+  "description": "Opis działania wtyczki",
   "author": "Community",
   "enabled": true,
-  "priority": 120
+  "priority": 100
 }
 ```
 
-* `id` – unikalny identyfikator wtyczki (znaki alfanumeryczne, myślnik, podkreślnik).
-* `name` – nazwa wyświetlana na liście dostawców w GUI.
-* `version` – wersja wtyczki (semver, np. `1.0.0`).
-* `description` – opis działania wtyczki.
-* `enabled` – czy wtyczka jest aktywna (`true` / `false`).
-* `priority` – priorytet wtyczki (wyższa liczba = wyżej na liście).
-
----
-
 ### 2. `provider.js`
-Skrypt tłumaczący napisany w nowoczesnym JavaScript (ES Module lub CommonJS):
+Kod JavaScript wykonywany wewnątrz Rusta w mikro-silniku QuickJS.
 
+#### Dla Tłumaczy (`extensions/translators/`):
 ```javascript
 export default {
     async translate(text, fromLang, toLang, context) {
-        // 1. Wykonaj zapytanie sieciowe przez context.fetch (Rust reqwest)
-        const res = await context.fetch("https://api.twojserwis.pl/translate", {
+        const res = await context.fetch("https://api.serwis.pl/translate", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                text: text,
-                source: fromLang,
-                target: toLang
-            })
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ q: text, from: fromLang, to: toLang })
         });
-
-        // 2. Odczytaj odpowiedź JSON
         const data = res.json();
-
-        // 3. Zwróć string lub obiekt { translatedText: "..." }
         return data.translatedText;
+    }
+};
+```
+
+#### Dla OCR (`extensions/ocr/`):
+```javascript
+export default {
+    async recognize(imageBase64, lang, context) {
+        const res = await context.fetch("https://api.ocr-serwis.pl/parse", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image: imageBase64, language: lang })
+        });
+        const data = res.json();
+        return data.recognizedText;
     }
 };
 ```
 
 ---
 
-## 🛠️ Obiekty i funkcje dostępne w JavaScript
+## 🛠️ Obiekty i funkcje dostępne w `context`
 
-Wewnątrz skryptu `provider.js` dostępne są natywne narzędzia:
-
-* **`context.fetch(url, options)`**
-  * Asynchroniczne zapytanie HTTP wykonywane przez natywnego klienta Rust (`reqwest`).
-  * Parametry `options`:
-    * `method`: `"GET"`, `"POST"`, `"PUT"` (domyślnie `"GET"`)
-    * `headers`: słownik nagłówków (np. `{ "Referer": "...", "Content-Type": "..." }`)
-    * `body`: string z danymi (JSON, form-urlencoded itp.)
-    * `timeout`: czas oczekiwania w sekundach (domyślnie `15`)
-  * Obiekt odpowiedzi:
-    * `res.status`: kod HTTP (np. `200`)
-    * `res.ok`: `true` jeśli kod jest w przedziale 200–299
-    * `res.url`: końcowy URL po ewentualnych przekierowaniach
-    * `res.body`: treść odpowiedzi jako string
-    * `res.text()`: zwraca treść odpowiedzi
-    * `res.json()`: parsuje odpowiedź jako obiekt JSON
-
-* **`context.userAgent`** – domyślny desktopowy User-Agent Chrome.
-* **`context.fromLang` / `context.toLang`** – żądane języki.
-* **`console.log(...)` / `console.warn(...)` / `console.error(...)`** – wypisywanie logów diagnostycznych do konsoli Rust.
+* **`context.fetch(url, options)`** – Asynchroniczne żądanie HTTP przez natywnego klienta `reqwest` w Rust:
+  * `method`: `"GET"`, `"POST"`, `"PUT"`
+  * `headers`: słownik nagłówków (np. `{ "Content-Type": "..." }`)
+  * `body`: string payload
+  * `timeout`: czas oczekiwania w sekundach
+  * Zwraca: `{ status, ok, url, body, text(), json() }`
+* **`context.userAgent`** – Domyślny nagłówek User-Agent przeglądarki Chrome.
+* **`console.log(...)` / `console.warn(...)` / `console.error(...)`** – Logowanie do konsoli Rusta.
 * **`rot13(str)`**, **`atob(str)`**, **`btoa(str)`**, **`URL`**, **`encodeURIComponent`**, **`decodeURIComponent`**.
 
 ---
 
-## 🚀 Jak zaktualizować lub naprawić wtyczkę?
+## 🚀 Jak edytować i przeładowywać?
 
-1. Otwórz plik `provider.js` w notatniku lub VS Code.
-2. Zmień adres URL, regex wyciągający token lub nagłówki.
-3. Zapisz plik.
-4. W aplikacji kliknij **"Przeładuj wtyczki"** w Ustawieniach.
-5. Nowy algorytm działa natychmiast – **bez rekompilacji Rusta i bez przeładowywania aplikacji!**
+1. Zmodyfikuj kod w `provider.js`.
+2. Kliknij **"Przeładuj wtyczki"** w Ustawieniach aplikacji.
+3. Nowa logika działa od razu, bez konieczności ponownego budowania aplikacji (`cargo build`)!

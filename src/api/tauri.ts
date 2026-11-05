@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AppSettings,
   ChunkTranslationResponse,
+  DynamicOcrInfo,
   DynamicTranslatorInfo,
   FullScreenCaptureResult,
   OcrResultPayload,
@@ -32,6 +33,18 @@ export const api = {
 
   async ocrImageBase64(imageBase64: string, lang: string = 'auto'): Promise<string> {
     return await invoke<string>('ocr_image_base64', { imageBase64, lang });
+  },
+
+  async getDynamicOcrEngines(): Promise<DynamicOcrInfo[]> {
+    return await invoke<DynamicOcrInfo[]>('get_dynamic_ocr_engines');
+  },
+
+  async reloadDynamicOcrEngines(): Promise<DynamicOcrInfo[]> {
+    return await invoke<DynamicOcrInfo[]>('reload_dynamic_ocr_engines');
+  },
+
+  async toggleDynamicOcrEngine(id: string, enabled: boolean): Promise<boolean> {
+    return await invoke<boolean>('toggle_dynamic_ocr_engine', { id, enabled });
   },
 
   // Speech-to-Text Commands

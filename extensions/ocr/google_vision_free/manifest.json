@@ -1,0 +1,9 @@
+{
+  "id": "google_vision_free",
+  "name": "Google Vision Free Proxy",
+  "version": "1.0.0",
+  "description": "Bezpłatne rozpoznawanie tekstu przez proxy Google Cloud Vision (nie wymaga własnego klucza API)",
+  "author": "Community",
+  "enabled": true,
+  "priority": 110
+}

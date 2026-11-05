@@ -2,7 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub trait OcrProvider: Send + Sync {
-    fn name(&self) -> &'static str;
+    fn name(&self) -> &str;
     fn is_available(&self) -> bool;
     fn recognize<'a>(
         &'a self,

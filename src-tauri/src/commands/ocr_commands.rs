@@ -1,4 +1,8 @@
 use crate::config::SettingsManager;
+use crate::ocr::dynamic::{
+    get_dynamic_ocr_engines as list_dyn_ocr, reload_dynamic_ocr_engines as reload_dyn_ocr,
+    toggle_dynamic_ocr_engine as toggle_dyn_ocr, DynamicOcrInfo,
+};
 use crate::ocr::OcrEngineManager;
 use crate::screen::{capture_full_screen as screen_cap_full, capture_region, ScreenBounds};
 use base64::Engine;
@@ -97,4 +101,20 @@ pub async fn ocr_image_base64(
 
     let settings = settings_state.get();
     OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await
+}
+
+#[tauri::command]
+pub fn get_dynamic_ocr_engines() -> Vec<DynamicOcrInfo> {
+    list_dyn_ocr()
+}
+
+#[tauri::command]
+pub fn reload_dynamic_ocr_engines() -> Result<Vec<DynamicOcrInfo>, String> {
+    reload_dyn_ocr()?;
+    Ok(list_dyn_ocr())
+}
+
+#[tauri::command]
+pub fn toggle_dynamic_ocr_engine(id: String, enabled: bool) -> Result<bool, String> {
+    toggle_dyn_ocr(&id, enabled)
 }
