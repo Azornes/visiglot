@@ -1,0 +1,9 @@
+{
+  "id": "xunjie",
+  "name": "Xunjie Fanyi",
+  "version": "1.0.0",
+  "description": "Szybki silnik OCR i tłumaczeń Xunjie Fanyi z podpisem kryptograficznym",
+  "author": "Community",
+  "enabled": true,
+  "priority": 108
+}

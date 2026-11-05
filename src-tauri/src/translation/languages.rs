@@ -1,6 +1,6 @@
-/// Canonical language normalization and engine adapters.
-/// All user-facing interfaces use standard codes:
-/// "auto", "pl", "en", "zh", "ja", "ko", "de", "fr", "es", "it", "ru", "uk", "pt", "cs", "nl", "tr", "sv", "ar", "hi"
+// Canonical language normalization and engine adapters.
+// All user-facing interfaces use standard codes:
+// "auto", "pl", "en", "zh", "ja", "ko", "de", "fr", "es", "it", "ru", "uk", "pt", "cs", "nl", "tr", "sv", "ar", "hi"
 
 pub fn normalize_canonical_code(lang: &str) -> &'static str {
     match lang.to_lowercase().trim() {

@@ -1,0 +1,9 @@
+{
+  "id": "cloudtranslation",
+  "name": "CloudTranslation",
+  "version": "1.0.0",
+  "description": "Profesjonalny wielodomenowy silnik tłumaczeń CloudTranslation",
+  "author": "Community",
+  "enabled": true,
+  "priority": 107
+}
