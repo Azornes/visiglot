@@ -51,6 +51,14 @@ export const api = {
     return await invoke<boolean>('toggle_dynamic_ocr_engine', { id, enabled });
   },
 
+  async openGoogleCaptchaResolver(mode?: 'online' | 'local'): Promise<void> {
+    return await invoke<void>('open_google_captcha_resolver', { mode: mode || null });
+  },
+
+  async closeGoogleCaptchaResolver(): Promise<void> {
+    return await invoke<void>('close_google_captcha_resolver');
+  },
+
   // Speech-to-Text Commands
   async transcribeAudio(
     audioBase64: string,

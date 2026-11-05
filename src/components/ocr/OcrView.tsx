@@ -16,6 +16,7 @@ import {
   Radio,
   Mic,
   MicOff,
+  ShieldCheck,
 } from 'lucide-react';
 import type { AppSettings, DynamicTranslatorInfo, FullScreenCaptureResult } from '../../types';
 import { api } from '../../api/tauri';
@@ -71,6 +72,20 @@ export const OcrView = ({
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
+
+    let unlisten: (() => void) | undefined;
+    listen('google-captcha-solved', async () => {
+      setStatusMessage('Pomyślnie rozwiązano reCAPTCHA! Sesja Google Vision aktywna.');
+      try {
+        await api.closeGoogleCaptchaResolver();
+      } catch {}
+    }).then((un) => {
+      unlisten = un;
+    });
+
+    return () => {
+      if (unlisten) unlisten();
+    };
   }, []);
 
   // Game Mode HUD state
@@ -509,17 +524,37 @@ export const OcrView = ({
                 </div>
               </label>
 
-              <label className="checkbox-tile compact">
-                <input
-                  type="checkbox"
-                  checked={settings.ocr.google_free}
-                  onChange={(e) => updateOcrEngine('google_free', e.target.checked)}
-                />
-                <div className="checkbox-tile-content">
-                  <span className="tile-title">Google Free</span>
-                  <span className="tile-desc opacity-90">Szybki endpoint API</span>
-                </div>
-              </label>
+              <div className="flex items-center gap-1.5">
+                <label className="checkbox-tile compact flex-1">
+                  <input
+                    type="checkbox"
+                    checked={settings.ocr.google_free}
+                    onChange={(e) => updateOcrEngine('google_free', e.target.checked)}
+                  />
+                  <div className="checkbox-tile-content">
+                    <span className="tile-title">Google Free</span>
+                    <span className="tile-desc opacity-90">Szybki endpoint API</span>
+                  </div>
+                </label>
+                <button
+                  type="button"
+                  onClick={async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    try {
+                      await api.openGoogleCaptchaResolver('online');
+                      setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA. Po kliknięciu okno zamknie się samo.');
+                    } catch (err) {
+                      setStatusMessage(`Błąd: ${err}`);
+                    }
+                  }}
+                  className="btn-secondary"
+                  style={{ padding: '6px 8px', height: '100%', borderRadius: '8px' }}
+                  title="Otwórz lekki Mini-Resolver Google reCAPTCHA (zamyka się automatycznie po kliknięciu)"
+                >
+                  <ShieldCheck size={14} color="var(--accent)" />
+                </button>
+              </div>
 
               <label className="checkbox-tile compact">
                 <input

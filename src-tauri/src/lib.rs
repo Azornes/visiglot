@@ -104,6 +104,8 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::set_window_title,
+            commands::open_google_captcha_resolver,
+            commands::close_google_captcha_resolver,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {

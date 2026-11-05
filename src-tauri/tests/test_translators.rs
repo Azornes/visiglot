@@ -77,7 +77,15 @@ async fn test_custom_llm_live() {
 
 #[tokio::test]
 async fn test_dynamic_translators() {
-    let test_providers = ["mymemory", "bing", "lingva"];
+    let test_providers = [
+        "mymemory",
+        "bing",
+        "translatecom",
+        "lara",
+        "modernmt",
+        "lingvanex",
+        "systran",
+    ];
 
     for prov in test_providers {
         println!("Testing dynamic translator '{}'...", prov);
@@ -90,6 +98,7 @@ async fn test_dynamic_translators() {
         match result {
             Ok(trans) => {
                 println!("  [SUCCESS] {}: '{}'", prov, trans);
+                assert!(!trans.is_empty(), "Result for {} should not be empty", prov);
             }
             Err(e) => {
                 println!("  [INFO/FAILED] {}: {}", prov, e);
