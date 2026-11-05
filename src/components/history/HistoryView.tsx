@@ -68,7 +68,7 @@ export const HistoryView = ({
       </div>
 
       {/* History Cards List */}
-      <div className="flex-1 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-3">
+      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-3">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-[var(--fg-dim)] text-xs gap-2">
             <History size={32} opacity={0.35} color="var(--accent)" />
@@ -79,10 +79,9 @@ export const HistoryView = ({
             <div
               key={item.id}
               className="settings-card"
-              style={{ padding: '12px 16px', background: 'var(--bg)' }}
             >
-              <div className="flex items-center justify-between text-xs text-[var(--fg-dim)] border-b border-[var(--border)] pb-2 mb-2">
-                <span className="flex items-center gap-1.5 font-medium text-[var(--fg)]">
+              <div className="settings-card-header" style={{ padding: '9px 14px' }}>
+                <span className="flex items-center gap-1.5 font-medium text-[var(--fg-heading)] text-xs">
                   <Calendar size={13} color="var(--accent)" />
                   {item.timestamp}
                 </span>
@@ -93,59 +92,35 @@ export const HistoryView = ({
               </div>
 
               {/* Source & Translated Panels */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div className="bg-[var(--panel)] p-3 rounded-lg border border-[var(--border)] flex flex-col justify-between">
-                  <div className="text-[var(--fg-dim)] text-[10.5px] uppercase font-semibold mb-1">
-                    Rozpoznany Tekst
-                  </div>
-                  <div className="text-[var(--fg)] font-mono text-xs whitespace-pre-wrap select-text mb-2">
-                    {item.source_text}
-                  </div>
-                  <div className="flex justify-end gap-1.5 pt-1 border-t border-[var(--border)]">
-                    {onSelectForOcr && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectForOcr(item.source_text)}
-                        className="icon-btn"
-                        style={{ width: '26px', height: '26px' }}
-                        title="Użyj tekstu w OCR"
-                      >
-                        <ArrowUpRight size={12} color="var(--accent)" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => copyText(`${item.id}-src`, item.source_text)}
-                      className="icon-btn"
-                      style={{ width: '26px', height: '26px' }}
-                      title="Kopiuj tekst oryginalny"
-                    >
-                      {copiedId === `${item.id}-src` ? (
-                        <Check size={12} color="var(--c-new)" />
-                      ) : (
-                        <Copy size={12} />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {item.translated_text && (
-                  <div className="bg-[var(--panel)] p-3 rounded-lg border border-[var(--border)] flex flex-col justify-between">
-                    <div className="text-[var(--accent)] text-[10.5px] uppercase font-semibold mb-1">
-                      Tłumaczenie
+              <div className="settings-card-body" style={{ padding: '12px 14px' }}>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="bg-[var(--control-bg)] p-3 rounded-lg border border-[var(--border)] flex flex-col justify-between">
+                    <div className="text-[var(--fg-dim)] text-[10.5px] uppercase font-semibold mb-1">
+                      Rozpoznany Tekst
                     </div>
                     <div className="text-[var(--fg)] font-mono text-xs whitespace-pre-wrap select-text mb-2">
-                      {item.translated_text}
+                      {item.source_text}
                     </div>
-                    <div className="flex justify-end pt-1 border-t border-[var(--border)]">
+                    <div className="flex justify-end gap-1.5 pt-1 border-t border-[var(--border)]">
+                      {onSelectForOcr && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectForOcr(item.source_text)}
+                          className="icon-btn"
+                          style={{ width: '26px', height: '26px' }}
+                          title="Użyj tekstu w OCR"
+                        >
+                          <ArrowUpRight size={12} color="var(--accent)" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => copyText(`${item.id}-trans`, item.translated_text!)}
+                        onClick={() => copyText(`${item.id}-src`, item.source_text)}
                         className="icon-btn"
                         style={{ width: '26px', height: '26px' }}
-                        title="Kopiuj przetłumaczony tekst"
+                        title="Kopiuj tekst oryginalny"
                       >
-                        {copiedId === `${item.id}-trans` ? (
+                        {copiedId === `${item.id}-src` ? (
                           <Check size={12} color="var(--c-new)" />
                         ) : (
                           <Copy size={12} />
@@ -153,7 +128,33 @@ export const HistoryView = ({
                       </button>
                     </div>
                   </div>
-                )}
+
+                  {item.translated_text && (
+                    <div className="bg-[var(--control-bg)] p-3 rounded-lg border border-[var(--border)] flex flex-col justify-between">
+                      <div className="text-[var(--accent)] text-[10.5px] uppercase font-semibold mb-1">
+                        Tłumaczenie
+                      </div>
+                      <div className="text-[var(--fg)] font-mono text-xs whitespace-pre-wrap select-text mb-2">
+                        {item.translated_text}
+                      </div>
+                      <div className="flex justify-end pt-1 border-t border-[var(--border)]">
+                        <button
+                          type="button"
+                          onClick={() => copyText(`${item.id}-trans`, item.translated_text!)}
+                          className="icon-btn"
+                          style={{ width: '26px', height: '26px' }}
+                          title="Kopiuj przetłumaczony tekst"
+                        >
+                          {copiedId === `${item.id}-trans` ? (
+                            <Check size={12} color="var(--c-new)" />
+                          ) : (
+                            <Copy size={12} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           ))

@@ -647,7 +647,7 @@ export const SubtitleView = ({
 
       {/* Project Status & Top Control Panel (Agent Monitor Style) */}
       <div className="settings-card">
-        <div className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="settings-card-header flex flex-wrap items-center justify-between gap-3" style={{ padding: '12px 16px' }}>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -745,7 +745,7 @@ export const SubtitleView = ({
 
         {/* Action Controls & Settings Bar */}
         {project && (
-          <div className="px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--topbar-bg)] flex flex-wrap items-center justify-between gap-3 rounded-b-xl">
+          <div className="px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--bg)] flex flex-wrap items-center justify-between gap-3 rounded-b-xl">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -890,7 +890,7 @@ export const SubtitleView = ({
           onDeleteEntries={handleDeleteEntries}
         />
       ) : (
-        <div className="flex-1 bg-[var(--panel)] border-2 border-dashed border-[var(--border)] rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3">
+        <div className="flex-1 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3">
           <div className="stat-icon-wrap" style={{ width: '48px', height: '48px' }}>
             <FileText size={24} color="var(--accent)" />
           </div>

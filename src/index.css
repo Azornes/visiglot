@@ -728,11 +728,15 @@ body.resizing-sidebar * {
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  background: var(--bg);
+  background: rgba(0, 0, 0, 0.22);
   border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+[data-theme='light'] .checkbox-tile {
+  background: var(--control-bg);
 }
 
 .checkbox-tile:hover {
@@ -742,7 +746,7 @@ body.resizing-sidebar * {
 
 .checkbox-tile:has(input:checked) {
   border-color: rgba(217, 119, 87, 0.45);
-  background: rgba(217, 119, 87, 0.06);
+  background: rgba(217, 119, 87, 0.08);
 }
 
 .checkbox-tile input[type="checkbox"] {
@@ -933,11 +937,14 @@ body.resizing-sidebar * {
   gap: 18px;
 }
 
-.settings-card {
-  background: var(--panel);
+.settings-card,
+.panel,
+.card,
+.app-card {
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  overflow: visible;
+  overflow: hidden;
   position: relative;
   box-shadow: var(--shadow);
   display: flex;
@@ -945,7 +952,10 @@ body.resizing-sidebar * {
   transition: border-color 0.15s ease;
 }
 
-.settings-card:hover {
+.settings-card:hover,
+.panel:hover,
+.card:hover,
+.app-card:hover {
   border-color: var(--border-strong);
 }
 
@@ -953,7 +963,11 @@ body.resizing-sidebar * {
   grid-column: 1 / -1;
 }
 
-.settings-card-header {
+.settings-card-header,
+.panel-head,
+.panel-header,
+.card-head,
+.card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -961,27 +975,47 @@ body.resizing-sidebar * {
   border-bottom: 1px solid var(--border);
   background: var(--panel);
   border-radius: 11px 11px 0 0;
+  transition: background 0.12s ease;
 }
 
-.settings-card-title {
+.settings-card-title,
+.panel-title,
+.card-title {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.settings-card-title h3 {
+.settings-card-title h3,
+.panel-title h3,
+.card-title h3 {
   font-size: 14.5px;
   font-weight: 600;
   color: var(--fg-heading);
   margin: 0;
 }
 
-.settings-card-body {
+.settings-card-body,
+.panel-body,
+.card-body {
   padding: 18px;
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  background: var(--bg);
+}
+
+.settings-card-footer,
+.panel-footer,
+.card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 0 0 11px 11px;
 }
 
 /* View Stat Card (Agent Monitor metrics) */
@@ -1101,8 +1135,8 @@ body.resizing-sidebar * {
   width: 100%;
   max-width: 640px;
   max-height: min(90vh, 740px);
-  background: var(--menu-bg);
-  color: var(--menu-fg);
+  background: var(--bg);
+  color: var(--fg);
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   box-shadow: var(--shadow-lg);
@@ -1146,6 +1180,7 @@ body.resizing-sidebar * {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  background: var(--bg);
 }
 
 .modal-footer {
