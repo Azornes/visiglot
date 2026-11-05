@@ -50,11 +50,7 @@ impl OcrProvider for TesseractOcr {
 
             let exe = self.exe_path.clone();
             let temp_file_clone = temp_file.clone();
-            let tesseract_lang = if lang.is_empty() || lang == "auto" {
-                "eng+pol".to_string()
-            } else {
-                lang.to_string()
-            };
+            let tesseract_lang = crate::translation::languages::to_tesseract_code(lang).to_string();
 
             let output = tokio::task::spawn_blocking(move || {
                 Command::new(&exe)

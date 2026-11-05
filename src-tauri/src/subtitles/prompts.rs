@@ -26,13 +26,14 @@ Format wejściowy i wyjściowy to numerowane linie:
 Tłumacz wyłącznie treść, bez wstępów ani komentarzy."#.to_string()
             }
             _ => {
+                let target_name = crate::translation::languages::to_english_name(target_lang);
                 format!(
                     r#"You are a professional subtitle translator.
 Translate the following numbered subtitle lines into {}.
 Preserve line numbers (e.g. 1., 2., 3.) and line breaks exactly.
 Do not merge lines and do not skip any lines.
 Output ONLY the numbered translation, without any explanations, conversational text, or prefixes."#,
-                    target_lang
+                    target_name
                 )
             }
         }

@@ -1,4 +1,3 @@
-use super::languages::normalize_language_code;
 use super::trait_def::TranslationProvider;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::Client;
@@ -59,8 +58,8 @@ impl TranslationProvider for DeepLTranslator {
                 "https://api.deepl.com/v2/translate"
             };
 
-            let target_lang = normalize_language_code(to_lang).to_uppercase();
-            let source_lang = normalize_language_code(from_lang).to_uppercase();
+            let target_lang = crate::translation::languages::to_deepl_target(to_lang);
+            let source_lang = crate::translation::languages::to_deepl_source(from_lang);
 
             let mut headers = HeaderMap::new();
             headers.insert(
@@ -74,8 +73,8 @@ impl TranslationProvider for DeepLTranslator {
                 "target_lang": target_lang
             });
 
-            if source_lang != "AUTO" {
-                payload["source_lang"] = json!(source_lang);
+            if let Some(src) = source_lang {
+                payload["source_lang"] = json!(src);
             }
 
             let res = self

@@ -21,6 +21,8 @@ import {
 import type { AppSettings, DynamicTranslatorInfo, FullScreenCaptureResult } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
+import { LanguageSelect } from '../common/LanguageSelect';
+import { getLanguageDisplayName } from '../../utils/languages';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { GameHudOverlay } from './GameHudOverlay';
 
@@ -499,7 +501,7 @@ export const OcrView = ({
       translation: {
         ...settings.translation,
         source_language: to,
-        target_language: from,
+        target_language: from === 'auto' ? 'en' : from,
       },
     });
   };
@@ -869,51 +871,47 @@ export const OcrView = ({
 
               {/* Language Pair Selectors */}
               <div className="flex items-center gap-2">
-                <div className="flex-1 form-group">
-                  <label className="form-label text-[11px]">Z języka:</label>
-                  <input
-                    type="text"
+                <div className="flex-1">
+                  <LanguageSelect
+                    label="Z języka (Źródłowy):"
+                    includeAuto={true}
                     value={settings.translation.source_language}
-                    onChange={(e) =>
+                    onChange={(code) =>
                       onUpdateSettings({
                         ...settings,
                         translation: {
                           ...settings.translation,
-                          source_language: e.target.value,
+                          source_language: code,
                         },
                       })
                     }
-                    className="form-input text-xs"
-                    placeholder="auto"
                   />
                 </div>
 
                 <button
                   type="button"
                   onClick={swapLanguages}
-                  className="btn-secondary self-end"
+                  className="btn-secondary self-end mb-1"
                   style={{ padding: '8px 10px', height: '34px' }}
                   title="Zamień języki miejscami"
                 >
                   <ArrowRightLeft size={14} />
                 </button>
 
-                <div className="flex-1 form-group">
-                  <label className="form-label text-[11px]">Na język:</label>
-                  <input
-                    type="text"
+                <div className="flex-1">
+                  <LanguageSelect
+                    label="Na język (Docelowy):"
+                    includeAuto={false}
                     value={settings.translation.target_language}
-                    onChange={(e) =>
+                    onChange={(code) =>
                       onUpdateSettings({
                         ...settings,
                         translation: {
                           ...settings.translation,
-                          target_language: e.target.value,
+                          target_language: code,
                         },
                       })
                     }
-                    className="form-input text-xs"
-                    placeholder="Polish"
                   />
                 </div>
               </div>
@@ -1242,7 +1240,7 @@ export const OcrView = ({
                 <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
                   Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
                   <br />
-                  Kierunek: <strong className="text-[var(--accent)]">{settings.translation.source_language} &rarr; {settings.translation.target_language}</strong>
+                  Kierunek: <strong className="text-[var(--accent)]">{getLanguageDisplayName(settings.translation.source_language)} &rarr; {getLanguageDisplayName(settings.translation.target_language)}</strong>
                 </span>
               </div>
             )}
@@ -1260,8 +1258,8 @@ export const OcrView = ({
               Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
               {perfMetrics?.transMs ? ` (${perfMetrics.transMs}ms)` : ''}
             </span>
-            <span className="text-xs text-[var(--fg-dim)] font-mono">
-              {settings.translation.source_language} &rarr; {settings.translation.target_language}
+            <span className="text-xs text-[var(--fg-dim)]">
+              {getLanguageDisplayName(settings.translation.source_language)} &rarr; {getLanguageDisplayName(settings.translation.target_language)}
             </span>
           </div>
         </div>

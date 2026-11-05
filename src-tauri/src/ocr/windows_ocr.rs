@@ -42,7 +42,7 @@ impl OcrProvider for WindowsOcr {
 
             let script_path = script_file.to_string_lossy().to_string();
             let img_path = temp_file.to_string_lossy().to_string();
-            let lang_str = lang.to_string();
+            let lang_str = crate::translation::languages::to_bcp47_code(lang).to_string();
 
             let output = tokio::task::spawn_blocking(move || {
                 Command::new("powershell.exe")
