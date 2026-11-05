@@ -33,6 +33,57 @@ pub async fn capture_full_screen() -> Result<FullScreenCaptureResult, String> {
 }
 
 #[tauri::command]
+pub async fn start_interactive_snipping(
+    lang: String,
+    settings_state: State<'_, Arc<SettingsManager>>,
+) -> Result<Option<OcrResultPayload>, String> {
+    let bounds = tokio::task::spawn_blocking(|| {
+        #[cfg(windows)]
+        {
+            crate::screen::run_native_snipping_overlay()
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let bounds = match bounds {
+        Some(b) => b,
+        None => return Ok(None),
+    };
+
+    let x1 = bounds.x;
+    let y1 = bounds.y;
+    let x2 = bounds.x + bounds.width;
+    let y2 = bounds.y + bounds.height;
+
+    let settings = settings_state.get();
+
+    // If "on", save this area for future reuse
+    if settings.ocr.last_ocr_area_mode == "on" {
+        let _ = settings_state.update(|s| {
+            s.ocr.last_ocr_x = x1;
+            s.ocr.last_ocr_y = y1;
+            s.ocr.last_ocr_x2 = x2;
+            s.ocr.last_ocr_y2 = y2;
+            s.ocr.last_ocr_area_mode = "saved".to_string();
+        });
+    }
+
+    let bytes = capture_region(x1, y1, x2, y2)?;
+    let recognized_text = OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await?;
+    let image_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+
+    Ok(Some(OcrResultPayload {
+        recognized_text,
+        image_base64: Some(image_base64),
+    }))
+}
+
+#[tauri::command]
 pub async fn capture_and_ocr(
     x1: i32,
     y1: i32,

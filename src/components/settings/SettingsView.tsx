@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Save,
   Camera,
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
-import { AudioInputDevice, getAudioInputDevices } from '../../utils/audioRecorder';
+import { getAudioInputDevices, type AudioInputDevice } from '../../utils/audioRecorder';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -43,13 +43,7 @@ export const SettingsView = ({
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
 
-  useEffect(() => {
-    api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
-    api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
-    refreshAudioDevices();
-  }, []);
-
-  const refreshAudioDevices = async () => {
+  const refreshAudioDevices = useCallback(async () => {
     setIsLoadingDevices(true);
     try {
       const devices = await getAudioInputDevices();
@@ -59,7 +53,13 @@ export const SettingsView = ({
     } finally {
       setIsLoadingDevices(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
+    api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
+    refreshAudioDevices();
+  }, [refreshAudioDevices]);
 
   const handleReloadPlugins = async () => {
     setIsReloadingPlugins(true);
@@ -822,6 +822,45 @@ export const SettingsView = ({
                   />
                   <span className="text-[11px] text-[var(--fg-dim)]">
                     Użyj <code>auto</code> dla automatycznego wykrywania lub podaj kod ISO (np. <code>pl</code>, <code>en</code>).
+                  </span>
+                </div>
+
+                <div className="form-group">
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="form-label mb-0">Domyślny mikrofon wejściowy:</label>
+                    <button
+                      type="button"
+                      onClick={refreshAudioDevices}
+                      disabled={isLoadingDevices}
+                      className="btn-action flex items-center gap-1 text-[11px] py-0.5 px-2 text-[var(--accent)] hover:bg-[var(--accent-dim)] rounded transition cursor-pointer"
+                      title="Odśwież listę dostępnych urządzeń audio"
+                    >
+                      <RefreshCw size={11} className={isLoadingDevices ? 'animate-spin' : ''} />
+                      <span>{isLoadingDevices ? 'Wykrywanie...' : 'Odśwież'}</span>
+                    </button>
+                  </div>
+                  <select
+                    value={formData.speech.microphone_device_id || 'default'}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        speech: {
+                          ...formData.speech,
+                          microphone_device_id: e.target.value,
+                        },
+                      })
+                    }
+                    className="sort-select w-full"
+                  >
+                    <option value="default">Domyślny mikrofon systemowy (Windows Default)</option>
+                    {audioDevices.map((device, idx) => (
+                      <option key={device.deviceId || idx} value={device.deviceId}>
+                        {device.label || `Mikrofon #${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] text-[var(--fg-dim)]">
+                    Wybierz fizyczny mikrofon, z którego rejestrowany będzie dźwięk dla modeli Whisper STT.
                   </span>
                 </div>
 
