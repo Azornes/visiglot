@@ -235,22 +235,10 @@ export function App() {
                 <span className="nav-item-badge">{history.length}</span>
               )}
             </button>
-
-            <button
-              type="button"
-              className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-              onClick={() => setActiveTab('settings')}
-              title={isSidebarCollapsed ? 'Ustawienia' : undefined}
-            >
-              <span className="nav-item-icon">
-                <SettingsIcon size={18} />
-              </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">Ustawienia</span>}
-            </button>
           </div>
         </nav>
 
-        {/* Sidebar Footer with Theme Switcher and Quick Info */}
+        {/* Sidebar Footer with Theme Switcher and Settings at the very bottom */}
         <div className="sidebar-footer">
           <button
             type="button"
@@ -266,6 +254,18 @@ export function App() {
                 {theme === 'dark' ? 'Tryb jasny' : 'Tryb ciemny'}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+            onClick={() => setActiveTab('settings')}
+            title={isSidebarCollapsed ? 'Ustawienia' : undefined}
+          >
+            <span className="nav-item-icon">
+              <SettingsIcon size={18} />
+            </span>
+            {!isSidebarCollapsed && <span className="nav-item-label">Ustawienia</span>}
           </button>
         </div>
       </aside>
@@ -304,15 +304,6 @@ export function App() {
                 <Command size={13} />
                 <span className="font-mono">{settings.ui.global_hotkey}</span>
               </div>
-
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={handleToggleTheme}
-                title={`Przełącz motyw (${theme === 'dark' ? 'Jasny' : 'Ciemny'})`}
-              >
-                {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-              </button>
             </div>
           </div>
         </header>
