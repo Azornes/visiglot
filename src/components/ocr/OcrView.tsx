@@ -52,6 +52,13 @@ export const OcrView = ({
   const [copiedOcr, setCopiedOcr] = useState(false);
   const [copiedTrans, setCopiedTrans] = useState(false);
 
+  // Typography & Readability state
+  const [fontSize, setFontSize] = useState<'sm' | 'base' | 'lg'>('base');
+  const [isMono, setIsMono] = useState(false);
+
+  // Performance metrics (OCR ms & Translation ms)
+  const [perfMetrics, setPerfMetrics] = useState<{ ocrMs?: number; transMs?: number } | null>(null);
+
   // Screen selection state
   const [captureModalData, setCaptureModalData] = useState<FullScreenCaptureResult | null>(null);
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
@@ -249,6 +256,20 @@ export const OcrView = ({
     }
   };
 
+  const countWords = (text: string) => {
+    const trimmed = text.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+  };
+
+  const handleSwapTexts = () => {
+    const prevOcr = ocrText;
+    const prevTrans = translatedText;
+    setOcrText(prevTrans);
+    setTranslatedText(prevOcr);
+    swapLanguages();
+    setStatusMessage('Zamieniono teksty i parę językową');
+  };
+
   const handleRegionSelected = async (x1: number, y1: number, x2: number, y2: number) => {
     setCaptureModalData(null);
     setIsLoading(true);
@@ -261,9 +282,12 @@ export const OcrView = ({
       height: Math.abs(y2 - y1),
     });
 
+    const t0 = performance.now();
     try {
       const res = await api.captureAndOcr(x1, y1, x2, y2, settings.translation.source_language);
-      await handleOcrResult(res.recognized_text, res.image_base64);
+      const ocrMs = Math.round(performance.now() - t0);
+      setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+      await handleOcrResult(res.recognized_text, res.image_base64, ocrMs);
     } catch (err: unknown) {
       setStatusMessage(`Błąd OCR: ${err}`);
     } finally {
@@ -271,7 +295,7 @@ export const OcrView = ({
     }
   };
 
-  const handleOcrResult = async (recognized: string, imgBase64?: string) => {
+  const handleOcrResult = async (recognized: string, imgBase64?: string, ocrMs?: number) => {
     setOcrText(recognized);
     if (imgBase64) {
       setCapturedImageBase64(imgBase64);
@@ -282,10 +306,10 @@ export const OcrView = ({
     }
 
     if (settings.translation.active_provider !== 'Disabled') {
-      setStatusMessage('Tłumaczenie tekstu...');
+      setStatusMessage(`OCR gotowy (${ocrMs ? `${ocrMs}ms` : ''}). Tłumaczenie...`);
       await runTranslation(recognized);
     } else {
-      setStatusMessage('OCR zakończony sukcesem');
+      setStatusMessage(`OCR zakończony sukcesem ${ocrMs ? `(${ocrMs}ms)` : ''}`);
       if (settings.translation.game_mode) {
         setHudText(recognized);
       }
@@ -299,14 +323,17 @@ export const OcrView = ({
     }
 
     setIsLoading(true);
+    const t0 = performance.now();
     try {
       const trans = await api.translateText(
         text,
         settings.translation.source_language,
         settings.translation.target_language
       );
+      const transMs = Math.round(performance.now() - t0);
+      setPerfMetrics((prev) => ({ ...prev, transMs }));
       setTranslatedText(trans);
-      setStatusMessage('Tłumaczenie gotowe');
+      setStatusMessage(`Gotowe (Tłumaczenie: ${transMs}ms)`);
 
       if (settings.translation.results_to_clipboard) {
         navigator.clipboard.writeText(trans);
@@ -397,9 +424,9 @@ export const OcrView = ({
       )}
 
       {/* Top 3 Cards in Agent Monitor Grid */}
-      <div className="settings-cards-grid">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {/* Card 1: OCR Engines */}
-        <div className="settings-card">
+        <div className="settings-card flex flex-col h-full">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Layers size={17} color="var(--accent)" />
@@ -408,7 +435,7 @@ export const OcrView = ({
             <span className="settings-badge active">Współbieżne</span>
           </div>
 
-          <div className="settings-card-body">
+          <div className="settings-card-body flex-1 flex flex-col justify-between">
             <div className="grid grid-cols-2 gap-2 text-xs">
               <label className="checkbox-tile compact">
                 <input
@@ -418,7 +445,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title">Windows OCR</span>
-                  <span className="tile-desc">Natywny WinRT offline</span>
+                  <span className="tile-desc opacity-90">Natywny WinRT offline</span>
                 </div>
               </label>
 
@@ -430,7 +457,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title">Google Free</span>
-                  <span className="tile-desc">Szybki endpoint API</span>
+                  <span className="tile-desc opacity-90">Szybki endpoint API</span>
                 </div>
               </label>
 
@@ -442,7 +469,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title">Tesseract</span>
-                  <span className="tile-desc">Lokalny binarny silnik</span>
+                  <span className="tile-desc opacity-90">Lokalny binarny silnik</span>
                 </div>
               </label>
 
@@ -454,7 +481,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title">RapidOCR</span>
-                  <span className="tile-desc">ONNX Runtime</span>
+                  <span className="tile-desc opacity-90">ONNX Runtime</span>
                 </div>
               </label>
 
@@ -466,7 +493,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title">Baidu AIP</span>
-                  <span className="tile-desc">REST API Chiny</span>
+                  <span className="tile-desc opacity-90">REST API Chiny</span>
                 </div>
               </label>
 
@@ -478,7 +505,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title">Capture2Text</span>
-                  <span className="tile-desc">Narzędzie zewnętrzne</span>
+                  <span className="tile-desc opacity-90">Narzędzie zewnętrzne</span>
                 </div>
               </label>
             </div>
@@ -486,10 +513,10 @@ export const OcrView = ({
             {/* Last OCR Area Mode Selection */}
             <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Crop size={14} color="var(--fg-dim)" />
+                <Crop size={14} color="var(--accent)" />
                 <span className="text-xs font-semibold text-[var(--fg-heading)]">Obszar OCR:</span>
               </div>
-              <div className="flex gap-1">
+              <div className="flex gap-1.5">
                 {(['off', 'on', 'saved'] as const).map((mode) => (
                   <button
                     key={mode}
@@ -500,8 +527,8 @@ export const OcrView = ({
                         ocr: { ...settings.ocr, last_ocr_area_mode: mode },
                       })
                     }
-                    className={`filter-chip ${settings.ocr.last_ocr_area_mode === mode ? 'active' : ''}`}
-                    style={{ padding: '3px 10px', fontSize: '11.5px' }}
+                    className={`filter-chip ${settings.ocr.last_ocr_area_mode === mode ? 'active font-semibold' : ''}`}
+                    style={{ padding: '3px 10px', fontSize: '11px' }}
                   >
                     {mode === 'off' && 'Wyłączony'}
                     {mode === 'on' && 'Zapisz nowy'}
@@ -514,7 +541,7 @@ export const OcrView = ({
         </div>
 
         {/* Card 2: Input Mode & HUD Presentation */}
-        <div className="settings-card">
+        <div className="settings-card flex flex-col h-full">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Monitor size={17} color="var(--accent)" />
@@ -523,7 +550,7 @@ export const OcrView = ({
             <span className="settings-badge">Konfiguracja</span>
           </div>
 
-          <div className="settings-card-body">
+          <div className="settings-card-body flex-1 flex flex-col justify-between">
             {/* Input Mode Radios */}
             <div className="flex flex-col gap-2">
               <label className="checkbox-tile" onClick={() => setInputMode('screen')}>
@@ -535,7 +562,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center gap-1.5">
-                    <Monitor size={14} /> Przechwytywanie z ekranu (ROI)
+                    <Monitor size={14} color="var(--accent)" /> Przechwytywanie z ekranu (ROI)
                   </span>
                   <span className="tile-desc">Zaznacz celownikiem lub użyj zapisanego obszaru</span>
                 </div>
@@ -550,7 +577,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center gap-1.5">
-                    <Radio size={14} /> Tylko z pola tekstowego
+                    <Radio size={14} color="var(--accent)" /> Tylko z pola tekstowego
                   </span>
                   <span className="tile-desc">Przetłumacz wpisany lub wklejony tekst bez robienia zrzutu</span>
                 </div>
@@ -565,7 +592,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center gap-1.5">
-                    <Clipboard size={14} /> Tylko ze schowka systemowego
+                    <Clipboard size={14} color="var(--accent)" /> Tylko ze schowka systemowego
                   </span>
                   <span className="tile-desc">Pobierz aktualny tekst schowka Windows i przetłumacz</span>
                 </div>
@@ -580,7 +607,7 @@ export const OcrView = ({
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center gap-1.5">
-                    <Mic size={14} color={isRecording ? '#ef4444' : 'currentColor'} /> Dyktowanie z mikrofonu (Speech-to-Text)
+                    <Mic size={14} color={isRecording ? '#ef4444' : 'var(--accent)'} /> Dyktowanie z mikrofonu (Speech-to-Text)
                   </span>
                   <span className="tile-desc">
                     {isRecording
@@ -591,11 +618,12 @@ export const OcrView = ({
               </label>
             </div>
 
-            {/* Presentation toggles */}
-            <div className="pt-3 border-t border-[var(--border)] flex flex-col gap-2">
-              <label className="switch-control justify-between">
+            {/* Presentation toggles styled as clean mini-cards */}
+            <div className="pt-3 border-t border-[var(--border)] grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-center justify-between p-2 rounded-lg border border-[var(--border)] bg-[rgba(0,0,0,0.22)] cursor-pointer hover:border-[var(--border-strong)] transition">
                 <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
-                  <Clipboard size={13} color="var(--fg-dim)" /> Wyniki do schowka:
+                  <Clipboard size={13} color="var(--accent)" />
+                  <span className="truncate">Do schowka</span>
                 </span>
                 <input
                   type="checkbox"
@@ -614,9 +642,10 @@ export const OcrView = ({
                 <span className="switch-track" />
               </label>
 
-              <label className="switch-control justify-between">
+              <label className="flex items-center justify-between p-2 rounded-lg border border-[var(--border)] bg-[rgba(0,0,0,0.22)] cursor-pointer hover:border-[var(--border-strong)] transition">
                 <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
-                  <Gamepad2 size={13} color="var(--accent)" /> Game Mode HUD (obrys nad grami):
+                  <Gamepad2 size={13} color="var(--accent)" />
+                  <span className="truncate">Game HUD</span>
                 </span>
                 <input
                   type="checkbox"
@@ -639,7 +668,7 @@ export const OcrView = ({
         </div>
 
         {/* Card 3: Translation Provider & Language Selection */}
-        <div className="settings-card">
+        <div className="settings-card flex flex-col h-full">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Sparkles size={17} color="var(--accent)" />
@@ -648,10 +677,10 @@ export const OcrView = ({
             <span className="settings-badge active">{settings.translation.active_provider}</span>
           </div>
 
-          <div className="settings-card-body justify-between">
-            <div className="flex flex-col gap-3">
+          <div className="settings-card-body flex-1 flex flex-col justify-between">
+            <div className="flex flex-col gap-2.5">
               <div className="form-group">
-                <label className="form-label">Dostawca tłumaczeń:</label>
+                <label className="form-label text-xs">Dostawca tłumaczeń:</label>
                 <select
                   value={settings.translation.active_provider}
                   onChange={(e) =>
@@ -735,10 +764,40 @@ export const OcrView = ({
                   />
                 </div>
               </div>
+
+              {/* Quick Language Presets (DeepL / Translator Style) */}
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                <span className="text-[10.5px] text-[var(--fg-dim)] font-medium">Presety:</span>
+                {[
+                  { label: 'Chiński ➔ PL', from: 'zh', to: 'pl' },
+                  { label: 'Angielski ➔ PL', from: 'en', to: 'pl' },
+                  { label: 'Japoński ➔ PL', from: 'ja', to: 'pl' },
+                  { label: 'Koreański ➔ PL', from: 'ko', to: 'pl' },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        translation: {
+                          ...settings.translation,
+                          source_language: preset.from,
+                          target_language: preset.to,
+                        },
+                      })
+                    }
+                    className="filter-chip"
+                    style={{ padding: '2px 7px', fontSize: '10.5px' }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Primary Action Button (Claude / Agent Monitor styled) */}
-            <div className="pt-3 border-t border-[var(--border)]">
+            {/* Primary Action Button (Start) with Keycaps */}
+            <div className="pt-3 border-t border-[var(--border)] mt-auto">
               {inputMode === 'voice' ? (
                 <button
                   type="button"
@@ -767,17 +826,21 @@ export const OcrView = ({
                   type="button"
                   onClick={handleStart}
                   disabled={isLoading}
-                  className="btn-primary w-full py-2.5 text-sm font-bold shadow-md"
+                  className="btn-primary w-full py-2.5 text-sm font-bold shadow-lg flex items-center justify-center gap-2 transition-all hover:brightness-110 active:scale-[0.99]"
                 >
                   {isLoading ? (
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <Play size={16} fill="currentColor" />
                   )}
-                  <span>URUCHOM ROZPOZNAWANIE (START)</span>
-                  <span className="text-[11px] bg-black/20 px-2 py-0.5 rounded ml-1 font-mono">
-                    {settings.ui.global_hotkey || 'Ctrl+Alt+X'}
-                  </span>
+                  <span>URUCHOM ROZPOZNAWANIE</span>
+                  <div className="flex items-center gap-1 ml-1 opacity-90">
+                    <kbd>Ctrl</kbd>
+                    <span className="text-[10px] opacity-75">+</span>
+                    <kbd>Alt</kbd>
+                    <span className="text-[10px] opacity-75">+</span>
+                    <kbd>X</kbd>
+                  </div>
                 </button>
               )}
             </div>
@@ -785,19 +848,53 @@ export const OcrView = ({
         </div>
       </div>
 
-      {/* Status Bar */}
-      <div className="flex items-center justify-between text-xs text-[var(--fg-dim)] px-1">
-        <span className="flex items-center gap-2">
-          <span className={`dot-indicator ${isRecording ? 'bg-red-500 animate-ping' : 'dot-working'}`} />
-          <span>Status:</span>
-          <span className="text-[var(--fg-heading)] font-medium">{statusMessage}</span>
-        </span>
-        <div className="flex items-center gap-3">
+      {/* Modern Refined Status Bar */}
+      <div className="flex items-center justify-between text-xs px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xs">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-3">
+          <span
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+              isRecording
+                ? 'bg-red-500 animate-ping'
+                : isLoading
+                ? 'bg-blue-400 animate-pulse'
+                : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
+            }`}
+          />
+          <span className="text-[var(--fg-dim)] font-medium shrink-0">Status:</span>
+          <span className="text-[var(--fg-heading)] font-semibold truncate">{statusMessage}</span>
+          {perfMetrics && (perfMetrics.ocrMs || perfMetrics.transMs) && (
+            <span className="text-[11px] text-[var(--fg-dim)] font-mono shrink-0 pl-2 border-l border-[var(--border)] hidden sm:inline">
+              {perfMetrics.ocrMs ? `OCR: ${perfMetrics.ocrMs}ms` : ''}
+              {perfMetrics.ocrMs && perfMetrics.transMs ? ' • ' : ''}
+              {perfMetrics.transMs ? `Tłumaczenie: ${perfMetrics.transMs}ms` : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          {(ocrText || translatedText) && (
+            <button
+              type="button"
+              onClick={() => {
+                setOcrText('');
+                setTranslatedText('');
+                setCapturedImageBase64(null);
+                setPerfMetrics(null);
+                setStatusMessage('Wyczyszczono oba pola.');
+              }}
+              className="text-xs text-[var(--fg-dim)] hover:text-red-400 flex items-center gap-1 transition px-2 py-0.5 rounded hover:bg-[var(--panel-hover)]"
+              title="Wyczyść oba edytory"
+            >
+              <Trash2 size={12} />
+              <span>Wyczyść oba</span>
+            </button>
+          )}
+
           {isRecording && (
             <div className="flex items-center gap-2 px-2.5 py-0.5 bg-red-500/10 border border-red-500/30 rounded-md text-red-400">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
               <span className="font-mono text-xs font-semibold">Mikrofon: {recordingSeconds}s</span>
-              <div className="w-20 h-2 bg-black/40 rounded-full overflow-hidden">
+              <div className="w-16 h-2 bg-black/40 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-red-500 transition-all duration-75"
                   style={{ width: `${Math.max(4, audioVolume)}%` }}
@@ -805,26 +902,72 @@ export const OcrView = ({
               </div>
             </div>
           )}
+
           {capturedImageBase64 && (
-            <span className="text-[var(--c-new)] flex items-center gap-1 font-medium">
-              <Check size={14} /> Zrzut ekranu załadowany
+            <span className="text-[var(--c-new)] flex items-center gap-1 font-medium text-xs">
+              <Check size={14} /> Zrzut załadowany
             </span>
           )}
         </div>
       </div>
 
       {/* Main Dual Text Editors */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1 min-h-[360px]">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1 min-h-[380px]">
         {/* Left Card: OCR Text */}
-        <div className="settings-card flex flex-col">
+        <div className="settings-card flex flex-col h-full">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Layers size={15} color="var(--accent)" />
-              <h3 className="text-sm">Rozpoznany Tekst (OCR & Mowa)</h3>
-              <span className="text-xs text-[var(--fg-dim)]">({ocrText.length} znaków)</span>
+              <h3 className="text-sm font-semibold">Rozpoznany Tekst</h3>
+              <span className="text-xs text-[var(--fg-dim)] font-mono">
+                ({countWords(ocrText)} słów • {ocrText.length} zn.)
+              </span>
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* Typography controls */}
+              <button
+                type="button"
+                onClick={() => setFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
+                disabled={fontSize === 'sm'}
+                className="font-toggle-btn"
+                title="Mniejsza czcionka"
+              >
+                A⁻
+              </button>
+              <button
+                type="button"
+                onClick={() => setFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
+                disabled={fontSize === 'lg'}
+                className="font-toggle-btn"
+                title="Większa czcionka"
+              >
+                A⁺
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMono((m) => !m)}
+                className={`font-toggle-btn ${isMono ? 'active' : ''}`}
+                title={isMono ? 'Zmień na font bezszeryfowy' : 'Zmień na font maszynowy (monospace)'}
+              >
+                {isMono ? 'Mono' : 'Sans'}
+              </button>
+
+              <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
+
+              {/* Swap texts button */}
+              {(ocrText || translatedText) && (
+                <button
+                  type="button"
+                  onClick={handleSwapTexts}
+                  className="icon-btn"
+                  style={{ width: '28px', height: '28px' }}
+                  title="Zamień teksty i parę językową miejscami"
+                >
+                  <ArrowRightLeft size={13} color="var(--accent)" />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={toggleVoiceRecording}
@@ -834,27 +977,39 @@ export const OcrView = ({
               >
                 {isRecording ? <MicOff size={13} color="#ef4444" /> : <Mic size={13} />}
               </button>
+
               <button
                 type="button"
                 onClick={() => speakText(ocrText)}
+                disabled={!ocrText.trim()}
                 className="icon-btn"
                 style={{ width: '28px', height: '28px' }}
                 title="Czytaj na głos (TTS)"
               >
                 <Volume2 size={13} />
               </button>
+
               <button
                 type="button"
                 onClick={() => copyToClipboard(ocrText, true)}
+                disabled={!ocrText.trim()}
                 className="icon-btn"
-                style={{ width: '28px', height: '28px' }}
+                style={{ width: 'auto', minWidth: '28px', height: '28px', padding: copiedOcr ? '0 6px' : undefined }}
                 title="Kopiuj do schowka"
               >
-                {copiedOcr ? <Check size={13} color="var(--c-new)" /> : <Copy size={13} />}
+                {copiedOcr ? (
+                  <span className="copied-badge">
+                    <Check size={11} /> Skopiowano
+                  </span>
+                ) : (
+                  <Copy size={13} />
+                )}
               </button>
+
               <button
                 type="button"
                 onClick={() => setOcrText('')}
+                disabled={!ocrText}
                 className="icon-btn"
                 style={{ width: '28px', height: '28px' }}
                 title="Wyczyść tekst"
@@ -864,16 +1019,26 @@ export const OcrView = ({
             </div>
           </div>
 
-          <div className="p-3 flex-1 flex flex-col min-h-0">
+          <div className="relative p-4 flex-1 flex flex-col min-h-0 bg-[var(--bg)]">
+            {!ocrText && (
+              <div className="editor-empty-state">
+                <Crop size={32} opacity={0.3} color="var(--accent)" />
+                <span className="font-semibold text-xs text-[var(--fg-heading)]">Pole rozpoznanego tekstu jest puste</span>
+                <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
+                  Kliknij przycisk <strong className="text-[var(--accent)]">URUCHOM</strong>, naciśnij <kbd>Ctrl+Alt+X</kbd> lub zacznij pisać tutaj ręcznie.
+                </span>
+              </div>
+            )}
             <textarea
               value={ocrText}
               onChange={(e) => setOcrText(e.target.value)}
-              placeholder="Rozpoznany tekst z ekranu pojawi się tutaj. Możesz również wpisać lub wkleić tekst ręcznie..."
-              className="w-full flex-1 bg-transparent resize-none border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed"
+              className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
+                fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
+              } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
             />
           </div>
 
-          <div className="modal-footer justify-between" style={{ padding: '8px 14px' }}>
+          <div className="settings-card-footer">
             <span className="text-xs text-[var(--fg-dim)]">Wpisz tekst lub wykonaj zrzut</span>
             <button
               type="button"
@@ -888,36 +1053,79 @@ export const OcrView = ({
         </div>
 
         {/* Right Card: Translated Text */}
-        <div className="settings-card flex flex-col">
+        <div className="settings-card flex flex-col h-full">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Sparkles size={15} color="var(--accent)" />
-              <h3 className="text-sm">Przetłumaczony Tekst</h3>
-              <span className="text-xs text-[var(--fg-dim)]">({translatedText.length} znaków)</span>
+              <h3 className="text-sm font-semibold">Przetłumaczony Tekst</h3>
+              <span className="text-xs text-[var(--fg-dim)] font-mono">
+                ({countWords(translatedText)} słów • {translatedText.length} zn.)
+              </span>
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* Typography controls */}
+              <button
+                type="button"
+                onClick={() => setFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
+                disabled={fontSize === 'sm'}
+                className="font-toggle-btn"
+                title="Mniejsza czcionka"
+              >
+                A⁻
+              </button>
+              <button
+                type="button"
+                onClick={() => setFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
+                disabled={fontSize === 'lg'}
+                className="font-toggle-btn"
+                title="Większa czcionka"
+              >
+                A⁺
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMono((m) => !m)}
+                className={`font-toggle-btn ${isMono ? 'active' : ''}`}
+                title={isMono ? 'Zmień na font bezszeryfowy' : 'Zmień na font maszynowy (monospace)'}
+              >
+                {isMono ? 'Mono' : 'Sans'}
+              </button>
+
+              <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
+
               <button
                 type="button"
                 onClick={() => speakText(translatedText)}
+                disabled={!translatedText.trim()}
                 className="icon-btn"
                 style={{ width: '28px', height: '28px' }}
                 title="Czytaj na głos (TTS)"
               >
                 <Volume2 size={13} />
               </button>
+
               <button
                 type="button"
                 onClick={() => copyToClipboard(translatedText, false)}
+                disabled={!translatedText.trim()}
                 className="icon-btn"
-                style={{ width: '28px', height: '28px' }}
+                style={{ width: 'auto', minWidth: '28px', height: '28px', padding: copiedTrans ? '0 6px' : undefined }}
                 title="Kopiuj do schowka"
               >
-                {copiedTrans ? <Check size={13} color="var(--c-new)" /> : <Copy size={13} />}
+                {copiedTrans ? (
+                  <span className="copied-badge">
+                    <Check size={11} /> Skopiowano
+                  </span>
+                ) : (
+                  <Copy size={13} />
+                )}
               </button>
+
               <button
                 type="button"
                 onClick={() => setTranslatedText('')}
+                disabled={!translatedText}
                 className="icon-btn"
                 style={{ width: '28px', height: '28px' }}
                 title="Wyczyść tłumaczenie"
@@ -927,20 +1135,32 @@ export const OcrView = ({
             </div>
           </div>
 
-          <div className="p-3 flex-1 flex flex-col min-h-0">
+          <div className="relative p-4 flex-1 flex flex-col min-h-0 bg-[var(--bg)]">
+            {!translatedText && (
+              <div className="editor-empty-state">
+                <Sparkles size={32} opacity={0.3} color="var(--accent)" />
+                <span className="font-semibold text-xs text-[var(--fg-heading)]">Tłumaczenie pojawi się tutaj natychmiast</span>
+                <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
+                  Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
+                  <br />
+                  Kierunek: <strong className="text-[var(--accent)]">{settings.translation.source_language} &rarr; {settings.translation.target_language}</strong>
+                </span>
+              </div>
+            )}
             <textarea
               value={translatedText}
               onChange={(e) => setTranslatedText(e.target.value)}
-              placeholder="Tłumaczenie pojawi się tutaj natychmiast po wykonaniu operacji..."
-              className="w-full flex-1 bg-transparent resize-none border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed"
+              className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
+                fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
+              } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
             />
           </div>
 
-          <div className="modal-footer justify-between" style={{ padding: '8px 14px' }}>
+          <div className="settings-card-footer">
             <span className="text-xs text-[var(--fg-dim)]">
               Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
             </span>
-            <span className="text-xs text-[var(--fg-dim)]">
+            <span className="text-xs text-[var(--fg-dim)] font-mono">
               {settings.translation.source_language} &rarr; {settings.translation.target_language}
             </span>
           </div>
