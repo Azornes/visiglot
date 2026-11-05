@@ -16,7 +16,7 @@ import {
   Puzzle,
   RefreshCw,
 } from 'lucide-react';
-import type { AppSettings, DynamicTranslatorInfo } from '../../types';
+import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
 
 interface SettingsViewProps {
@@ -35,8 +35,13 @@ export const SettingsView = ({
   const [isReloadingPlugins, setIsReloadingPlugins] = useState(false);
   const [pluginReloadMsg, setPluginReloadMsg] = useState<string | null>(null);
 
+  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicOcrInfo[]>([]);
+  const [isReloadingOcr, setIsReloadingOcr] = useState(false);
+  const [ocrReloadMsg, setOcrReloadMsg] = useState<string | null>(null);
+
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
+    api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
   }, []);
 
   const handleReloadPlugins = async () => {
@@ -51,6 +56,33 @@ export const SettingsView = ({
       setTimeout(() => setPluginReloadMsg(null), 4000);
     } finally {
       setIsReloadingPlugins(false);
+    }
+  };
+
+  const handleReloadOcrPlugins = async () => {
+    setIsReloadingOcr(true);
+    try {
+      const list = await api.reloadDynamicOcrEngines();
+      setDynamicOcrEngines(list);
+      setOcrReloadMsg(`Przeładowano (${list.length} wtyczek OCR)`);
+      setTimeout(() => setOcrReloadMsg(null), 3500);
+    } catch (err) {
+      setOcrReloadMsg(`Błąd: ${err}`);
+      setTimeout(() => setOcrReloadMsg(null), 4000);
+    } finally {
+      setIsReloadingOcr(false);
+    }
+  };
+
+  const handleToggleOcrEngine = async (id: string, currentEnabled: boolean) => {
+    try {
+      const newStatus = !currentEnabled;
+      await api.toggleDynamicOcrEngine(id, newStatus);
+      setDynamicOcrEngines((prev) =>
+        prev.map((e) => (e.id === id ? { ...e, enabled: newStatus } : e))
+      );
+    } catch (err) {
+      alert(`Błąd zmiany stanu wtyczki OCR: ${err}`);
     }
   };
 
@@ -257,6 +289,81 @@ export const SettingsView = ({
                   <span className="form-hint">
                     Klucz konta usługi Google Cloud z uprawnieniami Cloud Vision API
                   </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card: Dynamiczne Wtyczki OCR (QuickJS) */}
+            <div className="settings-card full-width">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Puzzle size={17} color="var(--accent)" />
+                  <h3>Dynamiczne Wtyczki OCR (QuickJS)</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  {ocrReloadMsg && (
+                    <span className="text-xs text-[var(--accent)] font-medium">{ocrReloadMsg}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleReloadOcrPlugins}
+                    disabled={isReloadingOcr}
+                    className="btn btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
+                    title="Przeładuj wtyczki OCR z dysku bez rekompilacji"
+                  >
+                    <RefreshCw size={13} className={isReloadingOcr ? 'animate-spin' : ''} />
+                    <span>{isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki OCR'}</span>
+                  </button>
+                </div>
+              </div>
+              <div className="settings-card-body">
+                <p className="text-xs text-[var(--fg-dim)] mb-3">
+                  Wtyczki webowych scraperów OCR są wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki <code>provider.js</code> w folderze <code>extensions/ocr/</code> bez konieczności ponownego budowania aplikacji.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {dynamicOcrEngines.map((plugin) => (
+                    <div
+                      key={plugin.id}
+                      className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
+                        plugin.enabled
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/5'
+                          : 'border-[var(--border)] bg-[var(--bg-card)]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
+                            v{plugin.version}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
+                          {plugin.description || 'Brak opisu wtyczki'}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                        <span>Autor: {plugin.author || 'Nieznany'}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleOcrEngine(plugin.id, plugin.enabled)}
+                          className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
+                            plugin.enabled
+                              ? 'bg-[var(--accent)] text-white'
+                              : 'bg-[var(--bg-input)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                          }`}
+                        >
+                          {plugin.enabled ? 'Włączona' : 'Wyłączona'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {dynamicOcrEngines.length === 0 && (
+                    <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                      Brak zainstalowanych wtyczek w folderze extensions/ocr.
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

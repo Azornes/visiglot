@@ -170,3 +170,15 @@ export interface DynamicTranslatorInfo {
   supportedLanguages?: string[];
   path: string;
 }
+
+export interface DynamicOcrInfo {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  author?: string;
+  enabled: boolean;
+  priority: number;
+  supportedLanguages?: string[];
+  path: string;
+}

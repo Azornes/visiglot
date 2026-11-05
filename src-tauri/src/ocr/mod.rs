@@ -1,5 +1,6 @@
 pub mod baidu;
 pub mod capture2text;
+pub mod dynamic;
 pub mod google_vision;
 pub mod rapid_ocr;
 pub mod tesseract;
@@ -8,6 +9,7 @@ pub mod windows_ocr;
 
 pub use baidu::BaiduAipOcr;
 pub use capture2text::Capture2TextOcr;
+pub use dynamic::{DynamicOcrInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use google_vision::GoogleVisionOcr;
 pub use rapid_ocr::RapidOcr;
 pub use tesseract::TesseractOcr;
@@ -31,7 +33,14 @@ impl OcrEngineManager {
             providers.push(("Windows OCR", Box::new(WindowsOcr::new())));
         }
         if settings.google_free {
-            providers.push(("Google Free", Box::new(GoogleVisionOcr::new_free())));
+            if dynamic::get_manager().get_provider("google_vision_free").is_some() {
+                providers.push((
+                    "Google Vision Free (Wtyczka)",
+                    Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
+                ));
+            } else {
+                providers.push(("Google Free", Box::new(GoogleVisionOcr::new_free())));
+            }
         }
         if settings.tesseract {
             providers.push((
@@ -67,6 +76,18 @@ impl OcrEngineManager {
                     settings.google_vision_creds_path.clone(),
                 )),
             ));
+        }
+
+        // Dodaj pozostałe włączone dynamiczne wtyczki OCR (np. OCR.space)
+        for dyn_p in dynamic::get_dynamic_ocr_providers() {
+            if dyn_p.manifest.id != "google_vision_free" && dyn_p.manifest.enabled {
+                let leaked_name: &'static str =
+                    Box::leak(dyn_p.manifest.name.clone().into_boxed_str());
+                providers.push((
+                    leaked_name,
+                    Box::new(dynamic::DynamicOcrProvider::new(&dyn_p.manifest.id)),
+                ));
+            }
         }
 
         if providers.is_empty() {
