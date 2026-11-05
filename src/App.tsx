@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { listen } from '@tauri-apps/api/event';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
   Subtitles,
@@ -138,6 +138,22 @@ export function App() {
         }
       })
       .catch((err) => console.error('Failed to load settings:', err));
+  }, []);
+
+  // Listen for global snipping hotkey
+  useEffect(() => {
+    let unlistenFn: UnlistenFn | null = null;
+    listen('trigger-global-capture', () => {
+      setActiveTab('ocr');
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+
+    return () => {
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
   }, []);
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
