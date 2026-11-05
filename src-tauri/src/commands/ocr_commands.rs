@@ -169,3 +169,112 @@ pub fn reload_dynamic_ocr_engines() -> Result<Vec<DynamicOcrInfo>, String> {
 pub fn toggle_dynamic_ocr_engine(id: String, enabled: bool) -> Result<bool, String> {
     toggle_dyn_ocr(&id, enabled)
 }
+
+#[tauri::command]
+pub async fn open_google_captcha_resolver(
+    app: tauri::AppHandle,
+    mode: Option<String>,
+) -> Result<(), String> {
+    use tauri::{Manager, WebviewWindowBuilder};
+
+    // If window already open, bring to front
+    if let Some(existing) = app.get_webview_window("google_captcha_resolver") {
+        let _ = existing.show();
+        let _ = existing.unminimize();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let url_str = if mode.as_deref() == Some("local") {
+        let local_path = r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\GoogleFreeVision\1.html";
+        if std::path::Path::new(local_path).exists() {
+            format!("file:///{}", local_path.replace('\\', "/"))
+        } else {
+            "https://docs.cloud.google.com/vision/docs/drag-and-drop".to_string()
+        }
+    } else {
+        "https://docs.cloud.google.com/vision/docs/drag-and-drop".to_string()
+    };
+
+    let parsed_url = tauri::Url::parse(&url_str)
+        .map_err(|e| format!("Invalid URL: {}", e))?;
+    let url = tauri::WebviewUrl::External(parsed_url);
+
+    let init_script = r#"
+        window.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.id = 'ocr-compact-style';
+            style.innerHTML = `
+                header, nav, footer, devsite-header, devsite-footer, devsite-book-nav,
+                .devsite-nav, .devsite-banner, .devsite-top-section, .devsite-collapsible-section,
+                article > h1, article > p:not(:has(cloudx-demo)), .devsite-feedback,
+                devsite-content-footer, .devsite-toc {
+                    display: none !important;
+                }
+                body, html {
+                    background: #191918 !important;
+                    color: #e0e0e0 !important;
+                    margin: 0 !important;
+                    padding: 8px !important;
+                    overflow: auto !important;
+                }
+                devsite-content, article, .devsite-article-body, main {
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    background: transparent !important;
+                    width: 100% !important;
+                }
+                cloudx-demo {
+                    display: block !important;
+                    margin: 0 auto !important;
+                }
+            `;
+            document.head.appendChild(style);
+
+            // Periodically check if reCAPTCHA was solved
+            setInterval(() => {
+                try {
+                    let hasToken = false;
+                    const tokenInputs = document.querySelectorAll('input[name="g-recaptcha-response"], #g-recaptcha-response, input[id*="recaptcha"]');
+                    for (const inp of tokenInputs) {
+                        if (inp.value && inp.value.length > 20) {
+                            hasToken = true;
+                            break;
+                        }
+                    }
+                    if (!hasToken && typeof grecaptcha !== 'undefined' && grecaptcha.getResponse) {
+                        const resp = grecaptcha.getResponse();
+                        if (resp && resp.length > 20) {
+                            hasToken = true;
+                        }
+                    }
+                    if (hasToken && window.__TAURI__ && window.__TAURI__.event) {
+                        window.__TAURI__.event.emit('google-captcha-solved', { solved: true });
+                    }
+                } catch(e) {}
+            }, 1000);
+        });
+    "#;
+
+    WebviewWindowBuilder::new(&app, "google_captcha_resolver", url)
+        .title("🛡️ Weryfikacja Google reCAPTCHA (Vision)")
+        .inner_size(440.0, 580.0)
+        .min_inner_size(360.0, 380.0)
+        .resizable(true)
+        .always_on_top(true)
+        .center()
+        .initialization_script(init_script)
+        .build()
+        .map_err(|e| format!("Błąd otwarcia okna weryfikacji: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn close_google_captcha_resolver(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(existing) = app.get_webview_window("google_captcha_resolver") {
+        let _ = existing.close();
+    }
+    Ok(())
+}
