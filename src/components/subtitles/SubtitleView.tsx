@@ -13,6 +13,7 @@ import {
   Film,
   Hash,
   ArrowUpDown,
+  Languages,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -31,6 +32,7 @@ import { QueuePanel } from './QueuePanel';
 import { GoToLineDialog } from './GoToLineDialog';
 import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
+import { LanguageSelect } from '../common/LanguageSelect';
 
 interface SubtitleViewProps {
   settings: AppSettings;
@@ -802,8 +804,41 @@ export const SubtitleView = ({
               </button>
             </div>
 
-            {/* Prompt Profile & Chunk Size Selectors */}
-            <div className="flex items-center gap-3 text-xs">
+            {/* Language Pair, Prompt Profile & Chunk Size Selectors */}
+            <div className="flex items-center flex-wrap gap-2.5 text-xs">
+              <div className="flex items-center gap-1.5 bg-[var(--control-bg)] px-2 py-1 rounded-lg border border-[var(--border)]">
+                <Languages size={13} className="text-[var(--accent)] shrink-0" />
+                <span className="text-[var(--fg-dim)] text-[11px] font-medium">Język:</span>
+                <LanguageSelect
+                  value={settings.translation.source_language}
+                  onChange={(val) =>
+                    onUpdateSettings({
+                      ...settings,
+                      translation: {
+                        ...settings.translation,
+                        source_language: val,
+                      },
+                    })
+                  }
+                  includeAuto
+                  className="!py-0.5 !px-2 !pr-6 !text-[11.5px] !h-6"
+                />
+                <span className="text-[var(--fg-dim)] font-bold">&rarr;</span>
+                <LanguageSelect
+                  value={settings.translation.target_language}
+                  onChange={(val) =>
+                    onUpdateSettings({
+                      ...settings,
+                      translation: {
+                        ...settings.translation,
+                        target_language: val,
+                      },
+                    })
+                  }
+                  className="!py-0.5 !px-2 !pr-6 !text-[11.5px] !h-6"
+                />
+              </div>
+
               <div className="flex items-center gap-1.5">
                 <span className="text-[var(--fg-dim)]">Profil Promptu:</span>
                 <select

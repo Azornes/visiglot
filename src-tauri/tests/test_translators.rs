@@ -86,6 +86,10 @@ async fn test_dynamic_translators() {
         "lingvanex",
         "systran",
         "sogou",
+        "itranslate",
+        "xunjie",
+        "cloudtranslation",
+        "alibaba",
     ];
 
     for prov in test_providers {
