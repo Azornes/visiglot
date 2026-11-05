@@ -64,8 +64,11 @@ impl SpeechManager {
                     Some(speech_cfg.custom_model.clone()),
                 )))
             }
+            "EdgeSpeech" | "WebSpeech" => Err(
+                "Dostawca EdgeSpeech / WebSpeech działa bezpośrednio w oknie aplikacji przez przeglądarkowe SpeechRecognition API (on-device / web).".to_string(),
+            ),
             other => Err(format!(
-                "Nieznany dostawca Speech-to-Text: '{}'. Dostępne: GroqWhisper, OpenAIWhisper, CustomWhisper",
+                "Nieznany dostawca Speech-to-Text: '{}'. Dostępne: GroqWhisper, EdgeSpeech, OpenAIWhisper, CustomWhisper, WebSpeech",
                 other
             )),
         }

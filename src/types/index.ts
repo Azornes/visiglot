@@ -48,7 +48,7 @@ export interface SubtitleSettings {
 }
 
 export interface SpeechSettings {
-  active_provider: 'GroqWhisper' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech';
+  active_provider: 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech';
   language: string;
   groq_api_key: string;
   openai_api_key: string;
@@ -56,6 +56,8 @@ export interface SpeechSettings {
   custom_model: string;
   auto_translate: boolean;
   microphone_device_id?: string;
+  edge_process_locally?: boolean;
+  edge_quality?: 'dictation' | 'command';
 }
 
 export interface UiSettings {

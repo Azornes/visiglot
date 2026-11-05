@@ -194,6 +194,8 @@ export function App() {
       custom_model: 'whisper-large-v3-turbo',
       auto_translate: false,
       microphone_device_id: 'default',
+      edge_process_locally: true,
+      edge_quality: 'dictation',
     },
     ui: {
       theme: 'dark',

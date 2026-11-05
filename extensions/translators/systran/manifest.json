@@ -1,0 +1,9 @@
+{
+  "id": "systran",
+  "name": "SYSTRAN",
+  "version": "1.0.0",
+  "description": "Profesjonalny silnik neuronowy SYSTRAN z automatycznym uwierzytelnianiem sesji OIDC",
+  "author": "Community",
+  "enabled": true,
+  "priority": 111
+}

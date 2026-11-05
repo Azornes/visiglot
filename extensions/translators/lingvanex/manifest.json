@@ -1,0 +1,9 @@
+{
+  "id": "lingvanex",
+  "name": "Lingvanex",
+  "version": "1.0.0",
+  "description": "Zaawansowany neuronowy tłumacz Lingvanex z dynamicznym pobieraniem tokenu sesji",
+  "author": "Community",
+  "enabled": true,
+  "priority": 112
+}

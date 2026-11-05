@@ -284,8 +284,8 @@ export class AudioRecorder {
   }
 }
 
-// Web Speech API fallback interface
-interface SpeechRecognitionEventLike extends Event {
+// Web Speech API & Microsoft Edge On-Device Speech Recognition interface
+export interface SpeechRecognitionEventLike extends Event {
   results: {
     length: number;
     [index: number]: {
@@ -297,14 +297,17 @@ interface SpeechRecognitionEventLike extends Event {
   };
 }
 
-interface SpeechRecognitionErrorEventLike extends Event {
+export interface SpeechRecognitionErrorEventLike extends Event {
   error: string;
+  message?: string;
 }
 
-interface SpeechRecognitionLike extends EventTarget {
+export interface SpeechRecognitionLike extends EventTarget {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
+  processLocally?: boolean;
+  quality?: 'dictation' | 'command';
   start: () => void;
   stop: () => void;
   abort: () => void;
@@ -313,18 +316,189 @@ interface SpeechRecognitionLike extends EventTarget {
   onend: (() => void) | null;
 }
 
+export interface SpeechRecognitionAvailabilityOptions {
+  langs?: string[];
+  quality?: 'dictation' | 'command';
+  processLocally?: boolean;
+}
+
+export interface SpeechRecognitionInstallOptions {
+  langs?: string[];
+  quality?: 'dictation' | 'command';
+  processLocally?: boolean;
+}
+
+export interface SpeechRecognitionConstructorLike {
+  new (): SpeechRecognitionLike;
+  available?: (
+    options?: SpeechRecognitionAvailabilityOptions | string
+  ) => Promise<'available' | 'downloadable' | 'unavailable' | boolean>;
+  install?: (
+    options?: SpeechRecognitionInstallOptions | string
+  ) => Promise<boolean | void>;
+  prototype: SpeechRecognitionLike;
+}
+
 export function isWebSpeechSupported(): boolean {
   return typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+}
+
+export interface EdgeSpeechCapabilities {
+  supported: boolean;
+  hasOnDeviceSupport: boolean;
+  hasInstallMethod: boolean;
+  hasAvailableMethod: boolean;
+  supportsProcessLocally: boolean;
+}
+
+export function getEdgeSpeechCapabilities(): EdgeSpeechCapabilities {
+  if (typeof window === 'undefined') {
+    return {
+      supported: false,
+      hasOnDeviceSupport: false,
+      hasInstallMethod: false,
+      hasAvailableMethod: false,
+      supportsProcessLocally: false,
+    };
+  }
+
+  const SpeechRec = (
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).SpeechRecognition ||
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).webkitSpeechRecognition
+  );
+
+  if (!SpeechRec) {
+    return {
+      supported: false,
+      hasOnDeviceSupport: false,
+      hasInstallMethod: false,
+      hasAvailableMethod: false,
+      supportsProcessLocally: false,
+    };
+  }
+
+  const hasInstallMethod = typeof SpeechRec.install === 'function';
+  const hasAvailableMethod = typeof SpeechRec.available === 'function';
+  const supportsProcessLocally = 'processLocally' in SpeechRec.prototype;
+
+  return {
+    supported: true,
+    hasOnDeviceSupport: hasInstallMethod || hasAvailableMethod || supportsProcessLocally,
+    hasInstallMethod,
+    hasAvailableMethod,
+    supportsProcessLocally,
+  };
+}
+
+export type EdgeModelStatus = 'available' | 'downloadable' | 'unavailable' | 'unsupported';
+
+export async function checkEdgeModelStatus(
+  lang: string,
+  quality: 'dictation' | 'command' = 'dictation'
+): Promise<EdgeModelStatus> {
+  const caps = getEdgeSpeechCapabilities();
+  if (!caps.supported) return 'unsupported';
+
+  const SpeechRec = (
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).SpeechRecognition ||
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).webkitSpeechRecognition
+  );
+  if (!SpeechRec) return 'unsupported';
+
+  const cleanLang = !lang || lang === 'auto' ? 'pl-PL' : lang;
+
+  if (typeof SpeechRec.available === 'function') {
+    try {
+      const res = await SpeechRec.available({
+        langs: [cleanLang],
+        quality,
+        processLocally: true,
+      }).catch(async () => {
+        return await (SpeechRec.available as (l: string) => Promise<'available' | 'downloadable' | 'unavailable' | boolean>)(cleanLang);
+      });
+
+      if (res === 'available' || res === true) return 'available';
+      if (res === 'downloadable') return 'downloadable';
+      if (res === 'unavailable' || res === false) return 'unavailable';
+      return String(res) as EdgeModelStatus;
+    } catch (err) {
+      console.warn('[Edge Speech] checkEdgeModelStatus error:', err);
+    }
+  }
+
+  if (caps.supportsProcessLocally) {
+    return 'available';
+  }
+
+  return 'unsupported';
+}
+
+export async function installEdgeSpeechModel(
+  lang: string,
+  quality: 'dictation' | 'command' = 'dictation'
+): Promise<{ success: boolean; message: string }> {
+  const caps = getEdgeSpeechCapabilities();
+  if (!caps.supported) {
+    return { success: false, message: 'Web Speech API nie jest dostępne w tym oknie aplikacji.' };
+  }
+
+  const SpeechRec = (
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).SpeechRecognition ||
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).webkitSpeechRecognition
+  );
+  if (!SpeechRec) {
+    return { success: false, message: 'Brak klasy SpeechRecognition w środowisku.' };
+  }
+
+  if (typeof SpeechRec.install !== 'function') {
+    return {
+      success: false,
+      message: 'Silnik WebView2 nie udostępnia metody SpeechRecognition.install(). Upewnij się, że masz aktualny Microsoft Edge / WebView2 Runtime.',
+    };
+  }
+
+  const cleanLang = !lang || lang === 'auto' ? 'pl-PL' : lang;
+
+  try {
+    const res = await SpeechRec.install({
+      langs: [cleanLang],
+      quality,
+      processLocally: true,
+    }).catch(async () => {
+      return await (SpeechRec.install as (l: string) => Promise<boolean | void>)(cleanLang);
+    });
+
+    const ok = res === true || res === undefined || res === 'available';
+    return {
+      success: ok,
+      message: ok
+        ? `Model Microsoft Edge dla języka ${cleanLang} (${quality}) jest gotowy do pracy lokalnej!`
+        : `Instalacja zakończona statusem: ${JSON.stringify(res)}`,
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message: `Błąd instalacji modelu mowy: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+export interface WebSpeechStartOptions {
+  processLocally?: boolean;
+  quality?: 'dictation' | 'command';
 }
 
 export function startWebSpeechRecognition(
   lang: string,
   onInterim: (text: string) => void,
   onFinal: (text: string) => void,
-  onError: (err: string) => void
+  onError: (err: string) => void,
+  options?: WebSpeechStartOptions
 ): () => void {
-  const SpeechRec = (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ||
-    (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
+  const SpeechRec = (
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).SpeechRecognition ||
+    (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).webkitSpeechRecognition
+  );
 
   if (!SpeechRec) {
     onError('Web Speech API nie jest obsługiwane w tym środowisku.');
@@ -335,6 +509,22 @@ export function startWebSpeechRecognition(
   recognition.continuous = true;
   recognition.interimResults = true;
   recognition.lang = lang === 'auto' || !lang ? 'pl-PL' : lang;
+
+  if (options?.processLocally !== undefined) {
+    try {
+      recognition.processLocally = options.processLocally;
+    } catch (err) {
+      console.warn('[Edge Speech] Nie udało się ustawić processLocally:', err);
+    }
+  }
+
+  if (options?.quality) {
+    try {
+      recognition.quality = options.quality;
+    } catch (err) {
+      console.warn('[Edge Speech] Nie udało się ustawić quality:', err);
+    }
+  }
 
   recognition.onresult = (event: SpeechRecognitionEventLike) => {
     let interim = '';
@@ -358,7 +548,7 @@ export function startWebSpeechRecognition(
   };
 
   recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
-    onError(event.error);
+    onError(event.error || event.message || 'unknown');
   };
 
   try {

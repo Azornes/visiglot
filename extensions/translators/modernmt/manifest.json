@@ -1,0 +1,9 @@
+{
+  "id": "modernmt",
+  "name": "ModernMT",
+  "version": "1.0.0",
+  "description": "Wiodący neuronowy silnik tłumaczeniowy ModernMT z dynamiczną weryfikacją podpisu",
+  "author": "Community",
+  "enabled": true,
+  "priority": 113
+}

@@ -118,7 +118,7 @@ impl Default for SubtitleSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeechSettings {
-    pub active_provider: String, // "GroqWhisper", "OpenAIWhisper", "CustomWhisper", "WebSpeech"
+    pub active_provider: String, // "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech"
     pub language: String,        // "auto", "pl", "en", "zh", etc.
     pub groq_api_key: String,
     pub openai_api_key: String,
@@ -127,10 +127,22 @@ pub struct SpeechSettings {
     pub auto_translate: bool,
     #[serde(default = "default_mic_id")]
     pub microphone_device_id: String,
+    #[serde(default = "default_true")]
+    pub edge_process_locally: bool,
+    #[serde(default = "default_edge_quality")]
+    pub edge_quality: String,
 }
 
 fn default_mic_id() -> String {
     "default".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_edge_quality() -> String {
+    "dictation".to_string()
 }
 
 impl Default for SpeechSettings {
@@ -144,6 +156,8 @@ impl Default for SpeechSettings {
             custom_model: "whisper-large-v3-turbo".to_string(),
             auto_translate: true,
             microphone_device_id: "default".to_string(),
+            edge_process_locally: true,
+            edge_quality: "dictation".to_string(),
         }
     }
 }

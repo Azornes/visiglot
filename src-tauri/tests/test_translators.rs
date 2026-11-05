@@ -85,6 +85,7 @@ async fn test_dynamic_translators() {
         "modernmt",
         "lingvanex",
         "systran",
+        "sogou",
     ];
 
     for prov in test_providers {
