@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import {
   Play,
   Copy,
@@ -242,22 +243,52 @@ export const OcrView = ({
       // Screen mode: check if Saved last area
       if (settings.ocr.last_ocr_area_mode === 'saved') {
         setStatusMessage('Przechwytywanie zapisanego obszaru...');
+        const t0 = performance.now();
         const res = await api.ocrLastSavedArea(settings.translation.source_language);
-        handleOcrResult(res.recognized_text, res.image_base64);
+        const ocrMs = Math.round(performance.now() - t0);
+        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+        await handleOcrResult(res.recognized_text, res.image_base64, ocrMs);
         setIsLoading(false);
         return;
       }
 
-      // Otherwise, capture full screen and show selection modal
-      setStatusMessage('Wybierz obszar na ekranie...');
-      const fullScreen = await api.captureFullScreen();
-      setCaptureModalData(fullScreen);
+      // Professional multi-monitor native snipping tool (like ShareX)
+      setStatusMessage('Tryb zaznaczania na pełnym ekranie (ESC / PPM anuluje)...');
+      const t0 = performance.now();
+      const res = await api.startInteractiveSnipping(settings.translation.source_language);
+      if (res) {
+        const ocrMs = Math.round(performance.now() - t0);
+        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+        await handleOcrResult(res.recognized_text, res.image_base64, ocrMs);
+      } else {
+        setStatusMessage('Anulowano zaznaczanie obszaru');
+      }
       setIsLoading(false);
     } catch (err: unknown) {
       setStatusMessage(`Błąd: ${err}`);
       setIsLoading(false);
     }
   };
+
+  const handleStartRef = useRef(handleStart);
+  useEffect(() => {
+    handleStartRef.current = handleStart;
+  });
+
+  useEffect(() => {
+    let unlistenFn: (() => void) | null = null;
+    listen('trigger-global-capture', () => {
+      handleStartRef.current();
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+
+    return () => {
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
+  }, []);
 
   const countWords = (text: string) => {
     const trimmed = text.trim();

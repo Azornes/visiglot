@@ -13,6 +13,10 @@ import type {
 
 export const api = {
   // OCR Commands
+  async startInteractiveSnipping(lang: string = 'auto'): Promise<OcrResultPayload | null> {
+    return await invoke<OcrResultPayload | null>('start_interactive_snipping', { lang });
+  },
+
   async captureFullScreen(): Promise<FullScreenCaptureResult> {
     return await invoke<FullScreenCaptureResult>('capture_full_screen');
   },
