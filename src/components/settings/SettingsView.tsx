@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
+import { AudioInputDevice, getAudioInputDevices } from '../../utils/audioRecorder';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -39,10 +40,26 @@ export const SettingsView = ({
   const [isReloadingOcr, setIsReloadingOcr] = useState(false);
   const [ocrReloadMsg, setOcrReloadMsg] = useState<string | null>(null);
 
+  const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
+  const [isLoadingDevices, setIsLoadingDevices] = useState(false);
+
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
     api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
+    refreshAudioDevices();
   }, []);
+
+  const refreshAudioDevices = async () => {
+    setIsLoadingDevices(true);
+    try {
+      const devices = await getAudioInputDevices();
+      setAudioDevices(devices);
+    } catch (err) {
+      console.error('Błąd pobierania urządzeń audio:', err);
+    } finally {
+      setIsLoadingDevices(false);
+    }
+  };
 
   const handleReloadPlugins = async () => {
     setIsReloadingPlugins(true);

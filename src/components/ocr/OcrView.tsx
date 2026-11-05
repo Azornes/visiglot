@@ -140,7 +140,10 @@ export const OcrView = ({
     try {
       const recorder = new AudioRecorder();
       recorderRef.current = recorder;
-      await recorder.start((vol) => setAudioVolume(vol));
+      await recorder.start(
+        (vol) => setAudioVolume(vol),
+        settings.speech?.microphone_device_id
+      );
     } catch (err: unknown) {
       setIsRecording(false);
       if (recordingTimerRef.current) {

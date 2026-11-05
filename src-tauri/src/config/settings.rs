@@ -125,6 +125,12 @@ pub struct SpeechSettings {
     pub custom_endpoint: String,
     pub custom_model: String,
     pub auto_translate: bool,
+    #[serde(default = "default_mic_id")]
+    pub microphone_device_id: String,
+}
+
+fn default_mic_id() -> String {
+    "default".to_string()
 }
 
 impl Default for SpeechSettings {
@@ -137,6 +143,7 @@ impl Default for SpeechSettings {
             custom_endpoint: "https://api.groq.com/openai/v1/audio/transcriptions".to_string(),
             custom_model: "whisper-large-v3-turbo".to_string(),
             auto_translate: true,
+            microphone_device_id: "default".to_string(),
         }
     }
 }

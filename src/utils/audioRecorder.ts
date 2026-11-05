@@ -96,6 +96,45 @@ export async function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+export interface AudioInputDevice {
+  deviceId: string;
+  label: string;
+  groupId: string;
+}
+
+export async function getAudioInputDevices(): Promise<AudioInputDevice[]> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+    return [];
+  }
+
+  try {
+    let devices = await navigator.mediaDevices.enumerateDevices();
+    const hasLabels = devices.some((d) => d.kind === 'audioinput' && d.label);
+
+    // If permission hasn't been granted yet, device labels might be empty strings
+    if (!hasLabels && navigator.mediaDevices.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+        devices = await navigator.mediaDevices.enumerateDevices();
+      } catch {
+        // Fall back to devices without labels if user denies prompt
+      }
+    }
+
+    return devices
+      .filter((d) => d.kind === 'audioinput')
+      .map((d, index) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Mikrofon ${index + 1}`,
+        groupId: d.groupId,
+      }));
+  } catch (err) {
+    console.error('Błąd podczas pobierania urządzeń audio:', err);
+    return [];
+  }
+}
+
 export class AudioRecorder {
   private mediaStream: MediaStream | null = null;
   private audioContext: AudioContext | null = null;
@@ -109,19 +148,41 @@ export class AudioRecorder {
     return this.recording;
   }
 
-  public async start(onVolume?: (volume: number) => void): Promise<void> {
+  public async start(onVolume?: (volume: number) => void, deviceId?: string): Promise<void> {
     if (this.recording) {
       return;
     }
 
-    this.mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    const audioConstraints: MediaTrackConstraints = {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
+
+    if (deviceId && deviceId !== 'default') {
+      audioConstraints.deviceId = { ideal: deviceId };
+    }
+
+    try {
+      this.mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: audioConstraints,
+      });
+    } catch (err) {
+      if (deviceId && deviceId !== 'default') {
+        console.warn(`Nie można otworzyć mikrofonu ${deviceId}, próba domyślnego...`, err);
+        this.mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } else {
+        throw err;
+      }
+    }
 
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.audioContext = new AudioContextClass();
