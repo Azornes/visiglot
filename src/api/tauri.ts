@@ -7,6 +7,7 @@ import type {
   OcrResultPayload,
   SubtitleEntry,
   SubtitleProject,
+  SubtitleTrackInfo,
 } from '../types';
 
 export const api = {
@@ -129,6 +130,22 @@ export const api = {
       toLang,
       promptProfile,
       customPrompt: customPrompt || null,
+    });
+  },
+
+  async listVideoSubtitleTracks(videoPath: string): Promise<SubtitleTrackInfo[]> {
+    return await invoke<SubtitleTrackInfo[]>('list_video_subtitle_tracks', { videoPath });
+  },
+
+  async extractVideoSubtitles(
+    videoPath: string,
+    trackIndex: number,
+    outputPath?: string
+  ): Promise<string> {
+    return await invoke<string>('extract_video_subtitles', {
+      videoPath,
+      trackIndex,
+      outputPath: outputPath || null,
     });
   },
 

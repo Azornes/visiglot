@@ -8,7 +8,7 @@ pub mod srt_parser;
 
 pub use ass_parser::AssParser;
 pub use chunk_manager::ChunkManager;
-pub use ffmpeg::FfmpegExtractor;
+pub use ffmpeg::{FfmpegExtractor, SubtitleTrackInfo};
 pub use merger::DualSubMerger;
 pub use models::{SubtitleEntry, SubtitleProject};
 pub use prompts::SubtitlePrompts;

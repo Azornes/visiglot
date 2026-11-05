@@ -86,6 +86,15 @@ export interface SubtitleEntry {
   style_name: string;
 }
 
+export interface SubtitleTrackInfo {
+  track_index: number;
+  stream_index: number;
+  codec_name: string;
+  language: string;
+  title: string;
+  display_name: string;
+}
+
 export interface SubtitleProject {
   source_file: string;
   target_language: string;

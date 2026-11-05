@@ -81,10 +81,14 @@ impl TranslationProvider for CustomLlmTranslator {
             let endpoint = format!("{}/chat/completions", self.api_url);
 
             let sys_prompt = self.system_prompt.clone().unwrap_or_else(|| {
-                format!(
-                    "You are a professional translator. Translate the given text accurately into {}. Maintain the original formatting, line breaks, and numbering exactly. Output only the translated text, without commentary, greetings, or extra explanations.",
-                    to_lang
-                )
+                if _from_lang == "chat" {
+                    "Jesteś profesjonalnym asystentem AI ds. tłumaczeń, terminologii Donghua (chińskie animacje, xianxia/wuxia, poziomy kultywacji, techniki) oraz stylistyki napisów. Odpowiadaj rzeczowo, pomocnie i po polsku.".to_string()
+                } else {
+                    format!(
+                        "You are a professional translator. Translate the given text accurately into {}. Maintain the original formatting, line breaks, and numbering exactly. Output only the translated text, without commentary, greetings, or extra explanations.",
+                        to_lang
+                    )
+                }
             });
 
             let mut headers = HeaderMap::new();

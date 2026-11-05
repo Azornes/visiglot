@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Send, Bot, User, Trash2, Copy, Check, Sparkles } from 'lucide-react';
+import { Send, Bot, User, Trash2, Copy, Check, Sparkles, MessageSquare } from 'lucide-react';
 import type { AppSettings, ChatMessage } from '../../types';
 import { api } from '../../api/tauri';
 
@@ -7,20 +7,84 @@ interface ChatViewProps {
   settings: AppSettings;
 }
 
+interface ChatBotChannel {
+  id: string;
+  name: string;
+  provider: string;
+  systemHint: string;
+  messages: ChatMessage[];
+}
+
 export const ChatView = ({ settings }: ChatViewProps) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
+  const [channels, setChannels] = useState<ChatBotChannel[]>([
     {
-      id: '1',
-      sender: 'assistant',
-      content:
-        'Witaj! Jestem zintegrowanym asystentem AI. Możesz ze mną rozmawiać, zadawać pytania dotyczące tłumaczeń, terminologii kultywacji (Donghua) lub formatowania napisów.',
-      timestamp: new Date().toLocaleTimeString(),
-      provider: 'Assistant',
+      id: 'chatgpt',
+      name: 'ChatGPT / OpenAI',
+      provider: 'CustomLLM',
+      systemHint: 'Asystent ogólny oparty na modelach OpenAI (GPT-4o / GPT-4o-mini)',
+      messages: [
+        {
+          id: '1',
+          sender: 'assistant',
+          content: 'Witaj! Jestem asystentem ChatGPT. Jak mogę Ci dzisiaj pomóc w tłumaczeniu lub analizie tekstu?',
+          timestamp: new Date().toLocaleTimeString(),
+          provider: 'ChatGPT',
+        },
+      ],
+    },
+    {
+      id: 'grok',
+      name: 'Grok AI',
+      provider: 'Grok',
+      systemHint: 'Model Grok zoptymalizowany pod kątem precyzyjnych tłumaczeń i elastycznego stylu',
+      messages: [
+        {
+          id: '2',
+          sender: 'assistant',
+          content: 'Cześć! Tu Grok. Chętnie pomogę w przetłumaczeniu idiomów, dialogów i slangowych wyrażeń.',
+          timestamp: new Date().toLocaleTimeString(),
+          provider: 'Grok',
+        },
+      ],
+    },
+    {
+      id: 'donghua',
+      name: 'Ekspert Donghua (Xianxia/Wuxia)',
+      provider: 'CustomLLM',
+      systemHint: 'Specjalista od terminologii kultywacji (Dantian, Nascent Soul, Qi, techniki taoistyczne)',
+      messages: [
+        {
+          id: '3',
+          sender: 'assistant',
+          content: 'Pozdrowienia, Kultywatorze! Pomogę w doborze spójnych polskich nazw dla sfer kultywacji, artefaktów i technik w chińskich animacjach Donghua.',
+          timestamp: new Date().toLocaleTimeString(),
+          provider: 'Donghua Expert',
+        },
+      ],
+    },
+    {
+      id: 'ollama',
+      name: 'Lokalne LLM (Ollama)',
+      provider: 'CustomLLM',
+      systemHint: 'Prywatny lokalny model uruchomiony przez Ollama lub LM Studio (localhost:11434)',
+      messages: [
+        {
+          id: '4',
+          sender: 'assistant',
+          content: 'Witaj! Połączono z profilem lokalnego LLM. Twoje zapytania są przetwarzane offline.',
+          timestamp: new Date().toLocaleTimeString(),
+          provider: 'Local LLM',
+        },
+      ],
     },
   ]);
+
+  const [activeChannelId, setActiveChannelId] = useState<string>('chatgpt');
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0];
 
   const handleSend = async (customPrompt?: string) => {
     const textToSend = customPrompt || inputText;
@@ -33,18 +97,23 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       timestamp: new Date().toLocaleTimeString(),
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    // Append to current channel
+    setChannels((prev) =>
+      prev.map((ch) =>
+        ch.id === activeChannel.id ? { ...ch, messages: [...ch.messages, userMsg] } : ch
+      )
+    );
     setInputText('');
     setIsLoading(true);
 
     try {
       const response = await api.translateText(
         textToSend,
-        'auto',
+        'chat',
         settings.translation.target_language,
-        settings.translation.active_provider === 'Disabled'
-          ? 'GoogleFree'
-          : settings.translation.active_provider
+        activeChannel.provider === 'CustomLLM' && settings.translation.active_provider !== 'CustomLLM'
+          ? 'CustomLLM'
+          : activeChannel.provider
       );
 
       const botMsg: ChatMessage = {
@@ -52,10 +121,14 @@ export const ChatView = ({ settings }: ChatViewProps) => {
         sender: 'assistant',
         content: response,
         timestamp: new Date().toLocaleTimeString(),
-        provider: settings.translation.active_provider,
+        provider: activeChannel.name,
       };
 
-      setMessages((prev) => [...prev, botMsg]);
+      setChannels((prev) =>
+        prev.map((ch) =>
+          ch.id === activeChannel.id ? { ...ch, messages: [...ch.messages, botMsg] } : ch
+        )
+      );
     } catch (e: unknown) {
       const errorMsg: ChatMessage = {
         id: Math.random().toString(),
@@ -63,10 +136,34 @@ export const ChatView = ({ settings }: ChatViewProps) => {
         content: `Wystąpił błąd podczas komunikacji z modelem: ${e}`,
         timestamp: new Date().toLocaleTimeString(),
       };
-      setMessages((prev) => [...prev, errorMsg]);
+      setChannels((prev) =>
+        prev.map((ch) =>
+          ch.id === activeChannel.id ? { ...ch, messages: [...ch.messages, errorMsg] } : ch
+        )
+      );
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleClearChannel = () => {
+    setChannels((prev) =>
+      prev.map((ch) =>
+        ch.id === activeChannel.id
+          ? {
+              ...ch,
+              messages: [
+                {
+                  id: Math.random().toString(),
+                  sender: 'assistant',
+                  content: `Historia wątku ${ch.name} została wyczyszczona.`,
+                  timestamp: new Date().toLocaleTimeString(),
+                },
+              ],
+            }
+          : ch
+      )
+    );
   };
 
   const copyMessage = (id: string, text: string) => {
@@ -77,32 +174,41 @@ export const ChatView = ({ settings }: ChatViewProps) => {
 
   return (
     <div className="flex flex-col h-full p-6 gap-4 overflow-hidden">
-      {/* Top Banner (Agent Monitor Style) */}
+      {/* Top Bot Selection Tabs (Matching Python TabviewChats) */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {channels.map((ch) => (
+          <button
+            key={ch.id}
+            type="button"
+            onClick={() => setActiveChannelId(ch.id)}
+            className={`filter-chip ${activeChannelId === ch.id ? 'active' : ''}`}
+          >
+            <MessageSquare size={13} />
+            <span>{ch.name}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Channel Header Banner */}
       <div className="settings-card">
         <div className="settings-card-header">
           <div className="settings-card-title">
             <Bot size={18} color="var(--accent)" />
-            <h3>Asystent Językowy & Terminologia (Chat AI)</h3>
+            <h3>{activeChannel.name}</h3>
+            <span className="text-xs text-[var(--fg-dim)] hidden sm:inline">
+              — {activeChannel.systemHint}
+            </span>
           </div>
           <div className="flex items-center gap-3">
             <span className="settings-badge active">
-              {settings.translation.active_provider}
+              {activeChannel.provider}
             </span>
             <button
               type="button"
-              onClick={() =>
-                setMessages([
-                  {
-                    id: '1',
-                    sender: 'assistant',
-                    content: 'Historia czatu została wyczyszczona.',
-                    timestamp: new Date().toLocaleTimeString(),
-                  },
-                ])
-              }
+              onClick={handleClearChannel}
               className="btn-secondary"
               style={{ padding: '4px 10px', fontSize: '11.5px' }}
-              title="Wyczyść historię czatu"
+              title="Wyczyść historię tej karty"
             >
               <Trash2 size={13} />
               <span>Wyczyść</span>
@@ -149,7 +255,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
 
       {/* Chat Messages Stream */}
       <div className="flex-1 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-4 shadow-inner">
-        {messages.map((msg) => (
+        {activeChannel.messages.map((msg) => (
           <div
             key={msg.id}
             className={`flex gap-3 max-w-3xl ${
@@ -173,10 +279,14 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                   : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg)] rounded-tl-none'
               }`}
             >
-              <div className={`flex items-center justify-between text-[10.5px] mb-1.5 gap-4 ${
-                msg.sender === 'user' ? 'text-white/80' : 'text-[var(--fg-dim)]'
-              }`}>
-                <span className="font-semibold">{msg.sender === 'user' ? 'Ty' : msg.provider || 'Asystent'}</span>
+              <div
+                className={`flex items-center justify-between text-[10.5px] mb-1.5 gap-4 ${
+                  msg.sender === 'user' ? 'text-white/80' : 'text-[var(--fg-dim)]'
+                }`}
+              >
+                <span className="font-semibold">
+                  {msg.sender === 'user' ? 'Ty' : msg.provider || activeChannel.name}
+                </span>
                 <span>{msg.timestamp}</span>
               </div>
               <div className="whitespace-pre-wrap select-text font-sans">{msg.content}</div>
@@ -210,7 +320,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 handleSend();
               }
             }}
-            placeholder="Napisz wiadomość do asystenta... (Wciśnij Enter aby wysłać, Shift+Enter dla nowej linii)"
+            placeholder={`Napisz wiadomość do ${activeChannel.name}... (Wciśnij Enter aby wysłać, Shift+Enter dla nowej linii)`}
             rows={2}
             className="flex-1 bg-transparent resize-none border-none outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed"
           />
