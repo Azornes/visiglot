@@ -56,7 +56,7 @@ impl OcrProvider for BaiduAipOcr {
     fn recognize<'a>(
         &'a self,
         image_bytes: &'a [u8],
-        _lang: &'a str,
+        lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
             if !self.is_available() {
@@ -99,7 +99,11 @@ impl OcrProvider for BaiduAipOcr {
                 access_token
             );
 
-            let form_data = [("image", base64_img)];
+            let baidu_lang = crate::translation::languages::to_baidu_ocr_code(lang);
+            let form_data = [
+                ("image", base64_img),
+                ("language_type", baidu_lang.to_string()),
+            ];
 
             let ocr_res = self
                 .client

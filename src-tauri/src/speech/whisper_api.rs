@@ -121,8 +121,8 @@ impl SpeechProvider for WhisperApiProvider {
                 .text("model", self.model.clone())
                 .text("response_format", "json");
 
-            if !lang.is_empty() && lang != "auto" {
-                form = form.text("language", lang.to_lowercase());
+            if let Some(w_lang) = crate::translation::languages::to_whisper_code(lang) {
+                form = form.text("language", w_lang.to_string());
             }
 
             let mut req = self.client.post(&self.endpoint_url).multipart(form);

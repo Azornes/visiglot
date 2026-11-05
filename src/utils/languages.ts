@@ -1,0 +1,70 @@
+export interface AppLanguage {
+  code: string;
+  name: string;
+  englishName: string;
+  flagEmoji: string;
+}
+
+export const SUPPORTED_APP_LANGUAGES: AppLanguage[] = [
+  { code: 'pl', name: 'Polski', englishName: 'Polish', flagEmoji: '🇵🇱' },
+  { code: 'en', name: 'Angielski', englishName: 'English', flagEmoji: '🇬🇧' },
+  { code: 'zh', name: 'Chiński (uproszczony)', englishName: 'Chinese (Simplified)', flagEmoji: '🇨🇳' },
+  { code: 'ja', name: 'Japoński', englishName: 'Japanese', flagEmoji: '🇯🇵' },
+  { code: 'ko', name: 'Koreański', englishName: 'Korean', flagEmoji: '🇰🇷' },
+  { code: 'de', name: 'Niemiecki', englishName: 'German', flagEmoji: '🇩🇪' },
+  { code: 'fr', name: 'Francuski', englishName: 'French', flagEmoji: '🇫🇷' },
+  { code: 'es', name: 'Hiszpański', englishName: 'Spanish', flagEmoji: '🇪🇸' },
+  { code: 'it', name: 'Włoski', englishName: 'Italian', flagEmoji: '🇮🇹' },
+  { code: 'ru', name: 'Rosyjski', englishName: 'Russian', flagEmoji: '🇷🇺' },
+  { code: 'uk', name: 'Ukraiński', englishName: 'Ukrainian', flagEmoji: '🇺🇦' },
+  { code: 'pt', name: 'Portugalski', englishName: 'Portuguese', flagEmoji: '🇵🇹' },
+  { code: 'cs', name: 'Czeski', englishName: 'Czech', flagEmoji: '🇨🇿' },
+  { code: 'nl', name: 'Holenderski', englishName: 'Dutch', flagEmoji: '🇳🇱' },
+  { code: 'tr', name: 'Turecki', englishName: 'Turkish', flagEmoji: '🇹🇷' },
+  { code: 'sv', name: 'Szwedzki', englishName: 'Swedish', flagEmoji: '🇸🇪' },
+  { code: 'ar', name: 'Arabski', englishName: 'Arabic', flagEmoji: '🇸🇦' },
+  { code: 'hi', name: 'Hindi', englishName: 'Hindi', flagEmoji: '🇮🇳' },
+];
+
+export const SOURCE_LANGUAGES: AppLanguage[] = [
+  { code: 'auto', name: 'Automatyczne wykrywanie', englishName: 'Auto Detect', flagEmoji: '🌐' },
+  ...SUPPORTED_APP_LANGUAGES,
+];
+
+export const TARGET_LANGUAGES: AppLanguage[] = SUPPORTED_APP_LANGUAGES;
+
+/**
+ * Normalizes any language string (such as "Polish", "polski", "pl-PL", "POL")
+ * into a canonical lowercase standard code ("pl", "en", "zh", etc.).
+ */
+export function normalizeLanguageCode(code?: string): string {
+  if (!code) return 'pl';
+  const clean = code.trim().toLowerCase();
+  if (clean === 'auto' || clean === 'wykryj' || clean === 'automatyczny' || clean === 'auto detect') return 'auto';
+  if (clean === 'pl' || clean === 'polski' || clean === 'polish' || clean === 'pol' || clean.startsWith('pl-')) return 'pl';
+  if (clean === 'en' || clean === 'angielski' || clean === 'english' || clean === 'eng' || clean.startsWith('en-')) return 'en';
+  if (clean === 'zh' || clean === 'chiński' || clean === 'chinese' || clean.startsWith('zh-') || clean === 'mandarin') return 'zh';
+  if (clean === 'ja' || clean === 'japoński' || clean === 'japanese' || clean === 'jpn') return 'ja';
+  if (clean === 'ko' || clean === 'koreański' || clean === 'korean' || clean === 'kor') return 'ko';
+  if (clean === 'de' || clean === 'niemiecki' || clean === 'german' || clean === 'deu' || clean === 'ger') return 'de';
+  if (clean === 'fr' || clean === 'francuski' || clean === 'french' || clean === 'fra' || clean === 'fre') return 'fr';
+  if (clean === 'es' || clean === 'hiszpański' || clean === 'spanish' || clean === 'spa') return 'es';
+  if (clean === 'it' || clean === 'włoski' || clean === 'italian' || clean === 'ita') return 'it';
+  if (clean === 'ru' || clean === 'rosyjski' || clean === 'russian' || clean === 'rus') return 'ru';
+  if (clean === 'uk' || clean === 'ukraiński' || clean === 'ukrainian' || clean === 'ukr') return 'uk';
+  if (clean === 'pt' || clean === 'portugalski' || clean === 'portuguese' || clean === 'por' || clean.startsWith('pt-')) return 'pt';
+  if (clean === 'cs' || clean === 'czeski' || clean === 'czech' || clean === 'ces') return 'cs';
+  if (clean === 'nl' || clean === 'holenderski' || clean === 'dutch' || clean === 'nld') return 'nl';
+  if (clean === 'tr' || clean === 'turecki' || clean === 'turkish' || clean === 'tur') return 'tr';
+  if (clean === 'sv' || clean === 'szwedzki' || clean === 'swedish' || clean === 'swe') return 'sv';
+  if (clean === 'ar' || clean === 'arabski' || clean === 'arabic' || clean === 'ara') return 'ar';
+  if (clean === 'hi' || clean === 'hindi' || clean === 'hin') return 'hi';
+  return clean;
+}
+
+export function getLanguageDisplayName(code?: string): string {
+  const norm = normalizeLanguageCode(code);
+  if (norm === 'auto') return '🌐 Automatyczne wykrywanie (Auto)';
+  const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code === norm);
+  return found ? `${found.flagEmoji} ${found.name}` : code || '';
+}

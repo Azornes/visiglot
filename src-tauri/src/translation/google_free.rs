@@ -1,4 +1,3 @@
-use super::languages::normalize_language_code;
 use super::trait_def::TranslationProvider;
 use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
 use reqwest::Client;
@@ -34,8 +33,8 @@ impl TranslationProvider for GoogleFreeTranslator {
         to_lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let sl = normalize_language_code(from_lang);
-            let tl = normalize_language_code(to_lang);
+            let sl = crate::translation::languages::to_google_code(from_lang);
+            let tl = crate::translation::languages::to_google_code(to_lang);
 
             let url = "https://clients5.google.com/translate_a/t";
             let mut headers = HeaderMap::new();

@@ -39,6 +39,7 @@ import {
   EDGE_SUPPORTED_LANGUAGES,
   isEdgeLanguageSupported,
 } from '../../utils/audioRecorder';
+import { LanguageSelect } from '../common/LanguageSelect';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
 
@@ -907,6 +908,38 @@ export const SettingsView = ({
                     Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów.
                   </span>
                 </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[var(--border)] mt-3">
+                  <LanguageSelect
+                    label="Domyślny język źródłowy (Z języka):"
+                    includeAuto={true}
+                    value={formData.translation.source_language}
+                    onChange={(code) =>
+                      setFormData({
+                        ...formData,
+                        translation: {
+                          ...formData.translation,
+                          source_language: code,
+                        },
+                      })
+                    }
+                  />
+
+                  <LanguageSelect
+                    label="Domyślny język docelowy (Na język):"
+                    includeAuto={false}
+                    value={formData.translation.target_language}
+                    onChange={(code) =>
+                      setFormData({
+                        ...formData,
+                        translation: {
+                          ...formData.translation,
+                          target_language: code,
+                        },
+                      })
+                    }
+                  />
+                </div>
               </div>
             </div>
 
@@ -1333,22 +1366,17 @@ export const SettingsView = ({
                 )}
 
                 <div className="form-group">
-                  <label className="form-label">Język mowy (Speech Language):</label>
-                  <input
-                    type="text"
+                  <LanguageSelect
+                    label="Język mowy (Speech Language):"
+                    includeAuto={formData.speech.active_provider !== 'EdgeSpeech'}
                     value={formData.speech.language}
-                    onChange={(e) =>
+                    onChange={(code) =>
                       setFormData({
                         ...formData,
-                        speech: { ...formData.speech, language: e.target.value },
+                        speech: { ...formData.speech, language: code },
                       })
                     }
-                    className="form-input text-xs"
-                    placeholder="auto (lub pl, en, zh, de, ja...)"
                   />
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    Użyj <code>auto</code> dla automatycznego wykrywania lub podaj kod ISO (np. <code>pl</code>, <code>en</code>).
-                  </span>
 
                   {formData.speech.active_provider === 'EdgeSpeech' && !isEdgeLanguageSupported(formData.speech.language) && (
                     <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col gap-2 mt-2">
