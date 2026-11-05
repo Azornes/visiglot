@@ -1,0 +1,9 @@
+{
+  "id": "itranslate",
+  "name": "iTranslate",
+  "version": "1.0.0",
+  "description": "Popularny europejski silnik tłumaczeń iTranslate z wielojęzycznym słownikiem",
+  "author": "Community",
+  "enabled": true,
+  "priority": 109
+}
