@@ -335,7 +335,7 @@ export interface SpeechRecognitionConstructorLike {
   ) => Promise<'available' | 'downloadable' | 'unavailable' | boolean>;
   install?: (
     options?: SpeechRecognitionInstallOptions | string
-  ) => Promise<boolean | void>;
+  ) => Promise<boolean | string | void>;
   prototype: SpeechRecognitionLike;
 }
 
