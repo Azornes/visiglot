@@ -3,6 +3,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::process::Command;
 
+const WIN_OCR_PS1: &str = include_str!("win_ocr.ps1");
+
 pub struct WindowsOcr;
 
 impl WindowsOcr {
@@ -23,47 +25,39 @@ impl OcrProvider for WindowsOcr {
     fn recognize<'a>(
         &'a self,
         image_bytes: &'a [u8],
-        _lang: &'a str,
+        lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
             let temp_dir = std::env::temp_dir();
+            let script_file = temp_dir.join("ocr_win_runner_v1.ps1");
+            if !script_file.exists() {
+                let _ = tokio::fs::write(&script_file, WIN_OCR_PS1.as_bytes()).await;
+            }
+
             let temp_file = temp_dir.join(format!("ocr_win_{}.png", uuid::Uuid::new_v4()));
 
             tokio::fs::write(&temp_file, image_bytes)
                 .await
                 .map_err(|e| format!("Failed to write temp image: {}", e))?;
 
-            let path_str = temp_file.to_string_lossy().to_string();
-
-            let ps_script = format!(
-                r#"
-                [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
-                [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
-                [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime] | Out-Null
-                Add-Type -AssemblyName System.Runtime.WindowsRuntime
-                
-                $getAwaiter = [WindowsRuntimeSystemExtensions].GetMember('GetAwaiter').Where({{$PSItem.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'}}, 'First')[0]
-                function AwaitTask($task, $type) {{
-                    $getAwaiter.MakeGenericMethod($type).Invoke($null, @($task)).GetResult()
-                }}
-
-                $storageFile = AwaitTask ([Windows.Storage.StorageFile]::GetFileFromPathAsync('{path}')) ([Windows.Storage.StorageFile])
-                $stream = AwaitTask ($storageFile.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-                $decoder = AwaitTask ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-                $bitmap = AwaitTask ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-                $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-                if (-not $engine) {{
-                    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("en-US"))
-                }}
-                $ocrResult = AwaitTask ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-                Write-Output $ocrResult.Text
-                "#,
-                path = path_str.replace("'", "''")
-            );
+            let script_path = script_file.to_string_lossy().to_string();
+            let img_path = temp_file.to_string_lossy().to_string();
+            let lang_str = lang.to_string();
 
             let output = tokio::task::spawn_blocking(move || {
-                Command::new("powershell")
-                    .args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
+                Command::new("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        &script_path,
+                        "-Path",
+                        &img_path,
+                        "-Language",
+                        &lang_str,
+                    ])
                     .output()
             })
             .await
@@ -77,7 +71,6 @@ impl OcrProvider for WindowsOcr {
                 return Err(format!("Windows OCR error: {}", err_msg.trim()));
             }
 
-            // Windows PowerShell output is typically OEM/UTF-8
             let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
             if text.is_empty() {
                 Ok("Nie znaleziono tekstu.".to_string())
