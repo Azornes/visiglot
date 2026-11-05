@@ -2,8 +2,8 @@
   "id": "alibaba",
   "name": "Alibaba Translate",
   "version": "1.0.0",
-  "description": "Globalny silnik tłumaczeń korporacji Alibaba Open Portal",
-  "author": "Community",
+  "description": "Silnik tłumaczeń e-commerce i dokumentacji wielojęzycznej grupy Alibaba",
+  "author": "Alibaba / pot-desktop",
   "enabled": true,
-  "priority": 106
+  "priority": 79
 }

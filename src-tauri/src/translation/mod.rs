@@ -58,6 +58,18 @@ impl TranslationManager {
             "DuckDuckGo" | "DuckDuckGoLLM" => Box::new(DynamicTranslatorProvider::new("duckduckgo")),
             "Gemini" => Box::new(DynamicTranslatorProvider::new("gemini")),
             "Fallback" => Box::new(DynamicTranslatorProvider::new("fallback")),
+            "Papago" | "NaverPapago" => Box::new(DynamicTranslatorProvider::new("papago")),
+            "TranSmart" | "Tencent" | "Transmart" => Box::new(DynamicTranslatorProvider::new("transmart")),
+            "Baidu" | "BaiduFanyi" => Box::new(DynamicTranslatorProvider::new("baidu")),
+            "Caiyun" => Box::new(DynamicTranslatorProvider::new("caiyun")),
+            "Youdao" => Box::new(DynamicTranslatorProvider::new("youdao")),
+            "Volcengine" | "Volcano" => Box::new(DynamicTranslatorProvider::new("volcengine")),
+            "NiuTrans" => Box::new(DynamicTranslatorProvider::new("niutrans")),
+            "Alibaba" => Box::new(DynamicTranslatorProvider::new("alibaba")),
+            "Pons" => Box::new(DynamicTranslatorProvider::new("pons")),
+            "Linguee" => Box::new(DynamicTranslatorProvider::new("linguee")),
+            "QCRI" => Box::new(DynamicTranslatorProvider::new("qcri")),
+            "Cambridge" => Box::new(DynamicTranslatorProvider::new("cambridge")),
             _ => Box::new(GoogleFreeTranslator::new()),
         }
     }

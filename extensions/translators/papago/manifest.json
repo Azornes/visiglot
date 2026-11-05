@@ -1,0 +1,9 @@
+{
+  "id": "papago",
+  "name": "Naver Papago",
+  "version": "1.0.0",
+  "description": "Najlepszy na świecie silnik neuronowy dla języka japońskiego i koreańskiego od Naver",
+  "author": "Naver / DeepTranslator",
+  "enabled": true,
+  "priority": 90
+}

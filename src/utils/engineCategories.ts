@@ -1,0 +1,195 @@
+import type { DynamicTranslatorInfo } from '../types';
+
+export type EngineKind = 'offline' | 'web_free' | 'api_key' | 'llm' | 'disabled';
+
+export interface EngineCategoryMeta {
+  category: EngineKind;
+  categoryLabel: string;
+  badgeLabel: string;
+  badgeClass: string;
+  description: string;
+}
+
+// ---------------------------------------------------------------------------
+// Translator Engines Categorization
+// ---------------------------------------------------------------------------
+
+const API_KEY_TRANSLATORS = new Set([
+  'deepl',
+  'gemini',
+  'itranslate',
+  'grok',
+  'qcri',
+  'niutrans',
+]);
+
+const LLM_TRANSLATORS = new Set([
+  'customllm',
+  'custom_llm',
+  'duckduckgo',
+  'multi',
+  'fallback',
+]);
+
+export function getTranslatorMeta(id: string): EngineCategoryMeta {
+  const cleanId = id.trim().toLowerCase();
+
+  if (cleanId === 'disabled') {
+    return {
+      category: 'disabled',
+      categoryLabel: '🚫 Wyłączone',
+      badgeLabel: 'Wyłączone',
+      badgeClass: 'calm',
+      description: 'Tłumaczenie wyłączone (tylko OCR)',
+    };
+  }
+
+  if (LLM_TRANSLATORS.has(cleanId)) {
+    if (cleanId === 'multi') {
+      return {
+        category: 'llm',
+        categoryLabel: '🤖 Sztuczna Inteligencja (LLM)',
+        badgeLabel: 'Pula Agregator',
+        badgeClass: 'working',
+        description: 'Automatyczna pula translatorów z automatycznym fallbackiem',
+      };
+    }
+
+    if (cleanId === 'duckduckgo') {
+      return {
+        category: 'llm',
+        categoryLabel: '🤖 Sztuczna Inteligencja (LLM)',
+        badgeLabel: 'Darmowe AI',
+        badgeClass: 'working',
+        description: 'Darmowy model AI DuckDuckGo Chat bez klucza',
+      };
+    }
+
+    return {
+      category: 'llm',
+      categoryLabel: '🤖 Sztuczna Inteligencja (LLM)',
+      badgeLabel: 'AI / LLM (Offline Ollama lub Cloud)',
+      badgeClass: 'working',
+      description: 'Wspiera lokalne modele Ollama/LM Studio (100% Offline) oraz chmurę OpenAI/Claude',
+    };
+  }
+
+  if (API_KEY_TRANSLATORS.has(cleanId)) {
+    return {
+      category: 'api_key',
+      categoryLabel: '🔑 Oficjalne API (Wymaga Klucza)',
+      badgeLabel: 'Klucz API',
+      badgeClass: 'awaiting_permission',
+      description: 'Wymaga skonfigurowania klucza API w Ustawieniach',
+    };
+  }
+
+  // All other built-in and dynamic scrapers are Web Free
+  return {
+    category: 'web_free',
+    categoryLabel: '🌐 Darmowe Web (Bez Klucza API)',
+    badgeLabel: 'Web Free',
+    badgeClass: 'new',
+    description: 'Darmowy endpoint webowy, działa natychmiast bez rejestracji i kluczy',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// OCR Engines Categorization
+// ---------------------------------------------------------------------------
+
+export function getOcrMeta(id: string): EngineCategoryMeta {
+  const cleanId = id.trim().toLowerCase();
+
+  if (
+    cleanId.includes('windows') ||
+    cleanId.includes('tesseract') ||
+    cleanId.includes('rapid') ||
+    cleanId.includes('capture2text')
+  ) {
+    return {
+      category: 'offline',
+      categoryLabel: '💻 Lokalne (100% Offline / Pełna Prywatność)',
+      badgeLabel: 'Offline',
+      badgeClass: 'new',
+      description: 'Przetwarzanie 100% na Twoim komputerze, zero ruchu sieciowego',
+    };
+  }
+
+  if (cleanId.includes('baidu') || cleanId === 'google_vision' || cleanId === 'googlevision') {
+    return {
+      category: 'api_key',
+      categoryLabel: '🔑 Oficjalne API w Chmurze (Wymaga Klucza)',
+      badgeLabel: 'Klucz API',
+      badgeClass: 'awaiting_permission',
+      description: 'Wymaga konta i klucza API w chmurze',
+    };
+  }
+
+  return {
+    category: 'web_free',
+    categoryLabel: '🌐 Darmowe Web / Chmura (Bez Klucza)',
+    badgeLabel: 'Web Free',
+    badgeClass: 'working',
+    description: 'Darmowy endpoint online, nie wymaga własnego klucza',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Speech / STT Engines Categorization
+// ---------------------------------------------------------------------------
+
+export function getSpeechMeta(id: string): EngineCategoryMeta {
+  const cleanId = id.trim().toLowerCase();
+
+  if (cleanId.includes('edge')) {
+    return {
+      category: 'offline',
+      categoryLabel: '💻 Model On-Device (100% Offline na Dysku)',
+      badgeLabel: '100% Offline',
+      badgeClass: 'new',
+      description: 'Lokalny model Microsoft Edge pobrany na dysk, bez opłat i bez wysyłania audio do sieci',
+    };
+  }
+
+  if (cleanId.includes('chrome')) {
+    return {
+      category: 'offline',
+      categoryLabel: '🌐 Przeglądarkowy Mostek Web Speech',
+      badgeLabel: 'Mostek Web Speech',
+      badgeClass: 'working',
+      description: 'Wbudowane rozpoznawanie mowy w przeglądarce Chrome (szerokie wsparcie języków)',
+    };
+  }
+
+  return {
+    category: 'api_key',
+    categoryLabel: '🔑 Chmurowe Modele AI (Wymaga Klucza)',
+    badgeLabel: 'Groq / OpenAI Whisper',
+    badgeClass: 'awaiting_permission',
+    description: 'Ultra-szybka transkrypcja Whisper w chmurze (~0.3s)',
+  };
+}
+
+export function groupTranslators(dynamicTranslators: DynamicTranslatorInfo[] = []) {
+  const webFreeDynamic: DynamicTranslatorInfo[] = [];
+  const apiKeyDynamic: DynamicTranslatorInfo[] = [];
+  const llmDynamic: DynamicTranslatorInfo[] = [];
+
+  for (const t of dynamicTranslators) {
+    const meta = getTranslatorMeta(t.id);
+    if (meta.category === 'api_key') {
+      apiKeyDynamic.push(t);
+    } else if (meta.category === 'llm') {
+      llmDynamic.push(t);
+    } else {
+      webFreeDynamic.push(t);
+    }
+  }
+
+  return {
+    webFreeDynamic,
+    apiKeyDynamic,
+    llmDynamic,
+  };
+}

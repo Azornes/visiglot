@@ -4,6 +4,7 @@ use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tauri::async_runtime::spawn;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -56,7 +57,7 @@ impl ChromeSpeechService {
 
         // Start background HTTP bridge server
         let service_clone = service.clone();
-        tokio::spawn(async move {
+        spawn(async move {
             if let Err(e) = service_clone.run_http_server().await {
                 log::error!("[ChromeSpeech] Błąd serwera HTTP: {}", e);
             }
@@ -131,7 +132,7 @@ impl ChromeSpeechService {
             };
 
             let service_arc = self.clone();
-            tokio::spawn(async move {
+            spawn(async move {
                 let mut buf = vec![0u8; 16384];
                 let n = match socket.read(&mut buf).await {
                     Ok(n) if n > 0 => n,
@@ -333,7 +334,7 @@ impl ChromeSpeechService {
             "timeout_30s" => {
                 let current_gen = self.idle_generation.fetch_add(1, Ordering::SeqCst) + 1;
                 let service_clone = self.clone();
-                tokio::spawn(async move {
+                spawn(async move {
                     tokio::time::sleep(Duration::from_secs(30)).await;
                     if service_clone.idle_generation.load(Ordering::SeqCst) == current_gen
                         && !service_clone.is_listening()
