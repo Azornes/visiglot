@@ -18,7 +18,7 @@ import {
   MicOff,
   ShieldCheck,
 } from 'lucide-react';
-import type { AppSettings, DynamicTranslatorInfo, FullScreenCaptureResult } from '../../types';
+import type { AppSettings, DynamicTranslatorInfo, FullScreenCaptureResult, MultiTranslationResult } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { LanguageSelect } from '../common/LanguageSelect';

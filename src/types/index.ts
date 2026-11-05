@@ -192,3 +192,11 @@ export interface DynamicOcrInfo {
   supportedLanguages?: string[];
   path: string;
 }
+
+export interface MultiTranslationResult {
+  provider: string;
+  success: boolean;
+  text: string;
+  error?: string | null;
+  duration_ms: number;
+}

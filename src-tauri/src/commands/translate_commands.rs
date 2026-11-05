@@ -23,6 +23,66 @@ pub async fn translate_text(
     TranslationManager::translate(&settings, &text, &from_lang, &to_lang).await
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MultiTranslationResult {
+    pub provider: String,
+    pub success: bool,
+    pub text: String,
+    pub error: Option<String>,
+    pub duration_ms: u64,
+}
+
+#[tauri::command]
+pub async fn translate_text_multi(
+    text: String,
+    from_lang: String,
+    to_lang: String,
+    providers: Vec<String>,
+    settings_state: State<'_, Arc<SettingsManager>>,
+) -> Result<Vec<MultiTranslationResult>, String> {
+    let base_settings = settings_state.get().translation;
+    let mut tasks = Vec::new();
+
+    for provider in providers {
+        let mut settings = base_settings.clone();
+        settings.active_provider = provider.clone();
+        let text_clone = text.clone();
+        let from_clone = from_lang.clone();
+        let to_clone = to_lang.clone();
+
+        tasks.push(tokio::spawn(async move {
+            let start = std::time::Instant::now();
+            let res = TranslationManager::translate(&settings, &text_clone, &from_clone, &to_clone).await;
+            let elapsed = start.elapsed().as_millis() as u64;
+            match res {
+                Ok(translated) => MultiTranslationResult {
+                    provider,
+                    success: true,
+                    text: translated,
+                    error: None,
+                    duration_ms: elapsed,
+                },
+                Err(err) => MultiTranslationResult {
+                    provider,
+                    success: false,
+                    text: String::new(),
+                    error: Some(err),
+                    duration_ms: elapsed,
+                },
+            }
+        }));
+    }
+
+    let mut results = Vec::new();
+    for task in tasks {
+        if let Ok(res) = task.await {
+            results.push(res);
+        }
+    }
+
+    Ok(results)
+}
+
 #[tauri::command]
 pub fn get_languages() -> Vec<(&'static str, &'static str)> {
     get_available_languages()

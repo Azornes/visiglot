@@ -100,6 +100,7 @@ pub fn run() {
             commands::reload_dynamic_ocr_engines,
             commands::toggle_dynamic_ocr_engine,
             commands::translate_text,
+            commands::translate_text_multi,
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,
