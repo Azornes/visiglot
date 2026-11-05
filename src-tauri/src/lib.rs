@@ -36,6 +36,17 @@ pub fn run() {
             let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
 
+            let chrome_path_cfg = {
+                let s = settings_manager.get();
+                s.translation.grok_chrome_path.clone()
+            };
+            let chrome_service = speech::ChromeSpeechService::new(
+                app.handle().clone(),
+                app_data_dir.clone(),
+                if chrome_path_cfg.trim().is_empty() { None } else { Some(&chrome_path_cfg) },
+            );
+            app.manage(chrome_service);
+
             // Restore saved window state (position, size, maximized)
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(state) = config::load_window_state(&app_data_dir) {
@@ -99,6 +110,9 @@ pub fn run() {
             commands::export_subtitles,
             commands::translate_subtitle_chunk,
             commands::transcribe_audio,
+            commands::start_chrome_speech,
+            commands::stop_chrome_speech,
+            commands::is_chrome_speech_available,
             commands::list_video_subtitle_tracks,
             commands::extract_video_subtitles,
             commands::get_settings,

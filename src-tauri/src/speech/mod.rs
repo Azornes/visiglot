@@ -1,6 +1,8 @@
+pub mod chrome_speech;
 pub mod trait_def;
 pub mod whisper_api;
 
+pub use chrome_speech::ChromeSpeechService;
 pub use trait_def::SpeechProvider;
 pub use whisper_api::WhisperApiProvider;
 

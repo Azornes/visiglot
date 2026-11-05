@@ -48,7 +48,7 @@ export interface SubtitleSettings {
 }
 
 export interface SpeechSettings {
-  active_provider: 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech';
+  active_provider: 'ChromeWebSpeech' | 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech';
   language: string;
   groq_api_key: string;
   openai_api_key: string;
