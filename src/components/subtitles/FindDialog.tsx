@@ -1,89 +1,91 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X, Search, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface FindDialogProps {
-  onFind: (text: string, matchCase: boolean, inTranslated: boolean, direction: 'next' | 'prev') => void;
+  onFind: (query: string, matchCase: boolean, direction: 'forward' | 'backward') => void;
   onClose: () => void;
 }
 
-export const FindDialog: React.FC<FindDialogProps> = ({ onFind, onClose }) => {
+export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
   const [searchText, setSearchText] = useState('');
   const [matchCase, setMatchCase] = useState(false);
-  const [inTranslated, setInTranslated] = useState(true);
 
   const handleNext = () => {
     if (searchText.trim()) {
-      onFind(searchText, matchCase, inTranslated, 'next');
+      onFind(searchText, matchCase, 'forward');
     }
   };
 
   const handlePrev = () => {
     if (searchText.trim()) {
-      onFind(searchText, matchCase, inTranslated, 'prev');
+      onFind(searchText, matchCase, 'backward');
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md p-5 shadow-2xl flex flex-col gap-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-2 font-bold text-white text-sm">
-            <Search className="w-4 h-4 text-blue-400" />
+    <div className="modal-overlay">
+      <div className="modal-card" style={{ maxWidth: '440px' }}>
+        <div className="modal-header">
+          <h3>
+            <Search size={17} color="var(--accent)" />
             Szukaj w napisach (Find)
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
-            <X className="w-4 h-4" />
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="icon-btn"
+            style={{ width: '28px', height: '28px' }}
+          >
+            <X size={15} />
           </button>
         </div>
 
-        <input
-          type="text"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleNext();
-            if (e.key === 'Escape') onClose();
-          }}
-          placeholder="Wyszukaj frazę..."
-          autoFocus
-          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
-        />
+        <div className="modal-body">
+          <div className="search-box">
+            <Search size={14} color="var(--fg-dim)" />
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleNext();
+                if (e.key === 'Escape') onClose();
+              }}
+              placeholder="Wyszukaj frazę w napisach..."
+              autoFocus
+            />
+          </div>
 
-        <div className="flex items-center gap-4 text-xs text-slate-300">
-          <label className="flex items-center gap-1.5 cursor-pointer">
+          <label className="checkbox-tile compact">
             <input
               type="checkbox"
               checked={matchCase}
               onChange={(e) => setMatchCase(e.target.checked)}
-              className="rounded bg-slate-800 border-slate-700 text-blue-500"
             />
-            Rozróżniaj wielkość liter
-          </label>
-          <label className="flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={inTranslated}
-              onChange={(e) => setInTranslated(e.target.checked)}
-              className="rounded bg-slate-800 border-slate-700 text-blue-500"
-            />
-            Szukaj też w tłumaczeniu
+            <div className="checkbox-tile-content">
+              <span className="tile-title">Rozróżniaj wielkość liter (Aa)</span>
+            </div>
           </label>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+        <div className="modal-footer">
           <button
+            type="button"
             onClick={handlePrev}
             disabled={!searchText.trim()}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 rounded-lg text-xs font-medium flex items-center gap-1 transition"
+            className="btn-secondary"
           >
-            <ChevronUp className="w-4 h-4" /> Poprzedni
+            <ChevronUp size={14} />
+            <span>Poprzedni</span>
           </button>
           <button
+            type="button"
             onClick={handleNext}
             disabled={!searchText.trim()}
-            className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-lg text-xs font-medium flex items-center gap-1 transition"
+            className="btn-primary"
           >
-            <ChevronDown className="w-4 h-4" /> Znajdź następny
+            <ChevronDown size={14} />
+            <span>Znajdź następny</span>
           </button>
         </div>
       </div>
