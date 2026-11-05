@@ -179,6 +179,35 @@ pub struct AppSettings {
     pub ui: UiSettings,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowState {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub is_maximized: bool,
+}
+
+pub fn load_window_state(app_data_dir: &std::path::Path) -> Option<WindowState> {
+    let path = app_data_dir.join("window_state.json");
+    if !path.exists() {
+        return None;
+    }
+    let content = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
+pub fn save_window_state(app_data_dir: &std::path::Path, state: &WindowState) -> Result<(), String> {
+    let _ = fs::create_dir_all(app_data_dir);
+    let tmp_path = app_data_dir.join("window_state.tmp");
+    let path = app_data_dir.join("window_state.json");
+    let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
+    fs::write(&tmp_path, json).map_err(|e| e.to_string())?;
+    let _ = fs::rename(&tmp_path, &path);
+    Ok(())
+}
+
 pub struct SettingsManager {
     config_path: PathBuf,
     settings: Arc<Mutex<AppSettings>>,
@@ -200,6 +229,13 @@ impl SettingsManager {
             config_path,
             settings: Arc::new(Mutex::new(settings)),
         }
+    }
+
+    pub fn app_data_dir(&self) -> PathBuf {
+        self.config_path
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."))
     }
 
     pub fn get(&self) -> AppSettings {

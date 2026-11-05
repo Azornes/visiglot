@@ -33,8 +33,33 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("ocr_subtitle_translator"));
-            let settings_manager = Arc::new(SettingsManager::new(app_data_dir));
+            let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
+
+            // Restore saved window state (position, size, maximized)
+            if let Some(window) = app.get_webview_window("main") {
+                if let Some(state) = config::load_window_state(&app_data_dir) {
+                    if state.width >= 600 && state.height >= 400 {
+                        let _ = window.set_size(tauri::PhysicalSize::new(state.width, state.height));
+                    }
+                    if let Ok(monitors) = window.available_monitors() {
+                        let is_on_screen = monitors.iter().any(|m| {
+                            let pos = m.position();
+                            let size = m.size();
+                            state.x >= pos.x - 20
+                                && state.x < pos.x + size.width as i32 - 100
+                                && state.y >= pos.y - 20
+                                && state.y < pos.y + size.height as i32 - 100
+                        });
+                        if is_on_screen {
+                            let _ = window.set_position(tauri::PhysicalPosition::new(state.x, state.y));
+                        }
+                    }
+                    if state.is_maximized {
+                        let _ = window.maximize();
+                    }
+                }
+            }
 
             let hotkey_str = {
                 let settings = settings_manager.get();
@@ -79,6 +104,28 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {
+                let is_maximized = window.is_maximized().unwrap_or(false);
+                if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
+                    if size.width >= 600 && size.height >= 400 {
+                        if let Some(settings_manager) = window.try_state::<Arc<SettingsManager>>() {
+                            let dir = settings_manager.app_data_dir();
+                            let _ = config::save_window_state(
+                                &dir,
+                                &config::WindowState {
+                                    x: pos.x,
+                                    y: pos.y,
+                                    width: size.width,
+                                    height: size.height,
+                                    is_maximized,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

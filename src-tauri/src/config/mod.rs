@@ -1,3 +1,6 @@
 pub mod settings;
 
-pub use settings::{AppSettings, SettingsManager, OcrSettings, TranslationSettings, SubtitleSettings, UiSettings};
+pub use settings::{
+    load_window_state, save_window_state, AppSettings, OcrSettings, SettingsManager,
+    SubtitleSettings, TranslationSettings, UiSettings, WindowState,
+};
