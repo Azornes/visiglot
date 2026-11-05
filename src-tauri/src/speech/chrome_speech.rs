@@ -1,0 +1,309 @@
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::sync::broadcast;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChromeCommand {
+    pub action: String, // "start", "stop", "idle"
+    #[serde(default)]
+    pub lang: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChromeSpeechEvent {
+    pub r#type: String, // "started", "interim", "final", "error", "ended"
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+pub struct ChromeSpeechService {
+    app_handle: AppHandle,
+    chrome_path: Option<PathBuf>,
+    app_data_dir: PathBuf,
+    is_running: Arc<AtomicBool>,
+    command_tx: broadcast::Sender<ChromeCommand>,
+    server_port: Arc<Mutex<Option<u16>>>,
+    child_process: Arc<Mutex<Option<Child>>>,
+}
+
+impl ChromeSpeechService {
+    pub fn new(app_handle: AppHandle, app_data_dir: PathBuf, custom_chrome_path: Option<&str>) -> Arc<Self> {
+        let (command_tx, _) = broadcast::channel(32);
+        let chrome_path = Self::detect_chrome_path(custom_chrome_path);
+
+        let service = Arc::new(Self {
+            app_handle,
+            chrome_path,
+            app_data_dir,
+            is_running: Arc::new(AtomicBool::new(false)),
+            command_tx,
+            server_port: Arc::new(Mutex::new(None)),
+            child_process: Arc::new(Mutex::new(None)),
+        });
+
+        // Start background HTTP bridge server
+        let service_clone = service.clone();
+        tokio::spawn(async move {
+            if let Err(e) = service_clone.run_http_server().await {
+                log::error!("[ChromeSpeech] Błąd serwera HTTP: {}", e);
+            }
+        });
+
+        service
+    }
+
+    pub fn is_available(&self) -> bool {
+        self.chrome_path.is_some()
+    }
+
+    pub fn chrome_path(&self) -> Option<PathBuf> {
+        self.chrome_path.clone()
+    }
+
+    pub fn is_listening(&self) -> bool {
+        self.is_running.load(Ordering::SeqCst)
+    }
+
+    pub fn detect_chrome_path(custom_path: Option<&str>) -> Option<PathBuf> {
+        if let Some(cp) = custom_path {
+            let p = PathBuf::from(cp.trim());
+            if p.exists() {
+                return Some(p);
+            }
+        }
+
+        let candidates = [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ];
+
+        for c in &candidates {
+            let p = Path::new(c);
+            if p.exists() {
+                return Some(p.to_path_buf());
+            }
+        }
+
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let p = PathBuf::from(local_app_data).join(r"Google\Chrome\Application\chrome.exe");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+
+        None
+    }
+
+    async fn run_http_server(self: Arc<Self>) -> Result<(), String> {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .map_err(|e| format!("Nie można otworzyć portu TCP: {}", e))?;
+
+        let port = listener
+            .local_addr()
+            .map_err(|e| e.to_string())?
+            .port();
+
+        {
+            let mut port_guard = self.server_port.lock().unwrap();
+            *port_guard = Some(port);
+        }
+
+        log::info!("[ChromeSpeech] Mostek HTTP nasłuchuje na 127.0.0.1:{}", port);
+
+        loop {
+            let (mut socket, _) = match listener.accept().await {
+                Ok(res) => res,
+                Err(_) => continue,
+            };
+
+            let service_arc = self.clone();
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 16384];
+                let n = match socket.read(&mut buf).await {
+                    Ok(n) if n > 0 => n,
+                    _ => return,
+                };
+
+                let request = String::from_utf8_lossy(&buf[..n]);
+                let first_line = request.lines().next().unwrap_or("");
+                let mut parts = first_line.split_whitespace();
+                let method = parts.next().unwrap_or("");
+                let path = parts.next().unwrap_or("/");
+
+                if method == "GET" && (path == "/" || path == "/index.html") {
+                    let html = include_str!("webspeech_bridge.html");
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        html.len(),
+                        html
+                    );
+                    let _ = socket.write_all(response.as_bytes()).await;
+                } else if method == "GET" && path.starts_with("/command") {
+                    let mut rx = service_arc.command_tx.subscribe();
+                    let cmd = tokio::select! {
+                        Ok(c) = rx.recv() => c,
+                        _ = tokio::time::sleep(Duration::from_secs(25)) => ChromeCommand {
+                            action: "idle".to_string(),
+                            lang: String::new(),
+                        }
+                    };
+
+                    let body = serde_json::to_string(&cmd).unwrap_or_else(|_| "{\"action\":\"idle\"}".to_string());
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = socket.write_all(response.as_bytes()).await;
+                } else if method == "POST" && path.starts_with("/event") {
+                    // Extract body after \r\n\r\n
+                    if let Some(body_start) = request.find("\r\n\r\n") {
+                        let json_str = &request[body_start + 4..];
+                        if let Ok(event) = serde_json::from_str::<ChromeSpeechEvent>(json_str) {
+                            if event.r#type == "started" {
+                                service_arc.is_running.store(true, Ordering::SeqCst);
+                            } else if event.r#type == "ended" || event.r#type == "error" {
+                                service_arc.is_running.store(false, Ordering::SeqCst);
+                            }
+                            let _ = service_arc.app_handle.emit("chrome-speech-event", event);
+                        }
+                    }
+
+                    let response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                    let _ = socket.write_all(response.as_bytes()).await;
+                } else {
+                    let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = socket.write_all(response.as_bytes()).await;
+                }
+            });
+        }
+    }
+
+    pub fn ensure_chrome_running(&self) -> Result<u16, String> {
+        let port = {
+            let port_guard = self.server_port.lock().unwrap();
+            match *port_guard {
+                Some(p) => p,
+                None => return Err("Mostek HTTP dla Chrome nie został jeszcze zainicjalizowany".to_string()),
+            }
+        };
+
+        let chrome_exe = self
+            .chrome_path
+            .as_ref()
+            .ok_or_else(|| "Nie odnaleziono przeglądarki Google Chrome na tym komputerze".to_string())?;
+
+        let mut child_guard = self.child_process.lock().unwrap();
+        let needs_spawn = match child_guard.as_mut() {
+            Some(child) => match child.try_wait() {
+                Ok(Some(_)) => true, // Exited
+                Ok(None) => false,   // Still running
+                Err(_) => true,
+            },
+            None => true,
+        };
+
+        if needs_spawn {
+            let profile_dir = self.app_data_dir.join("chrome_speech_profile");
+            let _ = std::fs::create_dir_all(&profile_dir);
+
+            let url = format!("http://127.0.0.1:{}/", port);
+
+            #[cfg(target_os = "windows")]
+            let mut cmd = std::process::Command::new(chrome_exe);
+            #[cfg(target_os = "windows")]
+            {
+                // Run minimized and positioned off-screen
+                cmd.arg(format!("--app={}", url))
+                    .arg("--use-fake-ui-for-media-stream")
+                    .arg(format!("--user-data-dir={}", profile_dir.display()))
+                    .arg("--window-position=-32000,-32000")
+                    .arg("--window-size=250,250")
+                    .arg("--no-first-run")
+                    .arg("--no-default-browser-check")
+                    .arg("--disable-background-networking")
+                    .arg("--disable-sync")
+                    .arg("--disable-default-apps")
+                    .arg("--disable-popup-blocking");
+            }
+
+            #[cfg(not(target_os = "windows"))]
+            let mut cmd = std::process::Command::new(chrome_exe);
+            #[cfg(not(target_os = "windows"))]
+            {
+                cmd.arg(format!("--app={}", url))
+                    .arg("--use-fake-ui-for-media-stream")
+                    .arg(format!("--user-data-dir={}", profile_dir.display()))
+                    .arg("--window-position=-32000,-32000")
+                    .arg("--window-size=250,250");
+            }
+
+            match cmd.spawn() {
+                Ok(c) => {
+                    log::info!("[ChromeSpeech] Uruchomiono proces Google Chrome w tle (PID: {})", c.id());
+                    *child_guard = Some(c);
+                }
+                Err(e) => {
+                    return Err(format!("Nie udało się uruchomić Google Chrome: {}", e));
+                }
+            }
+        }
+
+        Ok(port)
+    }
+
+    pub fn start_listening(&self, lang: String) -> Result<(), String> {
+        let _ = self.ensure_chrome_running()?;
+        let lang_code = if lang.trim().is_empty() || lang == "auto" {
+            "pl-PL".to_string()
+        } else if lang == "pl" {
+            "pl-PL".to_string()
+        } else if lang == "en" {
+            "en-US".to_string()
+        } else {
+            lang
+        };
+
+        let cmd = ChromeCommand {
+            action: "start".to_string(),
+            lang: lang_code,
+        };
+
+        let _ = self.command_tx.send(cmd);
+        Ok(())
+    }
+
+    pub fn stop_listening(&self) -> Result<(), String> {
+        self.is_running.store(false, Ordering::SeqCst);
+        let cmd = ChromeCommand {
+            action: "stop".to_string(),
+            lang: String::new(),
+        };
+        let _ = self.command_tx.send(cmd);
+        Ok(())
+    }
+
+    pub fn terminate(&self) {
+        let _ = self.stop_listening();
+        let mut child_guard = self.child_process.lock().unwrap();
+        if let Some(mut child) = child_guard.take() {
+            let _ = child.kill();
+        }
+    }
+}
+
+impl Drop for ChromeSpeechService {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}

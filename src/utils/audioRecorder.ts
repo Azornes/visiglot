@@ -390,6 +390,35 @@ export function getEdgeSpeechCapabilities(): EdgeSpeechCapabilities {
   };
 }
 
+export const EDGE_SUPPORTED_LANGUAGES = [
+  { code: 'en-US', name: 'Angielski (English - US)' },
+  { code: 'de-DE', name: 'Niemiecki (Deutsch)' },
+  { code: 'es-ES', name: 'Hiszpański (Español)' },
+  { code: 'it-IT', name: 'Włoski (Italiano)' },
+  { code: 'pt-PT', name: 'Portugalski (Português)' },
+  { code: 'ko-KR', name: 'Koreański (한국어)' },
+] as const;
+
+export function normalizeEdgeLanguage(lang: string): string {
+  if (!lang) return 'en-US';
+  const clean = lang.trim();
+  const lower = clean.toLowerCase();
+  if (lower === 'auto') return 'auto';
+  if (lower === 'en' || lower === 'en-us') return 'en-US';
+  if (lower === 'de' || lower === 'de-de') return 'de-DE';
+  if (lower === 'es' || lower === 'es-es') return 'es-ES';
+  if (lower === 'it' || lower === 'it-it') return 'it-IT';
+  if (lower === 'pt' || lower === 'pt-pt') return 'pt-PT';
+  if (lower === 'ko' || lower === 'ko-kr') return 'ko-KR';
+  return clean;
+}
+
+export function isEdgeLanguageSupported(lang: string): boolean {
+  if (!lang || lang === 'auto') return false;
+  const target = normalizeEdgeLanguage(lang).toLowerCase();
+  return EDGE_SUPPORTED_LANGUAGES.some((item) => item.code.toLowerCase() === target);
+}
+
 export type EdgeModelStatus = 'available' | 'downloadable' | 'unavailable' | 'unsupported';
 
 export async function checkEdgeModelStatus(
@@ -399,22 +428,25 @@ export async function checkEdgeModelStatus(
   const caps = getEdgeSpeechCapabilities();
   if (!caps.supported) return 'unsupported';
 
+  const targetLang = normalizeEdgeLanguage(lang);
+  if (!isEdgeLanguageSupported(targetLang)) {
+    return 'unavailable';
+  }
+
   const SpeechRec = (
     (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).SpeechRecognition ||
     (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).webkitSpeechRecognition
   );
   if (!SpeechRec) return 'unsupported';
 
-  const cleanLang = !lang || lang === 'auto' ? 'pl-PL' : lang;
-
   if (typeof SpeechRec.available === 'function') {
     try {
       const res = await SpeechRec.available({
-        langs: [cleanLang],
+        langs: [targetLang],
         quality,
         processLocally: true,
       }).catch(async () => {
-        return await (SpeechRec.available as (l: string) => Promise<'available' | 'downloadable' | 'unavailable' | boolean>)(cleanLang);
+        return await (SpeechRec.available as (l: string) => Promise<'available' | 'downloadable' | 'unavailable' | boolean>)(targetLang);
       });
 
       if (res === 'available' || res === true) return 'available';
@@ -453,27 +485,33 @@ export async function installEdgeSpeechModel(
   if (typeof SpeechRec.install !== 'function') {
     return {
       success: false,
-      message: 'Silnik WebView2 nie udostępnia metody SpeechRecognition.install(). Upewnij się, że masz aktualny Microsoft Edge / WebView2 Runtime.',
+      message: 'Silnik WebView2 nie udostępnia metody SpeechRecognition.install(). Wymagany jest Microsoft Edge z flagą On-Device.',
     };
   }
 
-  const cleanLang = !lang || lang === 'auto' ? 'pl-PL' : lang;
+  const targetLang = normalizeEdgeLanguage(lang);
+  if (!isEdgeLanguageSupported(targetLang)) {
+    return {
+      success: false,
+      message: `Język '${lang}' nie jest wspierany przez silnik Microsoft Edge On-Device. Obsługiwane języki lokalne: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Dla języka polskiego lub trybu auto skorzystaj z dostawcy Groq Whisper (darmowy).`,
+    };
+  }
 
   try {
     const res = await SpeechRec.install({
-      langs: [cleanLang],
+      langs: [targetLang],
       quality,
       processLocally: true,
     }).catch(async () => {
-      return await (SpeechRec.install as (l: string) => Promise<boolean | void>)(cleanLang);
+      return await (SpeechRec.install as (l: string) => Promise<boolean | void>)(targetLang);
     });
 
-    const ok = res === true || res === undefined || res === 'available';
+    const ok = res === true || res === undefined || (res as unknown) === 'available';
     return {
       success: ok,
       message: ok
-        ? `Model Microsoft Edge dla języka ${cleanLang} (${quality}) jest gotowy do pracy lokalnej!`
-        : `Instalacja zakończona statusem: ${JSON.stringify(res)}`,
+        ? `Model Microsoft Edge dla języka ${targetLang} (${quality}) został pomyślnie zainstalowany i jest gotowy do pracy offline!`
+        : `Instalacja dla ${targetLang} zakończona statusem: ${JSON.stringify(res)}`,
     };
   } catch (err: unknown) {
     return {
@@ -508,7 +546,28 @@ export function startWebSpeechRecognition(
   const recognition = new SpeechRec();
   recognition.continuous = true;
   recognition.interimResults = true;
-  recognition.lang = lang === 'auto' || !lang ? 'pl-PL' : lang;
+
+  let cleanLang = lang;
+  if (options?.processLocally) {
+    cleanLang = normalizeEdgeLanguage(lang);
+    if (!isEdgeLanguageSupported(cleanLang)) {
+      onError(`Język '${lang}' nie jest obsługiwany przez model lokalny Microsoft Edge. Obsługiwane języki on-device: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Dla języka polskiego zalecamy dostawcę Groq Whisper.`);
+      return () => {};
+    }
+  } else {
+    const raw = lang === 'auto' || !lang ? 'pl-PL' : lang;
+    cleanLang = raw === 'pl' ? 'pl-PL'
+      : raw === 'en' ? 'en-US'
+      : raw === 'de' ? 'de-DE'
+      : raw === 'zh' ? 'zh-CN'
+      : raw === 'ja' ? 'ja-JP'
+      : raw === 'ko' ? 'ko-KR'
+      : raw === 'fr' ? 'fr-FR'
+      : raw === 'es' ? 'es-ES'
+      : raw;
+  }
+
+  recognition.lang = cleanLang;
 
   if (options?.processLocally !== undefined) {
     try {

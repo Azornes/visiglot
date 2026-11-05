@@ -122,7 +122,7 @@ export const OcrView = ({
       return 'Nie wykryto mikrofonu lub urządzenie jest zajęte przez inną aplikację.';
     }
     if (err === 'language-not-supported') {
-      return 'Wybrany język nie jest obsługiwany przez model mowy. Zmień język w Ustawieniach.';
+      return 'Brak obsługi języka w silniku Windows. W Ustawieniach przełącz dostawcę mowy na Groq Whisper (działa od ręki z wykrywaniem auto).';
     }
     return `Błąd rozpoznawania mowy (${err}).`;
   };

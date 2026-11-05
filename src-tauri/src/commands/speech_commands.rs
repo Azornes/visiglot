@@ -1,8 +1,30 @@
 use crate::config::SettingsManager;
-use crate::speech::SpeechManager;
+use crate::speech::{ChromeSpeechService, SpeechManager};
 use base64::Engine;
 use std::sync::Arc;
 use tauri::State;
+
+#[tauri::command]
+pub async fn start_chrome_speech(
+    lang: String,
+    chrome_service: State<'_, Arc<ChromeSpeechService>>,
+) -> Result<(), String> {
+    chrome_service.start_listening(lang)
+}
+
+#[tauri::command]
+pub async fn stop_chrome_speech(
+    chrome_service: State<'_, Arc<ChromeSpeechService>>,
+) -> Result<(), String> {
+    chrome_service.stop_listening()
+}
+
+#[tauri::command]
+pub async fn is_chrome_speech_available(
+    chrome_service: State<'_, Arc<ChromeSpeechService>>,
+) -> Result<bool, String> {
+    Ok(chrome_service.is_available())
+}
 
 #[tauri::command]
 pub async fn transcribe_audio(

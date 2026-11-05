@@ -35,6 +35,8 @@ import {
   checkEdgeModelStatus,
   installEdgeSpeechModel,
   type EdgeModelStatus,
+  EDGE_SUPPORTED_LANGUAGES,
+  isEdgeLanguageSupported,
 } from '../../utils/audioRecorder';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
@@ -86,6 +88,10 @@ export const SettingsView = ({
     type: 'success' | 'error' | 'info';
     title: string;
     message: string;
+    action?: {
+      label: string;
+      onClick: () => void;
+    };
   } | null>(null);
 
   // Edge Speech model management
@@ -94,23 +100,29 @@ export const SettingsView = ({
   const [isInstallingEdgeModel, setIsInstallingEdgeModel] = useState(false);
   const [edgeModelFeedback, setEdgeModelFeedback] = useState<string | null>(null);
 
-  const handleCheckEdgeModel = async () => {
+  const handleCheckEdgeModel = async (overrideLang?: string) => {
+    const langToCheck = overrideLang || formData.speech.language || 'en-US';
     setIsCheckingEdgeModel(true);
     setEdgeModelFeedback(null);
     try {
+      if (!isEdgeLanguageSupported(langToCheck)) {
+        setEdgeModelStatus('unavailable');
+        setEdgeModelFeedback(`Język '${langToCheck}' nie jest wspierany przez Microsoft Edge On-Device. Obsługiwane: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR.`);
+        return;
+      }
       const status = await checkEdgeModelStatus(
-        formData.speech.language || 'pl-PL',
+        langToCheck,
         formData.speech.edge_quality || 'dictation'
       );
       setEdgeModelStatus(status);
       if (status === 'available') {
-        setEdgeModelFeedback('Model lokalny jest zainstalowany i gotowy do użycia offline.');
+        setEdgeModelFeedback(`Model lokalny dla '${langToCheck}' jest zainstalowany i gotowy do użycia offline.`);
       } else if (status === 'downloadable') {
-        setEdgeModelFeedback('Model dla tego języka jest dostępny do pobrania. Kliknij "Pobierz / Zainstaluj model".');
+        setEdgeModelFeedback(`Model dla '${langToCheck}' jest dostępny do pobrania. Kliknij "Pobierz / Zainstaluj model".`);
       } else if (status === 'unavailable') {
-        setEdgeModelFeedback('Model lokalny dla tego języka nie jest obecnie dostępny w silniku Microsoft Edge.');
+        setEdgeModelFeedback(`Model lokalny dla '${langToCheck}' jest obecnie niedostępny w Edge na tym komputerze.`);
       } else {
-        setEdgeModelFeedback('Silnik WebView2 nie udostępnia metody sprawdzania modeli on-device (używane będzie standardowe przetwarzanie).');
+        setEdgeModelFeedback('Silnik WebView2 nie udostępnia metody sprawdzania modeli on-device.');
       }
     } catch (e) {
       setEdgeModelFeedback(`Błąd sprawdzania statusu: ${e}`);
@@ -119,12 +131,13 @@ export const SettingsView = ({
     }
   };
 
-  const handleInstallEdgeModel = async () => {
+  const handleInstallEdgeModel = async (overrideLang?: string) => {
+    const langToInstall = overrideLang || formData.speech.language || 'en-US';
     setIsInstallingEdgeModel(true);
-    setEdgeModelFeedback('Trwa instalacja pakietu językowego Microsoft Edge... Proszę czekać.');
+    setEdgeModelFeedback(`Trwa instalacja pakietu językowego Microsoft Edge dla '${langToInstall}'... Proszę czekać.`);
     try {
       const res = await installEdgeSpeechModel(
-        formData.speech.language || 'pl-PL',
+        langToInstall,
         formData.speech.edge_quality || 'dictation'
       );
       setEdgeModelFeedback(res.message);
@@ -286,6 +299,31 @@ export const SettingsView = ({
 
       const isEdge = provider === 'EdgeSpeech' || (provider === 'WebSpeech' && formData.speech.edge_process_locally);
 
+      if (isEdge && !isEdgeLanguageSupported(formData.speech.language)) {
+        setIsTestingStt(false);
+        if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+        setSttFeedback({
+          type: 'error',
+          title: 'Język nieobsługiwany przez Edge On-Device',
+          message: `Lokalny silnik Edge nie obsługuje języka "${formData.speech.language || 'auto'}". Wspierane języki on-device: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Dla języka polskiego przełącz dostawcę na Groq Whisper.`,
+          action: {
+            label: 'Przełącz na Groq Whisper (Zalecane)',
+            onClick: () => {
+              setFormData((prev) => ({
+                ...prev,
+                speech: { ...prev.speech, active_provider: 'GroqWhisper' },
+              }));
+              setSttFeedback({
+                type: 'info',
+                title: 'Przełączono na Groq Whisper',
+                message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)", aby sprawdzić działanie.',
+              });
+            },
+          },
+        });
+        return;
+      }
+
       const stop = startWebSpeechRecognition(
         formData.speech.language || 'pl-PL',
         (interim) => {
@@ -307,17 +345,33 @@ export const SettingsView = ({
         (err) => {
           setIsTestingStt(false);
           if (sttTimerRef.current) clearInterval(sttTimerRef.current);
-          const friendly = err === 'network'
-            ? 'Błąd sieci (network): Silnik WebView2 próbował połączyć się z zewnętrzną chmurą mowy bez kluczy. Upewnij się, że lokalny model Edge jest pobrany lub wybierz Groq Whisper.'
+          const isLangError = err === 'language-not-supported';
+          const isNetError = err === 'network';
+          const friendly = isNetError
+            ? 'Błąd sieci (network): Silnik WebView2 próbował połączyć się z chmurą mowy bez kluczy Google. Zalecamy przełączenie dostawcy na Groq Whisper.'
             : err === 'not-allowed'
             ? 'Brak uprawnień do mikrofonu w systemie Windows.'
-            : err === 'language-not-supported'
-            ? 'Wybrany język nie jest obsługiwany przez model mowy.'
+            : isLangError
+            ? `Brak obsługi języka "${formData.speech.language || 'auto'}" w silniku mowy Windows. Silnik WebView2 nie ma chmury Google Speech i korzysta z pakietów systemowych Windows (dla języka polskiego domyślnie brak pakietu), a tryb "auto" nie jest wspierany przez Web Speech. Przełącz na Groq Whisper (obsługuje "auto" i polski bez instalacji).`
             : `Błąd silnika mowy: ${err}`;
           setSttFeedback({
             type: 'error',
             title: 'Błąd rozpoznawania mowy',
             message: friendly,
+            action: (isLangError || isNetError) ? {
+              label: 'Przełącz na Groq Whisper (Zalecane)',
+              onClick: () => {
+                setFormData((prev) => ({
+                  ...prev,
+                  speech: { ...prev.speech, active_provider: 'GroqWhisper' },
+                }));
+                setSttFeedback({
+                  type: 'info',
+                  title: 'Przełączono dostawcę na Groq Whisper',
+                  message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)", aby sprawdzić działanie Whisper AI.',
+                });
+              },
+            } : undefined,
           });
         },
         {
@@ -1164,12 +1218,31 @@ export const SettingsView = ({
                 )}
 
                 {formData.speech.active_provider === 'WebSpeech' && (
-                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2 mb-3">
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2 mb-3">
                     <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-400" />
-                    <div className="leading-relaxed">
-                      <strong>Standardowy tryb Web Speech API:</strong> W aplikacjach desktopowych (silnik WebView2) przeglądarka bez kluczy Google może rozłączać połączenie z błędem <code>network</code>.
+                    <div className="leading-relaxed flex-1">
+                      <strong>Standardowy tryb Web Speech API:</strong> W aplikacji desktopowej WebView2 (silnik Edge) standardowe Web Speech API nie łączy się z chmurą Google (brak kluczy Google) i próbuje korzystać z lokalnego pakietu mowy Windows. Ponieważ system Windows domyślnie nie posiada pakietu mowy dla języka polskiego, a tryb <code>auto</code> nie jest obsługiwany przez specyfikację Web Speech, występuje błąd <em>language-not-supported</em>.
                       <br />
-                      <strong>Zalecenie:</strong> Dla pracy offline wybierz <strong>Microsoft Edge Speech Recognition</strong>, a dla maksymalnej precyzji w chmurze wybierz <strong>Groq Whisper</strong> (darmowy).
+                      <div className="mt-2 flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-amber-500/20">
+                        <span><strong>Rekomendowane rozwiązanie:</strong> Przełącz na Groq Whisper (darmowy Whisper AI, obsługuje <code>auto</code>).</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData({
+                              ...formData,
+                              speech: { ...formData.speech, active_provider: 'GroqWhisper' },
+                            });
+                            setSttFeedback({
+                              type: 'info',
+                              title: 'Przełączono na Groq Whisper',
+                              message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)" poniżej.',
+                            });
+                          }}
+                          className="bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition"
+                        >
+                          Przełącz na Groq Whisper &rarr;
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1191,6 +1264,36 @@ export const SettingsView = ({
                   <span className="text-[11px] text-[var(--fg-dim)]">
                     Użyj <code>auto</code> dla automatycznego wykrywania lub podaj kod ISO (np. <code>pl</code>, <code>en</code>).
                   </span>
+
+                  {formData.speech.active_provider === 'EdgeSpeech' && !isEdgeLanguageSupported(formData.speech.language) && (
+                    <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col gap-2 mt-2">
+                      <div className="flex items-center gap-2 font-semibold text-amber-100">
+                        <AlertCircle size={16} className="text-amber-400 shrink-0" />
+                        <span>Brak wsparcia dla języka &quot;{formData.speech.language || 'auto'}&quot; w modelu Edge On-Device!</span>
+                      </div>
+                      <p className="leading-relaxed">
+                        Lokalny model Microsoft Edge wspiera obecnie tylko 6 języków: <strong>en-US (angielski), de-DE (niemiecki), es-ES (hiszpański), it-IT (włoski), pt-PT (portugalski) i ko-KR (koreański)</strong>.
+                        Język polski (<code>pl</code>) ani tryb <code>auto</code> nie są jeszcze udostępnione w modelach offline Microsoftu.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, speech: { ...formData.speech, active_provider: 'GroqWhisper' } })}
+                          className="btn btn-primary text-xs py-1 px-2.5 font-medium flex items-center gap-1.5"
+                        >
+                          <Sparkles size={13} />
+                          Przełącz na Groq Whisper (Zalecany do j. polskiego, darmowy)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, speech: { ...formData.speech, language: 'en-US' } })}
+                          className="btn btn-secondary text-xs py-1 px-2.5 font-medium"
+                        >
+                          Ustaw język na en-US (Angielski)
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="form-group">
@@ -1318,6 +1421,18 @@ export const SettingsView = ({
                       <div className="flex-1">
                         <span className="font-semibold block">{sttFeedback.title}</span>
                         <span>{sttFeedback.message}</span>
+                        {sttFeedback.action && (
+                          <div className="mt-2.5">
+                            <button
+                              type="button"
+                              onClick={sttFeedback.action.onClick}
+                              className="bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 border border-amber-500/50 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1.5"
+                            >
+                              <span>{sttFeedback.action.label}</span>
+                              <span>&rarr;</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1514,7 +1629,7 @@ export const SettingsView = ({
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-[var(--fg)] flex items-center gap-1.5">
                           <Globe size={14} className="text-[var(--accent)]" />
-                          Zarządzanie modelem dla języka: <code>{formData.speech.language || 'pl-PL'}</code>
+                          Zarządzanie modelem dla języka: <code>{formData.speech.language || 'en-US'}</code>
                         </span>
                         {edgeModelStatus && (
                           <span className={`text-[11px] px-2 py-0.5 rounded font-mono font-medium ${
@@ -1529,10 +1644,37 @@ export const SettingsView = ({
                         )}
                       </div>
 
+                      {/* Supported language chips */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] text-[var(--fg-dim)]">Wybierz obsługiwany język Edge:</span>
+                        {EDGE_SUPPORTED_LANGUAGES.map((l) => (
+                          <button
+                            key={l.code}
+                            type="button"
+                            onClick={() => {
+                              setFormData({
+                                ...formData,
+                                speech: { ...formData.speech, language: l.code },
+                              });
+                              setEdgeModelFeedback(null);
+                              handleCheckEdgeModel(l.code);
+                            }}
+                            className={`text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                              formData.speech.language === l.code
+                                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                : 'bg-black/20 text-[var(--fg-dim)] border-[var(--border)] hover:bg-black/40'
+                            }`}
+                            title={l.name}
+                          >
+                            {l.code}
+                          </button>
+                        ))}
+                      </div>
+
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={handleCheckEdgeModel}
+                          onClick={() => handleCheckEdgeModel()}
                           disabled={isCheckingEdgeModel}
                           className="btn btn-secondary text-xs flex items-center gap-1.5 py-1.5 px-3"
                         >
@@ -1542,7 +1684,7 @@ export const SettingsView = ({
 
                         <button
                           type="button"
-                          onClick={handleInstallEdgeModel}
+                          onClick={() => handleInstallEdgeModel()}
                           disabled={isInstallingEdgeModel}
                           className="btn btn-primary text-xs flex items-center gap-1.5 py-1.5 px-3"
                         >
@@ -1552,7 +1694,7 @@ export const SettingsView = ({
                       </div>
 
                       {edgeModelFeedback && (
-                        <div className="text-xs p-2 rounded bg-black/30 border border-[var(--border)] text-[var(--fg-dim)]">
+                        <div className="text-xs p-2.5 rounded bg-black/30 border border-[var(--border)] text-[var(--fg)] leading-relaxed">
                           {edgeModelFeedback}
                         </div>
                       )}

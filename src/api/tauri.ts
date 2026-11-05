@@ -60,6 +60,18 @@ export const api = {
   },
 
   // Speech-to-Text Commands
+  async startChromeSpeech(lang: string = 'pl-PL'): Promise<void> {
+    return await invoke<void>('start_chrome_speech', { lang });
+  },
+
+  async stopChromeSpeech(): Promise<void> {
+    return await invoke<void>('stop_chrome_speech');
+  },
+
+  async isChromeSpeechAvailable(): Promise<boolean> {
+    return await invoke<boolean>('is_chrome_speech_available');
+  },
+
   async transcribeAudio(
     audioBase64: string,
     format: string = 'wav',
