@@ -23,6 +23,7 @@ import {
   Globe,
   Download,
   ShieldCheck,
+  Clipboard,
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
@@ -972,6 +973,70 @@ export const SettingsView = ({
                       })
                     }
                   />
+                </div>
+              </div>
+            </div>
+
+            {/* Card: Automatyczny Nasłuch Schowka */}
+            <div className="settings-card full-width">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Clipboard size={17} color="var(--accent)" />
+                  <h3>Automatyczny Nasłuch Schowka (Clipboard Watcher)</h3>
+                </div>
+                <span className={`settings-badge ${formData.translation.clipboard_watcher_enabled ? 'active' : ''}`}>
+                  {formData.translation.clipboard_watcher_enabled ? 'Włączony' : 'Wyłączony'}
+                </span>
+              </div>
+              <div className="settings-card-body">
+                <div className="flex flex-col gap-3">
+                  <label className="checkbox-tile">
+                    <input
+                      type="checkbox"
+                      checked={formData.translation.clipboard_watcher_enabled || false}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: {
+                            ...formData.translation,
+                            clipboard_watcher_enabled: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                        Włącz aktywny nasłuch schowka systemowego w tle
+                      </span>
+                      <span className="text-[11.5px] text-[var(--fg-dim)]">
+                        Gdy skopiujesz tekst (Ctrl+C) w dowolnym programie w systemie Windows, aplikacja natychmiast go przechwyci.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="checkbox-tile">
+                    <input
+                      type="checkbox"
+                      checked={formData.translation.clipboard_watcher_auto_translate || false}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: {
+                            ...formData.translation,
+                            clipboard_watcher_auto_translate: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                        Automatycznie tłumacz przechwycony tekst ze schowka
+                      </span>
+                      <span className="text-[11.5px] text-[var(--fg-dim)]">
+                        Po skopiowaniu nowego tekstu od razu uruchamia tłumaczenie wybranym silnikiem bez konieczności klikania przycisku.
+                      </span>
+                    </div>
+                  </label>
                 </div>
               </div>
             </div>
@@ -2081,6 +2146,25 @@ export const SettingsView = ({
                   />
                   <span className="form-hint">
                     Kombinacja klawiszy wywołująca OCR z dowolnego programu (np. Control+Alt+x lub Alt+Win+t).
+                  </span>
+                </div>
+
+                <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
+                  <label className="form-label">Skrót szybkiego tłumaczenia zaznaczenia (Pop-up Selection):</label>
+                  <input
+                    type="text"
+                    value={formData.ui.selection_hotkey || 'Control+Alt+S'}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ui: { ...formData.ui, selection_hotkey: e.target.value },
+                      })
+                    }
+                    className="form-input font-mono"
+                    placeholder="Control+Alt+S"
+                  />
+                  <span className="form-hint">
+                    Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem.
                   </span>
                 </div>
               </div>

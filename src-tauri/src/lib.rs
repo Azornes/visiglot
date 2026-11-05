@@ -1,3 +1,4 @@
+pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
 pub mod ocr;
@@ -21,8 +22,20 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
+                        if let Some(settings_manager) = app.try_state::<Arc<SettingsManager>>() {
+                            let s = settings_manager.get();
+                            if let Ok(sel_sc) = s.ui.selection_hotkey.parse::<Shortcut>() {
+                                if shortcut == &sel_sc {
+                                    let app_clone = app.clone();
+                                    tokio::spawn(async move {
+                                        clipboard_watcher::trigger_selection_translate(&app_clone).await;
+                                    });
+                                    return;
+                                }
+                            }
+                        }
                         let _ = app.emit("trigger-global-capture", ());
                     }
                 })
@@ -72,12 +85,12 @@ pub fn run() {
                 }
             }
 
-            let hotkey_str = {
+            let (hotkey_str, selection_hotkey_str) = {
                 let settings = settings_manager.get();
-                settings.ui.global_hotkey.clone()
+                (settings.ui.global_hotkey.clone(), settings.ui.selection_hotkey.clone())
             };
 
-            // Register default or configured hotkey (e.g. "Control+Alt+x" or "Ctrl+Alt+X")
+            // Register default or configured screen capture hotkey (e.g. "Control+Alt+x" or "Ctrl+Alt+X")
             if let Ok(shortcut) = hotkey_str.parse::<Shortcut>() {
                 if let Err(e) = app.global_shortcut().register(shortcut) {
                     log::warn!("[Shortcut] Failed to register global shortcut '{}': {}", hotkey_str, e);
@@ -87,6 +100,22 @@ pub fn run() {
             } else if let Ok(fallback) = "Ctrl+Alt+X".parse::<Shortcut>() {
                 let _ = app.global_shortcut().register(fallback);
             }
+
+            // Register selection translate hotkey (划词翻译)
+            if let Ok(sel_shortcut) = selection_hotkey_str.parse::<Shortcut>() {
+                if let Err(e) = app.global_shortcut().register(sel_shortcut) {
+                    log::warn!("[Shortcut] Failed to register selection shortcut '{}': {}", selection_hotkey_str, e);
+                } else {
+                    log::info!("[Shortcut] Registered selection translate shortcut: {}", selection_hotkey_str);
+                }
+            } else if let Ok(fallback) = "Control+Alt+S".parse::<Shortcut>() {
+                let _ = app.global_shortcut().register(fallback);
+            }
+
+            // Start background Clipboard Watcher
+            let clipboard_watcher = Arc::new(clipboard_watcher::ClipboardWatcher::new());
+            clipboard_watcher.start(app.handle().clone(), settings_manager.clone());
+            app.manage(clipboard_watcher);
 
             Ok(())
         })
@@ -101,6 +130,8 @@ pub fn run() {
             commands::toggle_dynamic_ocr_engine,
             commands::translate_text,
             commands::translate_text_multi,
+            commands::trigger_selection_translate_now,
+            commands::hide_quick_popup,
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,

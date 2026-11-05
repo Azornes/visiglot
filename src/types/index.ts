@@ -26,6 +26,8 @@ export interface TranslationSettings {
   results_to_clipboard: boolean;
   window_mode: boolean;
   game_mode: boolean;
+  clipboard_watcher_enabled?: boolean;
+  clipboard_watcher_auto_translate?: boolean;
   deepl_api_key: string;
   openai_api_key: string;
   openai_api_url: string;
@@ -71,6 +73,12 @@ export interface UiSettings {
   theme: 'dark' | 'light' | 'system';
   scaling: string;
   global_hotkey: string;
+  selection_hotkey?: string;
+}
+
+export interface ClipboardCapturedPayload {
+  text: string;
+  autoTranslate: boolean;
 }
 
 export interface AppSettings {
