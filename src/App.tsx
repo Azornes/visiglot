@@ -385,7 +385,9 @@ export function App() {
               </span>
               {!isSidebarCollapsed && <span className="nav-item-label">Historia</span>}
               {history.length > 0 && (
-                <span className="nav-item-badge">{history.length}</span>
+                <span className={`nav-item-badge ${isSidebarCollapsed ? 'badge-dot' : ''}`}>
+                  {!isSidebarCollapsed ? history.length : ''}
+                </span>
               )}
             </button>
           </div>
