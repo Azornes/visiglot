@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import {
   Save,
   Camera,
@@ -13,12 +13,22 @@ import {
   KeyRound,
   FileCode,
   Mic,
+  MicOff,
   Puzzle,
   RefreshCw,
+  Activity,
+  AlertCircle,
+  Volume2,
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
 import { api } from '../../api/tauri';
-import { getAudioInputDevices, type AudioInputDevice } from '../../utils/audioRecorder';
+import {
+  getAudioInputDevices,
+  type AudioInputDevice,
+  AudioRecorder,
+  isWebSpeechSupported,
+  startWebSpeechRecognition,
+} from '../../utils/audioRecorder';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
 
@@ -53,6 +63,24 @@ export const SettingsView = ({
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
 
+  // Mic volume test state
+  const [isTestingMic, setIsTestingMic] = useState(false);
+  const [micVolume, setMicVolume] = useState(0);
+  const micTesterRef = useRef<AudioRecorder | null>(null);
+  const micTestTimeoutRef = useRef<number | null>(null);
+
+  // STT test state
+  const [isTestingStt, setIsTestingStt] = useState(false);
+  const [sttTestSeconds, setSttTestSeconds] = useState(0);
+  const sttRecorderRef = useRef<AudioRecorder | null>(null);
+  const sttWebSpeechStopRef = useRef<(() => void) | null>(null);
+  const sttTimerRef = useRef<number | null>(null);
+  const [sttFeedback, setSttFeedback] = useState<{
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+  } | null>(null);
+
   const refreshAudioDevices = useCallback(async () => {
     setIsLoadingDevices(true);
     try {
@@ -64,6 +92,208 @@ export const SettingsView = ({
       setIsLoadingDevices(false);
     }
   }, []);
+
+  const stopMicTest = useCallback(() => {
+    if (micTestTimeoutRef.current) {
+      clearTimeout(micTestTimeoutRef.current);
+      micTestTimeoutRef.current = null;
+    }
+    if (micTesterRef.current) {
+      micTesterRef.current.cancel();
+      micTesterRef.current = null;
+    }
+    setIsTestingMic(false);
+    setMicVolume(0);
+  }, []);
+
+  const handleToggleMicTest = async () => {
+    if (isTestingMic) {
+      stopMicTest();
+      return;
+    }
+
+    if (isTestingStt) {
+      await finishSttTest();
+    }
+
+    try {
+      const recorder = new AudioRecorder();
+      micTesterRef.current = recorder;
+      setIsTestingMic(true);
+      setMicVolume(0);
+
+      await recorder.start(
+        (vol) => setMicVolume(vol),
+        formData.speech.microphone_device_id
+      );
+
+      if (micTestTimeoutRef.current) clearTimeout(micTestTimeoutRef.current);
+      micTestTimeoutRef.current = window.setTimeout(() => {
+        stopMicTest();
+      }, 20000);
+    } catch (err) {
+      setIsTestingMic(false);
+      alert(`Nie udało się otworzyć wybranego mikrofonu: ${err}`);
+    }
+  };
+
+  const finishSttTest = useCallback(async () => {
+    if (sttTimerRef.current) {
+      clearInterval(sttTimerRef.current);
+      sttTimerRef.current = null;
+    }
+    setIsTestingStt(false);
+
+    if (sttWebSpeechStopRef.current) {
+      sttWebSpeechStopRef.current();
+      sttWebSpeechStopRef.current = null;
+      return;
+    }
+
+    if (!sttRecorderRef.current) return;
+    const recorder = sttRecorderRef.current;
+    sttRecorderRef.current = null;
+
+    setSttFeedback({
+      type: 'info',
+      title: 'Transkrypcja AI w toku...',
+      message: `Przesyłanie nagrania audio do silnika ${formData.speech.active_provider}...`,
+    });
+
+    try {
+      const { base64, durationSec } = await recorder.stop();
+      const lang = formData.speech.language || 'auto';
+      const provider = formData.speech.active_provider;
+
+      const transcript = await api.transcribeAudio(base64, 'wav', lang, provider);
+      const trimmed = transcript.trim();
+
+      if (!trimmed) {
+        setSttFeedback({
+          type: 'error',
+          title: 'Brak rozpoznanej mowy w nagraniu',
+          message: `Nagranie (${durationSec.toFixed(1)}s) było ciche lub Whisper nie rozpoznał słów. Upewnij się, że mikrofon nie jest wyciszony.`,
+        });
+      } else {
+        setSttFeedback({
+          type: 'success',
+          title: `Transkrypcja udana (${provider}, ${durationSec.toFixed(1)}s)!`,
+          message: `Rozpoznany tekst: "${trimmed}"`,
+        });
+      }
+    } catch (err: unknown) {
+      setSttFeedback({
+        type: 'error',
+        title: `Błąd transkrypcji (${formData.speech.active_provider})`,
+        message: String(err),
+      });
+    }
+  }, [formData.speech.active_provider, formData.speech.language]);
+
+  const handleToggleSttTest = async () => {
+    if (isTestingStt) {
+      await finishSttTest();
+      return;
+    }
+
+    if (isTestingMic) {
+      stopMicTest();
+    }
+
+    const provider = formData.speech.active_provider;
+    setSttFeedback({
+      type: 'info',
+      title: 'Nasłuchiwanie mikrofonu (Test STT)...',
+      message: 'Mów teraz do mikrofonu (np. "Raz dwa trzy, test rozpoznawania"). Po zakończeniu kliknij przycisk ponownie, aby zatrzymać i transkrybować.',
+    });
+
+    setIsTestingStt(true);
+    setSttTestSeconds(0);
+
+    if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+    sttTimerRef.current = window.setInterval(() => {
+      setSttTestSeconds((prev) => prev + 1);
+    }, 1000);
+
+    if (provider === 'WebSpeech') {
+      if (!isWebSpeechSupported()) {
+        setIsTestingStt(false);
+        if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+        setSttFeedback({
+          type: 'error',
+          title: 'Web Speech API nie jest obsługiwane',
+          message: 'Silnik WebView2 nie udostępnia interfejsu SpeechRecognition.',
+        });
+        return;
+      }
+
+      const stop = startWebSpeechRecognition(
+        formData.speech.language || 'pl-PL',
+        (interim) => {
+          setSttFeedback({
+            type: 'info',
+            title: 'Rozpoznawanie na żywo (Web Speech)...',
+            message: interim,
+          });
+        },
+        (final) => {
+          setIsTestingStt(false);
+          if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+          setSttFeedback({
+            type: 'success',
+            title: 'Web Speech API rozpoznało mowę!',
+            message: `Rozpoznany tekst: "${final}"`,
+          });
+        },
+        (err) => {
+          setIsTestingStt(false);
+          if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+          const friendly = err === 'network'
+            ? 'Błąd sieci (network): Silnik WebView2 (Chromium) blokuje chmurę Google Speech z powodu braku wbudowanych kluczy Google. W aplikacji desktopowej zalecany jest dostawca Groq Whisper (darmowy i błyskawiczny).'
+            : `Błąd silnika Web Speech: ${err}`;
+          setSttFeedback({
+            type: 'error',
+            title: 'Błąd Web Speech API',
+            message: friendly,
+          });
+        }
+      );
+      sttWebSpeechStopRef.current = stop;
+      return;
+    }
+
+    try {
+      const recorder = new AudioRecorder();
+      sttRecorderRef.current = recorder;
+      await recorder.start(
+        undefined,
+        formData.speech.microphone_device_id
+      );
+    } catch (err) {
+      setIsTestingStt(false);
+      if (sttTimerRef.current) clearInterval(sttTimerRef.current);
+      setSttFeedback({
+        type: 'error',
+        title: 'Błąd dostępu do mikrofonu',
+        message: `Nie udało się uruchomić nagrywania: ${err}`,
+      });
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      stopMicTest();
+      if (sttRecorderRef.current) {
+        sttRecorderRef.current.cancel();
+      }
+      if (sttWebSpeechStopRef.current) {
+        sttWebSpeechStopRef.current();
+      }
+      if (sttTimerRef.current) {
+        clearInterval(sttTimerRef.current);
+      }
+    };
+  }, [stopMicTest]);
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
@@ -852,9 +1082,20 @@ export const SettingsView = ({
                     <option value="GroqWhisper">Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo)</option>
                     <option value="OpenAIWhisper">OpenAI Whisper (Model whisper-1)</option>
                     <option value="CustomWhisper">Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM)</option>
-                    <option value="WebSpeech">Web Speech API (Wbudowany silnik przeglądarki)</option>
+                    <option value="WebSpeech">Web Speech API (Wymaga Chrome; niedostępny w WebView2 desktop)</option>
                   </select>
                 </div>
+
+                {formData.speech.active_provider === 'WebSpeech' && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2 mb-3">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-400" />
+                    <div className="leading-relaxed">
+                      <strong>Ograniczenie Web Speech API:</strong> W aplikacjach desktopowych (silnik WebView2) przeglądarka blokuje dostęp do chmury Google Speech z powodu braku wbudowanych kluczy Google. Przycisk mikrofonu może natychmiast się rozłączać z błędem <code>network</code>.
+                      <br />
+                      <strong>Zalecenie:</strong> Wybierz <strong>Groq Whisper</strong> (błyskawiczny, darmowy) lub <strong>OpenAI Whisper</strong>.
+                    </div>
+                  </div>
+                )}
 
                 <div className="form-group">
                   <label className="form-label">Język mowy (Speech Language):</label>
@@ -912,6 +1153,97 @@ export const SettingsView = ({
                   <span className="text-[11px] text-[var(--fg-dim)]">
                     Wybierz fizyczny mikrofon, z którego rejestrowany będzie dźwięk dla modeli Whisper STT.
                   </span>
+                </div>
+
+                {/* Panel diagnostyczny: Test mikrofonu i silnika STT */}
+                <div className="p-3 rounded-lg border border-[var(--border)] bg-[rgba(0,0,0,0.22)] flex flex-col gap-2.5 my-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
+                      <Volume2 size={13} color="var(--accent)" />
+                      Diagnostyka mikrofonu i silnika STT
+                    </span>
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Wybrane wejście:{' '}
+                      <strong className="text-[var(--accent)] font-medium">
+                        {audioDevices.find((d) => d.deviceId === formData.speech.microphone_device_id)?.label ||
+                          'Domyślny mikrofon systemowy'}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleToggleMicTest}
+                      className={`btn-action flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-md transition cursor-pointer ${
+                        isTestingMic
+                          ? 'bg-amber-600/25 text-amber-400 border border-amber-500/40'
+                          : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-card)] text-[var(--fg)] border border-[var(--border)]'
+                      }`}
+                    >
+                      <Activity size={13} className={isTestingMic ? 'animate-pulse text-amber-400' : ''} />
+                      <span>{isTestingMic ? 'Zatrzymaj test mikrofonu' : 'Testuj sygnał mikrofonu (VU-Meter)'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleSttTest}
+                      className={`btn-action flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-md transition cursor-pointer ${
+                        isTestingStt
+                          ? 'bg-red-600 hover:bg-red-700 text-white font-semibold animate-pulse'
+                          : 'btn-primary'
+                      }`}
+                    >
+                      {isTestingStt ? <MicOff size={13} /> : <Mic size={13} />}
+                      <span>
+                        {isTestingStt
+                          ? `Nagrywanie testowe... Kliknij, aby transkrybować (${sttTestSeconds}s)`
+                          : `Przetestuj transkrypcję (${formData.speech.active_provider})`}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* VU-Meter live indicator */}
+                  {isTestingMic && (
+                    <div className="flex flex-col gap-1 p-2 rounded bg-[var(--bg-card)] border border-[var(--border)]">
+                      <div className="flex justify-between items-center text-[11px]">
+                        <span className="text-[var(--fg-dim)]">Wskaźnik natężenia głosu:</span>
+                        <span className={`font-mono font-bold ${micVolume > 4 ? 'text-emerald-400' : 'text-[var(--fg-dim)]'}`}>
+                          {micVolume > 4 ? `Sygnał audio aktywny (${micVolume}%)` : 'Oczekiwanie na głos... (Mów do mikrofonu)'}
+                        </span>
+                      </div>
+                      <div className="w-full bg-[var(--bg-tertiary)] rounded-full h-2 overflow-hidden border border-[var(--border)]">
+                        <div
+                          className="h-full transition-all duration-75 rounded-full"
+                          style={{
+                            width: `${Math.min(100, micVolume)}%`,
+                            backgroundColor: micVolume > 75 ? '#ef4444' : micVolume > 35 ? '#eab308' : '#10b981',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* STT feedback banner */}
+                  {sttFeedback && (
+                    <div
+                      className={`p-2.5 rounded text-xs leading-relaxed flex items-start gap-2 ${
+                        sttFeedback.type === 'success'
+                          ? 'bg-emerald-950/40 border border-emerald-500/40 text-emerald-300'
+                          : sttFeedback.type === 'error'
+                          ? 'bg-red-950/40 border border-red-500/40 text-red-300'
+                          : 'bg-blue-950/40 border border-blue-500/40 text-blue-300'
+                      }`}
+                    >
+                      {sttFeedback.type === 'success' && <Check size={14} className="mt-0.5 shrink-0 text-emerald-400" />}
+                      {sttFeedback.type === 'error' && <AlertCircle size={14} className="mt-0.5 shrink-0 text-red-400" />}
+                      {sttFeedback.type === 'info' && <RefreshCw size={14} className="mt-0.5 shrink-0 animate-spin text-blue-400" />}
+                      <div className="flex-1">
+                        <span className="font-semibold block">{sttFeedback.title}</span>
+                        <span>{sttFeedback.message}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-3 border-t border-[var(--border)]">
