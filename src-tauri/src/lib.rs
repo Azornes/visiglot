@@ -123,6 +123,11 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {
+                // Always terminate the dedicated Chrome speech process on application close
+                if let Some(chrome_service) = window.try_state::<Arc<speech::ChromeSpeechService>>() {
+                    chrome_service.terminate();
+                }
+
                 let is_maximized = window.is_maximized().unwrap_or(false);
                 if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
                     if size.width >= 600 && size.height >= 400 {

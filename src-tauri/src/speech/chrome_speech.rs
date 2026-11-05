@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChromeCommand {
-    pub action: String, // "start", "stop", "idle"
+    pub action: String, // "start", "stop", "idle", "exit"
     #[serde(default)]
     pub lang: String,
 }
@@ -30,6 +30,7 @@ pub struct ChromeSpeechService {
     chrome_path: Option<PathBuf>,
     app_data_dir: PathBuf,
     is_running: Arc<AtomicBool>,
+    idle_generation: Arc<AtomicU64>,
     command_tx: broadcast::Sender<ChromeCommand>,
     pending_cmd: Arc<Mutex<Option<ChromeCommand>>>,
     server_port: Arc<Mutex<Option<u16>>>,
@@ -46,6 +47,7 @@ impl ChromeSpeechService {
             chrome_path,
             app_data_dir,
             is_running: Arc::new(AtomicBool::new(false)),
+            idle_generation: Arc::new(AtomicU64::new(0)),
             command_tx,
             pending_cmd: Arc::new(Mutex::new(None)),
             server_port: Arc::new(Mutex::new(None)),
@@ -245,7 +247,9 @@ impl ChromeSpeechService {
                     .arg("--disable-background-networking")
                     .arg("--disable-sync")
                     .arg("--disable-default-apps")
-                    .arg("--disable-popup-blocking");
+                    .arg("--disable-popup-blocking")
+                    .arg("--disable-session-crashed-bubble")
+                    .arg("--hide-crash-restore-bubble");
             }
 
             #[cfg(not(target_os = "windows"))]
@@ -274,6 +278,9 @@ impl ChromeSpeechService {
     }
 
     pub fn start_listening(&self, lang: String) -> Result<(), String> {
+        // Cancel any pending idle termination timeout
+        self.idle_generation.fetch_add(1, Ordering::SeqCst);
+
         let _ = self.ensure_chrome_running()?;
         let lang_code = if lang.trim().is_empty() || lang == "auto" {
             "pl-PL".to_string()
@@ -315,10 +322,62 @@ impl ChromeSpeechService {
         Ok(())
     }
 
+    pub fn stop_listening_with_mode(self: &Arc<Self>, mode: &str) -> Result<(), String> {
+        let _ = self.stop_listening()?;
+
+        match mode {
+            "close_on_stop" => {
+                log::info!("[ChromeSpeech] Tryb close_on_stop: zamykanie procesu Chrome i natychmiastowe zwalnianie RAM");
+                self.terminate();
+            }
+            "timeout_30s" => {
+                let current_gen = self.idle_generation.fetch_add(1, Ordering::SeqCst) + 1;
+                let service_clone = self.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                    if service_clone.idle_generation.load(Ordering::SeqCst) == current_gen
+                        && !service_clone.is_listening()
+                    {
+                        log::info!("[ChromeSpeech] 30s bezczynności: zwalnianie RAM procesu Chrome");
+                        service_clone.terminate();
+                    }
+                });
+            }
+            _ => {
+                // "keep_alive": stays in background until app closes
+                log::debug!("[ChromeSpeech] Tryb keep_alive: Chrome oczekuje w tle");
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn terminate(&self) {
         let _ = self.stop_listening();
+
+        // Broadcast exit command to let the bridge window close gracefully
+        let exit_cmd = ChromeCommand {
+            action: "exit".to_string(),
+            lang: String::new(),
+        };
+        let _ = self.command_tx.send(exit_cmd);
+
         let mut child_guard = self.child_process.lock().unwrap();
         if let Some(mut child) = child_guard.take() {
+            let pid = child.id();
+            log::info!("[ChromeSpeech] Bezpieczne zamykanie dedykowanego procesu Chrome (PID: {})", pid);
+
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                // Kill process tree strictly for this specific PID only (/PID <pid> /T /F).
+                // Never touches any other Chrome process or window!
+                let _ = std::process::Command::new("taskkill")
+                    .args(["/F", "/T", "/PID", &pid.to_string()])
+                    .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                    .status();
+            }
+
             let _ = child.kill();
         }
     }

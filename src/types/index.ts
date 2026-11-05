@@ -58,6 +58,7 @@ export interface SpeechSettings {
   microphone_device_id?: string;
   edge_process_locally?: boolean;
   edge_quality?: 'dictation' | 'command';
+  chrome_process_mode?: 'close_on_stop' | 'keep_alive' | 'timeout_30s';
 }
 
 export interface ChromeSpeechEvent {

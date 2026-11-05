@@ -15,8 +15,11 @@ pub async fn start_chrome_speech(
 #[tauri::command]
 pub async fn stop_chrome_speech(
     chrome_service: State<'_, Arc<ChromeSpeechService>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
-    chrome_service.stop_listening()
+    let settings = settings_manager.get();
+    let mode = settings.speech.chrome_process_mode.as_str();
+    chrome_service.stop_listening_with_mode(mode)
 }
 
 #[tauri::command]

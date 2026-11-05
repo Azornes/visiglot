@@ -131,6 +131,8 @@ pub struct SpeechSettings {
     pub edge_process_locally: bool,
     #[serde(default = "default_edge_quality")]
     pub edge_quality: String,
+    #[serde(default = "default_chrome_process_mode")]
+    pub chrome_process_mode: String, // "close_on_stop", "keep_alive", "timeout_30s"
 }
 
 fn default_mic_id() -> String {
@@ -143,6 +145,10 @@ fn default_true() -> bool {
 
 fn default_edge_quality() -> String {
     "dictation".to_string()
+}
+
+fn default_chrome_process_mode() -> String {
+    "close_on_stop".to_string()
 }
 
 impl Default for SpeechSettings {
@@ -158,6 +164,7 @@ impl Default for SpeechSettings {
             microphone_device_id: "default".to_string(),
             edge_process_locally: true,
             edge_quality: "dictation".to_string(),
+            chrome_process_mode: "close_on_stop".to_string(),
         }
     }
 }
