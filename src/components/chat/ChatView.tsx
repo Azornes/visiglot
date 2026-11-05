@@ -254,7 +254,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       </div>
 
       {/* Chat Messages Stream */}
-      <div className="flex-1 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-4 shadow-inner">
+      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-4 shadow-inner">
         {activeChannel.messages.map((msg) => (
           <div
             key={msg.id}
@@ -276,7 +276,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
               className={`rounded-2xl p-3.5 text-xs leading-relaxed shadow-sm relative group border ${
                 msg.sender === 'user'
                   ? 'bg-[var(--accent)] text-white border-transparent rounded-tr-none'
-                  : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg)] rounded-tl-none'
+                  : 'bg-[var(--panel)] border-[var(--border)] text-[var(--fg)] rounded-tl-none'
               }`}
             >
               <div
