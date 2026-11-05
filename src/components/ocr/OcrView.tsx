@@ -45,10 +45,9 @@ export const OcrView = ({
 }: OcrViewProps) => {
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
-  const [capturedImageBase64, setCapturedImageBase64] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('Gotowy do pracy');
+  const [statusMessage, setStatusMessage] = useState('');
 
   const [copiedOcr, setCopiedOcr] = useState(false);
   const [copiedTrans, setCopiedTrans] = useState(false);
