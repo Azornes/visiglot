@@ -1,0 +1,9 @@
+{
+  "id": "lara",
+  "name": "Lara Translate",
+  "version": "1.0.0",
+  "description": "Nowoczesny, szybki silnik neuronowy Lara Translate z wiernym stylem tłumaczenia",
+  "author": "Community",
+  "enabled": true,
+  "priority": 114
+}

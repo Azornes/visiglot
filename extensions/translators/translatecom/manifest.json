@@ -1,0 +1,9 @@
+{
+  "id": "translatecom",
+  "name": "Translate.com",
+  "version": "1.0.0",
+  "description": "Szybki webowy silnik Translate.com z automatycznym wykrywaniem języka źródłowego",
+  "author": "Community",
+  "enabled": true,
+  "priority": 115
+}

@@ -394,19 +394,30 @@ fn setup_globals<'js>(
 
                 let status = resp.status().as_u16();
                 let final_url = resp.url().to_string();
+                let mut cookie_header = String::new();
+                for val in resp.headers().get_all(reqwest::header::SET_COOKIE) {
+                    if let Ok(s) = val.to_str() {
+                        if let Some(cookie_part) = s.split(';').next() {
+                            if !cookie_header.is_empty() {
+                                cookie_header.push_str("; ");
+                            }
+                            cookie_header.push_str(cookie_part.trim());
+                        }
+                    }
+                }
                 let text = resp
                     .text()
                     .await
                     .map_err(|e| format!("Błąd odczytu odpowiedzi: {e}"))?;
 
-                Ok::<_, String>((status, final_url, text))
+                Ok::<_, String>((status, final_url, text, cookie_header))
             });
 
             match res {
-                Ok((status, final_url, text)) => {
-                    Ok(vec![status.to_string(), final_url, text])
+                Ok((status, final_url, text, cookies)) => {
+                    Ok(vec![status.to_string(), final_url, text, cookies])
                 }
-                Err(err) => Ok(vec!["0".to_string(), url, err]),
+                Err(err) => Ok(vec!["0".to_string(), url, err, String::new()]),
             }
         },
     )?;
@@ -422,7 +433,7 @@ fn setup_globals<'js>(
             toLang: {to_lang:?},
             md5: globalThis.md5,
             fetch: function(fetchUrl, options) {{
-                const [statusStr, finalUrl, body] = globalThis.__rawFetch(fetchUrl, options);
+                const [statusStr, finalUrl, body, cookies] = globalThis.__rawFetch(fetchUrl, options);
                 const status = parseInt(statusStr, 10);
                 if (status === 0) {{
                     throw new Error(body);
@@ -432,6 +443,7 @@ fn setup_globals<'js>(
                     ok: status >= 200 && status < 300,
                     url: finalUrl,
                     body: body,
+                    cookies: cookies || "",
                     text: function() {{ return this.body; }},
                     json: function() {{ return JSON.parse(this.body); }}
                 }};
