@@ -1,7 +1,7 @@
 [package]
-name = "ocr-subtitle-translator"
+name = "visiglot"
 version = "3.1.0"
-description = "OCR & Subtitle Translator - Modern Rust + Tauri 2 App"
+description = "Visiglot - Screen OCR, Live Translation & Subtitle Processing Desktop Application"
 authors = ["Darek"]
 edition = "2024"
 rust-version = "1.90"
@@ -38,6 +38,8 @@ dirs = "6"
 rquickjs = { version = "0.14", features = ["futures"] }
 abi_stable = "0.11.3"
 ocr_translator_sdk = { path = "../ocr_translator_sdk" }
+window-vibrancy = "0.8.1"
+tokio-tungstenite = "0.24"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

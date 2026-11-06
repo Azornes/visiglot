@@ -122,28 +122,60 @@ pub fn show_game_hud(
     y: Option<i32>,
     width: Option<u32>,
     height: Option<u32>,
+    mode: Option<String>,
+    lines: Option<Vec<crate::ocr::DetectedLine>>,
+    color_profile: Option<crate::ocr::TextColorProfile>,
 ) -> Result<(), String> {
     use tauri::{Emitter, Manager};
     if let Some(hud) = app_handle.get_webview_window("game-hud") {
-        let sel_w = width.unwrap_or(280).max(60);
-        let sel_h = height.unwrap_or(36).max(24);
+        #[cfg(target_os = "windows")]
+        {
+            let _ = hud.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+            let _ = window_vibrancy::clear_acrylic(&hud);
+            let _ = window_vibrancy::clear_blur(&hud);
+        }
 
-        // Window size strictly matches the selected area geometry (like original Python)
-        let target_w = sel_w;
-        let target_h = sel_h.max(28);
+        let sel_w = width.unwrap_or(240).max(40);
+        let sel_h = height.unwrap_or(36).max(20);
+        let is_inplace = mode.as_deref().unwrap_or("inplace") == "inplace";
+
+        let (target_w, target_h, target_x, target_y) = if is_inplace {
+            // In-place mode: window covers the exact bounding box of the recognized text
+            let w = sel_w;
+            let h = sel_h.max(20);
+            let px = x.unwrap_or(100);
+            let py = y.unwrap_or(100);
+            (w, h, px, py)
+        } else {
+            // Floating tooltip mode: window floats above the selected area with generous spacing
+            let char_count = text.chars().count();
+            let est_w = ((char_count as u32 * 14) + 64).max(sel_w).max(180);
+            let (w, h) = if est_w <= 850 {
+                (est_w, sel_h.max(42))
+            } else {
+                let w = 720u32;
+                let lines_cnt = ((char_count as u32 * 14) / 640 + 1).max(2);
+                let h = (lines_cnt * 26 + 22).max(sel_h).max(52);
+                (w, h)
+            };
+
+            let cur_x = x.unwrap_or(100);
+            let cur_y = y.unwrap_or(100);
+            let mut px = cur_x + ((sel_w as i32 - w as i32) / 2);
+            if px < 10 {
+                px = 10;
+            }
+            let py = if cur_y - (h as i32) - 6 >= 0 {
+                cur_y - (h as i32) - 6
+            } else {
+                cur_y + (sel_h as i32) + 6
+            };
+
+            (w, h, px, py)
+        };
 
         let _ = hud.set_size(tauri::PhysicalSize::new(target_w, target_h));
-
-        if let (Some(cur_x), Some(cur_y)) = (x, y) {
-            // Position directly above the selected text: cur_y - target_h
-            // (If at top edge of screen, place directly below: cur_y + sel_h)
-            let target_y = if cur_y - (target_h as i32) >= 0 {
-                cur_y - (target_h as i32)
-            } else {
-                cur_y + (sel_h as i32)
-            };
-            let _ = hud.set_position(tauri::PhysicalPosition::new(cur_x, target_y));
-        }
+        let _ = hud.set_position(tauri::PhysicalPosition::new(target_x, target_y));
 
         let _ = hud.set_always_on_top(true);
         let _ = hud.show();
@@ -151,8 +183,15 @@ pub fn show_game_hud(
             "game-hud-update",
             serde_json::json!({
                 "text": text,
+                "mode": if is_inplace { "inplace" } else { "floating" },
                 "width": target_w,
-                "height": target_h
+                "height": target_h,
+                "originX": x,
+                "originY": y,
+                "selW": sel_w,
+                "selH": sel_h,
+                "lines": lines,
+                "colorProfile": color_profile,
             }),
         );
     }
@@ -164,6 +203,33 @@ pub fn hide_game_hud(app_handle: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     if let Some(hud) = app_handle.get_webview_window("game-hud") {
         let _ = hud.hide();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_game_hud_position(app_handle: tauri::AppHandle, x: i32, y: i32) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+        let _ = hud.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resize_game_hud(
+    app_handle: tauri::AppHandle,
+    width: u32,
+    height: u32,
+    x: Option<i32>,
+    y: Option<i32>,
+) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+        let _ = hud.set_size(tauri::PhysicalSize::new(width, height));
+        if let (Some(px), Some(py)) = (x, y) {
+            let _ = hud.set_position(tauri::PhysicalPosition::new(px, py));
+        }
     }
     Ok(())
 }

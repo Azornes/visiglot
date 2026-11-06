@@ -5,13 +5,20 @@ import type {
   DynamicOcrInfo,
   DynamicTranslatorInfo,
   FullScreenCaptureResult,
+  GrokWebStatus,
+  HookProcessInfo,
+  HookStatus,
   MultiOcrResult,
   MultiTranslationResult,
   NativePluginInfo,
   OcrResultPayload,
+  DetectedLine,
+  TextColorProfile,
   SubtitleEntry,
   SubtitleProject,
   SubtitleTrackInfo,
+  SystemDiagnostics,
+  TextCleanSettings,
 } from '../types';
 
 export const api = {
@@ -189,7 +196,10 @@ export const api = {
     x?: number,
     y?: number,
     width?: number,
-    height?: number
+    height?: number,
+    mode?: string,
+    lines?: DetectedLine[],
+    colorProfile?: TextColorProfile
   ): Promise<void> {
     return await invoke<void>('show_game_hud', {
       text,
@@ -197,6 +207,9 @@ export const api = {
       y: y !== undefined ? Math.round(y) : null,
       width: width !== undefined ? Math.round(width) : null,
       height: height !== undefined ? Math.round(height) : null,
+      mode: mode || null,
+      lines: lines || null,
+      colorProfile: colorProfile || null,
     });
   },
 
@@ -314,6 +327,44 @@ export const api = {
     });
   },
 
+  // Grok Web (CDP Browser Automation)
+  async launchGrokWeb(): Promise<GrokWebStatus> {
+    return await invoke<GrokWebStatus>('launch_grok_web');
+  },
+
+  async getGrokWebStatus(): Promise<GrokWebStatus> {
+    return await invoke<GrokWebStatus>('get_grok_web_status');
+  },
+
+  async testGrokWebTranslation(text: string, toLang: string): Promise<string> {
+    return await invoke<string>('test_grok_web_translation', { text, toLang });
+  },
+
+  async cleanText(text: string, settings?: TextCleanSettings): Promise<string> {
+    return await invoke<string>('clean_text', { text, settings: settings || null });
+  },
+
+  // Game Text Hooker
+  async getHookableProcesses(): Promise<HookProcessInfo[]> {
+    return await invoke<HookProcessInfo[]>('get_hookable_processes');
+  },
+
+  async attachTextHook(pid: number, processName: string, pluginId?: string): Promise<void> {
+    return await invoke<void>('attach_text_hook', {
+      pid,
+      processName,
+      pluginId: pluginId || null,
+    });
+  },
+
+  async detachTextHook(): Promise<void> {
+    return await invoke<void>('detach_text_hook');
+  },
+
+  async getTextHookStatus(): Promise<HookStatus> {
+    return await invoke<HookStatus>('get_text_hook_status');
+  },
+
   // Settings Commands
   async getSettings(): Promise<AppSettings> {
     return await invoke<AppSettings>('get_settings');
@@ -331,5 +382,26 @@ export const api = {
         document.title = title;
       }
     }
+  },
+
+  // Diagnostics and Logging Commands
+  async logClientMessage(level: string, source: string, message: string): Promise<void> {
+    return await invoke<void>('log_client_message', { level, source, message });
+  },
+
+  async openLogsFolder(): Promise<string> {
+    return await invoke<string>('open_logs_folder');
+  },
+
+  async getLogsPath(): Promise<string> {
+    return await invoke<string>('get_logs_path');
+  },
+
+  async getRecentBackendLogs(lines?: number): Promise<string[]> {
+    return await invoke<string[]>('get_recent_backend_logs', { lines: lines || null });
+  },
+
+  async getSystemDiagnostics(): Promise<SystemDiagnostics> {
+    return await invoke<SystemDiagnostics>('get_system_diagnostics');
   },
 };

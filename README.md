@@ -1,32 +1,54 @@
-# React + TypeScript + Vite
+# Visiglot
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A high-performance desktop application for screen OCR, live translation, and subtitle processing built with **Tauri 2** (Rust) and **React 19** (TypeScript, Vite 8, TailwindCSS v4).
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **Screen OCR & Instant Translation**: Native Windows Media OCR, Tesseract, RapidOCR, Baidu AIP, Google Cloud Vision, and dynamic QuickJS OCR providers.
+- **Subtitle Studio**: Advanced SubStation Alpha (`.ass` / `.ssa`) and SubRip (`.srt`) editor with smart token-budgeted LLM chunking, context preservation, dual-language merging, and video subtitle extraction.
+- **AI Translation & Chat**: Multi-engine translation support (Google Free, DeepL, Grok, OpenAI/Claude/Ollama/LM Studio compatible endpoints) and interactive AI assistant for terminology and domain-specific translation queries.
+- **Speech Recognition (STT)**: Groq Whisper, OpenAI Whisper, and Google Web Speech dictation with VAD and auto-paste capabilities.
+- **Dynamic QuickJS Extensions**: Easily extendable translator and OCR providers written in JavaScript without needing to recompile the native application.
+- **Native C-ABI Plugins**: Modular plugin system powered by `abi_stable`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the Oxlint configuration
+## Development & Build
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v20+) & `npm`
+- [Rust](https://rustup.rs/) (latest stable toolchain)
+- Visual Studio C++ Build Tools (MSVC) on Windows
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+### Quick Start
+- Interactive launcher:
+  ```powershell
+  .\START_MENU.bat
+  ```
+- Fast dev GUI:
+  ```powershell
+  .\START_DEV_GUI.bat
+  ```
+- Or via npm:
+  ```powershell
+  npm install
+  npm run tauri dev
+  ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### Build & Verification
+- Frontend checks:
+  ```powershell
+  npm run lint
+  npm run build
+  ```
+- Rust backend tests & checks:
+  ```powershell
+  cargo test --manifest-path src-tauri/Cargo.toml --lib
+  cargo check --manifest-path src-tauri/Cargo.toml
+  ```
+- Production desktop package:
+  ```powershell
+  npm run tauri build
+  ```

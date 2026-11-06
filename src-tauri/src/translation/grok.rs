@@ -1,16 +1,24 @@
-use super::trait_def::TranslationProvider;
 use super::custom_llm::CustomLlmTranslator;
+use super::grok_web::GrokWebTranslator;
+use super::trait_def::TranslationProvider;
 use std::future::Future;
 use std::pin::Pin;
 
 pub struct GrokTranslator {
     llm: CustomLlmTranslator,
-    pub chrome_path: String,
-    pub chromedriver_path: String,
+    web: GrokWebTranslator,
+    has_api_key: bool,
 }
 
 impl GrokTranslator {
-    pub fn new(api_key: String, chrome_path: String, chromedriver_path: String) -> Self {
+    pub fn new(
+        api_key: String,
+        chrome_path: String,
+        browser_type: String,
+        port: u16,
+        web_url: String,
+    ) -> Self {
+        let has_api_key = !api_key.trim().is_empty();
         Self {
             llm: CustomLlmTranslator::new(
                 "https://api.x.ai/v1".to_string(),
@@ -18,19 +26,19 @@ impl GrokTranslator {
                 "grok-beta".to_string(),
                 Some("You are Grok, an intelligent AI translator. Translate the text accurately into the target language. Preserve line numbers and formatting.".to_string()),
             ),
-            chrome_path,
-            chromedriver_path,
+            web: GrokWebTranslator::new(browser_type, chrome_path, port, web_url),
+            has_api_key,
         }
     }
 }
 
 impl TranslationProvider for GrokTranslator {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "Grok"
     }
 
     fn is_available(&self) -> bool {
-        self.llm.is_available() || !self.chrome_path.is_empty()
+        self.has_api_key || self.web.is_available()
     }
 
     fn translate<'a>(
@@ -40,14 +48,21 @@ impl TranslationProvider for GrokTranslator {
         to_lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            // First try x.ai API if configured
-            if self.llm.is_available() {
+            // 1. Jeśli użytkownik podał klucz x.ai API, spróbuj przez oficjalne API
+            if self.has_api_key {
                 if let Ok(res) = self.llm.translate(text, from_lang, to_lang).await {
                     return Ok(res);
                 }
             }
 
-            // Fallback to Google Free
+            // 2. Jeśli brak klucza lub API zawiodło, użyj darmowej automatyzacji Grok Web (CDP)
+            if self.web.is_available() {
+                if let Ok(res) = self.web.translate(text, from_lang, to_lang).await {
+                    return Ok(res);
+                }
+            }
+
+            // 3. Ostateczny fallback na Google Free
             let fallback = super::google_free::GoogleFreeTranslator::new();
             fallback.translate(text, from_lang, to_lang).await
         })

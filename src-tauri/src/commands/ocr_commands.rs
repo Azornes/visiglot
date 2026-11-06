@@ -39,7 +39,7 @@ async fn process_captured_region_ocr(
 ) -> Result<OcrResultPayload, String> {
     let image_base64 = base64::engine::general_purpose::STANDARD.encode(bytes);
 
-    if let Some(engines) = multi_engines.filter(|e| !e.is_empty()) {
+    let mut payload = if let Some(engines) = multi_engines.filter(|e| !e.is_empty()) {
         let multi_results =
             OcrEngineManager::run_ocr_multi(&engines, settings, bytes, lang).await;
         let first_success = multi_results
@@ -55,36 +55,33 @@ async fn process_captured_region_ocr(
         let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
         let lines = if engines.iter().any(|e| e == "windows_ocr" || e == "windows") {
             let win_provider = crate::ocr::WindowsOcr::new();
-            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
+                crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
         } else {
             None
         };
-        return Ok(OcrResultPayload {
+        OcrResultPayload {
             recognized_text: first_success,
             image_base64: Some(image_base64),
             bounds: None,
             lines,
             color_profile,
             multi_results: Some(multi_results),
-        });
-    }
-
-    if let Some((_name, provider)) = engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, settings)) {
+        }
+    } else if let Some((_name, provider)) = engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, settings)) {
         let mut structured = provider.recognize_structured(bytes, lang).await?;
         crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut structured.lines);
-        return Ok(OcrResultPayload {
+        OcrResultPayload {
             recognized_text: structured.text,
             image_base64: Some(image_base64),
             bounds: None,
             lines: if structured.lines.is_empty() { None } else { Some(structured.lines) },
             color_profile: structured.color_profile,
             multi_results: None,
-        });
-    }
-
-    if settings.is_multi_engine && !settings.selected_multi_engines.is_empty() {
+        }
+    } else if settings.is_multi_engine && !settings.selected_multi_engines.is_empty() {
         let multi_results =
             OcrEngineManager::run_ocr_multi(&settings.selected_multi_engines, settings, bytes, lang)
                 .await;
@@ -101,49 +98,62 @@ async fn process_captured_region_ocr(
         let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
         let lines = if settings.selected_multi_engines.iter().any(|e| e == "windows_ocr" || e == "windows") {
             let win_provider = crate::ocr::WindowsOcr::new();
-            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
+                crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
         } else {
             None
         };
-        return Ok(OcrResultPayload {
+        OcrResultPayload {
             recognized_text: first_success,
             image_base64: Some(image_base64),
             bounds: None,
             lines,
             color_profile,
             multi_results: Some(multi_results),
-        });
-    }
-
-    if !settings.active_engine.is_empty() {
+        }
+    } else if !settings.active_engine.is_empty() {
         if let Some((_name, provider)) =
             OcrEngineManager::build_provider(&settings.active_engine, settings)
         {
             let mut structured = provider.recognize_structured(bytes, lang).await?;
             crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut structured.lines);
-            return Ok(OcrResultPayload {
+            OcrResultPayload {
                 recognized_text: structured.text,
                 image_base64: Some(image_base64),
                 bounds: None,
                 lines: if structured.lines.is_empty() { None } else { Some(structured.lines) },
                 color_profile: structured.color_profile,
                 multi_results: None,
-            });
+            }
+        } else {
+            let recognized_text = OcrEngineManager::run_ocr(settings, bytes, lang).await?;
+            let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
+            OcrResultPayload {
+                recognized_text,
+                image_base64: Some(image_base64),
+                bounds: None,
+                lines: None,
+                color_profile,
+                multi_results: None,
+            }
         }
-    }
+    } else {
+        let recognized_text = OcrEngineManager::run_ocr(settings, bytes, lang).await?;
+        let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
+        OcrResultPayload {
+            recognized_text,
+            image_base64: Some(image_base64),
+            bounds: None,
+            lines: None,
+            color_profile,
+            multi_results: None,
+        }
+    };
 
-    let recognized_text = OcrEngineManager::run_ocr(settings, bytes, lang).await?;
-    let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
-    Ok(OcrResultPayload {
-        recognized_text,
-        image_base64: Some(image_base64),
-        bounds: None,
-        lines: None,
-        color_profile,
-        multi_results: None,
-    })
+    payload.recognized_text = crate::ocr::clean_ocr_text(&payload.recognized_text, &settings.text_clean);
+    Ok(payload)
 }
 
 #[tauri::command]
@@ -281,12 +291,25 @@ pub async fn ocr_image_base64(
         .map_err(|e| format!("Invalid base64 image: {}", e))?;
 
     let settings = settings_state.get();
-    if let Some((_name, provider)) =
+    let text = if let Some((_name, provider)) =
         engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, &settings.ocr))
     {
-        return provider.recognize(&bytes, &lang).await;
-    }
-    OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await
+        provider.recognize(&bytes, &lang).await?
+    } else {
+        OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await?
+    };
+
+    Ok(crate::ocr::clean_ocr_text(&text, &settings.ocr.text_clean))
+}
+
+#[tauri::command]
+pub async fn clean_text(
+    text: String,
+    settings: Option<crate::config::TextCleanSettings>,
+    settings_state: State<'_, Arc<SettingsManager>>,
+) -> Result<String, String> {
+    let clean_settings = settings.unwrap_or_else(|| settings_state.get().ocr.text_clean);
+    Ok(crate::ocr::clean_ocr_text(&text, &clean_settings))
 }
 
 #[tauri::command]
@@ -328,104 +351,420 @@ pub async fn open_google_captcha_resolver(
 ) -> Result<(), String> {
     use tauri::{Manager, WebviewWindowBuilder};
 
-    // If window already open, bring to front
+    log::info!("[CaptchaResolver] Żądanie otwarcia resolvera reCAPTCHA (tryb: {:?})", mode);
+
+    // If window already open, destroy it so a brand new clean window is created
     if let Some(existing) = app.get_webview_window("google_captcha_resolver") {
-        let _ = existing.show();
-        let _ = existing.unminimize();
-        let _ = existing.set_focus();
-        return Ok(());
+        log::info!("[CaptchaResolver] Zamykanie poprzedniej instancji okna reCAPTCHA.");
+        let _ = existing.destroy();
     }
 
-    let url_str = if mode.as_deref() == Some("local") {
-        let local_path = r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\GoogleFreeVision\1.html";
-        if std::path::Path::new(local_path).exists() {
-            format!("file:///{}", local_path.replace('\\', "/"))
-        } else {
-            "https://docs.cloud.google.com/vision/docs/drag-and-drop".to_string()
+    let url_str = match mode.as_deref() {
+        Some("docs") => "https://cloud.google.com/vision/docs/drag-and-drop".to_string(),
+        Some("local") => {
+            let local_path = r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\GoogleFreeVision\1.html";
+            if std::path::Path::new(local_path).exists() {
+                format!("file:///{}", local_path.replace('\\', "/"))
+            } else {
+                "https://www.gstatic.com/cloud-site-ux/vision/vision.min.html".to_string()
+            }
         }
-    } else {
-        "https://docs.cloud.google.com/vision/docs/drag-and-drop".to_string()
+        // Domyślnie otwieramy bezpośrednio uproszczony moduł Vision Demo (sam obszar upload + reCAPTCHA)
+        _ => "https://www.gstatic.com/cloud-site-ux/vision/vision.min.html".to_string(),
     };
 
-    let parsed_url = tauri::Url::parse(&url_str)
-        .map_err(|e| format!("Invalid URL: {}", e))?;
+    let parsed_url = tauri::Url::parse(&url_str).map_err(|e| {
+        let err_msg = format!("Nieprawidłowy adres URL dla resolvera reCAPTCHA: {}", e);
+        log::error!("[CaptchaResolver] {}", err_msg);
+        err_msg
+    })?;
     let url = tauri::WebviewUrl::External(parsed_url);
 
-    let init_script = r#"
-        window.addEventListener('DOMContentLoaded', () => {
-            const style = document.createElement('style');
-            style.id = 'ocr-compact-style';
-            style.innerHTML = `
-                header, nav, footer, devsite-header, devsite-footer, devsite-book-nav,
-                .devsite-nav, .devsite-banner, .devsite-top-section, .devsite-collapsible-section,
-                article > h1, article > p:not(:has(cloudx-demo)), .devsite-feedback,
-                devsite-content-footer, .devsite-toc {
-                    display: none !important;
-                }
-                body, html {
-                    background: #191918 !important;
-                    color: #e0e0e0 !important;
-                    margin: 0 !important;
-                    padding: 8px !important;
-                    overflow: auto !important;
-                }
-                devsite-content, article, .devsite-article-body, main {
-                    margin: 0 !important;
-                    padding: 0 !important;
-                    background: transparent !important;
-                    width: 100% !important;
-                }
-                cloudx-demo {
-                    display: block !important;
-                    margin: 0 auto !important;
-                }
-            `;
-            document.head.appendChild(style);
+    let init_script = r##"
+        (function() {
+            console.log('[Visiglot reCAPTCHA] Inicjalizacja skryptu w:', window.location.href, '| isTop:', window.top === window);
 
-            // Periodically check if reCAPTCHA was solved
-            setInterval(() => {
+            const POINT_JPG_BASE64 = "/9j/4AAQSkZJRgABAQEAYABgAAD/4QLkRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAEAAAAAABoABgEDAAMAAAABAAYAAAEaAAUAAAABAAAAaAEbAAUAAAABAAAAcAEoAAMAAAABAAIAAAIBAAQAAAABAAAAeAICAAQAAAABAAACYwAAAAAAAABgAAAAAQAAAGAAAAAB/9j/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASEAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9kA/9sAQwACAQECAQECAgICAgICAgMFAwMDAwMGBAQDBQcGBwcHBgcHCAkLCQgICggHBwoNCgoLDAwMDAcJDg8NDA4LDAwM/9sAQwECAgIDAwMGAwMGDAgHCAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM/8AAEQgAAQABAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9k=";
+
+            function createPointFile() {
                 try {
-                    let hasToken = false;
-                    const tokenInputs = document.querySelectorAll('input[name="g-recaptcha-response"], #g-recaptcha-response, input[id*="recaptcha"]');
-                    for (const inp of tokenInputs) {
-                        if (inp.value && inp.value.length > 20) {
-                            hasToken = true;
-                            break;
-                        }
+                    const bin = atob(POINT_JPG_BASE64);
+                    const u8 = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) {
+                        u8[i] = bin.charCodeAt(i);
                     }
-                    if (!hasToken && typeof grecaptcha !== 'undefined' && grecaptcha.getResponse) {
-                        const resp = grecaptcha.getResponse();
-                        if (resp && resp.length > 20) {
-                            hasToken = true;
-                        }
-                    }
-                    if (hasToken && window.__TAURI__ && window.__TAURI__.event) {
-                        window.__TAURI__.event.emit('google-captcha-solved', { solved: true });
+                    return new File([u8], "point.jpg", { type: "image/jpeg" });
+                } catch(e) {
+                    console.error('[Visiglot reCAPTCHA] Błąd tworzenia pliku:', e);
+                    return null;
+                }
+            }
+
+            let isSolved = false;
+            function notifySolved(token) {
+                if (isSolved) return;
+                isSolved = true;
+                console.log('[Visiglot reCAPTCHA] Rozwiązano reCAPTCHA! Token:', token ? (token.substring(0, 15) + '...') : '(pusty)');
+                
+                try {
+                    window.top.postMessage({ type: 'VISIGLOT_CAPTCHA_SOLVED', token: token || '' }, '*');
+                } catch(e) {}
+
+                try {
+                    if (window.__TAURI__ && window.__TAURI__.event) {
+                        window.__TAURI__.event.emit('google-captcha-solved', { solved: true, token: token || '' });
                     }
                 } catch(e) {}
-            }, 1000);
-        });
-    "#;
 
-    WebviewWindowBuilder::new(&app, "google_captcha_resolver", url)
+                const statusEl = document.getElementById('visiglot-msg');
+                if (statusEl) {
+                    statusEl.textContent = 'Sukces! Zamykanie okna...';
+                    statusEl.style.color = '#4ade80';
+                }
+            }
+
+            function safeAddStyle(id, css) {
+                if (document.getElementById(id)) return true;
+                const target = document.head || document.documentElement || document.body;
+                if (!target) return false;
+                try {
+                    const st = document.createElement('style');
+                    st.id = id;
+                    st.textContent = css;
+                    target.appendChild(st);
+                    return true;
+                } catch(e) {
+                    return false;
+                }
+            }
+
+            // =========================================================================
+            // TRYB A: BEZPOŚREDNI STANDALONE MODUŁ VISION DEMO (gstatic.com/vision.min.html)
+            // =========================================================================
+            function setupStandaloneDemo() {
+                console.log('[Visiglot reCAPTCHA] Uruchamianie trybu standalone dla vs-app...');
+
+                const demoCss = `
+                    html, body {
+                        background: #191918 !important;
+                        color: #e0e0e0 !important;
+                        overflow: hidden !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        width: 100vw !important;
+                        height: 100vh !important;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        align-items: center !important;
+                        justify-content: center !important;
+                        font-family: system-ui, -apple-system, sans-serif !important;
+                    }
+                    vs-app {
+                        margin: 0 auto !important;
+                        padding: 10px !important;
+                        width: 100% !important;
+                        max-width: 460px !important;
+                    }
+                    .dropzone {
+                        border-color: #4a5568 !important;
+                        background-color: #242424 !important;
+                        color: #e2e8f0 !important;
+                    }
+                    #tabs, paper-tabs, vs-landmarks, vs-faces, vs-objects, vs-logos, vs-labels, vs-web, vs-properties, vs-safe-search {
+                        display: none !important;
+                    }
+                `;
+
+                const timer = setInterval(() => {
+                    safeAddStyle('visiglot-demo-style', demoCss);
+
+                    // Pasek statusu
+                    if (document.body && !document.getElementById('visiglot-status-bar')) {
+                        const bar = document.createElement('div');
+                        bar.id = 'visiglot-status-bar';
+                        bar.style.cssText = 'position:fixed;top:0;left:0;right:0;height:34px;background:#1e1e1e;color:#a8c7fa;font-family:system-ui,-apple-system,sans-serif;font-size:12px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:2147483647;border-bottom:1px solid #333;box-sizing:border-box;';
+                        bar.innerHTML = '<span style="display:flex;align-items:center;gap:6px;"><span>🛡️</span><b style="color:#e2e8f0;">Visiglot reCAPTCHA</b><span style="color:#666;">•</span><span id="visiglot-msg" style="color:#94a3b8;">Automatyczne wstrzykiwanie obrazka...</span></span><button id="visiglot-refresh" style="background:#2d3748;color:#e2e8f0;border:1px solid #4a5568;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:11px;">Odśwież</button>';
+                        document.body.prepend(bar);
+
+                        const refBtn = document.getElementById('visiglot-refresh');
+                        if (refBtn) {
+                            refBtn.onclick = () => window.location.reload();
+                        }
+                    }
+                }, 50);
+
+                let injected = false;
+                let attempts = 0;
+
+                const tryInject = () => {
+                    if (injected) return;
+                    attempts++;
+
+                    const vsApp = document.querySelector('vs-app');
+                    if (!vsApp) {
+                        if (attempts < 120) setTimeout(tryInject, 100);
+                        return;
+                    }
+
+                    const root = vsApp.shadowRoot || vsApp;
+
+                    // Wstrzyknięcie ciemnego motywu do shadowRoot komponentu Polymer
+                    if (vsApp.shadowRoot && !vsApp.shadowRoot.getElementById('visiglot-shadow-style')) {
+                        const s = document.createElement('style');
+                        s.id = 'visiglot-shadow-style';
+                        s.textContent = `
+                            :host {
+                                background: #191918 !important;
+                                color: #e0e0e0 !important;
+                                margin: 0 auto !important;
+                                padding: 8px !important;
+                            }
+                            .dropzone {
+                                background: #242424 !important;
+                                border: 2px dashed #4b5563 !important;
+                                color: #f3f4f6 !important;
+                            }
+                            .dropzone-text, .dropzone-text-mobile {
+                                color: #d1d5db !important;
+                            }
+                            #tabs, paper-tabs {
+                                display: none !important;
+                            }
+                            .wrapper {
+                                margin: 0 !important;
+                                padding: 0 !important;
+                            }
+                        `;
+                        vsApp.shadowRoot.appendChild(s);
+                    }
+
+                    const fileInput = root.querySelector('#input') || root.querySelector('input[type="file"]');
+                    const dropzone = root.querySelector('.dropzone');
+
+                    if (!fileInput && !dropzone && typeof vsApp.readFile_ !== 'function') {
+                        if (attempts < 120) setTimeout(tryInject, 100);
+                        return;
+                    }
+
+                    const file = createPointFile();
+                    if (!file) return;
+
+                    injected = true;
+                    console.log('[Visiglot reCAPTCHA] Wstrzykiwanie point.jpg do vs-app...');
+
+                    const msg = document.getElementById('visiglot-msg');
+                    if (msg && !isSolved) {
+                        msg.textContent = 'Rozwiąż test reCAPTCHA poniżej...';
+                    }
+
+                    // 1. Bezpośrednie wywołanie metody readFile_ na komponencie vs-app
+                    try {
+                        if (typeof vsApp.readFile_ === 'function') {
+                            vsApp.readFile_([file]);
+                            console.log('[Visiglot reCAPTCHA] Wywołano vsApp.readFile_([point.jpg])');
+                        }
+                    } catch(e) {
+                        console.warn('[Visiglot reCAPTCHA] vsApp.readFile_ error:', e);
+                    }
+
+                    // 2. DataTransfer na ukrytym fileInput
+                    if (fileInput) {
+                        try {
+                            fileInput.style.display = 'inline-block';
+                            fileInput.style.visibility = 'visible';
+                            const dt = new DataTransfer();
+                            dt.items.add(file);
+                            fileInput.files = dt.files;
+                            fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+                            fileInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        } catch(e) {}
+                    }
+
+                    // 3. Drop event na .dropzone
+                    if (dropzone) {
+                        try {
+                            const dt = new DataTransfer();
+                            dt.items.add(file);
+                            dropzone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                        } catch(e) {}
+                    }
+                };
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', tryInject);
+                } else {
+                    tryInject();
+                }
+
+                // Nasłuchuj zdarzenia rozwiązania
+                window.addEventListener('cloud-demo-captcha-solved', (ev) => {
+                    notifySolved(ev && ev.detail ? ev.detail.token : '');
+                }, true);
+
+                // Cykliczny skaner tokenu
+                setInterval(() => {
+                    if (isSolved) return;
+                    try {
+                        const vsApp = document.querySelector('vs-app');
+                        const root = vsApp && vsApp.shadowRoot ? vsApp.shadowRoot : document;
+                        const captcha = root.querySelector('cloud-demo-captcha');
+                        const cRoot = captcha && captcha.shadowRoot ? captcha.shadowRoot : root;
+
+                        const tokenEl = cRoot.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response');
+                        if (tokenEl && tokenEl.value && tokenEl.value.length > 20) {
+                            notifySolved(tokenEl.value);
+                            return;
+                        }
+
+                        if (typeof grecaptcha !== 'undefined' && grecaptcha.getResponse) {
+                            const resp = grecaptcha.getResponse();
+                            if (resp && resp.length > 20) {
+                                notifySolved(resp);
+                                return;
+                            }
+                        }
+                    } catch(e) {}
+                }, 400);
+            }
+
+            // =========================================================================
+            // TRYB B: DOKUMENTACJA GOOGLE CLOUD (cloud.google.com/vision/docs/drag-and-drop)
+            // =========================================================================
+            function setupDocsPage() {
+                console.log('[Visiglot reCAPTCHA] Uruchamianie trybu izolacji dla strony Google Docs...');
+
+                const topCss = `
+                    html, body {
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        width: 100vw !important;
+                        height: 100vh !important;
+                        overflow: hidden !important;
+                        background: #191918 !important;
+                        color: #e0e0e0 !important;
+                        font-family: system-ui, -apple-system, sans-serif !important;
+                    }
+                    header, nav, footer,
+                    devsite-header, devsite-footer, devsite-book-nav, devsite-toc, devsite-feedback,
+                    devsite-content-footer, devsite-hats-survey, .devsite-nav, .devsite-banner,
+                    .devsite-top-section, .devsite-collapsible-section, .devsite-doc-set-nav,
+                    .devsite-utility-footer, aside, .note, .special, ul, ol, h1, h2, h3, h4,
+                    #try-it-for-yourself {
+                        display: none !important;
+                    }
+                    cloudx-demo {
+                        position: fixed !important;
+                        top: 34px !important;
+                        left: 0 !important;
+                        width: 100vw !important;
+                        height: calc(100vh - 34px) !important;
+                        z-index: 2147483640 !important;
+                        background: #191918 !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        display: flex !important;
+                        align-items: center !important;
+                        justify-content: center !important;
+                    }
+                    cloudx-demo iframe {
+                        width: 100vw !important;
+                        height: calc(100vh - 34px) !important;
+                        border: none !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        background: #191918 !important;
+                    }
+                `;
+
+                const topTimer = setInterval(() => {
+                    safeAddStyle('visiglot-top-style', topCss);
+
+                    if (document.body && !document.getElementById('visiglot-status-bar')) {
+                        const bar = document.createElement('div');
+                        bar.id = 'visiglot-status-bar';
+                        bar.style.cssText = 'position:fixed;top:0;left:0;right:0;height:34px;background:#1e1e1e;color:#a8c7fa;font-family:system-ui,-apple-system,sans-serif;font-size:12px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:2147483647;border-bottom:1px solid #333;box-sizing:border-box;';
+                        bar.innerHTML = '<span style="display:flex;align-items:center;gap:6px;"><span>🛡️</span><b style="color:#e2e8f0;">Visiglot reCAPTCHA</b><span style="color:#666;">•</span><span id="visiglot-msg" style="color:#94a3b8;">Ładowanie modułu Vision...</span></span><button id="visiglot-refresh" style="background:#2d3748;color:#e2e8f0;border:1px solid #4a5568;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:11px;">Odśwież</button>';
+                        document.body.prepend(bar);
+
+                        const refBtn = document.getElementById('visiglot-refresh');
+                        if (refBtn) {
+                            refBtn.onclick = () => window.location.reload();
+                        }
+                    }
+
+                    const demo = document.querySelector('cloudx-demo');
+                    if (demo && document.body) {
+                        if (demo.parentElement !== document.body) {
+                            document.body.prepend(demo);
+                        }
+                        for (const child of Array.from(document.body.children)) {
+                            if (child !== demo && child.id !== 'visiglot-status-bar') {
+                                child.style.setProperty('display', 'none', 'important');
+                            }
+                        }
+                        const msg = document.getElementById('visiglot-msg');
+                        if (msg && !isSolved) {
+                            msg.textContent = 'Rozwiąż test reCAPTCHA poniżej...';
+                        }
+                    }
+                }, 50);
+
+                window.addEventListener('message', (ev) => {
+                    if (ev.data && (ev.data.type === 'VISIGLOT_CAPTCHA_SOLVED' || ev.data === 'recaptcha-solved')) {
+                        notifySolved(ev.data.token || '');
+                    }
+                });
+            }
+
+            // Automatyczne dopasowanie trybu do bieżącej strony
+            if (window.location.href.includes('vision.min.html') || !!document.querySelector('vs-app')) {
+                setupStandaloneDemo();
+            } else if (window.top !== window) {
+                setupStandaloneDemo();
+            } else {
+                setupDocsPage();
+            }
+        })();
+    "##;
+
+    let captcha_data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("visiglot"))
+        .join("captcha_webview");
+    let _ = std::fs::create_dir_all(&captcha_data_dir);
+
+    let window_result = WebviewWindowBuilder::new(&app, "google_captcha_resolver", url)
         .title("🛡️ Weryfikacja Google reCAPTCHA (Vision)")
-        .inner_size(440.0, 580.0)
-        .min_inner_size(360.0, 380.0)
+        .inner_size(460.0, 560.0)
+        .min_inner_size(360.0, 400.0)
         .resizable(true)
         .always_on_top(true)
         .center()
+        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech")
+        .data_directory(captcha_data_dir)
         .initialization_script(init_script)
-        .build()
-        .map_err(|e| format!("Błąd otwarcia okna weryfikacji: {}", e))?;
+        .build();
 
-    Ok(())
+    match window_result {
+        Ok(_) => {
+            log::info!("[CaptchaResolver] Okno weryfikacji reCAPTCHA zostało pomyślnie utworzone.");
+            Ok(())
+        }
+        Err(e) => {
+            let err_msg = format!("Błąd otwarcia okna weryfikacji reCAPTCHA: {}", e);
+            log::error!("[CaptchaResolver] {}", err_msg);
+            Err(err_msg)
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn close_google_captcha_resolver(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
+    log::info!("[CaptchaResolver] Zamykanie okna resolvera reCAPTCHA");
     if let Some(existing) = app.get_webview_window("google_captcha_resolver") {
-        let _ = existing.close();
+        let _ = existing.destroy();
     }
     Ok(())
 }

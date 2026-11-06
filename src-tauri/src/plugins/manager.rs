@@ -1,6 +1,6 @@
 use crate::plugins::auto_build::auto_compile_plugins;
 use abi_stable::std_types::ROption;
-use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TranslatorEngineBox};
+use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TextHookEngineBox, TranslatorEngineBox};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -16,6 +16,8 @@ pub struct NativePluginInfo {
     pub has_ocr: bool,
     pub has_translator: bool,
     pub has_speech: bool,
+    #[serde(default)]
+    pub has_text_hook: bool,
 }
 
 #[derive(Clone)]
@@ -51,6 +53,10 @@ impl NativePluginManager {
         // 2. Folder ../plugins (przydatne przy uruchomieniu z src-tauri)
         dirs.push(PathBuf::from("../plugins"));
 
+        // 3. Folder target/debug (świeżo skompilowane wtyczki w workspace)
+        dirs.push(PathBuf::from("target/debug"));
+        dirs.push(PathBuf::from("../target/debug"));
+
         // 3. Folder obok pliku wykonywalnego .exe
         if let Ok(exe_path) = std::env::current_exe() {
             if let Some(parent) = exe_path.parent() {
@@ -61,11 +67,15 @@ impl NativePluginManager {
             }
         }
 
-        // 4. Folder w AppData użytkownika (%LOCALAPPDATA%/ocr-subtitle-translator/plugins)
+        // 4. Folder w AppData użytkownika (%LOCALAPPDATA%/visiglot/plugins)
         if let Some(local_data) = dirs::data_local_dir() {
-            let app_plugins = local_data.join("ocr-subtitle-translator").join("plugins");
+            let app_plugins = local_data.join("visiglot").join("plugins");
             if !dirs.contains(&app_plugins) {
                 dirs.push(app_plugins);
+            }
+            let legacy_plugins = local_data.join("ocr-subtitle-translator").join("plugins");
+            if legacy_plugins.exists() && !dirs.contains(&legacy_plugins) {
+                dirs.push(legacy_plugins);
             }
         }
 
@@ -91,11 +101,17 @@ impl NativePluginManager {
         }
 
         if let Some(local_data) = dirs::data_local_dir() {
-            let app_src = local_data.join("ocr-subtitle-translator").join("plugins_src");
-            let app_bin = local_data.join("ocr-subtitle-translator").join("plugins");
-            let app_cache = local_data.join("ocr-subtitle-translator").join("plugins_cache");
+            let app_src = local_data.join("visiglot").join("plugins_src");
+            let app_bin = local_data.join("visiglot").join("plugins");
+            let app_cache = local_data.join("visiglot").join("plugins_cache");
             if app_src.exists() {
                 auto_compile_plugins(&app_src, &app_bin, &app_cache);
+            }
+            let legacy_src = local_data.join("ocr-subtitle-translator").join("plugins_src");
+            let legacy_bin = local_data.join("ocr-subtitle-translator").join("plugins");
+            let legacy_cache = local_data.join("ocr-subtitle-translator").join("plugins_cache");
+            if legacy_src.exists() {
+                auto_compile_plugins(&legacy_src, &legacy_bin, &legacy_cache);
             }
         }
 
@@ -120,6 +136,9 @@ impl NativePluginManager {
                 let path = entry.path();
                 if path.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("dll")).unwrap_or(false) {
                     let file_name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    if file_name.eq_ignore_ascii_case("app_lib.dll") {
+                        continue;
+                    }
                     let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
 
                     // Bezpieczna weryfikacja i załadowanie modułu RootModule z abi_stable (wielu niezależnych wtyczek)
@@ -134,10 +153,14 @@ impl NativePluginManager {
                                 .create_speech()
                                 .map(|f| f().is_some())
                                 .unwrap_or(false);
+                            let has_text_hook = module_ref
+                                .create_text_hook()
+                                .map(|f| f().is_some())
+                                .unwrap_or(false);
 
                             log::info!(
-                                "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}) z {}",
-                                id, name, has_ocr, has_translator, has_speech, path.display()
+                                "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}) z {}",
+                                id, name, has_ocr, has_translator, has_speech, has_text_hook, path.display()
                             );
 
                             let info = NativePluginInfo {
@@ -148,6 +171,7 @@ impl NativePluginManager {
                                 has_ocr,
                                 has_translator,
                                 has_speech,
+                                has_text_hook,
                             };
 
                             loaded.insert(id, LoadedPlugin {
@@ -222,6 +246,31 @@ impl NativePluginManager {
     pub fn has_speech(&self, plugin_id: &str) -> bool {
         let lock = self.plugins.read().unwrap();
         lock.get(plugin_id).map(|p| p.info.has_speech).unwrap_or(false)
+    }
+
+    /// Tworzy nową instancję silnika Text Hookera z danej wtyczki
+    pub fn create_text_hook(&self, plugin_id: &str) -> Option<TextHookEngineBox> {
+        let lock = self.plugins.read().unwrap();
+        let plugin = lock.get(plugin_id)?;
+        let create_fn = plugin.module_ref.create_text_hook()?;
+        match create_fn() {
+            ROption::RSome(engine) => Some(engine),
+            ROption::RNone => None,
+        }
+    }
+
+    /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera Text Hookera
+    pub fn has_text_hook(&self, plugin_id: &str) -> bool {
+        let lock = self.plugins.read().unwrap();
+        lock.get(plugin_id).map(|p| p.info.has_text_hook).unwrap_or(false)
+    }
+
+    /// Zwraca ID pierwszej dostępnej wtyczki z obsługą Text Hookera
+    pub fn find_first_text_hook(&self) -> Option<String> {
+        let lock = self.plugins.read().unwrap();
+        lock.values()
+            .find(|p| p.info.has_text_hook)
+            .map(|p| p.info.id.clone())
     }
 }
 
@@ -339,6 +388,24 @@ mod tests {
             let init_res = speech.init(RStr::from("{}"));
             assert!(matches!(init_res, ROk(())));
         }
+    }
+
+    #[test]
+    fn test_text_hooker_plugin() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let hooker = plugins.iter().find(|p| p.id.contains("text_hooker"));
+        assert!(hooker.is_some(), "Wtyczka text_hooker powinna być załadowana w plugins/");
+        let info = hooker.unwrap();
+        assert!(info.has_text_hook, "Wtyczka text_hooker musi zgłaszać wsparcie text_hook");
+
+        let mut hook = mgr.create_text_hook(&info.id).expect("Utworzenie instancji text_hook");
+        let init_res = hook.init(RStr::from("{}"));
+        assert!(matches!(init_res, ROk(())));
+
+        let procs = hook.list_processes();
+        assert!(matches!(procs, abi_stable::std_types::RResult::ROk(_)), "Pobranie listy procesów powinno się powieść");
     }
 }
 

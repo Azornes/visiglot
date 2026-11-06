@@ -22,11 +22,13 @@ pub struct DynamicTranslatorManager {
 static MANAGER: OnceLock<DynamicTranslatorManager> = OnceLock::new();
 
 pub fn default_extensions_dir() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("ocr-subtitle-translator")
-        .join("extensions")
-        .join("translators")
+    let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+    let new_dir = base.join("visiglot").join("extensions").join("translators");
+    let old_dir = base.join("ocr-subtitle-translator").join("extensions").join("translators");
+    if !new_dir.exists() && old_dir.exists() {
+        return old_dir;
+    }
+    new_dir
 }
 
 pub fn project_extensions_dir() -> Option<PathBuf> {

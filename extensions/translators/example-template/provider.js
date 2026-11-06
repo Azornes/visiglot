@@ -1,5 +1,5 @@
 /**
- * Dynamiczna Wtyczka Tłumacza dla OCR & Subtitle Translator
+ * Dynamiczna Wtyczka Tłumacza dla Visiglot
  * 
  * Kod jest wykonywany w lekkim środowisku JavaScript (QuickJS) wewnątrz Rusta.
  * Każda zmiana w tym pliku jest aktywna po kliknięciu "Przeładuj wtyczki" w aplikacji.

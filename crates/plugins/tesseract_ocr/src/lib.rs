@@ -113,6 +113,7 @@ pub fn get_library() -> PluginModule_Ref {
         create_ocr,
         create_translator,
         create_speech: default_create_speech,
+        create_text_hook: default_create_text_hook,
     }
     .leak_into_prefix()
 }

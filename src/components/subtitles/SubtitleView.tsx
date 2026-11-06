@@ -545,7 +545,7 @@ export const SubtitleView = ({
   const progressPct = totalCount > 0 ? (translatedCount / totalCount) * 100 : 0;
 
   return (
-    <div className="flex flex-col h-full overflow-hidden p-6 gap-4">
+    <div className="flex flex-col h-full overflow-hidden p-3 gap-2.5">
       {/* Dialogs */}
       {showManualInput && (
         <ManualInputDialog
@@ -649,14 +649,14 @@ export const SubtitleView = ({
 
       {/* Project Status & Top Control Panel (Agent Monitor Style) */}
       <div className="settings-card">
-        <div className="settings-card-header flex flex-wrap items-center justify-between gap-3" style={{ padding: '12px 16px' }}>
-          <div className="flex items-center gap-3">
+        <div className="settings-card-header flex flex-wrap items-center justify-between gap-2.5" style={{ padding: '7px 12px' }}>
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => handleOpenFile()}
               className="btn-primary"
             >
-              <FolderOpen size={15} />
+              <FolderOpen size={14} />
               <span>Otwórz Plik Napisów</span>
             </button>
 
@@ -669,7 +669,7 @@ export const SubtitleView = ({
               className="btn-secondary flex items-center gap-1.5"
               title="Wyodrębnij ścieżkę napisów z pliku MKV/MP4 za pomocą FFmpeg"
             >
-              <Film size={15} color="var(--accent)" />
+              <Film size={14} color="var(--accent)" />
               <span>Wideo (FFmpeg)</span>
             </button>
 
@@ -680,7 +680,7 @@ export const SubtitleView = ({
 
           {/* Progress bar */}
           {project && (
-            <div className="flex items-center gap-3 flex-1 max-w-md">
+            <div className="flex items-center gap-2.5 flex-1 max-w-md">
               <div className="flex-1 bg-[var(--control-bg)] rounded-full h-2.5 overflow-hidden border border-[var(--border)]">
                 <div
                   className="h-full transition-all duration-300"
@@ -747,7 +747,7 @@ export const SubtitleView = ({
 
         {/* Action Controls & Settings Bar */}
         {project && (
-          <div className="px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--bg)] flex flex-wrap items-center justify-between gap-3 rounded-b-xl">
+          <div className="px-3 py-1.5 border-t border-[var(--border)] bg-[var(--bg)] flex flex-wrap items-center justify-between gap-2.5 rounded-b-lg">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -925,9 +925,9 @@ export const SubtitleView = ({
           onDeleteEntries={handleDeleteEntries}
         />
       ) : (
-        <div className="flex-1 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-2xl flex flex-col items-center justify-center p-8 text-center gap-3">
-          <div className="stat-icon-wrap" style={{ width: '48px', height: '48px' }}>
-            <FileText size={24} color="var(--accent)" />
+        <div className="flex-1 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">
+          <div className="stat-icon-wrap" style={{ width: '44px', height: '44px' }}>
+            <FileText size={22} color="var(--accent)" />
           </div>
           <h3 className="font-semibold text-[var(--fg-heading)] text-base">Nie wczytano żadnego pliku napisów</h3>
           <p className="text-xs text-[var(--fg-dim)] max-w-sm">

@@ -273,7 +273,7 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
         }),
         None => serde_json::json!({
             "text": "",
-            "error": "Nie wykryto zaznaczonego tekstu. Zaznacz fragment tekstu kursorem myszy i wciśnij ponownie Ctrl+Alt+S."
+            "error": "Nie wykryto zaznaczonego tekstu. Zaznacz fragment tekstu kursorem myszy i wciśnij ponownie skrót tłumaczenia (Ctrl+Alt+T)."
         }),
     };
 

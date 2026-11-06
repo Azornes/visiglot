@@ -1259,7 +1259,8 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
     }
 
     // 2. Consolidate wrapped multi-line paragraphs and bullet items into unified blocks
-    group_lines_into_blocks(lines);
+    let rgba_img = img.to_rgba8();
+    crate::ocr::layout_engine::group_lines_into_smart_blocks(&rgba_img, lines);
 
     // 3. Typographic Font Size & Header Detection measured directly from screenshot pixels
     for block in lines.iter_mut() {
@@ -1401,6 +1402,9 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             }
         }
     }
+
+    // 6. Compute safe bounds, semantic classifications, and stroke-inpainted background patches
+    crate::ocr::layout_engine::finalize_layout_and_inpainting(&rgba_img, lines);
 }
 
 #[cfg(test)]
@@ -1436,7 +1440,7 @@ mod tests {
                 i,
                 l.x, l.y, l.width, l.height,
                 l.font_size, l.is_bold, l.bg_color, l.text_color,
-                if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() }
+                if l.text.chars().count() > 60 { format!("{}...", l.text.chars().take(57).collect::<String>()) } else { l.text.clone() }
             );
         }
 
@@ -1479,7 +1483,7 @@ mod tests {
                 i,
                 l.x, l.y, l.width, l.height,
                 l.font_size, l.is_bold, l.bg_color, l.text_color,
-                if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() }
+                if l.text.chars().count() > 60 { format!("{}...", l.text.chars().take(57).collect::<String>()) } else { l.text.clone() }
             );
         }
     }
@@ -1590,7 +1594,7 @@ mod tests {
             println!(
                 "[LINE {}] text='{}' | x={}, y={}, w={}, h={} | fs={:?}, bold={:?}, bg={:?}, col={:?}",
                 i,
-                if l.text.len() > 40 { format!("{}...", &l.text[..37]) } else { l.text.clone() },
+                if l.text.chars().count() > 40 { format!("{}...", l.text.chars().take(37).collect::<String>()) } else { l.text.clone() },
                 l.x, l.y, l.width, l.height,
                 l.font_size, l.is_bold, l.bg_color, l.text_color
             );

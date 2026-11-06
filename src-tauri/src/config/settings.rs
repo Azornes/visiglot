@@ -15,6 +15,67 @@ fn default_multi_ocr_engines() -> Vec<String> {
     ]
 }
 
+fn default_max_duplicate_chars() -> u32 {
+    2
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RegexRule {
+    pub id: String,
+    pub name: String,
+    pub pattern: String,
+    pub replacement: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextCleanSettings {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub remove_duplicate_chars: bool,
+    #[serde(default = "default_max_duplicate_chars")]
+    pub max_duplicate_chars: u32,
+    #[serde(default = "default_true")]
+    pub trim_symbols_noise: bool,
+    #[serde(default = "default_true")]
+    pub remove_empty_lines: bool,
+    #[serde(default = "default_false")]
+    pub remove_dialogue_brackets: bool,
+    #[serde(default)]
+    pub custom_rules: Vec<RegexRule>,
+}
+
+impl Default for TextCleanSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            remove_duplicate_chars: true,
+            max_duplicate_chars: 2,
+            trim_symbols_noise: true,
+            remove_empty_lines: true,
+            remove_dialogue_brackets: false,
+            custom_rules: vec![
+                RegexRule {
+                    id: "repeat_punct".to_string(),
+                    name: "Wielokrotna interpunkcja (np. ...... -> ...)".to_string(),
+                    pattern: r"([.?!~-]{4,})".to_string(),
+                    replacement: "...".to_string(),
+                    enabled: false,
+                },
+                RegexRule {
+                    id: "ocr_pipe_noise".to_string(),
+                    name: "Pionowe kreski i szum obramowań (| / l)".to_string(),
+                    pattern: r"^[\s|丨¦!lI]+|[\s|丨¦!lI]+$".to_string(),
+                    replacement: "".to_string(),
+                    enabled: true,
+                },
+            ],
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OcrSettings {
     #[serde(default = "default_active_ocr_engine")]
@@ -41,6 +102,8 @@ pub struct OcrSettings {
     pub baidu_api_key: String,
     pub baidu_secret_key: String,
     pub google_vision_creds_path: String,
+    #[serde(default)]
+    pub text_clean: TextCleanSettings,
 }
 
 impl Default for OcrSettings {
@@ -67,6 +130,7 @@ impl Default for OcrSettings {
             baidu_api_key: "".to_string(),
             baidu_secret_key: "".to_string(),
             google_vision_creds_path: "".to_string(),
+            text_clean: TextCleanSettings::default(),
         }
     }
 }
@@ -245,6 +309,7 @@ impl Default for SpeechSettings {
 pub struct UiSettings {
     pub theme: String, // "dark", "light", "system"
     pub scaling: String,
+    #[serde(default = "default_global_hotkey")]
     pub global_hotkey: String,
     #[serde(default = "default_selection_hotkey")]
     pub selection_hotkey: String,
@@ -256,8 +321,12 @@ pub struct UiSettings {
     pub sound_cues_enabled: bool,
 }
 
+fn default_global_hotkey() -> String {
+    "Control+Alt+Q".to_string()
+}
+
 fn default_selection_hotkey() -> String {
-    "Control+Alt+S".to_string()
+    "Control+Alt+T".to_string()
 }
 
 fn default_replace_hotkey() -> String {
@@ -273,8 +342,8 @@ impl Default for UiSettings {
         Self {
             theme: "dark".to_string(),
             scaling: "100%".to_string(),
-            global_hotkey: "Control+Alt+x".to_string(),
-            selection_hotkey: "Control+Alt+S".to_string(),
+            global_hotkey: "Control+Alt+Q".to_string(),
+            selection_hotkey: "Control+Alt+T".to_string(),
             replace_hotkey: "Control+Alt+R".to_string(),
             dictation_hotkey: "Control+Alt+D".to_string(),
             sound_cues_enabled: true,
@@ -332,15 +401,43 @@ pub struct SettingsManager {
 
 impl SettingsManager {
     pub fn new(app_data_dir: PathBuf) -> Self {
-        let config_path = app_data_dir.join("ocr_subtitle_config.json");
-        let settings = if config_path.exists() {
+        let config_path = app_data_dir.join("visiglot_config.json");
+        let legacy_config_path = app_data_dir.join("ocr_subtitle_config.json");
+        let mut settings = if config_path.exists() {
             match fs::read_to_string(&config_path) {
+                Ok(content) => serde_json::from_str::<AppSettings>(&content).unwrap_or_default(),
+                Err(_) => AppSettings::default(),
+            }
+        } else if legacy_config_path.exists() {
+            match fs::read_to_string(&legacy_config_path) {
                 Ok(content) => serde_json::from_str::<AppSettings>(&content).unwrap_or_default(),
                 Err(_) => AppSettings::default(),
             }
         } else {
             AppSettings::default()
         };
+
+        // Automatic migration of legacy default hotkeys that conflict with Polish diacritics (AltGr)
+        let mut migrated = false;
+        let sel_lower = settings.ui.selection_hotkey.to_lowercase();
+        if sel_lower == "control+alt+s" || sel_lower == "ctrl+alt+s" {
+            log::info!("[Config] Migrating legacy selection_hotkey '{}' to 'Control+Alt+T' to avoid Polish 'ś' conflict", settings.ui.selection_hotkey);
+            settings.ui.selection_hotkey = "Control+Alt+T".to_string();
+            migrated = true;
+        }
+
+        let glob_lower = settings.ui.global_hotkey.to_lowercase();
+        if glob_lower == "control+alt+x" || glob_lower == "ctrl+alt+x" {
+            log::info!("[Config] Migrating legacy global_hotkey '{}' to 'Control+Alt+Q' to avoid Polish 'ź' conflict", settings.ui.global_hotkey);
+            settings.ui.global_hotkey = "Control+Alt+Q".to_string();
+            migrated = true;
+        }
+
+        if migrated {
+            if let Ok(json) = serde_json::to_string_pretty(&settings) {
+                let _ = fs::write(&config_path, json);
+            }
+        }
 
         Self {
             config_path,

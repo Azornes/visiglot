@@ -155,7 +155,10 @@ export const ScreenSelectorModal: React.FC<ScreenSelectorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 overflow-hidden cursor-crosshair">
+    <div
+      style={{ zoom: 1 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 overflow-hidden cursor-crosshair"
+    >
       <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-slate-900/90 text-white px-4 py-2 rounded-full shadow-lg border border-slate-700 text-sm flex items-center gap-3 select-none">
         <span className="font-semibold text-orange-400">Tryb Zaznaczania:</span>
         <span>Przeciągnij myszą lewym przyciskiem myszy, aby wybrać obszar.</span>

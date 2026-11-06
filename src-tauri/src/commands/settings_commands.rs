@@ -9,10 +9,13 @@ pub fn get_settings(settings_state: State<'_, Arc<SettingsManager>>) -> AppSetti
 
 #[tauri::command]
 pub fn save_settings(
+    app: tauri::AppHandle,
     settings: AppSettings,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
-    settings_state.save(settings)
+    settings_state.save(settings.clone())?;
+    crate::update_global_shortcuts(&app, &settings);
+    Ok(())
 }
 
 #[tauri::command]

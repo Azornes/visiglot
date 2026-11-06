@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   History,
   Trash2,
@@ -12,7 +12,6 @@ import {
   List,
   Type,
   Code,
-  Clock,
   Sparkles,
   Languages,
   ScanText,
@@ -22,18 +21,26 @@ import {
   ChevronDown,
   ChevronUp,
   SlidersHorizontal,
+  Star,
+  Volume2,
+  RotateCcw,
+  CheckSquare,
 } from 'lucide-react';
 import type { HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
+import { LocaleFlagIcon } from '../FlagIcons';
+import { normalizeLanguageCode } from '../../utils/languages';
 
 interface HistoryViewProps {
   history: HistoryItem[];
   onClearHistory: () => void;
   onDeleteItem?: (id: string) => void;
+  onDeleteBatchItems?: (ids: string[]) => void;
   onSelectForOcr?: (text: string) => void;
   onToggleFavorite?: (id: string) => void;
   onRestoreItem?: (item: HistoryItem, index?: number) => void;
+  onRestoreBatchItems?: (items: HistoryItem[]) => void;
 }
 
 // Helper: Calculate text statistics (words & characters)
@@ -66,6 +73,18 @@ function parseCustomDate(raw: string): Date | null {
   }
   const fallback = new Date(raw);
   return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+// Helper: Check if raw timestamp occurred today in local time
+function isToday(raw: string): boolean {
+  const d = parseCustomDate(raw);
+  if (!d) return false;
+  const now = new Date();
+  return (
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear()
+  );
 }
 
 // Helper: Format raw timestamp into localized date & human relative time
@@ -184,11 +203,42 @@ function downloadBlob(content: string, filename: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
+// Helper: Speak text via browser speech synthesis
+function speakText(text: string, langCode?: string) {
+  if (!('speechSynthesis' in window) || !text.trim()) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  if (langCode) {
+    const norm = normalizeLanguageCode(langCode);
+    const langMap: Record<string, string> = {
+      pl: 'pl-PL',
+      en: 'en-US',
+      de: 'de-DE',
+      fr: 'fr-FR',
+      es: 'es-ES',
+      it: 'it-IT',
+      ja: 'ja-JP',
+      zh: 'zh-CN',
+      ko: 'ko-KR',
+      ru: 'ru-RU',
+      uk: 'uk-UA',
+    };
+    if (langMap[norm]) {
+      utterance.lang = langMap[norm];
+    }
+  }
+  window.speechSynthesis.speak(utterance);
+}
+
 export const HistoryView = ({
   history,
   onClearHistory,
   onDeleteItem,
+  onDeleteBatchItems,
   onSelectForOcr,
+  onToggleFavorite,
+  onRestoreItem,
+  onRestoreBatchItems,
 }: HistoryViewProps) => {
   const { t, i18n } = useTranslation();
   const currentLocale = normalizeLocale(i18n.language);
@@ -196,31 +246,29 @@ export const HistoryView = ({
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<string>('all');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [onlyToday, setOnlyToday] = useState(false);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [viewMode, setViewMode] = useState<'cards' | 'compact'>('cards');
   const [isMonospace, setIsMonospace] = useState(false);
+
+  // Batch Selection State
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
+  const [copiedBatch, setCopiedBatch] = useState(false);
+  const [recentlyDeletedBatch, setRecentlyDeletedBatch] = useState<{ items: HistoryItem[] } | null>(null);
 
   // Interaction State
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
-  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const [recentlyDeleted, setRecentlyDeleted] = useState<{ item: HistoryItem; index: number } | null>(null);
 
-  // Close export dropdown on click outside
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
-        setShowExportMenu(false);
-      }
-    }
-    if (showExportMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showExportMenu]);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Extract unique providers for quick filter pills
   const providers = useMemo(() => {
@@ -231,9 +279,27 @@ export const HistoryView = ({
     return Array.from(set);
   }, [history]);
 
+  // Total favorites count
+  const favoritesCount = useMemo(() => {
+    return history.filter((i) => i.is_favorite).length;
+  }, [history]);
+
+  // Total items captured today
+  const todayCount = useMemo(() => {
+    return history.filter((i) => isToday(i.timestamp)).length;
+  }, [history]);
+
   // Filtered and sorted history items
   const filtered = useMemo(() => {
     let result = history.filter((item) => {
+      // Today filter
+      if (onlyToday && !isToday(item.timestamp)) {
+        return false;
+      }
+      // Favorites filter
+      if (onlyFavorites && !item.is_favorite) {
+        return false;
+      }
       // Provider filter
       if (selectedProvider !== 'all' && item.provider !== selectedProvider) {
         return false;
@@ -253,13 +319,317 @@ export const HistoryView = ({
 
     // Sorting
     result = [...result].sort((a, b) => {
+      // Pinned / Favorites stay at top if sorting newest
+      if (a.is_favorite && !b.is_favorite) return -1;
+      if (!a.is_favorite && b.is_favorite) return 1;
+
       const timeA = parseCustomDate(a.timestamp)?.getTime() || 0;
       const timeB = parseCustomDate(b.timestamp)?.getTime() || 0;
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
 
     return result;
-  }, [history, selectedProvider, searchTerm, sortOrder]);
+  }, [history, selectedProvider, onlyFavorites, onlyToday, searchTerm, sortOrder]);
+
+  const toggleSelect = useCallback((id: string) => {
+    setIsSelectionMode(true);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setLastSelectedId(id);
+  }, []);
+
+  // Professional standardized desktop selection handler (Ctrl, Shift, Checkbox, Range)
+  const handleItemSelect = (
+    e: React.MouseEvent,
+    item: HistoryItem,
+    index: number,
+    isDirectCheckboxClick: boolean = false
+  ) => {
+    // If clicking on text and user made a text selection (highlight), ignore row click
+    if (!isDirectCheckboxClick) {
+      const sel = window.getSelection()?.toString();
+      if (sel && sel.trim().length > 0) {
+        return;
+      }
+    }
+
+    const isShift = e.shiftKey;
+    const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+
+    // 1. Shift + Click -> Standard Range Selection
+    if (isShift) {
+      e.preventDefault();
+      setIsSelectionMode(true);
+
+      const anchorIndex = lastSelectedId
+        ? filtered.findIndex((i) => i.id === lastSelectedId)
+        : -1;
+
+      const start = anchorIndex !== -1 ? Math.min(anchorIndex, index) : 0;
+      const end = anchorIndex !== -1 ? Math.max(anchorIndex, index) : index;
+      const rangeIds = filtered.slice(start, end + 1).map((i) => i.id);
+
+      setSelectedIds((prev) => {
+        if (isCtrlOrMeta) {
+          // Shift + Ctrl adds the range to existing selections
+          const next = new Set(prev);
+          rangeIds.forEach((id) => next.add(id));
+          return next;
+        } else {
+          // Standard Shift+Click replaces selection with the range
+          return new Set(rangeIds);
+        }
+      });
+
+      // Keep original anchor if it exists, otherwise set to current
+      if (!lastSelectedId) {
+        setLastSelectedId(item.id);
+      }
+      return;
+    }
+
+    // 2. Ctrl / Cmd + Click -> Toggle individual entry without clearing others
+    if (isCtrlOrMeta) {
+      e.preventDefault();
+      setIsSelectionMode(true);
+
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.id)) {
+          next.delete(item.id);
+        } else {
+          next.add(item.id);
+        }
+        return next;
+      });
+
+      setLastSelectedId(item.id);
+      return;
+    }
+
+    // 3. Direct Checkbox Click -> Toggle item and activate selection mode
+    if (isDirectCheckboxClick) {
+      setIsSelectionMode(true);
+
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.id)) {
+          next.delete(item.id);
+        } else {
+          next.add(item.id);
+        }
+        return next;
+      });
+
+      setLastSelectedId(item.id);
+      return;
+    }
+
+    // 4. Regular row click in Selection Mode -> Toggle item
+    if (isSelectionMode) {
+      toggleSelect(item.id);
+    }
+  };
+
+  // Global & Batch Keyboard Shortcuts (Ctrl+F, Esc, Ctrl+A, Del, Ctrl+C, Shift+Arrows)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const activeEl = document.activeElement;
+      const isInputFocused =
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          (activeEl as HTMLElement).isContentEditable);
+
+      // Search shortcut: Ctrl+F
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      // Escape key: clear search or exit batch selection
+      if (e.key === 'Escape') {
+        if (isInputFocused && activeEl === searchInputRef.current && searchTerm) {
+          e.preventDefault();
+          setSearchTerm('');
+          return;
+        }
+        if (isSelectionMode || selectedIds.size > 0) {
+          e.preventDefault();
+          setSelectedIds(new Set());
+          setIsSelectionMode(false);
+          setLastSelectedId(null);
+          return;
+        }
+        if (searchTerm) {
+          setSearchTerm('');
+          return;
+        }
+      }
+
+      // If user is focused on an input/textarea, do NOT intercept Ctrl+A, Delete, or Ctrl+C
+      if (isInputFocused) {
+        return;
+      }
+
+      // Select All: Ctrl+A / Cmd+A
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
+        if (filtered.length > 0) {
+          e.preventDefault();
+          setIsSelectionMode(true);
+          setSelectedIds(new Set(filtered.map((item) => item.id)));
+          if (!lastSelectedId && filtered.length > 0) {
+            setLastSelectedId(filtered[0].id);
+          }
+        }
+        return;
+      }
+
+      // Delete Selected: Delete or Backspace
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedIds.size > 0) {
+          e.preventDefault();
+          handleDeleteSelected();
+          return;
+        }
+      }
+
+      // Copy Selected: Ctrl+C / Cmd+C (when no text is highlighted on page)
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
+        const textSelected = window.getSelection()?.toString();
+        if (!textSelected && selectedIds.size > 0) {
+          e.preventDefault();
+          handleCopySelected();
+          return;
+        }
+      }
+
+      // Shift + ArrowDown / ArrowUp: Extend range selection
+      if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        if (filtered.length === 0) return;
+        e.preventDefault();
+        setIsSelectionMode(true);
+
+        const currentAnchor = lastSelectedId
+          ? filtered.findIndex((i) => i.id === lastSelectedId)
+          : 0;
+
+        const nextIndex =
+          e.key === 'ArrowDown'
+            ? Math.min(filtered.length - 1, currentAnchor + 1)
+            : Math.max(0, currentAnchor - 1);
+
+        if (nextIndex !== currentAnchor) {
+          const nextItem = filtered[nextIndex];
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.add(nextItem.id);
+            return next;
+          });
+          setLastSelectedId(nextItem.id);
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [searchTerm, isSelectionMode, selectedIds, filtered, lastSelectedId]);
+
+  // Close export dropdown on click outside
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    }
+    if (showExportMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showExportMenu]);
+
+  const handleToggleSelectAll = () => {
+    if (selectedIds.size === filtered.length && filtered.length > 0) {
+      setSelectedIds(new Set());
+      setLastSelectedId(null);
+    } else {
+      setSelectedIds(new Set(filtered.map((item) => item.id)));
+      if (filtered.length > 0) {
+        setLastSelectedId(filtered[0].id);
+      }
+    }
+  };
+
+  const handleCopySelected = () => {
+    const selectedItems = history.filter((i) => selectedIds.has(i.id));
+    if (selectedItems.length === 0) return;
+    const text = selectedItems
+      .map(
+        (it, idx) =>
+          `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${t('history.source')}]:\n${
+            it.source_text
+          }\n\n[${t('history.translation')}]:\n${it.translated_text || ''}\n`
+      )
+      .join('\n----------------------------------------\n\n');
+    navigator.clipboard.writeText(text);
+    setCopiedBatch(true);
+    setTimeout(() => setCopiedBatch(false), 2000);
+  };
+
+  const handleExportSelected = () => {
+    const selectedItems = history.filter((i) => selectedIds.has(i.id));
+    if (selectedItems.length === 0) return;
+    const txtContent = selectedItems
+      .map(
+        (it, idx) =>
+          `#${idx + 1} [${it.timestamp}] [${it.provider}]\nORIGINAL:\n${it.source_text}\nTRANSLATION:\n${
+            it.translated_text || ''
+          }\n`
+      )
+      .join('\n' + '='.repeat(40) + '\n\n');
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    downloadBlob(txtContent, `ocr-selected-${dateStr}.txt`, 'text/plain;charset=utf-8');
+  };
+
+  const handleDeleteSelected = () => {
+    const idsArray = Array.from(selectedIds);
+    if (idsArray.length === 0) return;
+    const itemsToDelete = history.filter((i) => selectedIds.has(i.id));
+
+    if (onDeleteBatchItems) {
+      onDeleteBatchItems(idsArray);
+    } else if (onDeleteItem) {
+      idsArray.forEach((id) => onDeleteItem(id));
+    }
+
+    setRecentlyDeletedBatch({ items: itemsToDelete });
+    setSelectedIds(new Set());
+    setLastSelectedId(null);
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+    undoTimeoutRef.current = setTimeout(() => {
+      setRecentlyDeletedBatch(null);
+    }, 6000);
+  };
+
+  const handleUndoBatchDelete = () => {
+    if (!recentlyDeletedBatch) return;
+    if (onRestoreBatchItems) {
+      onRestoreBatchItems(recentlyDeletedBatch.items);
+    } else if (onRestoreItem) {
+      recentlyDeletedBatch.items.forEach((item) => onRestoreItem(item));
+    }
+    setRecentlyDeletedBatch(null);
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+  };
 
   // Copy helper
   const copyText = (id: string, text: string) => {
@@ -274,6 +644,26 @@ export const HistoryView = ({
       item.translated_text || ''
     }`;
     copyText(`${item.id}-pair`, pair);
+  };
+
+  // Safe delete with undo
+  const handleDeleteWithUndo = (item: HistoryItem) => {
+    const index = history.findIndex((i) => i.id === item.id);
+    onDeleteItem?.(item.id);
+
+    setRecentlyDeleted({ item, index });
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+    undoTimeoutRef.current = setTimeout(() => {
+      setRecentlyDeleted(null);
+    }, 5500);
+  };
+
+  // Restore deleted item
+  const handleUndoDelete = () => {
+    if (!recentlyDeleted) return;
+    onRestoreItem?.(recentlyDeleted.item, recentlyDeleted.index);
+    setRecentlyDeleted(null);
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
   };
 
   // Copy all visible entries to clipboard
@@ -331,7 +721,7 @@ export const HistoryView = ({
   };
 
   return (
-    <div className="flex flex-col h-full p-3 md:p-5 gap-3 overflow-hidden">
+    <div className="flex flex-col h-full p-3 md:p-5 gap-3 overflow-hidden relative">
       {/* Top Header Card - Exact .dense-card Standard */}
       <div className="dense-card flex-none border border-[var(--border)] bg-[var(--bg)] rounded-xl shadow-xs">
         <div className="dense-card-header !bg-[var(--panel)] flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
@@ -359,24 +749,25 @@ export const HistoryView = ({
 
           {/* Search & Actions Bar */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Search Box */}
+            {/* Search Box with Ref */}
             <div className="relative flex items-center">
               <Search
                 size={13}
                 className="absolute left-2.5 text-[var(--fg-dim)] pointer-events-none"
               />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder={t('history.searchPlaceholder')}
-                className="bg-black/40 border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg pl-8 pr-7 py-1 w-40 md:w-56 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
+                placeholder={`${t('history.searchPlaceholder')} (Ctrl+F)`}
+                className="bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg pl-8 pr-7 py-1 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded"
+                  className="absolute right-2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
                   title={t('history.clearSearch')}
                 >
                   <X size={11} />
@@ -385,11 +776,11 @@ export const HistoryView = ({
             </div>
 
             {/* View Mode Toggle (Cards vs Compact List) */}
-            <div className="flex items-center bg-black/40 border border-[var(--border)] rounded-lg p-0.5">
+            <div className="flex items-center bg-[var(--control-bg)] border border-[var(--border)] rounded-lg p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`p-1.5 rounded-md transition-colors ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                   viewMode === 'cards'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -401,7 +792,7 @@ export const HistoryView = ({
               <button
                 type="button"
                 onClick={() => setViewMode('compact')}
-                className={`p-1.5 rounded-md transition-colors ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                   viewMode === 'compact'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -416,7 +807,7 @@ export const HistoryView = ({
             <button
               type="button"
               onClick={() => setIsMonospace(!isMonospace)}
-              className={`p-1.5 rounded-lg border border-[var(--border)] bg-black/40 text-xs transition-colors ${
+              className={`p-1.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-xs transition-colors cursor-pointer ${
                 isMonospace ? 'text-[var(--accent)] border-[var(--accent)]/50' : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
               title={isMonospace ? t('history.fontSans') : t('history.fontMono')}
@@ -428,10 +819,36 @@ export const HistoryView = ({
             <button
               type="button"
               onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
-              className="p-1.5 rounded-lg border border-[var(--border)] bg-black/40 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs transition-colors flex items-center gap-1"
+              className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs transition-colors flex items-center gap-1 cursor-pointer"
               title={sortOrder === 'desc' ? t('history.sortNewest') : t('history.sortOldest')}
             >
               <ArrowUpDown size={12} />
+            </button>
+
+            {/* Batch Selection Mode Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextMode = !isSelectionMode;
+                setIsSelectionMode(nextMode);
+                if (!nextMode) {
+                  setSelectedIds(new Set());
+                }
+              }}
+              className={`p-1.5 rounded-lg border text-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
+                isSelectionMode
+                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs font-medium'
+                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+              title={t('history.selectMode')}
+            >
+              <CheckSquare size={12} />
+              <span className="hidden sm:inline text-[11px]">{t('history.selectMode')}</span>
+              {selectedIds.size > 0 && (
+                <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono font-medium">
+                  {selectedIds.size}
+                </span>
+              )}
             </button>
 
             {/* Export Dropdown Menu */}
@@ -492,38 +909,77 @@ export const HistoryView = ({
           </div>
         </div>
 
-        {/* Filter Pills Row (by Provider) */}
-        {providers.length > 1 && (
+        {/* Filter Bar: All, Favorites ⭐, Providers */}
+        {history.length > 0 && (
           <div className="px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/50 text-xs bg-[var(--bg)]">
             <span className="text-[var(--fg-dim)] text-[11px] font-medium mr-1 flex items-center gap-1">
               <SlidersHorizontal size={11} />
               {t('history.filterAll')}:
             </span>
 
+            {/* All Chip */}
             <button
               type="button"
-              onClick={() => setSelectedProvider('all')}
-              className={`px-2 py-0.5 rounded text-[11px] transition-all ${
-                selectedProvider === 'all'
+              onClick={() => {
+                setSelectedProvider('all');
+                setOnlyFavorites(false);
+                setOnlyToday(false);
+              }}
+              className={`px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+                selectedProvider === 'all' && !onlyFavorites && !onlyToday
                   ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
-                  : 'bg-black/30 text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
               }`}
             >
               {t('common.all')} ({history.length})
             </button>
 
+            {/* Today Chip 📅 */}
+            <button
+              type="button"
+              onClick={() => setOnlyToday(!onlyToday)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+                onlyToday
+                  ? 'bg-blue-600 text-white font-semibold shadow-xs'
+                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-blue-500 border border-[var(--border)]'
+              }`}
+            >
+              <Calendar size={11} className={onlyToday ? 'text-white' : 'text-blue-500'} />
+              <span>{t('history.today')}</span>
+              <span className="opacity-75 text-[10px]">({todayCount})</span>
+            </button>
+
+            {/* Favorites Chip ⭐ */}
+            <button
+              type="button"
+              onClick={() => setOnlyFavorites(!onlyFavorites)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+                onlyFavorites
+                  ? 'bg-amber-500 text-black font-semibold shadow-xs'
+                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-amber-500 border border-[var(--border)]'
+              }`}
+            >
+              <Star size={11} className={onlyFavorites ? 'fill-current' : 'text-amber-500'} />
+              <span>{t('history.favorites')}</span>
+              <span className="opacity-75 text-[10px]">({favoritesCount})</span>
+            </button>
+
+            {/* Provider Chips */}
             {providers.map((p) => {
               const count = history.filter((i) => i.provider === p).length;
-              const isSelected = selectedProvider === p;
+              const isSelected = selectedProvider === p && !onlyFavorites && !onlyToday;
               return (
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setSelectedProvider(isSelected ? 'all' : p)}
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition-all ${
+                  onClick={() => {
+                    setSelectedProvider(isSelected ? 'all' : p);
+                    setOnlyFavorites(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
                     isSelected
                       ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
-                      : 'bg-black/30 text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
                   }`}
                 >
                   <EngineIcon id={p} size={11} />
@@ -533,11 +989,13 @@ export const HistoryView = ({
               );
             })}
 
-            {(selectedProvider !== 'all' || searchTerm) && (
+            {(selectedProvider !== 'all' || onlyFavorites || onlyToday || searchTerm) && (
               <button
                 type="button"
                 onClick={() => {
                   setSelectedProvider('all');
+                  setOnlyFavorites(false);
+                  setOnlyToday(false);
                   setSearchTerm('');
                 }}
                 className="ml-auto text-[11px] text-[var(--accent)] hover:underline flex items-center gap-0.5"
@@ -581,7 +1039,7 @@ export const HistoryView = ({
         )}
       </div>
 
-      {/* History Items Container - Native Dark Background */}
+      {/* History Items Container */}
       <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-2.5 md:p-3 overflow-y-auto space-y-2.5 shadow-inner">
         {history.length === 0 ? (
           /* Empty State */
@@ -616,6 +1074,8 @@ export const HistoryView = ({
                 onClick={() => {
                   setSearchTerm('');
                   setSelectedProvider('all');
+                  setOnlyFavorites(false);
+                  setOnlyToday(false);
                 }}
                 className="btn-secondary px-3 py-1 text-xs rounded-md mt-2"
               >
@@ -626,16 +1086,56 @@ export const HistoryView = ({
         ) : viewMode === 'compact' ? (
           /* ================= COMPACT TABLE / LIST VIEW ================= */
           <div className="divide-y divide-[var(--border)]/60 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden shadow-xs">
-            {filtered.map((item) => {
+            {filtered.map((item, idx) => {
               const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
+              const isSelected = selectedIds.has(item.id);
               return (
                 <div
                   key={item.id}
-                  className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 p-2.5 hover:bg-[var(--panel)]/40 transition-colors group"
+                  onClick={(e) => handleItemSelect(e, item, idx, false)}
+                  className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 p-2.5 hover:bg-[var(--panel)]/40 transition-colors group cursor-pointer ${
+                    isSelected
+                      ? 'bg-[var(--accent)]/[0.12] border-l-2 border-l-[var(--accent)]'
+                      : ''
+                  }`}
                 >
-                  {/* Left: Time & Provider */}
-                  <div className="flex items-center gap-2 min-w-[200px] shrink-0">
-                    <Clock size={11} className="text-[var(--fg-dim)] shrink-0" />
+                  {/* Left: Checkbox, Star, Time & Provider */}
+                  <div className="flex items-center gap-2 min-w-[210px] shrink-0">
+                    {/* Batch Selection Checkbox */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleItemSelect(e, item, idx, true);
+                      }}
+                      className={`w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
+                        isSelected
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs opacity-100'
+                          : isSelectionMode
+                          ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
+                          : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover:opacity-70 hover:!opacity-100'
+                      }`}
+                      title={isSelected ? t('history.deselectAll') : `${t('history.selectAll')} (Ctrl+Klik / Shift+Klik)`}
+                    >
+                      <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
+                    </button>
+
+                    {onToggleFavorite && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleFavorite(item.id);
+                        }}
+                        className={`p-1 rounded hover:bg-white/10 transition-colors ${
+                          item.is_favorite ? 'text-amber-400' : 'text-[var(--fg-dim)]/50 hover:text-amber-300'
+                        }`}
+                        title={item.is_favorite ? 'Usuń z ulubionych' : 'Oznacz jako ulubione'}
+                      >
+                        <Star size={12} className={item.is_favorite ? 'fill-current' : ''} />
+                      </button>
+                    )}
+
                     <div className="flex flex-col">
                       <span className="text-[11px] font-medium text-[var(--fg-heading)]">
                         {formatted}
@@ -646,7 +1146,7 @@ export const HistoryView = ({
                         </span>
                       )}
                     </div>
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-medium bg-black/40 border border-[var(--border)] text-[var(--fg)] shrink-0">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg)] shrink-0">
                       <EngineIcon id={item.provider} size={10} />
                       <span>{item.provider}</span>
                     </span>
@@ -654,12 +1154,12 @@ export const HistoryView = ({
 
                   {/* Middle: Content Previews */}
                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2 min-w-0 w-full text-xs">
-                    <div className="truncate text-[var(--fg)] font-mono text-[11px] bg-black/35 px-2 py-1 rounded border border-[var(--border)]/60 select-text">
+                    <div className="truncate text-[var(--fg)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--border)]/60 select-text">
                       <span className="text-[9.5px] uppercase font-semibold text-[var(--fg-dim)] mr-1">SRC:</span>
                       {highlightMatch(item.source_text.replace(/\s+/g, ' '), searchTerm)}
                     </div>
                     {item.translated_text ? (
-                      <div className="truncate text-[var(--fg-heading)] font-mono text-[11px] bg-black/35 px-2 py-1 rounded border border-[var(--accent)]/30 select-text">
+                      <div className="truncate text-[var(--fg-heading)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--accent)]/30 select-text">
                         <span className="text-[9.5px] uppercase font-semibold text-[var(--accent)] mr-1">TR:</span>
                         {highlightMatch(item.translated_text.replace(/\s+/g, ' '), searchTerm)}
                       </div>
@@ -674,7 +1174,10 @@ export const HistoryView = ({
                   <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
                     <button
                       type="button"
-                      onClick={() => copyText(`${item.id}-trans`, item.translated_text || item.source_text)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        copyText(`${item.id}-trans`, item.translated_text || item.source_text);
+                      }}
                       className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
                       title={t('ocr.copyTranslation')}
                     >
@@ -688,7 +1191,10 @@ export const HistoryView = ({
                     {onSelectForOcr && (
                       <button
                         type="button"
-                        onClick={() => onSelectForOcr(item.source_text)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectForOcr(item.source_text);
+                        }}
                         className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
                         title={t('history.useInOcr')}
                       >
@@ -699,7 +1205,10 @@ export const HistoryView = ({
                     {onDeleteItem && (
                       <button
                         type="button"
-                        onClick={() => onDeleteItem(item.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteWithUndo(item);
+                        }}
                         className="icon-btn p-1.5 rounded hover:bg-red-500/15 text-[var(--fg-dim)] hover:text-red-400"
                         title={t('history.deleteItem')}
                       >
@@ -713,47 +1222,100 @@ export const HistoryView = ({
           </div>
         ) : (
           /* ================= ELEVATED POLISHED CARDS VIEW ================= */
-          filtered.map((item) => {
+          filtered.map((item, idx) => {
             const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
             const srcStats = getTextStats(item.source_text);
             const trStats = item.translated_text ? getTextStats(item.translated_text) : null;
             const isExpanded = expandedIds.has(item.id);
             const isLong = item.source_text.length > 250 || (item.translated_text && item.translated_text.length > 250);
 
+            const srcLangCode = normalizeLanguageCode(item.source_lang);
+            const trLangCode = normalizeLanguageCode(item.target_lang || 'pl');
+            const isSelected = selectedIds.has(item.id);
+
             return (
               <div
                 key={item.id}
-                className="group/card dense-card !bg-[var(--panel)]/15 border border-[var(--border)] hover:border-[var(--accent)]/45 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all duration-150"
+                onClick={(e) => handleItemSelect(e, item, idx, false)}
+                className={`group/card dense-card !bg-[var(--panel)]/15 border rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all duration-150 ${
+                  isSelectionMode ? 'cursor-pointer select-none' : ''
+                } ${
+                  isSelected
+                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/50 bg-[var(--accent)]/[0.04]'
+                    : item.is_favorite
+                    ? 'border-amber-500/40 ring-1 ring-amber-500/20'
+                    : 'border-[var(--border)] hover:border-[var(--accent)]/45'
+                }`}
               >
                 {/* Unified Header Bar */}
                 <div className="dense-card-header !bg-[var(--panel)] !min-h-[36px] !py-1.5 !px-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  {/* Left: Date, Relative Time, Engine Chip, Language Direction */}
+                  {/* Left: Star, Date, Relative Time, Engine Chip, Flag Badges */}
                   <div className="flex flex-wrap items-center gap-2">
+                    {/* Batch Selection Checkbox */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleItemSelect(e, item, idx, true);
+                      }}
+                      className={`w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
+                        isSelected
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs opacity-100'
+                          : isSelectionMode
+                          ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
+                          : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover/card:opacity-70 hover:!opacity-100'
+                      }`}
+                      title={isSelected ? t('history.deselectAll') : `${t('history.selectAll')} (Ctrl+Klik / Shift+Klik)`}
+                    >
+                      <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
+                    </button>
+
+                    {/* Star Favorite Button */}
+                    {onToggleFavorite && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleFavorite(item.id);
+                        }}
+                        className={`p-0.5 rounded transition-colors ${
+                          item.is_favorite
+                            ? 'text-amber-400 hover:text-amber-300'
+                            : 'text-[var(--fg-dim)]/40 hover:text-amber-300'
+                        }`}
+                        title={item.is_favorite ? 'Usuń z ulubionych' : 'Oznacz jako ulubione'}
+                      >
+                        <Star size={13} className={item.is_favorite ? 'fill-current' : ''} />
+                      </button>
+                    )}
+
                     <span className="flex items-center gap-1.5 font-semibold text-[var(--fg-heading)] text-xs">
-                      <Calendar size={13} className="text-[var(--accent)] shrink-0" />
+                      <Calendar size={12} className="text-[var(--accent)] shrink-0" />
                       {formatted}
                     </span>
 
                     {relative && (
-                      <span className="text-[11px] text-[var(--fg-dim)]">
+                      <span className="text-[11px] text-[var(--fg-dim)] font-normal">
                         &bull; {relative}
                       </span>
                     )}
 
                     {/* Provider badge with Brand SVG */}
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-black/35 border border-[var(--border-strong)]/60 text-[var(--fg)]">
-                      <EngineIcon id={item.provider} size={12} />
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] border border-[var(--border-strong)]/60 text-[var(--fg)]">
+                      <EngineIcon id={item.provider} size={11} />
                       <span>{item.provider}</span>
                     </span>
 
-                    {/* Language direction indicator if present */}
-                    {(item.source_lang || item.target_lang) && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-mono bg-black/25 text-[var(--fg-dim)] border border-[var(--border)]">
-                        <span>{item.source_lang || 'auto'}</span>
-                        <span className="text-[var(--accent)]">&rarr;</span>
-                        <span>{item.target_lang || 'pl'}</span>
+                    {/* Flags & Language direction badge */}
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] text-[var(--fg)] border border-[var(--border)]">
+                      <LocaleFlagIcon code={srcLangCode} size={11} />
+                      <span className="font-mono text-[10px] uppercase opacity-85">
+                        {srcLangCode === 'auto' ? 'Auto' : srcLangCode}
                       </span>
-                    )}
+                      <span className="text-[var(--accent)] font-bold px-0.5">&rarr;</span>
+                      <LocaleFlagIcon code={trLangCode} size={11} />
+                      <span className="font-mono text-[10px] uppercase opacity-85">{trLangCode}</span>
+                    </span>
                   </div>
 
                   {/* Right: Quick Action Buttons */}
@@ -762,8 +1324,11 @@ export const HistoryView = ({
                     {item.translated_text && (
                       <button
                         type="button"
-                        onClick={() => copyText(`${item.id}-trans`, item.translated_text!)}
-                        className="px-2 py-0.5 rounded text-[11px] text-[var(--accent)] hover:bg-[var(--accent)]/15 border border-[var(--accent)]/30 transition-colors flex items-center gap-1 font-medium"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          copyText(`${item.id}-trans`, item.translated_text!);
+                        }}
+                        className="px-2.5 py-0.5 rounded-md text-[11px] text-[var(--accent)] hover:bg-[var(--accent)]/15 border border-[var(--accent)]/30 transition-colors flex items-center gap-1.5 font-medium"
                         title={t('ocr.copyTranslation')}
                       >
                         {copiedId === `${item.id}-trans` ? (
@@ -783,7 +1348,10 @@ export const HistoryView = ({
                     {/* Copy Pair Button */}
                     <button
                       type="button"
-                      onClick={() => copyPair(item)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        copyPair(item);
+                      }}
                       className="icon-btn p-1.5 rounded hover:bg-white/10 text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors"
                       title={t('history.copyPair')}
                     >
@@ -798,7 +1366,10 @@ export const HistoryView = ({
                     {onSelectForOcr && (
                       <button
                         type="button"
-                        onClick={() => onSelectForOcr(item.source_text)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectForOcr(item.source_text);
+                        }}
                         className="icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors"
                         title={t('history.useInOcr')}
                       >
@@ -806,11 +1377,14 @@ export const HistoryView = ({
                       </button>
                     )}
 
-                    {/* Delete Entry */}
+                    {/* Delete Entry with Undo */}
                     {onDeleteItem && (
                       <button
                         type="button"
-                        onClick={() => onDeleteItem(item.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteWithUndo(item);
+                        }}
                         className="icon-btn p-1.5 rounded hover:bg-red-500/15 text-[var(--fg-dim)] hover:text-red-400 transition-colors"
                         title={t('history.deleteItem')}
                       >
@@ -825,7 +1399,7 @@ export const HistoryView = ({
                   {/* Left Column: Recognized Text (Original) */}
                   <div className="group/src p-3.5 flex flex-col justify-between">
                     <div>
-                      {/* Sub-header with label and on-hover copy */}
+                      {/* Sub-header with label and on-hover copy / TTS */}
                       <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[var(--border)]/35 text-[11px]">
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] flex items-center gap-1.5">
                           <ScanText size={12} />
@@ -835,18 +1409,36 @@ export const HistoryView = ({
                           </span>
                         </span>
 
-                        <button
-                          type="button"
-                          onClick={() => copyText(`${item.id}-src`, item.source_text)}
-                          className="opacity-0 group-hover/src:opacity-100 p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-all flex items-center gap-1 text-[10px]"
-                          title={t('ocr.copyOriginal')}
-                        >
-                          {copiedId === `${item.id}-src` ? (
-                            <Check size={11} className="text-emerald-400" />
-                          ) : (
-                            <Copy size={11} />
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1 opacity-0 group-hover/src:opacity-100 transition-opacity">
+                          {/* TTS Pronunciation for Source */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              speakText(item.source_text, item.source_lang);
+                            }}
+                            className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors"
+                            title={t('history.listen')}
+                          >
+                            <Volume2 size={11} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copyText(`${item.id}-src`, item.source_text);
+                            }}
+                            className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors"
+                            title={t('ocr.copyOriginal')}
+                          >
+                            {copiedId === `${item.id}-src` ? (
+                              <Check size={11} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={11} />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Text content directly on dark card background */}
@@ -867,7 +1459,7 @@ export const HistoryView = ({
                   <div className="group/tr p-3.5 flex flex-col justify-between bg-[var(--accent)]/[0.012]">
                     {item.translated_text ? (
                       <div>
-                        {/* Sub-header with label and on-hover copy */}
+                        {/* Sub-header with label and on-hover copy / TTS */}
                         <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[var(--border)]/35 text-[11px]">
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)] flex items-center gap-1.5">
                             <Languages size={12} />
@@ -879,18 +1471,36 @@ export const HistoryView = ({
                             )}
                           </span>
 
-                          <button
-                            type="button"
-                            onClick={() => copyText(`${item.id}-trans`, item.translated_text!)}
-                            className="opacity-0 group-hover/tr:opacity-100 p-0.5 rounded text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-all flex items-center gap-1 text-[10px]"
-                            title={t('ocr.copyTranslation')}
-                          >
-                            {copiedId === `${item.id}-trans` ? (
-                              <Check size={11} className="text-emerald-400" />
-                            ) : (
-                              <Copy size={11} />
-                            )}
-                          </button>
+                          <div className="flex items-center gap-1 opacity-0 group-hover/tr:opacity-100 transition-opacity">
+                            {/* TTS Pronunciation for Translation */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                speakText(item.translated_text!, item.target_lang);
+                              }}
+                              className="p-1 rounded text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-colors"
+                              title={t('history.listen')}
+                            >
+                              <Volume2 size={11} />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyText(`${item.id}-trans`, item.translated_text!);
+                              }}
+                              className="p-1 rounded text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-colors"
+                              title={t('ocr.copyTranslation')}
+                            >
+                              {copiedId === `${item.id}-trans` ? (
+                                <Check size={11} className="text-emerald-400" />
+                              ) : (
+                                <Copy size={11} />
+                              )}
+                            </button>
+                          </div>
                         </div>
 
                         {/* Text content directly on dark card background */}
@@ -919,7 +1529,10 @@ export const HistoryView = ({
                   <div className="border-t border-[var(--border)]/40 bg-[var(--panel)]/25 px-3 py-1 flex items-center justify-center">
                     <button
                       type="button"
-                      onClick={() => toggleExpand(item.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleExpand(item.id);
+                      }}
                       className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 font-medium transition-colors"
                     >
                       {isExpanded ? (
@@ -941,6 +1554,129 @@ export const HistoryView = ({
           })
         )}
       </div>
+
+      {/* Floating Batch Selection Toolbar */}
+      {isSelectionMode && (
+        <div className="absolute bottom-4 inset-x-3 sm:inset-x-6 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 bg-[var(--menu-bg)]/95 border border-[var(--border-strong)] shadow-2xl rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-40 animate-in slide-in-from-bottom-4 duration-150 backdrop-blur-md">
+          {/* Left: Counter & Select/Deselect All & Shortcut hints */}
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)]">
+              <CheckSquare size={14} className="text-[var(--accent)]" />
+              <span>{t('history.selectedCount', { count: selectedIds.size })}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={handleToggleSelectAll}
+              className="text-[11px] text-[var(--accent)] hover:underline font-medium px-1.5 py-0.5 rounded hover:bg-[var(--accent)]/10 transition-colors"
+            >
+              {selectedIds.size === filtered.length && filtered.length > 0
+                ? t('history.deselectAll')
+                : `${t('history.selectAll')} (${filtered.length})`}
+            </button>
+
+            {/* Desktop Shortcut Badges */}
+            <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-[var(--border)] text-[10.5px] text-[var(--fg-dim)] select-none">
+              <span className="flex items-center gap-1" title="Zaznacz zakres klikając z wciśniętym Shift">
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Shift+Klik</kbd>
+                <span>{t('history.rangeSelect')}</span>
+              </span>
+              <span className="flex items-center gap-1" title="Zaznacz wszystkie widoczne wpisy">
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Ctrl+A</kbd>
+                <span>{t('common.all')}</span>
+              </span>
+              <span className="flex items-center gap-1" title="Usuń zaznaczone wpisy">
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Del</kbd>
+                <span>{t('common.delete')}</span>
+              </span>
+              <span className="flex items-center gap-1" title="Kopiuj zaznaczone wpisy do schowka">
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Ctrl+C</kbd>
+                <span>{t('common.copy')}</span>
+              </span>
+              <span className="flex items-center gap-1" title="Odznacz i wyjdź z trybu zaznaczania">
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Esc</kbd>
+                <span>{t('common.close')}</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Actions */}
+          <div className="flex items-center gap-1.5">
+            {/* Copy Selected */}
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={handleCopySelected}
+              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg disabled:opacity-40"
+              title={`${t('history.copySelected')} (Ctrl+C)`}
+            >
+              {copiedBatch ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+              <span>{t('history.copySelected')}</span>
+            </button>
+
+            {/* Export Selected */}
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={handleExportSelected}
+              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg disabled:opacity-40"
+              title={t('history.exportSelected')}
+            >
+              <Download size={12} />
+              <span>{t('history.exportSelected')}</span>
+            </button>
+
+            {/* Delete Selected */}
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={handleDeleteSelected}
+              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg text-red-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 transition-colors"
+              title={`${t('history.deleteSelected')} (Del)`}
+            >
+              <Trash2 size={12} />
+              <span>{t('history.deleteSelected')}</span>
+            </button>
+
+            {/* Exit Selection Mode Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsSelectionMode(false);
+                setSelectedIds(new Set());
+                setLastSelectedId(null);
+              }}
+              className="p-1 rounded-lg text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors ml-1"
+              title={`${t('common.cancel')} (Esc)`}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Undo Toast Notification */}
+      {(recentlyDeleted || recentlyDeletedBatch) && (
+        <div
+          className={`absolute ${
+            isSelectionMode ? 'bottom-16' : 'bottom-5'
+          } left-1/2 -translate-x-1/2 bg-[var(--panel)] border border-[var(--border-strong)] text-[var(--fg)] text-xs px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 z-50 animate-in slide-in-from-bottom-3 duration-200`}
+        >
+          <span>
+            {recentlyDeletedBatch
+              ? t('history.batchDeleted', { count: recentlyDeletedBatch.items.length })
+              : t('history.itemDeleted')}
+          </span>
+          <button
+            type="button"
+            onClick={recentlyDeletedBatch ? handleUndoBatchDelete : handleUndoDelete}
+            className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors text-[11.5px]"
+          >
+            <RotateCcw size={11} />
+            <span>{t('history.undo')}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -23,6 +23,7 @@ impl WindowsOcr {
 
         let temp_file = temp_dir.join(format!("ocr_win_{}.png", uuid::Uuid::new_v4()));
 
+        // Keep raw image bytes without artificial gamma distortion
         tokio::fs::write(&temp_file, image_bytes)
             .await
             .map_err(|e| format!("Failed to write temp image: {}", e))?;
