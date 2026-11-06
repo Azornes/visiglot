@@ -1,10 +1,10 @@
-# Project Agent Instructions - OCR & Subtitle Translator
+# Project Agent Instructions - Visiglot
 
 ## Project Context
 
 This repository is a high-performance desktop application for screen OCR, live translation, and subtitle processing:
 
-- Application: `OCR & Subtitle Translator` (`ocr-subtitle-translator`)
+- Application: `Visiglot` (`visiglot`)
 - Architecture: **Tauri 2** (Rust backend) + **React 19** (TypeScript + Vite 8 + TailwindCSS v4 + Lucide Icons + Oxlint)
 - Project root: `d:\Programowanie\Projekty\Rust\ocrTranslator-Rust`
 - Rust backend root: `d:\Programowanie\Projekty\Rust\ocrTranslator-Rust\src-tauri`

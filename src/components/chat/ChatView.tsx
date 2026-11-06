@@ -201,13 +201,13 @@ export const ChatView = ({ settings }: ChatViewProps) => {
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden p-6 pt-4 flex flex-col gap-4">
+      <div className="flex-1 overflow-hidden p-3 gap-2.5 flex flex-col">
 
       {/* Channel Header Banner */}
       <div className="settings-card">
         <div className="settings-card-header">
           <div className="settings-card-title">
-            <Bot size={18} color="var(--accent)" />
+            <Bot size={15} color="var(--accent)" />
             <h3>{activeChannel.name}</h3>
             <span className="text-xs text-[var(--fg-dim)] hidden sm:inline">
               — {activeChannel.systemHint}
@@ -221,10 +221,10 @@ export const ChatView = ({ settings }: ChatViewProps) => {
               type="button"
               onClick={handleClearChannel}
               className="btn-secondary"
-              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+              style={{ padding: '3px 8px', fontSize: '11px' }}
               title="Wyczyść historię tej karty"
             >
-              <Trash2 size={13} />
+              <Trash2 size={12} />
               <span>Wyczyść</span>
             </button>
           </div>
@@ -268,26 +268,26 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       </div>
 
       {/* Chat Messages Stream */}
-      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-4 overflow-y-auto space-y-4 shadow-inner">
+      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg p-3 overflow-y-auto space-y-2.5 shadow-inner">
         {activeChannel.messages.map((msg) => (
           <div
             key={msg.id}
-            className={`flex gap-3 max-w-3xl ${
+            className={`flex gap-2.5 max-w-3xl ${
               msg.sender === 'user' ? 'ml-auto flex-row-reverse' : ''
             }`}
           >
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-xs ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-xs ${
                 msg.sender === 'user'
                   ? 'bg-[var(--accent)] shadow-md'
                   : 'bg-[var(--control-bg)] border border-[var(--border-strong)] text-[var(--fg-heading)]'
               }`}
             >
-              {msg.sender === 'user' ? <User size={15} /> : <Bot size={15} color="var(--accent)" />}
+              {msg.sender === 'user' ? <User size={13} /> : <Bot size={13} color="var(--accent)" />}
             </div>
 
             <div
-              className={`rounded-2xl p-3.5 text-xs leading-relaxed shadow-sm relative group border ${
+              className={`rounded-xl p-2.5 text-xs leading-relaxed shadow-sm relative group border ${
                 msg.sender === 'user'
                   ? 'bg-[var(--accent)] text-white border-transparent rounded-tr-none'
                   : 'bg-[var(--panel)] border-[var(--border)] text-[var(--fg)] rounded-tl-none'
@@ -308,7 +308,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
               <button
                 type="button"
                 onClick={() => copyMessage(msg.id, msg.content)}
-                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 hover:bg-black/30 rounded text-slate-300 hover:text-white transition"
+                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] transition cursor-pointer"
                 title="Kopiuj treść"
               >
                 {copiedId === msg.id ? (
@@ -323,8 +323,8 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       </div>
 
       {/* Bottom Message Input Box */}
-      <div className="settings-card" style={{ padding: '10px 14px' }}>
-        <div className="flex items-center gap-3">
+      <div className="settings-card" style={{ padding: '8px 12px' }}>
+        <div className="flex items-center gap-2.5">
           <textarea
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
@@ -344,12 +344,12 @@ export const ChatView = ({ settings }: ChatViewProps) => {
             onClick={() => handleSend()}
             disabled={!inputText.trim() || isLoading}
             className="btn-primary"
-            style={{ padding: '10px 16px' }}
+            style={{ padding: '8px 14px' }}
           >
             {isLoading ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             ) : (
-              <Send size={15} />
+              <Send size={14} />
             )}
             <span>Wyślij</span>
           </button>

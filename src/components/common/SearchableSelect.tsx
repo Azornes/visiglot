@@ -78,32 +78,53 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
   const updateMenuPosition = useCallback(() => {
     if (!buttonRef.current) return;
-    const rect = buttonRef.current.getBoundingClientRect();
-    const margin = 16;
+    const btn = buttonRef.current;
+    const rect = btn.getBoundingClientRect();
+
+    // In modern Chromium / WebView2, getBoundingClientRect returns coordinates in visual pixels.
+    // When elements are portalled into document.body, they inherit document.documentElement.style.zoom.
+    // To position a fixed element inside the zoomed DOM tree accurately, visual coordinates
+    // must be converted to the zoomed element's CSS pixels by dividing by zoom.
+    const zoom =
+      (btn && 'currentCSSZoom' in btn && typeof (btn as any).currentCSSZoom === 'number' && (btn as any).currentCSSZoom > 0
+        ? (btn as any).currentCSSZoom
+        : undefined) ||
+      (typeof document !== 'undefined'
+        ? parseFloat(document.documentElement.style.zoom || window.getComputedStyle(document.documentElement).zoom)
+        : 1) ||
+      1;
+
+    const margin = 16 * zoom;
     const spaceBelow = window.innerHeight - rect.bottom - margin;
     const spaceAbove = rect.top - margin;
 
     // Minimum sensible height is ~240px; if space below is >= 260px or more than space above, open bottom
     const placement: 'bottom' | 'top' =
-      spaceBelow < 260 && spaceAbove > spaceBelow ? 'top' : 'bottom';
+      spaceBelow < 260 * zoom && spaceAbove > spaceBelow ? 'top' : 'bottom';
 
     const availableSpace = placement === 'bottom' ? spaceBelow : spaceAbove;
     // Cap at 750px or 85% of window height so it never exceeds window, but is as tall as possible
-    const maxHeight = Math.max(220, Math.min(availableSpace, Math.floor(window.innerHeight * 0.85), 750));
+    const visualMaxHeight = Math.max(
+      220 * zoom,
+      Math.min(availableSpace, Math.floor(window.innerHeight * 0.85), 750 * zoom)
+    );
 
-    const targetWidth = Math.max(rect.width, 320);
-    let left = rect.left;
-    if (left + targetWidth > window.innerWidth - 12) {
-      left = Math.max(12, window.innerWidth - targetWidth - 12);
+    const minVisualWidth = 320 * zoom;
+    const visualWidth = Math.max(rect.width, minVisualWidth);
+
+    let visualLeft = rect.left;
+    const rightMargin = 12 * zoom;
+    if (visualLeft + visualWidth > window.innerWidth - rightMargin) {
+      visualLeft = Math.max(rightMargin, window.innerWidth - visualWidth - rightMargin);
     }
 
-    const top = placement === 'bottom' ? rect.bottom + 6 : rect.top - 6;
+    const visualTop = placement === 'bottom' ? rect.bottom + 6 * zoom : rect.top - 6 * zoom;
 
     setMenuCoords({
-      top,
-      left,
-      width: targetWidth,
-      maxHeight,
+      top: visualTop / zoom,
+      left: visualLeft / zoom,
+      width: visualWidth / zoom,
+      maxHeight: visualMaxHeight / zoom,
       placement,
     });
   }, []);
@@ -258,17 +279,17 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   const getBadgeStyle = (type?: SearchableSelectOption['badgeType']) => {
     switch (type) {
       case 'dll':
-        return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+        return 'select-badge-dll';
       case 'free':
-        return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+        return 'select-badge-free';
       case 'api':
-        return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+        return 'select-badge-api';
       case 'offline':
-        return 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+        return 'select-badge-offline';
       case 'dynamic':
-        return 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30';
+        return 'select-badge-dynamic';
       default:
-        return 'bg-zinc-800 text-zinc-300 border-zinc-700';
+        return 'select-badge-default';
     }
   };
 
@@ -290,14 +311,14 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         onKeyDown={handleKeyDown}
         className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg border text-left transition-all ${
           isOpen
-            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/20 bg-[#222220]'
-            : 'border-[var(--border)] hover:border-[var(--accent)]/50 bg-[#222220]'
+            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/20 bg-[var(--control-bg)] text-[var(--fg)]'
+            : 'border-[var(--border)] hover:border-[var(--accent)]/50 bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)]'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {selectedOption ? (
             <>
-              <div className="w-6 h-6 rounded-md bg-black/40 flex items-center justify-center shrink-0 border border-white/10">
+              <div className="w-6 h-6 rounded-md bg-[var(--panel)] flex items-center justify-center shrink-0 border border-[var(--border)]">
                 {selectedOption.icon ? (
                   selectedOption.icon
                 ) : (
@@ -343,19 +364,21 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         createPortal(
           <div
             ref={menuRef}
-            className={`fixed z-[99999] bg-[#1c1c1b] border border-[#484640] rounded-xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col ${menuClassName}`}
+            data-theme={document.documentElement.getAttribute('data-theme') || undefined}
+            className={`fixed z-[99999] bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl overflow-hidden flex flex-col text-[var(--fg)] shadow-2xl ${menuClassName}`}
             style={{
               top: `${menuCoords.top}px`,
               left: `${menuCoords.left}px`,
               width: `${menuCoords.width}px`,
               transform: menuCoords.placement === 'top' ? 'translateY(-100%)' : 'none',
               maxHeight: `${menuCoords.maxHeight}px`,
+              boxShadow: 'var(--shadow-lg)',
             }}
           >
             {/* Live Search Input Bar */}
-            <div className="p-2 border-b border-[#383632] bg-[#161615] shrink-0">
+            <div className="p-2 border-b border-[var(--border)] bg-[var(--panel)] shrink-0">
               <div className="relative flex items-center">
-                <Search size={14} className="absolute left-2.5 text-[var(--fg-dim)]" />
+                <Search size={14} className="absolute left-2.5 text-[var(--fg-dim)] pointer-events-none" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -366,13 +389,13 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                   }}
                   onKeyDown={handleKeyDown}
                   placeholder={searchPlaceholder}
-                  className="w-full bg-[#10100f] border border-[#3f3e3a] rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-[var(--fg-dim)] focus:outline-none focus:border-[var(--accent)]"
+                  className="w-full bg-[var(--control-bg)] border border-[var(--border)] rounded-lg pl-8 pr-7 py-1.5 text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:outline-none focus:border-[var(--accent)] transition-colors"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2 text-[var(--fg-dim)] hover:text-white p-0.5 rounded"
+                    className="absolute right-2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
                   >
                     <X size={13} />
                   </button>
@@ -381,7 +404,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             </div>
 
             {/* Options List - Dynamic Full Height to display maximum visible items */}
-            <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[#1c1c1b]">
+            <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[var(--menu-bg)]">
               {filteredGroups.length === 0 ? (
                 <div className="py-6 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-1.5">
                   <Search size={20} className="opacity-30" />
@@ -391,12 +414,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                 filteredGroups.map((group, groupIdx) => (
                   <div key={groupIdx} className="flex flex-col">
                     {group.label && (
-                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] bg-[#161615] flex items-center justify-between border-y border-[#2f2e2a] my-1 first:mt-0">
+                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] bg-[var(--panel-hover)] flex items-center justify-between border-y border-[var(--border)] my-1 first:mt-0">
                         <span className="flex items-center gap-1.5">
                           {group.icon}
                           {group.label}
                         </span>
-                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#10100f] border border-[#383632] text-[var(--fg-dim)] font-mono">
+                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] font-mono">
                           {group.options.length}
                         </span>
                       </div>
@@ -418,14 +441,14 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                           }}
                           className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-all ${
                             isSelected
-                              ? 'bg-[var(--accent)]/20 text-white border border-[var(--accent)]/50'
+                              ? 'bg-[var(--accent)]/15 text-[var(--fg-heading)] border border-[var(--accent)]/50 font-medium'
                               : isHighlighted
-                              ? 'bg-[#2b2b28] text-white'
-                              : 'hover:bg-[#262624] text-[var(--fg)]'
+                              ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)]'
+                              : 'hover:bg-[var(--panel-hover)] text-[var(--fg)]'
                           } ${option.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="w-6 h-6 rounded-md bg-black/40 flex items-center justify-center shrink-0 border border-white/10">
+                            <div className="w-6 h-6 rounded-md bg-[var(--panel)] flex items-center justify-center shrink-0 border border-[var(--border)]">
                               {option.icon ? (
                                 option.icon
                               ) : (
@@ -434,7 +457,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                             </div>
                             <div className="flex flex-col min-w-0 flex-1">
                               <div className="flex items-center gap-2">
-                                <span className={`text-xs font-medium truncate ${isSelected ? 'text-[var(--accent)] font-semibold' : 'text-white'}`}>
+                                <span className={`text-xs font-medium truncate ${isSelected ? 'text-[var(--accent)] font-semibold' : 'text-[var(--fg-heading)]'}`}>
                                   {option.label}
                                 </span>
                                 {option.badge && (
@@ -448,7 +471,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                                 )}
                               </div>
                               {option.description && (
-                                <span className="text-[10.5px] text-[#a8a69e] truncate mt-0.5">
+                                <span className="text-[10.5px] text-[var(--fg-dim)] truncate mt-0.5">
                                   {option.description}
                                 </span>
                               )}

@@ -2,7 +2,7 @@
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 chcp 65001 >nul
-title OCR Subtitle Translator - Szybki Start DEV
+title Visiglot - Szybki Start DEV
 
 :: Inicjalizacja kolorów ANSI dla Windows 10/11
 for /f "tokens=1,2 delims=#" %%a in ('"prompt #$H#$E# & echo on & for %%b in (1) do rem"') do set "ESC=%%b"
@@ -17,7 +17,7 @@ set "C_GRAY=%ESC%[90m"
 
 echo.
 echo   %C_CYAN%╭────────────────────────────────────────────────────────────────────────╮%C_RESET%
-echo   %C_CYAN%│%C_RESET%        %C_BOLD%%C_WHITE%OCR SUBTITLE TRANSLATOR - ŚRODOWISKO DEWELOPERSKIE%C_RESET%        %C_CYAN%│%C_RESET%
+echo   %C_CYAN%│%C_RESET%                 %C_BOLD%%C_WHITE%VISIGLOT - ŚRODOWISKO DEWELOPERSKIE%C_RESET%                  %C_CYAN%│%C_RESET%
 echo   %C_CYAN%╰────────────────────────────────────────────────────────────────────────╯%C_RESET%
 echo.
 
@@ -88,6 +88,8 @@ if not exist "node_modules\" (
 )
 
 :: 3. Bezpieczne zamykanie WYŁĄCZNIE instancji TEJ aplikacji (nigdy globalnych narzędzi typu cargo/python!)
+call :check_running_process "visiglot.exe"
+call :check_running_process "Visiglot.exe"
 call :check_running_process "ocr-subtitle-translator.exe"
 call :check_running_process "ocr_subtitle_translator.exe"
 
@@ -101,8 +103,8 @@ for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 "') do (
 )
 if "!PORT_IN_USE!"=="1" (
     echo %C_YELLOW%[PORT-CHECK] Wykryto aktywność na porcie 5173 [PID: !PORT_PID!].%C_RESET%
-    echo %C_GRAY%Czyszczenie zawieszonych procesów powiązanych z projektem ocrTranslator-Rust...%C_RESET%
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in 'cargo.exe','rustc.exe','node.exe') -and ($_.CommandLine -like '*ocrTranslator-Rust*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+    echo %C_GRAY%Czyszczenie zawieszonych procesów powiązanych z projektem Visiglot...%C_RESET%
+    taskkill /F /PID !PORT_PID! >nul 2>&1
     ping 127.0.0.1 -n 2 >nul
 ) else (
     echo   %C_GREEN%  ✓ Port deweloperski 5173 jest wolny.%C_RESET%

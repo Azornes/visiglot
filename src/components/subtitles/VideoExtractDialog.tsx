@@ -93,9 +93,9 @@ export const VideoExtractDialog = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
       <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)] bg-[var(--bg-header)]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] bg-[var(--bg-header)]">
           <div className="flex items-center gap-2">
-            <Film size={16} color="var(--accent)" />
+            <Film size={15} color="var(--accent)" />
             <h3 className="text-sm font-semibold text-[var(--fg)]">
               Wyodrębnij napisy z pliku wideo (FFmpeg)
             </h3>
@@ -111,7 +111,7 @@ export const VideoExtractDialog = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 flex flex-col gap-4">
+        <div className="p-3.5 flex flex-col gap-2.5">
           <div className="form-group">
             <label className="form-label text-xs">Ścieżka pliku wideo (MKV, MP4):</label>
             <div className="flex gap-2">
@@ -150,7 +150,7 @@ export const VideoExtractDialog = ({
                     className={`flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
                       selectedTrackIndex === t.track_index
                         ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-semibold'
-                        : 'border-[var(--border)] bg-black/20 text-[var(--fg-dim)] hover:border-[var(--border-hover)]'
+                        : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 truncate">
@@ -163,7 +163,7 @@ export const VideoExtractDialog = ({
                       <FileText size={14} color="var(--accent)" />
                       <span className="truncate">{t.display_name}</span>
                     </div>
-                    <span className="text-[10.5px] uppercase font-mono px-2 py-0.5 rounded bg-black/30 border border-white/10">
+                    <span className="text-[10.5px] uppercase font-mono px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)]">
                       {t.codec_name}
                     </span>
                   </label>

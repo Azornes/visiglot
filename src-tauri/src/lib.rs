@@ -51,8 +51,13 @@ pub fn run() {
                                     return;
                                 }
                             }
+                            if let Ok(glob_sc) = s.ui.global_hotkey.parse::<Shortcut>() {
+                                if shortcut == &glob_sc {
+                                    let _ = app.emit("trigger-global-capture", ());
+                                    return;
+                                }
+                            }
                         }
-                        let _ = app.emit("trigger-global-capture", ());
                     }
                 })
                 .build(),
@@ -61,7 +66,7 @@ pub fn run() {
             let app_data_dir = app
                 .path()
                 .app_data_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("ocr_subtitle_translator"));
+                .unwrap_or_else(|_| std::env::temp_dir().join("visiglot"));
             let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
 
@@ -78,6 +83,9 @@ pub fn run() {
 
             // Restore saved window state (position, size, maximized)
             if let Some(window) = app.get_webview_window("main") {
+                if let Some(icon) = app.default_window_icon() {
+                    let _ = window.set_icon(icon.clone());
+                }
                 if let Some(state) = config::load_window_state(&app_data_dir) {
                     if state.width >= 600 && state.height >= 400 {
                         let _ = window.set_size(tauri::PhysicalSize::new(state.width, state.height));
@@ -110,64 +118,17 @@ pub fn run() {
                 }
             }
 
-            let (hotkey_str, selection_hotkey_str, replace_hotkey_str, dictation_hotkey_str) = {
-                let settings = settings_manager.get();
-                (
-                    settings.ui.global_hotkey.clone(),
-                    settings.ui.selection_hotkey.clone(),
-                    settings.ui.replace_hotkey.clone(),
-                    settings.ui.dictation_hotkey.clone(),
-                )
-            };
-
-            // Register default or configured screen capture hotkey (e.g. "Control+Alt+x" or "Ctrl+Alt+X")
-            if let Ok(shortcut) = hotkey_str.parse::<Shortcut>() {
-                if let Err(e) = app.global_shortcut().register(shortcut) {
-                    log::warn!("[Shortcut] Failed to register global shortcut '{}': {}", hotkey_str, e);
-                } else {
-                    log::info!("[Shortcut] Registered global shortcut: {}", hotkey_str);
-                }
-            } else if let Ok(fallback) = "Ctrl+Alt+X".parse::<Shortcut>() {
-                let _ = app.global_shortcut().register(fallback);
-            }
-
-            // Register selection translate hotkey (划词翻译)
-            if let Ok(sel_shortcut) = selection_hotkey_str.parse::<Shortcut>() {
-                if let Err(e) = app.global_shortcut().register(sel_shortcut) {
-                    log::warn!("[Shortcut] Failed to register selection shortcut '{}': {}", selection_hotkey_str, e);
-                } else {
-                    log::info!("[Shortcut] Registered selection translate shortcut: {}", selection_hotkey_str);
-                }
-            } else if let Ok(fallback) = "Control+Alt+S".parse::<Shortcut>() {
-                let _ = app.global_shortcut().register(fallback);
-            }
-
-            // Register selection translate & replace hotkey (Zastąp zaznaczenie tłumaczeniem)
-            if let Ok(rep_shortcut) = replace_hotkey_str.parse::<Shortcut>() {
-                if let Err(e) = app.global_shortcut().register(rep_shortcut) {
-                    log::warn!("[Shortcut] Failed to register replace shortcut '{}': {}", replace_hotkey_str, e);
-                } else {
-                    log::info!("[Shortcut] Registered selection replace shortcut: {}", replace_hotkey_str);
-                }
-            } else if let Ok(fallback) = "Control+Alt+R".parse::<Shortcut>() {
-                let _ = app.global_shortcut().register(fallback);
-            }
-
-            // Register global dictation hotkey (Push-to-Talk / Dictate & Paste)
-            if let Ok(dict_shortcut) = dictation_hotkey_str.parse::<Shortcut>() {
-                if let Err(e) = app.global_shortcut().register(dict_shortcut) {
-                    log::warn!("[Shortcut] Failed to register dictation shortcut '{}': {}", dictation_hotkey_str, e);
-                } else {
-                    log::info!("[Shortcut] Registered dictation shortcut: {}", dictation_hotkey_str);
-                }
-            } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
-                let _ = app.global_shortcut().register(fallback);
-            }
+            let settings = settings_manager.get();
+            update_global_shortcuts(app.handle(), &settings);
 
             // Start background Clipboard Watcher
             let clipboard_watcher = Arc::new(clipboard_watcher::ClipboardWatcher::new());
             clipboard_watcher.start(app.handle().clone(), settings_manager.clone());
             app.manage(clipboard_watcher);
+
+            // Initialize Game Text Hooker Service
+            let hooker_service = Arc::new(commands::hooker_commands::TextHookerService::new());
+            app.manage(hooker_service);
 
             Ok(())
         })
@@ -178,6 +139,7 @@ pub fn run() {
             commands::ocr_last_saved_area,
             commands::ocr_image_base64,
             commands::ocr_image_multi,
+            commands::clean_text,
             commands::get_dynamic_ocr_engines,
             commands::reload_dynamic_ocr_engines,
             commands::toggle_dynamic_ocr_engine,
@@ -217,6 +179,15 @@ pub fn run() {
             commands::launch_grok_web,
             commands::get_grok_web_status,
             commands::test_grok_web_translation,
+            commands::get_hookable_processes,
+            commands::attach_text_hook,
+            commands::detach_text_hook,
+            commands::get_text_hook_status,
+            commands::log_client_message,
+            commands::open_logs_folder,
+            commands::get_logs_path,
+            commands::get_system_diagnostics,
+            commands::get_recent_backend_logs,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {
@@ -247,4 +218,53 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSettings) {
+    let global_shortcut = app.global_shortcut();
+    let _ = global_shortcut.unregister_all();
+
+    // Register screen capture hotkey (e.g. "Control+Alt+Q")
+    if let Ok(shortcut) = settings.ui.global_hotkey.parse::<Shortcut>() {
+        if let Err(e) = global_shortcut.register(shortcut) {
+            log::warn!("[Shortcut] Failed to register global shortcut '{}': {}", settings.ui.global_hotkey, e);
+        } else {
+            log::info!("[Shortcut] Registered global shortcut: {}", settings.ui.global_hotkey);
+        }
+    } else if let Ok(fallback) = "Control+Alt+Q".parse::<Shortcut>() {
+        let _ = global_shortcut.register(fallback);
+    }
+
+    // Register selection translate hotkey (e.g. "Control+Alt+T")
+    if let Ok(sel_shortcut) = settings.ui.selection_hotkey.parse::<Shortcut>() {
+        if let Err(e) = global_shortcut.register(sel_shortcut) {
+            log::warn!("[Shortcut] Failed to register selection shortcut '{}': {}", settings.ui.selection_hotkey, e);
+        } else {
+            log::info!("[Shortcut] Registered selection translate shortcut: {}", settings.ui.selection_hotkey);
+        }
+    } else if let Ok(fallback) = "Control+Alt+T".parse::<Shortcut>() {
+        let _ = global_shortcut.register(fallback);
+    }
+
+    // Register selection translate & replace hotkey (e.g. "Control+Alt+R")
+    if let Ok(rep_shortcut) = settings.ui.replace_hotkey.parse::<Shortcut>() {
+        if let Err(e) = global_shortcut.register(rep_shortcut) {
+            log::warn!("[Shortcut] Failed to register replace shortcut '{}': {}", settings.ui.replace_hotkey, e);
+        } else {
+            log::info!("[Shortcut] Registered selection replace shortcut: {}", settings.ui.replace_hotkey);
+        }
+    } else if let Ok(fallback) = "Control+Alt+R".parse::<Shortcut>() {
+        let _ = global_shortcut.register(fallback);
+    }
+
+    // Register global dictation hotkey (e.g. "Control+Alt+D")
+    if let Ok(dict_shortcut) = settings.ui.dictation_hotkey.parse::<Shortcut>() {
+        if let Err(e) = global_shortcut.register(dict_shortcut) {
+            log::warn!("[Shortcut] Failed to register dictation shortcut '{}': {}", settings.ui.dictation_hotkey, e);
+        } else {
+            log::info!("[Shortcut] Registered dictation shortcut: {}", settings.ui.dictation_hotkey);
+        }
+    } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
+        let _ = global_shortcut.register(fallback);
+    }
 }

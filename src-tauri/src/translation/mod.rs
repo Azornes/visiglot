@@ -1,17 +1,21 @@
+pub mod cdp_browser;
 pub mod custom_llm;
 pub mod deepl;
 pub mod dynamic;
 pub mod google_free;
 pub mod grok;
+pub mod grok_web;
 pub mod languages;
 pub mod native_plugin;
 pub mod trait_def;
 
+pub use cdp_browser::{CdpBrowserManager, GrokWebStatus};
 pub use custom_llm::CustomLlmTranslator;
 pub use deepl::DeepLTranslator;
 pub use dynamic::{DynamicTranslatorInfo, DynamicTranslatorManager, DynamicTranslatorProvider};
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
+pub use grok_web::GrokWebTranslator;
 pub use languages::{get_available_languages, normalize_language_code};
 pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
@@ -80,6 +84,14 @@ impl TranslationManager {
                     ))
                 }
             }
+            "GrokWeb" => {
+                Box::new(GrokWebTranslator::new(
+                    settings.grok_browser_type.clone(),
+                    settings.grok_chrome_path.clone(),
+                    settings.grok_port,
+                    settings.grok_web_url.clone(),
+                ))
+            }
             "Grok" => {
                 if native_mgr.has_translator("grok_translator_plugin") {
                     Box::new(NativePluginTranslator::new("grok_translator_plugin", config_json))
@@ -87,7 +99,9 @@ impl TranslationManager {
                     Box::new(GrokTranslator::new(
                         settings.openai_api_key.clone(),
                         settings.grok_chrome_path.clone(),
-                        settings.grok_chromedriver_path.clone(),
+                        settings.grok_browser_type.clone(),
+                        settings.grok_port,
+                        settings.grok_web_url.clone(),
                     ))
                 }
             }

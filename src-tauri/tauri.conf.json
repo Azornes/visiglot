@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "OCR & Subtitle Translator",
+  "productName": "Visiglot",
   "version": "3.1.0",
-  "identifier": "com.azornes.ocrtranslator",
+  "identifier": "com.azornes.visiglot",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OCR & Subtitle Translator",
+        "title": "Visiglot",
         "width": 1280,
         "height": 840,
         "minWidth": 960,
@@ -26,8 +26,10 @@
         "label": "quick-popup",
         "title": "Quick Translate",
         "url": "index.html?window=quick-popup",
-        "width": 460,
-        "height": 280,
+        "width": 480,
+        "height": 310,
+        "minWidth": 380,
+        "minHeight": 220,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

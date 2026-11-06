@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for OCR and Subtitle Translator",
+  "description": "Default permissions for Visiglot",
   "windows": [
     "*"
   ],

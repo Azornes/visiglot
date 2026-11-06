@@ -227,6 +227,17 @@ export interface ColorSpan {
   is_accent: boolean;
 }
 
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type BlockKind = 'paragraph' | 'header' | 'single_line_widget' | 'table_cell';
+export type OverflowAxis = 'horizontal_only' | 'vertical_only' | 'both' | 'none';
+export type HorizontalAlign = 'left' | 'center' | 'right';
+
 export interface DetectedLine {
   text: string;
   x: number;
@@ -242,6 +253,13 @@ export interface DetectedLine {
   is_bold?: boolean;
   line_count?: number;
   color_spans?: ColorSpan[];
+  tight_bounds?: Rect;
+  safe_bounds?: Rect;
+  block_kind?: BlockKind;
+  allowed_overflow?: OverflowAxis;
+  alignment?: HorizontalAlign;
+  inpainted_patch_url?: string;
+  inpaint_bounds?: Rect;
 }
 
 export interface TextColorProfile {
@@ -332,3 +350,12 @@ export interface MultiTranslationResult {
   error?: string | null;
   duration_ms: number;
 }
+
+export interface SystemDiagnostics {
+  app_version: string;
+  os: string;
+  arch: string;
+  log_dir: string;
+  log_file: string;
+}
+

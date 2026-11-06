@@ -91,9 +91,9 @@ export const QueuePanel = ({
         </div>
       </div>
 
-      <div className="p-4 bg-[var(--bg)]">
+      <div className="p-2.5 bg-[var(--bg)]">
         {queue.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-6 text-center border-2 border-dashed border-[var(--border)] rounded-lg text-[var(--fg-dim)] text-xs gap-1">
+          <div className="flex flex-col items-center justify-center p-3.5 text-center border-2 border-dashed border-[var(--border)] rounded-lg text-[var(--fg-dim)] text-xs gap-1">
             <span>Przeciągnij i upuść pliki napisów (.srt, .ass, .ssa) tutaj</span>
             <span className="opacity-60 text-[11px]">Pliki będą tłumaczone kolejno po kliknięciu Start</span>
           </div>

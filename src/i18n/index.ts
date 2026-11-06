@@ -33,6 +33,7 @@ export function detectInitialLocale(): SupportedLocale {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const stored =
+        window.localStorage.getItem('visiglot_locale') ||
         window.localStorage.getItem('ocr_translator_locale') ||
         window.localStorage.getItem('agent_monitor_locale');
       if (stored) {
@@ -41,7 +42,9 @@ export function detectInitialLocale(): SupportedLocale {
       }
 
       // Also check settings if present in localStorage
-      const appSettingsRaw = window.localStorage.getItem('ocr_translator_settings');
+      const appSettingsRaw =
+        window.localStorage.getItem('visiglot_settings') ||
+        window.localStorage.getItem('ocr_translator_settings');
       if (appSettingsRaw) {
         const parsed = JSON.parse(appSettingsRaw);
         if (parsed.ui?.language) {
@@ -87,7 +90,7 @@ i18n.on('languageChanged', (lng: string) => {
   applyHtmlAttributes(norm);
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      window.localStorage.setItem('ocr_translator_locale', norm);
+      window.localStorage.setItem('visiglot_locale', norm);
     } catch {
       // ignore
     }

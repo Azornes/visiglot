@@ -20,6 +20,40 @@ pub struct ColorSpan {
     pub is_accent: bool,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockKind {
+    Paragraph,
+    Header,
+    SingleLineWidget,
+    TableCell,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OverflowAxis {
+    HorizontalOnly,
+    VerticalOnly,
+    Both,
+    None,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HorizontalAlign {
+    Left,
+    Center,
+    Right,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct DetectedLine {
     pub text: String,
@@ -44,6 +78,20 @@ pub struct DetectedLine {
     pub line_count: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_spans: Option<Vec<ColorSpan>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tight_bounds: Option<Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe_bounds: Option<Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_kind: Option<BlockKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_overflow: Option<OverflowAxis>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<HorizontalAlign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inpainted_patch_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inpaint_bounds: Option<Rect>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

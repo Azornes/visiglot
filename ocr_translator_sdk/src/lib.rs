@@ -37,10 +37,22 @@ pub trait SpeechEngine: Send + Sync {
     ) -> RResult<RString, RBoxError>;
 }
 
+// 4. Interfejs silnika przechwytywania tekstu z gier (Text Hooker / Memory & Pipe Hook)
+#[sabi_trait]
+pub trait TextHookEngine: Send + Sync {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
+    fn list_processes(&self) -> RResult<RString, RBoxError>;
+    fn attach(&mut self, pid: u32, hook_params_json: RStr<'_>) -> RResult<(), RBoxError>;
+    fn detach(&mut self) -> RResult<(), RBoxError>;
+    fn poll_text(&mut self) -> RResult<RString, RBoxError>;
+    fn is_attached(&self) -> bool;
+}
+
 // Typy opakowujące wskaźniki na wtyczki (Box<dyn Trait> bezpieczne dla .dll)
 pub type OcrEngineBox = OcrEngine_TO<'static, RBox<()>>;
 pub type TranslatorEngineBox = TranslatorEngine_TO<'static, RBox<()>>;
 pub type SpeechEngineBox = SpeechEngine_TO<'static, RBox<()>>;
+pub type TextHookEngineBox = TextHookEngine_TO<'static, RBox<()>>;
 
 // Pomocnicze funkcje domyślne dla wtyczek
 pub extern "C" fn default_create_ocr() -> ROption<OcrEngineBox> {
@@ -55,7 +67,11 @@ pub extern "C" fn default_create_speech() -> ROption<SpeechEngineBox> {
     ROption::RNone
 }
 
-// 4. Główny nagłówek pliku .dll (RootModule)
+pub extern "C" fn default_create_text_hook() -> ROption<TextHookEngineBox> {
+    ROption::RNone
+}
+
+// 5. Główny nagłówek pliku .dll (RootModule)
 // Atrybut #[sabi(kind(Prefix))] pozwala w przyszłości dodawać nowe pola na końcu
 // bez psucia kompatybilności ze starymi wtyczkami!
 #[repr(C)]
@@ -73,6 +89,9 @@ pub struct PluginModule {
 
     // Jeśli wtyczka to Speech-to-Text, zwraca RSome(SpeechEngineBox), inaczej RNone
     pub create_speech: extern "C" fn() -> ROption<SpeechEngineBox>,
+
+    // Jeśli wtyczka to Game Text Hooker, zwraca RSome(TextHookEngineBox), inaczej RNone
+    pub create_text_hook: extern "C" fn() -> ROption<TextHookEngineBox>,
 }
 
 impl RootModule for PluginModule_Ref {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft } from 'lucide-react';
+import { AppLogo } from '../common/AppLogo';
 import { api } from '../../api/tauri';
 import type { AppSettings, DynamicTranslatorInfo } from '../../types';
 import {
@@ -141,7 +142,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
     <div
       ref={containerRef}
       data-theme={settings.ui?.theme || 'dark'}
-      className="w-screen h-screen flex flex-col p-3 box-border select-none"
+      className="w-full h-full flex flex-col p-3 box-border select-none overflow-hidden"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--panel) 96%, transparent)',
         backdropFilter: 'blur(20px)',
@@ -157,8 +158,8 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
         className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)] cursor-move select-none shrink-0"
       >
         <div data-tauri-drag-region className="flex items-center gap-2 pointer-events-none min-w-0">
-          <div className="w-5 h-5 rounded-md flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
-            <Sparkles size={12} />
+          <div className="w-5 h-5 rounded-md flex items-center justify-center shrink-0">
+            <AppLogo size={18} />
           </div>
           <span className="font-semibold text-xs text-[var(--fg-heading)] tracking-tight truncate">
             Szybkie Tłumaczenie
@@ -259,7 +260,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       ) : (
         <div className="mb-2 bg-[var(--bg-card)]/50 border border-dashed border-[var(--border)] rounded-lg py-2.5 px-3 text-[11px] text-[var(--fg-dim)] flex items-center justify-center gap-2 select-none shrink-0">
           <Sparkles size={13} className="text-[var(--accent)] shrink-0" />
-          <span>Oczekiwanie na zaznaczony tekst ({settings.ui?.selection_hotkey || 'Control+Alt+S'})...</span>
+          <span>Oczekiwanie na zaznaczony tekst ({settings.ui?.selection_hotkey || 'Control+Alt+T'})...</span>
         </div>
       )}
 

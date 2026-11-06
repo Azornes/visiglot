@@ -6,7 +6,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 chcp 65001 >nul
 mode con: cols=85 lines=42 >nul 2>&1
-title OCR Subtitle Translator Launcher
+title Visiglot Launcher
 
 :: Inicjalizacja kolorów ANSI dla Windows 10/11
 for /f "tokens=1,2 delims=#" %%a in ('"prompt #$H#$E# & echo on & for %%b in (1) do rem"') do set "ESC=%%b"
@@ -66,12 +66,13 @@ if exist "%~1\" (
 :menu
 set "IS_CLI=0"
 mode con: cols=85 lines=42 >nul 2>&1
-title OCR Subtitle Translator Launcher
+title Visiglot Launcher
+if "%VISIGLOT_CLASSIC_MENU%"=="1" goto :classic_menu
 if "%OCR_TRANSLATOR_CLASSIC_MENU%"=="1" goto :classic_menu
 
 :: Auto-cache silnika w %TEMP% powiązany z rozmiarem pliku (%~z0)
 for %%I in ("%~f0") do set "MENU_SIZE=%%~zI"
-set "EXE=%TEMP%\hovermenu_ocr_translator_%MENU_SIZE%.exe"
+set "EXE=%TEMP%\hovermenu_visiglot_%MENU_SIZE%.exe"
 if exist "%EXE%" goto :run_gui
 
 set "csc=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
@@ -103,7 +104,7 @@ goto :classic_menu
 cls
 echo.
 echo   %C_CYAN%╭────────────────────────────────────────────────────────────────────────╮%C_RESET%
-echo   %C_CYAN%│%C_RESET%                    %C_BOLD%%C_WHITE%OCR SUBTITLE TRANSLATOR LAUNCHER%C_RESET%                    %C_CYAN%│%C_RESET%
+echo   %C_CYAN%│%C_RESET%                           %C_BOLD%%C_WHITE%VISIGLOT LAUNCHER%C_RESET%                            %C_CYAN%│%C_RESET%
 echo   %C_CYAN%╰────────────────────────────────────────────────────────────────────────╯%C_RESET%
 echo.
 echo   %C_CYAN%[1] URUCHAMIANIE PROGRAMU%C_RESET%
@@ -163,7 +164,9 @@ goto :end_action
 cls
 echo.
 echo %C_CYAN%[R] Uruchamianie wersji produkcyjnej...%C_RESET%
-set "APP_EXE=%~dp0src-tauri\target\release\ocr-subtitle-translator.exe"
+set "APP_EXE=%~dp0src-tauri\target\release\visiglot.exe"
+if not exist "!APP_EXE!" set "APP_EXE=%~dp0src-tauri\target\release\Visiglot.exe"
+if not exist "!APP_EXE!" set "APP_EXE=%~dp0src-tauri\target\release\ocr-subtitle-translator.exe"
 if not exist "!APP_EXE!" (
     echo %C_YELLOW%[UWAGA] Brak pliku produkcyjnego: !APP_EXE!%C_RESET%
     echo Skompiluj projekt opcją [3] Buduj.
@@ -184,7 +187,7 @@ set "EXIT_CODE=%ERRORLEVEL%"
 if "!EXIT_CODE!"=="0" (
     echo.
     echo %C_GREEN%  ✓ Kompilacja produkcyjna zakończona sukcesem!%C_RESET%
-    echo %C_WHITE%  Plik wykonywalny: src-tauri\target\release\ocr-subtitle-translator.exe%C_RESET%
+    echo %C_WHITE%  Plik wykonywalny: src-tauri\target\release\visiglot.exe%C_RESET%
 ) else (
     echo.
     echo %C_RED%  ✗ Błąd podczas kompilacji produkcyjnej [kod: !EXIT_CODE!].%C_RESET%
@@ -229,7 +232,7 @@ goto :end_action
 cls
 echo.
 echo   %C_CYAN%╭────────────────────────────────────────────────────────────────────────╮%C_RESET%
-echo   %C_CYAN%│%C_RESET%        %C_BOLD%%C_WHITE%DIAGNOSTYKA ŚRODOWISKA I SPRZĘTU [OCR TRANSLATOR]%C_RESET%        %C_CYAN%│%C_RESET%
+echo   %C_CYAN%│%C_RESET%             %C_BOLD%%C_WHITE%DIAGNOSTYKA ŚRODOWISKA I SPRZĘTU [VISIGLOT]%C_RESET%             %C_CYAN%│%C_RESET%
 echo   %C_CYAN%╰────────────────────────────────────────────────────────────────────────╯%C_RESET%
 echo.
 where git >nul 2>&1 && for /f "tokens=*" %%v in ('git --version') do echo     Git:           %C_GREEN%%%v%C_RESET%
@@ -254,19 +257,21 @@ if "%IS_SILENT%"=="0" (
     cls
     echo.
     echo   %C_YELLOW%╭────────────────────────────────────────────────────────────────────────╮%C_RESET%
-    echo   %C_YELLOW%│%C_RESET%         %C_BOLD%%C_YELLOW%OCR TRANSLATOR - NAPRAWA PAMIĘCI PODRĘCZNEJ%C_RESET%          %C_YELLOW%│%C_RESET%
+    echo   %C_YELLOW%│%C_RESET%              %C_BOLD%%C_YELLOW%VISIGLOT - NAPRAWA PAMIĘCI PODRĘCZNEJ%C_RESET%               %C_YELLOW%│%C_RESET%
     echo   %C_YELLOW%╰────────────────────────────────────────────────────────────────────────╯%C_RESET%
     echo.
     echo   %C_WHITE%Procedura przywraca spójność środowiska i zwalnia zablokowane pliki%C_RESET%
     echo   %C_GRAY%bez naruszania procesów innych aplikacji uruchomionych w systemie.%C_RESET%
     echo   %C_GRAY%────────────────────────────────────────────────────────────────────────%C_RESET%
     echo.
-    echo   %C_CYAN%[1/4] Zamykanie zablokowanych procesów aplikacji [ocr-subtitle-translator]...%C_RESET%
+    echo   %C_CYAN%[1/4] Zamykanie zablokowanych procesów aplikacji [visiglot]...%C_RESET%
 )
 
+taskkill /F /IM visiglot.exe >nul 2>&1
+taskkill /F /IM Visiglot.exe >nul 2>&1
 taskkill /F /IM ocr-subtitle-translator.exe >nul 2>&1
 taskkill /F /IM ocr_subtitle_translator.exe >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in 'cargo.exe','rustc.exe','node.exe','python.exe') -and ($_.CommandLine -like '*ocrTranslator-Rust*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in 'cargo.exe','rustc.exe','node.exe','python.exe') -and ($_.CommandLine -like '*visiglot*' -or $_.CommandLine -like '*ocrTranslator-Rust*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 ping 127.0.0.1 -n 2 >nul
 
 if "%IS_SILENT%"=="0" (
@@ -280,6 +285,7 @@ if exist "dist" rd /s /q "dist" >nul 2>&1
 if "%IS_SILENT%"=="0" (
     echo   %C_CYAN%[3/4] Resetowanie niespójnych metadanych projektu...%C_RESET%
 )
+del /f /q "%TEMP%\hovermenu_visiglot_*.exe" >nul 2>&1
 del /f /q "%TEMP%\hovermenu_ocr_translator_*.exe" >nul 2>&1
 
 if "%IS_SILENT%"=="0" (
@@ -300,7 +306,9 @@ exit /b 0
 cls
 echo.
 echo %C_CYAN%Przetwarzanie folderu przeciągniętego na skrypt: %C_WHITE%!DROPPED_DIR!%C_RESET%
-set "APP_EXE=%~dp0src-tauri\target\release\ocr-subtitle-translator.exe"
+set "APP_EXE=%~dp0src-tauri\target\release\visiglot.exe"
+if not exist "!APP_EXE!" set "APP_EXE=%~dp0src-tauri\target\release\Visiglot.exe"
+if not exist "!APP_EXE!" set "APP_EXE=%~dp0src-tauri\target\release\ocr-subtitle-translator.exe"
 if exist "!APP_EXE!" (
     start "" "!APP_EXE!" "!DROPPED_DIR!"
     echo %C_GREEN%  ✓ Uruchomiono aplikację z przekazanym folderem.%C_RESET%
@@ -316,7 +324,7 @@ goto :end_action
 cls
 echo.
 echo   %C_CYAN%╭────────────────────────────────────────────────────────────────────────╮%C_RESET%
-echo   %C_CYAN%│%C_RESET%        %C_BOLD%%C_WHITE%OCR TRANSLATOR LAUNCHER - POMOC I DYSPOZYTOR CLI%C_RESET%        %C_CYAN%│%C_RESET%
+echo   %C_CYAN%│%C_RESET%             %C_BOLD%%C_WHITE%VISIGLOT LAUNCHER - POMOC I DYSPOZYTOR CLI%C_RESET%             %C_CYAN%│%C_RESET%
 echo   %C_CYAN%╰────────────────────────────────────────────────────────────────────────╯%C_RESET%
 echo.
 echo   Sposób użycia:
@@ -352,7 +360,7 @@ goto :menu
 :end
 cls
 echo.
-echo %C_CYAN%Dziękujemy za korzystanie z OCR Subtitle Translator. Do widzenia!%C_RESET%
+echo %C_CYAN%Dziękujemy za korzystanie z Visiglot. Do widzenia!%C_RESET%
 echo.
 endlocal
 exit /b 0
@@ -432,7 +440,7 @@ class InteractiveMenu {
 
             // Sprawdzenie stanu gotowości binarek projektu
             string curDir = Directory.GetCurrentDirectory();
-            bool buildReady = File.Exists(Path.Combine(curDir, @"src-tauri\target\release\ocr-subtitle-translator.exe"));
+            bool buildReady = File.Exists(Path.Combine(curDir, @"src-tauri\target\release\visiglot.exe")) || File.Exists(Path.Combine(curDir, @"src-tauri\target\release\Visiglot.exe")) || File.Exists(Path.Combine(curDir, @"src-tauri\target\release\ocr-subtitle-translator.exe"));
             string buildBadge = buildReady ? "[● GOTOWY]" : "[○ BRAK]";
 
             List<object> layout = new List<object>();
@@ -513,11 +521,11 @@ class InteractiveMenu {
 
             Console.ForegroundColor = ConsoleColor.Cyan;
             Console.WriteLine("  ╭" + "".PadRight(contentWidth - 2, '─') + "╮");
-            Console.Write("  │                     ");
+            Console.Write("  │                            ");
             Console.ForegroundColor = ConsoleColor.White;
-            Console.Write("OCR SUBTITLE TRANSLATOR LAUNCHER");
+            Console.Write("VISIGLOT LAUNCHER");
             Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.WriteLine("                     │");
+            Console.WriteLine("                             │");
             Console.WriteLine("  ╰" + "".PadRight(contentWidth - 2, '─') + "╯");
             Console.ResetColor();
 

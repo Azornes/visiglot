@@ -15,6 +15,7 @@ members = [
     "crates/plugins/groq_whisper",
     "crates/plugins/openai_whisper",
     "crates/plugins/custom_whisper",
+    "crates/plugins/text_hooker",
 ]
 exclude = [
     "plugins_cache",

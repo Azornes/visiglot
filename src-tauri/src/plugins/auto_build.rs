@@ -251,11 +251,17 @@ serde_json = "1.0"
 
     let dll_name = format!("{}.dll", plugin_name.replace('-', "_"));
     let compiled_dll = cache_dir.join("release").join(&dll_name);
-    if compiled_dll.exists() {
-        fs::copy(&compiled_dll, target_dll).map_err(|e| e.to_string())?;
+    let fallback_dll = gen_dir.join("target").join("release").join(&dll_name);
+    let source_dll = if compiled_dll.exists() {
+        compiled_dll
+    } else {
+        fallback_dll
+    };
+    if source_dll.exists() {
+        fs::copy(&source_dll, target_dll).map_err(|e| e.to_string())?;
         log::info!("Wtyczka pojedynczego pliku '{}.rs' skompilowana pomyślnie!", plugin_name);
         Ok(())
     } else {
-        Err(format!("Nie znaleziono wyjściowego pliku {}", compiled_dll.display()))
+        Err(format!("Nie znaleziono wyjściowego pliku {}", source_dll.display()))
     }
 }

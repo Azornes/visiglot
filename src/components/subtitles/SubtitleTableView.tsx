@@ -81,9 +81,18 @@ export const SubtitleTableView = ({
     if (!selectedIndices.includes(index)) {
       onSelectIndex(index, false, false);
     }
+    const zoom =
+      (typeof document !== 'undefined'
+        ? parseFloat(document.documentElement.style.zoom || window.getComputedStyle(document.documentElement).zoom)
+        : 1) || 1;
+    const maxX = (window.innerWidth / zoom) - 270;
+    const maxY = (window.innerHeight / zoom) - 200;
+    const clickX = e.clientX / zoom;
+    const clickY = e.clientY / zoom;
+
     setContextMenu({
-      x: e.clientX,
-      y: e.clientY,
+      x: Math.max(10, Math.min(clickX, maxX)),
+      y: Math.max(10, Math.min(clickY, maxY)),
       index,
       field,
     });
@@ -120,10 +129,10 @@ export const SubtitleTableView = ({
     <div
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col focus:outline-none focus:border-[var(--accent)] shadow-sm"
+      className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col focus:outline-none focus:border-[var(--accent)] shadow-sm"
     >
       {/* Table Header (Agent Monitor Style) */}
-      <div className="grid grid-cols-[60px_190px_1fr_1fr] bg-[var(--panel)] text-[11px] font-semibold text-[var(--fg-dim)] uppercase tracking-wider py-2.5 px-3 border-b border-[var(--border)] select-none">
+      <div className="grid grid-cols-[54px_180px_1fr_1fr] bg-[var(--panel)] text-[11px] font-semibold text-[var(--fg-dim)] uppercase tracking-wider py-1.5 px-2.5 border-b border-[var(--border)] select-none">
         <div className="text-center">#</div>
         <div>Czas (Start &rarr; Koniec)</div>
         <div>Tekst Oryginalny</div>
@@ -153,7 +162,7 @@ export const SubtitleTableView = ({
               key={entry.index}
               id={`sub-row-${entry.index}`}
               onClick={(e) => handleRowClick(entry.index, e)}
-              className={`grid grid-cols-[60px_190px_1fr_1fr] py-2 px-3 items-center transition cursor-pointer select-none ${rowStyle}`}
+              className={`grid grid-cols-[54px_180px_1fr_1fr] py-1.5 px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
             >
               {/* Index */}
               <div className="text-center text-[var(--fg-dim)] select-none font-semibold text-[11px]">

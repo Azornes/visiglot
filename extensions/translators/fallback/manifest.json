@@ -3,7 +3,7 @@
   "name": "Smart Fallback Pool",
   "version": "1.0.0",
   "description": "Inteligentny kaskadowy agregator tłumaczeń: automatycznie przełącza na kolejny silnik w razie błędu sieci lub limitu zapytań",
-  "author": "TranslateTools / ocrTranslator",
+  "author": "TranslateTools / Visiglot",
   "enabled": true,
   "priority": 95
 }

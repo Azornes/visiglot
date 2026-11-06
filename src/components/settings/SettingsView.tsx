@@ -25,8 +25,13 @@ import {
   ShieldCheck,
   Clipboard,
   Keyboard,
+  Filter,
+  Plus,
+  Trash2,
+  ScrollText,
+  FolderOpen,
 } from 'lucide-react';
-import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, GrokWebStatus, NativePluginInfo } from '../../types';
+import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { listen } from '@tauri-apps/api/event';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
@@ -53,6 +58,7 @@ import { soundEffects } from '../../utils/soundEffects';
 interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
+  onOpenLogViewer?: () => void;
 }
 
 const cleanPluginName = (name: string) => name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
@@ -74,6 +80,7 @@ const BUILTIN_SPEECH_IDS = new Set([
 export const SettingsView = ({
   settings,
   onUpdateSettings,
+  onOpenLogViewer,
 }: SettingsViewProps) => {
   const { t, i18n } = useTranslation();
   const selectedLang = normalizeLocale(i18n.language);
@@ -117,6 +124,29 @@ export const SettingsView = ({
 
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
+
+  // OCR RegEx & Text Cleaning Filter Tester State
+  const [testFilterInput, setTestFilterInput] = useState<string>(
+    '||| Bohaterrrrr: 【Witajcie w nowym świecie!】...... -------'
+  );
+  const [testFilterOutput, setTestFilterOutput] = useState<string>('');
+
+  const runFilterTest = useCallback(
+    async (textToTest: string, currentConf?: TextCleanSettings) => {
+      try {
+        const conf = currentConf || formData.ocr.text_clean;
+        const res = await api.cleanText(textToTest, conf);
+        setTestFilterOutput(res);
+      } catch (err) {
+        console.error('Filter test error:', err);
+      }
+    },
+    [formData.ocr.text_clean]
+  );
+
+  useEffect(() => {
+    runFilterTest(testFilterInput);
+  }, [testFilterInput, formData.ocr.text_clean, runFilterTest]);
 
   // Mic volume test state
   const [isTestingMic, setIsTestingMic] = useState(false);
@@ -1089,137 +1119,140 @@ export const SettingsView = ({
         {/* TAB 1: OCR Settings */}
         {activeTab === 'ocr' && (
           <div className="settings-cards-grid">
-            {/* Card: Tesseract & Capture2Text paths */}
-            <div className="settings-card">
-              <div className="settings-card-header">
-                <div className="settings-card-title">
-                  <FileCode size={17} color="var(--accent)" />
-                  <h3>Lokalne Ścieżki Silników OCR</h3>
+            {/* Row 1: 3 OCR Engine Configuration Cards Side by Side */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 col-span-full">
+              {/* Card 1: Tesseract & Capture2Text paths */}
+              <div className="settings-card flex flex-col h-full">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <FileCode size={17} color="var(--accent)" />
+                    <h3>Lokalne Ścieżki Silników OCR</h3>
+                  </div>
+                  <span className="settings-badge">Lokalne pliki EXE</span>
                 </div>
-                <span className="settings-badge">Lokalne pliki EXE</span>
-              </div>
-              <div className="settings-card-body">
-                <div className="form-group">
-                  <label className="form-label">Ścieżka tesseract.exe:</label>
-                  <input
-                    type="text"
-                    value={formData.ocr.tesseract_exe_path}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ocr: { ...formData.ocr, tesseract_exe_path: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
-                  />
-                  <span className="form-hint">Wymagane do działania silnika Tesseract OCR</span>
-                </div>
+                <div className="settings-card-body flex-1 flex flex-col justify-between">
+                  <div className="form-group">
+                    <label className="form-label">Ścieżka tesseract.exe:</label>
+                    <input
+                      type="text"
+                      value={formData.ocr.tesseract_exe_path}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ocr: { ...formData.ocr, tesseract_exe_path: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
+                    />
+                    <span className="form-hint">Wymagane do działania silnika Tesseract OCR</span>
+                  </div>
 
-                <div className="form-group">
-                  <label className="form-label">Ścieżka Capture2Text_CLI.exe:</label>
-                  <input
-                    type="text"
-                    value={formData.ocr.capture2text_exe_path}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ocr: { ...formData.ocr, capture2text_exe_path: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
-                  />
-                  <span className="form-hint">Opcjonalna ścieżka do narzędzia Capture2Text</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card: Baidu AIP Cloud OCR */}
-            <div className="settings-card">
-              <div className="settings-card-header">
-                <div className="settings-card-title">
-                  <KeyRound size={17} color="var(--accent)" />
-                  <h3>Baidu AIP OCR (Klucze API)</h3>
-                </div>
-                <span className="settings-badge">Chmura</span>
-              </div>
-              <div className="settings-card-body">
-                <div className="form-group">
-                  <label className="form-label">App ID:</label>
-                  <input
-                    type="text"
-                    value={formData.ocr.baidu_app_id}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ocr: { ...formData.ocr, baidu_app_id: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="np. 12345678"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">API Key:</label>
-                  <input
-                    type="password"
-                    value={formData.ocr.baidu_api_key}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ocr: { ...formData.ocr, baidu_api_key: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Secret Key:</label>
-                  <input
-                    type="password"
-                    value={formData.ocr.baidu_secret_key}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ocr: { ...formData.ocr, baidu_secret_key: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                  />
+                  <div className="form-group mb-0">
+                    <label className="form-label">Ścieżka Capture2Text_CLI.exe:</label>
+                    <input
+                      type="text"
+                      value={formData.ocr.capture2text_exe_path}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ocr: { ...formData.ocr, capture2text_exe_path: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
+                    />
+                    <span className="form-hint">Opcjonalna ścieżka do narzędzia Capture2Text</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Card: Google Cloud Vision API */}
-            <div className="settings-card full-width">
-              <div className="settings-card-header">
-                <div className="settings-card-title">
-                  <KeyRound size={17} color="var(--accent)" />
-                  <h3>Google Cloud Vision API</h3>
+              {/* Card 2: Baidu AIP Cloud OCR */}
+              <div className="settings-card flex flex-col h-full">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <KeyRound size={17} color="var(--accent)" />
+                    <h3>Baidu AIP OCR (Klucze API)</h3>
+                  </div>
+                  <span className="settings-badge">Chmura</span>
                 </div>
-                <span className="settings-badge">Service Account</span>
+                <div className="settings-card-body flex-1 flex flex-col justify-between">
+                  <div className="form-group">
+                    <label className="form-label">App ID:</label>
+                    <input
+                      type="text"
+                      value={formData.ocr.baidu_app_id}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ocr: { ...formData.ocr, baidu_app_id: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="np. 12345678"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">API Key:</label>
+                    <input
+                      type="password"
+                      value={formData.ocr.baidu_api_key}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ocr: { ...formData.ocr, baidu_api_key: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                    />
+                  </div>
+
+                  <div className="form-group mb-0">
+                    <label className="form-label">Secret Key:</label>
+                    <input
+                      type="password"
+                      value={formData.ocr.baidu_secret_key}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ocr: { ...formData.ocr, baidu_secret_key: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="settings-card-body">
-                <div className="form-group">
-                  <label className="form-label">Ścieżka do pliku poświadczeń JSON (service account):</label>
-                  <input
-                    type="text"
-                    value={formData.ocr.google_vision_creds_path}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ocr: { ...formData.ocr, google_vision_creds_path: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="C:\Users\User\credentials.json"
-                  />
-                  <span className="form-hint">
-                    Klucz konta usługi Google Cloud z uprawnieniami Cloud Vision API
-                  </span>
+
+              {/* Card 3: Google Cloud Vision API */}
+              <div className="settings-card flex flex-col h-full">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <KeyRound size={17} color="var(--accent)" />
+                    <h3>Google Cloud Vision API</h3>
+                  </div>
+                  <span className="settings-badge">Service Account</span>
+                </div>
+                <div className="settings-card-body flex-1 flex flex-col justify-between">
+                  <div className="form-group mb-0">
+                    <label className="form-label">Ścieżka do pliku poświadczeń JSON (service account):</label>
+                    <input
+                      type="text"
+                      value={formData.ocr.google_vision_creds_path}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ocr: { ...formData.ocr, google_vision_creds_path: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="C:\Users\User\credentials.json"
+                    />
+                    <span className="form-hint">
+                      Klucz konta usługi Google Cloud z uprawnieniami Cloud Vision API
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1298,6 +1331,274 @@ export const SettingsView = ({
                 </div>
               </div>
             </div>
+
+            {/* Card: Filtry RegEx & Czyszczenie tekstu OCR */}
+            {(() => {
+              const cleanConf: TextCleanSettings = formData.ocr.text_clean || {
+                enabled: true,
+                remove_duplicate_chars: true,
+                max_duplicate_chars: 2,
+                trim_symbols_noise: true,
+                remove_empty_lines: true,
+                remove_dialogue_brackets: false,
+                custom_rules: [
+                  {
+                    id: 'repeat_punct',
+                    name: 'Wielokrotna interpunkcja (np. ...... -> ...)',
+                    pattern: '([.?!~-]{4,})',
+                    replacement: '...',
+                    enabled: false,
+                  },
+                  {
+                    id: 'ocr_pipe_noise',
+                    name: 'Pionowe kreski i szum ramek (| / l)',
+                    pattern: '^[\\s|丨¦!lI]+|[\\s|丨¦!lI]+$',
+                    replacement: '',
+                    enabled: true,
+                  },
+                ],
+              };
+
+              const updateClean = (next: TextCleanSettings) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  ocr: {
+                    ...prev.ocr,
+                    text_clean: next,
+                  },
+                }));
+              };
+
+              return (
+                <div className="settings-card full-width">
+                  <div className="settings-card-header">
+                    <div className="settings-card-title">
+                      <Filter size={17} color="var(--accent)" />
+                      <h3>Filtry tekstu OCR & RegEx (Czyszczenie śmieci i powtórzeń)</h3>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        checked={cleanConf.enabled}
+                        onChange={(e) => updateClean({ ...cleanConf, enabled: e.target.checked })}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  </div>
+
+                  <div className="settings-card-body">
+                    <p className="text-xs text-[var(--fg-dim)] mb-4 leading-relaxed">
+                      Automatycznie usuwa zniekształcenia OCR, powtarzające się litery (stuttering np. <code>aaaa</code> &rarr; <code>aa</code>), szum obramowań okien (<code>|</code>, <code>---</code>) oraz pozwala zdefiniować własne reguły RegEx przed wysłaniem tekstu do translatora (Google / DeepL / LLM) lub Game HUD.
+                    </p>
+
+                    {/* Quick Preset Toggles */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5">
+                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 rounded border-[var(--border)]"
+                          checked={cleanConf.remove_duplicate_chars}
+                          onChange={(e) => updateClean({ ...cleanConf, remove_duplicate_chars: e.target.checked })}
+                        />
+                        <div className="flex-1 text-xs">
+                          <span className="font-semibold text-[var(--fg)] block">Usuwanie powtórzonych znaków (stuttering)</span>
+                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
+                            Skraca ciągi powtarzających się znaków (np. <code>Dooooobryyy</code> &rarr; <code>Doobryy</code>).
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 rounded border-[var(--border)]"
+                          checked={cleanConf.trim_symbols_noise}
+                          onChange={(e) => updateClean({ ...cleanConf, trim_symbols_noise: e.target.checked })}
+                        />
+                        <div className="flex-1 text-xs">
+                          <span className="font-semibold text-[var(--fg)] block">Usuwanie szumu i luźnych symboli OCR</span>
+                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
+                            Filtruje linie złożone wyłącznie z kresek <code>|</code>, <code>---</code>, <code>___</code>, <code>~~~</code> itp.
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 rounded border-[var(--border)]"
+                          checked={cleanConf.remove_empty_lines}
+                          onChange={(e) => updateClean({ ...cleanConf, remove_empty_lines: e.target.checked })}
+                        />
+                        <div className="flex-1 text-xs">
+                          <span className="font-semibold text-[var(--fg)] block">Usuwanie pustych linii</span>
+                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
+                            Zwija wielokrotne puste linie w jednolity akapit tekstu.
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 rounded border-[var(--border)]"
+                          checked={cleanConf.remove_dialogue_brackets}
+                          onChange={(e) => updateClean({ ...cleanConf, remove_dialogue_brackets: e.target.checked })}
+                        />
+                        <div className="flex-1 text-xs">
+                          <span className="font-semibold text-[var(--fg)] block">Usuwanie nawiasów dialogowych z gier</span>
+                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
+                            Usuwa zewnętrzne nawiasy <code>【...】</code>, <code>「...」</code>, <code>[...]</code> pozostawiając czysty tekst.
+                          </span>
+                        </div>
+                      </label>
+                    </div>
+
+                    {/* Custom RegEx Rules Section */}
+                    <div className="border border-[var(--border)] rounded-lg p-3 bg-[var(--bg-card)] mb-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <Sliders size={14} color="var(--accent)" />
+                          <h4 className="font-semibold text-xs text-[var(--fg)]">Własne reguły RegEx (Zamiana / Usuwanie)</h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newRule: RegexRule = {
+                              id: `rule_${Date.now()}`,
+                              name: 'Nowa reguła',
+                              pattern: '',
+                              replacement: '',
+                              enabled: true,
+                            };
+                            updateClean({
+                              ...cleanConf,
+                              custom_rules: [...cleanConf.custom_rules, newRule],
+                            });
+                          }}
+                          className="btn-secondary text-xs flex items-center gap-1.5 py-1 px-2.5"
+                        >
+                          <Plus size={12} />
+                          <span>Dodaj regułę</span>
+                        </button>
+                      </div>
+
+                      {cleanConf.custom_rules.length === 0 ? (
+                        <p className="text-xs text-[var(--fg-dim)] italic py-2 text-center">
+                          Brak zdefiniowanych własnych reguł RegEx. Kliknij "Dodaj regułę", aby utworzyć nową.
+                        </p>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          {cleanConf.custom_rules.map((rule, idx) => (
+                            <div
+                              key={rule.id || idx}
+                              className="flex items-center gap-2 p-2 rounded bg-[var(--bg-input)] border border-[var(--border)] text-xs"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={rule.enabled}
+                                onChange={(e) => {
+                                  const updated = [...cleanConf.custom_rules];
+                                  updated[idx] = { ...rule, enabled: e.target.checked };
+                                  updateClean({ ...cleanConf, custom_rules: updated });
+                                }}
+                                title="Włącz / Wyłącz tę regułę"
+                                className="rounded"
+                              />
+                              <input
+                                type="text"
+                                value={rule.name}
+                                onChange={(e) => {
+                                  const updated = [...cleanConf.custom_rules];
+                                  updated[idx] = { ...rule, name: e.target.value };
+                                  updateClean({ ...cleanConf, custom_rules: updated });
+                                }}
+                                placeholder="Nazwa reguły..."
+                                className="w-1/4 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-[var(--fg)]"
+                              />
+                              <div className="flex-1 flex items-center gap-1">
+                                <span className="font-mono text-[10px] text-[var(--fg-dim)]">Wzorzec:</span>
+                                <input
+                                  type="text"
+                                  value={rule.pattern}
+                                  onChange={(e) => {
+                                    const updated = [...cleanConf.custom_rules];
+                                    updated[idx] = { ...rule, pattern: e.target.value };
+                                    updateClean({ ...cleanConf, custom_rules: updated });
+                                  }}
+                                  placeholder="np. HP:\s*\d+/\d+"
+                                  className="flex-1 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded font-mono text-[var(--fg)]"
+                                />
+                              </div>
+                              <div className="w-1/4 flex items-center gap-1">
+                                <span className="font-mono text-[10px] text-[var(--fg-dim)]">&rarr;</span>
+                                <input
+                                  type="text"
+                                  value={rule.replacement}
+                                  onChange={(e) => {
+                                    const updated = [...cleanConf.custom_rules];
+                                    updated[idx] = { ...rule, replacement: e.target.value };
+                                    updateClean({ ...cleanConf, custom_rules: updated });
+                                  }}
+                                  placeholder="Zastąp (puste = usuń)"
+                                  className="w-full px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded font-mono text-[var(--fg)]"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = cleanConf.custom_rules.filter((_, i) => i !== idx);
+                                  updateClean({ ...cleanConf, custom_rules: updated });
+                                }}
+                                className="text-red-400 hover:text-red-500 p-1"
+                                title="Usuń regułę"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Live RegEx Tester Playground */}
+                    <div className="border border-[var(--accent)]/30 rounded-lg p-3 bg-[var(--accent)]/5">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="font-semibold text-xs text-[var(--accent)] flex items-center gap-1.5">
+                          <Sparkles size={13} />
+                          Tester filtrów i RegEx na żywo:
+                        </span>
+                        <span className="text-[10px] text-[var(--fg-dim)]">
+                          Wpisz lub wklej tekst, aby sprawdzić efekt w czasie rzeczywistym
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <label className="text-[10.5px] font-medium text-[var(--fg-dim)] block mb-1">
+                            Tekst wejściowy (przed czyszczeniem):
+                          </label>
+                          <textarea
+                            value={testFilterInput}
+                            onChange={(e) => setTestFilterInput(e.target.value)}
+                            rows={3}
+                            className="w-full p-2 rounded bg-[var(--bg)] border border-[var(--border)] font-mono text-xs text-[var(--fg)] resize-none"
+                            placeholder="Wklej tekst do przetestowania..."
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10.5px] font-medium text-emerald-400 block mb-1">
+                            Wynik po zastosowaniu filtrów:
+                          </label>
+                          <div className="w-full p-2 rounded bg-[var(--bg)] border border-[var(--border)] font-mono text-xs text-emerald-400 min-h-[66px] whitespace-pre-wrap select-text">
+                            {testFilterOutput || <span className="text-[var(--fg-dim)] italic">(pusty wynik)</span>}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -2452,7 +2753,7 @@ export const SettingsView = ({
                   </span>
 
                   {(formData.speech.vad_enabled ?? true) && (
-                    <div className="mt-2.5 pl-2.5 border-l-2 border-[var(--accent)]/50 flex flex-col gap-1.5 py-1 bg-black/10 rounded-r">
+                    <div className="mt-2.5 pl-2.5 border-l-2 border-[var(--accent)]/50 flex flex-col gap-1.5 py-1 bg-[var(--control-bg)]/60 rounded-r">
                       <div className="flex justify-between items-center text-xs">
                         <span className="text-[var(--fg)] font-medium">Czułość progu detekcji (VAD Threshold):</span>
                         <span className="text-[var(--accent)] font-mono text-[11px] font-semibold">
@@ -2758,10 +3059,10 @@ export const SettingsView = ({
                         {edgeModelStatus && (
                           <span className={`text-[11px] px-2 py-0.5 rounded font-mono font-medium ${
                             edgeModelStatus === 'available'
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              ? 'bg-emerald-500/20 text-emerald-600 [data-theme=dark]_&:text-emerald-300 border border-emerald-500/30'
                               : edgeModelStatus === 'downloadable'
-                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                              : 'bg-zinc-500/20 text-zinc-300 border border-zinc-500/30'
+                              ? 'bg-amber-500/20 text-amber-600 [data-theme=dark]_&:text-amber-300 border border-amber-500/30'
+                              : 'bg-[var(--chip-bg)] text-[var(--fg)] border border-[var(--border)]'
                           }`}>
                             Status: {edgeModelStatus}
                           </span>
@@ -2786,7 +3087,7 @@ export const SettingsView = ({
                             className={`text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer ${
                               formData.speech.language === l.code
                                 ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                                : 'bg-black/20 text-[var(--fg-dim)] border-[var(--border)] hover:bg-black/40'
+                                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)] hover:bg-[var(--panel-hover)]'
                             }`}
                             title={l.name}
                           >
@@ -2818,7 +3119,7 @@ export const SettingsView = ({
                       </div>
 
                       {edgeModelFeedback && (
-                        <div className="text-xs p-2.5 rounded bg-black/30 border border-[var(--border)] text-[var(--fg)] leading-relaxed">
+                        <div className="text-xs p-2.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] leading-relaxed">
                           {edgeModelFeedback}
                         </div>
                       )}
@@ -2835,7 +3136,7 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                <div className="p-3 bg-black/20 rounded border border-[var(--border)] text-xs text-[var(--fg-dim)] mt-1">
+                <div className="p-3 bg-[var(--control-bg)]/60 rounded border border-[var(--border)] text-xs text-[var(--fg-dim)] mt-1">
                   <span className="font-semibold text-[var(--fg)] block mb-1">Architektura bez Selenium:</span>
                   Dźwięk jest pobierany bezpośrednio z Twojego mikrofonu przez Web Audio API w 16kHz mono WAV i wysyłany asynchronicznie przez backend Rust. Brak ukrytych procesów Chrome i znikome zużycie RAM.
                 </div>
@@ -2965,7 +3266,7 @@ export const SettingsView = ({
                   <label className="form-label">Skrót natychmiastowego OCR:</label>
                   <input
                     type="text"
-                    value={formData.ui.global_hotkey}
+                    value={formData.ui.global_hotkey || 'Control+Alt+Q'}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -2973,10 +3274,10 @@ export const SettingsView = ({
                       })
                     }
                     className="form-input font-mono"
-                    placeholder="Control+Alt+x"
+                    placeholder="Control+Alt+Q"
                   />
                   <span className="form-hint">
-                    Kombinacja klawiszy wywołująca OCR z dowolnego programu (np. Control+Alt+x lub Alt+Win+t).
+                    Kombinacja klawiszy wywołująca OCR z dowolnego programu (domyślnie Control+Alt+Q; unikaj kolidujących znaków AltGr).
                   </span>
                 </div>
 
@@ -2984,7 +3285,7 @@ export const SettingsView = ({
                   <label className="form-label">Skrót szybkiego tłumaczenia zaznaczenia (Pop-up Selection):</label>
                   <input
                     type="text"
-                    value={formData.ui.selection_hotkey || 'Control+Alt+S'}
+                    value={formData.ui.selection_hotkey || 'Control+Alt+T'}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -2992,10 +3293,10 @@ export const SettingsView = ({
                       })
                     }
                     className="form-input font-mono"
-                    placeholder="Control+Alt+S"
+                    placeholder="Control+Alt+T"
                   />
                   <span className="form-hint">
-                    Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem.
+                    Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem (domyślnie Control+Alt+T; nie koliduje z polskim AltGr+S / literą „ś”).
                   </span>
                 </div>
 
@@ -3096,6 +3397,40 @@ export const SettingsView = ({
                       </button>
                     </div>
                   )}
+                </div>
+              </div>
+            </div>
+
+            {/* Card: Logs and Diagnostics */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <ScrollText size={17} color="var(--accent)" />
+                  <h3>Diagnostyka i Dziennik Zdarzeń (Logi)</h3>
+                </div>
+                <span className="settings-badge">System</span>
+              </div>
+              <div className="settings-card-body">
+                <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
+                  Przeglądaj historię operacji, błędy API silników OCR i tłumaczy, logi backendu Rust oraz kopiuj raporty jednym kliknięciem.
+                </p>
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={onOpenLogViewer}
+                    className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3"
+                  >
+                    <ScrollText size={14} />
+                    <span>Otwórz Dziennik Zdarzeń</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => api.openLogsFolder()}
+                    className="btn-secondary flex items-center gap-1.5 text-xs py-1.5 px-3"
+                  >
+                    <FolderOpen size={14} />
+                    <span>Otwórz Folder Logów</span>
+                  </button>
                 </div>
               </div>
             </div>

@@ -39,9 +39,9 @@ export const ShiftLinesDialog = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
       <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)] bg-[var(--bg-header)]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] bg-[var(--bg-header)]">
           <div className="flex items-center gap-2">
-            <ArrowUpDown size={16} color="var(--accent)" />
+            <ArrowUpDown size={15} color="var(--accent)" />
             <h3 className="text-sm font-semibold text-[var(--fg)]">
               Korekta przesunięcia wierszy (Shift ±1)
             </h3>
@@ -57,7 +57,7 @@ export const ShiftLinesDialog = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 flex flex-col gap-4">
+        <div className="p-3.5 flex flex-col gap-2.5">
           <div className="text-xs text-[var(--fg-dim)] leading-relaxed">
             Przydatne, gdy model LLM pominął jeden wers lub dodał zbędną linijkę, co rozsynchronizowało tłumaczenia względem oryginalnych kwestii (funkcjonalność znana z narzędzia <code>editsub.py</code>).
           </div>
@@ -82,10 +82,10 @@ export const ShiftLinesDialog = ({
                 <button
                   type="button"
                   onClick={() => setDirection('down')}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-medium transition-all ${
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
                     direction === 'down'
                       ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-bold'
-                      : 'border-[var(--border)] bg-black/20 text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
                 >
                   <ArrowDown size={14} />
@@ -94,10 +94,10 @@ export const ShiftLinesDialog = ({
                 <button
                   type="button"
                   onClick={() => setDirection('up')}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-medium transition-all ${
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
                     direction === 'up'
                       ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-bold'
-                      : 'border-[var(--border)] bg-black/20 text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
                 >
                   <ArrowUp size={14} />
@@ -113,7 +113,7 @@ export const ShiftLinesDialog = ({
           </div>
 
           {/* Live Preview */}
-          <div className="border border-[var(--border)] rounded-lg p-3 bg-black/25 flex flex-col gap-2">
+          <div className="border border-[var(--border)] rounded-lg p-3 bg-[var(--control-bg)] flex flex-col gap-2">
             <span className="text-xs font-semibold text-[var(--fg-heading)] flex items-center gap-1">
               <AlertTriangle size={13} color="orange" /> Podgląd efektu od wiersza #{validStartLine}:
             </span>

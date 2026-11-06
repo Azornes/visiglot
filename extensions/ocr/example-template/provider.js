@@ -1,5 +1,5 @@
 /**
- * Dynamiczna Wtyczka OCR dla OCR & Subtitle Translator
+ * Dynamiczna Wtyczka OCR dla Visiglot
  * 
  * Kod jest wykonywany w QuickJS wewnątrz Rusta.
  * Przyjmuje obrazek w formacie Base64 i zwraca rozpoznany tekst.

@@ -13,8 +13,8 @@ Wtyczki są podzielone na dwie główne kategorie:
 Są one automatycznie skanowane z:
 - **Katalogu aplikacji / projektu**: `extensions/translators/` oraz `extensions/ocr/`
 - **Katalogu danych użytkownika (AppData)**:
-  - `%LOCALAPPDATA%\ocr-subtitle-translator\extensions\translators\`
-  - `%LOCALAPPDATA%\ocr-subtitle-translator\extensions\ocr\`
+  - `%LOCALAPPDATA%\visiglot\extensions\translators\`
+  - `%LOCALAPPDATA%\visiglot\extensions\ocr\`
 
 ```
 extensions/

@@ -94,6 +94,30 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
   };
 }
 
+export function getTranslatorDisplayName(id: string): string {
+  const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  switch (cleanId) {
+    case 'google_free':
+    case 'google':
+      return 'Google Translate';
+    case 'deepl':
+      return 'DeepL';
+    case 'custom_llm':
+    case 'customllm':
+      return 'OpenAI & Custom LLM';
+    case 'grok':
+      return 'Grok';
+    case 'multi':
+      return 'Multi-Translators Pool';
+    case 'duckduckgo':
+      return 'DuckDuckGo AI';
+    case 'disabled':
+      return 'Wyłączone';
+    default:
+      return id;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // OCR Engines Categorization
 // ---------------------------------------------------------------------------

@@ -43,7 +43,55 @@ $bitmapDecoder = Await ([BitmapDecoder]::CreateAsync($fileStream)) ([BitmapDecod
 $softwareBitmap = Await ($bitmapDecoder.GetSoftwareBitmapAsync()) ([SoftwareBitmap])
 
 $result = Await ($ocrEngine.RecognizeAsync($softwareBitmap)) ([Windows.Media.Ocr.OcrResult])
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
 if ($result -and $result.Text) {
-    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-    Write-Output $result.Text
+    $linesData = @()
+    foreach ($line in $result.Lines) {
+        $wordsData = @()
+        $minX = 999999
+        $minY = 999999
+        $maxX = 0
+        $maxY = 0
+
+        foreach ($word in $line.Words) {
+            $r = $word.BoundingRect
+            $wx = [int][Math]::Round($r.X)
+            $wy = [int][Math]::Round($r.Y)
+            $ww = [int][Math]::Round($r.Width)
+            $wh = [int][Math]::Round($r.Height)
+
+            if ($wx -lt $minX) { $minX = $wx }
+            if ($wy -lt $minY) { $minY = $wy }
+            if (($wx + $ww) -gt $maxX) { $maxX = $wx + $ww }
+            if (($wy + $wh) -gt $maxY) { $maxY = $wy + $wh }
+
+            $wordsData += [PSCustomObject]@{
+                text = $word.Text
+                x = $wx
+                y = $wy
+                width = $ww
+                height = $wh
+            }
+        }
+
+        if ($minX -eq 999999) { $minX = 0; $minY = 0; $maxX = 0; $maxY = 0 }
+
+        $linesData += [PSCustomObject]@{
+            text = $line.Text
+            x = $minX
+            y = $minY
+            width = ($maxX - $minX)
+            height = ($maxY - $minY)
+            words = $wordsData
+        }
+    }
+
+    $joinedLines = ($linesData | ForEach-Object { $_.text }) -join "`n"
+    $outObj = [PSCustomObject]@{
+        text = if ($joinedLines) { $joinedLines } else { $result.Text }
+        lines = $linesData
+    }
+
+    Write-Output (ConvertTo-Json -InputObject $outObj -Depth 5 -Compress)
 }
