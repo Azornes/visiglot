@@ -41,7 +41,38 @@ impl OcrProvider for DynamicOcrProvider {
         lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            get_manager().recognize(&self.id, image_bytes, lang).await
+            let raw = get_manager().recognize(&self.id, image_bytes, lang).await?;
+            if let Ok(structured) = serde_json::from_str::<crate::ocr::trait_def::OcrStructuredResult>(&raw) {
+                Ok(structured.text)
+            } else {
+                Ok(raw)
+            }
+        })
+    }
+
+    fn recognize_structured<'a>(
+        &'a self,
+        image_bytes: &'a [u8],
+        lang: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<crate::ocr::trait_def::OcrStructuredResult, String>> + Send + 'a>> {
+        Box::pin(async move {
+            let raw = get_manager().recognize(&self.id, image_bytes, lang).await?;
+            let mut structured = if let Ok(s) = serde_json::from_str::<crate::ocr::trait_def::OcrStructuredResult>(&raw) {
+                s
+            } else {
+                crate::ocr::trait_def::OcrStructuredResult {
+                    text: raw,
+                    lines: Vec::new(),
+                    color_profile: None,
+                }
+            };
+
+            if structured.color_profile.is_none() {
+                structured.color_profile = crate::ocr::color_analysis::analyze_image_colors(image_bytes);
+            }
+            crate::ocr::color_analysis::enrich_lines_with_style(image_bytes, &mut structured.lines);
+
+            Ok(structured)
         })
     }
 }
