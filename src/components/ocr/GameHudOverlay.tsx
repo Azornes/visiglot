@@ -372,7 +372,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         onWheel={handleWheel}
         onDoubleClick={handleDoubleClick}
         title="Wklejony tekst w miejsce gry. Przeciągaj myszą. Kliknij kółkiem lub prawym aby zamknąć."
-        className="w-screen h-screen select-none box-border cursor-move overflow-visible relative"
+        className="w-full h-full select-none box-border cursor-move overflow-visible relative"
         style={{
           backgroundColor: 'transparent',
           opacity: isFading ? 0 : 1,
@@ -385,67 +385,134 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               const lineText = line.translated_text || (lines.length === 1 ? text : (transLines[idx] || line.text));
               const lineH = line.height || 20;
 
-              // Font size: prioritize enriched font_size from backend, or derive proportionally
-              const lineFont = (line.font_size && line.font_size >= 10)
-                ? Math.max(10, Math.min(32, line.font_size + fontSizeOffset))
-                : Math.max(11, Math.min(28, Math.round(lineH * 0.72) + fontSizeOffset));
-
-              // Colors: use per-line local sampled background and text color
+              const lineBold = line.is_bold ?? false;
               const lineBg = line.bg_color || bgColor;
               const lineTextCol = line.text_color || textColor;
-              const lineBold = line.is_bold ?? false;
 
-              // Width calculation & column collision prevention
+              // Font size: calibrated to native typographic scale (minimum 13px, default 14-15px for body)
+              const baseFont = (line.font_size && line.font_size >= 12)
+                ? line.font_size
+                : Math.max(14, Math.round(lineH * 0.84));
+
+              let effectiveFont = Math.max(13, Math.min(34, baseFont + fontSizeOffset));
               const transLen = Math.max(1, lineText.length);
-              const estimatedTransWidth = Math.round(transLen * (lineFont * 0.60));
-              const desiredW = Math.max(line.width + 4, estimatedTransWidth + 6);
 
-              // Check if another line is horizontally adjacent on the same row to avoid collision
-              let maxAvailableW = 1200;
+              // Check if another line is horizontally adjacent ON THE SAME VERTICAL ROW
+              let maxAvailableW = 1600;
               for (const other of lines) {
-                if (other !== line && Math.abs(other.y - line.y) < Math.max(12, lineH * 0.8) && other.x > line.x) {
-                  const gap = other.x - line.x - 4;
-                  if (gap > 0 && gap < maxAvailableW) {
-                    maxAvailableW = gap;
+                if (other !== line && other.x > line.x) {
+                  const otherH = other.height || 20;
+                  const vertOverlap = Math.min(line.y + lineH, other.y + otherH) - Math.max(line.y, other.y);
+                  // Only lines that physically share vertical vertical row (overlap >= 4px) constrain width
+                  if (vertOverlap >= 4) {
+                    const gap = other.x - line.x - 6;
+                    if (gap > 0 && gap < maxAvailableW) {
+                      maxAvailableW = gap;
+                    }
                   }
                 }
               }
+
+              // Realistic character factor: bold & title text are wider (~0.68), standard text ~0.60
+              const charFactor = (lineBold || effectiveFont >= 17) ? 0.68 : 0.60;
+              let estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
+
+              // If translation exceeds available column width, first attempt slight font scale down
+              while (effectiveFont > 12 && estimatedTransWidth > maxAvailableW) {
+                effectiveFont--;
+                estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
+              }
+
+              // Multi-line wrap decision:
+              // 1. Physically multi-line block (lineH >= 26)
+              // 2. Long prose text (> 55 chars)
+              // 3. Translated title or sentence whose translated length exceeds available width (wrap instead of cutting words!)
+              const isMultiLine =
+                lineH >= 26 ||
+                (lineText.length > 55 && !lineBold) ||
+                (estimatedTransWidth > maxAvailableW && transLen >= 28);
+
+              // Left-aligned anchor & vertical container expansion without clipping
+              const patchH = Math.max(lineH + 4, Math.round(effectiveFont * 1.35));
+              const patchTop = isMultiLine
+                ? Math.max(0, line.y - 2)
+                : Math.max(0, line.y - Math.round((patchH - lineH) / 2));
+              const patchLeft = Math.max(0, line.x - 2);
+
+              // Width: for multi-line, preserve the original paragraph bounding column width (+ generous wrap allowance)
+              // for single-line, fully cover the source text while expanding to fit translation up to column boundary
+              const desiredW = isMultiLine
+                ? Math.min(Math.max(line.width + 16, Math.min(estimatedTransWidth + 12, maxAvailableW)), maxAvailableW)
+                : Math.max(line.width + 8, Math.min(estimatedTransWidth + 10, maxAvailableW));
               const patchW = Math.min(maxAvailableW, desiredW);
 
-              // Left-aligned anchor: strictly maintain left position so table columns never jump
-              const patchLeft = Math.max(0, line.x - 1);
-              const patchTop = Math.max(0, line.y - 1);
-              const patchH = lineH + 2;
+              // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button)
+              const isBadgeOrPill =
+                transLen <= 24 &&
+                lineH <= 24 &&
+                line.bg_color &&
+                line.bg_color !== bgColor;
+
+              const patchRadius = isBadgeOrPill
+                ? `${Math.round(patchH / 2)}px`
+                : '3px';
 
               return (
                 <div
                   key={idx}
                   data-tauri-drag-region
-                  className="absolute flex items-center justify-start overflow-hidden px-1 pointer-events-auto"
+                  className={`absolute flex ${isMultiLine ? 'items-start' : 'items-center'} justify-start overflow-hidden pointer-events-auto`}
                   style={{
                     left: `${patchLeft}px`,
                     top: `${patchTop}px`,
                     width: `${patchW}px`,
-                    height: `${patchH}px`,
+                    height: isMultiLine ? undefined : `${patchH}px`,
+                    minHeight: isMultiLine ? `${patchH}px` : undefined,
                     backgroundColor: lineBg,
-                    borderRadius: '1px',
-                    boxShadow: 'none', // Seamless mask without shadow artifacts
+                    borderRadius: patchRadius,
+                    paddingLeft: isBadgeOrPill ? '8px' : '4px',
+                    paddingRight: isBadgeOrPill ? '8px' : '4px',
+                    boxShadow: `0 0 3px 1px ${lineBg}`, // Soft 1px feathering cleanly dissolves borders
                   }}
                 >
-                  <span
-                    data-tauri-drag-region
-                    className={`text-left select-none leading-none whitespace-nowrap overflow-hidden text-ellipsis ${
-                      lineBold ? 'font-medium' : 'font-normal'
-                    }`}
-                    style={{
-                      fontSize: `${lineFont}px`,
-                      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                      textShadow: 'none', // Crisp native rendering without smearing black stroke
-                      lineHeight: 1.15,
-                    }}
-                  >
-                    {renderLineWithColorSpans(lineText, lineTextCol, line.color_spans)}
-                  </span>
+                  {isMultiLine ? (
+                    <div
+                      data-tauri-drag-region
+                      className={`text-left select-none ${
+                        lineBold ? 'font-bold' : 'font-normal'
+                      }`}
+                      style={{
+                        fontSize: `${effectiveFont}px`,
+                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                        textShadow: 'none',
+                        lineHeight: 1.35,
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {renderLineWithColorSpans(lineText, lineTextCol, line.color_spans)}
+                    </div>
+                  ) : (
+                    <span
+                      data-tauri-drag-region
+                      className={`text-left select-none whitespace-nowrap overflow-hidden text-ellipsis ${
+                        lineBold ? 'font-bold' : 'font-normal'
+                      }`}
+                      style={{
+                        fontSize: `${effectiveFont}px`,
+                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                        textShadow: 'none',
+                        lineHeight: 1.25,
+                        maxWidth: '100%',
+                        display: 'inline-block',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {renderLineWithColorSpans(lineText, lineTextCol, line.color_spans)}
+                    </span>
+                  )}
                 </div>
               );
             })
@@ -499,7 +566,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       title="Przeciągaj lewym przyciskiem myszy. Kliknij kółkiem (środkowym) lub prawym, aby zamknąć."
-      className="w-screen h-screen flex items-center justify-center select-none box-border cursor-move p-1 overflow-hidden"
+      className="w-full h-full flex items-center justify-center select-none box-border cursor-move p-1 overflow-hidden"
       style={{
         backgroundColor: 'rgba(16, 20, 28, 0.72)',
         backdropFilter: 'blur(12px)',
