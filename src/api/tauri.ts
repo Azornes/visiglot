@@ -5,6 +5,7 @@ import type {
   DynamicOcrInfo,
   DynamicTranslatorInfo,
   FullScreenCaptureResult,
+  MultiOcrResult,
   MultiTranslationResult,
   NativePluginInfo,
   OcrResultPayload,
@@ -15,8 +16,16 @@ import type {
 
 export const api = {
   // OCR Commands
-  async startInteractiveSnipping(lang: string = 'auto'): Promise<OcrResultPayload | null> {
-    return await invoke<OcrResultPayload | null>('start_interactive_snipping', { lang });
+  async startInteractiveSnipping(
+    lang: string = 'auto',
+    engine?: string,
+    multiEngines?: string[]
+  ): Promise<OcrResultPayload | null> {
+    return await invoke<OcrResultPayload | null>('start_interactive_snipping', {
+      lang,
+      engine: engine || null,
+      multiEngines: multiEngines && multiEngines.length > 0 ? multiEngines : null,
+    });
   },
 
   async captureFullScreen(): Promise<FullScreenCaptureResult> {
@@ -28,17 +37,55 @@ export const api = {
     y1: number,
     x2: number,
     y2: number,
-    lang: string = 'auto'
+    lang: string = 'auto',
+    engine?: string,
+    multiEngines?: string[]
   ): Promise<OcrResultPayload> {
-    return await invoke<OcrResultPayload>('capture_and_ocr', { x1, y1, x2, y2, lang });
+    return await invoke<OcrResultPayload>('capture_and_ocr', {
+      x1,
+      y1,
+      x2,
+      y2,
+      lang,
+      engine: engine || null,
+      multiEngines: multiEngines && multiEngines.length > 0 ? multiEngines : null,
+    });
   },
 
-  async ocrLastSavedArea(lang: string = 'auto'): Promise<OcrResultPayload> {
-    return await invoke<OcrResultPayload>('ocr_last_saved_area', { lang });
+  async ocrLastSavedArea(
+    lang: string = 'auto',
+    engine?: string,
+    multiEngines?: string[]
+  ): Promise<OcrResultPayload> {
+    return await invoke<OcrResultPayload>('ocr_last_saved_area', {
+      lang,
+      engine: engine || null,
+      multiEngines: multiEngines && multiEngines.length > 0 ? multiEngines : null,
+    });
   },
 
-  async ocrImageBase64(imageBase64: string, lang: string = 'auto'): Promise<string> {
-    return await invoke<string>('ocr_image_base64', { imageBase64, lang });
+  async ocrImageBase64(
+    imageBase64: string,
+    lang: string = 'auto',
+    engine?: string
+  ): Promise<string> {
+    return await invoke<string>('ocr_image_base64', {
+      imageBase64,
+      lang,
+      engine: engine || null,
+    });
+  },
+
+  async ocrImageMulti(
+    imageBase64: string,
+    lang: string = 'auto',
+    engines: string[] = []
+  ): Promise<MultiOcrResult[]> {
+    return await invoke<MultiOcrResult[]>('ocr_image_multi', {
+      imageBase64,
+      lang,
+      engines,
+    });
   },
 
   async getDynamicOcrEngines(): Promise<DynamicOcrInfo[]> {
