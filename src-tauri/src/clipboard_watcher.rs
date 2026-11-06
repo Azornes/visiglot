@@ -101,171 +101,190 @@ pub fn get_cursor_pos() -> (i32, i32) {
 }
 
 #[cfg(windows)]
-pub fn simulate_ctrl_c() {
+fn send_key_event(vk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, flags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
-        VK_CONTROL,
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     };
-    let vk_c = VIRTUAL_KEY(0x43); // 'C' key
-
-    let inputs = [
-        // Ctrl down
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VK_CONTROL,
-                    wScan: 0,
-                    dwFlags: Default::default(),
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
+    let input = [INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
             },
         },
-        // C down
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: vk_c,
-                    wScan: 0,
-                    dwFlags: Default::default(),
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
-        // C up
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: vk_c,
-                    wScan: 0,
-                    dwFlags: KEYEVENTF_KEYUP,
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
-        // Ctrl up
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VK_CONTROL,
-                    wScan: 0,
-                    dwFlags: KEYEVENTF_KEYUP,
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
-    ];
-
+    }];
     unsafe {
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+        SendInput(&input, std::mem::size_of::<INPUT>() as i32);
     }
 }
 
 #[cfg(windows)]
-pub fn simulate_ctrl_v() {
+pub fn release_modifiers() {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
-        VK_CONTROL,
+        KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN,
+        VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
     };
-    let vk_v = VIRTUAL_KEY(0x56); // 'V' key
 
-    let inputs = [
-        // Ctrl down
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VK_CONTROL,
-                    wScan: 0,
-                    dwFlags: Default::default(),
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
-        // V down
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: vk_v,
-                    wScan: 0,
-                    dwFlags: Default::default(),
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
-        // V up
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: vk_v,
-                    wScan: 0,
-                    dwFlags: KEYEVENTF_KEYUP,
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
-        // Ctrl up
-        INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VK_CONTROL,
-                    wScan: 0,
-                    dwFlags: KEYEVENTF_KEYUP,
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
-        },
+    let keys_to_release = [
+        VK_MENU,
+        VK_LMENU,
+        VK_RMENU,
+        VK_SHIFT,
+        VK_LSHIFT,
+        VK_RSHIFT,
+        VK_LWIN,
+        VK_RWIN,
+        VIRTUAL_KEY(0x53), // 'S' key
+        VK_CONTROL,
+        VK_LCONTROL,
+        VK_RCONTROL,
     ];
 
-    unsafe {
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    for &vk in &keys_to_release {
+        send_key_event(vk, KEYEVENTF_KEYUP);
     }
 }
 
-#[cfg(not(windows))]
-pub fn simulate_ctrl_c() {}
+#[cfg(windows)]
+pub async fn wait_for_modifiers_release() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU};
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(100);
+    while tokio::time::Instant::now() < deadline {
+        let is_alt_down = (unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } as u16 & 0x8000) != 0;
+        if !is_alt_down {
+            break;
+        }
+        tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[cfg(windows)]
+pub async fn simulate_ctrl_c() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
+    };
+    let vk_c = VIRTUAL_KEY(0x43); // 'C' key
+
+    // 1. Explicitly release modifier keys (especially Alt) before sending Ctrl+C
+    release_modifiers();
+    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+
+    // 2. Ctrl down
+    send_key_event(VK_CONTROL, Default::default());
+    tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+
+    // 3. C down
+    send_key_event(vk_c, Default::default());
+    tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+
+    // 4. C up
+    send_key_event(vk_c, KEYEVENTF_KEYUP);
+    tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+
+    // 5. Ctrl up
+    send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+}
+
+#[cfg(windows)]
+pub async fn simulate_ctrl_v() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
+    };
+    let vk_v = VIRTUAL_KEY(0x56); // 'V' key
+
+    // 1. Explicitly release modifier keys before sending Ctrl+V
+    release_modifiers();
+    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+
+    // 2. Ctrl down
+    send_key_event(VK_CONTROL, Default::default());
+    tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+
+    // 3. V down
+    send_key_event(vk_v, Default::default());
+    tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+
+    // 4. V up
+    send_key_event(vk_v, KEYEVENTF_KEYUP);
+    tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
+
+    // 5. Ctrl up
+    send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+}
 
 #[cfg(not(windows))]
-pub fn simulate_ctrl_v() {}
+pub async fn simulate_ctrl_c() {}
+
+#[cfg(not(windows))]
+pub async fn simulate_ctrl_v() {}
 
 pub async fn trigger_selection_translate(app_handle: &AppHandle) {
-    // 1. Simulate Ctrl+C to capture currently selected text
-    simulate_ctrl_c();
+    #[cfg(windows)]
+    let initial_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
 
-    // 2. Wait 75ms for clipboard to populate
-    tokio::time::sleep(tokio::time::Duration::from_millis(75)).await;
+    // 1. Wait briefly for modifier release and then simulate Ctrl+C
+    #[cfg(windows)]
+    {
+        wait_for_modifiers_release().await;
+        simulate_ctrl_c().await;
+    }
+    #[cfg(not(windows))]
+    {
+        simulate_ctrl_c().await;
+    }
 
-    // 3. Read clipboard
-    let text = match app_handle.clipboard().read_text() {
-        Ok(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => return,
-    };
+    // 2. Wait up to 350ms for clipboard sequence number to change and text to appear
+    let mut captured_text = None;
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(350);
 
-    // 4. Get cursor position
+    while tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+
+        #[cfg(windows)]
+        let current_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+        #[cfg(windows)]
+        let changed = current_seq != initial_seq;
+        #[cfg(not(windows))]
+        let changed = true;
+
+        if changed {
+            if let Ok(t) = app_handle.clipboard().read_text() {
+                let trimmed = t.trim();
+                if !trimmed.is_empty() {
+                    captured_text = Some(trimmed.to_string());
+                    break;
+                }
+            }
+        }
+    }
+
+    // 3. Get cursor position
     let (cx, cy) = get_cursor_pos();
+
+    // 4. Show popup with either captured text or informative guidance
+    let payload = match captured_text {
+        Some(text) => serde_json::json!({
+            "text": text,
+            "error": null
+        }),
+        None => serde_json::json!({
+            "text": "",
+            "error": "Nie wykryto zaznaczonego tekstu. Zaznacz fragment tekstu kursorem myszy i wciśnij ponownie Ctrl+Alt+S."
+        }),
+    };
 
     // 5. If quick-popup window exists, position and show it
     if let Some(popup) = app_handle.get_webview_window("quick-popup") {
         let _ = popup.set_position(tauri::PhysicalPosition::new(cx + 10, cy + 10));
         let _ = popup.show();
         let _ = popup.set_focus();
-        let _ = popup.emit("quick-translate-request", serde_json::json!({ "text": text }));
+        let _ = popup.emit("quick-translate-request", payload);
     } else {
         // Fallback: emit global event to main window
-        let _ = app_handle.emit("quick-translate-request", serde_json::json!({ "text": text }));
+        let _ = app_handle.emit("quick-translate-request", payload);
     }
 }

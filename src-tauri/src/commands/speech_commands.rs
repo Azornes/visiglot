@@ -75,6 +75,6 @@ pub async fn paste_text_to_active_window(
     // Wait 50ms to ensure clipboard buffer is committed by the OS
     tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
-    crate::clipboard_watcher::simulate_ctrl_v();
+    crate::clipboard_watcher::simulate_ctrl_v().await;
     Ok(())
 }
