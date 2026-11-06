@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Copy, Check, Volume2, X, Sparkles, RotateCw } from 'lucide-react';
+import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft } from 'lucide-react';
 import { api } from '../../api/tauri';
 import type { AppSettings, DynamicTranslatorInfo } from '../../types';
 import {
@@ -115,6 +115,17 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
 
   const close = () => {
     api.hideQuickPopup().catch(() => {});
+  };
+
+  const replaceInTargetWindow = async () => {
+    if (!translatedText.trim()) return;
+    try {
+      await api.hideQuickPopup();
+      await new Promise((r) => setTimeout(r, 80));
+      await api.pasteTextToActiveWindow(translatedText);
+    } catch (e) {
+      console.error('Failed to replace in active window:', e);
+    }
   };
 
   // Compact language direction badge
@@ -325,6 +336,17 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
           >
             <Volume2 size={12} className="text-[var(--fg-dim)]" />
             <span>TTS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={replaceInTargetWindow}
+            disabled={!translatedText.trim() || isLoading}
+            className="flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] hover:text-[var(--accent)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
+            title="Zastąp zaznaczony tekst w oknie docelowym (wkleja przez Ctrl+V)"
+          >
+            <ArrowRightLeft size={12} className="text-[var(--accent)]" />
+            <span>Zastąp</span>
           </button>
 
           <button

@@ -288,3 +288,109 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
         let _ = app_handle.emit("quick-translate-request", payload);
     }
 }
+
+pub async fn trigger_selection_replace(app_handle: &AppHandle) {
+    #[cfg(windows)]
+    let initial_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+
+    // 1. Wait briefly for modifier release and then simulate Ctrl+C
+    #[cfg(windows)]
+    {
+        wait_for_modifiers_release().await;
+        simulate_ctrl_c().await;
+    }
+    #[cfg(not(windows))]
+    {
+        simulate_ctrl_c().await;
+    }
+
+    // 2. Wait up to 350ms for clipboard sequence number to change and text to appear
+    let mut captured_text = None;
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(350);
+
+    while tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+
+        #[cfg(windows)]
+        let current_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+        #[cfg(windows)]
+        let changed = current_seq != initial_seq;
+        #[cfg(not(windows))]
+        let changed = true;
+
+        if changed {
+            if let Ok(t) = app_handle.clipboard().read_text() {
+                let trimmed = t.trim();
+                if !trimmed.is_empty() {
+                    captured_text = Some(trimmed.to_string());
+                    break;
+                }
+            }
+        }
+    }
+
+    let text = match captured_text {
+        Some(t) => t,
+        None => {
+            log::warn!("[SelectionReplace] No text selection detected or Ctrl+C didn't update clipboard.");
+            return;
+        }
+    };
+
+    let settings_manager = match app_handle.try_state::<Arc<SettingsManager>>() {
+        Some(sm) => sm,
+        None => return,
+    };
+    let settings = settings_manager.get();
+    let trans_settings = settings.translation.clone();
+    let from_lang = trans_settings.source_language.clone();
+    let to_lang = trans_settings.target_language.clone();
+
+    // 3. Translate the captured text
+    match crate::translation::TranslationManager::translate(
+        &trans_settings,
+        &text,
+        &from_lang,
+        &to_lang,
+    )
+    .await
+    {
+        Ok(translated) if !translated.trim().is_empty() => {
+            log::info!(
+                "[SelectionReplace] Translated {} chars -> replacing selection via Ctrl+V",
+                text.len()
+            );
+
+            // 4. Put translated text into clipboard
+            if let Err(e) = app_handle.clipboard().write_text(translated.clone()) {
+                log::error!("[SelectionReplace] Failed to write translated text to clipboard: {}", e);
+                return;
+            }
+
+            // 5. Short sleep to ensure OS clipboard commitment
+            tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+
+            // 6. Simulate Ctrl+V to paste & replace original selection
+            #[cfg(windows)]
+            simulate_ctrl_v().await;
+
+            // 7. Emit event so UI can play a chime or log history
+            let _ = app_handle.emit(
+                "selection-replaced",
+                serde_json::json!({
+                    "original": text,
+                    "translated": translated,
+                    "provider": trans_settings.active_provider,
+                    "sourceLang": from_lang,
+                    "targetLang": to_lang
+                }),
+            );
+        }
+        Ok(_) => {
+            log::warn!("[SelectionReplace] Translation returned empty string.");
+        }
+        Err(e) => {
+            log::error!("[SelectionReplace] Translation failed: {}", e);
+        }
+    }
+}

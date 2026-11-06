@@ -982,7 +982,17 @@ export const SettingsView = ({
 
   const handleReset = () => {
     setFormData(settings);
+    const parsed = parseFloat(settings.ui?.scaling || '100%');
+    document.documentElement.style.zoom = !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';
   };
+
+  // Restore saved scale on unmount if user navigated away without saving
+  useEffect(() => {
+    return () => {
+      const parsed = parseFloat(settings.ui?.scaling || '100%');
+      document.documentElement.style.zoom = !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';
+    };
+  }, [settings.ui?.scaling]);
 
   const enabledOcrCount = [
     formData.ocr.google_free,
@@ -1075,7 +1085,7 @@ export const SettingsView = ({
       </div>
 
       {/* Main Settings Form Body */}
-      <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-5">
+      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
         {/* TAB 1: OCR Settings */}
         {activeTab === 'ocr' && (
           <div className="settings-cards-grid">
@@ -2914,19 +2924,29 @@ export const SettingsView = ({
                   <label className="form-label">{t('settings.scalingLabel')}:</label>
                   <select
                     value={formData.ui.scaling}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const val = e.target.value;
                       setFormData({
                         ...formData,
-                        ui: { ...formData.ui, scaling: e.target.value },
-                      })
-                    }
+                        ui: { ...formData.ui, scaling: val },
+                      });
+                      const parsed = parseFloat(val);
+                      if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
+                        document.documentElement.style.zoom = `${parsed / 100}`;
+                      }
+                    }}
                     className="sort-select w-full"
                   >
                     <option value="80%">80%</option>
+                    <option value="85%">85%</option>
                     <option value="90%">90%</option>
+                    <option value="95%">95%</option>
                     <option value="100%">100% (Domyślne)</option>
+                    <option value="105%">105%</option>
                     <option value="110%">110%</option>
+                    <option value="115%">115%</option>
                     <option value="120%">120%</option>
+                    <option value="125%">125%</option>
                   </select>
                 </div>
               </div>
@@ -2976,6 +2996,25 @@ export const SettingsView = ({
                   />
                   <span className="form-hint">
                     Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem.
+                  </span>
+                </div>
+
+                <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
+                  <label className="form-label">Skrót tłumaczenia i zastąpienia zaznaczenia (Translate & Replace Selection):</label>
+                  <input
+                    type="text"
+                    value={formData.ui.replace_hotkey || 'Control+Alt+R'}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ui: { ...formData.ui, replace_hotkey: e.target.value },
+                      })
+                    }
+                    className="form-input font-mono"
+                    placeholder="Control+Alt+R"
+                  />
+                  <span className="form-hint">
+                    Zaznacz napisany tekst (np. w mailu, komentarzu, Wordzie lub formularzu) i wciśnij skrót – tekst zostanie w ułamku sekundy przetłumaczony i zastąpiony w tym samym miejscu (workflow jak w DeepL Desktop).
                   </span>
                 </div>
 
