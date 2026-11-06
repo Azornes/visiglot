@@ -189,6 +189,10 @@ export interface DetectedLine {
   height: number;
   words: DetectedWord[];
   translated_text?: string;
+  text_color?: string;
+  bg_color?: string;
+  font_size?: number;
+  is_bold?: boolean;
 }
 
 export interface TextColorProfile {
@@ -216,6 +220,7 @@ export interface HistoryItem {
   provider: string;
   source_lang?: string;
   target_lang?: string;
+  is_favorite?: boolean;
 }
 
 export interface ChatMessage {

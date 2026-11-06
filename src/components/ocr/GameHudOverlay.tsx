@@ -2,11 +2,19 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { api } from '../../api/tauri';
+import type { DetectedLine, TextColorProfile } from '../../types';
 
 interface GameHudPayload {
   text: string;
+  mode?: 'floating' | 'inplace';
   width?: number;
   height?: number;
+  originX?: number;
+  originY?: number;
+  selW?: number;
+  selH?: number;
+  lines?: DetectedLine[];
+  colorProfile?: TextColorProfile;
 }
 
 export interface GameHudOverlayProps {
@@ -23,13 +31,29 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   onClose,
 }) => {
   const [text, setText] = useState<string>(initialText || '');
+  const [hudMode, setHudMode] = useState<'floating' | 'inplace'>('floating');
+  const [lines, setLines] = useState<DetectedLine[]>([]);
+  const [colorProfile, setColorProfile] = useState<TextColorProfile | undefined>();
   const [hudSize, setHudSize] = useState<{ width: number; height: number }>({ width: 300, height: 40 });
   const [fontSizeOffset, setFontSizeOffset] = useState<number>(0);
   const [isFading, setIsFading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
+  const contentRef = useRef<HTMLSpanElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hudCoordsRef = useRef<{ originX?: number; originY?: number; selW?: number; selH?: number }>({});
+
+  // High-performance, zero-lag dragging refs
+  const isDraggingRef = useRef<boolean>(false);
+  const dragStartRef = useRef<{ pointerX: number; pointerY: number; winX: number; winY: number }>({
+    pointerX: 0,
+    pointerY: 0,
+    winX: 0,
+    winY: 0,
+  });
+  const rafRef = useRef<number | null>(null);
+  const pendingPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const close = useCallback(async () => {
     onClose?.();
@@ -40,7 +64,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   }, [onClose]);
 
-  // Ensure window base and html/body are transparent so the blurred glass widget floats cleanly
+  // Ensure window base and html/body are completely transparent
   useEffect(() => {
     document.documentElement.classList.add('bg-transparent-hud');
     document.body.classList.add('bg-transparent-hud');
@@ -52,13 +76,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   }, []);
 
-  useEffect(() => {
-    if (initialText) {
-      setText(initialText);
-    }
-  }, [initialText]);
-
-  // Handle incoming translation updates & auto-dismiss (60s like Python version)
+  // Handle incoming translation updates & auto-dismiss (60s like Python original)
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
@@ -67,12 +85,12 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
       setIsFading(false);
 
-      // Start fade out at 57 seconds
+      // Fade out in the last 3 seconds
       fadeTimerRef.current = setTimeout(() => {
         setIsFading(true);
       }, 57000);
 
-      // Dismiss completely at 60 seconds (like original Python version)
+      // Dismiss completely at 60 seconds (identical to original Python version)
       timerRef.current = setTimeout(() => {
         close();
       }, 60000);
@@ -81,9 +99,24 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     listen<GameHudPayload>('game-hud-update', (event) => {
       if (event.payload && event.payload.text) {
         setText(event.payload.text);
+        if (event.payload.mode) {
+          setHudMode(event.payload.mode);
+        }
+        if (event.payload.lines) {
+          setLines(event.payload.lines);
+        }
+        if (event.payload.colorProfile) {
+          setColorProfile(event.payload.colorProfile);
+        }
         if (event.payload.width && event.payload.height) {
           setHudSize({ width: event.payload.width, height: event.payload.height });
         }
+        hudCoordsRef.current = {
+          originX: event.payload.originX,
+          originY: event.payload.originY,
+          selW: event.payload.selW,
+          selH: event.payload.selH,
+        };
         resetTimer();
       }
     }).then((un) => {
@@ -101,33 +134,109 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       if (unlisten) unlisten();
       if (timerRef.current) clearTimeout(timerRef.current);
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [close]);
 
-  // Mouse controls (identical to original Python program):
-  // - Left click (button 0): Smooth native window drag across any monitor
-  // - Middle click (button 1): Instant destroy/close
-  // - Right click: Instant destroy/close
-  const handleMouseDown = async (e: React.MouseEvent) => {
-    if (e.button === 1) {
+  // Dynamic measuring to guarantee that text is NEVER cut off in floating mode
+  useEffect(() => {
+    if (hudMode === 'inplace') return;
+    if (!contentRef.current || !text) return;
+    const rect = contentRef.current.getBoundingClientRect();
+    const measuredW = Math.ceil(rect.width) + 40;
+    const measuredH = Math.ceil(rect.height) + 16;
+
+    if (measuredW > hudSize.width || measuredH > hudSize.height) {
+      const newW = Math.max(hudSize.width, measuredW);
+      const newH = Math.max(hudSize.height, measuredH);
+      setHudSize({ width: newW, height: newH });
+
+      const originX = hudCoordsRef.current.originX;
+      const originY = hudCoordsRef.current.originY;
+      const selW = hudCoordsRef.current.selW;
+      const selH = hudCoordsRef.current.selH;
+
+      let newX: number | undefined;
+      let newY: number | undefined;
+
+      if (originX !== undefined && selW !== undefined) {
+        newX = Math.max(10, Math.round(originX + (selW - newW) / 2));
+      }
+      if (originY !== undefined && selH !== undefined) {
+        newY = originY - newH - 6 >= 0 ? originY - newH - 6 : originY + selH + 6;
+      }
+
+      api.resizeGameHud(newW, newH, newX, newY).catch(() => {});
+    }
+  }, [hudMode, text, fontSizeOffset, hudSize.width, hudSize.height]);
+
+  // Mouse drag & click controls:
+  // - Left click (button 0): Native OS drag or RAF-throttled smooth movement (0 lag)
+  // - Middle click (button 1): Instant destroy/close (Tkinter <Button-2>)
+  // - Right click (button 2): Instant destroy/close
+  const handlePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 1 || e.button === 2) {
       e.preventDefault();
       e.stopPropagation();
       await close();
       return;
     }
     if (e.button === 0) {
-      // First try Rust backend command for direct compositor dragging
       try {
-        await api.dragGameHud();
+        const appWindow = getCurrentWebviewWindow();
+        await appWindow.startDragging();
+        return;
       } catch {
-        try {
-          const appWindow = getCurrentWebviewWindow();
-          await appWindow.startDragging();
-        } catch {
-          // Fallback to data-tauri-drag-region
-        }
+        // Fallback to RAF-throttled pointer capture
       }
+
+      try {
+        const appWindow = getCurrentWebviewWindow();
+        const pos = await appWindow.outerPosition();
+        dragStartRef.current = {
+          pointerX: e.screenX,
+          pointerY: e.screenY,
+          winX: pos.x,
+          winY: pos.y,
+        };
+        isDraggingRef.current = true;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch (err) {
+        console.error('Failed to init pointer drag:', err);
+      }
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    const dx = e.screenX - dragStartRef.current.pointerX;
+    const dy = e.screenY - dragStartRef.current.pointerY;
+    pendingPosRef.current = {
+      x: dragStartRef.current.winX + dx,
+      y: dragStartRef.current.winY + dy,
+    };
+
+    if (rafRef.current === null) {
+      rafRef.current = requestAnimationFrame(() => {
+        if (pendingPosRef.current) {
+          api.setGameHudPosition(pendingPosRef.current.x, pendingPosRef.current.y).catch(() => {});
+        }
+        rafRef.current = null;
+      });
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isDraggingRef.current && e.button === 0) {
+      isDraggingRef.current = false;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      try {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {}
     }
   };
 
@@ -136,7 +245,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     await close();
   };
 
-  // Ctrl+Wheel to resize font size on the fly
+  // Ctrl+Wheel to resize font size dynamically
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey) {
       e.preventDefault();
@@ -144,7 +253,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   };
 
-  // Double-click to copy text quickly
+  // Double-click to quickly copy text to clipboard
   const handleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (text) {
@@ -154,36 +263,179 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   };
 
-  // Dynamic font size proportional to selection height and text length
+  const isDark = colorProfile?.is_dark_bg ?? true;
+  const textColor = colorProfile?.text_color || '#ffffff';
+  const bgColor = colorProfile?.bg_color
+    ? colorProfile.bg_color
+    : isDark
+      ? 'rgba(16, 20, 26, 0.92)'
+      : 'rgba(240, 240, 240, 0.94)';
+  const strokeColor = colorProfile?.stroke_color || (isDark ? '#000000' : '#ffffff');
+
+  // Dynamic font size for floating mode
   const computeFontSize = () => {
     const h = hudSize.height || 36;
     const len = text.length;
-    let base = Math.floor(h * 0.52);
+    let base = Math.floor(h * 0.50);
     if (len > 120) base = Math.min(base, 13);
     else if (len > 60) base = Math.min(base, 15);
     else if (len > 30) base = Math.min(base, 17);
-    else base = Math.min(base, 21);
+    else base = Math.min(base, 20);
 
-    return `${Math.max(12, Math.min(28, base + fontSizeOffset))}px`;
+    return `${Math.max(12, Math.min(26, base + fontSizeOffset))}px`;
   };
 
+  // RENDER: In-Place Text Replacement Mode
+  if (hudMode === 'inplace') {
+    const transLines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+    return (
+      <div
+        id="game-hud-root"
+        data-tauri-drag-region
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onContextMenu={handleContextMenu}
+        onWheel={handleWheel}
+        onDoubleClick={handleDoubleClick}
+        title="Wklejony tekst w miejsce gry. Przeciągaj myszą. Kliknij kółkiem lub prawym aby zamknąć."
+        className="w-screen h-screen select-none box-border cursor-move overflow-visible relative"
+        style={{
+          backgroundColor: 'transparent',
+          opacity: isFading ? 0 : 1,
+          transition: 'opacity 3s ease-out',
+        }}
+      >
+        <div data-tauri-drag-region className="w-full h-full relative pointer-events-none">
+          {lines && lines.length > 0 ? (
+            lines.map((line, idx) => {
+              const lineText = line.translated_text || (lines.length === 1 ? text : (transLines[idx] || line.text));
+              const lineH = line.height || 20;
+
+              // Font size: prioritize enriched font_size from backend, or derive proportionally
+              const lineFont = (line.font_size && line.font_size >= 10)
+                ? Math.max(10, Math.min(32, line.font_size + fontSizeOffset))
+                : Math.max(11, Math.min(28, Math.round(lineH * 0.72) + fontSizeOffset));
+
+              // Colors: use per-line local sampled background and text color
+              const lineBg = line.bg_color || bgColor;
+              const lineTextCol = line.text_color || textColor;
+              const lineBold = line.is_bold ?? false;
+
+              // Width calculation & column collision prevention
+              const transLen = Math.max(1, lineText.length);
+              const estimatedTransWidth = Math.round(transLen * (lineFont * 0.60));
+              const desiredW = Math.max(line.width + 4, estimatedTransWidth + 6);
+
+              // Check if another line is horizontally adjacent on the same row to avoid collision
+              let maxAvailableW = 1200;
+              for (const other of lines) {
+                if (other !== line && Math.abs(other.y - line.y) < Math.max(12, lineH * 0.8) && other.x > line.x) {
+                  const gap = other.x - line.x - 4;
+                  if (gap > 0 && gap < maxAvailableW) {
+                    maxAvailableW = gap;
+                  }
+                }
+              }
+              const patchW = Math.min(maxAvailableW, desiredW);
+
+              // Left-aligned anchor: strictly maintain left position so table columns never jump
+              const patchLeft = Math.max(0, line.x - 1);
+              const patchTop = Math.max(0, line.y - 1);
+              const patchH = lineH + 2;
+
+              return (
+                <div
+                  key={idx}
+                  data-tauri-drag-region
+                  className="absolute flex items-center justify-start overflow-hidden px-1 pointer-events-auto"
+                  style={{
+                    left: `${patchLeft}px`,
+                    top: `${patchTop}px`,
+                    width: `${patchW}px`,
+                    height: `${patchH}px`,
+                    backgroundColor: lineBg,
+                    borderRadius: '1px',
+                    boxShadow: 'none', // Seamless mask without shadow artifacts
+                  }}
+                >
+                  <span
+                    data-tauri-drag-region
+                    className={`text-left select-none leading-none whitespace-nowrap overflow-hidden text-ellipsis ${
+                      lineBold ? 'font-medium' : 'font-normal'
+                    }`}
+                    style={{
+                      color: lineTextCol,
+                      fontSize: `${lineFont}px`,
+                      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                      textShadow: 'none', // Crisp native rendering without smearing black stroke
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    {lineText}
+                  </span>
+                </div>
+              );
+            })
+          ) : (
+            // No line bounds detected: cover selected region
+            <div
+              data-tauri-drag-region
+              className="w-full h-full flex items-center justify-center px-2 py-1 text-center"
+              style={{
+                backgroundColor: bgColor,
+                borderRadius: '4px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.45)',
+              }}
+            >
+              <span
+                ref={contentRef}
+                data-tauri-drag-region
+                className="font-bold tracking-tight select-none leading-tight"
+                style={{
+                  color: textColor,
+                  fontSize: computeFontSize(),
+                  textShadow: `-1px -1px 0 ${strokeColor}, 1px -1px 0 ${strokeColor}, -1px 1px 0 ${strokeColor}, 1px 1px 0 ${strokeColor}`,
+                  whiteSpace: text.length > 70 ? 'normal' : 'nowrap',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {text}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {copied && (
+          <div className="absolute bottom-1 right-1.5 text-[9px] bg-black/85 text-emerald-400 font-mono px-1.5 py-0.5 rounded border border-emerald-500/40 pointer-events-none">
+            Skopiowano!
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // RENDER: Floating Frosted Tooltip Mode (Default)
   return (
     <div
       id="game-hud-root"
       data-tauri-drag-region
-      onMouseDown={handleMouseDown}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
       onContextMenu={handleContextMenu}
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       title="Przeciągaj lewym przyciskiem myszy. Kliknij kółkiem (środkowym) lub prawym, aby zamknąć."
-      className="w-screen h-screen flex items-center justify-center select-none box-border cursor-move overflow-hidden p-1.5"
+      className="w-screen h-screen flex items-center justify-center select-none box-border cursor-move p-1 overflow-hidden"
       style={{
-        backgroundColor: 'rgba(12, 16, 24, 0.52)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        borderRadius: '10px',
-        border: '1px solid rgba(255, 255, 255, 0.14)',
-        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.45)',
+        backgroundColor: 'rgba(16, 20, 28, 0.72)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        borderRadius: '8px',
+        border: '1px solid rgba(255, 255, 255, 0.22)',
+        boxShadow: '0 6px 20px rgba(0, 0, 0, 0.50)',
         opacity: isFading ? 0 : 1,
         transition: 'opacity 3s ease-out',
       }}
@@ -193,13 +445,16 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         className="w-full h-full flex items-center justify-center text-center px-2 pointer-events-none"
       >
         <span
+          ref={contentRef}
           data-tauri-drag-region
-          className="font-bold text-white tracking-wide leading-snug break-words select-none"
+          className="font-bold text-white tracking-wide leading-tight select-none pointer-events-none px-2"
           style={{
             fontSize: computeFontSize(),
             color: '#ffffff',
             textShadow:
-              '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000, 0 2px 0 #000, 0 2px 4px rgba(0,0,0,0.95)',
+              '-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000, 0 2px 0 #000, 0 2px 5px rgba(0,0,0,0.95)',
+            whiteSpace: text.length > 80 ? 'normal' : 'nowrap',
+            wordBreak: 'break-word',
           }}
         >
           {text}
@@ -207,7 +462,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       </div>
 
       {copied && (
-        <div className="absolute bottom-0 right-1 text-[9px] bg-black/80 text-emerald-400 font-mono px-1 py-0.2 rounded border border-emerald-500/40 pointer-events-none">
+        <div className="absolute bottom-1 right-1.5 text-[9px] bg-black/85 text-emerald-400 font-mono px-1.5 py-0.5 rounded border border-emerald-500/40 pointer-events-none">
           Skopiowano!
         </div>
       )}
