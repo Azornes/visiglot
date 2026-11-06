@@ -12,10 +12,10 @@ impl RapidOcr {
     }
 
     fn find_python_or_runner() -> Option<PathBuf> {
-        // 1. Direct venv python from ocrTranslator3
+        // 1. Direct venv python
         let venv_candidates = [
-            r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\.venv312\Scripts\python.exe",
-            r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3_old\venv\Scripts\python.exe",
+            r".venv\Scripts\python.exe",
+            r"venv\Scripts\python.exe",
         ];
         for candidate in venv_candidates {
             let p = Path::new(candidate);

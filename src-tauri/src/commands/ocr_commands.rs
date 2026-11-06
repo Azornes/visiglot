@@ -356,9 +356,9 @@ pub async fn open_google_captcha_resolver(
     let url_str = match mode.as_deref() {
         Some("docs") => "https://cloud.google.com/vision/docs/drag-and-drop".to_string(),
         Some("local") => {
-            let local_path = r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\GoogleFreeVision\1.html";
-            if std::path::Path::new(local_path).exists() {
-                format!("file:///{}", local_path.replace('\\', "/"))
+            let local_path = std::path::PathBuf::from("GoogleFreeVision/1.html");
+            if local_path.exists() {
+                format!("file:///{}", local_path.to_string_lossy().replace('\\', "/"))
             } else {
                 "https://www.gstatic.com/cloud-site-ux/vision/vision.min.html".to_string()
             }

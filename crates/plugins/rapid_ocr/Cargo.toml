@@ -2,7 +2,7 @@
 name = "rapid_ocr"
 version = "0.1.0"
 edition = "2024"
-authors = ["Darek"]
+authors = ["Azornes"]
 
 [lib]
 crate-type = ["cdylib"]
