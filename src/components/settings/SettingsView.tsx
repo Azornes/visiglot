@@ -26,7 +26,7 @@ import {
   Clipboard,
   Keyboard,
 } from 'lucide-react';
-import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, NativePluginInfo } from '../../types';
+import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, GrokWebStatus, NativePluginInfo } from '../../types';
 import { api } from '../../api/tauri';
 import { listen } from '@tauri-apps/api/event';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
@@ -48,6 +48,7 @@ import { EngineIcon } from '../common/EngineIcons';
 import { groupTranslators } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
+import { soundEffects } from '../../utils/soundEffects';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -198,6 +199,52 @@ export const SettingsView = ({
       setEdgeModelFeedback(`Błąd podczas instalacji: ${e}`);
     } finally {
       setIsInstallingEdgeModel(false);
+    }
+  };
+
+  // Grok Web CDP state & handlers
+  const [grokWebStatus, setGrokWebStatus] = useState<GrokWebStatus | null>(null);
+  const [grokWebLoading, setGrokWebLoading] = useState(false);
+  const [grokTestResult, setGrokTestResult] = useState<string | null>(null);
+  const [grokTestLoading, setGrokTestLoading] = useState(false);
+
+  const handleLaunchGrokWeb = async () => {
+    setGrokWebLoading(true);
+    try {
+      const status = await api.launchGrokWeb();
+      setGrokWebStatus(status);
+    } catch (err: unknown) {
+      alert(`Błąd uruchamiania Grok Web: ${String(err)}`);
+    } finally {
+      setGrokWebLoading(false);
+    }
+  };
+
+  const handleCheckGrokWebStatus = async () => {
+    setGrokWebLoading(true);
+    try {
+      const status = await api.getGrokWebStatus();
+      setGrokWebStatus(status);
+    } catch (err: unknown) {
+      alert(`Błąd sprawdzania statusu: ${String(err)}`);
+    } finally {
+      setGrokWebLoading(false);
+    }
+  };
+
+  const handleTestGrokWeb = async () => {
+    setGrokTestLoading(true);
+    setGrokTestResult(null);
+    try {
+      const res = await api.testGrokWebTranslation(
+        'The sword was forged in ancient flame. The martial path is long.',
+        formData.translation.target_language || 'Polish'
+      );
+      setGrokTestResult(res);
+    } catch (err: unknown) {
+      setGrokTestResult(`Błąd: ${String(err)}`);
+    } finally {
+      setGrokTestLoading(false);
     }
   };
 
@@ -391,6 +438,15 @@ export const SettingsView = ({
         label: 'Sztuczna Inteligencja (LLM & Offline)',
         icon: <EngineIcon id="custom_llm" size={13} />,
         options: [
+          {
+            value: 'GrokWeb',
+            label: 'Grok Web (Darmowy Browser CDP)',
+            description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
+            badge: 'Web CDP',
+            badgeType: 'dynamic' as const,
+            iconId: 'groq',
+            keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge'],
+          },
           {
             value: 'CustomLLM',
             label: 'OpenAI & Custom LLM',
@@ -1701,18 +1757,151 @@ export const SettingsView = ({
               </div>
             </div>
 
-            {/* Card: Grok & EdgeGPT */}
+            {/* Card: Grok Web (CDP Browser Automation) */}
             <div className="settings-card full-width">
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Sparkles size={17} color="var(--accent)" />
-                  <h3>Grok & Pozostali Dostawcy</h3>
+                  <h3>Grok Web — Automatyzacja Przeglądarki (Darmowy Grok przez CDP)</h3>
                 </div>
-                <span className="settings-badge">Automatyzacja</span>
+                <div className="flex items-center gap-2">
+                  {grokWebStatus?.is_running && grokWebStatus?.is_logged_in ? (
+                    <span className="settings-badge" style={{ backgroundColor: 'rgba(34, 197, 94, 0.15)', color: '#22c55e', borderColor: '#22c55e' }}>
+                      🟢 Połączono (Gotowy)
+                    </span>
+                  ) : grokWebStatus?.is_running && !grokWebStatus?.is_logged_in ? (
+                    <span className="settings-badge" style={{ backgroundColor: 'rgba(234, 179, 8, 0.15)', color: '#eab308', borderColor: '#eab308' }}>
+                      🟡 Otwarta (Wymagane logowanie)
+                    </span>
+                  ) : (
+                    <span className="settings-badge">Rozłączono</span>
+                  )}
+                </div>
               </div>
-              <div className="settings-card-body grid grid-cols-1 md:grid-cols-2 gap-4">
+
+              <div className="settings-card-body space-y-4">
+                <p className="text-xs text-[var(--fg-dim)]">
+                  Umożliwia darmowe tłumaczenie całych paczek napisów oraz OCR za pośrednictwem oficjalnej strony Grok (x.ai / grok.com) 
+                  bez konieczności posiadania płatnego klucza API i <strong>bez pliku chromedriver.exe</strong>. 
+                  Aplikacja łączy się bezpośrednio z przeglądarką przez wbudowany protokół Chrome DevTools Protocol (CDP).
+                </p>
+
+                {/* Status alert message */}
+                {grokWebStatus?.error && (
+                  <div className="p-3 bg-[var(--control-bg)] border border-[var(--border)] rounded-md text-xs text-[var(--fg-dim)] flex items-start gap-2">
+                    <AlertCircle size={15} className="text-[var(--accent)] shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-[var(--fg-heading)] block mb-0.5">Informacja o połączeniu:</strong>
+                      {grokWebStatus.error}
+                    </div>
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex flex-wrap items-center gap-2 pt-1 pb-1">
+                  <button
+                    type="button"
+                    onClick={handleLaunchGrokWeb}
+                    disabled={grokWebLoading}
+                    className="btn btn-primary text-xs flex items-center gap-1.5"
+                  >
+                    <Sparkles size={14} />
+                    <span>{grokWebLoading ? 'Uruchamianie...' : '🚀 Uruchom / Otwórz Grok Web'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCheckGrokWebStatus}
+                    disabled={grokWebLoading}
+                    className="btn btn-secondary text-xs flex items-center gap-1.5"
+                  >
+                    <RefreshCw size={14} className={grokWebLoading ? 'animate-spin' : ''} />
+                    <span>Sprawdź status</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleTestGrokWeb}
+                    disabled={grokTestLoading}
+                    className="btn btn-secondary text-xs flex items-center gap-1.5"
+                  >
+                    <Cpu size={14} />
+                    <span>{grokTestLoading ? 'Testowanie...' : '🧪 Testuj tłumaczenie'}</span>
+                  </button>
+                </div>
+
+                {grokTestResult && (
+                  <div className="p-3 bg-[var(--control-bg)] border border-[var(--border)] rounded-md text-xs">
+                    <span className="font-semibold text-[var(--fg-heading)] block mb-1">Wynik testu Grok Web:</span>
+                    <pre className="whitespace-pre-wrap text-[var(--fg-dim)] font-mono">{grokTestResult}</pre>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[var(--border)]">
+                  <div className="form-group">
+                    <label className="form-label">Wybór przeglądarki:</label>
+                    <select
+                      value={formData.translation.grok_browser_type || 'auto'}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: {
+                            ...formData.translation,
+                            grok_browser_type: e.target.value as any,
+                          },
+                        })
+                      }
+                      className="form-input"
+                    >
+                      <option value="auto">Auto-wykrywanie (Chrome / Edge / Brave)</option>
+                      <option value="chrome">Google Chrome</option>
+                      <option value="edge">Microsoft Edge (wbudowany w Windows)</option>
+                      <option value="brave">Brave Browser</option>
+                      <option value="custom">Własna ścieżka do przeglądarki</option>
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">Port debugowania CDP:</label>
+                    <input
+                      type="number"
+                      value={formData.translation.grok_port || 9222}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: {
+                            ...formData.translation,
+                            grok_port: parseInt(e.target.value, 10) || 9222,
+                          },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="9222"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">Docelowy adres URL:</label>
+                    <input
+                      type="text"
+                      value={formData.translation.grok_web_url || 'https://grok.com'}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: {
+                            ...formData.translation,
+                            grok_web_url: e.target.value,
+                          },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="https://grok.com"
+                    />
+                  </div>
+                </div>
+
                 <div className="form-group">
-                  <label className="form-label">Ścieżka do przeglądarki Chrome:</label>
+                  <label className="form-label">Niestandardowa ścieżka do pliku .exe przeglądarki (opcjonalnie):</label>
                   <input
                     type="text"
                     value={formData.translation.grok_chrome_path}
@@ -1723,22 +1912,11 @@ export const SettingsView = ({
                       })
                     }
                     className="form-input"
+                    placeholder="np. C:\Program Files\Google\Chrome\Application\chrome.exe"
                   />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Ścieżka do chromedriver.exe:</label>
-                  <input
-                    type="text"
-                    value={formData.translation.grok_chromedriver_path}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: { ...formData.translation, grok_chromedriver_path: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                  />
+                  <span className="text-[11px] text-[var(--fg-dim)] mt-1 block">
+                    Pozostaw puste lub domyślne dla automatycznego wykrycia. Profil sesji (ciasteczka, logowanie) zapisuje się bezpiecznie w folderze aplikacji.
+                  </span>
                 </div>
               </div>
             </div>
@@ -2262,6 +2440,46 @@ export const SettingsView = ({
                   <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
                     Wykrywa początek i koniec rzeczywistej mowy. Odrzuca martwą ciszę przed i po wypowiedzi, eliminując halucynacje Whisper i przyspieszając transkrypcję.
                   </span>
+
+                  {(formData.speech.vad_enabled ?? true) && (
+                    <div className="mt-2.5 pl-2.5 border-l-2 border-[var(--accent)]/50 flex flex-col gap-1.5 py-1 bg-black/10 rounded-r">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-[var(--fg)] font-medium">Czułość progu detekcji (VAD Threshold):</span>
+                        <span className="text-[var(--accent)] font-mono text-[11px] font-semibold">
+                          {(formData.speech.vad_threshold ?? 0.015).toFixed(3)}{' '}
+                          <span className="text-[var(--fg-dim)] font-normal">
+                            ({(formData.speech.vad_threshold ?? 0.015) <= 0.01
+                              ? 'Wysoka czułość - cichy głos'
+                              : (formData.speech.vad_threshold ?? 0.015) >= 0.025
+                              ? 'Niska czułość - głośne otoczenie'
+                              : 'Zrównoważona / optymalna'})
+                          </span>
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.005"
+                        max="0.040"
+                        step="0.005"
+                        value={formData.speech.vad_threshold ?? 0.015}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            speech: {
+                              ...formData.speech,
+                              vad_threshold: parseFloat(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full cursor-pointer accent-[var(--accent)]"
+                      />
+                      <div className="flex justify-between text-[10px] text-[var(--fg-dim)]">
+                        <span>Cichy mikrofon (0.005)</span>
+                        <span>Domyślna (0.015)</span>
+                        <span>Szum tła (0.040)</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-3 border-t border-[var(--border)]">
@@ -2801,6 +3019,44 @@ export const SettingsView = ({
                   <span className="form-hint">
                     Subtelne dźwięki Web Audio: klik migawki aparatu przy OCR, łagodny chime przy ukończeniu tłumaczenia/transkrypcji oraz sygnalizatory startu i zatrzymania dyktowania.
                   </span>
+
+                  {(formData.ui.sound_cues_enabled ?? true) && (
+                    <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[var(--border)]/50 flex-wrap">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Przetestuj dźwięki:</span>
+                      <button
+                        type="button"
+                        onClick={() => soundEffects.playShutterSound()}
+                        className="px-2 py-0.5 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                        title="Odtwórz dźwięk migawki aparatu (zrzut ekranu / OCR)"
+                      >
+                        📸 Migawka OCR
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => soundEffects.playSuccessChime()}
+                        className="px-2 py-0.5 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                        title="Odtwórz chime sukcesu (ukończenie tłumaczenia / transkrypcji)"
+                      >
+                        🔔 Chime Sukcesu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => soundEffects.playRecordStart()}
+                        className="px-2 py-0.5 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                        title="Odtwórz dźwięk startu dyktowania"
+                      >
+                        🎤 Start Dyktowania
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => soundEffects.playRecordStop()}
+                        className="px-2 py-0.5 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                        title="Odtwórz dźwięk zatrzymania dyktowania"
+                      >
+                        ⏹ Stop Dyktowania
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
