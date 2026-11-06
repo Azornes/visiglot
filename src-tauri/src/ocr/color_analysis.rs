@@ -402,6 +402,9 @@ pub fn measure_block_typography_from_image(
         18 // Prominent item / subtitle
     } else if avg_ink_h <= 19.5 {
         22 // Section header
+    } else if lh <= 28 || (line_count == 1 && lw <= 380 && lh <= 32) {
+        // Elements in compact rows/sidebars cannot physically be 26-34px display fonts
+        18
     } else {
         ((avg_ink_h / 0.72).round() as u32).clamp(24, 34)
     };
@@ -482,6 +485,11 @@ pub fn is_bullet_or_list_start(text: &str) -> bool {
         || t.starts_with('▪')
         || t.starts_with('▫')
         || t.starts_with('—')
+        || t.starts_with('◦')
+        || t.starts_with('○')
+        || t.starts_with('‣')
+        || t.starts_with('|')
+        || ((t.starts_with("o ") || t.starts_with("O ") || t.starts_with("v ")) && t.len() >= 3)
     {
         return true;
     }
@@ -637,6 +645,11 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 || curr_trimmed.starts_with("u/")
                 || curr_trimmed.starts_with('@');
 
+            let is_curr_all_caps = {
+                let alpha: Vec<char> = curr_trimmed.chars().filter(|c| c.is_alphabetic()).collect();
+                alpha.len() >= 4 && alpha.iter().all(|c| c.is_uppercase())
+            };
+
             let is_curr_action = is_action_or_vote_bar(&curr.text);
             let is_curr_meta = is_user_metadata_header(&curr.text);
             let is_curr_badge = is_badge_label(&curr.text);
@@ -644,8 +657,8 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
             let is_curr_marker = is_section_divider_or_marker(&curr.text);
             let is_curr_file = is_filename_or_code_identifier(&curr.text);
 
-            if is_curr_handle || is_curr_action || is_curr_meta || is_curr_badge || is_curr_kv || is_curr_marker || is_curr_file {
-                // Standalone UI elements: handles, action bars, user headers, badges, key-value rows, section dividers, code files stand alone
+            if is_curr_handle || is_curr_all_caps || is_curr_action || is_curr_meta || is_curr_badge || is_curr_kv || is_curr_marker || is_curr_file {
+                // Standalone UI elements: handles, all-caps headers, action bars, user headers, badges, key-value rows, section dividers, code files stand alone
                 break;
             }
 
@@ -670,6 +683,12 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 let overlap = curr_right.min(next_right) - curr.x.max(next.x);
                 let x_diff = (curr.x - next.x).abs();
 
+                // Lines wrapped around an image or thumbnail (e.g. Wikipedia photo)
+                // MUST NOT merge with text below or beside it, so images remain completely visible!
+                if x_diff > 28 {
+                    continue;
+                }
+
                 // Must share left margin alignment OR significant horizontal overlap
                 let same_column = x_diff <= 22 || overlap > 30;
                 if !same_column {
@@ -679,6 +698,29 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 // Check structural exclusions
                 let is_next_bullet = is_bullet_or_list_start(&next.text);
                 if is_next_bullet {
+                    continue;
+                }
+
+                // Check if there is an isolated bullet glyph to the left of next (e.g. 'o', '•', '◦', '-' at x < next.x)
+                let has_left_bullet = lines.iter().any(|m| {
+                    m.x < next.x
+                        && (m.y - next.y).abs() <= 8
+                        && (m.text.trim() == "o"
+                            || m.text.trim() == "O"
+                            || m.text.trim() == "•"
+                            || m.text.trim() == "◦"
+                            || m.text.trim() == "-"
+                            || m.text.trim() == "*")
+                });
+                if has_left_bullet {
+                    continue;
+                }
+
+                let is_next_all_caps = {
+                    let alpha: Vec<char> = next_trimmed.chars().filter(|c| c.is_alphabetic()).collect();
+                    alpha.len() >= 4 && alpha.iter().all(|c| c.is_uppercase())
+                };
+                if is_next_all_caps {
                     continue;
                 }
 
@@ -702,6 +744,41 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 let is_next_file = is_filename_or_code_identifier(&next.text);
 
                 if is_next_handle || is_next_action || is_next_meta || is_next_badge || is_next_kv || is_next_marker || is_next_file {
+                    continue;
+                }
+
+                // Distinct sentence terminator with line break (bullet lists, release notes, changelog items)
+                if v_gap >= 8
+                    && (curr_trimmed.ends_with('.')
+                        || curr_trimmed.ends_with('!')
+                        || curr_trimmed.ends_with('?'))
+                    && next_trimmed
+                        .chars()
+                        .next()
+                        .map(|c| c.is_uppercase())
+                        .unwrap_or(false)
+                {
+                    continue;
+                }
+
+                // Check text color contrast: links/titles (blue/bright) vs snippets (muted gray)
+                let text_color_differs = match (
+                    curr.text_color.as_deref().and_then(parse_hex_color),
+                    next.text_color.as_deref().and_then(parse_hex_color),
+                ) {
+                    (Some(c1), Some(c2)) => color_dist_rgb(c1, c2) >= 38,
+                    _ => false,
+                };
+                if text_color_differs {
+                    continue;
+                }
+
+                // Prominent heading/sitelink title (larger font or bold) above standard snippet/body line
+                let is_curr_prominent = curr.is_bold.unwrap_or(false) || curr.font_size.unwrap_or(14) >= 16;
+                let is_next_body_snippet = next.font_size.unwrap_or(14) <= 14
+                    && !next.is_bold.unwrap_or(false)
+                    && next.width >= 180;
+                if is_curr_prominent && is_next_body_snippet {
                     continue;
                 }
 
@@ -834,9 +911,34 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
         return;
     }
 
-    // 0. Filter out icon / circular avatar noise:
+    // 0. Filter out icon / avatar noise (e.g. text inside circular icons, badges, or avatars):
+    let handle_or_header_positions: Vec<(i32, i32)> = lines
+        .iter()
+        .filter(|l| {
+            let t = l.text.trim();
+            t.starts_with("r/")
+                || t.starts_with("u/")
+                || t.starts_with('@')
+                || is_user_metadata_header(&l.text)
+        })
+        .map(|l| (l.x, l.y))
+        .collect();
+
     lines.retain(|l| {
         let t = l.text.trim();
+        // If line is small (width <= 50, height <= 45) and located 20..85px to the left of a username/handle
+        // on approximately the same horizontal row (|y - hy| <= 24), it is text inside the avatar icon!
+        let is_avatar_icon_noise = (l.width <= 50 && l.height <= 45)
+            && handle_or_header_positions.iter().any(|&(hx, hy)| {
+                (hx - (l.x + l.width as i32)) >= -5
+                    && (hx - l.x) <= 85
+                    && (l.y - hy).abs() <= 24
+            })
+            && (t.len() <= 10 || t.ends_with("...") || t == "napi..." || t.chars().all(|c| !c.is_alphanumeric() || c.is_ascii_punctuation()));
+        if is_avatar_icon_noise {
+            return false;
+        }
+
         let char_count = t.chars().count();
         if char_count == 1 {
             let ch = t.chars().next().unwrap();
@@ -1822,6 +1924,70 @@ mod tests {
             assert_eq!(new_issue.line_count, Some(1));
 
             println!("GitHub issues test passed!");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_reddit_sidebar_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988504637_1b26179f.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+                println!("\n=== CLEAN REDDIT RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[REDDIT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
+                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_wikipedia_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988545811_0bceec78.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+                println!("\n=== WIKIPEDIA RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[WIKI {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
+                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_sharex_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988571328_1683d181.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+                println!("\n=== SHAREX RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[SHAREX {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
+                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_google_search_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988609524_d8a0d985.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+                println!("\n=== GOOGLE SEARCH RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[SERP {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
+                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                }
+            }
         }
     }
 }
