@@ -1,9 +1,13 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Copy, Check, Volume2, X, Sparkles, Move } from 'lucide-react';
+import { Copy, Check, Volume2, X, Sparkles, RotateCw } from 'lucide-react';
 import { api } from '../../api/tauri';
-import type { AppSettings } from '../../types';
-import { getLanguageDisplayName } from '../../utils/languages';
+import type { AppSettings, DynamicTranslatorInfo } from '../../types';
+import {
+  getLanguageDisplayName,
+  normalizeLanguageCode,
+  SUPPORTED_APP_LANGUAGES,
+} from '../../utils/languages';
 
 interface QuickTranslatePopupProps {
   settings: AppSettings;
@@ -17,10 +21,24 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const [sourceText, setSourceText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [activeProvider, setActiveProvider] = useState(settings.translation.active_provider || 'GoogleFree');
+  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedSource, setCopiedSource] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Synchronize active theme from settings onto root HTML elements
+  useEffect(() => {
+    const theme = settings.ui?.theme || 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.body.setAttribute('data-theme', theme);
+  }, [settings.ui?.theme]);
+
+  // Load available dynamic translator plugins
+  useEffect(() => {
+    api.getDynamicTranslators().then(setDynamicTranslators).catch(() => {});
+  }, []);
 
   const translate = async (text: string, providerName: string) => {
     if (!text.trim()) return;
@@ -87,38 +105,62 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
     });
   };
 
+  const copySource = () => {
+    if (!sourceText.trim()) return;
+    navigator.clipboard.writeText(sourceText).then(() => {
+      setCopiedSource(true);
+      setTimeout(() => setCopiedSource(false), 1500);
+    });
+  };
+
   const close = () => {
     api.hideQuickPopup().catch(() => {});
   };
 
+  // Compact language direction badge
+  const normSrc = normalizeLanguageCode(settings.translation.source_language);
+  const normTgt = normalizeLanguageCode(settings.translation.target_language);
+  const srcFound = SUPPORTED_APP_LANGUAGES.find((l) => l.code === normSrc);
+  const tgtFound = SUPPORTED_APP_LANGUAGES.find((l) => l.code === normTgt);
+  const srcLabel = normSrc === 'auto' ? 'Auto' : (srcFound ? `${srcFound.flagEmoji} ${srcFound.code.toUpperCase()}` : (settings.translation.source_language || '').toUpperCase());
+  const tgtLabel = tgtFound ? `${tgtFound.flagEmoji} ${tgtFound.code.toUpperCase()}` : (settings.translation.target_language || '').toUpperCase();
+  const fullLanguageTitle = `${getLanguageDisplayName(settings.translation.source_language)} → ${getLanguageDisplayName(settings.translation.target_language)}`;
+
   return (
     <div
       ref={containerRef}
+      data-theme={settings.ui?.theme || 'dark'}
       className="w-screen h-screen flex flex-col p-3 box-border select-none"
       style={{
-        backgroundColor: 'rgba(18, 20, 29, 0.96)',
+        backgroundColor: 'color-mix(in srgb, var(--panel) 96%, transparent)',
         backdropFilter: 'blur(20px)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        borderRadius: '12px',
-        color: '#f1f5f9',
-        boxShadow: '0 12px 36px rgba(0, 0, 0, 0.55)',
+        border: '1px solid var(--border-strong)',
+        borderRadius: '14px',
+        color: 'var(--fg)',
+        boxShadow: 'var(--shadow-lg), 0 16px 40px -8px rgba(0, 0, 0, 0.65)',
       }}
     >
       {/* Draggable Header */}
       <div
         data-tauri-drag-region
-        className="flex items-center justify-between pb-2 mb-2 border-b border-[rgba(255,255,255,0.08)] cursor-move"
+        className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)] cursor-move select-none shrink-0"
       >
-        <div data-tauri-drag-region className="flex items-center gap-1.5 pointer-events-none">
-          <Move size={12} className="text-slate-400" />
-          <Sparkles size={14} className="text-indigo-400" />
-          <span className="font-semibold text-xs tracking-wide text-slate-200">Szybkie Tłumaczenie</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-mono">
-            {getLanguageDisplayName(settings.translation.source_language)} &rarr; {getLanguageDisplayName(settings.translation.target_language)}
+        <div data-tauri-drag-region className="flex items-center gap-2 pointer-events-none min-w-0">
+          <div className="w-5 h-5 rounded-md flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
+            <Sparkles size={12} />
+          </div>
+          <span className="font-semibold text-xs text-[var(--fg-heading)] tracking-tight truncate">
+            Szybkie Tłumaczenie
           </span>
+          <div
+            className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg-dim)] flex items-center gap-1 shadow-xs shrink-0"
+            title={fullLanguageTitle}
+          >
+            <span>{srcLabel} &rarr; {tgtLabel}</span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 shrink-0 ml-2">
           <select
             value={activeProvider}
             onChange={(e) => {
@@ -126,21 +168,38 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               setActiveProvider(prov);
               if (sourceText) translate(sourceText, prov);
             }}
-            className="text-[11px] bg-slate-800 text-slate-200 border border-slate-700 rounded px-1.5 py-0.5 outline-none cursor-pointer"
+            className="text-[11px] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] border border-[var(--border)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] rounded-md px-2 py-0.5 outline-none cursor-pointer transition-colors"
+            title="Dostawca tłumaczenia"
           >
-            <option value="GoogleFree">Google Free</option>
-            <option value="DeepL">DeepL</option>
-            <option value="OpenAI">OpenAI</option>
-            <option value="dynamic:bing">Bing</option>
-            <option value="dynamic:reverso">Reverso</option>
-            <option value="dynamic:cambridge">Cambridge</option>
-            <option value="dynamic:duckduckgo">DuckDuckGo</option>
+            <optgroup label="Wbudowane">
+              <option value="GoogleFree">Google Free</option>
+              <option value="DeepL">DeepL</option>
+              <option value="OpenAI">OpenAI (LLM)</option>
+            </optgroup>
+            {dynamicTranslators.length > 0 ? (
+              <optgroup label="Wtyczki dynamiczne">
+                {dynamicTranslators
+                  .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
+                  .map((d) => (
+                    <option key={d.id} value={`dynamic:${d.id}`}>
+                      {d.name}
+                    </option>
+                  ))}
+              </optgroup>
+            ) : (
+              <optgroup label="Wtyczki dynamiczne">
+                <option value="dynamic:bing">Bing</option>
+                <option value="dynamic:reverso">Reverso</option>
+                <option value="dynamic:cambridge">Cambridge</option>
+                <option value="dynamic:duckduckgo">DuckDuckGo</option>
+              </optgroup>
+            )}
           </select>
 
           <button
             type="button"
             onClick={close}
-            className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+            className="p-1 rounded-md text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
             title="Zamknij (Esc)"
           >
             <X size={14} />
@@ -149,53 +208,122 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       </div>
 
       {/* Source preview */}
-      <div className="text-[11px] text-slate-400 truncate mb-2 px-1 flex items-center justify-between">
-        <span className="truncate max-w-[340px]" title={sourceText}>
-          {sourceText || 'Oczekiwanie na zaznaczony tekst (skrót Ctrl+Alt+S)...'}
-        </span>
-        {sourceText && (
-          <button
-            type="button"
-            onClick={() => speak(sourceText)}
-            className="text-slate-400 hover:text-slate-200 p-0.5"
-            title="Odsłuchaj oryginał"
+      {sourceText ? (
+        <div className="mb-2 bg-[var(--bg-card)] border border-[var(--border)] rounded-lg p-2 flex flex-col gap-1 shrink-0">
+          <div className="flex items-center justify-between text-[10px] text-[var(--fg-dim)]">
+            <div className="flex items-center gap-1.5 font-medium">
+              <span className="uppercase tracking-wider font-semibold text-[9px] text-[var(--fg-dim)] opacity-80">
+                Oryginał
+              </span>
+              <span className="font-mono text-[9px] opacity-60">
+                ({sourceText.length} zn.)
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={copySource}
+                className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
+                title="Kopiuj tekst źródłowy"
+              >
+                {copiedSource ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => speak(sourceText)}
+                className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
+                title="Odsłuchaj oryginał (TTS)"
+              >
+                <Volume2 size={11} />
+              </button>
+            </div>
+          </div>
+          <p
+            className="text-[11.5px] leading-relaxed text-[var(--fg-dim)] max-h-[50px] overflow-y-auto whitespace-pre-wrap select-text font-normal break-words"
+            title={sourceText}
           >
-            <Volume2 size={12} />
-          </button>
-        )}
-      </div>
+            {sourceText}
+          </p>
+        </div>
+      ) : (
+        <div className="mb-2 bg-[var(--bg-card)]/50 border border-dashed border-[var(--border)] rounded-lg py-2.5 px-3 text-[11px] text-[var(--fg-dim)] flex items-center justify-center gap-2 select-none shrink-0">
+          <Sparkles size={13} className="text-[var(--accent)] shrink-0" />
+          <span>Oczekiwanie na zaznaczony tekst ({settings.ui?.selection_hotkey || 'Control+Alt+S'})...</span>
+        </div>
+      )}
 
       {/* Translated text area */}
-      <div className="flex-1 bg-slate-900/60 rounded-lg p-2.5 overflow-auto border border-white/5 relative">
-        {isLoading ? (
-          <div className="flex items-center justify-center h-full text-xs text-indigo-400 animate-pulse gap-2">
-            <Sparkles size={14} />
-            <span>Tłumaczenie tekstu...</span>
+      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg p-2.5 overflow-hidden flex flex-col relative shadow-inner min-h-[80px]">
+        <div className="flex items-center justify-between text-[10px] text-[var(--fg-dim)] pb-1 mb-1 border-b border-[var(--border)]/50 shrink-0">
+          <div className="flex items-center gap-1.5 font-medium">
+            <span className="uppercase tracking-wider font-semibold text-[9px] text-[var(--accent)]">
+              Tłumaczenie
+            </span>
+            {translatedText && (
+              <span className="font-mono text-[9px] opacity-60">
+                ({translatedText.length} zn.)
+              </span>
+            )}
           </div>
-        ) : error ? (
-          <div className="text-xs text-red-400 p-1">{error}</div>
-        ) : (
-          <p className="text-[13px] leading-relaxed text-slate-100 whitespace-pre-wrap select-text">
-            {translatedText || 'Brak wyniku'}
-          </p>
-        )}
+          {isLoading && (
+            <span className="text-[10px] text-[var(--accent)] font-medium animate-pulse flex items-center gap-1">
+              <Sparkles size={10} /> Przetwarzanie...
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto pr-1">
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center h-full text-xs text-[var(--accent)] gap-2 py-4">
+              <Sparkles size={16} className="animate-pulse" />
+              <span className="text-[11.5px] text-[var(--fg-dim)]">Tłumaczenie tekstu...</span>
+            </div>
+          ) : error ? (
+            <div className="text-xs text-rose-300 p-2 bg-rose-500/10 border border-rose-500/20 rounded-md">
+              {error}
+            </div>
+          ) : (
+            <p className="text-[13px] leading-relaxed text-[var(--fg-heading)] whitespace-pre-wrap select-text font-normal break-words selection:bg-[var(--accent)]/30">
+              {translatedText || (
+                <span className="text-[var(--fg-dim)] italic text-xs">
+                  {sourceText ? 'Brak wyniku tłumaczenia' : 'Wynik pojawi się tutaj'}
+                </span>
+              )}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-between pt-2 mt-2 border-t border-[rgba(255,255,255,0.08)]">
-        <span className="text-[10px] text-slate-500 font-mono">
-          Naciśnij Esc aby zamknąć
-        </span>
+      <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-[var(--border)] shrink-0">
+        <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)] select-none">
+          <kbd className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shadow-xs">
+            Esc
+          </kbd>
+          <span>aby zamknąć</span>
+        </div>
 
         <div className="flex items-center gap-1.5">
+          {sourceText && (
+            <button
+              type="button"
+              onClick={() => translate(sourceText, activeProvider)}
+              disabled={isLoading}
+              className="p-1.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-40 transition-colors cursor-pointer"
+              title="Przetłumacz ponownie"
+            >
+              <RotateCw size={12} className={isLoading ? 'animate-spin text-[var(--accent)]' : ''} />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => speak(translatedText)}
-            disabled={!translatedText.trim()}
-            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40"
-            title="Odsłuchaj wymowę (TTS)"
+            disabled={!translatedText.trim() || isLoading}
+            className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
+            title="Odsłuchaj tłumaczenie (TTS)"
           >
-            <Volume2 size={12} />
+            <Volume2 size={12} className="text-[var(--fg-dim)]" />
             <span>TTS</span>
           </button>
 
@@ -203,7 +331,11 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             type="button"
             onClick={copy}
             disabled={!translatedText.trim()}
-            className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium disabled:opacity-40 transition-colors"
+            className={`flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-md font-semibold shadow-sm transition-all cursor-pointer ${
+              copied
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
+            } disabled:opacity-40 active:scale-95`}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
             <span>{copied ? 'Skopiowano' : 'Kopiuj'}</span>
