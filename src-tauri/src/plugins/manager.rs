@@ -1,6 +1,6 @@
 use crate::plugins::auto_build::auto_compile_plugins;
 use abi_stable::std_types::ROption;
-use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, TranslatorEngineBox};
+use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TranslatorEngineBox};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -15,6 +15,7 @@ pub struct NativePluginInfo {
     pub path: String,
     pub has_ocr: bool,
     pub has_translator: bool,
+    pub has_speech: bool,
 }
 
 #[derive(Clone)]
@@ -129,10 +130,14 @@ impl NativePluginManager {
                             let name = (module_ref.plugin_name())().to_string();
                             let has_ocr = (module_ref.create_ocr())().is_some();
                             let has_translator = (module_ref.create_translator())().is_some();
+                            let has_speech = module_ref
+                                .create_speech()
+                                .map(|f| f().is_some())
+                                .unwrap_or(false);
 
                             log::info!(
-                                "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}) z {}",
-                                id, name, has_ocr, has_translator, path.display()
+                                "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}) z {}",
+                                id, name, has_ocr, has_translator, has_speech, path.display()
                             );
 
                             let info = NativePluginInfo {
@@ -142,6 +147,7 @@ impl NativePluginManager {
                                 path: path.to_string_lossy().to_string(),
                                 has_ocr,
                                 has_translator,
+                                has_speech,
                             };
 
                             loaded.insert(id, LoadedPlugin {
@@ -199,6 +205,23 @@ impl NativePluginManager {
     pub fn has_ocr(&self, plugin_id: &str) -> bool {
         let lock = self.plugins.read().unwrap();
         lock.get(plugin_id).map(|p| p.info.has_ocr).unwrap_or(false)
+    }
+
+    /// Tworzy nową instancję silnika Speech-to-Text z danej wtyczki
+    pub fn create_speech(&self, plugin_id: &str) -> Option<SpeechEngineBox> {
+        let lock = self.plugins.read().unwrap();
+        let plugin = lock.get(plugin_id)?;
+        let create_fn = plugin.module_ref.create_speech()?;
+        match create_fn() {
+            ROption::RSome(engine) => Some(engine),
+            ROption::RNone => None,
+        }
+    }
+
+    /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera transkrypcję mowy
+    pub fn has_speech(&self, plugin_id: &str) -> bool {
+        let lock = self.plugins.read().unwrap();
+        lock.get(plugin_id).map(|p| p.info.has_speech).unwrap_or(false)
     }
 }
 
@@ -291,6 +314,29 @@ mod tests {
 
             let mut ocr = mgr.create_ocr(id).expect("Utworzenie instancji OCR");
             let init_res = ocr.init(RStr::from("{}"));
+            assert!(matches!(init_res, ROk(())));
+        }
+    }
+
+    #[test]
+    fn test_all_migrated_speech_plugins() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let expected_speech = [
+            "groq_whisper",
+            "openai_whisper",
+            "custom_whisper",
+        ];
+
+        for id in expected_speech {
+            let found = plugins.iter().find(|p| p.id == id);
+            assert!(found.is_some(), "Wtyczka Speech-to-Text '{}' powinna być załadowana w plugins/", id);
+            let info = found.unwrap();
+            assert!(info.has_speech, "Wtyczka '{}' musi zgłaszać wsparcie mowy / STT", id);
+
+            let mut speech = mgr.create_speech(id).expect("Utworzenie instancji speech");
+            let init_res = speech.init(RStr::from("{}"));
             assert!(matches!(init_res, ROk(())));
         }
     }

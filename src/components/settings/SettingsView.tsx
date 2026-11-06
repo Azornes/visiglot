@@ -1230,6 +1230,11 @@ export const SettingsView = ({
                                 OCR
                               </span>
                             )}
+                            {plugin.has_speech && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                Głos / STT
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -1547,6 +1552,17 @@ export const SettingsView = ({
                     <option value="OpenAIWhisper">OpenAI Whisper (Model whisper-1)</option>
                     <option value="CustomWhisper">Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM)</option>
                     <option value="WebSpeech">Web Speech API (Standardowy tryb WebView2)</option>
+                    {nativePlugins.filter((p) => p.has_speech).length > 0 && (
+                      <optgroup label="Natywne Wtyczki C-ABI (.dll abi_stable)">
+                        {nativePlugins
+                          .filter((p) => p.has_speech)
+                          .map((p) => (
+                            <option key={p.id} value={`plugin:${p.id}`}>
+                              {p.name} (.dll)
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
 

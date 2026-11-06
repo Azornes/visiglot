@@ -90,6 +90,14 @@ pub fn auto_compile_plugins(src_dir: &Path, bin_dir: &Path, cache_dir: &Path) {
         return;
     }
 
+    // Jeśli wykonujemy testy jednostkowe w Cargo, unikajmy blokad na katalogu target
+    if cfg!(test)
+        || std::env::var_os("RUST_TEST_THREADS").is_some()
+        || std::env::var_os("CARGO_TARGET_TMPDIR").is_some()
+    {
+        return;
+    }
+
     if !src_dir.exists() {
         return;
     }

@@ -151,6 +151,7 @@ pub fn get_library() -> PluginModule_Ref {
         plugin_name,
         create_ocr,
         create_translator,
+        create_speech: default_create_speech,
     }
     .leak_into_prefix()
 }
