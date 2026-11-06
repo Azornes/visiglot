@@ -233,7 +233,7 @@ export function App() {
       openai_api_url: 'https://api.openai.com/v1',
       openai_model: 'gpt-4o-mini',
       grok_chrome_path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      grok_chromedriver_path: 'D:\\Programowanie\\chromedriver.exe',
+      grok_chromedriver_path: '',
       edge_gpt_cookies_path: '',
     },
     subtitles: {

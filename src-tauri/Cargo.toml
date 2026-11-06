@@ -2,7 +2,7 @@
 name = "visiglot"
 version = "3.1.0"
 description = "Visiglot - Screen OCR, Live Translation & Subtitle Processing Desktop Application"
-authors = ["Darek"]
+authors = ["Azornes"]
 edition = "2024"
 rust-version = "1.90"
 

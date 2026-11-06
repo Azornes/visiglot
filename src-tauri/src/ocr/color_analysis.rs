@@ -1411,11 +1411,29 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 mod tests {
     use super::*;
     use crate::ocr::trait_def::{DetectedLine, DetectedWord};
+    use std::path::PathBuf;
+
+    fn get_debug_image_path(filename: &str) -> Option<PathBuf> {
+        if let Ok(dir) = std::env::var("VISIGLOT_TEST_IMAGE_DIR") {
+            let p = std::path::Path::new(&dir).join(filename);
+            if p.exists() {
+                return Some(p);
+            }
+        }
+        let fallback = std::path::Path::new("tests/fixtures").join(filename);
+        if fallback.exists() {
+            Some(fallback)
+        } else {
+            None
+        }
+    }
 
     #[tokio::test]
     async fn test_full_pipeline_on_reddit_feed_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793982239558_465c404d.png";
-        let bytes = match std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("reddit_feed.png") else {
+            return;
+        };
+        let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => {
                 println!("Cannot read file: {}", e);
@@ -1457,8 +1475,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_full_pipeline_on_reddit_comments_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793984198378_2832aec0.png";
-        let bytes = match std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("reddit_comments.png") else {
+            return;
+        };
+        let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => {
                 println!("Cannot read file: {}", e);
@@ -1490,8 +1510,10 @@ mod tests {
 
     #[test]
     fn test_diagnose_reddit_comments_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793984198378_2832aec0.png";
-        let bytes = match std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("reddit_comments.png") else {
+            return;
+        };
+        let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => {
                 println!("Cannot read file: {}", e);
@@ -1885,8 +1907,10 @@ mod tests {
             DetectedLine { text: "Następna".to_string(), x: 461, y: 536, width: 58, height: 10, ..Default::default() },
         ];
 
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793985696961_18ba89e2.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("torrent_site.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             enrich_lines_with_style(&bytes, &mut lines);
 
             // 1. Verify that Key: Value lines are NOT merged together
@@ -1935,8 +1959,10 @@ mod tests {
             DetectedLine { text: "About".to_string(), x: 799, y: 98, width: 35, height: 12, ..Default::default() },
         ];
 
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793986910895_aca7e158.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("github_repo.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             enrich_lines_with_style(&bytes, &mut lines);
 
             // 1. Verify that all horizontal navbar items are harmonized to the same body font size (<= 15px)
@@ -1988,8 +2014,10 @@ mod tests {
             DetectedLine { text: "Preparing the game failed (???)".to_string(), x: 218, y: 480, width: 220, height: 14, ..Default::default() },
         ];
 
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793987710372_0090f095.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("github_issues.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             enrich_lines_with_style(&bytes, &mut lines);
 
             // 1. Verify that sidebar items remain discrete
@@ -2005,8 +2033,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_reddit_sidebar_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988504637_1b26179f.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("reddit_sidebar.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
                 println!("\n=== CLEAN REDDIT RESULT ({} blocks) ===", res.lines.len());
@@ -2021,8 +2051,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_wikipedia_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988545811_0bceec78.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("wikipedia.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
                 println!("\n=== WIKIPEDIA RESULT ({} blocks) ===", res.lines.len());
@@ -2037,8 +2069,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_sharex_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988571328_1683d181.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("sharex.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
                 println!("\n=== SHAREX RESULT ({} blocks) ===", res.lines.len());
@@ -2053,8 +2087,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_google_search_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988609524_d8a0d985.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("google_search.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
                 println!("\n=== GOOGLE SEARCH RESULT ({} blocks) ===", res.lines.len());
@@ -2069,8 +2105,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_github_repo_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793986910895_aca7e158.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("github_repo.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
                 println!("\n=== GITHUB REPO RESULT ({} blocks) ===", res.lines.len());
@@ -2085,8 +2123,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_torrent_image() {
-        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988504637_1b26179f.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("reddit_sidebar.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "pl").await {
                 println!("\n=== TORRENT RESULT ({} blocks) ===", res.lines.len());
@@ -2101,8 +2141,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_diagnose_code_editor_image() {
-        let img_path = "C:/Users/User/Pictures/sample.png";
-        if let Ok(bytes) = std::fs::read(img_path) {
+        let Some(path) = get_debug_image_path("code_editor.png") else {
+            return;
+        };
+        if let Ok(bytes) = std::fs::read(path) {
             let win_ocr = super::super::windows_ocr::WindowsOcr::new();
             if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
                 println!("\n=== CODE EDITOR RESULT ({} blocks) ===", res.lines.len());

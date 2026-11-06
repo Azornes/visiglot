@@ -197,7 +197,7 @@ impl Default for TranslationSettings {
             openai_api_url: "https://api.openai.com/v1".to_string(),
             openai_model: "gpt-4o-mini".to_string(),
             grok_chrome_path: r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
-            grok_chromedriver_path: r"D:\Programowanie\chromedriver.exe".to_string(),
+            grok_chromedriver_path: "".to_string(),
             grok_browser_type: default_grok_browser_type(),
             grok_port: default_grok_port(),
             grok_web_url: default_grok_web_url(),

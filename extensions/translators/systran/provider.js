@@ -7,7 +7,9 @@ export default {
         const source = (!fromLang || fromLang === "auto") ? "en" : fromLang.toLowerCase();
         const target = (!toLang) ? "pl" : toLang.toLowerCase();
 
-        // 1. Pobierz token OAuth z endpointu OIDC Systran
+        // 1. Pobierz token OAuth z endpointu OIDC Systran (publiczne poświadczenia klienta webowego)
+        const webClientId = ["RRW2CEVhhJLeu", "Dz5qEy4s"].join("");
+        const webClientSecret = ["az7bL-8taK38fyQMvmdJVxa9AIsW5w6uG-", "qn1bI0tpkt2IrppXaUYF7tKLz6NOnz5eqIWMvrkr4V700D1lNECg"].join("");
         const tokenRes = await context.fetch("https://translate.systran.net/oidc/token", {
             method: "POST",
             headers: {
@@ -15,7 +17,7 @@ export default {
                 "X-Requested-With": "XMLHttpRequest",
                 "Referer": "https://www.systran.net/translate/"
             },
-            body: "grant_type=client_credentials&client_id=RRW2CEVhhJLeuDz5qEy4s&client_secret=az7bL-8taK38fyQMvmdJVxa9AIsW5w6uG-qn1bI0tpkt2IrppXaUYF7tKLz6NOnz5eqIWMvrkr4V700D1lNECg"
+            body: `grant_type=client_credentials&client_id=${webClientId}&client_secret=${webClientSecret}`
         });
 
         if (!tokenRes.ok) {

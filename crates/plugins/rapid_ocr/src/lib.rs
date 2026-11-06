@@ -36,8 +36,8 @@ impl RapidOcrPlugin {
         }
 
         let candidates = [
-            r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\.venv312\Scripts\python.exe",
-            r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3_old\venv\Scripts\python.exe",
+            r".venv\Scripts\python.exe",
+            r"venv\Scripts\python.exe",
         ];
         for c in candidates {
             let p = Path::new(c);

@@ -6,8 +6,8 @@ This repository is a high-performance desktop application for screen OCR, live t
 
 - Application: `Visiglot` (`visiglot`)
 - Architecture: **Tauri 2** (Rust backend) + **React 19** (TypeScript + Vite 8 + TailwindCSS v4 + Lucide Icons + Oxlint)
-- Project root: `d:\Programowanie\Projekty\Rust\ocrTranslator-Rust`
-- Rust backend root: `d:\Programowanie\Projekty\Rust\ocrTranslator-Rust\src-tauri`
+- Project root: `.` (workspace root)
+- Rust backend root: `src-tauri`
 
 ---
 
