@@ -412,10 +412,10 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               for (const other of lines) {
                 if (other !== line && other.x > line.x) {
                   const otherH = other.height || 20;
-                  const vertOverlap = Math.min(line.y + lineH, other.y + otherH) - Math.max(line.y, other.y);
-                  // Only lines that physically share vertical vertical row (overlap >= 4px) constrain width
-                  if (vertOverlap >= 4) {
-                    const gap = other.x - line.x - 6;
+                  const vertOverlap = Math.min(line.y + Math.max(lineH, 36), other.y + otherH) - Math.max(line.y, other.y);
+                  // Only lines that physically share vertical vertical row (overlap >= 2px) constrain width
+                  if (vertOverlap >= 2) {
+                    const gap = other.x - line.x - 8;
                     if (gap > 0 && gap < maxAvailableW) {
                       maxAvailableW = gap;
                     }
@@ -428,15 +428,18 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               let estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
 
               // Multi-line wrap decision:
-              // 1. Physically multi-line block (detected physical line_count > 1)
-              // 2. Explicit newline in text
-              // 3. Fallback: block with height >= 32px and >= 48 chars
-              // 4. Long prose/bullet item (>= 32 chars) where single-line translation exceeds available column width
-              const isMultiLine =
-                (line.line_count !== undefined ? line.line_count > 1 : false) ||
+              // - Short titles, labels, badges, buttons, and filenames (transLen <= 30 and no \n) are NEVER multi-line
+              // 1. Explicit newline in text
+              // 2. Detected physical line_count > 1 on a block that is physically tall enough (lineH >= 28) with transLen >= 25
+              // 3. Fallback: block with height >= 32px and >= 40 chars
+              // 4. Long prose/bullet item (>= 50 chars) where translation exceeds available column width
+              const isShortTitleOrItem = transLen <= 30 && !lineText.includes('\n');
+              const isMultiLine = !isShortTitleOrItem && (
                 lineText.includes('\n') ||
-                (line.line_count === undefined && lineH >= 32 && lineText.length >= 48 && !lineBold) ||
-                (estimatedTransWidth > maxAvailableW && transLen >= 32 && !lineBold && maxAvailableW >= 140);
+                (line.line_count !== undefined && line.line_count > 1 && lineH >= 28 && transLen >= 25 && !lineBold) ||
+                (lineH >= 32 && transLen >= 40 && !lineBold) ||
+                (transLen >= 50 && !lineBold && line.width >= 200 && estimatedTransWidth > line.width + 16)
+              );
 
               // Auto-fit font size for single-line titles/badges/table cells that exceed maxAvailableW
               if (!isMultiLine && estimatedTransWidth > maxAvailableW && effectiveFont > 11) {
@@ -458,18 +461,22 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               // so it wraps vertically within its column and NEVER spills over into sidebars!
               // For single-line, expand horizontally to fit translation up to column boundary.
               const desiredW = isMultiLine
-                ? Math.min(line.width + 12, maxAvailableW)
-                : Math.min(Math.max(line.width + 6, estimatedTransWidth + 8), maxAvailableW);
+                ? Math.min(line.width + 8, maxAvailableW)
+                : Math.min(Math.max(line.width + 6, estimatedTransWidth + 10), maxAvailableW);
               const patchW = isMultiLine
                 ? desiredW
                 : Math.max(line.width + 4, Math.min(maxAvailableW, desiredW));
 
-              // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button)
+              // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button, GitHub tag)
+              // Standard metadata keys (with colons ':'), dates, and table cells must NOT be rendered as rounded pills
               const isBadgeOrPill =
-                transLen <= 24 &&
-                lineH <= 24 &&
+                transLen <= 20 &&
+                lineH >= 16 &&
+                lineH <= 26 &&
                 line.bg_color &&
-                line.bg_color !== bgColor;
+                line.bg_color !== bgColor &&
+                !lineText.includes(':') &&
+                !/^\d{4}-\d{2}-\d{2}/.test(lineText);
 
               const patchRadius = isBadgeOrPill
                 ? `${Math.round(patchH / 2)}px`

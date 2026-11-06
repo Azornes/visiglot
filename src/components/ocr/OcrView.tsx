@@ -1190,6 +1190,15 @@ export const OcrView = ({
       return trimmed;
     }
 
+    // 1b. Language bypass: If text is already in Polish, keep unchanged!
+    // Catches Polish prose, sentences, and website metadata even if English OCR stripped diacritics.
+    const isPolishProse =
+      /\b(?:jestem|jest|nie|jak|ale|oraz|przez|tylko|które|ktore|który|ktory|których|ktorych|będzie|bedzie|może|moze|kiedy|tutaj|teraz|bardzo|został|zostala|zostalo|według|wedlug|pracy|pracować|człowiek|roboty|odpowiedzi|odpowiedź|udostępnij|udostepnij|zgłoś|zglos|obserwuj|wspierający|wspierajacy|użytkownik|uzytkownik|zamknięte|zamkniete|poprawiony|sezon|odcinków|odcinkow|gatunek|premiera|produkcja|malowniczym|miejscu|komisariatu|śmierć|smierc|raju|przeglądaj|przegladaj)\b/i.test(trimmed);
+
+    if (targetLang.toLowerCase().startsWith('pl') && isPolishProse) {
+      return trimmed;
+    }
+
     // 2. Pure literal handles, relative file paths, domains, dotfiles, code folders, versions, query filters
     const isPureHandle =
       /^r\/\s*[A-Za-z0-9_]+$/i.test(trimmed) ||
@@ -1202,7 +1211,7 @@ export const OcrView = ({
       /^(?:https?:\/\/)?(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/\S*)?$/i.test(trimmed) || // Domains/URLs (handy.computer, github.com)
       /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|yml|yaml|ini|cfg)$/i.test(trimmed) ||
       /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais)$/i.test(trimmed) ||
-      /^(?:ShareX|Handy|Wikipedia|Google|Asus|ROG|Ryzen|Intel|NVIDIA|CapCut|Pathogenic|Singularity)$/i.test(trimmed) ||
+      /^(?:ShareX|Handy|Wikipedia|Google|Asus|ROG|Ryzen|Intel|NVIDIA|CapCut|Pathogenic|Singularity|GeminiPRO|GeminiAI|GitHub)$/i.test(trimmed) ||
       /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed) || // Version strings (v0.10.0, 0.10.0)
       /^(?:(?:is|state|author|assignee|label|milestone|type|repo|org|project):[A-Za-z0-9_.-]+\s*)+$/i.test(trimmed); // Search queries (is:issue state:open)
 
@@ -1215,19 +1224,46 @@ export const OcrView = ({
       /^t[i|ł]umaczenie strony/i.test(trimmed) ||
       /^wi[e|ę]cej wynik[o|ó]w/i.test(trimmed) ||
       /^wy[s|ś]wietl/i.test(trimmed) ||
-      /^do[l|ł][a|ą]cz$/i.test(trimmed)
+      /^do[l|ł][a|ą]cz$/i.test(trimmed) ||
+      /^(?:wszystkie|obejrzane|nowość|nowosc)$/i.test(trimmed) ||
+      /^\d+[\s\d,.]*\s*(?:tys|mln|mld)\.?\s*(?:wyświetleń|subskrybentów|kontrybucji|gości)?/i.test(trimmed)
     ) {
       return trimmed;
     }
 
-    // 3. Pure punctuation, numbers, timestamps (e.g. "2019-10-01 00:50:08", "108.78 GB", "1 - 28", "133 razy")
-    if (!/[A-Za-z\p{L}]/u.test(trimmed) || /^\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/.test(trimmed)) {
+    // 3. Pure punctuation, numbers, timestamps, durations (e.g. "2019-10-01 00:50:08", "40:38", "37:55", "108.78 GB", "1 - 28", "133 razy")
+    if (
+      !/[A-Za-z\p{L}]/u.test(trimmed) ||
+      /^\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/.test(trimmed) ||
+      /^\d{1,2}:\d{2}(?::\d{2})?$/.test(trimmed)
+    ) {
       return trimmed;
     }
 
-    // 4. Software UI dictionary for idiomatic developer terminology (prevents "Nowy numer", "Widelec", "Zadania ściągnięcia", "O")
+    // 4. Software UI dictionary for idiomatic developer and community terminology
     if (targetLang.toLowerCase().startsWith('pl')) {
       const devUiMap: Record<string, string> = {
+        'report': 'Zgłoś',
+        'reply': 'Odpowiedz',
+        'share': 'Udostępnij',
+        'comment': 'Komentuj',
+        'comments': 'Komentarze',
+        'site news': 'Aktualności serwisu',
+        'more articles': 'Więcej artykułów',
+        'upload': 'Prześlij',
+        'collections': 'Kolekcje',
+        'mods': 'Mody',
+        'mod': 'Mod',
+        'games': 'Gry',
+        'game': 'Gra',
+        'community': 'Społeczność',
+        'supporter': 'Wspierający',
+        'member': 'Użytkownik',
+        'premium': 'Premium',
+        'account closed': 'Konto zamknięte',
+        'changelog': 'Historia zmian',
+        'downloads': 'Pobieranie',
+        'screenshots': 'Zrzuty ekranu',
         'about': 'O projekcie',
         'a bo ut': 'O projekcie',
         'new issue': 'Nowe zgłoszenie',
@@ -1259,6 +1295,12 @@ export const OcrView = ({
         'discussions': 'Dyskusje',
         'projects': 'Projekty',
         'code': 'Kod',
+        '<> code': '<> Kod',
+        '< code': '< Kod',
+        'przeg ląd aj': 'Przeglądaj',
+        'przegladaj': 'Przeglądaj',
+        'przeglądaj': 'Przeglądaj',
+        'public': 'Publiczny',
         'stars': 'Gwiazdki',
         'star': 'Gwiazdka',
         'watching': 'Obserwowane',

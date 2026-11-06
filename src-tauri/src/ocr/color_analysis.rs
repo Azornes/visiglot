@@ -265,8 +265,8 @@ fn sample_box_background_color(
 
             // Reject high-contrast text glyph strokes falsely identified as background:
             // (e.g. white text pixels on a dark/metallic surface, or black text on light surface)
-            let is_text_glyph = (outer_lum < 110.0 && dom_lum > 185.0)
-                || (outer_lum > 145.0 && dom_lum < 70.0);
+            let is_text_glyph = (outer_lum < 125.0 && dom_lum > 145.0)
+                || (outer_lum > 135.0 && dom_lum < 75.0);
 
             if !is_text_glyph && color_dist_rgb(dom_color, outer_bg) > 35 {
                 return dom_color;
@@ -380,7 +380,11 @@ pub fn measure_block_typography_from_image(
         }
     }
 
-    let line_count = bands.len().max(1);
+    let line_count = if actual_h <= 32 {
+        1
+    } else {
+        bands.len().max(1)
+    };
 
     let avg_ink_h = if !bands.is_empty() {
         let sum_h: usize = bands.iter().map(|b| b.1 - b.0).sum();
@@ -926,15 +930,15 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 
     lines.retain(|l| {
         let t = l.text.trim();
-        // If line is small (width <= 50, height <= 45) and located 20..85px to the left of a username/handle
-        // on approximately the same horizontal row (|y - hy| <= 24), it is text inside the avatar icon!
-        let is_avatar_icon_noise = (l.width <= 50 && l.height <= 45)
+        // If line is small (width <= 55, height <= 50) and located 10..125px to the left of a username/handle
+        // on approximately the same horizontal row (|y - hy| <= 28), it is text inside the avatar icon!
+        let is_avatar_icon_noise = (l.width <= 55 && l.height <= 50)
             && handle_or_header_positions.iter().any(|&(hx, hy)| {
-                (hx - (l.x + l.width as i32)) >= -5
-                    && (hx - l.x) <= 85
-                    && (l.y - hy).abs() <= 24
+                (hx - (l.x + l.width as i32)) >= -10
+                    && (hx - l.x) <= 125
+                    && (l.y - hy).abs() <= 28
             })
-            && (t.len() <= 10 || t.ends_with("...") || t == "napi..." || t.chars().all(|c| !c.is_alphanumeric() || c.is_ascii_punctuation()));
+            && (t.len() <= 12 || t.ends_with("...") || t == "napi..." || t == "Ip" || t.chars().all(|c| !c.is_alphanumeric() || c.is_ascii_punctuation()));
         if is_avatar_icon_noise {
             return false;
         }
@@ -961,13 +965,14 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
         let lw = line.width.min(img_w.saturating_sub(lx)).max(1);
         let lh = line.height.min(img_h.saturating_sub(ly)).max(1);
 
-        // Sample background color in the 2px margin around the bounding box
+        // Sample background color in the 2-5px margin around the bounding box (avoiding antialiased text edge glow)
         let mut bg_samples: Vec<(u8, u8, u8)> = Vec::new();
 
-        // Top margin (1-2px above)
-        if ly > 0 {
-            let y_top_start = ly.saturating_sub(2);
-            for y in y_top_start..ly {
+        // Top margin (2-5px above)
+        if ly > 1 {
+            let y_top_start = ly.saturating_sub(5);
+            let y_top_end = ly.saturating_sub(1);
+            for y in y_top_start..y_top_end {
                 for x in lx..(lx + lw).min(img_w) {
                     let p = img.get_pixel(x, y);
                     if p[3] > 64 {
@@ -977,9 +982,9 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             }
         }
 
-        // Bottom margin (1-2px below)
-        let y_bot_start = ly + lh;
-        let y_bot_end = (ly + lh + 2).min(img_h);
+        // Bottom margin (2-5px below)
+        let y_bot_start = (ly + lh + 1).min(img_h);
+        let y_bot_end = (ly + lh + 5).min(img_h);
         for y in y_bot_start..y_bot_end {
             for x in lx..(lx + lw).min(img_w) {
                 let p = img.get_pixel(x, y);
@@ -989,10 +994,11 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             }
         }
 
-        // Left margin (1-3px left)
-        if lx > 0 {
-            let x_left_start = lx.saturating_sub(3);
-            for x in x_left_start..lx {
+        // Left margin (2-5px left)
+        if lx > 1 {
+            let x_left_start = lx.saturating_sub(5);
+            let x_left_end = lx.saturating_sub(1);
+            for x in x_left_start..x_left_end {
                 for y in ly..(ly + lh).min(img_h) {
                     let p = img.get_pixel(x, y);
                     if p[3] > 64 {
@@ -1002,9 +1008,9 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             }
         }
 
-        // Right margin (1-3px right)
-        let x_right_start = lx + lw;
-        let x_right_end = (lx + lw + 3).min(img_w);
+        // Right margin (2-5px right)
+        let x_right_start = (lx + lw + 1).min(img_w);
+        let x_right_end = (lx + lw + 5).min(img_w);
         for x in x_right_start..x_right_end {
             for y in ly..(ly + lh).min(img_h) {
                 let p = img.get_pixel(x, y);
@@ -1937,7 +1943,7 @@ mod tests {
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[REDDIT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
                         i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                        if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
                 }
             }
         }
@@ -1953,7 +1959,7 @@ mod tests {
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[WIKI {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
                         i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                        if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
                 }
             }
         }
@@ -1969,7 +1975,7 @@ mod tests {
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[SHAREX {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
                         i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                        if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
                 }
             }
         }
@@ -1985,7 +1991,39 @@ mod tests {
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[SERP {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
                         i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                        if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() });
+                        if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_github_repo_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793986910895_aca7e158.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+                println!("\n=== GITHUB REPO RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[GH {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
+                        if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_torrent_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793988504637_1b26179f.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "pl").await {
+                println!("\n=== TORRENT RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[TORRENT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
+                        if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
                 }
             }
         }
