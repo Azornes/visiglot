@@ -406,7 +406,7 @@ pub fn compute_safe_bounds(
                     let diff_from_bg = color_delta_sq(&p_curr, &ref_bg);
                     let local_edge_step = color_delta_sq(&p_curr, &p_next);
 
-                    if local_edge_step > 700.0 || diff_from_bg > 900.0 {
+                    if local_edge_step > 320.0 || diff_from_bg > 350.0 {
                         hits += 1;
                     }
                 }
@@ -429,7 +429,7 @@ pub fn compute_safe_bounds(
                     let diff_from_bg = color_delta_sq(&p_curr, &ref_bg);
                     let local_edge_step = color_delta_sq(&p_curr, &p_prev);
 
-                    if local_edge_step > 700.0 || diff_from_bg > 900.0 {
+                    if local_edge_step > 320.0 || diff_from_bg > 350.0 {
                         hits += 1;
                     }
                 }
@@ -688,9 +688,19 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
         };
 
         let center_x = block.x as f32 + block.width as f32 * 0.5;
-        let alignment = if (center_x - img_w * 0.5).abs() < (img_w * 0.22)
-            && block.width < (img_w as u32 * 3 / 4)
-        {
+        let has_horizontal_neighbor = tight_bounds.iter().enumerate().any(|(o_idx, other)| {
+            if o_idx == idx {
+                return false;
+            }
+            let vert_overlap = (tight.y + tight.h).min(other.y + other.h) - tight.y.max(other.y);
+            vert_overlap >= 4.0
+        });
+
+        let is_screen_centered = (center_x - img_w * 0.5).abs() < (img_w * 0.06).max(35.0)
+            && !has_horizontal_neighbor
+            && kind != BlockKind::Paragraph;
+
+        let alignment = if is_screen_centered {
             HorizontalAlign::Center
         } else {
             HorizontalAlign::Left
