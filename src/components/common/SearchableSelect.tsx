@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, X, ChevronDown, Check } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
 
@@ -56,8 +57,61 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  const [menuCoords, setMenuCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    placement: 'bottom' | 'top';
+  }>({
+    top: 0,
+    left: 0,
+    width: 0,
+    placement: 'bottom',
+  });
+
+  const updateMenuPosition = useCallback(() => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const estimatedMenuHeight = 320;
+
+    const placement: 'bottom' | 'top' =
+      spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow ? 'top' : 'bottom';
+
+    const targetWidth = Math.max(rect.width, 320);
+    let left = rect.left;
+    if (left + targetWidth > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - targetWidth - 12);
+    }
+
+    const top = placement === 'bottom' ? rect.bottom + 6 : rect.top - 6;
+
+    setMenuCoords({
+      top,
+      left,
+      width: targetWidth,
+      placement,
+    });
+  }, []);
+
+  // Update position on open, scroll, or resize
+  useEffect(() => {
+    if (isOpen) {
+      updateMenuPosition();
+      window.addEventListener('resize', updateMenuPosition);
+      window.addEventListener('scroll', updateMenuPosition, true);
+      return () => {
+        window.removeEventListener('resize', updateMenuPosition);
+        window.removeEventListener('scroll', updateMenuPosition, true);
+      };
+    }
+  }, [isOpen, updateMenuPosition]);
 
   // Flatten all options for lookups
   const allOptions = useMemo<SearchableSelectOption[]>(() => {
@@ -130,7 +184,13 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        menuRef.current &&
+        !menuRef.current.contains(target)
+      ) {
         setIsOpen(false);
       }
     };
@@ -203,6 +263,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {/* Trigger Button */}
       <button
+        ref={buttonRef}
         id={id}
         type="button"
         disabled={disabled}
@@ -256,127 +317,137 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {hint && <span className="form-hint mt-1 text-[11px] text-[var(--fg-dim)]">{hint}</span>}
 
-      {/* Floating Dropdown Menu - 100% Solid Opaque Background (Zero blur, full legibility) */}
-      {isOpen && (
-        <div
-          className={`absolute left-0 right-0 z-[100] mt-1.5 bg-[#1c1c1b] border border-[#484640] rounded-xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 ${menuClassName}`}
-          style={{ top: '100%', minWidth: '280px' }}
-        >
-          {/* Live Search Input Bar */}
-          <div className="p-2 border-b border-[#383632] bg-[#161615]">
-            <div className="relative flex items-center">
-              <Search size={14} className="absolute left-2.5 text-[var(--fg-dim)]" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setHighlightedIndex(0);
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder={searchPlaceholder}
-                className="w-full bg-[#10100f] border border-[#3f3e3a] rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-[var(--fg-dim)] focus:outline-none focus:border-[var(--accent)]"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 text-[var(--fg-dim)] hover:text-white p-0.5 rounded"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Options List */}
-          <div ref={listRef} className="max-h-72 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[#1c1c1b]">
-            {filteredGroups.length === 0 ? (
-              <div className="py-6 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-1.5">
-                <Search size={20} className="opacity-30" />
-                <span>Brak silników pasujących do &ldquo;{searchQuery}&rdquo;</span>
+      {/* Floating Dropdown Menu via React Portal directly into document.body (Never clipped by card overflow) */}
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className={`fixed z-[99999] bg-[#1c1c1b] border border-[#484640] rounded-xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col animate-in fade-in duration-100 ${menuClassName}`}
+            style={{
+              top: `${menuCoords.top}px`,
+              left: `${menuCoords.left}px`,
+              width: `${menuCoords.width}px`,
+              transform: menuCoords.placement === 'top' ? 'translateY(-100%)' : 'none',
+              maxHeight: 'min(420px, calc(100vh - 30px))',
+            }}
+          >
+            {/* Live Search Input Bar */}
+            <div className="p-2 border-b border-[#383632] bg-[#161615]">
+              <div className="relative flex items-center">
+                <Search size={14} className="absolute left-2.5 text-[var(--fg-dim)]" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setHighlightedIndex(0);
+                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder={searchPlaceholder}
+                  className="w-full bg-[#10100f] border border-[#3f3e3a] rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-[var(--fg-dim)] focus:outline-none focus:border-[var(--accent)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 text-[var(--fg-dim)] hover:text-white p-0.5 rounded"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
-            ) : (
-              filteredGroups.map((group, groupIdx) => (
-                <div key={groupIdx} className="flex flex-col">
-                  {group.label && (
-                    <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] bg-[#161615] flex items-center justify-between border-y border-[#2f2e2a] my-1 first:mt-0">
-                      <span className="flex items-center gap-1.5">
-                        {group.icon}
-                        {group.label}
-                      </span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#10100f] border border-[#383632] text-[var(--fg-dim)] font-mono">
-                        {group.options.length}
-                      </span>
-                    </div>
-                  )}
+            </div>
 
-                  {group.options.map((option) => {
-                    const isSelected = option.value === value;
-                    const flatIdx = visibleOptions.findIndex((o) => o.value === option.value);
-                    const isHighlighted = flatIdx === highlightedIndex;
+            {/* Options List */}
+            <div ref={listRef} className="max-h-72 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[#1c1c1b]">
+              {filteredGroups.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-1.5">
+                  <Search size={20} className="opacity-30" />
+                  <span>Brak silników pasujących do &ldquo;{searchQuery}&rdquo;</span>
+                </div>
+              ) : (
+                filteredGroups.map((group, groupIdx) => (
+                  <div key={groupIdx} className="flex flex-col">
+                    {group.label && (
+                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] bg-[#161615] flex items-center justify-between border-y border-[#2f2e2a] my-1 first:mt-0">
+                        <span className="flex items-center gap-1.5">
+                          {group.icon}
+                          {group.label}
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#10100f] border border-[#383632] text-[var(--fg-dim)] font-mono">
+                          {group.options.length}
+                        </span>
+                      </div>
+                    )}
 
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        disabled={option.disabled}
-                        onClick={() => {
-                          onChange(option.value);
-                          setIsOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all ${
-                          isSelected
-                            ? 'bg-[var(--accent)]/20 text-white border border-[var(--accent)]/50'
-                            : isHighlighted
-                            ? 'bg-[#2b2b28] text-white'
-                            : 'hover:bg-[#262624] text-[var(--fg)]'
-                        } ${option.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className="w-6 h-6 rounded-md bg-black/40 flex items-center justify-center shrink-0 border border-white/10">
-                            {option.icon ? (
-                              option.icon
-                            ) : (
-                              <EngineIcon id={option.iconId || option.value} size={15} />
-                            )}
-                          </div>
-                          <div className="flex flex-col min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className={`text-xs font-medium truncate ${isSelected ? 'text-[var(--accent)] font-semibold' : 'text-white'}`}>
-                                {option.label}
-                              </span>
-                              {option.badge && (
-                                <span
-                                  className={`text-[9.5px] px-1.5 py-0.2 rounded border font-semibold shrink-0 uppercase tracking-wider ${getBadgeStyle(
-                                    option.badgeType
-                                  )}`}
-                                >
-                                  {option.badge}
+                    {group.options.map((option) => {
+                      const isSelected = option.value === value;
+                      const flatIdx = visibleOptions.findIndex((o) => o.value === option.value);
+                      const isHighlighted = flatIdx === highlightedIndex;
+
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          disabled={option.disabled}
+                          onClick={() => {
+                            onChange(option.value);
+                            setIsOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all ${
+                            isSelected
+                              ? 'bg-[var(--accent)]/20 text-white border border-[var(--accent)]/50'
+                              : isHighlighted
+                              ? 'bg-[#2b2b28] text-white'
+                              : 'hover:bg-[#262624] text-[var(--fg)]'
+                          } ${option.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="w-6 h-6 rounded-md bg-black/40 flex items-center justify-center shrink-0 border border-white/10">
+                              {option.icon ? (
+                                option.icon
+                              ) : (
+                                <EngineIcon id={option.iconId || option.value} size={15} />
+                              )}
+                            </div>
+                            <div className="flex flex-col min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className={`text-xs font-medium truncate ${isSelected ? 'text-[var(--accent)] font-semibold' : 'text-white'}`}>
+                                  {option.label}
+                                </span>
+                                {option.badge && (
+                                  <span
+                                    className={`text-[9.5px] px-1.5 py-0.2 rounded border font-semibold shrink-0 uppercase tracking-wider ${getBadgeStyle(
+                                      option.badgeType
+                                    )}`}
+                                  >
+                                    {option.badge}
+                                  </span>
+                                )}
+                              </div>
+                              {option.description && (
+                                <span className="text-[10.5px] text-[#a8a69e] truncate mt-0.5">
+                                  {option.description}
                                 </span>
                               )}
                             </div>
-                            {option.description && (
-                              <span className="text-[10.5px] text-[#a8a69e] truncate mt-0.5">
-                                {option.description}
-                              </span>
-                            )}
                           </div>
-                        </div>
 
-                        {isSelected && (
-                          <Check size={14} className="text-[var(--accent)] shrink-0 mr-1" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+                          {isSelected && (
+                            <Check size={14} className="text-[var(--accent)] shrink-0 mr-1" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
