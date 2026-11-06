@@ -109,7 +109,7 @@ pub fn get_library() -> PluginModule_Ref {
 
 #[sabi_extern_fn]
 pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Capture2Text OCR (.dll)")
+    RStr::from("Capture2Text OCR")
 }
 
 #[sabi_extern_fn]

@@ -154,7 +154,7 @@ pub fn get_library() -> PluginModule_Ref {
 
 #[sabi_extern_fn]
 pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Baidu AIP OCR (.dll)")
+    RStr::from("Baidu AIP OCR")
 }
 
 #[sabi_extern_fn]

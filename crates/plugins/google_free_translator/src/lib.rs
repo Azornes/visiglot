@@ -123,7 +123,7 @@ pub fn get_library() -> PluginModule_Ref {
 
 #[sabi_extern_fn]
 pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Google Translate (.dll)")
+    RStr::from("Google Translate")
 }
 
 #[sabi_extern_fn]

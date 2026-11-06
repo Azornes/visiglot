@@ -3,8 +3,26 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+fn default_active_ocr_engine() -> String {
+    "windows_ocr".to_string()
+}
+
+fn default_multi_ocr_engines() -> Vec<String> {
+    vec![
+        "windows_ocr".to_string(),
+        "google_free".to_string(),
+        "rapid_ocr".to_string(),
+    ]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OcrSettings {
+    #[serde(default = "default_active_ocr_engine")]
+    pub active_engine: String,
+    #[serde(default)]
+    pub is_multi_engine: bool,
+    #[serde(default = "default_multi_ocr_engines")]
+    pub selected_multi_engines: Vec<String>,
     pub google_free: bool,
     pub windows_local: bool,
     pub tesseract: bool,
@@ -28,6 +46,9 @@ pub struct OcrSettings {
 impl Default for OcrSettings {
     fn default() -> Self {
         Self {
+            active_engine: default_active_ocr_engine(),
+            is_multi_engine: false,
+            selected_multi_engines: default_multi_ocr_engines(),
             google_free: true,
             windows_local: true,
             tesseract: false,

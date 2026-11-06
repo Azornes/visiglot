@@ -21,101 +21,205 @@ pub use windows_ocr::WindowsOcr;
 use crate::config::OcrSettings;
 use std::sync::Arc;
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MultiOcrResult {
+    pub engine: String,
+    pub success: bool,
+    pub text: String,
+    pub error: Option<String>,
+    pub duration_ms: u64,
+}
+
 pub struct OcrEngineManager;
 
 impl OcrEngineManager {
+    pub fn build_provider(
+        engine_id: &str,
+        settings: &OcrSettings,
+    ) -> Option<(String, Box<dyn OcrProvider>)> {
+        let native_mgr = crate::plugins::get_native_plugin_manager();
+        let config_json = serde_json::to_string(settings).unwrap_or_default();
+
+        match engine_id {
+            "windows_ocr" | "windows_local" | "windows" => {
+                if native_mgr.has_ocr("windows_ocr") {
+                    Some(("Windows OCR (.dll)".to_string(), Box::new(NativePluginOcr::new("windows_ocr", &config_json))))
+                } else {
+                    Some(("Windows OCR".to_string(), Box::new(WindowsOcr::new())))
+                }
+            }
+            "google_free" | "google_vision_free" => {
+                Some((
+                    "Google Vision Free".to_string(),
+                    Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
+                ))
+            }
+            "tesseract" | "tesseract_ocr" => {
+                if native_mgr.has_ocr("tesseract_ocr") {
+                    Some(("Tesseract (.dll)".to_string(), Box::new(NativePluginOcr::new("tesseract_ocr", &config_json))))
+                } else {
+                    Some((
+                        "Tesseract".to_string(),
+                        Box::new(TesseractOcr::new(settings.tesseract_exe_path.clone())),
+                    ))
+                }
+            }
+            "rapid_ocr" | "rapid" => {
+                if native_mgr.has_ocr("rapid_ocr") {
+                    Some(("RapidOCR (.dll)".to_string(), Box::new(NativePluginOcr::new("rapid_ocr", &config_json))))
+                } else {
+                    Some(("RapidOCR".to_string(), Box::new(RapidOcr::new())))
+                }
+            }
+            "baidu" | "baidu_ocr" => {
+                if native_mgr.has_ocr("baidu_ocr") {
+                    Some(("Baidu AIP (.dll)".to_string(), Box::new(NativePluginOcr::new("baidu_ocr", &config_json))))
+                } else {
+                    Some((
+                        "Baidu AIP".to_string(),
+                        Box::new(BaiduAipOcr::new(
+                            settings.baidu_app_id.clone(),
+                            settings.baidu_api_key.clone(),
+                            settings.baidu_secret_key.clone(),
+                        )),
+                    ))
+                }
+            }
+            "capture2text" | "capture2text_ocr" => {
+                if native_mgr.has_ocr("capture2text_ocr") {
+                    Some(("Capture2Text (.dll)".to_string(), Box::new(NativePluginOcr::new("capture2text_ocr", &config_json))))
+                } else {
+                    Some((
+                        "Capture2Text".to_string(),
+                        Box::new(Capture2TextOcr::new(
+                            settings.capture2text_exe_path.clone(),
+                        )),
+                    ))
+                }
+            }
+            "google_api" | "google_vision" | "google_vision_ocr" => {
+                if native_mgr.has_ocr("google_vision_ocr") {
+                    Some(("Google Cloud Vision (.dll)".to_string(), Box::new(NativePluginOcr::new("google_vision_ocr", &config_json))))
+                } else {
+                    Some((
+                        "Google Cloud Vision".to_string(),
+                        Box::new(GoogleVisionOcr::new_api(
+                            settings.google_vision_creds_path.clone(),
+                        )),
+                    ))
+                }
+            }
+            other => {
+                let clean_id = other.strip_prefix("dynamic:").unwrap_or(other);
+                for dyn_p in dynamic::get_dynamic_ocr_providers() {
+                    if dyn_p.manifest.id == clean_id {
+                        return Some((
+                            dyn_p.manifest.name.clone(),
+                            Box::new(dynamic::DynamicOcrProvider::new(&dyn_p.manifest.id)),
+                        ));
+                    }
+                }
+                let clean_plugin_id = other.strip_prefix("plugin:").unwrap_or(other);
+                for plugin in native_mgr.list_plugins() {
+                    if plugin.has_ocr && plugin.id == clean_plugin_id {
+                        return Some((
+                            plugin.name.clone(),
+                            Box::new(NativePluginOcr::new(plugin.id, &config_json)),
+                        ));
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    pub async fn run_ocr_multi(
+        engines: &[String],
+        settings: &OcrSettings,
+        image_bytes: &[u8],
+        lang: &str,
+    ) -> Vec<MultiOcrResult> {
+        let mut providers = Vec::new();
+        for engine_id in engines {
+            if let Some((name, provider)) = Self::build_provider(engine_id, settings) {
+                providers.push((engine_id.clone(), name, provider));
+            }
+        }
+
+        if providers.is_empty() {
+            if let Some((name, provider)) = Self::build_provider("windows_ocr", settings) {
+                providers.push(("windows_ocr".to_string(), name, provider));
+            }
+        }
+
+        let mut tasks = Vec::new();
+        let bytes_arc = Arc::new(image_bytes.to_vec());
+        let lang_string = lang.to_string();
+
+        for (engine_id, _name, provider) in providers {
+            let bytes_clone = bytes_arc.clone();
+            let lang_clone = lang_string.clone();
+            tasks.push(async move {
+                let start = std::time::Instant::now();
+                let res = provider.recognize(&bytes_clone, &lang_clone).await;
+                let elapsed = start.elapsed().as_millis() as u64;
+                match res {
+                    Ok(text) => MultiOcrResult {
+                        engine: engine_id,
+                        success: true,
+                        text,
+                        error: None,
+                        duration_ms: elapsed,
+                    },
+                    Err(err) => MultiOcrResult {
+                        engine: engine_id,
+                        success: false,
+                        text: String::new(),
+                        error: Some(err),
+                        duration_ms: elapsed,
+                    },
+                }
+            });
+        }
+
+        futures_util::future::join_all(tasks).await
+    }
+
     pub async fn run_ocr(
         settings: &OcrSettings,
         image_bytes: &[u8],
         lang: &str,
     ) -> Result<String, String> {
-        let mut providers: Vec<(&str, Box<dyn OcrProvider>)> = Vec::new();
-
-        let native_mgr = crate::plugins::get_native_plugin_manager();
-        let config_json = serde_json::to_string(settings).unwrap_or_default();
-
+        let mut enabled_ids = Vec::new();
         if settings.windows_local {
-            if native_mgr.has_ocr("windows_ocr") {
-                providers.push(("Windows OCR (.dll)", Box::new(NativePluginOcr::new("windows_ocr", &config_json))));
-            } else {
-                providers.push(("Windows OCR", Box::new(WindowsOcr::new())));
-            }
+            enabled_ids.push("windows_ocr".to_string());
         }
         if settings.google_free {
-            providers.push((
-                "Google Vision Free (Wtyczka)",
-                Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
-            ));
+            enabled_ids.push("google_free".to_string());
         }
         if settings.tesseract {
-            if native_mgr.has_ocr("tesseract_ocr") {
-                providers.push(("Tesseract (.dll)", Box::new(NativePluginOcr::new("tesseract_ocr", &config_json))));
-            } else {
-                providers.push((
-                    "Tesseract",
-                    Box::new(TesseractOcr::new(settings.tesseract_exe_path.clone())),
-                ));
-            }
+            enabled_ids.push("tesseract".to_string());
         }
         if settings.rapid_ocr {
-            if native_mgr.has_ocr("rapid_ocr") {
-                providers.push(("RapidOCR (.dll)", Box::new(NativePluginOcr::new("rapid_ocr", &config_json))));
-            } else {
-                providers.push(("RapidOCR", Box::new(RapidOcr::new())));
-            }
+            enabled_ids.push("rapid_ocr".to_string());
         }
         if settings.baidu {
-            if native_mgr.has_ocr("baidu_ocr") {
-                providers.push(("Baidu AIP (.dll)", Box::new(NativePluginOcr::new("baidu_ocr", &config_json))));
-            } else {
-                providers.push((
-                    "Baidu AIP",
-                    Box::new(BaiduAipOcr::new(
-                        settings.baidu_app_id.clone(),
-                        settings.baidu_api_key.clone(),
-                        settings.baidu_secret_key.clone(),
-                    )),
-                ));
-            }
+            enabled_ids.push("baidu".to_string());
         }
         if settings.capture2text {
-            if native_mgr.has_ocr("capture2text_ocr") {
-                providers.push(("Capture2Text (.dll)", Box::new(NativePluginOcr::new("capture2text_ocr", &config_json))));
-            } else {
-                providers.push((
-                    "Capture2Text",
-                    Box::new(Capture2TextOcr::new(
-                        settings.capture2text_exe_path.clone(),
-                    )),
-                ));
-            }
+            enabled_ids.push("capture2text".to_string());
         }
         if settings.google_api {
-            if native_mgr.has_ocr("google_vision_ocr") {
-                providers.push(("Google Cloud Vision (.dll)", Box::new(NativePluginOcr::new("google_vision_ocr", &config_json))));
-            } else {
-                providers.push((
-                    "Google Cloud Vision",
-                    Box::new(GoogleVisionOcr::new_api(
-                        settings.google_vision_creds_path.clone(),
-                    )),
-                ));
-            }
+            enabled_ids.push("google_api".to_string());
         }
 
-        // Dodaj pozostałe włączone dynamiczne wtyczki OCR (np. OCR.space)
         for dyn_p in dynamic::get_dynamic_ocr_providers() {
             if dyn_p.manifest.id != "google_vision_free" && dyn_p.manifest.enabled {
-                let leaked_name: &'static str =
-                    Box::leak(dyn_p.manifest.name.clone().into_boxed_str());
-                providers.push((
-                    leaked_name,
-                    Box::new(dynamic::DynamicOcrProvider::new(&dyn_p.manifest.id)),
-                ));
+                enabled_ids.push(dyn_p.manifest.id.clone());
             }
         }
 
-        // Dodaj pozostałe wtyczki natywne .dll (np. wgrane przez użytkownika)
+        let native_mgr = crate::plugins::get_native_plugin_manager();
         for plugin in native_mgr.list_plugins() {
             if plugin.has_ocr
                 && plugin.id != "windows_ocr"
@@ -125,49 +229,35 @@ impl OcrEngineManager {
                 && plugin.id != "capture2text_ocr"
                 && plugin.id != "google_vision_ocr"
             {
-                let leaked_name: &'static str = Box::leak(plugin.name.clone().into_boxed_str());
-                providers.push((
-                    leaked_name,
-                    Box::new(NativePluginOcr::new(plugin.id, &config_json)),
-                ));
+                enabled_ids.push(plugin.id.to_string());
             }
         }
 
-        if providers.is_empty() {
-            // Default to Windows Local or Google Free if none enabled
-            providers.push(("Windows OCR", Box::new(WindowsOcr::new())));
+        if enabled_ids.is_empty() {
+            enabled_ids.push("windows_ocr".to_string());
         }
 
-        if providers.len() == 1 {
-            let (_, provider) = &providers[0];
-            return provider.recognize(image_bytes, lang).await;
+        let results = Self::run_ocr_multi(&enabled_ids, settings, image_bytes, lang).await;
+
+        if results.len() == 1 {
+            let res = &results[0];
+            if res.success {
+                return Ok(res.text.clone());
+            } else {
+                return Err(res.error.clone().unwrap_or_else(|| "OCR error".to_string()));
+            }
         }
-
-        // Multiple engines enabled: run concurrently
-        let mut tasks = Vec::new();
-        let bytes_arc = Arc::new(image_bytes.to_vec());
-        let lang_string = lang.to_string();
-
-        for (name, provider) in providers {
-            let bytes_clone = bytes_arc.clone();
-            let lang_clone = lang_string.clone();
-            tasks.push(async move {
-                let res = provider.recognize(&bytes_clone, &lang_clone).await;
-                (name, res)
-            });
-        }
-
-        let results = futures_util::future::join_all(tasks).await;
 
         let mut output = String::new();
-        for (name, res) in results {
-            match res {
-                Ok(text) => {
-                    output.push_str(&format!("- {}:\n{}\n\n", name, text.trim()));
-                }
-                Err(err) => {
-                    output.push_str(&format!("- {} (Błąd):\n{}\n\n", name, err.trim()));
-                }
+        for r in results {
+            if r.success {
+                output.push_str(&format!("- {}:\n{}\n\n", r.engine, r.text.trim()));
+            } else {
+                output.push_str(&format!(
+                    "- {} (Błąd):\n{}\n\n",
+                    r.engine,
+                    r.error.as_deref().unwrap_or("Błąd").trim()
+                ));
             }
         }
 

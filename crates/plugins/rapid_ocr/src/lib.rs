@@ -138,7 +138,7 @@ pub fn get_library() -> PluginModule_Ref {
 
 #[sabi_extern_fn]
 pub fn plugin_name() -> RStr<'static> {
-    RStr::from("RapidOCR (.dll)")
+    RStr::from("RapidOCR")
 }
 
 #[sabi_extern_fn]
