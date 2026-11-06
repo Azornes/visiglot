@@ -179,6 +179,13 @@ export interface DetectedWord {
   y: number;
   width: number;
   height: number;
+  color?: string;
+}
+
+export interface ColorSpan {
+  text: string;
+  color: string;
+  is_accent: boolean;
 }
 
 export interface DetectedLine {
@@ -194,6 +201,7 @@ export interface DetectedLine {
   bg_color?: string;
   font_size?: number;
   is_bold?: boolean;
+  color_spans?: ColorSpan[];
 }
 
 export interface TextColorProfile {

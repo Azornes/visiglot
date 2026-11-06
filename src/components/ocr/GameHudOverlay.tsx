@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { api } from '../../api/tauri';
-import type { DetectedLine, TextColorProfile } from '../../types';
+import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
 
 interface GameHudPayload {
   text: string;
@@ -263,31 +263,74 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   };
 
-  // Helper to render mixed-color text lines (e.g. muted text with blue links/issue tags like #2372)
-  const renderFormattedLineText = (lineText: string, baseColor: string, accentColor?: string) => {
-    // Only apply accent coloring if an accent color was ACTUALLY detected on this line by the engine
-    if (!accentColor) {
+  // Universal, pixel-driven color mapper: matches pixel-detected accent spans directly to the translated text
+  const renderLineWithColorSpans = (lineText: string, baseColor: string, colorSpans?: ColorSpan[]) => {
+    if (!lineText) return null;
+    if (!colorSpans || colorSpans.length <= 1) {
       return <span style={{ color: baseColor }}>{lineText}</span>;
     }
 
-    // Only match actual issue tags/numbers like (#2372), #323, or explicit web URLs (never plain path slashes)
-    const tokenRegex = /(\(#[0-9]+\)|#[0-9]+|https?:\/\/[^\s)]+|\bgithub\.com\/[^\s)]+)/g;
-    if (!tokenRegex.test(lineText)) {
+    const accentSpans = colorSpans.filter((s) => s.is_accent);
+    if (accentSpans.length === 0) {
       return <span style={{ color: baseColor }}>{lineText}</span>;
     }
 
-    const parts = lineText.split(tokenRegex);
+    // Segment translated text by matching words or tokens from pixel-detected accent spans
+    let segments: Array<{ text: string; color: string }> = [{ text: lineText, color: baseColor }];
+
+    for (const span of accentSpans) {
+      const rawTarget = span.text.trim();
+      if (!rawTarget) continue;
+
+      // Targets: exact text (e.g. "(#2372)", "Handy", "[Sword]"), and number variants if enclosed
+      const candidateTargets: string[] = [rawTarget];
+      const numMatch = rawTarget.match(/\d+/);
+      if (numMatch && numMatch[0] !== rawTarget) {
+        candidateTargets.push(`(#${numMatch[0]})`);
+        candidateTargets.push(`#${numMatch[0]}`);
+      }
+
+      let matched = false;
+      for (const target of candidateTargets) {
+        if (matched) break;
+
+        const nextSegments: Array<{ text: string; color: string }> = [];
+        let foundInAny = false;
+
+        for (const seg of segments) {
+          if (seg.color !== baseColor) {
+            nextSegments.push(seg);
+            continue;
+          }
+
+          const idx = seg.text.indexOf(target);
+          if (idx !== -1 && !foundInAny) {
+            foundInAny = true;
+            matched = true;
+            const before = seg.text.slice(0, idx);
+            const match = seg.text.slice(idx, idx + target.length);
+            const after = seg.text.slice(idx + target.length);
+            if (before) nextSegments.push({ text: before, color: baseColor });
+            nextSegments.push({ text: match, color: span.color });
+            if (after) nextSegments.push({ text: after, color: baseColor });
+          } else {
+            nextSegments.push(seg);
+          }
+        }
+
+        if (foundInAny) {
+          segments = nextSegments;
+        }
+      }
+    }
+
     return (
       <>
-        {parts.map((part, i) => {
-          if (!part) return null;
-          const isToken = /^(\(#[0-9]+\)|#[0-9]+|https?:\/\/[^\s)]+|\bgithub\.com\/[^\s)]+)$/.test(part);
-          return (
-            <span key={i} style={{ color: isToken ? accentColor : baseColor }}>
-              {part}
-            </span>
-          );
-        })}
+        {segments.map((seg, i) => (
+          <span key={i} style={{ color: seg.color }}>
+            {seg.text}
+          </span>
+        ))}
       </>
     );
   };
@@ -401,7 +444,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                       lineHeight: 1.15,
                     }}
                   >
-                    {renderFormattedLineText(lineText, lineTextCol, line.accent_color)}
+                    {renderLineWithColorSpans(lineText, lineTextCol, line.color_spans)}
                   </span>
                 </div>
               );

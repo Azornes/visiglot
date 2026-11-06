@@ -9,6 +9,15 @@ pub struct DetectedWord {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ColorSpan {
+    pub text: String,
+    pub color: String,
+    pub is_accent: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -31,6 +40,8 @@ pub struct DetectedLine {
     pub font_size: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_bold: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_spans: Option<Vec<ColorSpan>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
