@@ -104,11 +104,24 @@ This repository is a high-performance desktop application for screen OCR, live t
 ### Rust Backend (`src-tauri/`)
 - `src-tauri/src/main.rs`: Desktop executable entry point.
 - `src-tauri/src/lib.rs`: Tauri builder configuration, plugin registration (`log`, `dialog`, `fs`, `clipboard-manager`, `shell`, `global-shortcut`), state initialization (`SettingsManager`), and IPC handler declarations.
+- `src-tauri/src/plugins/`:
+  - `manager.rs`: `NativePluginManager` dynamically loading `.dll` plugins using `abi_stable` (`lib_header_from_path`) without main `.exe` recompilation.
+  - `auto_build.rs`: `Auto-Build Loader` scanning `plugins_src/` for single `.rs` files or crates and automatically building them to `plugins/*.dll`.
+- `ocr_translator_sdk/`:
+  - Shared frozen C-ABI definitions: `OcrEngine`, `TranslatorEngine`, `SpeechEngine`, and prefix-type `PluginModule` (`abi_stable`).
+- `crates/plugins/`: 13 native `.dll` plugin crates:
+  - Translators: `google_free_translator`, `deepl_translator`, `custom_llm_translator`, `grok_translator`.
+  - OCR Engines: `windows_ocr`, `tesseract_ocr`, `rapid_ocr`, `baidu_ocr`, `capture2text_ocr`, `google_vision_ocr`.
+  - Speech-to-Text: `groq_whisper`, `openai_whisper`, `custom_whisper`.
+- `extensions/`: Dynamic QuickJS JavaScript extensions:
+  - `extensions/translators/`: 32 web scrapers & dictionary providers (Bing, Yandex, Reverso, Papago, Baidu, Youdao, Transmart, Alibaba, Cambridge, Linguee, Pons, ModernMT, MyMemory, LibreTranslate, etc.) editable in plain text.
+  - `extensions/ocr/`: `google_vision_free`, `ocr_space`.
 - `src-tauri/src/commands/`: Tauri IPC handler implementations:
   - `ocr_commands.rs`: `capture_full_screen`, `capture_and_ocr`, `ocr_last_saved_area`, `ocr_image_base64`.
   - `translate_commands.rs`: `translate_text`, `get_languages`.
   - `subtitle_commands.rs`: `load_subtitles`, `check_progress`, `load_progress`, `save_progress`, `export_subtitles`, `translate_subtitle_chunk`.
   - `settings_commands.rs`: `get_settings`, `save_settings`.
+  - `plugin_commands.rs`: `get_loaded_plugins`, `reload_plugins`.
 - `src-tauri/src/config/`:
   - `settings.rs`: Application configuration structures (`AppSettings`, `OcrSettings`, `TranslationSettings`, `SubtitleSettings`), default presets, and thread-safe file persistence (`SettingsManager`).
 - `src-tauri/src/ocr/`: Modular OCR provider architecture (`OcrProvider` async trait):
