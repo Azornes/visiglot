@@ -24,6 +24,7 @@ import {
   Download,
   ShieldCheck,
   Clipboard,
+  Keyboard,
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, NativePluginInfo } from '../../types';
 import { api } from '../../api/tauri';
@@ -2239,6 +2240,52 @@ export const SettingsView = ({
                     Po zakończeniu nagrania mowa zostanie od razu przetłumaczona na wybrany język docelowy.
                   </span>
                 </div>
+
+                <div className="pt-3 border-t border-[var(--border)]">
+                  <label className="switch-control justify-between">
+                    <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
+                      <Volume2 size={13} color="var(--accent)" /> Inteligentne VAD (odcinanie ciszy i szumów):
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="switch-input"
+                      checked={formData.speech.vad_enabled ?? true}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          speech: { ...formData.speech, vad_enabled: e.target.checked },
+                        })
+                      }
+                    />
+                    <span className="switch-track" />
+                  </label>
+                  <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
+                    Wykrywa początek i koniec rzeczywistej mowy. Odrzuca martwą ciszę przed i po wypowiedzi, eliminując halucynacje Whisper i przyspieszając transkrypcję.
+                  </span>
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border)]">
+                  <label className="switch-control justify-between">
+                    <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
+                      <Keyboard size={13} color="var(--accent)" /> Domyślne wklejanie pod kursor (Auto-paste):
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="switch-input"
+                      checked={formData.speech.auto_paste_active_window ?? false}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          speech: { ...formData.speech, auto_paste_active_window: e.target.checked },
+                        })
+                      }
+                    />
+                    <span className="switch-track" />
+                  </label>
+                  <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
+                    Po zakończeniu dyktowania automatycznie wkleja tekst do aktywnego okna (Word, Discord, edytor tekstu, przeglądarka itp.).
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -2306,6 +2353,76 @@ export const SettingsView = ({
 
                 {normalizedSpeechProvider === 'CustomWhisper' && (
                   <>
+                    <div className="form-group mb-2">
+                      <label className="form-label">Szybkie presety (Lokalny Whisper / Offline):</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              speech: {
+                                ...formData.speech,
+                                custom_endpoint: 'http://127.0.0.1:8080/v1/audio/transcriptions',
+                                custom_model: 'whisper-1',
+                              },
+                            })
+                          }
+                        >
+                          Lokalny Whisper.cpp (:8080)
+                        </button>
+                        <button
+                          type="button"
+                          className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              speech: {
+                                ...formData.speech,
+                                custom_endpoint: 'http://127.0.0.1:11434/v1/audio/transcriptions',
+                                custom_model: 'whisper',
+                              },
+                            })
+                          }
+                        >
+                          Ollama Whisper (:11434)
+                        </button>
+                        <button
+                          type="button"
+                          className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              speech: {
+                                ...formData.speech,
+                                custom_endpoint: 'http://127.0.0.1:8000/v1/audio/transcriptions',
+                                custom_model: 'Systran/faster-whisper-medium',
+                              },
+                            })
+                          }
+                        >
+                          Faster-Whisper (:8000)
+                        </button>
+                        <button
+                          type="button"
+                          className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              speech: {
+                                ...formData.speech,
+                                custom_endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
+                                custom_model: 'whisper-large-v3-turbo',
+                              },
+                            })
+                          }
+                        >
+                          Groq Turbo (Chmura)
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="form-group">
                       <label className="form-label">Custom Whisper Endpoint URL:</label>
                       <input
@@ -2641,6 +2758,48 @@ export const SettingsView = ({
                   />
                   <span className="form-hint">
                     Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem.
+                  </span>
+                </div>
+
+                <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
+                  <label className="form-label">Skrót dyktowania głosem (Dictate & Paste to active window):</label>
+                  <input
+                    type="text"
+                    value={formData.ui.dictation_hotkey || 'Control+Alt+D'}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        ui: { ...formData.ui, dictation_hotkey: e.target.value },
+                      })
+                    }
+                    className="form-input font-mono"
+                    placeholder="Control+Alt+D"
+                  />
+                  <span className="form-hint">
+                    Naciśnij w dowolnym programie (Word, komunikator, przeglądarka), powiedz tekst i naciśnij ponownie – rozpoznane słowa zostaną natychmiast wklejone w miejscu kursora (workflow jak w Handy).
+                  </span>
+                </div>
+
+                <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
+                  <label className="switch-control justify-between">
+                    <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
+                      <Volume2 size={13} color="var(--accent)" /> Dźwięki powiadomień (Audio Cues & Sound Feedback):
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="switch-input"
+                      checked={formData.ui.sound_cues_enabled ?? true}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          ui: { ...formData.ui, sound_cues_enabled: e.target.checked },
+                        })
+                      }
+                    />
+                    <span className="switch-track" />
+                  </label>
+                  <span className="form-hint">
+                    Subtelne dźwięki Web Audio: klik migawki aparatu przy OCR, łagodny chime przy ukończeniu tłumaczenia/transkrypcji oraz sygnalizatory startu i zatrzymania dyktowania.
                   </span>
                 </div>
               </div>

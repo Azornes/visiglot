@@ -64,6 +64,9 @@ export interface SpeechSettings {
   edge_process_locally?: boolean;
   edge_quality?: 'dictation' | 'command';
   chrome_process_mode?: 'close_on_stop' | 'keep_alive' | 'timeout_30s';
+  vad_enabled?: boolean;
+  vad_threshold?: number;
+  auto_paste_active_window?: boolean;
 }
 
 export interface ChromeSpeechEvent {
@@ -77,6 +80,8 @@ export interface UiSettings {
   scaling: string;
   global_hotkey: string;
   selection_hotkey?: string;
+  dictation_hotkey?: string;
+  sound_cues_enabled?: boolean;
 }
 
 export interface ClipboardCapturedPayload {

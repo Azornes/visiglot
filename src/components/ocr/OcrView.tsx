@@ -33,6 +33,7 @@ import type {
 } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
+import { soundEffects } from '../../utils/soundEffects';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
@@ -45,6 +46,8 @@ interface OcrViewProps {
   onUpdateSettings: (settings: AppSettings) => void;
   onAddHistory: (item: OcrItemHistory) => void;
   onStatusChange?: (status: string) => void;
+  initialOcrText?: string | null;
+  onClearInitialOcrText?: () => void;
 }
 
 export interface OcrItemHistory {
@@ -61,9 +64,19 @@ export const OcrView = ({
   onUpdateSettings,
   onAddHistory,
   onStatusChange,
+  initialOcrText,
+  onClearInitialOcrText,
 }: OcrViewProps) => {
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
+
+  // Preload text transferred from History or external action
+  useEffect(() => {
+    if (initialOcrText) {
+      setOcrText(initialOcrText);
+      onClearInitialOcrText?.();
+    }
+  }, [initialOcrText, onClearInitialOcrText]);
 
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('Gotowy do pracy');
@@ -462,8 +475,14 @@ export const OcrView = ({
 
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
+  const isRecordingRef = useRef(isRecording);
+  useEffect(() => {
+    isRecordingRef.current = isRecording;
+  }, [isRecording]);
+
   const [audioVolume, setAudioVolume] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const isDictationHotKeyTriggered = useRef(false);
   const recorderRef = useRef<AudioRecorder | null>(null);
   const webSpeechStopRef = useRef<(() => void) | null>(null);
   const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
@@ -506,10 +525,16 @@ export const OcrView = ({
     };
   }, []);
 
-  const startVoiceRecording = async () => {
+  const startVoiceRecording = async (isDictationMode: boolean = false) => {
+    isDictationHotKeyTriggered.current = isDictationMode;
     setIsRecording(true);
     setRecordingSeconds(0);
-    setStatusMessage('Nasłuchiwanie mikrofonu... Mów teraz.');
+    soundEffects.playRecordStart();
+
+    const initialStatus = isDictationMode
+      ? '🎤 Dyktowanie w toku... Mów do mikrofonu (naciśnij skrót ponownie, aby wkleić).'
+      : 'Nasłuchiwanie mikrofonu... Mów teraz.';
+    setStatusMessage(initialStatus);
 
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
@@ -517,7 +542,11 @@ export const OcrView = ({
     recordingTimerRef.current = window.setInterval(() => {
       setRecordingSeconds((prev) => {
         const next = prev + 1;
-        setStatusMessage(`Dyktowanie z mikrofonu (${next}s)...`);
+        setStatusMessage(
+          isDictationMode
+            ? `🎤 Dyktowanie do aktywnego okna (${next}s)... Mów teraz`
+            : `Dyktowanie z mikrofonu (${next}s)...`
+        );
         return next;
       });
     }, 1000);
@@ -538,11 +567,16 @@ export const OcrView = ({
             } else if (payload.type === 'interim' && payload.text) {
               setStatusMessage(`Google Speech (na żywo): ${payload.text}`);
             } else if (payload.type === 'final' && payload.text) {
+              soundEffects.playSuccessChime();
               setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
               if (settings.speech?.auto_translate) {
                 await runTranslation(payload.text!);
               }
+              if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
+                api.pasteTextToActiveWindow(payload.text!).catch(console.warn);
+              }
             } else if (payload.type === 'error') {
+              soundEffects.playErrorTone();
               setStatusMessage(`Błąd Google Chrome Speech: ${payload.error || 'Błąd'}`);
               stopVoiceRecording();
             }
@@ -553,6 +587,7 @@ export const OcrView = ({
       } catch (err: unknown) {
         setIsRecording(false);
         setAudioVolume(0);
+        soundEffects.playErrorTone();
         if (recordingTimerRef.current) {
           clearInterval(recordingTimerRef.current);
         }
@@ -569,12 +604,17 @@ export const OcrView = ({
           setStatusMessage(`Rozpoznawanie na żywo: ${interim}`);
         },
         async (final) => {
+          soundEffects.playSuccessChime();
           setOcrText((prev) => (prev ? `${prev} ${final}` : final));
           if (settings.speech?.auto_translate) {
             await runTranslation(final);
           }
+          if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
+            api.pasteTextToActiveWindow(final).catch(console.warn);
+          }
         },
         (err) => {
+          soundEffects.playErrorTone();
           const friendly = getWebSpeechErrorMessage(err);
           stopVoiceRecording(friendly);
         },
@@ -597,6 +637,7 @@ export const OcrView = ({
     } catch (err: unknown) {
       setIsRecording(false);
       setAudioVolume(0);
+      soundEffects.playErrorTone();
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
       }
@@ -605,6 +646,7 @@ export const OcrView = ({
   };
 
   const stopVoiceRecording = async (customMessage?: string) => {
+    soundEffects.playRecordStop();
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
@@ -634,7 +676,21 @@ export const OcrView = ({
     try {
       setIsLoading(true);
       setStatusMessage('Przetwarzanie nagrania i transkrypcja AI (Whisper)...');
-      const { base64, durationSec } = await recorder.stop();
+      const vadOptions = {
+        enabled: settings.speech?.vad_enabled ?? true,
+        threshold: settings.speech?.vad_threshold ?? 0.015,
+      };
+      const { base64, durationSec, hasSpeech, rawDurationSec } = await recorder.stop(vadOptions);
+
+      if (!hasSpeech) {
+        soundEffects.playErrorTone();
+        setStatusMessage(
+          `Nie wykryto mowy w nagraniu (${rawDurationSec.toFixed(1)}s ciszy/szumu - VAD odrzucił puste audio).`
+        );
+        setIsLoading(false);
+        isDictationHotKeyTriggered.current = false;
+        return;
+      }
 
       const lang = settings.speech?.language || settings.translation.source_language || 'auto';
       const provider = settings.speech?.active_provider || 'GroqWhisper';
@@ -643,21 +699,37 @@ export const OcrView = ({
       const trimmed = transcript.trim();
 
       if (!trimmed) {
-        setStatusMessage('Nie wykryto mowy w nagraniu.');
+        soundEffects.playErrorTone();
+        setStatusMessage('Nie wykryto tekstu mowy w nagraniu.');
         setIsLoading(false);
+        isDictationHotKeyTriggered.current = false;
         return;
       }
 
+      soundEffects.playSuccessChime();
       setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
       setStatusMessage(`Rozpoznano mowę (${durationSec.toFixed(1)}s): ${trimmed.substring(0, 35)}...`);
 
       if (settings.speech?.auto_translate) {
         await runTranslation(trimmed);
       }
+
+      // If triggered by dictation hotkey or auto-paste is enabled, paste into the active window!
+      const shouldPaste = isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window;
+      if (shouldPaste) {
+        try {
+          await api.pasteTextToActiveWindow(trimmed);
+          setStatusMessage(`Wklejono tekst pod kursor w aktywnym oknie! (${trimmed.substring(0, 30)}...)`);
+        } catch (pasteErr) {
+          console.warn('Błąd automatycznego wklejania do aktywnego okna:', pasteErr);
+        }
+      }
     } catch (err: unknown) {
+      soundEffects.playErrorTone();
       setStatusMessage(`Błąd transkrypcji mowy: ${err}`);
     } finally {
       setIsLoading(false);
+      isDictationHotKeyTriggered.current = false;
     }
   };
 
@@ -665,9 +737,37 @@ export const OcrView = ({
     if (isRecording) {
       stopVoiceRecording();
     } else {
-      startVoiceRecording();
+      startVoiceRecording(false);
     }
   };
+
+  // Sync ref functions for global listeners
+  const startVoiceRecordingRef = useRef(startVoiceRecording);
+  const stopVoiceRecordingRef = useRef(stopVoiceRecording);
+  useEffect(() => {
+    startVoiceRecordingRef.current = startVoiceRecording;
+    stopVoiceRecordingRef.current = stopVoiceRecording;
+  });
+
+  // Global dictation hotkey listener (Dictate & Paste to active window)
+  useEffect(() => {
+    let unlistenFn: (() => void) | null = null;
+    listen('trigger-dictation-toggle', () => {
+      if (isRecordingRef.current) {
+        stopVoiceRecordingRef.current();
+      } else {
+        startVoiceRecordingRef.current(true);
+      }
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+
+    return () => {
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
+  }, []);
 
   const handleStart = async () => {
     if (inputMode === 'voice') {
@@ -718,6 +818,7 @@ export const OcrView = ({
           engineParam,
           multiEnginesParam
         );
+        soundEffects.playShutterSound();
         const ocrMs = Math.round(performance.now() - t0);
         setPerfMetrics((prev) => ({ ...prev, ocrMs }));
         await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results, res.bounds);
@@ -738,6 +839,7 @@ export const OcrView = ({
         multiEnginesParam
       );
       if (res) {
+        soundEffects.playShutterSound();
         const ocrMs = Math.round(performance.now() - t0);
         setPerfMetrics((prev) => ({ ...prev, ocrMs }));
         await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results, res.bounds);
@@ -815,6 +917,7 @@ export const OcrView = ({
         engineParam,
         multiEnginesParam
       );
+      soundEffects.playShutterSound();
       const ocrMs = Math.round(performance.now() - t0);
       setPerfMetrics((prev) => ({ ...prev, ocrMs }));
       await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results, res.bounds);
@@ -855,6 +958,7 @@ export const OcrView = ({
       setStatusMessage(`${ocrInfo}. Tłumaczenie...`);
       await runTranslation(recognized, bounds);
     } else {
+      soundEffects.playSuccessChime();
       setStatusMessage(
         isMultiOcr && multiResults?.length
           ? `Multi-OCR zakończone (${multiResults.length} silników, ${ocrMs}ms)`
@@ -962,6 +1066,7 @@ export const OcrView = ({
           setStatusMessage(`Gotowe (${ocrPart}Multi-Engine ${results.length}: ${transMs}ms)`);
           return next;
         });
+        soundEffects.playSuccessChime();
 
         onAddHistory({
           type: 'ocr',
@@ -972,6 +1077,7 @@ export const OcrView = ({
           target_lang: settings.translation.target_language,
         });
       } catch (err: unknown) {
+        soundEffects.playErrorTone();
         setStatusMessage(`Błąd tłumaczenia wielosilnikowego: ${err}`);
       } finally {
         setIsLoading(false);
@@ -993,6 +1099,7 @@ export const OcrView = ({
         return next;
       });
       setTranslatedText(trans);
+      soundEffects.playSuccessChime();
 
       if (settings.translation.results_to_clipboard) {
         navigator.clipboard.writeText(trans);
@@ -1011,6 +1118,7 @@ export const OcrView = ({
         target_lang: settings.translation.target_language,
       });
     } catch (err: unknown) {
+      soundEffects.playErrorTone();
       setStatusMessage(`Błąd tłumaczenia: ${err}`);
     } finally {
       setIsLoading(false);

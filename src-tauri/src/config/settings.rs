@@ -160,6 +160,12 @@ pub struct SpeechSettings {
     pub edge_quality: String,
     #[serde(default = "default_chrome_process_mode")]
     pub chrome_process_mode: String, // "close_on_stop", "keep_alive", "timeout_30s"
+    #[serde(default = "default_true")]
+    pub vad_enabled: bool,
+    #[serde(default = "default_vad_threshold")]
+    pub vad_threshold: f32,
+    #[serde(default = "default_false")]
+    pub auto_paste_active_window: bool,
 }
 
 fn default_mic_id() -> String {
@@ -168,6 +174,14 @@ fn default_mic_id() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_false() -> bool {
+    false
+}
+
+fn default_vad_threshold() -> f32 {
+    0.015
 }
 
 fn default_edge_quality() -> String {
@@ -192,6 +206,9 @@ impl Default for SpeechSettings {
             edge_process_locally: true,
             edge_quality: "dictation".to_string(),
             chrome_process_mode: "close_on_stop".to_string(),
+            vad_enabled: true,
+            vad_threshold: 0.015,
+            auto_paste_active_window: false,
         }
     }
 }
@@ -203,10 +220,18 @@ pub struct UiSettings {
     pub global_hotkey: String,
     #[serde(default = "default_selection_hotkey")]
     pub selection_hotkey: String,
+    #[serde(default = "default_dictation_hotkey")]
+    pub dictation_hotkey: String,
+    #[serde(default = "default_true")]
+    pub sound_cues_enabled: bool,
 }
 
 fn default_selection_hotkey() -> String {
     "Control+Alt+S".to_string()
+}
+
+fn default_dictation_hotkey() -> String {
+    "Control+Alt+D".to_string()
 }
 
 impl Default for UiSettings {
@@ -216,6 +241,8 @@ impl Default for UiSettings {
             scaling: "100%".to_string(),
             global_hotkey: "Control+Alt+x".to_string(),
             selection_hotkey: "Control+Alt+S".to_string(),
+            dictation_hotkey: "Control+Alt+D".to_string(),
+            sound_cues_enabled: true,
         }
     }
 }

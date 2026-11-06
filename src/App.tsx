@@ -30,6 +30,7 @@ import {
 } from './utils/sidebarDrag';
 import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, type SupportedLocale } from './i18n';
 import { getLocaleFlagIcon } from './components/FlagIcons';
+import { soundEffects } from './utils/soundEffects';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -82,6 +83,7 @@ export function App() {
 
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [ocrStatus, setOcrStatus] = useState<string>('Gotowy do pracy');
+  const [ocrPreloadedText, setOcrPreloadedText] = useState<string | null>(null);
 
   // Synchronize window title bar status with current tab and operation state
   useEffect(() => {
@@ -198,11 +200,17 @@ export function App() {
       microphone_device_id: 'default',
       edge_process_locally: true,
       edge_quality: 'dictation',
+      vad_enabled: true,
+      vad_threshold: 0.015,
+      auto_paste_active_window: false,
     },
     ui: {
       theme: 'dark',
       scaling: '100%',
       global_hotkey: 'Control+Alt+x',
+      selection_hotkey: 'Control+Alt+S',
+      dictation_hotkey: 'Control+Alt+D',
+      sound_cues_enabled: true,
     },
   });
 
@@ -228,10 +236,31 @@ export function App() {
       .catch((err) => console.error('Failed to load settings:', err));
   }, []);
 
+  // Synchronize sound effects enabled state with user settings
+  useEffect(() => {
+    soundEffects.setEnabled(settings.ui?.sound_cues_enabled ?? true);
+  }, [settings.ui?.sound_cues_enabled]);
+
   // Listen for global snipping hotkey
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen('trigger-global-capture', () => {
+      setActiveTab('ocr');
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+
+    return () => {
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
+  }, []);
+
+  // Listen for global dictation hotkey (Dictate & Paste)
+  useEffect(() => {
+    let unlistenFn: UnlistenFn | null = null;
+    listen('trigger-dictation-toggle', () => {
       setActiveTab('ocr');
     }).then((unlisten) => {
       unlistenFn = unlisten;
@@ -425,6 +454,22 @@ export function App() {
     setHistory([]);
     localStorage.removeItem('ocr_translator_history');
     showToast(t('history.clearedHistory'), 'info');
+  };
+
+  const handleDeleteHistoryItem = (id: string) => {
+    setHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      try {
+        localStorage.setItem('ocr_translator_history', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast(t('history.deleteItem'), 'info');
+  };
+
+  const handleSelectForOcr = (text: string) => {
+    setOcrPreloadedText(text);
+    setActiveTab('ocr');
   };
 
   return (
@@ -628,6 +673,8 @@ export function App() {
               onUpdateSettings={setSettings}
               onAddHistory={handleAddHistory}
               onStatusChange={setOcrStatus}
+              initialOcrText={ocrPreloadedText}
+              onClearInitialOcrText={() => setOcrPreloadedText(null)}
             />
           )}
 
@@ -646,6 +693,8 @@ export function App() {
             <HistoryView
               history={history}
               onClearHistory={handleClearHistory}
+              onDeleteItem={handleDeleteHistoryItem}
+              onSelectForOcr={handleSelectForOcr}
             />
           )}
 

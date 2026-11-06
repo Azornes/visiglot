@@ -135,6 +135,87 @@ export async function getAudioInputDevices(): Promise<AudioInputDevice[]> {
   }
 }
 
+export interface VadResult {
+  trimmedSamples: Float32Array;
+  hasSpeech: boolean;
+  rawDurationSec: number;
+  trimmedDurationSec: number;
+}
+
+/**
+ * Intelligent Voice Activity Detection (VAD) & Silence Trimmer.
+ * Analyzes audio energy in 20ms frames, detects speech onset and offset,
+ * trims dead air while preserving a 200ms padding margin for natural phoneme decay.
+ * If entire buffer is silence/background noise below threshold, returns hasSpeech = false.
+ */
+export function trimSilence(
+  samples: Float32Array,
+  sampleRate: number = 16000,
+  threshold: number = 0.015,
+  marginMs: number = 200
+): VadResult {
+  const rawDurationSec = samples.length / sampleRate;
+  if (samples.length === 0) {
+    return {
+      trimmedSamples: samples,
+      hasSpeech: false,
+      rawDurationSec: 0,
+      trimmedDurationSec: 0,
+    };
+  }
+
+  const frameSize = Math.floor((sampleRate * 20) / 1000); // 20ms frame = 320 samples at 16kHz
+  const numFrames = Math.floor(samples.length / frameSize);
+  const marginFrames = Math.ceil((sampleRate * (marginMs / 1000)) / frameSize);
+
+  let firstActiveFrame = -1;
+  let lastActiveFrame = -1;
+
+  for (let f = 0; f < numFrames; f++) {
+    const startIdx = f * frameSize;
+    let sumSq = 0;
+    for (let i = 0; i < frameSize; i++) {
+      const val = samples[startIdx + i];
+      sumSq += val * val;
+    }
+    const rms = Math.sqrt(sumSq / frameSize);
+
+    if (rms >= threshold) {
+      if (firstActiveFrame === -1) {
+        firstActiveFrame = f;
+      }
+      lastActiveFrame = f;
+    }
+  }
+
+  // If no speech detected above threshold
+  if (firstActiveFrame === -1 || lastActiveFrame === -1) {
+    return {
+      trimmedSamples: samples,
+      hasSpeech: false,
+      rawDurationSec,
+      trimmedDurationSec: rawDurationSec,
+    };
+  }
+
+  // Apply padding margins
+  const paddedStartFrame = Math.max(0, firstActiveFrame - marginFrames);
+  const paddedEndFrame = Math.min(numFrames - 1, lastActiveFrame + marginFrames);
+
+  const startSample = paddedStartFrame * frameSize;
+  const endSample = Math.min(samples.length, (paddedEndFrame + 1) * frameSize);
+
+  const trimmed = samples.slice(startSample, endSample);
+  const trimmedDurationSec = trimmed.length / sampleRate;
+
+  return {
+    trimmedSamples: trimmed,
+    hasSpeech: true,
+    rawDurationSec,
+    trimmedDurationSec,
+  };
+}
+
 export class AudioRecorder {
   private mediaStream: MediaStream | null = null;
   private audioContext: AudioContext | null = null;
@@ -223,7 +304,16 @@ export class AudioRecorder {
     this.scriptProcessor.connect(this.audioContext.destination);
   }
 
-  public async stop(): Promise<{ base64: string; blob: Blob; durationSec: number }> {
+  public async stop(vadOptions?: {
+    enabled?: boolean;
+    threshold?: number;
+  }): Promise<{
+    base64: string;
+    blob: Blob;
+    durationSec: number;
+    hasSpeech: boolean;
+    rawDurationSec: number;
+  }> {
     if (!this.recording) {
       throw new Error('Nagrywanie nie jest aktywne');
     }
@@ -263,11 +353,32 @@ export class AudioRecorder {
 
     // Downsample to 16kHz
     const downsampled = downsampleBuffer(fullBuffer, inputRate, 16000);
-    const wavBlob = pcmToWav(downsampled, 16000);
+
+    const isVadEnabled = vadOptions?.enabled ?? true;
+    const vadThreshold = vadOptions?.threshold ?? 0.015;
+
+    let finalSamples = downsampled;
+    let hasSpeech = true;
+    let finalDuration = durationSec;
+
+    if (isVadEnabled && downsampled.length > 0) {
+      const vadResult = trimSilence(downsampled, 16000, vadThreshold);
+      finalSamples = vadResult.trimmedSamples;
+      hasSpeech = vadResult.hasSpeech;
+      finalDuration = vadResult.trimmedDurationSec;
+    }
+
+    const wavBlob = pcmToWav(finalSamples, 16000);
     const base64 = await blobToBase64(wavBlob);
 
     this.recordedChunks = [];
-    return { base64, blob: wavBlob, durationSec };
+    return {
+      base64,
+      blob: wavBlob,
+      durationSec: finalDuration,
+      hasSpeech,
+      rawDurationSec: durationSec,
+    };
   }
 
   public cancel(): void {
