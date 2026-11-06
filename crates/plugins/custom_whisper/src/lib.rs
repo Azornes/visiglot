@@ -187,7 +187,7 @@ pub fn get_library() -> PluginModule_Ref {
 
 #[sabi_extern_fn]
 pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Custom Whisper STT (.dll)")
+    RStr::from("Custom Whisper STT")
 }
 
 #[sabi_extern_fn]

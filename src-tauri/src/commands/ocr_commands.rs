@@ -20,6 +20,90 @@ pub struct FullScreenCaptureResult {
 pub struct OcrResultPayload {
     pub recognized_text: String,
     pub image_base64: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multi_results: Option<Vec<crate::ocr::MultiOcrResult>>,
+}
+
+async fn process_captured_region_ocr(
+    bytes: &[u8],
+    lang: &str,
+    engine: Option<String>,
+    multi_engines: Option<Vec<String>>,
+    settings: &crate::config::OcrSettings,
+) -> Result<OcrResultPayload, String> {
+    let image_base64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+
+    if let Some(engines) = multi_engines {
+        if !engines.is_empty() {
+            let multi_results =
+                OcrEngineManager::run_ocr_multi(&engines, settings, bytes, lang).await;
+            let first_success = multi_results
+                .iter()
+                .find(|r| r.success && !r.text.trim().is_empty())
+                .map(|r| r.text.clone())
+                .unwrap_or_else(|| {
+                    multi_results
+                        .first()
+                        .map(|r| r.text.clone())
+                        .unwrap_or_default()
+                });
+            return Ok(OcrResultPayload {
+                recognized_text: first_success,
+                image_base64: Some(image_base64),
+                multi_results: Some(multi_results),
+            });
+        }
+    }
+
+    if let Some(engine_id) = engine {
+        if let Some((_name, provider)) = OcrEngineManager::build_provider(&engine_id, settings) {
+            let recognized_text = provider.recognize(bytes, lang).await?;
+            return Ok(OcrResultPayload {
+                recognized_text,
+                image_base64: Some(image_base64),
+                multi_results: None,
+            });
+        }
+    }
+
+    if settings.is_multi_engine && !settings.selected_multi_engines.is_empty() {
+        let multi_results =
+            OcrEngineManager::run_ocr_multi(&settings.selected_multi_engines, settings, bytes, lang)
+                .await;
+        let first_success = multi_results
+            .iter()
+            .find(|r| r.success && !r.text.trim().is_empty())
+            .map(|r| r.text.clone())
+            .unwrap_or_else(|| {
+                multi_results
+                    .first()
+                    .map(|r| r.text.clone())
+                        .unwrap_or_default()
+            });
+        return Ok(OcrResultPayload {
+            recognized_text: first_success,
+            image_base64: Some(image_base64),
+            multi_results: Some(multi_results),
+        });
+    }
+
+    let recognized_text = if !settings.active_engine.is_empty() {
+        if let Some((_name, provider)) =
+            OcrEngineManager::build_provider(&settings.active_engine, settings)
+        {
+            provider.recognize(bytes, lang).await?
+        } else {
+            OcrEngineManager::run_ocr(settings, bytes, lang).await?
+        }
+    } else {
+        OcrEngineManager::run_ocr(settings, bytes, lang).await?
+    };
+
+    Ok(OcrResultPayload {
+        recognized_text,
+        image_base64: Some(image_base64),
+        multi_results: None,
+    })
 }
 
 #[tauri::command]
@@ -35,6 +119,8 @@ pub async fn capture_full_screen() -> Result<FullScreenCaptureResult, String> {
 #[tauri::command]
 pub async fn start_interactive_snipping(
     lang: String,
+    engine: Option<String>,
+    multi_engines: Option<Vec<String>>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<Option<OcrResultPayload>, String> {
     let bounds = tokio::task::spawn_blocking(|| {
@@ -74,13 +160,9 @@ pub async fn start_interactive_snipping(
     }
 
     let bytes = capture_region(x1, y1, x2, y2)?;
-    let recognized_text = OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await?;
-    let image_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
 
-    Ok(Some(OcrResultPayload {
-        recognized_text,
-        image_base64: Some(image_base64),
-    }))
+    Ok(Some(payload))
 }
 
 #[tauri::command]
@@ -90,6 +172,8 @@ pub async fn capture_and_ocr(
     x2: i32,
     y2: i32,
     lang: String,
+    engine: Option<String>,
+    multi_engines: Option<Vec<String>>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<OcrResultPayload, String> {
     let bytes = capture_region(x1, y1, x2, y2)?;
@@ -106,18 +190,14 @@ pub async fn capture_and_ocr(
         });
     }
 
-    let recognized_text = OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await?;
-    let image_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-
-    Ok(OcrResultPayload {
-        recognized_text,
-        image_base64: Some(image_base64),
-    })
+    process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await
 }
 
 #[tauri::command]
 pub async fn ocr_last_saved_area(
     lang: String,
+    engine: Option<String>,
+    multi_engines: Option<Vec<String>>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<OcrResultPayload, String> {
     let settings = settings_state.get();
@@ -131,19 +211,14 @@ pub async fn ocr_last_saved_area(
     }
 
     let bytes = capture_region(x1, y1, x2, y2)?;
-    let recognized_text = OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await?;
-    let image_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-
-    Ok(OcrResultPayload {
-        recognized_text,
-        image_base64: Some(image_base64),
-    })
+    process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await
 }
 
 #[tauri::command]
 pub async fn ocr_image_base64(
     image_base64: String,
     lang: String,
+    engine: Option<String>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
     let bytes = base64::engine::general_purpose::STANDARD
@@ -151,7 +226,28 @@ pub async fn ocr_image_base64(
         .map_err(|e| format!("Invalid base64 image: {}", e))?;
 
     let settings = settings_state.get();
+    if let Some(engine_id) = engine {
+        if let Some((_name, provider)) = OcrEngineManager::build_provider(&engine_id, &settings.ocr) {
+            return provider.recognize(&bytes, &lang).await;
+        }
+    }
     OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await
+}
+
+#[tauri::command]
+pub async fn ocr_image_multi(
+    image_base64: String,
+    lang: String,
+    engines: Vec<String>,
+    settings_state: State<'_, Arc<SettingsManager>>,
+) -> Result<Vec<crate::ocr::MultiOcrResult>, String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&image_base64)
+        .map_err(|e| format!("Invalid base64 image: {}", e))?;
+
+    let settings = settings_state.get();
+    let results = OcrEngineManager::run_ocr_multi(&engines, &settings.ocr, &bytes, &lang).await;
+    Ok(results)
 }
 
 #[tauri::command]

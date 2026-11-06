@@ -50,6 +50,22 @@ interface SettingsViewProps {
   onUpdateSettings: (settings: AppSettings) => void;
 }
 
+const cleanPluginName = (name: string) => name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
+
+const BUILTIN_TRANSLATOR_IDS = new Set([
+  'google_free_translator',
+  'deepl_translator',
+  'custom_llm_translator',
+  'grok_translator',
+  'grok_translator_plugin',
+]);
+
+const BUILTIN_SPEECH_IDS = new Set([
+  'groq_whisper',
+  'openai_whisper',
+  'custom_whisper',
+]);
+
 export const SettingsView = ({
   settings,
   onUpdateSettings,
@@ -63,6 +79,23 @@ export const SettingsView = ({
   };
 
   const [formData, setFormData] = useState<AppSettings>(settings);
+
+  const normalizedSpeechProvider = (() => {
+    const p = formData.speech.active_provider;
+    if (p === 'plugin:groq_whisper' || p === 'groq_whisper') return 'GroqWhisper';
+    if (p === 'plugin:openai_whisper' || p === 'openai_whisper') return 'OpenAIWhisper';
+    if (p === 'plugin:custom_whisper' || p === 'custom_whisper') return 'CustomWhisper';
+    return p;
+  })();
+
+  const normalizedTranslationProvider = (() => {
+    const p = formData.translation.active_provider;
+    if (p === 'plugin:google_free_translator' || p === 'google_free_translator') return 'GoogleFree';
+    if (p === 'plugin:deepl_translator' || p === 'deepl_translator') return 'DeepL';
+    if (p === 'plugin:custom_llm_translator' || p === 'custom_llm_translator') return 'CustomLLM';
+    if (p === 'plugin:grok_translator' || p === 'plugin:grok_translator_plugin' || p === 'grok_translator_plugin') return 'Grok';
+    return p;
+  })();
   const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'speech' | 'ui'>('ocr');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
@@ -247,13 +280,13 @@ export const SettingsView = ({
     setSttFeedback({
       type: 'info',
       title: 'Transkrypcja AI w toku...',
-      message: `Przesyłanie nagrania audio do silnika ${formData.speech.active_provider}...`,
+      message: `Przesyłanie nagrania audio do silnika ${normalizedSpeechProvider}...`,
     });
 
     try {
       const { base64, durationSec } = await recorder.stop();
       const lang = formData.speech.language || 'auto';
-      const provider = formData.speech.active_provider;
+      const provider = normalizedSpeechProvider;
 
       const transcript = await api.transcribeAudio(base64, 'wav', lang, provider);
       const trimmed = transcript.trim();
@@ -274,11 +307,11 @@ export const SettingsView = ({
     } catch (err: unknown) {
       setSttFeedback({
         type: 'error',
-        title: `Błąd transkrypcji (${formData.speech.active_provider})`,
+        title: `Błąd transkrypcji (${normalizedSpeechProvider})`,
         message: String(err),
       });
     }
-  }, [formData.speech.active_provider, formData.speech.language]);
+  }, [normalizedSpeechProvider, formData.speech.language]);
 
   const handleToggleSttTest = async () => {
     if (isTestingStt) {
@@ -290,7 +323,7 @@ export const SettingsView = ({
       stopMicTest();
     }
 
-    const provider = formData.speech.active_provider;
+    const provider = normalizedSpeechProvider;
     setSttFeedback({
       type: 'info',
       title: 'Nasłuchiwanie mikrofonu (Test STT)...',
@@ -592,8 +625,19 @@ export const SettingsView = ({
 
   const handleSave = async () => {
     try {
-      await api.saveSettings(formData);
-      onUpdateSettings(formData);
+      const sanitizedData: AppSettings = {
+        ...formData,
+        translation: {
+          ...formData.translation,
+          active_provider: normalizedTranslationProvider,
+        },
+        speech: {
+          ...formData.speech,
+          active_provider: normalizedSpeechProvider as AppSettings['speech']['active_provider'],
+        },
+      };
+      await api.saveSettings(sanitizedData);
+      onUpdateSettings(sanitizedData);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
     } catch (e) {
@@ -928,7 +972,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <label className="form-label">Domyślny silnik translacji:</label>
                   <select
-                    value={formData.translation.active_provider}
+                    value={normalizedTranslationProvider}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -941,20 +985,28 @@ export const SettingsView = ({
                     className="sort-select w-full"
                   >
                     <optgroup label="Wbudowane silniki">
-                      <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
-                      <option value="DeepL">DeepL API (Wymaga klucza)</option>
-                      <option value="CustomLLM">OpenAI & Custom LLM (Ollama, LM Studio)</option>
-                      <option value="Grok">Grok API / Automatyzacja</option>
+                      <option value="GoogleFree">
+                        Google Translate (Free / Ultra Fast) {nativePlugins.some((p) => p.id === 'google_free_translator') ? '⚡ [.dll aktywny]' : ''}
+                      </option>
+                      <option value="DeepL">
+                        DeepL API (Wymaga klucza) {nativePlugins.some((p) => p.id === 'deepl_translator') ? '⚡ [.dll aktywny]' : ''}
+                      </option>
+                      <option value="CustomLLM">
+                        OpenAI & Custom LLM (Ollama, LM Studio) {nativePlugins.some((p) => p.id === 'custom_llm_translator') ? '⚡ [.dll aktywny]' : ''}
+                      </option>
+                      <option value="Grok">
+                        Grok API / Automatyzacja {nativePlugins.some((p) => p.id.startsWith('grok_translator')) ? '⚡ [.dll aktywny]' : ''}
+                      </option>
                       <option value="Multi">Multi-Translators Pool</option>
                       <option value="Disabled">Wyłączone</option>
                     </optgroup>
-                    {nativePlugins.filter((p) => p.has_translator).length > 0 && (
-                      <optgroup label="Natywne Wtyczki C-ABI (.dll abi_stable)">
+                    {nativePlugins.filter((p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id)).length > 0 && (
+                      <optgroup label="Zewnętrzne Wtyczki C-ABI (.dll)">
                         {nativePlugins
-                          .filter((p) => p.has_translator)
+                          .filter((p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id))
                           .map((p) => (
                             <option key={p.id} value={`plugin:${p.id}`}>
-                              {p.name} (.dll)
+                              {cleanPluginName(p.name)} (.dll)
                             </option>
                           ))}
                       </optgroup>
@@ -1197,7 +1249,15 @@ export const SettingsView = ({
                   {nativePlugins.map((plugin) => {
                     const isSelected =
                       formData.translation.active_provider === `plugin:${plugin.id}` ||
-                      formData.translation.active_provider === plugin.id;
+                      formData.translation.active_provider === plugin.id ||
+                      (plugin.id === 'groq_whisper' && normalizedSpeechProvider === 'GroqWhisper') ||
+                      (plugin.id === 'openai_whisper' && normalizedSpeechProvider === 'OpenAIWhisper') ||
+                      (plugin.id === 'custom_whisper' && normalizedSpeechProvider === 'CustomWhisper') ||
+                      (plugin.id === 'google_free_translator' && normalizedTranslationProvider === 'GoogleFree') ||
+                      (plugin.id === 'deepl_translator' && normalizedTranslationProvider === 'DeepL') ||
+                      (plugin.id === 'custom_llm_translator' && normalizedTranslationProvider === 'CustomLLM') ||
+                      ((plugin.id === 'grok_translator' || plugin.id === 'grok_translator_plugin') && normalizedTranslationProvider === 'Grok');
+
                     return (
                       <div
                         key={plugin.id}
@@ -1210,7 +1270,7 @@ export const SettingsView = ({
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <span className="font-semibold text-xs text-[var(--fg)]">
-                              {plugin.name}
+                              {cleanPluginName(plugin.name)}
                             </span>
                             <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)]">
                               .dll
@@ -1251,7 +1311,42 @@ export const SettingsView = ({
                                     ...formData,
                                     translation: {
                                       ...formData.translation,
-                                      active_provider: `plugin:${plugin.id}`,
+                                      active_provider: BUILTIN_TRANSLATOR_IDS.has(plugin.id)
+                                        ? (plugin.id === 'google_free_translator'
+                                            ? 'GoogleFree'
+                                            : plugin.id === 'deepl_translator'
+                                            ? 'DeepL'
+                                            : plugin.id === 'custom_llm_translator'
+                                            ? 'CustomLLM'
+                                            : 'Grok')
+                                        : `plugin:${plugin.id}`,
+                                    },
+                                  })
+                                }
+                                className="text-xs text-[var(--accent)] hover:underline font-medium"
+                              >
+                                Ustaw aktywny
+                              </button>
+                            )
+                          )}
+                          {!plugin.has_translator && plugin.has_speech && (
+                            isSelected ? (
+                              <span className="text-[var(--accent)] font-medium">Aktywny</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFormData({
+                                    ...formData,
+                                    speech: {
+                                      ...formData.speech,
+                                      active_provider: BUILTIN_SPEECH_IDS.has(plugin.id)
+                                        ? (plugin.id === 'groq_whisper'
+                                            ? 'GroqWhisper'
+                                            : plugin.id === 'openai_whisper'
+                                            ? 'OpenAIWhisper'
+                                            : 'CustomWhisper')
+                                        : `plugin:${plugin.id}`,
                                     },
                                   })
                                 }
@@ -1527,14 +1622,14 @@ export const SettingsView = ({
                   <Mic size={17} color="var(--accent)" />
                   <h3>Silnik Rozpoznawania Mowy (STT)</h3>
                 </div>
-                <span className="settings-badge active">{formData.speech.active_provider}</span>
+                <span className="settings-badge active">{normalizedSpeechProvider}</span>
               </div>
 
               <div className="settings-card-body">
                 <div className="form-group">
                   <label className="form-label">Aktywny dostawca transkrypcji:</label>
                   <select
-                    value={formData.speech.active_provider}
+                    value={normalizedSpeechProvider}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -1546,19 +1641,31 @@ export const SettingsView = ({
                     }
                     className="sort-select w-full"
                   >
-                    <option value="ChromeWebSpeech">Google Web Speech (Chrome w tle - Działa bez kluczy API, jak w ocrTranslator3)</option>
-                    <option value="GroqWhisper">Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo)</option>
-                    <option value="EdgeSpeech">Microsoft Edge Speech Recognition (Lokalny model On-Device / Offline)</option>
-                    <option value="OpenAIWhisper">OpenAI Whisper (Model whisper-1)</option>
-                    <option value="CustomWhisper">Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM)</option>
-                    <option value="WebSpeech">Web Speech API (Standardowy tryb WebView2)</option>
-                    {nativePlugins.filter((p) => p.has_speech).length > 0 && (
-                      <optgroup label="Natywne Wtyczki C-ABI (.dll abi_stable)">
+                    <optgroup label="Dedykowany proces Google Chrome">
+                      <option value="ChromeWebSpeech">Google Web Speech (Chrome w tle - Działa bez kluczy API, jak w ocrTranslator3)</option>
+                    </optgroup>
+                    <optgroup label="Wbudowane w aplikację (On-Device / Web API)">
+                      <option value="EdgeSpeech">Microsoft Edge Speech Recognition (Lokalny model On-Device / Offline)</option>
+                      <option value="WebSpeech">Web Speech API (Standardowy tryb WebView2)</option>
+                    </optgroup>
+                    <optgroup label="Chmurowe i lokalne modele Whisper AI">
+                      <option value="GroqWhisper">
+                        Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo) {nativePlugins.some((p) => p.id === 'groq_whisper') ? '⚡ [.dll aktywny]' : ''}
+                      </option>
+                      <option value="OpenAIWhisper">
+                        OpenAI Whisper (Model whisper-1) {nativePlugins.some((p) => p.id === 'openai_whisper') ? '⚡ [.dll aktywny]' : ''}
+                      </option>
+                      <option value="CustomWhisper">
+                        Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM) {nativePlugins.some((p) => p.id === 'custom_whisper') ? '⚡ [.dll aktywny]' : ''}
+                      </option>
+                    </optgroup>
+                    {nativePlugins.filter((p) => p.has_speech && !BUILTIN_SPEECH_IDS.has(p.id)).length > 0 && (
+                      <optgroup label="Zewnętrzne Wtyczki C-ABI (.dll)">
                         {nativePlugins
-                          .filter((p) => p.has_speech)
+                          .filter((p) => p.has_speech && !BUILTIN_SPEECH_IDS.has(p.id))
                           .map((p) => (
                             <option key={p.id} value={`plugin:${p.id}`}>
-                              {p.name} (.dll)
+                              {cleanPluginName(p.name)} (.dll)
                             </option>
                           ))}
                       </optgroup>
@@ -1566,7 +1673,7 @@ export const SettingsView = ({
                   </select>
                 </div>
 
-                {formData.speech.active_provider === 'ChromeWebSpeech' && (
+                {normalizedSpeechProvider === 'ChromeWebSpeech' && (
                   <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex flex-col gap-2.5 mb-3">
                     <div className="flex items-start gap-2">
                       <Sparkles size={15} className="mt-0.5 shrink-0 text-emerald-400" />
@@ -1638,7 +1745,7 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {formData.speech.active_provider === 'EdgeSpeech' && (
+                {normalizedSpeechProvider === 'EdgeSpeech' && (
                   <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs flex items-start gap-2 mb-3">
                     <Cpu size={15} className="mt-0.5 shrink-0 text-blue-400" />
                     <div className="leading-relaxed">
@@ -1647,7 +1754,7 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {formData.speech.active_provider === 'WebSpeech' && (
+                {normalizedSpeechProvider === 'WebSpeech' && (
                   <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2 mb-3">
                     <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-400" />
                     <div className="leading-relaxed flex-1">
@@ -1700,7 +1807,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <LanguageSelect
                     label="Język mowy (Speech Language):"
-                    includeAuto={formData.speech.active_provider !== 'EdgeSpeech'}
+                    includeAuto={normalizedSpeechProvider !== 'EdgeSpeech'}
                     value={formData.speech.language}
                     onChange={(code) =>
                       setFormData({
@@ -1710,7 +1817,7 @@ export const SettingsView = ({
                     }
                   />
 
-                  {formData.speech.active_provider === 'EdgeSpeech' && !isEdgeLanguageSupported(formData.speech.language) && (
+                  {normalizedSpeechProvider === 'EdgeSpeech' && !isEdgeLanguageSupported(formData.speech.language) && (
                     <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col gap-2 mt-2">
                       <div className="flex items-center gap-2 font-semibold text-amber-100">
                         <AlertCircle size={16} className="text-amber-400 shrink-0" />
@@ -1823,7 +1930,7 @@ export const SettingsView = ({
                       <span>
                         {isTestingStt
                           ? `Nagrywanie testowe... Kliknij, aby transkrybować (${sttTestSeconds}s)`
-                          : `Przetestuj transkrypcję (${formData.speech.active_provider})`}
+                          : `Przetestuj transkrypcję (${normalizedSpeechProvider})`}
                       </span>
                     </button>
                   </div>
@@ -1931,7 +2038,7 @@ export const SettingsView = ({
               </div>
 
               <div className="settings-card-body">
-                {formData.speech.active_provider === 'GroqWhisper' && (
+                {normalizedSpeechProvider === 'GroqWhisper' && (
                   <div className="form-group">
                     <div className="flex justify-between items-center">
                       <label className="form-label">Groq API Key:</label>
@@ -1961,7 +2068,7 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {formData.speech.active_provider === 'OpenAIWhisper' && (
+                {normalizedSpeechProvider === 'OpenAIWhisper' && (
                   <div className="form-group">
                     <label className="form-label">OpenAI API Key:</label>
                     <input
@@ -1982,7 +2089,7 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {formData.speech.active_provider === 'CustomWhisper' && (
+                {normalizedSpeechProvider === 'CustomWhisper' && (
                   <>
                     <div className="form-group">
                       <label className="form-label">Custom Whisper Endpoint URL:</label>
@@ -2018,7 +2125,7 @@ export const SettingsView = ({
                   </>
                 )}
 
-                {formData.speech.active_provider === 'EdgeSpeech' && (
+                {normalizedSpeechProvider === 'EdgeSpeech' && (
                   <div className="flex flex-col gap-3">
                     <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg text-xs leading-relaxed text-blue-200">
                       <div className="flex items-center gap-2 mb-1.5 font-semibold text-blue-100">
@@ -2159,7 +2266,7 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {formData.speech.active_provider === 'WebSpeech' && (
+                {normalizedSpeechProvider === 'WebSpeech' && (
                   <div className="p-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-md text-xs text-[var(--fg-dim)] flex flex-col gap-1.5">
                     <span className="font-semibold text-[var(--fg)]">Tryb Web Speech API</span>
                     <span>

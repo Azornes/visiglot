@@ -169,7 +169,7 @@ pub fn get_library() -> PluginModule_Ref {
 
 #[sabi_extern_fn]
 pub fn plugin_name() -> RStr<'static> {
-    RStr::from("DeepL Translator (.dll)")
+    RStr::from("DeepL Translator")
 }
 
 #[sabi_extern_fn]
