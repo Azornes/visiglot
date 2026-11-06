@@ -12,9 +12,16 @@ import {
   Moon,
   Sparkles,
   PanelLeftOpen,
+  ScrollText,
+  AlertCircle,
+  Copy,
+  Check,
+  X,
 } from 'lucide-react';
 import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types';
 import { api } from './api/tauri';
+import { logger, type LogLevel } from './services/logger';
+import { LogViewerModal } from './components/common/LogViewerModal';
 import { OcrView, type OcrItemHistory } from './components/ocr/OcrView';
 import { QuickTranslatePopup } from './components/ocr/QuickTranslatePopup';
 import { GameHudOverlay } from './components/ocr/GameHudOverlay';
@@ -31,6 +38,7 @@ import {
 import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, type SupportedLocale } from './i18n';
 import { getLocaleFlagIcon } from './components/FlagIcons';
 import { soundEffects } from './utils/soundEffects';
+import { AppLogo } from './components/common/AppLogo';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -81,23 +89,50 @@ export function App() {
     return 'dark';
   });
 
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; details?: unknown } | null>(null);
+  const [toastCopied, setToastCopied] = useState(false);
+  const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
+  const [logViewerFilter, setLogViewerFilter] = useState<LogLevel | 'all' | 'backend'>('all');
+  const [errorCount, setErrorCount] = useState<number>(() => logger.getErrorCount());
   const [ocrStatus, setOcrStatus] = useState<string>('Gotowy do pracy');
   const [ocrPreloadedText, setOcrPreloadedText] = useState<string | null>(null);
 
+  // Initialize central logger and listeners
+  useEffect(() => {
+    logger.init();
+
+    const unsub = logger.subscribe(() => {
+      setErrorCount(logger.getErrorCount());
+    });
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
+        e.preventDefault();
+        setIsLogViewerOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      unsub();
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   // Synchronize window title bar status with current tab and operation state
   useEffect(() => {
-    let title = 'OCR & Subtitle Translator';
+    let title = 'Visiglot';
     if (activeTab === 'ocr') {
-      title = ocrStatus ? `OCR & Subtitle Translator • ${ocrStatus}` : 'OCR & Subtitle Translator';
+      title = ocrStatus ? `Visiglot • ${ocrStatus}` : 'Visiglot';
     } else if (activeTab === 'subtitles') {
-      title = `OCR & Subtitle Translator • ${t('nav.subtitles')}`;
+      title = `Visiglot • ${t('nav.subtitles')}`;
     } else if (activeTab === 'chat') {
-      title = `OCR & Subtitle Translator • ${t('nav.chat')}`;
+      title = `Visiglot • ${t('nav.chat')}`;
     } else if (activeTab === 'history') {
-      title = `OCR & Subtitle Translator • ${t('nav.history')}`;
+      title = `Visiglot • ${t('nav.history')}`;
     } else if (activeTab === 'settings') {
-      title = `OCR & Subtitle Translator • ${t('nav.settings')}`;
+      title = `Visiglot • ${t('nav.settings')}`;
     }
     api.setWindowTitle(title);
   }, [activeTab, ocrStatus, t]);
@@ -132,6 +167,8 @@ export function App() {
   useEffect(() => {
     try {
       localStorage.setItem('ocr_theme', theme);
+      document.documentElement.setAttribute('data-theme', theme);
+      document.body.setAttribute('data-theme', theme);
     } catch {}
   }, [theme]);
 
@@ -228,8 +265,8 @@ export function App() {
     ui: {
       theme: 'dark',
       scaling: '100%',
-      global_hotkey: 'Control+Alt+x',
-      selection_hotkey: 'Control+Alt+S',
+      global_hotkey: 'Control+Alt+Q',
+      selection_hotkey: 'Control+Alt+T',
       replace_hotkey: 'Control+Alt+R',
       dictation_hotkey: 'Control+Alt+D',
       sound_cues_enabled: true,
@@ -238,7 +275,7 @@ export function App() {
 
   const [history, setHistory] = useState<HistoryItem[]>(() => {
     try {
-      const saved = localStorage.getItem('ocr_translator_history');
+      const saved = localStorage.getItem('visiglot_history') || localStorage.getItem('ocr_translator_history');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -367,11 +404,20 @@ export function App() {
     return <GameHudOverlay />;
   }
 
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
-    setToast({ message, type });
+  const showToast = (
+    message: string,
+    type: 'success' | 'error' | 'info' = 'info',
+    details?: unknown
+  ) => {
+    setToastCopied(false);
+    setToast({ message, type, details });
+    if (type === 'error') {
+      logger.error('App', message, details);
+    }
+    const timeoutMs = type === 'error' ? 8000 : 3200;
     setTimeout(() => {
-      setToast(null);
-    }, 3200);
+      setToast((curr) => (curr?.message === message ? null : curr));
+    }, timeoutMs);
   };
 
   const handleToggleTheme = () => {
@@ -398,85 +444,102 @@ export function App() {
 
     isPointerDownRef.current = true;
     startXRef.current = e.clientX;
-    startWidthRef.current = sidebarRef.current?.getBoundingClientRect().width || (isSidebarCollapsed ? 68 : (customSidebarWidth ?? 220));
+    const domWidth = sidebarRef.current
+      ? sidebarRef.current.getBoundingClientRect().width
+      : (isSidebarCollapsed ? 68 : (customSidebarWidth ?? 220));
+    startWidthRef.current = domWidth;
     hasMovedRef.current = false;
     directedDeltaXRef.current = 0;
     currentDragWidthRef.current = null;
     setCollapsePending(false);
 
+    let zoom = 1;
     try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPointerDownRef.current) return;
-    e.stopPropagation();
-
-    const rawDeltaX = e.clientX - startXRef.current;
-    const dragDist = normalizeDragDelta(rawDeltaX);
-    directedDeltaXRef.current = dragDist;
-
-    if (!hasMovedRef.current) {
-      if (Math.abs(dragDist) < 4) return;
-      hasMovedRef.current = true;
-      setIsDragging(true);
-      document.body.classList.add('resizing-sidebar');
-    }
-
-    const newWidth = calculateSidebarDragWidth(dragDist, startWidthRef.current, isSidebarCollapsed);
-    currentDragWidthRef.current = newWidth;
-    setDragWidth(newWidth);
-
-    const willToggle = shouldCommitSidebarToggle(dragDist, newWidth, isSidebarCollapsed);
-    setCollapsePending(willToggle);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPointerDownRef.current) return;
-    isPointerDownRef.current = false;
-    e.stopPropagation();
-
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+      const zoomVal = document.documentElement.style.zoom || window.getComputedStyle(document.documentElement).zoom;
+      const parsed = parseFloat(zoomVal);
+      if (!isNaN(parsed) && parsed > 0) {
+        zoom = parsed;
+      }
     } catch {}
 
-    document.body.classList.remove('resizing-sidebar');
-    setIsDragging(false);
-    setDragWidth(null);
-    setCollapsePending(false);
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!isPointerDownRef.current) return;
+      ev.stopPropagation();
 
-    const finalDist = directedDeltaXRef.current;
-    const finalWidth = currentDragWidthRef.current ?? startWidthRef.current;
-    const willToggle = shouldToggleSidebarOnPointerUp(
-      hasMovedRef.current,
-      finalDist,
-      finalWidth,
-      isSidebarCollapsed
-    );
-    if (willToggle) {
-      handleToggleCollapse();
-    } else if (hasMovedRef.current && !isSidebarCollapsed && finalWidth >= 160 && finalWidth <= 360) {
-      setCustomSidebarWidth(finalWidth);
-      try {
-        localStorage.setItem('ocr_sidebar_width', finalWidth.toString());
-      } catch {}
-    }
-  };
+      const rawDeltaX = (ev.clientX - startXRef.current) / zoom;
+      const dragDist = normalizeDragDelta(rawDeltaX);
+      directedDeltaXRef.current = dragDist;
 
-  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isPointerDownRef.current) return;
-    isPointerDownRef.current = false;
-    e.stopPropagation();
+      if (!hasMovedRef.current) {
+        if (Math.abs(dragDist) < 4) return;
+        hasMovedRef.current = true;
+        setIsDragging(true);
+        document.body.classList.add('resizing-sidebar');
+      }
 
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
+      const newWidth = calculateSidebarDragWidth(
+        dragDist,
+        startWidthRef.current,
+        isSidebarCollapsed,
+        { collapsedWidth: 68, expandedWidth: 360 }
+      );
+      currentDragWidthRef.current = newWidth;
+      setDragWidth(newWidth);
 
-    document.body.classList.remove('resizing-sidebar');
-    setIsDragging(false);
-    setDragWidth(null);
-    setCollapsePending(false);
+      const willToggle = shouldCommitSidebarToggle(dragDist, newWidth, isSidebarCollapsed);
+      setCollapsePending(willToggle);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      cleanup();
+      if (!isPointerDownRef.current) return;
+      isPointerDownRef.current = false;
+      ev.stopPropagation();
+
+      document.body.classList.remove('resizing-sidebar');
+      setIsDragging(false);
+      setDragWidth(null);
+      setCollapsePending(false);
+
+      const finalDist = directedDeltaXRef.current;
+      const finalWidth = currentDragWidthRef.current ?? startWidthRef.current;
+      const willToggle = shouldToggleSidebarOnPointerUp(
+        hasMovedRef.current,
+        finalDist,
+        finalWidth,
+        isSidebarCollapsed
+      );
+      if (willToggle) {
+        handleToggleCollapse();
+      } else if (hasMovedRef.current && !isSidebarCollapsed && finalWidth >= 160 && finalWidth <= 360) {
+        setCustomSidebarWidth(finalWidth);
+        try {
+          localStorage.setItem('ocr_sidebar_width', finalWidth.toString());
+        } catch {}
+      }
+    };
+
+    const onPointerCancel = (ev: PointerEvent) => {
+      cleanup();
+      if (!isPointerDownRef.current) return;
+      isPointerDownRef.current = false;
+      ev.stopPropagation();
+
+      document.body.classList.remove('resizing-sidebar');
+      setIsDragging(false);
+      setDragWidth(null);
+      setCollapsePending(false);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -505,7 +568,7 @@ export function App() {
 
     setHistory((prev) => {
       const updated = [newItem, ...prev].slice(0, 500); // keep max 500 items
-      localStorage.setItem('ocr_translator_history', JSON.stringify(updated));
+      localStorage.setItem('visiglot_history', JSON.stringify(updated));
       return updated;
     });
 
@@ -514,6 +577,7 @@ export function App() {
 
   const handleClearHistory = () => {
     setHistory([]);
+    localStorage.removeItem('visiglot_history');
     localStorage.removeItem('ocr_translator_history');
     showToast(t('history.clearedHistory'), 'info');
   };
@@ -522,11 +586,64 @@ export function App() {
     setHistory((prev) => {
       const updated = prev.filter((item) => item.id !== id);
       try {
-        localStorage.setItem('ocr_translator_history', JSON.stringify(updated));
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
       } catch {}
       return updated;
     });
     showToast(t('history.deleteItem'), 'info');
+  };
+
+  const handleDeleteBatchHistoryItems = (ids: string[]) => {
+    const idSet = new Set(ids);
+    setHistory((prev) => {
+      const updated = prev.filter((item) => !idSet.has(item.id));
+      try {
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast(t('history.batchDeleted', { count: ids.length }), 'info');
+  };
+
+  const handleToggleFavorite = (id: string) => {
+    setHistory((prev) => {
+      const updated = prev.map((item) =>
+        item.id === id ? { ...item, is_favorite: !item.is_favorite } : item
+      );
+      try {
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const handleRestoreHistoryItem = (item: HistoryItem, index?: number) => {
+    setHistory((prev) => {
+      let updated: HistoryItem[];
+      if (typeof index === 'number' && index >= 0 && index <= prev.length) {
+        updated = [...prev.slice(0, index), item, ...prev.slice(index)];
+      } else {
+        updated = [item, ...prev];
+      }
+      try {
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast(t('history.restoredItem'), 'success');
+  };
+
+  const handleRestoreBatchHistoryItems = (items: HistoryItem[]) => {
+    setHistory((prev) => {
+      const currentIds = new Set(prev.map((i) => i.id));
+      const toAdd = items.filter((i) => !currentIds.has(i.id));
+      const updated = [...toAdd, ...prev];
+      try {
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    showToast(t('history.restoredItem'), 'success');
   };
 
   const handleSelectForOcr = (text: string) => {
@@ -534,23 +651,25 @@ export function App() {
     setActiveTab('ocr');
   };
 
+  const isEffectiveCollapsed = isSidebarCollapsed && !isDragging;
+
   return (
     <div className="app-container" data-theme={theme}>
       {/* Sidebar Navigation */}
       <aside
         ref={sidebarRef}
-        className={`app-sidebar ${isSidebarCollapsed ? 'collapsed' : ''} ${isDragging ? 'is-resizing' : ''}`}
+        className={`app-sidebar ${isEffectiveCollapsed ? 'collapsed' : ''} ${isDragging ? 'is-resizing' : ''}`}
         aria-label="Sidebar Navigation"
         style={
-          isSidebarCollapsed
-            ? undefined
-            : dragWidth !== null
+          dragWidth !== null
             ? {
                 width: `${dragWidth}px`,
                 minWidth: `${dragWidth}px`,
                 maxWidth: `${dragWidth}px`,
                 transition: 'none',
               }
+            : isSidebarCollapsed
+            ? undefined
             : customSidebarWidth !== null
             ? {
                 width: `${customSidebarWidth}px`,
@@ -564,14 +683,14 @@ export function App() {
         <div className="sidebar-header">
           <div
             className="sidebar-brand"
-            onClick={() => (isSidebarCollapsed ? handleToggleCollapse() : setActiveTab('ocr'))}
-            title={isSidebarCollapsed ? t('nav.expandSidebar') : `${t('nav.brandTitle')} ${t('nav.brandSubtitle')}`}
+            onClick={() => (isEffectiveCollapsed ? handleToggleCollapse() : setActiveTab('ocr'))}
+            title={isEffectiveCollapsed ? t('nav.expandSidebar') : `${t('nav.brandTitle')} ${t('nav.brandSubtitle')}`}
           >
             <div className="sidebar-logo">
-              <span className="sidebar-logo-text">Ω</span>
-              {isSidebarCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={20} />}
+              <AppLogo className="sidebar-logo-img" size={26} />
+              {isEffectiveCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={20} />}
             </div>
-            {!isSidebarCollapsed && (
+            {!isEffectiveCollapsed && (
               <div className="sidebar-brand-text">
                 <span className="sidebar-title">{t('nav.brandTitle')}</span>
                 <span className="sidebar-subtitle">{t('nav.brandSubtitle')}</span>
@@ -579,7 +698,7 @@ export function App() {
             )}
           </div>
 
-          {!isSidebarCollapsed && (
+          {!isEffectiveCollapsed && (
             <button
               type="button"
               className="sidebar-toggle-btn"
@@ -599,51 +718,51 @@ export function App() {
               type="button"
               className={`sidebar-nav-item ${activeTab === 'ocr' ? 'active' : ''}`}
               onClick={() => setActiveTab('ocr')}
-              title={isSidebarCollapsed ? t('nav.ocr') : undefined}
+              title={isEffectiveCollapsed ? t('nav.ocr') : undefined}
             >
               <span className="nav-item-icon">
-                <Camera size={18} />
+                <Camera size={19} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.ocr')}</span>}
+              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.ocr')}</span>}
             </button>
 
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'subtitles' ? 'active' : ''}`}
               onClick={() => setActiveTab('subtitles')}
-              title={isSidebarCollapsed ? t('nav.subtitles') : undefined}
+              title={isEffectiveCollapsed ? t('nav.subtitles') : undefined}
             >
               <span className="nav-item-icon">
-                <Subtitles size={18} />
+                <Subtitles size={19} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.subtitles')}</span>}
+              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.subtitles')}</span>}
             </button>
 
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'chat' ? 'active' : ''}`}
               onClick={() => setActiveTab('chat')}
-              title={isSidebarCollapsed ? t('nav.chat') : undefined}
+              title={isEffectiveCollapsed ? t('nav.chat') : undefined}
             >
               <span className="nav-item-icon">
-                <Bot size={18} />
+                <Bot size={19} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.chat')}</span>}
+              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.chat')}</span>}
             </button>
 
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'history' ? 'active' : ''}`}
               onClick={() => setActiveTab('history')}
-              title={isSidebarCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
+              title={isEffectiveCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
             >
               <span className="nav-item-icon">
-                <HistoryIcon size={18} />
+                <HistoryIcon size={19} />
               </span>
-              {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.history')}</span>}
+              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.history')}</span>}
               {history.length > 0 && (
-                <span className={`nav-item-badge ${isSidebarCollapsed ? 'badge-dot' : ''}`}>
-                  {!isSidebarCollapsed ? history.length : ''}
+                <span className={`nav-item-badge ${isEffectiveCollapsed ? 'badge-dot' : ''}`}>
+                  {!isEffectiveCollapsed ? history.length : ''}
                 </span>
               )}
             </button>
@@ -661,11 +780,12 @@ export function App() {
             aria-label={t('nav.switchLanguage', { defaultValue: 'Switch language' })}
           >
             <span className="nav-item-icon nav-item-flag">
-              {getLocaleFlagIcon(currentMeta.code, 18, 'circle')}
+              {getLocaleFlagIcon(currentMeta.code, 19, 'circle')}
             </span>
-            {!isSidebarCollapsed && (
-              <span className="nav-item-label">
-                {currentMeta.nativeName}
+            {!isEffectiveCollapsed && (
+              <span className="nav-item-label flex items-center justify-between flex-1 pr-1">
+                <span className="lang-name-text">{currentMeta.nativeName}</span>
+                <span className="lang-code-badge">{currentMeta.code.toUpperCase()}</span>
               </span>
             )}
           </button>
@@ -674,15 +794,47 @@ export function App() {
             type="button"
             className="sidebar-nav-item"
             onClick={handleToggleTheme}
-            title={isSidebarCollapsed ? t('nav.switchTheme', { mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode') }) : undefined}
+            title={isEffectiveCollapsed ? t('nav.switchTheme', { mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode') }) : undefined}
           >
             <span className="nav-item-icon">
-              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
             </span>
-            {!isSidebarCollapsed && (
+            {!isEffectiveCollapsed && (
               <span className="nav-item-label">
                 {theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode')}
               </span>
+            )}
+          </button>
+
+          {/* Logs & Diagnostics Toggle */}
+          <button
+            type="button"
+            className="sidebar-nav-item"
+            onClick={() => {
+              setIsLogViewerOpen(true);
+              setLogViewerFilter('all');
+            }}
+            title={
+              isEffectiveCollapsed
+                ? `Dziennik zdarzeń (Ctrl+Shift+L)${errorCount > 0 ? ` • ${errorCount} błędów` : ''}`
+                : undefined
+            }
+          >
+            <span className="nav-item-icon relative">
+              <ScrollText size={19} />
+              {errorCount > 0 && isEffectiveCollapsed && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[var(--panel)] animate-pulse" />
+              )}
+            </span>
+            {!isEffectiveCollapsed && (
+              <div className="flex items-center justify-between flex-1 pr-1">
+                <span className="nav-item-label">Dziennik</span>
+                {errorCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30">
+                    {errorCount}
+                  </span>
+                )}
+              </div>
             )}
           </button>
 
@@ -690,12 +842,12 @@ export function App() {
             type="button"
             className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
             onClick={() => setActiveTab('settings')}
-            title={isSidebarCollapsed ? t('nav.settings') : undefined}
+            title={isEffectiveCollapsed ? t('nav.settings') : undefined}
           >
             <span className="nav-item-icon">
-              <SettingsIcon size={18} />
+              <SettingsIcon size={19} />
             </span>
-            {!isSidebarCollapsed && <span className="nav-item-label">{t('nav.settings')}</span>}
+            {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.settings')}</span>}
           </button>
         </div>
 
@@ -707,9 +859,6 @@ export function App() {
           tabIndex={0}
           className={`sidebar-resize-handle ${isDragging ? 'is-dragging' : ''} ${isHandleHovered ? 'is-hovered' : ''}`}
           onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
           onDoubleClick={handleDoubleClick}
           onKeyDown={handleKeyDown}
           onMouseEnter={() => setIsHandleHovered(true)}
@@ -737,6 +886,11 @@ export function App() {
               onStatusChange={setOcrStatus}
               initialOcrText={ocrPreloadedText}
               onClearInitialOcrText={() => setOcrPreloadedText(null)}
+              onShowToast={showToast}
+              onOpenLogViewer={() => {
+                setIsLogViewerOpen(true);
+                setLogViewerFilter('all');
+              }}
             />
           )}
 
@@ -756,7 +910,11 @@ export function App() {
               history={history}
               onClearHistory={handleClearHistory}
               onDeleteItem={handleDeleteHistoryItem}
+              onDeleteBatchItems={handleDeleteBatchHistoryItems}
               onSelectForOcr={handleSelectForOcr}
+              onToggleFavorite={handleToggleFavorite}
+              onRestoreItem={handleRestoreHistoryItem}
+              onRestoreBatchItems={handleRestoreBatchHistoryItems}
             />
           )}
 
@@ -764,18 +922,74 @@ export function App() {
             <SettingsView
               settings={settings}
               onUpdateSettings={setSettings}
+              onOpenLogViewer={() => {
+                setIsLogViewerOpen(true);
+                setLogViewerFilter('all');
+              }}
             />
           )}
         </main>
       </div>
 
-      {/* Floating Toast Notification */}
+      {/* Interactive Floating Toast Notification */}
       {toast && (
         <div className={`floating-toast ${toast.type}`}>
-          <Sparkles size={15} />
-          <span>{toast.message}</span>
+          {toast.type === 'error' ? (
+            <AlertCircle size={16} className="text-red-400 shrink-0" />
+          ) : (
+            <Sparkles size={15} className="shrink-0" />
+          )}
+          <span className="select-text break-all flex-1">{toast.message}</span>
+          {toast.type === 'error' && (
+            <div className="flex items-center gap-1.5 ml-2 shrink-0">
+              <button
+                type="button"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  const ok = await logger.copyToClipboard(toast.message);
+                  if (ok) {
+                    setToastCopied(true);
+                    setTimeout(() => setToastCopied(false), 2000);
+                  }
+                }}
+                className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-950/60 hover:bg-red-900/80 border border-red-500/40 text-red-200 flex items-center gap-1 transition-colors"
+                title="Kopiuj treść błędu do schowka"
+              >
+                {toastCopied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                <span>{toastCopied ? 'Skopiowano!' : 'Kopiuj błąd'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsLogViewerOpen(true);
+                  setLogViewerFilter('error');
+                }}
+                className="px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--bg)] hover:bg-[var(--card-bg)] border border-[var(--border)] text-[var(--fg)] flex items-center gap-1 transition-colors"
+                title="Otwórz dziennik zdarzeń i zobacz szczegóły błędu"
+              >
+                <ScrollText size={11} />
+                <span>Logi</span>
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors ml-1"
+            title="Zamknij powiadomienie"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
+
+      {/* Log Viewer & Diagnostics Modal */}
+      <LogViewerModal
+        isOpen={isLogViewerOpen}
+        onClose={() => setIsLogViewerOpen(false)}
+        initialFilter={logViewerFilter}
+      />
     </div>
   );
 }
