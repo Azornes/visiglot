@@ -265,9 +265,13 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
   // Helper to render mixed-color text lines (e.g. muted text with blue links/issue tags like #2372)
   const renderFormattedLineText = (lineText: string, baseColor: string, accentColor?: string) => {
-    const effectiveAccent = accentColor || (isDark ? '#58a6ff' : '#0969da');
+    // Only apply accent coloring if an accent color was ACTUALLY detected on this line by the engine
+    if (!accentColor) {
+      return <span style={{ color: baseColor }}>{lineText}</span>;
+    }
 
-    const tokenRegex = /(\(#[0-9a-zA-Z_-]+\)|#[0-9]+|https?:\/\/[^\s)]+|[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+|\b[0-9a-f]{7,8}\b)/g;
+    // Only match actual issue tags/numbers like (#2372), #323, or explicit web URLs (never plain path slashes)
+    const tokenRegex = /(\(#[0-9]+\)|#[0-9]+|https?:\/\/[^\s)]+|\bgithub\.com\/[^\s)]+)/g;
     if (!tokenRegex.test(lineText)) {
       return <span style={{ color: baseColor }}>{lineText}</span>;
     }
@@ -277,9 +281,9 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       <>
         {parts.map((part, i) => {
           if (!part) return null;
-          const isToken = /^(\(#[0-9a-zA-Z_-]+\)|#[0-9]+|https?:\/\/[^\s)]+|[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+|[0-9a-f]{7,8})$/.test(part);
+          const isToken = /^(\(#[0-9]+\)|#[0-9]+|https?:\/\/[^\s)]+|\bgithub\.com\/[^\s)]+)$/.test(part);
           return (
-            <span key={i} style={{ color: isToken ? effectiveAccent : baseColor }}>
+            <span key={i} style={{ color: isToken ? accentColor : baseColor }}>
               {part}
             </span>
           );
