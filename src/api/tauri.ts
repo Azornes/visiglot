@@ -139,6 +139,10 @@ export const api = {
     });
   },
 
+  async pasteTextToActiveWindow(text: string): Promise<void> {
+    return await invoke<void>('paste_text_to_active_window', { text });
+  },
+
   // Translation Commands
   async translateText(
     text: string,
@@ -202,6 +206,22 @@ export const api = {
 
   async dragGameHud(): Promise<void> {
     return await invoke<void>('drag_game_hud');
+  },
+
+  async setGameHudPosition(x: number, y: number): Promise<void> {
+    return await invoke<void>('set_game_hud_position', {
+      x: Math.round(x),
+      y: Math.round(y),
+    });
+  },
+
+  async resizeGameHud(width: number, height: number, x?: number, y?: number): Promise<void> {
+    return await invoke<void>('resize_game_hud', {
+      width: Math.round(width),
+      height: Math.round(height),
+      x: x !== undefined ? Math.round(x) : null,
+      y: y !== undefined ? Math.round(y) : null,
+    });
   },
 
   async getDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {

@@ -56,3 +56,25 @@ pub async fn transcribe_audio(
         .transcribe(&audio_bytes, &format, &lang, provider.as_deref())
         .await
 }
+
+#[tauri::command]
+pub async fn paste_text_to_active_window(
+    text: String,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+
+    app_handle
+        .clipboard()
+        .write_text(text)
+        .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
+
+    // Wait 50ms to ensure clipboard buffer is committed by the OS
+    tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+
+    crate::clipboard_watcher::simulate_ctrl_v();
+    Ok(())
+}

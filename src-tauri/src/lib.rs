@@ -36,6 +36,12 @@ pub fn run() {
                                     return;
                                 }
                             }
+                            if let Ok(dict_sc) = s.ui.dictation_hotkey.parse::<Shortcut>() {
+                                if shortcut == &dict_sc {
+                                    let _ = app.emit("trigger-dictation-toggle", ());
+                                    return;
+                                }
+                            }
                         }
                         let _ = app.emit("trigger-global-capture", ());
                     }
@@ -86,9 +92,22 @@ pub fn run() {
                 }
             }
 
-            let (hotkey_str, selection_hotkey_str) = {
+            #[cfg(target_os = "windows")]
+            {
+                if let Some(hud) = app.get_webview_window("game-hud") {
+                    if window_vibrancy::apply_acrylic(&hud, Some((16, 20, 28, 110))).is_err() {
+                        let _ = window_vibrancy::apply_blur(&hud, Some((16, 20, 28, 110)));
+                    }
+                }
+            }
+
+            let (hotkey_str, selection_hotkey_str, dictation_hotkey_str) = {
                 let settings = settings_manager.get();
-                (settings.ui.global_hotkey.clone(), settings.ui.selection_hotkey.clone())
+                (
+                    settings.ui.global_hotkey.clone(),
+                    settings.ui.selection_hotkey.clone(),
+                    settings.ui.dictation_hotkey.clone(),
+                )
             };
 
             // Register default or configured screen capture hotkey (e.g. "Control+Alt+x" or "Ctrl+Alt+X")
@@ -110,6 +129,17 @@ pub fn run() {
                     log::info!("[Shortcut] Registered selection translate shortcut: {}", selection_hotkey_str);
                 }
             } else if let Ok(fallback) = "Control+Alt+S".parse::<Shortcut>() {
+                let _ = app.global_shortcut().register(fallback);
+            }
+
+            // Register global dictation hotkey (Push-to-Talk / Dictate & Paste)
+            if let Ok(dict_shortcut) = dictation_hotkey_str.parse::<Shortcut>() {
+                if let Err(e) = app.global_shortcut().register(dict_shortcut) {
+                    log::warn!("[Shortcut] Failed to register dictation shortcut '{}': {}", dictation_hotkey_str, e);
+                } else {
+                    log::info!("[Shortcut] Registered dictation shortcut: {}", dictation_hotkey_str);
+                }
+            } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
                 let _ = app.global_shortcut().register(fallback);
             }
 
@@ -138,6 +168,8 @@ pub fn run() {
             commands::show_game_hud,
             commands::hide_game_hud,
             commands::drag_game_hud,
+            commands::set_game_hud_position,
+            commands::resize_game_hud,
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,
@@ -150,6 +182,7 @@ pub fn run() {
             commands::export_subtitles,
             commands::translate_subtitle_chunk,
             commands::transcribe_audio,
+            commands::paste_text_to_active_window,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,
             commands::is_chrome_speech_available,
