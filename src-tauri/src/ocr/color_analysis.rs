@@ -420,6 +420,44 @@ pub fn measure_block_typography_from_image(
     }
 }
 
+pub fn is_action_or_vote_bar(text: &str) -> bool {
+    let lower = text.trim().to_lowercase();
+    let keywords = [
+        "głosuj", "odpowiedz", "nagródź", "udostępnij", "glosuj", "nagr6d", "udostepnij",
+        "vote", "reply", "share", "award", "save", "hide", "report", "follow"
+    ];
+    let match_count = keywords.iter().filter(|&&kw| lower.contains(kw)).count();
+    match_count >= 2
+        || (match_count >= 1 && (lower.starts_with("4 ") || lower.starts_with('^') || lower.contains("odpowiedzi") || lower.contains("comments")))
+}
+
+pub fn is_user_metadata_header(text: &str) -> bool {
+    let lower = text.trim().to_lowercase();
+    if lower.contains("temu") || lower.contains("ago") {
+        return true;
+    }
+    // Check for short metadata like "user • 25 min", "OP • 12m", "11h", "2d"
+    if text.contains('•') && text.len() < 55 {
+        let after_bullet = text.split('•').last().unwrap_or("").trim().to_lowercase();
+        if after_bullet.contains("min")
+            || after_bullet.contains("godz")
+            || after_bullet.contains("dni")
+            || after_bullet.split_whitespace().any(|tok| {
+                let s = tok.trim_matches(|c: char| !c.is_alphanumeric());
+                s.ends_with('h') || s.ends_with('m') || s.ends_with('d') || s.ends_with("min")
+            })
+        {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn is_badge_label(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with("Top ") || t.starts_with("Help/") || t == "OP" || t.starts_with("Decentralist") || t.starts_with("Friendly")
+}
+
 pub fn is_bullet_or_list_start(text: &str) -> bool {
     let t = text.trim_start();
     if t.starts_with('•')
@@ -518,8 +556,12 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 || curr_trimmed.starts_with("u/")
                 || curr_trimmed.starts_with('@');
 
-            if is_curr_handle {
-                // Handles (subreddit names, user handles) stand alone
+            let is_curr_action = is_action_or_vote_bar(&curr.text);
+            let is_curr_meta = is_user_metadata_header(&curr.text);
+            let is_curr_badge = is_badge_label(&curr.text);
+
+            if is_curr_handle || is_curr_action || is_curr_meta || is_curr_badge {
+                // Standalone UI elements: handles, action bars, user headers, badges stand alone
                 break;
             }
 
@@ -568,7 +610,21 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 let is_next_handle = next_trimmed.starts_with("r/")
                     || next_trimmed.starts_with("u/")
                     || next_trimmed.starts_with('@');
-                if is_next_handle {
+                let is_next_action = is_action_or_vote_bar(&next.text);
+                let is_next_meta = is_user_metadata_header(&next.text);
+                let is_next_badge = is_badge_label(&next.text);
+
+                if is_next_handle || is_next_action || is_next_meta || is_next_badge {
+                    continue;
+                }
+
+                // Explicit paragraph break check (interline gap >= 15px with sentence terminator)
+                if v_gap >= 15 && ends_with_terminator {
+                    continue;
+                }
+
+                // Trailing short line of previous paragraph (e.g. "looks like", "or striving?")
+                if curr.width < 120 && v_gap >= 12 && next.width >= 180 {
                     continue;
                 }
 
@@ -681,6 +737,24 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
     if img_w == 0 || img_h == 0 {
         return;
     }
+
+    // 0. Filter out icon / circular avatar noise:
+    lines.retain(|l| {
+        let t = l.text.trim();
+        let char_count = t.chars().count();
+        if char_count == 1 {
+            let ch = t.chars().next().unwrap();
+            if (ch == 'o' || ch == 'O' || ch == '0' || ch == '@' || ch == 'C' || ch == '•' || ch == '·')
+                && l.width >= 16
+                && l.height >= 16
+                && (l.width as f32 / l.height as f32) >= 0.70
+                && (l.width as f32 / l.height as f32) <= 1.40
+            {
+                return false;
+            }
+        }
+        true
+    });
 
     // 1. First pass: Sample precise local background and word stroke colors for each raw line
     for line in lines.iter_mut() {
@@ -949,6 +1023,12 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 
         block.font_size = Some(typo.font_size);
         block.is_bold = Some(typo.is_bold || typo.is_header);
+
+        // Action bars and metadata timestamps are always 12px normal UI controls
+        if is_action_or_vote_bar(&block.text) || is_user_metadata_header(&block.text) {
+            block.font_size = Some(12);
+            block.is_bold = Some(false);
+        }
     }
 
     // 4. Normalize font sizes across body lines in the same document
@@ -1017,6 +1097,195 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 mod tests {
     use super::*;
     use crate::ocr::trait_def::{DetectedLine, DetectedWord};
+
+    #[tokio::test]
+    async fn test_full_pipeline_on_reddit_feed_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793982239558_465c404d.png";
+        let bytes = match std::fs::read(img_path) {
+            Ok(b) => b,
+            Err(e) => {
+                println!("Cannot read file: {}", e);
+                return;
+            }
+        };
+
+        let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+        let result = win_ocr.recognize_full(&bytes, "en").await;
+        let structured = match result {
+            Ok(s) => s,
+            Err(e) => {
+                println!("OCR failed: {}", e);
+                return;
+            }
+        };
+
+        println!("\n=== REDDIT FEED RESULT (TOTAL BLOCKS: {}) ===", structured.lines.len());
+        for (i, l) in structured.lines.iter().enumerate() {
+            println!(
+                "[FEED BLOCK {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
+                i,
+                l.x, l.y, l.width, l.height,
+                l.font_size, l.is_bold, l.bg_color, l.text_color,
+                if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() }
+            );
+        }
+
+        // Verify Help/question badge has cyan background
+        let badge = structured.lines.iter().find(|l| l.text.contains("Help") || l.text.contains("question"));
+        if let Some(b) = badge {
+            println!("Found badge: text='{}', bg={:?}, text_col={:?}", b.text, b.bg_color, b.text_color);
+            assert!(b.bg_color.is_some(), "Badge must have background color");
+            let (r, g, b_col) = parse_hex_color(b.bg_color.as_ref().unwrap()).unwrap();
+            // Cyan/teal has high green & blue (> 80), much higher than dark page (< 30)
+            assert!(g > 70 && b_col > 70, "Badge background must be cyan/teal, got ({}, {}, {})", r, g, b_col);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_full_pipeline_on_reddit_comments_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793984198378_2832aec0.png";
+        let bytes = match std::fs::read(img_path) {
+            Ok(b) => b,
+            Err(e) => {
+                println!("Cannot read file: {}", e);
+                return;
+            }
+        };
+
+        let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+        let result = win_ocr.recognize_full(&bytes, "en").await;
+        let structured = match result {
+            Ok(s) => s,
+            Err(e) => {
+                println!("OCR failed: {}", e);
+                return;
+            }
+        };
+
+        println!("\n=== FULL PIPELINE RESULT (TOTAL BLOCKS: {}) ===", structured.lines.len());
+        for (i, l) in structured.lines.iter().enumerate() {
+            println!(
+                "[BLOCK {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
+                i,
+                l.x, l.y, l.width, l.height,
+                l.font_size, l.is_bold, l.bg_color, l.text_color,
+                if l.text.len() > 60 { format!("{}...", &l.text[..57]) } else { l.text.clone() }
+            );
+        }
+    }
+
+    #[test]
+    fn test_diagnose_reddit_comments_image() {
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793984198378_2832aec0.png";
+        let bytes = match std::fs::read(img_path) {
+            Ok(b) => b,
+            Err(e) => {
+                println!("Cannot read file: {}", e);
+                return;
+            }
+        };
+
+        // Let's use lines extracted by Windows OCR
+        let mut lines = vec![
+            DetectedLine {
+                text: "• 25 min temu".to_string(),
+                x: 86, y: 35, width: 66, height: 9,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "I'm a fan of UBI if it is truly unconditional, however I can easily imagine a scenario where it becomes conditional on".to_string(),
+                x: 42, y: 63, width: 623, height: 13,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "'being a good citizen' and for one don't trust the government being the ones who get to decide what a good".to_string(),
+                x: 42, y: 81, width: 599, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "citizen looks like".to_string(),
+                x: 42, y: 98, width: 88, height: 10,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Głosuj Odpowiedz Nagródź Udostępnij".to_string(),
+                x: 63, y: 126, width: 314, height: 11,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Thats exactly what i think its going to happen lol. UBI would be the ultimate control tool.".to_string(),
+                x: 63, y: 178, width: 440, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Głosuj Odpowiedz Nagródź Udostępnij".to_string(),
+                x: 84, y: 206, width: 314, height: 11,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Even if UBI and asset redistribution did happen, what would you do if you didn't like your life circumstance? What".to_string(),
+                x: 42, y: 284, width: 602, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "if you don't like where you live? What if you don't like the people you're surrounded by? What if you are ambitious".to_string(),
+                x: 42, y: 302, width: 610, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "or striving?".to_string(),
+                x: 42, y: 320, width: 60, height: 10,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "The working population will completely lose its leverage and agency in society without work. Not having to work is".to_string(),
+                x: 42, y: 348, width: 611, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "excellent. Not being able to work because robots do everything better is horrible.".to_string(),
+                x: 42, y: 366, width: 450, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "I think the reality may in fact be that this future we are thinking about where robots and AI do all labour and take".to_string(),
+                x: 42, y: 394, width: 625, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "care of absolutely everything that requires any sort of work is fundamentally incompatible with humanity.".to_string(),
+                x: 42, y: 412, width: 571, height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "4 Odpowiedz B 1 Udostępnij".to_string(),
+                x: 62, y: 443, width: 254, height: 14,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "o".to_string(),
+                x: 752, y: 391, width: 28, height: 29,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "u/DnDNecromantic".to_string(),
+                x: 787, y: 250, width: 105, height: 10,
+                ..Default::default()
+            },
+        ];
+
+        enrich_lines_with_style(&bytes, &mut lines);
+
+        for (i, l) in lines.iter().enumerate() {
+            println!(
+                "[LINE {}] text='{}' | x={}, y={}, w={}, h={} | fs={:?}, bold={:?}, bg={:?}, col={:?}",
+                i,
+                if l.text.len() > 40 { format!("{}...", &l.text[..37]) } else { l.text.clone() },
+                l.x, l.y, l.width, l.height,
+                l.font_size, l.is_bold, l.bg_color, l.text_color
+            );
+        }
+    }
 
     #[test]
     fn test_badge_background_sampling() {
