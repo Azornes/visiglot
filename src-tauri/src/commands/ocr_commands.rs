@@ -851,6 +851,7 @@ fn spawn_captcha_monitor(win: tauri::WebviewWindow, app: tauri::AppHandle) {
 
             if let Some(token) = token_opt {
                 log::info!("[CaptchaResolver] Wykryto rozwiązanie reCAPTCHA! Token: {}...", &token[..token.len().min(15)]);
+                crate::ocr::dynamic::set_captcha_token(&token);
                 let _ = app.emit("google-captcha-solved", serde_json::json!({
                     "solved": true,
                     "token": token

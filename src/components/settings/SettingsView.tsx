@@ -54,6 +54,7 @@ import { groupTranslators } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
 import { soundEffects } from '../../utils/soundEffects';
+import { HelpTip } from '../common/HelpTip';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -1132,7 +1133,10 @@ export const SettingsView = ({
                 </div>
                 <div className="settings-card-body flex-1 flex flex-col justify-between">
                   <div className="form-group">
-                    <label className="form-label">Ścieżka tesseract.exe:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Ścieżka tesseract.exe:</span>
+                      <HelpTip text="Wymagane do działania silnika Tesseract OCR (pełna ścieżka do pliku tesseract.exe)." side="bottom" align="left" />
+                    </label>
                     <input
                       type="text"
                       value={formData.ocr.tesseract_exe_path}
@@ -1145,11 +1149,13 @@ export const SettingsView = ({
                       className="form-input"
                       placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
                     />
-                    <span className="form-hint">Wymagane do działania silnika Tesseract OCR</span>
                   </div>
 
                   <div className="form-group mb-0">
-                    <label className="form-label">Ścieżka Capture2Text_CLI.exe:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Ścieżka Capture2Text_CLI.exe:</span>
+                      <HelpTip text="Opcjonalna ścieżka do narzędzia Capture2Text_CLI.exe na dysku." side="bottom" align="left" />
+                    </label>
                     <input
                       type="text"
                       value={formData.ocr.capture2text_exe_path}
@@ -1162,7 +1168,6 @@ export const SettingsView = ({
                       className="form-input"
                       placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
                     />
-                    <span className="form-hint">Opcjonalna ścieżka do narzędzia Capture2Text</span>
                   </div>
                 </div>
               </div>
@@ -1178,7 +1183,10 @@ export const SettingsView = ({
                 </div>
                 <div className="settings-card-body flex-1 flex flex-col justify-between">
                   <div className="form-group">
-                    <label className="form-label">App ID:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>App ID:</span>
+                      <HelpTip text="Identyfikator aplikacji z panelu Baidu AI Cloud." side="bottom" align="left" />
+                    </label>
                     <input
                       type="text"
                       value={formData.ocr.baidu_app_id}
@@ -1194,7 +1202,10 @@ export const SettingsView = ({
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">API Key:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>API Key:</span>
+                      <HelpTip text="Klucz API Baidu OCR z uprawnieniami do rozpoznawania pisma." side="bottom" align="left" />
+                    </label>
                     <input
                       type="password"
                       value={formData.ocr.baidu_api_key}
@@ -1209,7 +1220,10 @@ export const SettingsView = ({
                   </div>
 
                   <div className="form-group mb-0">
-                    <label className="form-label">Secret Key:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Secret Key:</span>
+                      <HelpTip text="Klucz prywatny powiązany z kontem Baidu AIP." side="bottom" align="left" />
+                    </label>
                     <input
                       type="password"
                       value={formData.ocr.baidu_secret_key}
@@ -1236,7 +1250,10 @@ export const SettingsView = ({
                 </div>
                 <div className="settings-card-body flex-1 flex flex-col justify-between">
                   <div className="form-group mb-0">
-                    <label className="form-label">Ścieżka do pliku poświadczeń JSON (service account):</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Plik poświadczeń JSON (service account):</span>
+                      <HelpTip text="Klucz konta usługi Google Cloud (Service Account JSON) z uprawnieniami Cloud Vision API." side="bottom" align="left" />
+                    </label>
                     <input
                       type="text"
                       value={formData.ocr.google_vision_creds_path}
@@ -1249,9 +1266,6 @@ export const SettingsView = ({
                       className="form-input"
                       placeholder="C:\Users\User\credentials.json"
                     />
-                    <span className="form-hint">
-                      Klucz konta usługi Google Cloud z uprawnieniami Cloud Vision API
-                    </span>
                   </div>
                 </div>
               </div>
@@ -1263,6 +1277,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Puzzle size={17} color="var(--accent)" />
                   <h3>Dynamiczne Wtyczki OCR (QuickJS)</h3>
+                  <HelpTip text="Wtyczki webowych scraperów OCR wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki provider.js w extensions/ocr/ bez rekompilacji." side="bottom" align="left" />
                 </div>
                 <div className="flex items-center gap-2">
                   {ocrReloadMsg && (
@@ -1281,10 +1296,6 @@ export const SettingsView = ({
                 </div>
               </div>
               <div className="settings-card-body">
-                <p className="text-xs text-[var(--fg-dim)] mb-3">
-                  Wtyczki webowych scraperów OCR są wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki <code>provider.js</code> w folderze <code>extensions/ocr/</code> bez konieczności ponownego budowania aplikacji.
-                </p>
-
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {dynamicOcrEngines.map((plugin) => (
                     <div
@@ -1375,6 +1386,7 @@ export const SettingsView = ({
                     <div className="settings-card-title">
                       <Filter size={17} color="var(--accent)" />
                       <h3>Filtry tekstu OCR & RegEx (Czyszczenie śmieci i powtórzeń)</h3>
+                      <HelpTip text="Automatycznie usuwa zniekształcenia OCR, powtarzające się litery (stuttering), szum obramowań okien (| / ---) oraz pozwala zdefiniować własne reguły RegEx przed wysłaniem tekstu do translatora lub Game HUD." side="bottom" align="left" />
                     </div>
                     <label className="switch">
                       <input
@@ -1387,70 +1399,58 @@ export const SettingsView = ({
                   </div>
 
                   <div className="settings-card-body">
-                    <p className="text-xs text-[var(--fg-dim)] mb-4 leading-relaxed">
-                      Automatycznie usuwa zniekształcenia OCR, powtarzające się litery (stuttering np. <code>aaaa</code> &rarr; <code>aa</code>), szum obramowań okien (<code>|</code>, <code>---</code>) oraz pozwala zdefiniować własne reguły RegEx przed wysłaniem tekstu do translatora (Google / DeepL / LLM) lub Game HUD.
-                    </p>
-
                     {/* Quick Preset Toggles */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5">
-                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 rounded border-[var(--border)]"
-                          checked={cleanConf.remove_duplicate_chars}
-                          onChange={(e) => updateClean({ ...cleanConf, remove_duplicate_chars: e.target.checked })}
-                        />
-                        <div className="flex-1 text-xs">
-                          <span className="font-semibold text-[var(--fg)] block">Usuwanie powtórzonych znaków (stuttering)</span>
-                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
-                            Skraca ciągi powtarzających się znaków (np. <code>Dooooobryyy</code> &rarr; <code>Doobryy</code>).
-                          </span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-4">
+                      <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <div className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="rounded border-[var(--border)]"
+                            checked={cleanConf.remove_duplicate_chars}
+                            onChange={(e) => updateClean({ ...cleanConf, remove_duplicate_chars: e.target.checked })}
+                          />
+                          <span className="font-semibold text-[var(--fg)]">Usuwanie powtórzonych znaków (stuttering)</span>
                         </div>
+                        <HelpTip text="Skraca ciągi nienaturalnie powtarzających się znaków z OCR (np. Dooooobryyy -> Doobryy)." side="top" align="right" />
                       </label>
 
-                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 rounded border-[var(--border)]"
-                          checked={cleanConf.trim_symbols_noise}
-                          onChange={(e) => updateClean({ ...cleanConf, trim_symbols_noise: e.target.checked })}
-                        />
-                        <div className="flex-1 text-xs">
-                          <span className="font-semibold text-[var(--fg)] block">Usuwanie szumu i luźnych symboli OCR</span>
-                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
-                            Filtruje linie złożone wyłącznie z kresek <code>|</code>, <code>---</code>, <code>___</code>, <code>~~~</code> itp.
-                          </span>
+                      <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <div className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="rounded border-[var(--border)]"
+                            checked={cleanConf.trim_symbols_noise}
+                            onChange={(e) => updateClean({ ...cleanConf, trim_symbols_noise: e.target.checked })}
+                          />
+                          <span className="font-semibold text-[var(--fg)]">Usuwanie szumu i luźnych symboli OCR</span>
                         </div>
+                        <HelpTip text="Filtruje linie złożone wyłącznie z kresek |, ---, ___, ~~~ itp." side="top" align="right" />
                       </label>
 
-                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 rounded border-[var(--border)]"
-                          checked={cleanConf.remove_empty_lines}
-                          onChange={(e) => updateClean({ ...cleanConf, remove_empty_lines: e.target.checked })}
-                        />
-                        <div className="flex-1 text-xs">
-                          <span className="font-semibold text-[var(--fg)] block">Usuwanie pustych linii</span>
-                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
-                            Zwija wielokrotne puste linie w jednolity akapit tekstu.
-                          </span>
+                      <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <div className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="rounded border-[var(--border)]"
+                            checked={cleanConf.remove_empty_lines}
+                            onChange={(e) => updateClean({ ...cleanConf, remove_empty_lines: e.target.checked })}
+                          />
+                          <span className="font-semibold text-[var(--fg)]">Usuwanie pustych linii</span>
                         </div>
+                        <HelpTip text="Zwija wielokrotne puste linie w jednolity akapit tekstu." side="top" align="right" />
                       </label>
 
-                      <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 rounded border-[var(--border)]"
-                          checked={cleanConf.remove_dialogue_brackets}
-                          onChange={(e) => updateClean({ ...cleanConf, remove_dialogue_brackets: e.target.checked })}
-                        />
-                        <div className="flex-1 text-xs">
-                          <span className="font-semibold text-[var(--fg)] block">Usuwanie nawiasów dialogowych z gier</span>
-                          <span className="text-[var(--fg-dim)] text-[11px] block mt-0.5">
-                            Usuwa zewnętrzne nawiasy <code>【...】</code>, <code>「...」</code>, <code>[...]</code> pozostawiając czysty tekst.
-                          </span>
+                      <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
+                        <div className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="rounded border-[var(--border)]"
+                            checked={cleanConf.remove_dialogue_brackets}
+                            onChange={(e) => updateClean({ ...cleanConf, remove_dialogue_brackets: e.target.checked })}
+                          />
+                          <span className="font-semibold text-[var(--fg)]">Usuwanie nawiasów dialogowych z gier</span>
                         </div>
+                        <HelpTip text="Usuwa zewnętrzne nawiasy dialogowe 【...】, 「...」, [...] pozostawiając czysty tekst." side="top" align="right" />
                       </label>
                     </div>
 
@@ -1564,13 +1564,13 @@ export const SettingsView = ({
                     {/* Live RegEx Tester Playground */}
                     <div className="border border-[var(--accent)]/30 rounded-lg p-3 bg-[var(--accent)]/5">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="font-semibold text-xs text-[var(--accent)] flex items-center gap-1.5">
-                          <Sparkles size={13} />
-                          Tester filtrów i RegEx na żywo:
-                        </span>
-                        <span className="text-[10px] text-[var(--fg-dim)]">
-                          Wpisz lub wklej tekst, aby sprawdzić efekt w czasie rzeczywistym
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-xs text-[var(--accent)] flex items-center gap-1.5">
+                            <Sparkles size={13} />
+                            Tester filtrów i RegEx na żywo:
+                          </span>
+                          <HelpTip text="Wpisz lub wklej tekst po lewej stronie, aby natychmiast zobaczyć w czasie rzeczywistym efekt działania aktywnych filtrów po prawej stronie." side="top" align="left" />
+                        </div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
                         <div>
