@@ -187,6 +187,65 @@ export const OcrView = ({
     })),
   ];
 
+  const ocrEnginesList = useMemo(() => [
+    {
+      id: 'windows_ocr',
+      label: 'Windows OCR',
+      desc: 'Natywny WinRT offline',
+      tag: 'Offline',
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+    },
+    {
+      id: 'google_free',
+      label: 'Google Free',
+      desc: 'Szybki endpoint API',
+      tag: 'Web Free',
+      badgeStyle: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
+      hasCaptcha: true,
+    },
+    {
+      id: 'tesseract',
+      label: 'Tesseract',
+      desc: 'Lokalny binarny silnik',
+      tag: 'Offline',
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+    },
+    {
+      id: 'rapid_ocr',
+      label: 'RapidOCR',
+      desc: 'ONNX Runtime',
+      tag: 'Offline',
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+    },
+    {
+      id: 'baidu',
+      label: 'Baidu AIP',
+      desc: 'REST API Chiny',
+      tag: 'Klucz API',
+      badgeStyle: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+      hasCaptcha: false,
+    },
+    {
+      id: 'capture2text',
+      label: 'Capture2Text',
+      desc: 'Narzędzie zewnętrzne',
+      tag: 'Offline',
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+    },
+    ...dynamicOcrEngines.map((d) => ({
+      id: d.id,
+      label: d.name,
+      desc: d.description || 'Wtyczka OCR',
+      tag: 'Wtyczka',
+      badgeStyle: 'bg-violet-500/15 text-violet-400 border-violet-500/25',
+      hasCaptcha: false,
+    })),
+  ], [dynamicOcrEngines]);
+
   const translationGroups = useMemo<SearchableSelectGroup[]>(() => {
     const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
 
@@ -960,271 +1019,186 @@ export const OcrView = ({
               <Layers size={17} color="var(--accent)" />
               <h3>Silniki OCR</h3>
             </div>
-            <button
-              type="button"
-              onClick={() => handleToggleMultiOcr(!isMultiOcr)}
-              className={`font-toggle-btn flex items-center gap-1 px-2 ${isMultiOcr ? 'active' : ''}`}
-              style={isMultiOcr ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
-              title="Przełącz tryb Single (pojedynczy silnik) / Multi-Engine (porównanie wielu silników OCR)"
-            >
-              <Layers size={12} />
-              <span>{isMultiOcr ? 'Multi-Engine' : 'Single'}</span>
-            </button>
+
+            {/* Segmented Mode Switch: Single vs Multi-Engine */}
+            <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-xs">
+              <button
+                type="button"
+                onClick={() => handleToggleMultiOcr(false)}
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
+                  !isMultiOcr
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title="Pojedynczy silnik OCR (szybki, standardowy)"
+              >
+                <span>Single</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleMultiOcr(true)}
+                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
+                  isMultiOcr
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title="Porównanie współbieżne wielu silników OCR"
+              >
+                <span>Multi</span>
+                {isMultiOcr && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">
+                    {selectedMultiOcrEngines.length}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="settings-card-body flex-1 flex flex-col justify-between">
-            <div className="text-[11px] text-[var(--fg-dim)] mb-2 flex items-center justify-between">
-              <span>{isMultiOcr ? 'Zaznacz silniki do współbieżnego porównania:' : 'Aktywny silnik OCR:'}</span>
+          <div className="settings-card-body flex-1 flex flex-col justify-between gap-3">
+            <div className="text-[11px] text-[var(--fg-dim)] flex items-center justify-between">
+              <span>{isMultiOcr ? 'Wybierz silniki do równoległego porównania:' : 'Wybierz aktywny silnik OCR:'}</span>
               <span className="font-semibold text-[var(--accent)]">
                 {isMultiOcr
-                  ? `${selectedMultiOcrEngines.length} aktywnych`
+                  ? `${selectedMultiOcrEngines.length}/6 aktywnych`
                   : getOcrDisplayName(activeSingleOcrEngine)}
               </span>
             </div>
 
+            {/* OCR Engines 2-Column Grid */}
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <label
-                className={`checkbox-tile compact cursor-pointer ${
-                  !isMultiOcr && activeSingleOcrEngine === 'windows_ocr' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
-                }`}
-                onClick={() => {
-                  if (!isMultiOcr) setActiveSingleOcrEngine('windows_ocr');
-                }}
-              >
-                <input
-                  type={isMultiOcr ? 'checkbox' : 'radio'}
-                  name="ocr_engine_selection"
-                  checked={
-                    isMultiOcr
-                      ? selectedMultiOcrEngines.includes('windows_ocr')
-                      : activeSingleOcrEngine === 'windows_ocr'
-                  }
-                  onChange={() => {
-                    if (isMultiOcr) {
-                      toggleMultiOcrEngine('windows_ocr');
-                    } else {
-                      setActiveSingleOcrEngine('windows_ocr');
-                    }
-                  }}
-                />
-                <div className="checkbox-tile-content">
-                  <span className="tile-title flex items-center justify-between">
-                    <span>Windows OCR</span>
-                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
-                  </span>
-                  <span className="tile-desc opacity-90">Natywny WinRT offline</span>
-                </div>
-              </label>
+              {ocrEnginesList.map((engine) => {
+                const isSelected = isMultiOcr
+                  ? selectedMultiOcrEngines.includes(engine.id)
+                  : activeSingleOcrEngine === engine.id;
 
-              <div className="flex items-center gap-1.5">
-                <label
-                  className={`checkbox-tile compact flex-1 cursor-pointer ${
-                    !isMultiOcr && activeSingleOcrEngine === 'google_free' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
-                  }`}
-                  onClick={() => {
-                    if (!isMultiOcr) setActiveSingleOcrEngine('google_free');
-                  }}
-                >
-                  <input
-                    type={isMultiOcr ? 'checkbox' : 'radio'}
-                    name="ocr_engine_selection"
-                    checked={
-                      isMultiOcr
-                        ? selectedMultiOcrEngines.includes('google_free')
-                        : activeSingleOcrEngine === 'google_free'
-                    }
-                    onChange={() => {
+                return (
+                  <div
+                    key={engine.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
                       if (isMultiOcr) {
-                        toggleMultiOcrEngine('google_free');
+                        toggleMultiOcrEngine(engine.id);
                       } else {
-                        setActiveSingleOcrEngine('google_free');
+                        setActiveSingleOcrEngine(engine.id);
                       }
                     }}
-                  />
-                  <div className="checkbox-tile-content">
-                    <span className="tile-title flex items-center justify-between">
-                      <span>Google Free</span>
-                      <span className="pill active text-[9px] px-1.5 py-0 font-normal">Web Free</span>
-                    </span>
-                    <span className="tile-desc opacity-90">Szybki endpoint API</span>
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (isMultiOcr) {
+                          toggleMultiOcrEngine(engine.id);
+                        } else {
+                          setActiveSingleOcrEngine(engine.id);
+                        }
+                      }
+                    }}
+                    className={`group relative flex items-center gap-2.5 p-2 rounded-xl border transition-all cursor-pointer select-none text-left ${
+                      isSelected
+                        ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
+                        : 'bg-[var(--control-bg)]/40 border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]/70'
+                    }`}
+                  >
+                    {/* Brand Icon Container */}
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)]/60 shadow-xs">
+                      <EngineIcon id={engine.id} size={16} />
+                    </div>
+
+                    {/* Engine Info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1 leading-tight">
+                        <span className="font-semibold text-[12px] text-[var(--fg-heading)] truncate">
+                          {engine.label}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {engine.hasCaptcha && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                try {
+                                  await api.openGoogleCaptchaResolver('online');
+                                  setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA. Po kliknięciu okno zamknie się samo.');
+                                } catch (err) {
+                                  setStatusMessage(`Błąd: ${err}`);
+                                }
+                              }}
+                              className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-all"
+                              title="Rozwiąż Google reCAPTCHA (gdy Google zwraca błąd 429 lub weryfikację)"
+                            >
+                              <ShieldCheck size={12} color="var(--accent)" />
+                            </button>
+                          )}
+                          <span className={`text-[9px] font-medium px-1.5 py-0.2 rounded-full border leading-normal ${engine.badgeStyle}`}>
+                            {engine.tag}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-[10.5px] text-[var(--fg-dim)] block truncate opacity-85 mt-0.5">
+                        {engine.desc}
+                      </span>
+                    </div>
+
+                    {/* Custom Selection Indicator */}
+                    <div className="shrink-0 pl-0.5">
+                      {isMultiOcr ? (
+                        <div
+                          className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                            isSelected
+                              ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs'
+                              : 'border-[var(--border-strong)] bg-transparent opacity-40 group-hover:opacity-70'
+                          }`}
+                        >
+                          {isSelected && <Check size={11} strokeWidth={3} />}
+                        </div>
+                      ) : (
+                        <div
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
+                            isSelected
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs'
+                              : 'border-[var(--border-strong)] bg-transparent opacity-40 group-hover:opacity-70'
+                          }`}
+                        >
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </label>
-                <button
-                  type="button"
-                  onClick={async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    try {
-                      await api.openGoogleCaptchaResolver('online');
-                      setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA. Po kliknięciu okno zamknie się samo.');
-                    } catch (err) {
-                      setStatusMessage(`Błąd: ${err}`);
-                    }
-                  }}
-                  className="btn-secondary"
-                  style={{ padding: '6px 8px', height: '100%', borderRadius: '8px' }}
-                  title="Otwórz lekki Mini-Resolver Google reCAPTCHA (zamyka się automatycznie po kliknięciu)"
-                >
-                  <ShieldCheck size={14} color="var(--accent)" />
-                </button>
-              </div>
-
-              <label
-                className={`checkbox-tile compact cursor-pointer ${
-                  !isMultiOcr && activeSingleOcrEngine === 'tesseract' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
-                }`}
-                onClick={() => {
-                  if (!isMultiOcr) setActiveSingleOcrEngine('tesseract');
-                }}
-              >
-                <input
-                  type={isMultiOcr ? 'checkbox' : 'radio'}
-                  name="ocr_engine_selection"
-                  checked={
-                    isMultiOcr
-                      ? selectedMultiOcrEngines.includes('tesseract')
-                      : activeSingleOcrEngine === 'tesseract'
-                  }
-                  onChange={() => {
-                    if (isMultiOcr) {
-                      toggleMultiOcrEngine('tesseract');
-                    } else {
-                      setActiveSingleOcrEngine('tesseract');
-                    }
-                  }}
-                />
-                <div className="checkbox-tile-content">
-                  <span className="tile-title flex items-center justify-between">
-                    <span>Tesseract</span>
-                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
-                  </span>
-                  <span className="tile-desc opacity-90">Lokalny binarny silnik</span>
-                </div>
-              </label>
-
-              <label
-                className={`checkbox-tile compact cursor-pointer ${
-                  !isMultiOcr && activeSingleOcrEngine === 'rapid_ocr' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
-                }`}
-                onClick={() => {
-                  if (!isMultiOcr) setActiveSingleOcrEngine('rapid_ocr');
-                }}
-              >
-                <input
-                  type={isMultiOcr ? 'checkbox' : 'radio'}
-                  name="ocr_engine_selection"
-                  checked={
-                    isMultiOcr
-                      ? selectedMultiOcrEngines.includes('rapid_ocr')
-                      : activeSingleOcrEngine === 'rapid_ocr'
-                  }
-                  onChange={() => {
-                    if (isMultiOcr) {
-                      toggleMultiOcrEngine('rapid_ocr');
-                    } else {
-                      setActiveSingleOcrEngine('rapid_ocr');
-                    }
-                  }}
-                />
-                <div className="checkbox-tile-content">
-                  <span className="tile-title flex items-center justify-between">
-                    <span>RapidOCR</span>
-                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
-                  </span>
-                  <span className="tile-desc opacity-90">ONNX Runtime</span>
-                </div>
-              </label>
-
-              <label
-                className={`checkbox-tile compact cursor-pointer ${
-                  !isMultiOcr && activeSingleOcrEngine === 'baidu' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
-                }`}
-                onClick={() => {
-                  if (!isMultiOcr) setActiveSingleOcrEngine('baidu');
-                }}
-              >
-                <input
-                  type={isMultiOcr ? 'checkbox' : 'radio'}
-                  name="ocr_engine_selection"
-                  checked={
-                    isMultiOcr
-                      ? selectedMultiOcrEngines.includes('baidu')
-                      : activeSingleOcrEngine === 'baidu'
-                  }
-                  onChange={() => {
-                    if (isMultiOcr) {
-                      toggleMultiOcrEngine('baidu');
-                    } else {
-                      setActiveSingleOcrEngine('baidu');
-                    }
-                  }}
-                />
-                <div className="checkbox-tile-content">
-                  <span className="tile-title flex items-center justify-between">
-                    <span>Baidu AIP</span>
-                    <span className="pill awaiting_permission text-[9px] px-1.5 py-0 font-normal">Klucz API</span>
-                  </span>
-                  <span className="tile-desc opacity-90">REST API Chiny</span>
-                </div>
-              </label>
-
-              <label
-                className={`checkbox-tile compact cursor-pointer ${
-                  !isMultiOcr && activeSingleOcrEngine === 'capture2text' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
-                }`}
-                onClick={() => {
-                  if (!isMultiOcr) setActiveSingleOcrEngine('capture2text');
-                }}
-              >
-                <input
-                  type={isMultiOcr ? 'checkbox' : 'radio'}
-                  name="ocr_engine_selection"
-                  checked={
-                    isMultiOcr
-                      ? selectedMultiOcrEngines.includes('capture2text')
-                      : activeSingleOcrEngine === 'capture2text'
-                  }
-                  onChange={() => {
-                    if (isMultiOcr) {
-                      toggleMultiOcrEngine('capture2text');
-                    } else {
-                      setActiveSingleOcrEngine('capture2text');
-                    }
-                  }}
-                />
-                <div className="checkbox-tile-content">
-                  <span className="tile-title flex items-center justify-between">
-                    <span>Capture2Text</span>
-                    <span className="pill calm text-[9px] px-1.5 py-0 font-normal">Offline</span>
-                  </span>
-                  <span className="tile-desc opacity-90">Narzędzie zewnętrzne</span>
-                </div>
-              </label>
+                );
+              })}
             </div>
 
             {/* Last OCR Area Mode Selection */}
-            <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] shrink-0">
                 <Crop size={14} color="var(--accent)" />
-                <span className="text-xs font-semibold text-[var(--fg-heading)]">Obszar OCR:</span>
+                <span>Obszar ROI:</span>
               </div>
-              <div className="flex gap-1.5">
-                {(['off', 'on', 'saved'] as const).map((mode) => (
+              <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-xs">
+                {(
+                  [
+                    { mode: 'off', label: 'Zaznacz', title: 'Zaznacz celownikiem nowy obszar za każdym razem' },
+                    { mode: 'on', label: 'Zapisz nowy', title: 'Zaznacz celownikiem i zapamiętaj jako domyślny obszar' },
+                    { mode: 'saved', label: 'Użyj zapisany', title: 'Błyskawiczny OCR z ostatnio zapisanego obszaru ekranu' },
+                  ] as const
+                ).map((item) => (
                   <button
-                    key={mode}
+                    key={item.mode}
                     type="button"
+                    title={item.title}
                     onClick={() =>
                       onUpdateSettings({
                         ...settings,
-                        ocr: { ...settings.ocr, last_ocr_area_mode: mode },
+                        ocr: { ...settings.ocr, last_ocr_area_mode: item.mode },
                       })
                     }
-                    className={`filter-chip ${settings.ocr.last_ocr_area_mode === mode ? 'active font-semibold' : ''}`}
-                    style={{ padding: '3px 10px', fontSize: '11px' }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] transition-all font-medium ${
+                      settings.ocr.last_ocr_area_mode === item.mode
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    }`}
                   >
-                    {mode === 'off' && 'Wyłączony'}
-                    {mode === 'on' && 'Zapisz nowy'}
-                    {mode === 'saved' && 'Użyj zapisany'}
+                    {item.label}
                   </button>
                 ))}
               </div>
