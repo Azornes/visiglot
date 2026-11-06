@@ -1,0 +1,709 @@
+use super::trait_def::{BlockKind, DetectedLine, HorizontalAlign, OverflowAxis, Rect};
+use base64::Engine;
+use image::{Rgba, RgbaImage};
+
+#[inline]
+pub fn color_delta_sq(p1: &Rgba<u8>, p2: &Rgba<u8>) -> f32 {
+    let dr = p1[0] as f32 - p2[0] as f32;
+    let dg = p1[1] as f32 - p2[1] as f32;
+    let db = p1[2] as f32 - p2[2] as f32;
+    dr * dr * 0.299 + dg * dg * 0.587 + db * db * 0.114
+}
+
+fn parse_hex_rgb(hex: &str) -> Option<[u8; 4]> {
+    let hex = hex.trim();
+    if hex.len() == 7 && hex.starts_with('#') {
+        let r = u8::from_str_radix(&hex[1..3], 16).ok()?;
+        let g = u8::from_str_radix(&hex[3..5], 16).ok()?;
+        let b = u8::from_str_radix(&hex[5..7], 16).ok()?;
+        Some([r, g, b, 255])
+    } else {
+        None
+    }
+}
+
+/// Samples median background color from perimeter pixels of a bounding box.
+pub fn sample_perimeter_median_color(img: &RgbaImage, tight: &Rect) -> Rgba<u8> {
+    let (iw, ih) = (img.width(), img.height());
+    if iw == 0 || ih == 0 {
+        return Rgba([20, 24, 32, 255]);
+    }
+
+    let x0 = (tight.x.max(0.0).round() as u32).min(iw.saturating_sub(1));
+    let y0 = (tight.y.max(0.0).round() as u32).min(ih.saturating_sub(1));
+    let w = (tight.w.round() as u32).min(iw.saturating_sub(x0)).max(1);
+    let h = (tight.h.round() as u32).min(ih.saturating_sub(y0)).max(1);
+
+    let mut samples: Vec<(u8, u8, u8)> = Vec::new();
+    let x_end = (x0 + w).min(iw.saturating_sub(1));
+    let y_end = (y0 + h).min(ih.saturating_sub(1));
+
+    for x in x0..=x_end {
+        let p_top = img.get_pixel(x, y0);
+        let p_bot = img.get_pixel(x, y_end);
+        samples.push((p_top[0], p_top[1], p_top[2]));
+        samples.push((p_bot[0], p_bot[1], p_bot[2]));
+    }
+    for y in y0..=y_end {
+        let p_left = img.get_pixel(x0, y);
+        let p_right = img.get_pixel(x_end, y);
+        samples.push((p_left[0], p_left[1], p_left[2]));
+        samples.push((p_right[0], p_right[1], p_right[2]));
+    }
+
+    if samples.is_empty() {
+        return Rgba([20, 24, 32, 255]);
+    }
+
+    samples.sort_by(|a, b| {
+        let la = 0.299 * (a.0 as f32) + 0.587 * (a.1 as f32) + 0.114 * (a.2 as f32);
+        let lb = 0.299 * (b.0 as f32) + 0.587 * (b.1 as f32) + 0.114 * (b.2 as f32);
+        la.partial_cmp(&lb).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    let median = samples[samples.len() / 2];
+    Rgba([median.0, median.1, median.2, 255])
+}
+
+/// Casts vertical rays across the gap between two bounding boxes to detect
+/// horizontal dividing lines, card borders, or high-contrast background steps.
+pub fn has_visual_barrier_between(img: &RgbaImage, upper: &Rect, lower: &Rect) -> bool {
+    let (img_w, img_h) = (img.width(), img.height());
+    if img_w == 0 || img_h == 0 {
+        return false;
+    }
+
+    let y_start = ((upper.y + upper.h).round() as u32).min(img_h.saturating_sub(1));
+    let y_end = ((lower.y).round() as u32).min(img_h.saturating_sub(1));
+    if y_end <= y_start {
+        return false;
+    }
+
+    let overlap_start = upper.x.max(lower.x);
+    let overlap_end = (upper.x + upper.w).min(lower.x + lower.w);
+    let overlap_w = overlap_end - overlap_start;
+    if overlap_w < 4.0 {
+        return false;
+    }
+
+    let steps = 5;
+    let mut barrier_hits = 0;
+
+    for i in 1..=steps {
+        let t = i as f32 / (steps + 1) as f32;
+        let x = ((overlap_start + overlap_w * t).round() as u32).min(img_w.saturating_sub(1));
+
+        let mut prev_px = *img.get_pixel(x, y_start);
+        for y in (y_start + 1)..=y_end {
+            let px = *img.get_pixel(x, y);
+
+            // Ignore spellcheck red squiggly lines (high R, low G and B)
+            let is_spellcheck_red = px[0] > 140
+                && px[0] > px[1].saturating_add(45)
+                && px[0] > px[2].saturating_add(45);
+            if is_spellcheck_red {
+                continue;
+            }
+
+            if color_delta_sq(&px, &prev_px) > 400.0 {
+                barrier_hits += 1;
+                break;
+            }
+            prev_px = px;
+        }
+    }
+
+    // A real UI divider or button card border is continuous across the width (hits at least 4 of 5 rays)
+    barrier_hits >= 4
+}
+
+/// Removes trailing and leading UI icon / chevron artifacts (e.g. " v", " >", " ⌄", " ▼", "Q ")
+/// and tightens the bounding box so native icons are not overwritten.
+pub fn strip_trailing_ui_icon_tokens(line: &mut DetectedLine) {
+    let trimmed = line.text.trim_end();
+    let icon_artifacts = [
+        " v", " V", " >", " <", " ^", " x", " +", " |", " ⌄", " ▼", " ▶", " ◀", " ▲",
+    ];
+    for suffix in icon_artifacts {
+        if trimmed.ends_with(suffix) && trimmed.len() > suffix.len() + 2 {
+            let new_len = trimmed.len() - suffix.len();
+            let ratio = (new_len as f32) / (trimmed.len() as f32);
+            line.text = trimmed[..new_len].trim_end().to_string();
+            line.width = (line.width as f32 * ratio).round().max(1.0) as u32;
+            break;
+        }
+    }
+
+    // Strip leading icon artifact (e.g. magnifying glass OCR'd as "Q ", "+ ", "o ") on short buttons
+    let text = line.text.trim_start();
+    let leading_artifacts = ["Q ", "q ", "o ", "+ ", "> ", "» "];
+    for prefix in leading_artifacts {
+        if text.starts_with(prefix) && text.len() > prefix.len() + 2 && line.width < 220 {
+            let prefix_len = prefix.len();
+            let shift_ratio = (prefix_len as f32) / (text.len() as f32);
+            let shift_px = (line.width as f32 * shift_ratio).round() as i32;
+            line.x += shift_px;
+            line.width = line.width.saturating_sub(shift_px as u32).max(1);
+            line.text = text[prefix_len..].trim_start().to_string();
+            break;
+        }
+    }
+}
+
+/// Evaluates whether two vertically adjacent OCR lines should merge into a single block
+/// using physical layout invariants (Visual Barrier, Typographic Homogeneity, Intentional-Wrap).
+pub fn should_merge_lines(
+    img: &RgbaImage,
+    upper: &DetectedLine,
+    lower: &DetectedLine,
+    _container_right_edge: f32,
+) -> bool {
+    let upper_h = upper.height as f32;
+    let lower_h = lower.height as f32;
+    let line_count = upper.line_count.unwrap_or(1).max(1) as f32;
+    let upper_line_h = upper.font_size.map(|f| f as f32).unwrap_or_else(|| upper_h / line_count);
+    let lower_line_h = lower.font_size.map(|f| f as f32).unwrap_or(lower_h);
+
+    // 1. Font scale homogeneity (line heights must not differ by more than 35%)
+    let max_h = upper_line_h.max(lower_line_h);
+    let min_h = upper_line_h.min(lower_line_h);
+    if max_h > 0.0 && (max_h - min_h) / max_h > 0.35 {
+        return false;
+    }
+
+    // 2. Vertical proximity check: gap must be between -4px and 1.5x line height (max 28px)
+    let vertical_gap = lower.y - (upper.y + upper.height as i32);
+    if vertical_gap < -4 || vertical_gap > (min_h * 1.5).max(20.0).min(28.0) as i32 {
+        return false;
+    }
+
+    // 3. Horizontal overlap and alignment check
+    let upper_x = upper.x as f32;
+    let lower_x = lower.x as f32;
+    let upper_w = upper.width as f32;
+    let lower_w = lower.width as f32;
+
+    let horiz_overlap = (upper_x + upper_w).min(lower_x + lower_w) - upper_x.max(lower_x);
+    let min_w = upper_w.min(lower_w);
+    let overlap_ratio = if min_w > 0.0 { horiz_overlap / min_w } else { 0.0 };
+
+    let left_diff = (upper_x - lower_x).abs();
+    let center_upper = upper_x + upper_w * 0.5;
+    let center_lower = lower_x + lower_w * 0.5;
+    let center_diff = (center_upper - center_lower).abs();
+
+    let is_aligned = left_diff < (min_h * 1.2).max(25.0)
+        || center_diff < (min_h * 1.5).max(35.0)
+        || (overlap_ratio > 0.60 && min_w >= 120.0);
+    if !is_aligned {
+        return false;
+    }
+
+    // 4. Background color homogeneity (if detected)
+    if let (Some(bg1), Some(bg2)) = (upper.bg_color.as_deref(), lower.bg_color.as_deref()) {
+        if let (Some(c1), Some(c2)) = (parse_hex_rgb(bg1), parse_hex_rgb(bg2)) {
+            let dr = c1[0] as f32 - c2[0] as f32;
+            let dg = c1[1] as f32 - c2[1] as f32;
+            let db = c1[2] as f32 - c2[2] as f32;
+            if (dr * dr + dg * dg + db * db) > 1600.0 {
+                return false;
+            }
+        }
+    }
+
+    // 5. Visual Barrier Test: ray-cast vertical rays across gap to check for dividers/card borders
+    let upper_rect = Rect { x: upper_x, y: upper.y as f32, w: upper_w, h: upper_h };
+    let lower_rect = Rect { x: lower_x, y: lower.y as f32, w: lower_w, h: lower_h };
+    if has_visual_barrier_between(img, &upper_rect, &lower_rect) {
+        return false;
+    }
+
+    // 6. Key-Value or tabular metadata rows stand alone
+    if crate::ocr::color_analysis::is_key_value_or_metadata_row(&upper.text)
+        || crate::ocr::color_analysis::is_key_value_or_metadata_row(&lower.text)
+        || crate::ocr::color_analysis::is_action_or_vote_bar(&upper.text)
+        || crate::ocr::color_analysis::is_action_or_vote_bar(&lower.text)
+    {
+        return false;
+    }
+
+    // 7. Standalone menu / list items / buttons:
+    // If upper line is short (width < 140px), it is a discrete item (like "Playground", "History",
+    // "Dashboard", "Documentation", or a button) and must NEVER absorb the line below it!
+    if upper_w < 140.0 {
+        return false;
+    }
+
+    // 8. Paragraph continuation:
+    // Upper line is wide (>= 140px), and lower line is either another body line or the paragraph's ending line.
+    true
+}
+
+/// Groups lines using image-guided invariants (Visual Barrier, Intentional-Wrap, Typographic Homogeneity).
+pub fn group_lines_into_smart_blocks(img: &RgbaImage, lines: &mut Vec<DetectedLine>) {
+    if lines.len() <= 1 {
+        return;
+    }
+
+    // Clean UI icon tokens before block clustering
+    for line in lines.iter_mut() {
+        strip_trailing_ui_icon_tokens(line);
+    }
+
+    // Sort lines spatially (y-major, then x)
+    lines.sort_by(|a, b| {
+        if (a.y - b.y).abs() <= 6 {
+            a.x.cmp(&b.x)
+        } else {
+            a.y.cmp(&b.y)
+        }
+    });
+
+    let container_right_edge = img.width() as f32;
+    let mut merged_flags = vec![false; lines.len()];
+    let mut blocks: Vec<DetectedLine> = Vec::new();
+
+    for i in 0..lines.len() {
+        if merged_flags[i] {
+            continue;
+        }
+
+        let mut curr = lines[i].clone();
+        merged_flags[i] = true;
+        let mut line_count = 1usize;
+        let mut single_line_heights: Vec<u32> = vec![curr.height];
+
+        loop {
+            let mut best_j: Option<usize> = None;
+            let mut best_v_gap = i32::MAX;
+            let curr_bottom = curr.y + curr.height as i32;
+
+            for j in (i + 1)..lines.len() {
+                if merged_flags[j] {
+                    continue;
+                }
+
+                let next = &lines[j];
+                let v_gap = next.y - curr_bottom;
+                if v_gap > 28 {
+                    break;
+                }
+                if v_gap < -4 {
+                    continue;
+                }
+
+                if should_merge_lines(img, &curr, next, container_right_edge) && v_gap < best_v_gap {
+                    best_v_gap = v_gap;
+                    best_j = Some(j);
+                }
+            }
+
+            if let Some(j) = best_j {
+                let next = &lines[j];
+                merged_flags[j] = true;
+                line_count += 1;
+                single_line_heights.push(next.height);
+
+                let curr_right = curr.x + curr.width as i32;
+                let curr_bottom = curr.y + curr.height as i32;
+                let next_right = next.x + next.width as i32;
+                let next_bottom = next.y + next.height as i32;
+
+                let union_x = curr.x.min(next.x);
+                let union_y = curr.y.min(next.y);
+                let union_max_x = curr_right.max(next_right);
+                let union_max_y = curr_bottom.max(next_bottom);
+
+                curr.text = format!("{} {}", curr.text.trim(), next.text.trim());
+                curr.x = union_x;
+                curr.y = union_y;
+                curr.width = (union_max_x - union_x).max(1) as u32;
+                curr.height = (union_max_y - union_y).max(1) as u32;
+                curr.words.extend(next.words.clone());
+                curr.line_count = Some(line_count);
+            } else {
+                break;
+            }
+        }
+
+        curr.line_count = Some(line_count);
+        // Calculate font size from median of individual line heights, NOT union height!
+        single_line_heights.sort_unstable();
+        let median_single_h = single_line_heights[single_line_heights.len() / 2];
+        let calculated_fs = ((median_single_h as f32) * 0.82).round().clamp(10.0, 72.0) as u32;
+        curr.font_size = curr.font_size.or(Some(calculated_fs));
+        blocks.push(curr);
+    }
+
+    *lines = blocks;
+}
+
+/// Ray-casts outward in 4 directions from `tight_bounds` to find the obstacle-free `safe_bounds`.
+/// Specially calibrated for subtle Dark Mode buttons, pills, chips, and icons.
+pub fn compute_safe_bounds(
+    img: &RgbaImage,
+    target_idx: usize,
+    all_tight_bounds: &[Rect],
+    target_bg: Option<[u8; 4]>,
+    max_expand_x: f32,
+    max_expand_y: f32,
+) -> Rect {
+    let tight = all_tight_bounds[target_idx];
+    let pad = 4.0;
+    let (img_w, img_h) = (img.width() as f32, img.height() as f32);
+
+    let mut min_x = (tight.x - max_expand_x).max(0.0);
+    let mut max_x = (tight.x + tight.w + max_expand_x).min(img_w);
+    let mut min_y = (tight.y - max_expand_y * 0.3).max(0.0);
+    let mut max_y = (tight.y + tight.h + max_expand_y).min(img_h);
+
+    // 1. Constrain by neighboring OCR boxes
+    for (idx, other) in all_tight_bounds.iter().enumerate() {
+        if idx == target_idx {
+            continue;
+        }
+
+        let vert_overlap = (tight.y + tight.h).min(other.y + other.h) - tight.y.max(other.y);
+        if vert_overlap >= 2.0 {
+            if other.x + other.w <= tight.x {
+                min_x = min_x.max(other.x + other.w + pad);
+            } else if other.x >= tight.x + tight.w {
+                max_x = max_x.min(other.x - pad);
+            }
+        }
+
+        let horiz_overlap = (tight.x + tight.w).min(other.x + other.w) - tight.x.max(other.x);
+        if horiz_overlap >= 4.0 {
+            if other.y + other.h <= tight.y {
+                min_y = min_y.max(other.y + other.h + pad);
+            } else if other.y >= tight.y + tight.h {
+                max_y = max_y.min(other.y - pad);
+            }
+        }
+    }
+
+    // 2. Multi-ray Dark Mode & container boundary detector
+    let (iw, ih) = (img.width(), img.height());
+    if iw > 0 && ih > 0 {
+        let ref_bg = target_bg
+            .map(Rgba)
+            .unwrap_or_else(|| sample_perimeter_median_color(img, &tight));
+        let sample_ys = [
+            ((tight.y + tight.h * 0.25).round() as u32).min(ih.saturating_sub(1)),
+            ((tight.y + tight.h * 0.50).round() as u32).min(ih.saturating_sub(1)),
+            ((tight.y + tight.h * 0.75).round() as u32).min(ih.saturating_sub(1)),
+        ];
+
+        // Sweep right: stops at dark button border or next element
+        let sweep_right_start = ((tight.x + tight.w + 4.0).round() as u32).min(iw.saturating_sub(2));
+        let sweep_right_end = (max_x.round() as u32).min(iw.saturating_sub(2));
+        if sweep_right_start < sweep_right_end {
+            for x in sweep_right_start..=sweep_right_end {
+                let mut hits = 0;
+                for &y in &sample_ys {
+                    let p_curr = *img.get_pixel(x, y);
+                    let p_next = *img.get_pixel((x + 2).min(iw.saturating_sub(1)), y);
+                    let diff_from_bg = color_delta_sq(&p_curr, &ref_bg);
+                    let local_edge_step = color_delta_sq(&p_curr, &p_next);
+
+                    if local_edge_step > 700.0 || diff_from_bg > 900.0 {
+                        hits += 1;
+                    }
+                }
+                if hits >= 2 {
+                    max_x = (x as f32 - 4.0).max(tight.x + tight.w);
+                    break;
+                }
+            }
+        }
+
+        // Sweep left: stops at left pill border or icon (✨, android, gamepad)
+        let sweep_left_start = ((tight.x - 4.0).round() as u32).min(iw.saturating_sub(1));
+        let sweep_left_end = (min_x.round() as u32).min(sweep_left_start);
+        if sweep_left_end < sweep_left_start {
+            for x in (sweep_left_end..=sweep_left_start).rev() {
+                let mut hits = 0;
+                for &y in &sample_ys {
+                    let p_curr = *img.get_pixel(x, y);
+                    let p_prev = *img.get_pixel(x.saturating_sub(2), y);
+                    let diff_from_bg = color_delta_sq(&p_curr, &ref_bg);
+                    let local_edge_step = color_delta_sq(&p_curr, &p_prev);
+
+                    if local_edge_step > 700.0 || diff_from_bg > 900.0 {
+                        hits += 1;
+                    }
+                }
+                if hits >= 2 {
+                    min_x = (x as f32 + 4.0).min(tight.x);
+                    break;
+                }
+            }
+        }
+    }
+
+    Rect {
+        x: min_x,
+        y: min_y,
+        w: (max_x - min_x).max(tight.w),
+        h: (max_y - min_y).max(tight.h),
+    }
+}
+
+/// Fast morphological dilation on a binary mask by radius `r` pixels.
+fn dilate_mask(mask: &[bool], w: u32, h: u32, r: i32) -> Vec<bool> {
+    let mut out = mask.to_vec();
+    let wi = w as i32;
+    let hi = h as i32;
+
+    for y in 0..hi {
+        for x in 0..wi {
+            if mask[(y * wi + x) as usize] {
+                for dy in -r..=r {
+                    for dx in -r..=r {
+                        let nx = x + dx;
+                        let ny = y + dy;
+                        if nx >= 0 && nx < wi && ny >= 0 && ny < hi {
+                            out[(ny * wi + nx) as usize] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Smooths the inpainted region to eliminate boundary stepping.
+fn smooth_inpainted_region(patch: &mut RgbaImage, mask: &[bool], w: u32, h: u32) {
+    let copy = patch.clone();
+    for y in 1..(h.saturating_sub(1)) {
+        for x in 1..(w.saturating_sub(1)) {
+            if mask[(y * w + x) as usize] {
+                let mut r = 0u32;
+                let mut g = 0u32;
+                let mut b = 0u32;
+                for dy in [-1i32, 0, 1] {
+                    for dx in [-1i32, 0, 1] {
+                        let p = copy.get_pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32);
+                        r += p[0] as u32;
+                        g += p[1] as u32;
+                        b += p[2] as u32;
+                    }
+                }
+                patch.put_pixel(x, y, Rgba([(r / 9) as u8, (g / 9) as u8, (b / 9) as u8, 255]));
+            }
+        }
+    }
+}
+
+/// Pure-Rust Onion-Peel Stroke-Mask Inpainting with 4px margin.
+/// Propagates background inward from outside the letter mask so white strokes
+/// have 0% contamination, completely eliminating ghosting/blur smudges.
+pub fn inpaint_stroke_patch_clean(
+    img: &RgbaImage,
+    tight: &Rect,
+    fg_color: [u8; 4],
+    bg_color: [u8; 4],
+) -> (Rect, RgbaImage) {
+    let (img_w, img_h) = (img.width(), img.height());
+    if img_w == 0 || img_h == 0 {
+        return (*tight, RgbaImage::new(1, 1));
+    }
+
+    // 1. Add 4px safe margin around tight OCR bounds to encompass all glyph ascenders/descenders & AA
+    let pad = 4.0;
+    let x0 = (tight.x - pad).clamp(0.0, (img_w.saturating_sub(1)) as f32).round() as u32;
+    let y0 = (tight.y - pad).clamp(0.0, (img_h.saturating_sub(1)) as f32).round() as u32;
+    let x1 = (tight.x + tight.w + pad).clamp(0.0, img_w as f32).round() as u32;
+    let y1 = (tight.y + tight.h + pad).clamp(0.0, img_h as f32).round() as u32;
+
+    if x1 <= x0 || y1 <= y0 {
+        return (*tight, RgbaImage::new(1, 1));
+    }
+
+    let w = x1 - x0;
+    let h = y1 - y0;
+
+    let inpaint_rect = Rect {
+        x: x0 as f32,
+        y: y0 as f32,
+        w: w as f32,
+        h: h as f32,
+    };
+
+    let mut patch = image::imageops::crop_imm(img, x0, y0, w, h).to_image();
+    let (pw, ph) = patch.dimensions();
+    if pw == 0 || ph == 0 {
+        return (inpaint_rect, RgbaImage::new(1, 1));
+    }
+    let w = pw;
+    let h = ph;
+    let mut raw_mask = vec![false; (w * h) as usize];
+
+    let fg = Rgba(fg_color);
+    let bg = Rgba(bg_color);
+    let fg_bg_dist = color_delta_sq(&fg, &bg).max(1.0);
+
+    // 2. Identify text stroke pixels
+    for y in 0..h {
+        for x in 0..w {
+            let px = patch.get_pixel(x, y);
+            let dist_bg = color_delta_sq(px, &bg);
+            if dist_bg > (fg_bg_dist * 0.08).max(75.0) {
+                raw_mask[(y * w + x) as usize] = true;
+            }
+        }
+    }
+
+    // 3. Dilate stroke mask by 3px (fully covers subpixel anti-aliasing / ClearType fringe)
+    let mut active_mask = dilate_mask(&raw_mask, w, h, 3);
+
+    // 4. Onion-Peel Inpainting: fills strictly from unmasked background pixels
+    let offsets = [
+        (-1i32, 0i32), (1, 0), (0, -1), (0, 1),
+        (-1, -1), (1, -1), (-1, 1), (1, 1),
+    ];
+
+    for _layer in 0..16 {
+        let mut next_mask = active_mask.clone();
+        let mut any_changed = false;
+
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) as usize;
+                if !active_mask[idx] {
+                    continue;
+                }
+
+                let mut r_sum = 0u32;
+                let mut g_sum = 0u32;
+                let mut b_sum = 0u32;
+                let mut valid_neighbors = 0u32;
+
+                for &(dx, dy) in &offsets {
+                    let nx = x as i32 + dx;
+                    let ny = y as i32 + dy;
+                    if nx >= 0 && nx < w as i32 && ny >= 0 && ny < h as i32 {
+                        let n_idx = (ny as u32 * w + nx as u32) as usize;
+                        if !active_mask[n_idx] {
+                            let p = patch.get_pixel(nx as u32, ny as u32);
+                            r_sum += p[0] as u32;
+                            g_sum += p[1] as u32;
+                            b_sum += p[2] as u32;
+                            valid_neighbors += 1;
+                        }
+                    }
+                }
+
+                if valid_neighbors > 0 {
+                    patch.put_pixel(
+                        x,
+                        y,
+                        Rgba([
+                            (r_sum / valid_neighbors) as u8,
+                            (g_sum / valid_neighbors) as u8,
+                            (b_sum / valid_neighbors) as u8,
+                            255,
+                        ]),
+                    );
+                    next_mask[idx] = false;
+                    any_changed = true;
+                }
+            }
+        }
+
+        active_mask = next_mask;
+        if !any_changed {
+            break;
+        }
+    }
+
+    // 5. Delicately smooth inside the masked area to blend perfectly
+    smooth_inpainted_region(&mut patch, &raw_mask, w, h);
+
+    (inpaint_rect, patch)
+}
+
+/// Converts an in-memory RgbaImage patch into a base64 PNG data URL.
+pub fn patch_to_png_data_url(patch: &RgbaImage) -> Option<String> {
+    use std::io::Cursor;
+    let mut buf = Cursor::new(Vec::new());
+    patch.write_to(&mut buf, image::ImageFormat::Png).ok()?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(buf.into_inner());
+    Some(format!("data:image/png;base64,{}", encoded))
+}
+
+/// Classifies the semantic layout kind of a block.
+fn classify_block_kind(line: &DetectedLine, original_line_count: usize) -> BlockKind {
+    let text_len = line.text.trim().chars().count();
+    let h = line.height;
+    let is_bold = line.is_bold.unwrap_or(false);
+
+    if original_line_count > 1 || text_len >= 50 {
+        BlockKind::Paragraph
+    } else if is_bold || h >= 22 || (h >= 18 && text_len <= 35) {
+        BlockKind::Header
+    } else {
+        BlockKind::SingleLineWidget
+    }
+}
+
+/// Computes safe bounds, classifications, and stroke-inpainted background patches for all final blocks.
+pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLine]) {
+    if blocks.is_empty() {
+        return;
+    }
+    let img_w = img.width() as f32;
+
+    let tight_bounds: Vec<Rect> = blocks
+        .iter()
+        .map(|b| Rect {
+            x: b.x as f32,
+            y: b.y as f32,
+            w: b.width as f32,
+            h: b.height as f32,
+        })
+        .collect();
+
+    for (idx, block) in blocks.iter_mut().enumerate() {
+        let tight = tight_bounds[idx];
+        let fg = block
+            .text_color
+            .as_deref()
+            .and_then(parse_hex_rgb)
+            .unwrap_or([240, 240, 240, 255]);
+        let bg = block
+            .bg_color
+            .as_deref()
+            .and_then(parse_hex_rgb)
+            .unwrap_or([20, 24, 32, 255]);
+        let safe = compute_safe_bounds(img, idx, &tight_bounds, Some(bg), 240.0, 120.0);
+
+        let kind = classify_block_kind(block, block.line_count.unwrap_or(1));
+        let overflow = match kind {
+            BlockKind::Paragraph => OverflowAxis::VerticalOnly,
+            BlockKind::Header => OverflowAxis::Both,
+            BlockKind::SingleLineWidget => OverflowAxis::HorizontalOnly,
+            BlockKind::TableCell => OverflowAxis::None,
+        };
+
+        let center_x = block.x as f32 + block.width as f32 * 0.5;
+        let alignment = if (center_x - img_w * 0.5).abs() < (img_w * 0.22)
+            && block.width < (img_w as u32 * 3 / 4)
+        {
+            HorizontalAlign::Center
+        } else {
+            HorizontalAlign::Left
+        };
+
+        block.tight_bounds = Some(tight);
+        block.safe_bounds = Some(safe);
+        block.block_kind = Some(kind);
+        block.allowed_overflow = Some(overflow);
+        block.alignment = Some(alignment);
+
+        let (inpaint_rect, patch) = inpaint_stroke_patch_clean(img, &tight, fg, bg);
+        block.inpaint_bounds = Some(inpaint_rect);
+        block.inpainted_patch_url = patch_to_png_data_url(&patch);
+    }
+}
