@@ -17,6 +17,7 @@ import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types
 import { api } from './api/tauri';
 import { OcrView, type OcrItemHistory } from './components/ocr/OcrView';
 import { QuickTranslatePopup } from './components/ocr/QuickTranslatePopup';
+import { GameHudOverlay } from './components/ocr/GameHudOverlay';
 import { SubtitleView } from './components/subtitles/SubtitleView';
 import { ChatView } from './components/chat/ChatView';
 import { HistoryView } from './components/history/HistoryView';
@@ -266,9 +267,13 @@ export function App() {
   }, []);
 
   const isPopupMode = typeof window !== 'undefined' && window.location.search.includes('window=quick-popup');
-
   if (isPopupMode) {
     return <QuickTranslatePopup settings={settings} />;
+  }
+
+  const isGameHudMode = typeof window !== 'undefined' && window.location.search.includes('window=game-hud');
+  if (isGameHudMode) {
+    return <GameHudOverlay />;
   }
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {

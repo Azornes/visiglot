@@ -21,6 +21,8 @@ pub struct OcrResultPayload {
     pub recognized_text: String,
     pub image_base64: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<ScreenBounds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub multi_results: Option<Vec<crate::ocr::MultiOcrResult>>,
 }
 
@@ -33,37 +35,35 @@ async fn process_captured_region_ocr(
 ) -> Result<OcrResultPayload, String> {
     let image_base64 = base64::engine::general_purpose::STANDARD.encode(bytes);
 
-    if let Some(engines) = multi_engines {
-        if !engines.is_empty() {
-            let multi_results =
-                OcrEngineManager::run_ocr_multi(&engines, settings, bytes, lang).await;
-            let first_success = multi_results
-                .iter()
-                .find(|r| r.success && !r.text.trim().is_empty())
-                .map(|r| r.text.clone())
-                .unwrap_or_else(|| {
-                    multi_results
-                        .first()
-                        .map(|r| r.text.clone())
-                        .unwrap_or_default()
-                });
-            return Ok(OcrResultPayload {
-                recognized_text: first_success,
-                image_base64: Some(image_base64),
-                multi_results: Some(multi_results),
+    if let Some(engines) = multi_engines.filter(|e| !e.is_empty()) {
+        let multi_results =
+            OcrEngineManager::run_ocr_multi(&engines, settings, bytes, lang).await;
+        let first_success = multi_results
+            .iter()
+            .find(|r| r.success && !r.text.trim().is_empty())
+            .map(|r| r.text.clone())
+            .unwrap_or_else(|| {
+                multi_results
+                    .first()
+                    .map(|r| r.text.clone())
+                    .unwrap_or_default()
             });
-        }
+        return Ok(OcrResultPayload {
+            recognized_text: first_success,
+            image_base64: Some(image_base64),
+            bounds: None,
+            multi_results: Some(multi_results),
+        });
     }
 
-    if let Some(engine_id) = engine {
-        if let Some((_name, provider)) = OcrEngineManager::build_provider(&engine_id, settings) {
-            let recognized_text = provider.recognize(bytes, lang).await?;
-            return Ok(OcrResultPayload {
-                recognized_text,
-                image_base64: Some(image_base64),
-                multi_results: None,
-            });
-        }
+    if let Some((_name, provider)) = engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, settings)) {
+        let recognized_text = provider.recognize(bytes, lang).await?;
+        return Ok(OcrResultPayload {
+            recognized_text,
+            image_base64: Some(image_base64),
+            bounds: None,
+            multi_results: None,
+        });
     }
 
     if settings.is_multi_engine && !settings.selected_multi_engines.is_empty() {
@@ -83,6 +83,7 @@ async fn process_captured_region_ocr(
         return Ok(OcrResultPayload {
             recognized_text: first_success,
             image_base64: Some(image_base64),
+            bounds: None,
             multi_results: Some(multi_results),
         });
     }
@@ -102,6 +103,7 @@ async fn process_captured_region_ocr(
     Ok(OcrResultPayload {
         recognized_text,
         image_base64: Some(image_base64),
+        bounds: None,
         multi_results: None,
     })
 }
@@ -160,7 +162,8 @@ pub async fn start_interactive_snipping(
     }
 
     let bytes = capture_region(x1, y1, x2, y2)?;
-    let payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
+    let mut payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
+    payload.bounds = Some(bounds);
 
     Ok(Some(payload))
 }
@@ -190,7 +193,14 @@ pub async fn capture_and_ocr(
         });
     }
 
-    process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await
+    let mut payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
+    payload.bounds = Some(ScreenBounds {
+        x: x1.min(x2),
+        y: y1.min(y2),
+        width: (x2 - x1).abs(),
+        height: (y2 - y1).abs(),
+    });
+    Ok(payload)
 }
 
 #[tauri::command]
@@ -211,7 +221,14 @@ pub async fn ocr_last_saved_area(
     }
 
     let bytes = capture_region(x1, y1, x2, y2)?;
-    process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await
+    let mut payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
+    payload.bounds = Some(ScreenBounds {
+        x: x1.min(x2),
+        y: y1.min(y2),
+        width: (x2 - x1).abs(),
+        height: (y2 - y1).abs(),
+    });
+    Ok(payload)
 }
 
 #[tauri::command]
@@ -226,10 +243,10 @@ pub async fn ocr_image_base64(
         .map_err(|e| format!("Invalid base64 image: {}", e))?;
 
     let settings = settings_state.get();
-    if let Some(engine_id) = engine {
-        if let Some((_name, provider)) = OcrEngineManager::build_provider(&engine_id, &settings.ocr) {
-            return provider.recognize(&bytes, &lang).await;
-        }
+    if let Some((_name, provider)) =
+        engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, &settings.ocr))
+    {
+        return provider.recognize(&bytes, &lang).await;
     }
     OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await
 }
