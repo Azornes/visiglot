@@ -30,7 +30,7 @@ pub fn run() {
                             if let Ok(sel_sc) = s.ui.selection_hotkey.parse::<Shortcut>() {
                                 if shortcut == &sel_sc {
                                     let app_clone = app.clone();
-                                    tokio::spawn(async move {
+                                    tauri::async_runtime::spawn(async move {
                                         clipboard_watcher::trigger_selection_translate(&app_clone).await;
                                     });
                                     return;

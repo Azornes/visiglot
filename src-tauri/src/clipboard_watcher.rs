@@ -29,7 +29,7 @@ impl ClipboardWatcher {
         }
 
         let is_running = self.is_running.clone();
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             log::info!("[ClipboardWatcher] Started monitoring system clipboard.");
             #[cfg(windows)]
             let mut last_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
