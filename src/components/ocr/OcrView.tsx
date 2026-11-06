@@ -30,7 +30,9 @@ import {
   Unlink,
   Terminal,
   Cpu,
+  ScrollText,
 } from 'lucide-react';
+import { logger } from '../../services/logger';
 import type {
   AppSettings,
   ClipboardCapturedPayload,
@@ -63,6 +65,8 @@ interface OcrViewProps {
   onStatusChange?: (status: string) => void;
   initialOcrText?: string | null;
   onClearInitialOcrText?: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info', details?: unknown) => void;
+  onOpenLogViewer?: () => void;
 }
 
 export interface OcrItemHistory {
@@ -81,6 +85,8 @@ export const OcrView = ({
   onStatusChange,
   initialOcrText,
   onClearInitialOcrText,
+  onShowToast,
+  onOpenLogViewer,
 }: OcrViewProps) => {
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
@@ -94,7 +100,15 @@ export const OcrView = ({
   }, [initialOcrText, onClearInitialOcrText]);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('Gotowy do pracy');
+  const [statusMessage, setStatusMessageState] = useState('Gotowy do pracy');
+
+  const setStatusMessage = (msg: string) => {
+    setStatusMessageState(msg);
+    if (msg.startsWith('Błąd') || msg.includes('Błąd:') || msg.includes('Error:')) {
+      logger.error('OCR', msg);
+      onShowToast?.(msg, 'error');
+    }
+  };
 
   useEffect(() => {
     onStatusChange?.(statusMessage || 'Gotowy do pracy');
@@ -1178,8 +1192,8 @@ export const OcrView = ({
 
     // 2. Pure literal handles, relative file paths, domains, dotfiles, code folders, versions, query filters
     const isPureHandle =
-      /^r\/[A-Za-z0-9_]+$/i.test(trimmed) ||
-      /^u\/[A-Za-z0-9_]+$/i.test(trimmed) ||
+      /^r\/\s*[A-Za-z0-9_]+$/i.test(trimmed) ||
+      /^u\/\s*[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^@[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^#[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^https?:\/\/\S+$/i.test(trimmed) ||
@@ -1188,10 +1202,21 @@ export const OcrView = ({
       /^(?:https?:\/\/)?(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/\S*)?$/i.test(trimmed) || // Domains/URLs (handy.computer, github.com)
       /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|yml|yaml|ini|cfg)$/i.test(trimmed) ||
       /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais)$/i.test(trimmed) ||
+      /^(?:ShareX|Handy|Wikipedia|Google|Asus|ROG|Ryzen|Intel|NVIDIA|CapCut|Pathogenic|Singularity)$/i.test(trimmed) ||
       /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed) || // Version strings (v0.10.0, 0.10.0)
       /^(?:(?:is|state|author|assignee|label|milestone|type|repo|org|project):[A-Za-z0-9_.-]+\s*)+$/i.test(trimmed); // Search queries (is:issue state:open)
 
     if (isPureHandle) {
+      return trimmed;
+    }
+
+    // 2b. Already Polish UI strings or search engine breadcrumbs (prevents translating Polish to Polish)
+    if (
+      /^t[i|ł]umaczenie strony/i.test(trimmed) ||
+      /^wi[e|ę]cej wynik[o|ó]w/i.test(trimmed) ||
+      /^wy[s|ś]wietl/i.test(trimmed) ||
+      /^do[l|ł][a|ą]cz$/i.test(trimmed)
+    ) {
       return trimmed;
     }
 
@@ -1658,14 +1683,19 @@ export const OcrView = ({
                             onClick={async (e) => {
                               e.stopPropagation();
                               try {
+                                logger.info('reCAPTCHA', 'Otwieranie okna mini-resolvera Google reCAPTCHA...');
                                 await api.openGoogleCaptchaResolver('online');
                                 setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA.');
-                              } catch (err) {
-                                setStatusMessage(`Błąd: ${err}`);
+                                onShowToast?.('Otwarto lekki Mini-Resolver reCAPTCHA. Rozwiąż captcha w oknie.', 'info');
+                              } catch (err: unknown) {
+                                const msg = err instanceof Error ? err.message : String(err);
+                                logger.error('reCAPTCHA', `Błąd otwierania resolvera reCAPTCHA: ${msg}`, err);
+                                setStatusMessage(`Błąd reCAPTCHA: ${msg}`);
+                                onShowToast?.(`Błąd resolvera reCAPTCHA: ${msg}`, 'error', err);
                               }
                             }}
                             className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--accent)]"
-                            title="Rozwiąż reCAPTCHA"
+                            title="Rozwiąż reCAPTCHA w osobnym oknie"
                           >
                             <ShieldCheck size={11} color="var(--accent)" />
                           </button>
@@ -2596,17 +2626,36 @@ export const OcrView = ({
           </div>
 
           <div className="dense-card-footer">
-            <span
-              className="text-[11px] text-[var(--fg-dim)] truncate max-w-[280px]"
-              title={statusMessage || undefined}
-            >
-              {isMultiOcr ? (
-                <>Silniki OCR: <strong className="text-[var(--fg-heading)]">{selectedMultiOcrEngines.length}</strong></>
-              ) : (
-                <>Silnik OCR: <strong className="text-[var(--fg-heading)]">{getOcrDisplayName(activeSingleOcrEngine)}</strong></>
-              )}
-              {perfMetrics?.ocrMs ? ` (${perfMetrics.ocrMs}ms)` : ''}
-            </span>
+            {statusMessage && (statusMessage.startsWith('Błąd') || statusMessage.includes('Błąd:')) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  logger.copyToClipboard(statusMessage);
+                  onOpenLogViewer?.();
+                }}
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-950/40 border border-red-500/40 text-red-300 text-[11px] hover:bg-red-900/50 transition-colors max-w-[280px] text-left"
+                title="Kliknij, aby otworzyć dziennik zdarzeń i skopiować treść błędu"
+              >
+                <AlertCircle size={12} className="text-red-400 shrink-0" />
+                <span className="truncate flex-1 font-medium">{statusMessage}</span>
+                <span className="text-[10px] font-semibold text-red-200 shrink-0 flex items-center gap-0.5 underline">
+                  <ScrollText size={11} />
+                  <span>Logi</span>
+                </span>
+              </button>
+            ) : (
+              <span
+                className="text-[11px] text-[var(--fg-dim)] truncate max-w-[280px]"
+                title={statusMessage || undefined}
+              >
+                {isMultiOcr ? (
+                  <>Silniki OCR: <strong className="text-[var(--fg-heading)]">{selectedMultiOcrEngines.length}</strong></>
+                ) : (
+                  <>Silnik OCR: <strong className="text-[var(--fg-heading)]">{getOcrDisplayName(activeSingleOcrEngine)}</strong></>
+                )}
+                {perfMetrics?.ocrMs ? ` (${perfMetrics.ocrMs}ms)` : ''}
+              </span>
+            )}
             <div className="flex items-center gap-1.5">
               {lastCapturedImage && (
                 <button
