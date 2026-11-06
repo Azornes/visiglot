@@ -1176,7 +1176,7 @@ export const OcrView = ({
       return trimmed;
     }
 
-    // 2. Pure literal handles, relative file paths, domains, dotfiles, code folders, versions
+    // 2. Pure literal handles, relative file paths, domains, dotfiles, code folders, versions, query filters
     const isPureHandle =
       /^r\/[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^u\/[A-Za-z0-9_]+$/i.test(trimmed) ||
@@ -1188,7 +1188,8 @@ export const OcrView = ({
       /^(?:https?:\/\/)?(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/\S*)?$/i.test(trimmed) || // Domains/URLs (handy.computer, github.com)
       /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|yml|yaml|ini|cfg)$/i.test(trimmed) ||
       /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais)$/i.test(trimmed) ||
-      /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed); // Version strings (v0.10.0, 0.10.0)
+      /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed) || // Version strings (v0.10.0, 0.10.0)
+      /^(?:(?:is|state|author|assignee|label|milestone|type|repo|org|project):[A-Za-z0-9_.-]+\s*)+$/i.test(trimmed); // Search queries (is:issue state:open)
 
     if (isPureHandle) {
       return trimmed;
@@ -1199,11 +1200,28 @@ export const OcrView = ({
       return trimmed;
     }
 
-    // 4. Software UI dictionary for idiomatic developer terminology (prevents "Widelec", "Zadania ściągnięcia", "O")
+    // 4. Software UI dictionary for idiomatic developer terminology (prevents "Nowy numer", "Widelec", "Zadania ściągnięcia", "O")
     if (targetLang.toLowerCase().startsWith('pl')) {
       const devUiMap: Record<string, string> = {
         'about': 'O projekcie',
         'a bo ut': 'O projekcie',
+        'new issue': 'Nowe zgłoszenie',
+        'open': 'Otwarte',
+        'opm': 'Otwarte',
+        'closed': 'Zamknięte',
+        'author': 'Autor',
+        'labels': 'Etykiety',
+        'milestones': 'Kamienie milowe',
+        'assignees': 'Przypisani',
+        'newest': 'Najnowsze',
+        'oldest': 'Najstarsze',
+        'dismiss': 'Odrzuć',
+        'views': 'Widoki',
+        'view': 'Widok',
+        'mentioned': 'Wspomniane',
+        'assigned to me': 'Przypisane do mnie',
+        'created by me': 'Utworzone przeze mnie',
+        'recent activity': 'Ostatnia aktywność',
         'fork': 'Fork',
         'forks': 'Forki',
         'pull requests': 'Pull requesty',

@@ -746,6 +746,15 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                     continue;
                 }
 
+                // If BOTH curr and next are short standalone lines (width < 140 or len < 24)
+                // and next starts with an uppercase letter, they are separate menu/list items or table cells,
+                // NOT parts of a continuous paragraph!
+                let is_curr_short_item = curr.width < 140 && curr_trimmed.len() < 24;
+                let is_next_short_item = next.width < 140 && next_trimmed.len() < 24;
+                if is_curr_short_item && is_next_short_item && next_starts_upper && !ends_with_continuation_punct {
+                    continue;
+                }
+
                 // Check background color compatibility
                 let bg_compatible = match (
                     curr.bg_color.as_deref().and_then(parse_hex_color),
@@ -1770,6 +1779,49 @@ mod tests {
             assert_eq!(docs_l.text, "docs/troubleshooting/ubuntu-26-04-gnome-w...", "File paths must remain standalone");
 
             println!("GitHub repo test passed!");
+        }
+    }
+
+    #[test]
+    fn test_sidebar_menu_items_do_not_merge() {
+        let mut lines = vec![
+            DetectedLine { text: "Views".to_string(), x: 28, y: 435, width: 40, height: 12, ..Default::default() },
+            DetectedLine { text: "Projects".to_string(), x: 28, y: 455, width: 55, height: 12, ..Default::default() },
+            DetectedLine { text: "Milestones".to_string(), x: 28, y: 475, width: 65, height: 12, ..Default::default() },
+            DetectedLine { text: "Labels".to_string(), x: 28, y: 495, width: 45, height: 12, ..Default::default() },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        assert_eq!(lines.len(), 4, "Sidebar menu items must NEVER merge into each other!");
+        assert_eq!(lines[0].text, "Views");
+        assert_eq!(lines[1].text, "Projects");
+        assert_eq!(lines[2].text, "Milestones");
+        assert_eq!(lines[3].text, "Labels");
+    }
+
+    #[test]
+    fn test_full_pipeline_on_github_issues_image() {
+        let mut lines = vec![
+            DetectedLine { text: "Views".to_string(), x: 28, y: 435, width: 40, height: 12, ..Default::default() },
+            DetectedLine { text: "Projects".to_string(), x: 28, y: 455, width: 55, height: 12, ..Default::default() },
+            DetectedLine { text: "Milestones".to_string(), x: 28, y: 475, width: 65, height: 12, ..Default::default() },
+            DetectedLine { text: "Labels".to_string(), x: 28, y: 495, width: 45, height: 12, ..Default::default() },
+            DetectedLine { text: "New issue".to_string(), x: 915, y: 165, width: 75, height: 28, ..Default::default() },
+            DetectedLine { text: "Preparing the game failed (???)".to_string(), x: 218, y: 480, width: 220, height: 14, ..Default::default() },
+        ];
+
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793987710372_0090f095.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            enrich_lines_with_style(&bytes, &mut lines);
+
+            // 1. Verify that sidebar items remain discrete
+            assert_eq!(lines.iter().filter(|l| l.x == 28).count(), 4, "Sidebar items must stay separate");
+
+            // 2. Verify that New issue button is detected with single line_count
+            let new_issue = lines.iter().find(|l| l.text == "New issue").expect("New issue must exist");
+            assert_eq!(new_issue.line_count, Some(1));
+
+            println!("GitHub issues test passed!");
         }
     }
 }
