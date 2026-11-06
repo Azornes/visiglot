@@ -20,6 +20,8 @@
   --active-bg: #3d3c38;
   --chip-bg: #2d2d2b;
   --control-bg: #3a3935;
+  --bg-card: #222220;
+  --bg-card-hover: #2b2b28;
   --topbar-bg: #2c2c2a;
   --shadow: 0 8px 24px -18px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 16px 40px -10px rgba(0, 0, 0, 0.7);
@@ -58,6 +60,8 @@
   --active-bg: #eae7dd;
   --chip-bg: #f1efe7;
   --control-bg: #f0eee6;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f3f1ea;
   --topbar-bg: #f6f4ed;
   --shadow: 0 8px 24px -20px rgba(90, 80, 60, 0.25);
   --shadow-lg: 0 16px 36px -12px rgba(90, 80, 60, 0.25);
