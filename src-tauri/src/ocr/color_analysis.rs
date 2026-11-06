@@ -211,6 +211,7 @@ fn sample_box_background_color(
     let mut clusters: Vec<BgCluster> = Vec::new();
     let max_y = (ly + lh).min(img_h);
     let max_x = (lx + lw).min(img_w);
+    let mut total_samples = 0usize;
 
     for y in (ly..max_y).step_by(step_y) {
         for x in (lx..max_x).step_by(step_x) {
@@ -218,6 +219,7 @@ fn sample_box_background_color(
             if p[3] < 64 {
                 continue;
             }
+            total_samples += 1;
             let rgb = (p[0], p[1], p[2]);
             let mut matched = false;
             for c in &mut clusters {
@@ -242,19 +244,31 @@ fn sample_box_background_color(
         }
     }
 
+    if total_samples == 0 {
+        return outer_bg;
+    }
+
     clusters.sort_by(|a, b| b.count.cmp(&a.count));
 
     if let Some(dominant) = clusters.first() {
-        if dominant.count >= 6 {
+        let fill_pct = dominant.count * 100 / total_samples;
+        // Dominant fill must cover a significant portion of the box interior (>= 38%) and at least 10 samples
+        if fill_pct >= 38 && dominant.count >= 10 {
             let dom_color = (
                 (dominant.r_sum / dominant.count as u64) as u8,
                 (dominant.g_sum / dominant.count as u64) as u8,
                 (dominant.b_sum / dominant.count as u64) as u8,
             );
 
-            // If the dominant interior fill color differs noticeably from the outer page background,
-            // this box has its own container fill (e.g. Help/question cyan pill or blue button)
-            if color_dist_rgb(dom_color, outer_bg) > 35 {
+            let dom_lum = 0.299 * (dom_color.0 as f32) + 0.587 * (dom_color.1 as f32) + 0.114 * (dom_color.2 as f32);
+            let outer_lum = 0.299 * (outer_bg.0 as f32) + 0.587 * (outer_bg.1 as f32) + 0.114 * (outer_bg.2 as f32);
+
+            // Reject high-contrast text glyph strokes falsely identified as background:
+            // (e.g. white text pixels on a dark/metallic surface, or black text on light surface)
+            let is_text_glyph = (outer_lum < 110.0 && dom_lum > 185.0)
+                || (outer_lum > 145.0 && dom_lum < 70.0);
+
+            if !is_text_glyph && color_dist_rgb(dom_color, outer_bg) > 35 {
                 return dom_color;
             }
         }
@@ -481,6 +495,73 @@ pub fn is_bullet_or_list_start(text: &str) -> bool {
     false
 }
 
+pub fn is_key_value_or_metadata_row(text: &str) -> bool {
+    let trimmed = text.trim();
+    if let Some(colon_pos) = trimmed.find(':') {
+        let key = trimmed[..colon_pos].trim();
+        if !key.eq_ignore_ascii_case("http") && !key.eq_ignore_ascii_case("https") {
+            if !key.is_empty() && key.len() <= 35 && !key.contains('.') && !key.contains('?') && !key.contains('!') {
+                return true;
+            }
+        }
+    }
+
+    let lower = trimmed.to_lowercase();
+    let meta_prefixes = [
+        "liczba serii", "liczba odcinków", "data dodania", "rozmiar:", "seedów", "peerów",
+        "pobrano", "komentarze", "dodał", "kategoria:", "format:", "jakość:", "waga:",
+        "czas trwania", "język:", "napisy:", "lektor:", "dubbing:", "reżyseria:", "obsada:",
+        "rok produkcji", "kraj produkcji"
+    ];
+    for prefix in meta_prefixes {
+        if lower.starts_with(prefix) {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn is_section_divider_or_marker(text: &str) -> bool {
+    let trimmed = text.trim();
+    if (trimmed.starts_with("...") || trimmed.starts_with("..(")) && (trimmed.contains('(') || trimmed.contains(')')) {
+        return true;
+    }
+    if trimmed.starts_with("==") && trimmed.ends_with("==") {
+        return true;
+    }
+    if (trimmed.starts_with('*') || trimmed.starts_with('[')) && (trimmed.ends_with(']') || trimmed.ends_with('«') || trimmed.ends_with('*')) {
+        return true;
+    }
+    let upper = trimmed.to_uppercase();
+    if upper == "OPIS" || upper == "INFO" || upper == "CECHY" || upper == "FEATURES" || upper == "ABOUT"
+        || upper.starts_with("INNE SPOŁECZNOŚCI") || upper.starts_with("REGUŁY SPOŁECZNOŚCI") || upper.starts_with("OSOBY MODERUJĄCE")
+    {
+        return true;
+    }
+    false
+}
+
+pub fn is_filename_or_code_identifier(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with('.') && trimmed.len() > 1 && !trimmed.contains(' ') {
+        return true;
+    }
+    let code_dirs = ["src", "tests", "docs", "tools", "skrypty", "scripts", "crates", "packages", "dist", "build", "target", "bin", "lib"];
+    if code_dirs.contains(&trimmed) {
+        return true;
+    }
+    let extensions = [".rs", ".ts", ".tsx", ".js", ".py", ".json", ".toml", ".lock", ".md", ".txt", ".png", ".jpg", ".svg", ".css", ".html", ".sh", ".bat", ".yml", ".yaml"];
+    for ext in extensions {
+        if trimmed.ends_with(ext) && !trimmed.contains(' ') {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn is_likely_header(line: &DetectedLine, v_gap_to_next: i32) -> bool {
     let t = line.text.trim();
     if t.len() > 60 || t.ends_with('.') {
@@ -559,9 +640,12 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
             let is_curr_action = is_action_or_vote_bar(&curr.text);
             let is_curr_meta = is_user_metadata_header(&curr.text);
             let is_curr_badge = is_badge_label(&curr.text);
+            let is_curr_kv = is_key_value_or_metadata_row(&curr.text);
+            let is_curr_marker = is_section_divider_or_marker(&curr.text);
+            let is_curr_file = is_filename_or_code_identifier(&curr.text);
 
-            if is_curr_handle || is_curr_action || is_curr_meta || is_curr_badge {
-                // Standalone UI elements: handles, action bars, user headers, badges stand alone
+            if is_curr_handle || is_curr_action || is_curr_meta || is_curr_badge || is_curr_kv || is_curr_marker || is_curr_file {
+                // Standalone UI elements: handles, action bars, user headers, badges, key-value rows, section dividers, code files stand alone
                 break;
             }
 
@@ -613,8 +697,11 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 let is_next_action = is_action_or_vote_bar(&next.text);
                 let is_next_meta = is_user_metadata_header(&next.text);
                 let is_next_badge = is_badge_label(&next.text);
+                let is_next_kv = is_key_value_or_metadata_row(&next.text);
+                let is_next_marker = is_section_divider_or_marker(&next.text);
+                let is_next_file = is_filename_or_code_identifier(&next.text);
 
-                if is_next_handle || is_next_action || is_next_meta || is_next_badge {
+                if is_next_handle || is_next_action || is_next_meta || is_next_badge || is_next_kv || is_next_marker || is_next_file {
                     continue;
                 }
 
@@ -1533,5 +1620,70 @@ mod tests {
         assert_eq!(lines.len(), 2, "Paragraph lines in x=80 must merge despite interleaved x=400 arrow");
         let merged_p = lines.iter().find(|l| l.x == 80).expect("Paragraph should exist at x=80");
         assert!(merged_p.text.contains("Context and source when posting some screenshot"));
+    }
+
+    #[test]
+    fn test_full_pipeline_on_torrent_site_image() {
+        let mut lines = vec![
+            DetectedLine { text: "PARACISE".to_string(), x: 108, y: 142, width: 69, height: 20, ..Default::default() },
+            DetectedLine { text: "Doda': AlicjaG".to_string(), x: 75, y: 275, width: 86, height: 11, ..Default::default() },
+            DetectedLine { text: "Data".to_string(), x: 75, y: 289, width: 27, height: 8, ..Default::default() },
+            DetectedLine { text: "TV/SeriaIe • Kryminalny".to_string(), x: 290, y: 55, width: 140, height: 11, ..Default::default() },
+            DetectedLine { text: "Smierć pod palmami - Death in Paradise *2011-2019* [SOI-S07]".to_string(), x: 224, y: 59, width: 482, height: 12, ..Default::default() },
+            DetectedLine { text: "W załączonym linku poprawiony sezon 6".to_string(), x: 224, y: 112, width: 223, height: 11, ..Default::default() },
+            DetectedLine { text: "...( Info".to_string(), x: 224, y: 139, width: 58, height: 11, ..Default::default() },
+            DetectedLine { text: "Produkda: Wielka Brytania".to_string(), x: 224, y: 164, width: 162, height: 12, ..Default::default() },
+            DetectedLine { text: "Gatunek: Komedia kryminalna".to_string(), x: 224, y: 177, width: 181, height: 12, ..Default::default() },
+            DetectedLine { text: "Premiera: 2011-10-25 (świat), 2012-10-08 (dvd)".to_string(), x: 224, y: 190, width: 268, height: 12, ..Default::default() },
+            DetectedLine { text: "Muzyka: Magnus Fiennes".to_string(), x: 224, y: 203, width: 156, height: 12, ..Default::default() },
+            DetectedLine { text: "Zdjęcia: Simon Sue Gibson".to_string(), x: 224, y: 216, width: 166, height: 12, ..Default::default() },
+            DetectedLine { text: "Liczba serii 8".to_string(), x: 224, y: 229, width: 79, height: 10, ..Default::default() },
+            DetectedLine { text: "Liczba odcinków 64".to_string(), x: 224, y: 242, width: 119, height: 11, ..Default::default() },
+            DetectedLine { text: "Opis".to_string(), x: 224, y: 268, width: 35, height: 11, ..Default::default() },
+            DetectedLine { text: "inspektor Richard Poole (Ben Miller) zostaje wysłany na maleńką wyspę Saint-Maire na".to_string(), x: 224, y: 294, width: 534, height: 12, ..Default::default() },
+            DetectedLine { text: "2019-10-01".to_string(), x: 75, y: 301, width: 64, height: 10, ..Default::default() },
+            DetectedLine { text: "Karaibach, by rozwikłać zagadkę tajemniczego morderstwa. Policjant nie może zaaklimatyzować się w".to_string(), x: 224, y: 307, width: 578, height: 12, ..Default::default() },
+            DetectedLine { text: "Rozmiar: 108.78 GB".to_string(), x: 75, y: 315, width: 118, height: 11, ..Default::default() },
+            DetectedLine { text: "nowyrn miejscu, które wydaje się rajem. On jednak nie znosi słońca, morza i piasku. Trafia do".to_string(), x: 224, y: 320, width: 560, height: 12, ..Default::default() },
+            DetectedLine { text: "rozpadającego się komisariatu. Nowy zespół Poola ma swoje własne metody, które nie odpowiadają".to_string(), x: 224, y: 333, width: 577, height: 12, ..Default::default() },
+            DetectedLine { text: "komisarzowi. Zadziorna i błyskotliwa sierżant Camille Bordey (Sara Martins) kieruje się instynktem.".to_string(), x: 224, y: 346, width: 590, height: 12, ..Default::default() },
+            DetectedLine { text: "133 razy".to_string(), x: 134, y: 354, width: 52, height: 10, ..Default::default() },
+            DetectedLine { text: "Funkcjonariusz Dwayne Myers (Danny John-)ules) według Richarda za bardzo spoufala się z".to_string(), x: 224, y: 359, width: 555, height: 12, ..Default::default() },
+            DetectedLine { text: "przestępcami, a sierżant Fidel Best (Gary Carr) jest uczciwy i szczery do bólu. Tymczasem w".to_string(), x: 224, y: 372, width: 564, height: 12, ..Default::default() },
+            DetectedLine { text: "Komentarze: I".to_string(), x: 75, y: 380, width: 87, height: 8, ..Default::default() },
+            DetectedLine { text: "malowniczym miejscu".to_string(), x: 224, y: 385, width: 120, height: 11, ..Default::default() },
+            DetectedLine { text: "*[Zobacz cały opis]«".to_string(), x: 224, y: 424, width: 114, height: 11, ..Default::default() },
+            DetectedLine { text: "Przeg ląd aj".to_string(), x: 409, y: 490, width: 70, height: 12, ..Default::default() },
+            DetectedLine { text: "< < Poprzdnia".to_string(), x: 346, y: 535, width: 91, height: 11, ..Default::default() },
+            DetectedLine { text: "Następna".to_string(), x: 461, y: 536, width: 58, height: 10, ..Default::default() },
+        ];
+
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793985696961_18ba89e2.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            enrich_lines_with_style(&bytes, &mut lines);
+
+            // 1. Verify that Key: Value lines are NOT merged together
+            let prod = lines.iter().find(|l| l.text.contains("Produkda")).expect("Produkcja should exist");
+            assert_eq!(prod.text, "Produkda: Wielka Brytania", "Produkcja must NOT merge with Gatunek");
+
+            let gatunek = lines.iter().find(|l| l.text.contains("Gatunek")).expect("Gatunek should exist");
+            assert_eq!(gatunek.text, "Gatunek: Komedia kryminalna", "Gatunek must NOT merge with Premiera");
+
+            let liczba_s = lines.iter().find(|l| l.text.contains("Liczba serii")).expect("Liczba serii should exist");
+            assert_eq!(liczba_s.text, "Liczba serii 8", "Liczba serii must remain isolated");
+
+            // 2. Verify that the synopsis paragraph is merged into 1 cohesive block
+            let synopsis = lines.iter().find(|l| l.text.contains("inspektor Richard Poole")).expect("Synopsis must exist");
+            assert!(synopsis.text.contains("malowniczym miejscu"), "All synopsis lines must form 1 cohesive block");
+            assert!(!synopsis.text.contains("Liczba odcinków"), "Synopsis must NOT contain table metadata");
+            assert!(!synopsis.text.contains("Zobacz cały opis"), "Synopsis must NOT absorb footer button");
+
+            // 3. Verify that Przeglądaj button background is metallic/grey, NOT white (#ffffff)
+            let button = lines.iter().find(|l| l.text.contains("Przeg ląd aj")).expect("Button must exist");
+            let btn_bg = button.bg_color.as_deref().unwrap_or("");
+            assert_ne!(btn_bg, "#ffffff", "Silver button must NOT sample pure white text as background!");
+
+            println!("Torrent test passed! Remaining blocks count: {}", lines.len());
+        }
     }
 }

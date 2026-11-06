@@ -383,18 +383,28 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
           {lines && lines.length > 0 ? (
             lines.map((line, idx) => {
               const lineText = line.translated_text || (lines.length === 1 ? text : (transLines[idx] || line.text));
+              if (!lineText) return null;
+
+              // If translated text is identical to source text (e.g. unchanged native UI or language bypass),
+              // skip drawing an overlay box so the native, pristine OS graphics remain visible!
+              const isUnchanged = lineText.trim().toLowerCase() === line.text.trim().toLowerCase();
+              if (isUnchanged) {
+                return null;
+              }
+
               const lineH = line.height || 20;
 
               const lineBold = line.is_bold ?? false;
               const lineBg = line.bg_color || bgColor;
               const lineTextCol = line.text_color || textColor;
 
-              // Font size: calibrated to native typographic scale (minimum 13px, default 14-15px for body)
-              const baseFont = (line.font_size && line.font_size >= 12)
+              // Font size: calibrated to native typographic scale (minimum 11-13px, default 14-15px for body)
+              const baseFont = (line.font_size && line.font_size >= 11)
                 ? line.font_size
                 : Math.max(14, Math.round(lineH * 0.84));
 
-              let effectiveFont = Math.max(13, Math.min(34, baseFont + fontSizeOffset));
+              const minFont = baseFont <= 12 ? 11 : 13;
+              let effectiveFont = Math.max(minFont, Math.min(34, baseFont + fontSizeOffset));
               const transLen = Math.max(1, lineText.length);
 
               // Check if another line is horizontally adjacent ON THE SAME VERTICAL ROW
@@ -436,7 +446,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               // Left-aligned anchor & vertical container expansion without clipping
               const patchH = isMultiLine
                 ? Math.max(lineH + 4, Math.ceil(transLen / Math.max(20, Math.floor(line.width / (effectiveFont * 0.58)))) * Math.round(effectiveFont * 1.35))
-                : Math.max(lineH + 4, Math.round(effectiveFont * 1.35));
+                : Math.max(lineH + 2, Math.round(effectiveFont * 1.30));
               const patchTop = isMultiLine
                 ? Math.max(0, line.y - 2)
                 : Math.max(0, line.y - Math.round((patchH - lineH) / 2));
@@ -446,7 +456,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               // for single-line, fully cover the source text while expanding to fit translation up to column boundary
               const desiredW = isMultiLine
                 ? Math.min(Math.max(line.width + 16, Math.min(estimatedTransWidth + 12, maxAvailableW)), maxAvailableW)
-                : Math.max(line.width + 8, Math.min(estimatedTransWidth + 10, maxAvailableW));
+                : Math.min(Math.max(line.width + 6, estimatedTransWidth + 8), maxAvailableW);
               const patchW = Math.min(maxAvailableW, desiredW);
 
               // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button)

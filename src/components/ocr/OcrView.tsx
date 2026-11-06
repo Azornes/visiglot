@@ -1171,20 +1171,32 @@ export const OcrView = ({
     const trimmed = rawText.trim();
     if (!trimmed) return rawText;
 
-    // 1. Pure literal handles & identifiers: r/sub, u/user, @mention, URLs, domain names, file names
+    // 1. Language bypass: If target is Polish and text already contains Polish diacritics, keep unchanged!
+    if (targetLang.toLowerCase().startsWith('pl') && /[ąćęłńóśźż]/i.test(trimmed)) {
+      return trimmed;
+    }
+
+    // 2. Pure literal handles & identifiers: r/sub, u/user, @mention, URLs, file paths, dotfiles, code folders
     const isPureHandle =
       /^r\/[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^u\/[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^@[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^#[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^https?:\/\/\S+$/i.test(trimmed) ||
-      /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|js|py|html|png|jpg|mp4|exe|dll|json)$/i.test(trimmed);
+      /^\.[A-Za-z0-9_-]+$/.test(trimmed) ||
+      /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|yml|yaml|ini|cfg)$/i.test(trimmed) ||
+      /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib)$/i.test(trimmed);
 
     if (isPureHandle) {
       return trimmed;
     }
 
-    // 2. Lines starting with a handle followed by text (e.g. "r/GeminiPRO 360 members", "u/silvxxz OP • 14 godz. temu")
+    // 3. Pure punctuation, numbers, timestamps (e.g. "2019-10-01 00:50:08", "108.78 GB", "1 - 28", "133 razy")
+    if (!/[A-Za-z\p{L}]/u.test(trimmed) || /^\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/.test(trimmed)) {
+      return trimmed;
+    }
+
+    // 4. Lines starting with a handle followed by text (e.g. "r/GeminiPRO 360 members", "u/silvxxz OP • 14 godz. temu")
     const handlePrefixMatch = trimmed.match(/^((?:r|u)\/[A-Za-z0-9_]+|@[A-Za-z0-9_]+)\s+(.+)$/i);
     if (handlePrefixMatch) {
       const handle = handlePrefixMatch[1];
@@ -1197,7 +1209,7 @@ export const OcrView = ({
       }
     }
 
-    // 3. General translation
+    // 5. General translation
     try {
       const trans = await api.translateText(trimmed, sourceLang, targetLang);
       return trans.trim() || trimmed;
