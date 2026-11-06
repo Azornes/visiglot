@@ -210,6 +210,14 @@ export function groupTranslators(dynamicTranslators: DynamicTranslatorInfo[] = [
   const llmDynamic: DynamicTranslatorInfo[] = [];
 
   for (const t of dynamicTranslators) {
+    // Skip disabled plugins and developer boilerplate templates
+    if (
+      !t.enabled ||
+      t.id.toLowerCase().includes('template') ||
+      t.id.toLowerCase().includes('example')
+    ) {
+      continue;
+    }
     const meta = getTranslatorMeta(t.id);
     if (meta.category === 'api_key') {
       apiKeyDynamic.push(t);

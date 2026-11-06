@@ -17,6 +17,9 @@ import {
   Mic,
   MicOff,
   ShieldCheck,
+  Eye,
+  EyeOff,
+  AlertCircle,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -180,11 +183,19 @@ export const OcrView = ({
     { id: 'tesseract', label: 'Tesseract', tag: 'Offline' },
     { id: 'baidu', label: 'Baidu AIP', tag: 'API Key' },
     { id: 'capture2text', label: 'Capture2Text', tag: 'Offline' },
-    ...dynamicOcrEngines.map((d) => ({
-      id: d.id,
-      label: d.name,
-      tag: 'Wtyczka',
-    })),
+    ...dynamicOcrEngines
+      .filter(
+        (d) =>
+          d.enabled &&
+          !d.id.toLowerCase().includes('template') &&
+          !d.id.toLowerCase().includes('example') &&
+          d.id !== 'google_vision_free'
+      )
+      .map((d) => ({
+        id: d.id,
+        label: d.name,
+        tag: 'Wtyczka',
+      })),
   ];
 
   const ocrEnginesList = useMemo(() => [
@@ -192,6 +203,7 @@ export const OcrView = ({
       id: 'windows_ocr',
       label: 'Windows OCR',
       desc: 'Natywny WinRT offline',
+      unreadyReason: 'Niedostępny',
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
@@ -200,6 +212,7 @@ export const OcrView = ({
       id: 'google_free',
       label: 'Google Free',
       desc: 'Szybki endpoint API',
+      unreadyReason: 'Wymaga połączenia z siecią',
       tag: 'Web Free',
       badgeStyle: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
       hasCaptcha: true,
@@ -208,6 +221,7 @@ export const OcrView = ({
       id: 'tesseract',
       label: 'Tesseract',
       desc: 'Lokalny binarny silnik',
+      unreadyReason: 'Brak tesseract.exe (ustaw w Ustawieniach)',
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
@@ -216,6 +230,7 @@ export const OcrView = ({
       id: 'rapid_ocr',
       label: 'RapidOCR',
       desc: 'ONNX Runtime',
+      unreadyReason: 'Wymaga Python / biblioteki rapidocr',
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
@@ -224,6 +239,7 @@ export const OcrView = ({
       id: 'baidu',
       label: 'Baidu AIP',
       desc: 'REST API Chiny',
+      unreadyReason: 'Brak klucza API (podaj w Ustawieniach)',
       tag: 'Klucz API',
       badgeStyle: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
       hasCaptcha: false,
@@ -232,19 +248,76 @@ export const OcrView = ({
       id: 'capture2text',
       label: 'Capture2Text',
       desc: 'Narzędzie zewnętrzne',
+      unreadyReason: 'Brak Capture2Text_CLI.exe (podaj w Ustawieniach)',
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
     },
-    ...dynamicOcrEngines.map((d) => ({
-      id: d.id,
-      label: d.name,
-      desc: d.description || 'Wtyczka OCR',
-      tag: 'Wtyczka',
-      badgeStyle: 'bg-violet-500/15 text-violet-400 border-violet-500/25',
-      hasCaptcha: false,
-    })),
+    ...dynamicOcrEngines
+      .filter(
+        (d) =>
+          d.enabled &&
+          !d.id.toLowerCase().includes('template') &&
+          !d.id.toLowerCase().includes('example') &&
+          d.id !== 'google_vision_free'
+      )
+      .map((d) => ({
+        id: d.id,
+        label: d.name,
+        desc: d.description || 'Wtyczka OCR',
+        unreadyReason: 'Wtyczka wyłączona',
+        tag: 'Wtyczka',
+        badgeStyle: 'bg-violet-500/15 text-violet-400 border-violet-500/25',
+        hasCaptcha: false,
+      })),
   ], [dynamicOcrEngines]);
+
+  // OCR Engines Availability State (checks actual EXE presence and API credentials)
+  const [ocrAvailability, setOcrAvailability] = useState<Record<string, boolean>>(() => ({
+    windows_ocr: true,
+    google_free: true,
+    rapid_ocr: true,
+    tesseract: Boolean(settings.ocr.tesseract_exe_path?.trim()),
+    capture2text: Boolean(settings.ocr.capture2text_exe_path?.trim()),
+    baidu: Boolean(settings.ocr.baidu_api_key?.trim() && settings.ocr.baidu_secret_key?.trim()),
+  }));
+
+  const [hideUnreadyOcr, setHideUnreadyOcr] = useState<boolean>(() => {
+    return localStorage.getItem('ocr_hide_unready') === 'true';
+  });
+
+  const toggleHideUnreadyOcr = () => {
+    setHideUnreadyOcr((prev) => {
+      const next = !prev;
+      localStorage.setItem('ocr_hide_unready', String(next));
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    api.checkOcrEnginesAvailability()
+      .then(setOcrAvailability)
+      .catch((err) => {
+        console.warn('Backend OCR availability check fallback:', err);
+      });
+  }, [settings.ocr]);
+
+  const visibleOcrEngines = useMemo(() => {
+    if (!hideUnreadyOcr) return ocrEnginesList;
+    return ocrEnginesList.filter((engine) => ocrAvailability[engine.id] !== false);
+  }, [ocrEnginesList, hideUnreadyOcr, ocrAvailability]);
+
+  const hiddenCount = ocrEnginesList.length - visibleOcrEngines.length;
+
+  // Fallback if currently active single engine is hidden by filter
+  useEffect(() => {
+    if (hideUnreadyOcr && ocrAvailability[activeSingleOcrEngine] === false) {
+      const firstReady = ocrEnginesList.find((e) => ocrAvailability[e.id] !== false);
+      if (firstReady && firstReady.id !== activeSingleOcrEngine) {
+        setActiveSingleOcrEngine(firstReady.id);
+      }
+    }
+  }, [hideUnreadyOcr, ocrAvailability, activeSingleOcrEngine, ocrEnginesList]);
 
   const translationGroups = useMemo<SearchableSelectGroup[]>(() => {
     const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
@@ -744,7 +817,7 @@ export const OcrView = ({
       );
       const ocrMs = Math.round(performance.now() - t0);
       setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-      await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results);
+      await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results, res.bounds);
     } catch (err: unknown) {
       setStatusMessage(`Błąd OCR: ${err}`);
     } finally {
@@ -780,7 +853,7 @@ export const OcrView = ({
           ? `Multi-OCR (${multiResults.length} silników: ${ocrMs}ms)`
           : `OCR: ${ocrMs ? `${ocrMs}ms` : ''}`;
       setStatusMessage(`${ocrInfo}. Tłumaczenie...`);
-      await runTranslation(recognized);
+      await runTranslation(recognized, bounds);
     } else {
       setStatusMessage(
         isMultiOcr && multiResults?.length
@@ -1020,37 +1093,63 @@ export const OcrView = ({
               <h3>Silniki OCR</h3>
             </div>
 
-            {/* Segmented Mode Switch: Single vs Multi-Engine */}
-            <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-xs">
+            <div className="flex items-center gap-1.5">
+              {/* Filter Button: Only Configured / All */}
               <button
                 type="button"
-                onClick={() => handleToggleMultiOcr(false)}
-                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
-                  !isMultiOcr
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                onClick={toggleHideUnreadyOcr}
+                className={`px-2 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition-all cursor-pointer ${
+                  hideUnreadyOcr
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35 shadow-xs'
+                    : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
                 }`}
-                title="Pojedynczy silnik OCR (szybki, standardowy)"
+                title={
+                  hideUnreadyOcr
+                    ? `Ukryto ${hiddenCount} nieskonfigurowanych silników. Kliknij, aby pokazać wszystkie.`
+                    : 'Ukryj silniki OCR wymagające konfiguracji (brak pliku exe lub klucza API)'
+                }
               >
-                <span>Single</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleMultiOcr(true)}
-                className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
-                  isMultiOcr
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title="Porównanie współbieżne wielu silników OCR"
-              >
-                <span>Multi</span>
-                {isMultiOcr && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">
-                    {selectedMultiOcrEngines.length}
+                {hideUnreadyOcr ? <EyeOff size={12} /> : <Eye size={12} />}
+                <span>{hideUnreadyOcr ? 'Tylko gotowe' : 'Wszystkie'}</span>
+                {hideUnreadyOcr && hiddenCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/25 text-emerald-300 text-[10px] font-bold">
+                    -{hiddenCount}
                   </span>
                 )}
               </button>
+
+              {/* Segmented Mode Switch: Single vs Multi-Engine */}
+              <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleToggleMultiOcr(false)}
+                  className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
+                    !isMultiOcr
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                  title="Pojedynczy silnik OCR (szybki, standardowy)"
+                >
+                  <span>Single</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleMultiOcr(true)}
+                  className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
+                    isMultiOcr
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                  title="Porównanie współbieżne wielu silników OCR"
+                >
+                  <span>Multi</span>
+                  {isMultiOcr && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">
+                      {selectedMultiOcrEngines.length}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1066,10 +1165,11 @@ export const OcrView = ({
 
             {/* OCR Engines 2-Column Grid */}
             <div className="grid grid-cols-2 gap-2 text-xs">
-              {ocrEnginesList.map((engine) => {
+              {visibleOcrEngines.map((engine) => {
                 const isSelected = isMultiOcr
                   ? selectedMultiOcrEngines.includes(engine.id)
                   : activeSingleOcrEngine === engine.id;
+                const isReady = ocrAvailability[engine.id] !== false;
 
                 return (
                   <div
@@ -1096,7 +1196,9 @@ export const OcrView = ({
                     className={`group relative flex items-center gap-2.5 p-2 rounded-xl border transition-all cursor-pointer select-none text-left ${
                       isSelected
                         ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
-                        : 'bg-[var(--control-bg)]/40 border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]/70'
+                        : isReady
+                        ? 'bg-[var(--control-bg)]/40 border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]/70'
+                        : 'bg-[var(--control-bg)]/20 border-dashed border-[var(--border)]/70 opacity-75 hover:opacity-100 hover:border-amber-500/40'
                     }`}
                   >
                     {/* Brand Icon Container */}
@@ -1129,13 +1231,27 @@ export const OcrView = ({
                               <ShieldCheck size={12} color="var(--accent)" />
                             </button>
                           )}
-                          <span className={`text-[9px] font-medium px-1.5 py-0.2 rounded-full border leading-normal ${engine.badgeStyle}`}>
-                            {engine.tag}
-                          </span>
+                          {isReady ? (
+                            <span className={`text-[9px] font-medium px-1.5 py-0.2 rounded-full border leading-normal ${engine.badgeStyle}`}>
+                              {engine.tag}
+                            </span>
+                          ) : (
+                            <span
+                              className="text-[9px] font-medium px-1.5 py-0.2 rounded-full border bg-amber-500/15 text-amber-400 border-amber-500/25 flex items-center gap-1"
+                              title={engine.unreadyReason}
+                            >
+                              <AlertCircle size={9} /> Brak konfig.
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <span className="text-[10.5px] text-[var(--fg-dim)] block truncate opacity-85 mt-0.5">
-                        {engine.desc}
+                      <span
+                        className={`text-[10.5px] block truncate mt-0.5 ${
+                          isReady ? 'text-[var(--fg-dim)] opacity-85' : 'text-amber-400/80 font-medium'
+                        }`}
+                        title={!isReady ? engine.unreadyReason : engine.desc}
+                      >
+                        {!isReady ? engine.unreadyReason : engine.desc}
                       </span>
                     </div>
 
@@ -1167,6 +1283,23 @@ export const OcrView = ({
                 );
               })}
             </div>
+
+            {/* Hint bar when unconfigured engines are hidden */}
+            {hideUnreadyOcr && hiddenCount > 0 && (
+              <div className="text-[11px] text-[var(--fg-dim)] bg-[rgba(0,0,0,0.18)] px-2.5 py-1.5 rounded-lg border border-[var(--border)]/60 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <EyeOff size={12} className="text-emerald-400" />
+                  <span>Ukryto {hiddenCount} {hiddenCount === 1 ? 'nieskonfigurowany silnik' : 'nieskonfigurowane silniki'}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleHideUnreadyOcr}
+                  className="text-[var(--accent)] hover:underline font-medium cursor-pointer"
+                >
+                  Pokaż wszystkie
+                </button>
+              </div>
+            )}
 
             {/* Last OCR Area Mode Selection */}
             <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">

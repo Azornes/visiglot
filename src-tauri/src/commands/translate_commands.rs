@@ -125,37 +125,36 @@ pub fn show_game_hud(
 ) -> Result<(), String> {
     use tauri::{Emitter, Manager};
     if let Some(hud) = app_handle.get_webview_window("game-hud") {
-        let min_w = 260u32;
-        let max_w = 900u32;
-        let mut target_w = width.unwrap_or(440).clamp(min_w, max_w);
-        let mut target_h = height.unwrap_or(120).clamp(70, 600);
+        let sel_w = width.unwrap_or(280).max(60);
+        let sel_h = height.unwrap_or(36).max(24);
 
-        if target_w < 320 {
-            target_w = 360;
-        }
-
-        if text.len() > 120 {
-            target_h = target_h.max(140);
-        }
-        if text.len() > 250 {
-            target_h = target_h.max(200);
-        }
+        // Window size strictly matches the selected area geometry (like original Python)
+        let target_w = sel_w;
+        let target_h = sel_h.max(28);
 
         let _ = hud.set_size(tauri::PhysicalSize::new(target_w, target_h));
 
         if let (Some(cur_x), Some(cur_y)) = (x, y) {
-            let src_box_h = height.unwrap_or(50) as i32;
-            let target_y = if cur_y - (target_h as i32) > 20 {
-                cur_y - (target_h as i32) - 10
+            // Position directly above the selected text: cur_y - target_h
+            // (If at top edge of screen, place directly below: cur_y + sel_h)
+            let target_y = if cur_y - (target_h as i32) >= 0 {
+                cur_y - (target_h as i32)
             } else {
-                cur_y + src_box_h + 10
+                cur_y + (sel_h as i32)
             };
-            let _ = hud.set_position(tauri::PhysicalPosition::new(cur_x.max(10), target_y.max(10)));
+            let _ = hud.set_position(tauri::PhysicalPosition::new(cur_x, target_y));
         }
 
         let _ = hud.set_always_on_top(true);
         let _ = hud.show();
-        let _ = hud.emit("game-hud-update", serde_json::json!({ "text": text }));
+        let _ = hud.emit(
+            "game-hud-update",
+            serde_json::json!({
+                "text": text,
+                "width": target_w,
+                "height": target_h
+            }),
+        );
     }
     Ok(())
 }

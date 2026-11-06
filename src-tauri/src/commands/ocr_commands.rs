@@ -391,3 +391,30 @@ pub async fn close_google_captcha_resolver(app: tauri::AppHandle) -> Result<(), 
     }
     Ok(())
 }
+
+#[tauri::command]
+pub fn check_ocr_engines_availability(
+    settings: State<'_, Arc<SettingsManager>>,
+) -> Result<std::collections::HashMap<String, bool>, String> {
+    let current_settings = settings.get();
+    let mut map = std::collections::HashMap::new();
+    let ids = [
+        "windows_ocr",
+        "google_free",
+        "tesseract",
+        "rapid_ocr",
+        "baidu",
+        "capture2text",
+    ];
+    for id in ids {
+        if let Some((_, provider)) = OcrEngineManager::build_provider(id, &current_settings.ocr) {
+            map.insert(id.to_string(), provider.is_available());
+        } else {
+            map.insert(id.to_string(), false);
+        }
+    }
+    for dyn_p in list_dyn_ocr() {
+        map.insert(dyn_p.id, dyn_p.enabled);
+    }
+    Ok(map)
+}

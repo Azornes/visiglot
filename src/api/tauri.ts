@@ -100,6 +100,10 @@ export const api = {
     return await invoke<boolean>('toggle_dynamic_ocr_engine', { id, enabled });
   },
 
+  async checkOcrEnginesAvailability(): Promise<Record<string, boolean>> {
+    return await invoke<Record<string, boolean>>('check_ocr_engines_availability');
+  },
+
   async openGoogleCaptchaResolver(mode?: 'online' | 'local'): Promise<void> {
     return await invoke<void>('open_google_captcha_resolver', { mode: mode || null });
   },

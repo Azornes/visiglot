@@ -97,6 +97,12 @@ body {
   user-select: none;
 }
 
+body.bg-transparent-hud,
+html.bg-transparent-hud {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
   color: var(--fg-heading);
