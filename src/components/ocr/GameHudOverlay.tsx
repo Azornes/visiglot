@@ -428,17 +428,16 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               let estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
 
               // Multi-line wrap decision:
-              // 1. Physically multi-line block (lineH >= 24)
-              // 2. Long prose text (> 55 chars)
-              // 3. Translated title or sentence whose translated length exceeds available width (wrap instead of cutting words!)
+              // A block is multi-line ONLY if physical line count > 1, or contains explicit newline,
+              // or long prose text with height >= 32px. Single-line titles/badges NEVER wrap!
               const isMultiLine =
-                lineH >= 24 ||
-                (lineText.length > 55 && !lineBold) ||
-                (estimatedTransWidth > maxAvailableW && transLen >= 28);
+                (line.line_count !== undefined ? line.line_count > 1 : false) ||
+                lineText.includes('\n') ||
+                (line.line_count === undefined && lineH >= 32 && lineText.length >= 48 && !lineBold);
 
-              // Auto-fit font size ONLY for single-line titles/badges that slightly exceed maxAvailableW
-              if (!isMultiLine && estimatedTransWidth > maxAvailableW && effectiveFont > 12) {
-                while (effectiveFont > 12 && Math.round(transLen * (effectiveFont * charFactor)) > maxAvailableW) {
+              // Auto-fit font size for single-line titles/badges/table cells that exceed maxAvailableW
+              if (!isMultiLine && estimatedTransWidth > maxAvailableW && effectiveFont > 11) {
+                while (effectiveFont > 11 && Math.round(transLen * (effectiveFont * charFactor)) > maxAvailableW) {
                   effectiveFont--;
                 }
               }
@@ -457,7 +456,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               const desiredW = isMultiLine
                 ? Math.min(Math.max(line.width + 16, Math.min(estimatedTransWidth + 12, maxAvailableW)), maxAvailableW)
                 : Math.min(Math.max(line.width + 6, estimatedTransWidth + 8), maxAvailableW);
-              const patchW = Math.min(maxAvailableW, desiredW);
+              const patchW = Math.max(line.width + 4, Math.min(maxAvailableW, desiredW));
 
               // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button)
               const isBadgeOrPill =

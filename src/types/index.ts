@@ -1,3 +1,41 @@
+export interface RegexRule {
+  id: string;
+  name: string;
+  pattern: string;
+  replacement: string;
+  enabled: boolean;
+}
+
+export interface TextCleanSettings {
+  enabled: boolean;
+  remove_duplicate_chars: boolean;
+  max_duplicate_chars: number;
+  trim_symbols_noise: boolean;
+  remove_empty_lines: boolean;
+  remove_dialogue_brackets: boolean;
+  custom_rules: RegexRule[];
+}
+
+export interface HookProcessInfo {
+  pid: number;
+  name: string;
+  title: string;
+  is_anticheat_protected?: boolean;
+  anticheat_name?: string | null;
+}
+
+export interface HookStatus {
+  is_attached: boolean;
+  pid?: number | null;
+  process_name?: string | null;
+}
+
+export interface TextHookEventPayload {
+  text: string;
+  pid: number;
+  process_name: string;
+}
+
 export interface OcrSettings {
   active_engine?: string;
   is_multi_engine?: boolean;
@@ -20,6 +58,7 @@ export interface OcrSettings {
   baidu_api_key: string;
   baidu_secret_key: string;
   google_vision_creds_path: string;
+  text_clean?: TextCleanSettings;
 }
 
 export interface GrokWebStatus {
@@ -201,6 +240,7 @@ export interface DetectedLine {
   bg_color?: string;
   font_size?: number;
   is_bold?: boolean;
+  line_count?: number;
   color_spans?: ColorSpan[];
 }
 
