@@ -66,23 +66,30 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     top: number;
     left: number;
     width: number;
+    maxHeight: number;
     placement: 'bottom' | 'top';
   }>({
     top: 0,
     left: 0,
     width: 0,
+    maxHeight: 500,
     placement: 'bottom',
   });
 
   const updateMenuPosition = useCallback(() => {
     if (!buttonRef.current) return;
     const rect = buttonRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const estimatedMenuHeight = 320;
+    const margin = 16;
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
 
+    // Minimum sensible height is ~240px; if space below is >= 260px or more than space above, open bottom
     const placement: 'bottom' | 'top' =
-      spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow ? 'top' : 'bottom';
+      spaceBelow < 260 && spaceAbove > spaceBelow ? 'top' : 'bottom';
+
+    const availableSpace = placement === 'bottom' ? spaceBelow : spaceAbove;
+    // Cap at 750px or 85% of window height so it never exceeds window, but is as tall as possible
+    const maxHeight = Math.max(220, Math.min(availableSpace, Math.floor(window.innerHeight * 0.85), 750));
 
     const targetWidth = Math.max(rect.width, 320);
     let left = rect.left;
@@ -96,6 +103,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       top,
       left,
       width: targetWidth,
+      maxHeight,
       placement,
     });
   }, []);
@@ -329,11 +337,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               left: `${menuCoords.left}px`,
               width: `${menuCoords.width}px`,
               transform: menuCoords.placement === 'top' ? 'translateY(-100%)' : 'none',
-              maxHeight: 'min(420px, calc(100vh - 30px))',
+              maxHeight: `${menuCoords.maxHeight}px`,
             }}
           >
             {/* Live Search Input Bar */}
-            <div className="p-2 border-b border-[#383632] bg-[#161615]">
+            <div className="p-2 border-b border-[#383632] bg-[#161615] shrink-0">
               <div className="relative flex items-center">
                 <Search size={14} className="absolute left-2.5 text-[var(--fg-dim)]" />
                 <input
@@ -360,8 +368,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               </div>
             </div>
 
-            {/* Options List */}
-            <div ref={listRef} className="max-h-72 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[#1c1c1b]">
+            {/* Options List - Dynamic Full Height to display maximum visible items */}
+            <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[#1c1c1b]">
               {filteredGroups.length === 0 ? (
                 <div className="py-6 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-1.5">
                   <Search size={20} className="opacity-30" />
@@ -396,7 +404,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                             onChange(option.value);
                             setIsOpen(false);
                           }}
-                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all ${
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-all ${
                             isSelected
                               ? 'bg-[var(--accent)]/20 text-white border border-[var(--accent)]/50'
                               : isHighlighted
