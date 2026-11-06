@@ -417,23 +417,26 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               const charFactor = (lineBold || effectiveFont >= 17) ? 0.68 : 0.60;
               let estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
 
-              // If translation exceeds available column width, first attempt slight font scale down
-              while (effectiveFont > 12 && estimatedTransWidth > maxAvailableW) {
-                effectiveFont--;
-                estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
-              }
-
               // Multi-line wrap decision:
-              // 1. Physically multi-line block (lineH >= 26)
+              // 1. Physically multi-line block (lineH >= 24)
               // 2. Long prose text (> 55 chars)
               // 3. Translated title or sentence whose translated length exceeds available width (wrap instead of cutting words!)
               const isMultiLine =
-                lineH >= 26 ||
+                lineH >= 24 ||
                 (lineText.length > 55 && !lineBold) ||
                 (estimatedTransWidth > maxAvailableW && transLen >= 28);
 
+              // Auto-fit font size ONLY for single-line titles/badges that slightly exceed maxAvailableW
+              if (!isMultiLine && estimatedTransWidth > maxAvailableW && effectiveFont > 12) {
+                while (effectiveFont > 12 && Math.round(transLen * (effectiveFont * charFactor)) > maxAvailableW) {
+                  effectiveFont--;
+                }
+              }
+
               // Left-aligned anchor & vertical container expansion without clipping
-              const patchH = Math.max(lineH + 4, Math.round(effectiveFont * 1.35));
+              const patchH = isMultiLine
+                ? Math.max(lineH + 4, Math.ceil(transLen / Math.max(20, Math.floor(line.width / (effectiveFont * 0.58)))) * Math.round(effectiveFont * 1.35))
+                : Math.max(lineH + 4, Math.round(effectiveFont * 1.35));
               const patchTop = isMultiLine
                 ? Math.max(0, line.y - 2)
                 : Math.max(0, line.y - Math.round((patchH - lineH) / 2));
@@ -461,13 +464,13 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                 <div
                   key={idx}
                   data-tauri-drag-region
-                  className={`absolute flex ${isMultiLine ? 'items-start' : 'items-center'} justify-start overflow-hidden pointer-events-auto`}
+                  className={`absolute ${isMultiLine ? 'block' : 'flex items-center justify-start'} overflow-hidden pointer-events-auto`}
                   style={{
                     left: `${patchLeft}px`,
                     top: `${patchTop}px`,
                     width: `${patchW}px`,
                     height: isMultiLine ? undefined : `${patchH}px`,
-                    minHeight: isMultiLine ? `${patchH}px` : undefined,
+                    minHeight: `${patchH}px`,
                     backgroundColor: lineBg,
                     borderRadius: patchRadius,
                     paddingLeft: isBadgeOrPill ? '8px' : '4px',
