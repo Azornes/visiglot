@@ -190,6 +190,7 @@ export interface DetectedLine {
   words: DetectedWord[];
   translated_text?: string;
   text_color?: string;
+  accent_color?: string;
   bg_color?: string;
   font_size?: number;
   is_bold?: boolean;

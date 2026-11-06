@@ -263,6 +263,31 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   };
 
+  // Helper to render mixed-color text lines (e.g. muted text with blue links/issue tags like #2372)
+  const renderFormattedLineText = (lineText: string, baseColor: string, accentColor?: string) => {
+    const effectiveAccent = accentColor || (isDark ? '#58a6ff' : '#0969da');
+
+    const tokenRegex = /(\(#[0-9a-zA-Z_-]+\)|#[0-9]+|https?:\/\/[^\s)]+|[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+|\b[0-9a-f]{7,8}\b)/g;
+    if (!tokenRegex.test(lineText)) {
+      return <span style={{ color: baseColor }}>{lineText}</span>;
+    }
+
+    const parts = lineText.split(tokenRegex);
+    return (
+      <>
+        {parts.map((part, i) => {
+          if (!part) return null;
+          const isToken = /^(\(#[0-9a-zA-Z_-]+\)|#[0-9]+|https?:\/\/[^\s)]+|[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+|[0-9a-f]{7,8})$/.test(part);
+          return (
+            <span key={i} style={{ color: isToken ? effectiveAccent : baseColor }}>
+              {part}
+            </span>
+          );
+        })}
+      </>
+    );
+  };
+
   const isDark = colorProfile?.is_dark_bg ?? true;
   const textColor = colorProfile?.text_color || '#ffffff';
   const bgColor = colorProfile?.bg_color
@@ -366,14 +391,13 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                       lineBold ? 'font-medium' : 'font-normal'
                     }`}
                     style={{
-                      color: lineTextCol,
                       fontSize: `${lineFont}px`,
                       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
                       textShadow: 'none', // Crisp native rendering without smearing black stroke
                       lineHeight: 1.15,
                     }}
                   >
-                    {lineText}
+                    {renderFormattedLineText(lineText, lineTextCol, line.accent_color)}
                   </span>
                 </div>
               );

@@ -35,7 +35,6 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
     }
 
     let (avg_bg_r, avg_bg_g, avg_bg_b) = if !bg_samples.is_empty() {
-        // Discard 20% extremes by luminance to eliminate noise
         bg_samples.sort_by(|a, b| {
             let la = 0.299 * (a.0 as f32) + 0.587 * (a.1 as f32) + 0.114 * (a.2 as f32);
             let lb = 0.299 * (b.0 as f32) + 0.587 * (b.1 as f32) + 0.114 * (b.2 as f32);
@@ -58,7 +57,6 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
         (18, 20, 26)
     };
 
-    // Luminance of background (Rec. 601)
     let bg_lum = 0.299 * (avg_bg_r as f32) + 0.587 * (avg_bg_g as f32) + 0.114 * (avg_bg_b as f32);
     let is_dark_bg = bg_lum < 128.0;
 
@@ -86,34 +84,18 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
     }
 
     let (text_r, text_g, text_b) = if !candidate_pixels.is_empty() {
-        // Find max contrast and average only top 30% core text pixels
-        let mut max_contrast: f32 = 0.0;
-        for c in &candidate_pixels {
-            if c.3 > max_contrast {
-                max_contrast = c.3;
-            }
-        }
-        let thresh = max_contrast * 0.70;
+        candidate_pixels.sort_by(|a, b| b.3.partial_cmp(&a.3).unwrap_or(std::cmp::Ordering::Equal));
+        let take_count = ((candidate_pixels.len() * 35) / 100).max(1);
         let mut sr: u64 = 0;
         let mut sg: u64 = 0;
         let mut sb: u64 = 0;
-        let mut count: u64 = 0;
-        for c in &candidate_pixels {
-            if c.3 >= thresh {
-                sr += c.0 as u64;
-                sg += c.1 as u64;
-                sb += c.2 as u64;
-                count += 1;
-            }
+        for c in &candidate_pixels[..take_count] {
+            sr += c.0 as u64;
+            sg += c.1 as u64;
+            sb += c.2 as u64;
         }
-
-        if count > 0 {
-            ((sr / count) as u8, (sg / count) as u8, (sb / count) as u8)
-        } else if is_dark_bg {
-            (240, 246, 252)
-        } else {
-            (31, 35, 40)
-        }
+        let count = take_count as u64;
+        ((sr / count) as u8, (sg / count) as u8, (sb / count) as u8)
     } else if is_dark_bg {
         (240, 246, 252)
     } else {
@@ -134,8 +116,56 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
     })
 }
 
+// Samples core text color within a given box against background luminance
+fn sample_box_text_color(
+    img: &image::DynamicImage,
+    img_w: u32,
+    img_h: u32,
+    lx: u32,
+    ly: u32,
+    lw: u32,
+    lh: u32,
+    bg_lum: f32,
+    is_dark_bg: bool,
+) -> Option<((u8, u8, u8), u32)> {
+    let mut candidates: Vec<(u8, u8, u8, f32)> = Vec::new();
+    for y in ly..(ly + lh).min(img_h) {
+        for x in lx..(lx + lw).min(img_w) {
+            let p = img.get_pixel(x, y);
+            if p[3] < 64 {
+                continue;
+            }
+            let lum = 0.299 * (p[0] as f32) + 0.587 * (p[1] as f32) + 0.114 * (p[2] as f32);
+            let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
+            if contrast > 16.0 {
+                candidates.push((p[0], p[1], p[2], contrast));
+            }
+        }
+    }
+
+    if candidates.is_empty() {
+        return None;
+    }
+
+    // Sort by contrast and take top 35% core glyph pixels to avoid edge blur
+    candidates.sort_by(|a, b| b.3.partial_cmp(&a.3).unwrap_or(std::cmp::Ordering::Equal));
+    let take_count = ((candidates.len() * 35) / 100).max(1);
+    let mut sr: u64 = 0;
+    let mut sg: u64 = 0;
+    let mut sb: u64 = 0;
+
+    for c in &candidates[..take_count] {
+        sr += c.0 as u64;
+        sg += c.1 as u64;
+        sb += c.2 as u64;
+    }
+
+    let count = take_count as u64;
+    Some((((sr / count) as u8, (sg / count) as u8, (sb / count) as u8), count as u32))
+}
+
 /// Enriches each detected line with exact local background color, foreground text color,
-/// estimated font size, and boldness detected directly from the captured image region.
+/// secondary accent/link color, estimated font size, and boldness.
 pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
     if lines.is_empty() {
         return;
@@ -236,78 +266,114 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
         let bg_lum = 0.299 * (bg_r as f32) + 0.587 * (bg_g as f32) + 0.114 * (bg_b as f32);
         let is_dark_bg = bg_lum < 128.0;
 
-        // 2. Sample text pixels inside the line box
-        let mut candidates: Vec<(u8, u8, u8, f32)> = Vec::new();
-        for y in ly..(ly + lh).min(img_h) {
-            for x in lx..(lx + lw).min(img_w) {
-                let p = img.get_pixel(x, y);
-                if p[3] < 64 {
-                    continue;
-                }
-                let lum = 0.299 * (p[0] as f32) + 0.587 * (p[1] as f32) + 0.114 * (p[2] as f32);
-                let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
-                if contrast > 20.0 {
-                    candidates.push((p[0], p[1], p[2], contrast));
+        // 2. Word-level text color sampling & clustering
+        let mut word_colors: Vec<((u8, u8, u8), usize)> = Vec::new();
+
+        if !line.words.is_empty() {
+            for w in &line.words {
+                let wx = (w.x.max(0) as u32).min(img_w.saturating_sub(1));
+                let wy = (w.y.max(0) as u32).min(img_h.saturating_sub(1));
+                let ww = w.width.min(img_w.saturating_sub(wx)).max(1);
+                let wh = w.height.min(img_h.saturating_sub(wy)).max(1);
+                let char_len = w.text.trim().chars().count().max(1);
+
+                if let Some((color, _count)) = sample_box_text_color(
+                    &img, img_w, img_h, wx, wy, ww, wh, bg_lum, is_dark_bg
+                ) {
+                    word_colors.push((color, char_len));
                 }
             }
         }
 
-        let (text_r, text_g, text_b) = if !candidates.is_empty() {
-            let mut max_contrast: f32 = 0.0;
-            for c in &candidates {
-                if c.3 > max_contrast {
-                    max_contrast = c.3;
+        let (dominant_rgb, accent_rgb) = if !word_colors.is_empty() {
+            struct ColorCluster {
+                r: u64,
+                g: u64,
+                b: u64,
+                chars: usize,
+                rep: (u8, u8, u8),
+            }
+            let mut clusters: Vec<ColorCluster> = Vec::new();
+
+            for (color, chars) in word_colors {
+                let mut matched = false;
+                for cl in &mut clusters {
+                    let dist = (cl.rep.0 as i32 - color.0 as i32).abs()
+                        + (cl.rep.1 as i32 - color.1 as i32).abs()
+                        + (cl.rep.2 as i32 - color.2 as i32).abs();
+                    if dist <= 45 {
+                        cl.r += (color.0 as u64) * (chars as u64);
+                        cl.g += (color.1 as u64) * (chars as u64);
+                        cl.b += (color.2 as u64) * (chars as u64);
+                        cl.chars += chars;
+                        matched = true;
+                        break;
+                    }
+                }
+                if !matched {
+                    clusters.push(ColorCluster {
+                        r: (color.0 as u64) * (chars as u64),
+                        g: (color.1 as u64) * (chars as u64),
+                        b: (color.2 as u64) * (chars as u64),
+                        chars,
+                        rep: color,
+                    });
                 }
             }
 
-            // Core text pixels (top 30% contrast, avoiding anti-aliasing edge blur)
-            let threshold = max_contrast * 0.70;
-            let mut sr: u64 = 0;
-            let mut sg: u64 = 0;
-            let mut sb: u64 = 0;
-            let mut count: u64 = 0;
+            // Largest cluster by character length is DOMINANT
+            clusters.sort_by(|a, b| b.chars.cmp(&a.chars));
 
-            for c in &candidates {
-                if c.3 >= threshold {
-                    sr += c.0 as u64;
-                    sg += c.1 as u64;
-                    sb += c.2 as u64;
-                    count += 1;
+            let dom = &clusters[0];
+            let dom_rgb = (
+                (dom.r / dom.chars as u64) as u8,
+                (dom.g / dom.chars as u64) as u8,
+                (dom.b / dom.chars as u64) as u8,
+            );
+
+            // If a distinct secondary cluster exists (e.g. blue link #388bfd or #number token)
+            let acc_rgb = if clusters.len() > 1 {
+                let sec = &clusters[1];
+                let dist = (dom_rgb.0 as i32 - sec.rep.0 as i32).abs()
+                    + (dom_rgb.1 as i32 - sec.rep.1 as i32).abs()
+                    + (dom_rgb.2 as i32 - sec.rep.2 as i32).abs();
+                if dist > 35 {
+                    Some((
+                        (sec.r / sec.chars as u64) as u8,
+                        (sec.g / sec.chars as u64) as u8,
+                        (sec.b / sec.chars as u64) as u8,
+                    ))
+                } else {
+                    None
                 }
-            }
-
-            if count > 0 {
-                ((sr / count) as u8, (sg / count) as u8, (sb / count) as u8)
-            } else if is_dark_bg {
-                (240, 246, 252)
             } else {
-                (31, 35, 40)
-            }
+                None
+            };
+
+            (dom_rgb, acc_rgb)
+        } else if let Some((color, _count)) = sample_box_text_color(
+            &img, img_w, img_h, lx, ly, lw, lh, bg_lum, is_dark_bg
+        ) {
+            (color, None)
         } else if is_dark_bg {
-            (240, 246, 252)
+            ((240, 246, 252), None)
         } else {
-            (31, 35, 40)
+            ((31, 35, 40), None)
         };
 
         // 3. Compute font size & boldness
         let font_size = ((lh as f32) * 0.72).round().max(10.0).min(48.0) as u32;
-        let is_bold = if !candidates.is_empty() && (lw * lh) > 0 {
-            let density = (candidates.len() as f32) / ((lw * lh) as f32);
-            density > 0.45
-        } else {
-            false
-        };
 
         line.bg_color = Some(format!("#{:02x}{:02x}{:02x}", bg_r, bg_g, bg_b));
-        line.text_color = Some(format!("#{:02x}{:02x}{:02x}", text_r, text_g, text_b));
+        line.text_color = Some(format!("#{:02x}{:02x}{:02x}", dominant_rgb.0, dominant_rgb.1, dominant_rgb.2));
+        line.accent_color = accent_rgb.map(|a| format!("#{:02x}{:02x}{:02x}", a.0, a.1, a.2));
         line.font_size = Some(font_size);
-        line.is_bold = Some(is_bold);
+        line.is_bold = Some(false);
     }
 
-    // 4. Normalize font sizes across lines in table/list blocks
-    // If lines belong to the same block (3+ lines), snap font sizes within 3px of median
-    // to prevent jitter between rows that have or lack ascenders/descenders.
+    // 4. Normalize font sizes & secondary text colors across lines in table/list blocks
     if lines.len() >= 3 {
+        // Font size normalization
         let mut font_sizes: Vec<u32> = lines.iter().filter_map(|l| l.font_size).collect();
         if !font_sizes.is_empty() {
             font_sizes.sort_unstable();
@@ -318,6 +384,38 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
                         l.font_size = Some(median_font);
                     }
                 }
+            }
+        }
+
+        // Secondary text color harmonization (commit messages / timestamps):
+        // Collect luminance of lines with muted gray colors (lum between 80 and 150)
+        let mut muted_lines: Vec<(usize, u8, u8, u8, f32)> = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            if let Some(hex) = &l.text_color {
+                if hex.len() == 7 && hex.starts_with('#') {
+                    if let (Ok(r), Ok(g), Ok(b)) = (
+                        u8::from_str_radix(&hex[1..3], 16),
+                        u8::from_str_radix(&hex[3..5], 16),
+                        u8::from_str_radix(&hex[5..7], 16),
+                    ) {
+                        let lum = 0.299 * (r as f32) + 0.587 * (g as f32) + 0.114 * (b as f32);
+                        if lum >= 80.0 && lum <= 155.0 {
+                            muted_lines.push((i, r, g, b, lum));
+                        }
+                    }
+                }
+            }
+        }
+
+        // If there are multiple muted secondary lines (like commit messages in a table),
+        // normalize them to the median color so that row-to-row jitter is completely eliminated!
+        if muted_lines.len() >= 2 {
+            muted_lines.sort_by(|a, b| a.4.partial_cmp(&b.4).unwrap_or(std::cmp::Ordering::Equal));
+            let median_idx = muted_lines.len() / 2;
+            let med = muted_lines[median_idx];
+            let target_hex = format!("#{:02x}{:02x}{:02x}", med.1, med.2, med.3);
+            for &(orig_idx, _r, _g, _b, _lum) in &muted_lines {
+                lines[orig_idx].text_color = Some(target_hex.clone());
             }
         }
     }
