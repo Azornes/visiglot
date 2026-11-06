@@ -167,3 +167,12 @@ pub fn hide_game_hud(app_handle: tauri::AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[tauri::command]
+pub fn drag_game_hud(app_handle: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+        let _ = hud.start_dragging();
+    }
+    Ok(())
+}

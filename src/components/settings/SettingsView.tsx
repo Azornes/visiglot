@@ -2513,26 +2513,23 @@ export const SettingsView = ({
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">{t('settings.languageTitle')}:</label>
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex items-center justify-center p-1.5 bg-black/25 rounded-md border border-[var(--border)] shrink-0">
-                      {getLocaleFlagIcon(selectedLang, 22, 'circle')}
-                    </span>
-                    <select
-                      value={selectedLang}
-                      onChange={(e) => handleLanguageChange(e.target.value)}
-                      className="sort-select flex-1"
-                    >
-                      {Object.values(SUPPORTED_LOCALES).map((loc) => (
-                        <option key={loc.code} value={loc.code}>
-                          {loc.flag} {loc.nativeName} ({loc.name})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <span className="form-hint">
-                    {t('settings.languageDesc')}
-                  </span>
+                  <SearchableSelect
+                    id="app-ui-language"
+                    label={`${t('settings.languageTitle')}:`}
+                    hint={t('settings.languageDesc')}
+                    value={selectedLang}
+                    onChange={(code) => handleLanguageChange(code)}
+                    options={Object.values(SUPPORTED_LOCALES).map((loc) => ({
+                      value: loc.code,
+                      label: `${loc.nativeName} (${loc.name})`,
+                      badge: loc.code.toUpperCase(),
+                      badgeType: 'default',
+                      icon: getLocaleFlagIcon(loc.code, 18, 'circle'),
+                      keywords: [loc.code, loc.name, loc.nativeName],
+                    }))}
+                    placeholder="Wybierz język interfejsu..."
+                    searchPlaceholder="Szukaj języka (English, Polski, Deutsch, العربية)..."
+                  />
                 </div>
 
                 <div className="form-group">
