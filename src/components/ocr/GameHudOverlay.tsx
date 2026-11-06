@@ -428,12 +428,15 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               let estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
 
               // Multi-line wrap decision:
-              // A block is multi-line ONLY if physical line count > 1, or contains explicit newline,
-              // or long prose text with height >= 32px. Single-line titles/badges NEVER wrap!
+              // 1. Physically multi-line block (detected physical line_count > 1)
+              // 2. Explicit newline in text
+              // 3. Fallback: block with height >= 32px and >= 48 chars
+              // 4. Long prose/bullet item (>= 32 chars) where single-line translation exceeds available column width
               const isMultiLine =
                 (line.line_count !== undefined ? line.line_count > 1 : false) ||
                 lineText.includes('\n') ||
-                (line.line_count === undefined && lineH >= 32 && lineText.length >= 48 && !lineBold);
+                (line.line_count === undefined && lineH >= 32 && lineText.length >= 48 && !lineBold) ||
+                (estimatedTransWidth > maxAvailableW && transLen >= 32 && !lineBold && maxAvailableW >= 140);
 
               // Auto-fit font size for single-line titles/badges/table cells that exceed maxAvailableW
               if (!isMultiLine && estimatedTransWidth > maxAvailableW && effectiveFont > 11) {
@@ -451,12 +454,15 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                 : Math.max(0, line.y - Math.round((patchH - lineH) / 2));
               const patchLeft = Math.max(0, line.x - 2);
 
-              // Width: for multi-line, preserve the original paragraph bounding column width (+ generous wrap allowance)
-              // for single-line, fully cover the source text while expanding to fit translation up to column boundary
+              // Width: for multi-line, strictly preserve the original paragraph column width (+ small padding)
+              // so it wraps vertically within its column and NEVER spills over into sidebars!
+              // For single-line, expand horizontally to fit translation up to column boundary.
               const desiredW = isMultiLine
-                ? Math.min(Math.max(line.width + 16, Math.min(estimatedTransWidth + 12, maxAvailableW)), maxAvailableW)
+                ? Math.min(line.width + 12, maxAvailableW)
                 : Math.min(Math.max(line.width + 6, estimatedTransWidth + 8), maxAvailableW);
-              const patchW = Math.max(line.width + 4, Math.min(maxAvailableW, desiredW));
+              const patchW = isMultiLine
+                ? desiredW
+                : Math.max(line.width + 4, Math.min(maxAvailableW, desiredW));
 
               // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button)
               const isBadgeOrPill =
