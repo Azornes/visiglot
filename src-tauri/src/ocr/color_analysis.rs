@@ -147,9 +147,9 @@ fn sample_box_text_color(
         return None;
     }
 
-    // Sort by contrast and take top 35% core glyph pixels to avoid edge blur
+    // Sort by contrast and take top 20% core glyph pixels to avoid edge blur
     candidates.sort_by(|a, b| b.3.partial_cmp(&a.3).unwrap_or(std::cmp::Ordering::Equal));
-    let take_count = ((candidates.len() * 35) / 100).max(1);
+    let take_count = ((candidates.len() * 20) / 100).max(1);
     let mut sr: u64 = 0;
     let mut sg: u64 = 0;
     let mut sb: u64 = 0;
@@ -164,9 +164,511 @@ fn sample_box_text_color(
     Some((((sr / count) as u8, (sg / count) as u8, (sb / count) as u8), count as u32))
 }
 
+fn parse_hex_color(hex: &str) -> Option<(u8, u8, u8)> {
+    if hex.len() == 7 && hex.starts_with('#') {
+        let r = u8::from_str_radix(&hex[1..3], 16).ok()?;
+        let g = u8::from_str_radix(&hex[3..5], 16).ok()?;
+        let b = u8::from_str_radix(&hex[5..7], 16).ok()?;
+        Some((r, g, b))
+    } else {
+        None
+    }
+}
+
+fn color_dist_rgb(c1: (u8, u8, u8), c2: (u8, u8, u8)) -> i32 {
+    (c1.0 as i32 - c2.0 as i32).abs()
+        + (c1.1 as i32 - c2.1 as i32).abs()
+        + (c1.2 as i32 - c2.2 as i32).abs()
+}
+
+/// Detects local container background fill (e.g. for pill badges, buttons, tags)
+/// by analyzing dominant color clusters directly within the bounding box interior.
+fn sample_box_background_color(
+    img: &image::DynamicImage,
+    img_w: u32,
+    img_h: u32,
+    lx: u32,
+    ly: u32,
+    lw: u32,
+    lh: u32,
+    outer_bg: (u8, u8, u8),
+) -> (u8, u8, u8) {
+    if lw == 0 || lh == 0 {
+        return outer_bg;
+    }
+
+    let step_x = ((lw / 35).max(1)) as usize;
+    let step_y = ((lh / 25).max(1)) as usize;
+
+    struct BgCluster {
+        r_sum: u64,
+        g_sum: u64,
+        b_sum: u64,
+        count: usize,
+        rep: (u8, u8, u8),
+    }
+
+    let mut clusters: Vec<BgCluster> = Vec::new();
+    let max_y = (ly + lh).min(img_h);
+    let max_x = (lx + lw).min(img_w);
+
+    for y in (ly..max_y).step_by(step_y) {
+        for x in (lx..max_x).step_by(step_x) {
+            let p = img.get_pixel(x, y);
+            if p[3] < 64 {
+                continue;
+            }
+            let rgb = (p[0], p[1], p[2]);
+            let mut matched = false;
+            for c in &mut clusters {
+                if color_dist_rgb(c.rep, rgb) <= 24 {
+                    c.r_sum += rgb.0 as u64;
+                    c.g_sum += rgb.1 as u64;
+                    c.b_sum += rgb.2 as u64;
+                    c.count += 1;
+                    matched = true;
+                    break;
+                }
+            }
+            if !matched {
+                clusters.push(BgCluster {
+                    r_sum: rgb.0 as u64,
+                    g_sum: rgb.1 as u64,
+                    b_sum: rgb.2 as u64,
+                    count: 1,
+                    rep: rgb,
+                });
+            }
+        }
+    }
+
+    clusters.sort_by(|a, b| b.count.cmp(&a.count));
+
+    if let Some(dominant) = clusters.first() {
+        if dominant.count >= 6 {
+            let dom_color = (
+                (dominant.r_sum / dominant.count as u64) as u8,
+                (dominant.g_sum / dominant.count as u64) as u8,
+                (dominant.b_sum / dominant.count as u64) as u8,
+            );
+
+            // If the dominant interior fill color differs noticeably from the outer page background,
+            // this box has its own container fill (e.g. Help/question cyan pill or blue button)
+            if color_dist_rgb(dom_color, outer_bg) > 35 {
+                return dom_color;
+            }
+        }
+    }
+
+    outer_bg
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct MeasuredTypography {
+    pub line_count: usize,
+    pub font_size: u32,
+    pub is_bold: bool,
+    pub is_header: bool,
+}
+
+/// Measures physical glyph typography directly from image pixels using Horizontal Projection Profile (HPP).
+/// Detects physical text bands, line counts, cap-height, stroke fill factor (bold), and header scale without guessing.
+pub fn measure_block_typography_from_image(
+    img: &image::DynamicImage,
+    img_w: u32,
+    img_h: u32,
+    lx: u32,
+    ly: u32,
+    lw: u32,
+    lh: u32,
+    bg_lum: f32,
+    is_dark_bg: bool,
+) -> MeasuredTypography {
+    if lw == 0 || lh == 0 {
+        return MeasuredTypography {
+            line_count: 1,
+            font_size: 14,
+            is_bold: false,
+            is_header: false,
+        };
+    }
+
+    let max_y = (ly + lh).min(img_h);
+    let max_x = (lx + lw).min(img_w);
+    let actual_h = (max_y - ly) as usize;
+    let actual_w = (max_x - lx) as usize;
+
+    if actual_h == 0 || actual_w == 0 {
+        return MeasuredTypography {
+            line_count: 1,
+            font_size: 14,
+            is_bold: false,
+            is_header: false,
+        };
+    }
+
+    let mut row_counts: Vec<u32> = vec![0; actual_h];
+    let contrast_threshold = 18.0;
+
+    for (r_idx, y) in (ly..max_y).enumerate() {
+        let mut count = 0u32;
+        for x in lx..max_x {
+            let p = img.get_pixel(x, y);
+            if p[3] < 64 {
+                continue;
+            }
+            let lum = 0.299 * (p[0] as f32) + 0.587 * (p[1] as f32) + 0.114 * (p[2] as f32);
+            let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
+            if contrast > contrast_threshold {
+                count += 1;
+            }
+        }
+        row_counts[r_idx] = count;
+    }
+
+    let max_density = *row_counts.iter().max().unwrap_or(&0);
+    if max_density == 0 {
+        return MeasuredTypography {
+            line_count: 1,
+            font_size: 14,
+            is_bold: false,
+            is_header: false,
+        };
+    }
+
+    // Noise filter: row must have at least 8% of peak density
+    let min_density = (max_density * 8 / 100).max(2);
+
+    let mut bands: Vec<(usize, usize, u32)> = Vec::new();
+    let mut current_start: Option<usize> = None;
+    let mut current_peak = 0u32;
+
+    for (r, &count) in row_counts.iter().enumerate() {
+        if count >= min_density {
+            if current_start.is_none() {
+                current_start = Some(r);
+                current_peak = count;
+            } else if count > current_peak {
+                current_peak = count;
+            }
+        } else if let Some(start) = current_start.take() {
+            let band_h = r - start;
+            if band_h >= 5 {
+                bands.push((start, r, current_peak));
+            }
+            current_peak = 0;
+        }
+    }
+    if let Some(start) = current_start.take() {
+        let band_h = actual_h - start;
+        if band_h >= 5 {
+            bands.push((start, actual_h, current_peak));
+        }
+    }
+
+    let line_count = bands.len().max(1);
+
+    let avg_ink_h = if !bands.is_empty() {
+        let sum_h: usize = bands.iter().map(|b| b.1 - b.0).sum();
+        sum_h as f32 / bands.len() as f32
+    } else {
+        actual_h as f32
+    };
+
+    // In Latin/CJK digital typography, snap cap-height to typographic em-scale:
+    // 7.5..8.5px -> 12px, 8.6..10.8px -> 14px (Universal body font), 10.9..12.8px -> 15px (Reddit/Medium),
+    // 13.0..15.5px -> 18px (Subheadings), 16.0..20.0px -> 22px (H2), >= 21px -> 26-34px (H1)
+    let calculated_font = if avg_ink_h <= 8.5 {
+        12
+    } else if avg_ink_h <= 10.8 {
+        14 // Universal standard body font (GitHub, Discord, docs)
+    } else if avg_ink_h <= 12.8 {
+        15 // Reddit / Medium body font
+    } else if avg_ink_h <= 15.0 {
+        18 // Prominent item / subtitle
+    } else if avg_ink_h <= 19.5 {
+        22 // Section header
+    } else {
+        ((avg_ink_h / 0.72).round() as u32).clamp(24, 34)
+    };
+
+    // Detect Bold font: only for short labels/titles (line_count == 1), NEVER for long prose paragraphs
+    let mut total_band_pixels = 0u64;
+    let mut total_band_area = 0u64;
+    for &(s, e, _) in &bands {
+        let band_h = (e - s) as u64;
+        let band_px: u64 = row_counts[s..e].iter().map(|&c| c as u64).sum();
+        total_band_pixels += band_px;
+        total_band_area += band_h * (actual_w as u64);
+    }
+
+    let fill_ratio = if total_band_area > 0 {
+        total_band_pixels as f32 / total_band_area as f32
+    } else {
+        0.0
+    };
+
+    let is_header = line_count == 1 && avg_ink_h >= 19.0;
+    // Long prose paragraphs are never bold; only short single-line badges/titles with heavy stroke fill are bold
+    let is_bold = is_header || (fill_ratio > 0.48 && avg_ink_h >= 11.5 && line_count == 1);
+
+    MeasuredTypography {
+        line_count,
+        font_size: calculated_font,
+        is_bold,
+        is_header,
+    }
+}
+
+pub fn is_bullet_or_list_start(text: &str) -> bool {
+    let t = text.trim_start();
+    if t.starts_with('•')
+        || t.starts_with('-')
+        || t.starts_with('*')
+        || t.starts_with('·')
+        || t.starts_with('⁃')
+        || t.starts_with('▪')
+        || t.starts_with('▫')
+        || t.starts_with('—')
+    {
+        return true;
+    }
+    let first_token = t.split_whitespace().next().unwrap_or("");
+    if (first_token.ends_with('.') || first_token.ends_with(')'))
+        && first_token.len() > 1
+        && first_token[..first_token.len() - 1].chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
+    false
+}
+
+pub fn is_likely_header(line: &DetectedLine, v_gap_to_next: i32) -> bool {
+    let t = line.text.trim();
+    if t.len() > 60 || t.ends_with('.') {
+        return false;
+    }
+    // A header must have significant physical glyph ink height (word height >= 20px)
+    let max_w_h = line
+        .words
+        .iter()
+        .map(|w| w.height)
+        .max()
+        .unwrap_or_else(|| {
+            if line.height > 25 {
+                14 // Multi-line merged block, not a single-line header
+            } else {
+                line.height
+            }
+        });
+
+    if max_w_h >= 20 {
+        return true;
+    }
+    // Or height >= 18px with large whitespace before/after (>= 22px) and short title text
+    if max_w_h >= 18 && v_gap_to_next >= 22 && t.len() < 40 {
+        return true;
+    }
+    false
+}
+
+/// Groups vertically adjacent lines that belong to the same wrapped paragraph or bullet item
+/// using 2D column-aware spatial clustering, preventing interleaved elements in other columns
+/// (such as dropdown arrows, badges, or avatars) from fragmenting sentences.
+pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
+    if lines.len() <= 1 {
+        return;
+    }
+
+    // Sort by y, then x
+    lines.sort_by(|a, b| {
+        if (a.y - b.y).abs() <= 6 {
+            a.x.cmp(&b.x)
+        } else {
+            a.y.cmp(&b.y)
+        }
+    });
+
+    let mut merged_flags = vec![false; lines.len()];
+    let mut blocks: Vec<DetectedLine> = Vec::new();
+
+    for i in 0..lines.len() {
+        if merged_flags[i] {
+            continue;
+        }
+
+        let mut curr = lines[i].clone();
+        merged_flags[i] = true;
+
+        loop {
+            let mut best_j: Option<usize> = None;
+            let mut best_v_gap = i32::MAX;
+
+            let curr_right = curr.x + curr.width as i32;
+            let curr_bottom = curr.y + curr.height as i32;
+            let curr_trimmed = curr.text.trim();
+
+            let ends_with_terminator = curr_trimmed.ends_with('.')
+                || curr_trimmed.ends_with('!')
+                || curr_trimmed.ends_with('?')
+                || curr_trimmed.ends_with(':')
+                || curr_trimmed.ends_with(';');
+
+            let is_curr_handle = curr_trimmed.starts_with("r/")
+                || curr_trimmed.starts_with("u/")
+                || curr_trimmed.starts_with('@');
+
+            if is_curr_handle {
+                // Handles (subreddit names, user handles) stand alone
+                break;
+            }
+
+            for j in (i + 1)..lines.len() {
+                if merged_flags[j] {
+                    continue;
+                }
+
+                let next = &lines[j];
+                let v_gap = next.y - curr_bottom;
+
+                // Stop searching if lines are too far below (more than 28px)
+                if v_gap > 28 {
+                    break;
+                }
+                if v_gap < -4 {
+                    continue;
+                }
+
+                let next_trimmed = next.text.trim();
+                let next_right = next.x + next.width as i32;
+                let overlap = curr_right.min(next_right) - curr.x.max(next.x);
+                let x_diff = (curr.x - next.x).abs();
+
+                // Must share left margin alignment OR significant horizontal overlap
+                let same_column = x_diff <= 22 || overlap > 30;
+                if !same_column {
+                    continue;
+                }
+
+                // Check structural exclusions
+                let is_next_bullet = is_bullet_or_list_start(&next.text);
+                if is_next_bullet {
+                    continue;
+                }
+
+                let next_starts_with_digit = next_trimmed
+                    .chars()
+                    .next()
+                    .map(|c| c.is_ascii_digit())
+                    .unwrap_or(false);
+                if next_starts_with_digit {
+                    continue;
+                }
+
+                let is_next_handle = next_trimmed.starts_with("r/")
+                    || next_trimmed.starts_with("u/")
+                    || next_trimmed.starts_with('@');
+                if is_next_handle {
+                    continue;
+                }
+
+                let is_curr_head = is_likely_header(&curr, v_gap);
+                let is_next_head = is_likely_header(next, 0);
+                if is_curr_head || is_next_head {
+                    continue;
+                }
+
+                let ends_with_continuation_punct = curr_trimmed.ends_with(',')
+                    || curr_trimmed.ends_with('-')
+                    || curr_trimmed.ends_with('(')
+                    || curr_trimmed.ends_with('[')
+                    || curr_trimmed.ends_with('\'')
+                    || curr_trimmed.ends_with('"');
+
+                // If curr is a short title/header line and next starts with uppercase and is full paragraph line,
+                // curr is a standalone header above the paragraph! Do NOT merge them!
+                let is_curr_short_title = curr.width < 120 && curr_trimmed.len() < 35;
+                let is_next_full_para = next.width >= 160 && next_trimmed.len() >= 30;
+                let next_starts_upper = next_trimmed
+                    .chars()
+                    .next()
+                    .map(|c| c.is_uppercase())
+                    .unwrap_or(false);
+
+                if is_curr_short_title
+                    && is_next_full_para
+                    && next_starts_upper
+                    && !ends_with_continuation_punct
+                {
+                    continue;
+                }
+
+                // Check background color compatibility
+                let bg_compatible = match (
+                    curr.bg_color.as_deref().and_then(parse_hex_color),
+                    next.bg_color.as_deref().and_then(parse_hex_color),
+                ) {
+                    (Some(c1), Some(c2)) => color_dist_rgb(c1, c2) <= 35,
+                    _ => true,
+                };
+                if !bg_compatible {
+                    continue;
+                }
+
+                let next_starts_lowercase = next_trimmed
+                    .chars()
+                    .next()
+                    .map(|c| c.is_lowercase())
+                    .unwrap_or(false);
+
+                // In continuous columns (x_diff <= 18, v_gap <= 22), lines of a paragraph
+                // naturally flow across sentences. Only short orphan lines ending with period break paragraph.
+                let is_column_continuation = (x_diff <= 18 && v_gap <= 22)
+                    && (curr.width >= 140 || !ends_with_terminator);
+
+                let is_continuation = !ends_with_terminator
+                    || next_starts_lowercase
+                    || ends_with_continuation_punct
+                    || is_column_continuation;
+
+                if is_continuation && v_gap < best_v_gap {
+                    best_v_gap = v_gap;
+                    best_j = Some(j);
+                }
+            }
+
+            if let Some(j) = best_j {
+                let next = &lines[j];
+                merged_flags[j] = true;
+
+                let next_right = next.x + next.width as i32;
+                let next_bottom = next.y + next.height as i32;
+
+                let union_x = curr.x.min(next.x);
+                let union_y = curr.y.min(next.y);
+                let union_max_x = curr_right.max(next_right);
+                let union_max_y = curr_bottom.max(next_bottom);
+
+                curr.text = format!("{} {}", curr.text.trim(), next.text.trim());
+                curr.x = union_x;
+                curr.y = union_y;
+                curr.width = (union_max_x - union_x).max(1) as u32;
+                curr.height = (union_max_y - union_y).max(1) as u32;
+                curr.words.extend(next.words.clone());
+            } else {
+                break;
+            }
+        }
+
+        blocks.push(curr);
+    }
+
+    *lines = blocks;
+}
+
 /// Enriches each detected line with exact local background color, foreground text color,
 /// secondary accent/link color, estimated font size, and boldness.
-pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
+pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>) {
     if lines.is_empty() {
         return;
     }
@@ -180,13 +682,14 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
         return;
     }
 
+    // 1. First pass: Sample precise local background and word stroke colors for each raw line
     for line in lines.iter_mut() {
         let lx = (line.x.max(0) as u32).min(img_w.saturating_sub(1));
         let ly = (line.y.max(0) as u32).min(img_h.saturating_sub(1));
         let lw = line.width.min(img_w.saturating_sub(lx)).max(1);
         let lh = line.height.min(img_h.saturating_sub(ly)).max(1);
 
-        // 1. Sample background color in the 2px margin around the bounding box
+        // Sample background color in the 2px margin around the bounding box
         let mut bg_samples: Vec<(u8, u8, u8)> = Vec::new();
 
         // Top margin (1-2px above)
@@ -263,10 +766,21 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
             (16, 20, 26)
         };
 
+        let (bg_r, bg_g, bg_b) = sample_box_background_color(
+            &img,
+            img_w,
+            img_h,
+            lx,
+            ly,
+            lw,
+            lh,
+            (bg_r, bg_g, bg_b),
+        );
+
         let bg_lum = 0.299 * (bg_r as f32) + 0.587 * (bg_g as f32) + 0.114 * (bg_b as f32);
         let is_dark_bg = bg_lum < 128.0;
 
-        // 2. Word-level text color sampling & clustering
+        // Word-level text color sampling & clustering
         let mut word_colors: Vec<((u8, u8, u8), usize)> = Vec::new();
 
         if !line.words.is_empty() {
@@ -277,9 +791,9 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
                 let wh = w.height.min(img_h.saturating_sub(wy)).max(1);
                 let char_len = w.text.trim().chars().count().max(1);
 
-                if let Some((color, _count)) = sample_box_text_color(
-                    &img, img_w, img_h, wx, wy, ww, wh, bg_lum, is_dark_bg
-                ) {
+                if let Some((color, _count)) =
+                    sample_box_text_color(&img, img_w, img_h, wx, wy, ww, wh, bg_lum, is_dark_bg)
+                {
                     w.color = Some(format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2));
                     word_colors.push((color, char_len));
                 }
@@ -322,7 +836,6 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
                 }
             }
 
-            // Largest cluster by character length is DOMINANT
             clusters.sort_by(|a, b| b.chars.cmp(&a.chars));
 
             let dom = &clusters[0];
@@ -332,7 +845,6 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
                 (dom.b / dom.chars as u64) as u8,
             );
 
-            // If a distinct secondary cluster exists (e.g. blue link #388bfd or #number token)
             let acc_rgb = if clusters.len() > 1 {
                 let sec = &clusters[1];
                 let dist = (dom_rgb.0 as i32 - sec.rep.0 as i32).abs()
@@ -352,9 +864,9 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
             };
 
             (dom_rgb, acc_rgb)
-        } else if let Some((color, _count)) = sample_box_text_color(
-            &img, img_w, img_h, lx, ly, lw, lh, bg_lum, is_dark_bg
-        ) {
+        } else if let Some((color, _count)) =
+            sample_box_text_color(&img, img_w, img_h, lx, ly, lw, lh, bg_lum, is_dark_bg)
+        {
             (color, None)
         } else if is_dark_bg {
             ((240, 246, 252), None)
@@ -362,20 +874,13 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
             ((31, 35, 40), None)
         };
 
-        // 3. Build pixel-verified color spans from words
+        // Build pixel-verified color spans from words
         let mut color_spans: Vec<super::trait_def::ColorSpan> = Vec::new();
         for w in &line.words {
             if let Some(col) = &w.color {
                 let is_accent = if let Some(acc) = &accent_rgb {
-                    if let (Ok(r), Ok(g), Ok(b)) = (
-                        u8::from_str_radix(&col[1..3], 16),
-                        u8::from_str_radix(&col[3..5], 16),
-                        u8::from_str_radix(&col[5..7], 16),
-                    ) {
-                        let dist = (acc.0 as i32 - r as i32).abs()
-                            + (acc.1 as i32 - g as i32).abs()
-                            + (acc.2 as i32 - b as i32).abs();
-                        dist <= 35
+                    if let Some((r, g, b)) = parse_hex_color(col) {
+                        color_dist_rgb(*acc, (r, g, b)) <= 35
                     } else {
                         false
                     }
@@ -401,62 +906,363 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
             line.color_spans = Some(color_spans);
         }
 
-        // 4. Compute font size & boldness
-        let font_size = ((lh as f32) * 0.72).round().max(10.0).min(48.0) as u32;
-
         line.bg_color = Some(format!("#{:02x}{:02x}{:02x}", bg_r, bg_g, bg_b));
-        line.text_color = Some(format!("#{:02x}{:02x}{:02x}", dominant_rgb.0, dominant_rgb.1, dominant_rgb.2));
+        line.text_color = Some(format!(
+            "#{:02x}{:02x}{:02x}",
+            dominant_rgb.0, dominant_rgb.1, dominant_rgb.2
+        ));
         line.accent_color = accent_rgb.map(|a| format!("#{:02x}{:02x}{:02x}", a.0, a.1, a.2));
-        line.font_size = Some(font_size);
-        line.is_bold = Some(false);
     }
 
-    // 4. Normalize font sizes & secondary text colors across lines in table/list blocks
-    if lines.len() >= 3 {
-        // Font size normalization
-        let mut font_sizes: Vec<u32> = lines.iter().filter_map(|l| l.font_size).collect();
-        if !font_sizes.is_empty() {
-            font_sizes.sort_unstable();
-            let median_font = font_sizes[font_sizes.len() / 2];
-            for l in lines.iter_mut() {
-                if let Some(fs) = l.font_size {
-                    if (fs as i32 - median_font as i32).abs() <= 3 {
-                        l.font_size = Some(median_font);
-                    }
-                }
-            }
-        }
+    // 2. Consolidate wrapped multi-line paragraphs and bullet items into unified blocks
+    group_lines_into_blocks(lines);
 
-        // Secondary text color harmonization (commit messages / timestamps):
-        // Collect luminance of lines with muted gray colors (lum between 80 and 150)
-        let mut muted_lines: Vec<(usize, u8, u8, u8, f32)> = Vec::new();
-        for (i, l) in lines.iter().enumerate() {
-            if let Some(hex) = &l.text_color {
-                if hex.len() == 7 && hex.starts_with('#') {
-                    if let (Ok(r), Ok(g), Ok(b)) = (
-                        u8::from_str_radix(&hex[1..3], 16),
-                        u8::from_str_radix(&hex[3..5], 16),
-                        u8::from_str_radix(&hex[5..7], 16),
-                    ) {
-                        let lum = 0.299 * (r as f32) + 0.587 * (g as f32) + 0.114 * (b as f32);
-                        if lum >= 80.0 && lum <= 155.0 {
-                            muted_lines.push((i, r, g, b, lum));
+    // 3. Typographic Font Size & Header Detection measured directly from screenshot pixels
+    for block in lines.iter_mut() {
+        let lx = (block.x.max(0) as u32).min(img_w.saturating_sub(1));
+        let ly = (block.y.max(0) as u32).min(img_h.saturating_sub(1));
+        let lw = block.width.min(img_w.saturating_sub(lx)).max(1);
+        let lh = block.height.min(img_h.saturating_sub(ly)).max(1);
+
+        let bg_lum = if let Some(hex) = &block.bg_color {
+            if let Some((r, g, b)) = parse_hex_color(hex) {
+                0.299 * (r as f32) + 0.587 * (g as f32) + 0.114 * (b as f32)
+            } else {
+                128.0
+            }
+        } else {
+            128.0
+        };
+        let is_dark_bg = bg_lum < 128.0;
+
+        let typo = measure_block_typography_from_image(
+            &img,
+            img_w,
+            img_h,
+            lx,
+            ly,
+            lw,
+            lh,
+            bg_lum,
+            is_dark_bg,
+        );
+
+        block.font_size = Some(typo.font_size);
+        block.is_bold = Some(typo.is_bold || typo.is_header);
+    }
+
+    // 4. Normalize font sizes across body lines in the same document
+    if lines.len() >= 2 {
+        let body_sizes: Vec<u32> = lines
+            .iter()
+            .filter(|b| b.font_size.unwrap_or(0) <= 17)
+            .filter_map(|b| b.font_size)
+            .collect();
+
+        if body_sizes.len() >= 2 {
+            let mut sorted = body_sizes.clone();
+            sorted.sort_unstable();
+            let median_font = sorted[sorted.len() / 2];
+
+            for b in lines.iter_mut() {
+                if b.font_size.unwrap_or(0) <= 17 {
+                    if let Some(fs) = b.font_size {
+                        if (fs as i32 - median_font as i32).abs() <= 2 {
+                            b.font_size = Some(median_font);
                         }
                     }
                 }
             }
         }
 
-        // If there are multiple muted secondary lines (like commit messages in a table),
-        // normalize them to the median color so that row-to-row jitter is completely eliminated!
-        if muted_lines.len() >= 2 {
-            muted_lines.sort_by(|a, b| a.4.partial_cmp(&b.4).unwrap_or(std::cmp::Ordering::Equal));
-            let median_idx = muted_lines.len() / 2;
-            let med = muted_lines[median_idx];
-            let target_hex = format!("#{:02x}{:02x}{:02x}", med.1, med.2, med.3);
-            for &(orig_idx, _r, _g, _b, _lum) in &muted_lines {
-                lines[orig_idx].text_color = Some(target_hex.clone());
+        // Color harmonization: ONLY harmonize lines that already share very close chromatic hue (dist <= 30)
+        // Never convert grey text into blue, or blue text into grey!
+        for i in 0..lines.len() {
+            let col_i = lines[i].text_color.as_deref().and_then(parse_hex_color);
+            if let Some(c_i) = col_i {
+                let mut cluster: Vec<usize> = vec![i];
+                for j in (i + 1)..lines.len() {
+                    if let Some(c_j) = lines[j].text_color.as_deref().and_then(parse_hex_color) {
+                        if color_dist_rgb(c_i, c_j) <= 30 {
+                            cluster.push(j);
+                        }
+                    }
+                }
+                if cluster.len() >= 3 {
+                    let mut sum_r = 0u64;
+                    let mut sum_g = 0u64;
+                    let mut sum_b = 0u64;
+                    for &idx in &cluster {
+                        let (r, g, b) = parse_hex_color(lines[idx].text_color.as_ref().unwrap()).unwrap();
+                        sum_r += r as u64;
+                        sum_g += g as u64;
+                        sum_b += b as u64;
+                    }
+                    let avg_hex = format!(
+                        "#{:02x}{:02x}{:02x}",
+                        sum_r / cluster.len() as u64,
+                        sum_g / cluster.len() as u64,
+                        sum_b / cluster.len() as u64
+                    );
+                    for &idx in &cluster {
+                        lines[idx].text_color = Some(avg_hex.clone());
+                    }
+                }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ocr::trait_def::{DetectedLine, DetectedWord};
+
+    #[test]
+    fn test_badge_background_sampling() {
+        let mut img = image::RgbaImage::new(100, 50);
+        // Fill whole image with dark page color (14, 17, 19)
+        for p in img.pixels_mut() {
+            *p = image::Rgba([14, 17, 19, 255]);
+        }
+        // Draw a cyan pill badge from x=20..80, y=15..35 with cyan (45, 130, 137)
+        for y in 15..35 {
+            for x in 20..80 {
+                img.put_pixel(x, y, image::Rgba([45, 130, 137, 255]));
+            }
+        }
+        // Draw white text strokes inside the pill from x=30..70, y=20..30
+        for y in 20..30 {
+            for x in 30..70 {
+                if (x + y) % 3 == 0 {
+                    img.put_pixel(x, y, image::Rgba([255, 255, 255, 255]));
+                }
+            }
+        }
+
+        let dyn_img = image::DynamicImage::ImageRgba8(img);
+        let outer_bg = (14, 17, 19);
+        // The text box is [28, 18, 44, 14]
+        let bg = sample_box_background_color(&dyn_img, 100, 50, 28, 18, 44, 14, outer_bg);
+        assert_eq!(bg, (45, 130, 137), "Must detect cyan pill container background, NOT black page background!");
+    }
+
+    #[test]
+    fn test_gemini_sidebar_lines() {
+        let mut lines = vec![
+            DetectedLine {
+                text: "GeminiAI".to_string(),
+                x: 739,
+                y: 24,
+                width: 59,
+                height: 13,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Gemini AI is a neural network that has been".to_string(),
+                x: 739,
+                y: 44,
+                width: 243,
+                height: 13,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "trained on a massive dataset of text and".to_string(),
+                x: 739,
+                y: 63,
+                width: 238,
+                height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "code. This dataset includes books, articles,".to_string(),
+                x: 739,
+                y: 81,
+                width: 241,
+                height: 11,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "code repositories, and other forms of text.".to_string(),
+                x: 739,
+                y: 100,
+                width: 240,
+                height: 13,
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        for (idx, l) in lines.iter().enumerate() {
+            println!("Block {}: x={}, y={}, w={}, h={}, text={}", idx, l.x, l.y, l.width, l.height, l.text);
+        }
+        assert_eq!(lines.len(), 2, "GeminiAI title + 1 merged paragraph");
+    }
+
+    #[test]
+    fn test_group_multiline_paragraph() {
+        let mut lines = vec![
+            DetectedLine {
+                text: "• Translates on-screen text in place: the translation replaces the original, with a matching background and font,".to_string(),
+                x: 104,
+                y: 121,
+                width: 817,
+                height: 17,
+                words: vec![
+                    DetectedWord { text: "•".to_string(), x: 104, y: 125, width: 6, height: 7, color: None },
+                    DetectedWord { text: "Translates".to_string(), x: 121, y: 121, width: 72, height: 13, color: None },
+                ],
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "instead of appearing in a separate box.".to_string(),
+                x: 122,
+                y: 146,
+                width: 285,
+                height: 17,
+                words: vec![
+                    DetectedWord { text: "instead".to_string(), x: 122, y: 146, width: 52, height: 13, color: None },
+                    DetectedWord { text: "box.".to_string(), x: 377, y: 146, width: 30, height: 13, color: None },
+                ],
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        assert_eq!(lines.len(), 1, "Wrapped bullet lines should merge into a single block");
+        assert_eq!(lines[0].x, 104);
+        assert_eq!(lines[0].y, 121);
+        assert_eq!(lines[0].width, 817);
+        assert_eq!(lines[0].height, 42);
+        assert!(lines[0].text.contains("instead of appearing"));
+    }
+
+    #[test]
+    fn test_keep_headers_isolated() {
+        let mut lines = vec![
+            DetectedLine {
+                text: "Features".to_string(),
+                x: 90,
+                y: 65,
+                width: 94,
+                height: 28,
+                words: vec![
+                    DetectedWord { text: "Features".to_string(), x: 90, y: 65, width: 94, height: 28, color: None },
+                ],
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "• Translates on-screen text in place:".to_string(),
+                x: 104,
+                y: 121,
+                width: 300,
+                height: 17,
+                words: vec![
+                    DetectedWord { text: "•".to_string(), x: 104, y: 121, width: 6, height: 7, color: None },
+                ],
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        assert_eq!(lines.len(), 2, "Header must never merge with following bullet item");
+        assert_eq!(lines[0].text, "Features");
+    }
+
+    #[test]
+    fn test_keep_separate_bullets_isolated() {
+        let mut lines = vec![
+            DetectedLine {
+                text: "• Item 1 description.".to_string(),
+                x: 100,
+                y: 100,
+                width: 200,
+                height: 16,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "• Item 2 description.".to_string(),
+                x: 100,
+                y: 122,
+                width: 200,
+                height: 16,
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        assert_eq!(lines.len(), 2, "Separate bullet points must remain independent blocks");
+    }
+
+    #[test]
+    fn test_reddit_loose_multiline_merging() {
+        let mut lines = vec![
+            DetectedLine {
+                text: "Ill intended fabricated Gemini".to_string(),
+                x: 120,
+                y: 100,
+                width: 250,
+                height: 12,
+                words: vec![
+                    DetectedWord { text: "Ill".to_string(), x: 120, y: 100, width: 20, height: 12, color: None },
+                    DetectedWord { text: "intended".to_string(), x: 145, y: 100, width: 60, height: 12, color: None },
+                    DetectedWord { text: "Gemini".to_string(), x: 280, y: 100, width: 50, height: 13, color: None },
+                ],
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "prompts violate rule 2".to_string(),
+                x: 120,
+                y: 128, // v_gap = 128 - (100 + 12) = 16px (loose Reddit/web line spacing)
+                width: 170,
+                height: 12,
+                words: vec![
+                    DetectedWord { text: "prompts".to_string(), x: 120, y: 128, width: 55, height: 12, color: None },
+                    DetectedWord { text: "violate".to_string(), x: 180, y: 128, width: 45, height: 12, color: None },
+                    DetectedWord { text: "rule 2".to_string(), x: 230, y: 128, width: 40, height: 12, color: None },
+                ],
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        assert_eq!(lines.len(), 1, "Wrapped Reddit rule lines with 16px v_gap must merge into 1 block");
+        assert_eq!(lines[0].text, "Ill intended fabricated Gemini prompts violate rule 2");
+        assert_eq!(lines[0].height, 40); // 128 + 12 - 100 = 40px
+    }
+
+    #[test]
+    fn test_interleaved_side_column_does_not_break_paragraph() {
+        let mut lines = vec![
+            DetectedLine {
+                text: "Context and source when".to_string(),
+                x: 80,
+                y: 95,
+                width: 200,
+                height: 12,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "v".to_string(), // Dropdown arrow in separate right column at x=400
+                x: 400,
+                y: 108,
+                width: 14,
+                height: 14,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "posting some screenshot portraying information.".to_string(),
+                x: 80,
+                y: 118,
+                width: 250,
+                height: 12,
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_blocks(&mut lines);
+        assert_eq!(lines.len(), 2, "Paragraph lines in x=80 must merge despite interleaved x=400 arrow");
+        let merged_p = lines.iter().find(|l| l.x == 80).expect("Paragraph should exist at x=80");
+        assert!(merged_p.text.contains("Context and source when posting some screenshot"));
     }
 }
