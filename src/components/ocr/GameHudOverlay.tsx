@@ -5,6 +5,8 @@ import { api } from '../../api/tauri';
 
 interface GameHudPayload {
   text: string;
+  width?: number;
+  height?: number;
 }
 
 export interface GameHudOverlayProps {
@@ -21,6 +23,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   onClose,
 }) => {
   const [text, setText] = useState<string>(initialText || '');
+  const [hudSize, setHudSize] = useState<{ width: number; height: number }>({ width: 300, height: 40 });
   const [fontSizeOffset, setFontSizeOffset] = useState<number>(0);
   const [isFading, setIsFading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -36,6 +39,18 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       console.error('Failed to hide game hud:', err);
     }
   }, [onClose]);
+
+  // Ensure window and body are 100% transparent without any background color or blur covering the game
+  useEffect(() => {
+    document.documentElement.classList.add('bg-transparent-hud');
+    document.body.classList.add('bg-transparent-hud');
+    document.documentElement.style.setProperty('background', 'transparent', 'important');
+    document.body.style.setProperty('background', 'transparent', 'important');
+    const root = document.getElementById('root');
+    if (root) {
+      root.style.setProperty('background', 'transparent', 'important');
+    }
+  }, []);
 
   useEffect(() => {
     if (initialText) {
@@ -57,7 +72,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         setIsFading(true);
       }, 57000);
 
-      // Dismiss completely at 60 seconds
+      // Dismiss completely at 60 seconds (like original Python version)
       timerRef.current = setTimeout(() => {
         close();
       }, 60000);
@@ -66,6 +81,9 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     listen<GameHudPayload>('game-hud-update', (event) => {
       if (event.payload && event.payload.text) {
         setText(event.payload.text);
+        if (event.payload.width && event.payload.height) {
+          setHudSize({ width: event.payload.width, height: event.payload.height });
+        }
         resetTimer();
       }
     }).then((un) => {
@@ -87,10 +105,10 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     };
   }, [close]);
 
-  // Mouse controls:
+  // Mouse controls (identical to original Python program):
   // - Left click (button 0): Native window drag across any monitor
-  // - Middle click (button 1): Instant destroy/close (identical to original Python program)
-  // - Right click: Instant close
+  // - Middle click (button 1): Instant destroy/close
+  // - Right click: Instant destroy/close
   const handleMouseDown = async (e: React.MouseEvent) => {
     if (e.button === 1) {
       e.preventDefault();
@@ -113,7 +131,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     await close();
   };
 
-  // Optional: Ctrl+Wheel to resize font size on the fly
+  // Ctrl+Wheel to resize font size on the fly
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey) {
       e.preventDefault();
@@ -131,57 +149,56 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   };
 
-  // Dynamic base font size according to text length
+  // Dynamic font size proportional to selection height and text length
   const computeFontSize = () => {
+    const h = hudSize.height || 36;
     const len = text.length;
-    let base = 18;
-    if (len > 220) base = 13;
-    else if (len > 140) base = 14;
-    else if (len > 80) base = 16;
-    else if (len < 25) base = 20;
+    let base = Math.floor(h * 0.52);
+    if (len > 120) base = Math.min(base, 13);
+    else if (len > 60) base = Math.min(base, 15);
+    else if (len > 30) base = Math.min(base, 18);
+    else base = Math.min(base, 22);
 
-    return `${base + fontSizeOffset}px`;
+    return `${Math.max(11, Math.min(32, base + fontSizeOffset))}px`;
   };
 
   return (
     <div
+      id="game-hud-root"
       data-tauri-drag-region
       onMouseDown={handleMouseDown}
       onContextMenu={handleContextMenu}
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       title="Przeciągaj lewym przyciskiem myszy. Kliknij kółkiem (środkowym) lub prawym, aby zamknąć."
-      className="w-screen h-screen flex flex-col items-center justify-center p-3 select-none box-border cursor-move overflow-hidden"
+      className="w-screen h-screen flex items-center justify-center select-none box-border cursor-move overflow-hidden m-0 p-0"
       style={{
-        backgroundColor: 'rgba(10, 12, 18, 0.58)',
-        backdropFilter: 'blur(22px)',
-        WebkitBackdropFilter: 'blur(22px)',
-        borderRadius: '16px',
-        border: '1px solid rgba(255, 255, 255, 0.16)',
-        boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.65)',
+        backgroundColor: 'transparent',
+        background: 'transparent',
         opacity: isFading ? 0 : 1,
-        transition: 'opacity 3s ease-out, background-color 0.2s ease',
+        transition: 'opacity 3s ease-out',
       }}
     >
       <div
         data-tauri-drag-region
-        className="w-full h-full flex items-center justify-center text-center px-2 pointer-events-none"
+        className="w-full h-full flex items-center justify-center text-center px-1 pointer-events-none"
       >
-        <div
+        <span
           data-tauri-drag-region
-          className="font-bold text-white tracking-wide leading-snug break-words max-h-full overflow-hidden"
+          className="font-bold text-white tracking-wide leading-tight break-words select-none"
           style={{
             fontSize: computeFontSize(),
+            color: '#ffffff',
             textShadow:
-              '-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 3px 8px rgba(0,0,0,0.95)',
+              '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000, 0 2px 0 #000, 0 2px 4px rgba(0,0,0,0.95)',
           }}
         >
-          {text || 'Oczekiwanie na tłumaczenie...'}
-        </div>
+          {text}
+        </span>
       </div>
 
       {copied && (
-        <div className="absolute bottom-1 right-2 text-[10px] bg-emerald-500/80 text-white font-mono px-1.5 py-0.5 rounded shadow pointer-events-none animate-pulse">
+        <div className="absolute bottom-0 right-1 text-[9px] bg-black/80 text-emerald-400 font-mono px-1 py-0.2 rounded border border-emerald-500/40 pointer-events-none">
           Skopiowano!
         </div>
       )}
