@@ -342,11 +342,13 @@ fn evaluate_ocr_script<'js>(
         call_res
     };
 
-    if let Some(s) = final_value.as_string() {
-        return s.to_string();
-    }
-
     if let Some(obj) = final_value.as_object() {
+        // Jeśli skrypt JS zwrócił obiekt strukturalny z liniami ('lines'), serializujemy go do JSON
+        if obj.contains_key("lines").unwrap_or(false) {
+            let json_fn: Function = ctx.eval("JSON.stringify")?;
+            let json_str: String = json_fn.call((obj.clone(),))?;
+            return Ok(json_str);
+        }
         if let Ok(t) = obj.get::<_, String>("recognizedText") {
             return Ok(t);
         }
@@ -359,6 +361,10 @@ fn evaluate_ocr_script<'js>(
         if let Ok(t) = obj.get::<_, String>("content") {
             return Ok(t);
         }
+    }
+
+    if let Some(s) = final_value.as_string() {
+        return s.to_string();
     }
 
     js_error(

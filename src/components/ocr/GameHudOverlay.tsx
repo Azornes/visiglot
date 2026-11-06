@@ -419,10 +419,23 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                 !lineText.includes(':') &&
                 !/^\d{4}-\d{2}-\d{2}/.test(lineText);
 
-              const backdropLeft = Math.min(tight.x - 3, solved.renderBox.x - 3);
-              const backdropRight = Math.max(tight.x + tight.w + 3, solved.renderBox.x + solved.renderBox.w + 3);
-              const backdropTop = Math.min(tight.y - 2, solved.renderBox.y);
-              const backdropBottom = Math.max(tight.y + tight.h + 2, solved.renderBox.y + solved.renderBox.h + 2);
+              const safe = line.safe_bounds;
+              const backdropLeft = Math.max(
+                safe ? safe.x : 0,
+                Math.min(tight.x - 3, solved.renderBox.x - 3)
+              );
+              const backdropRight = Math.min(
+                safe ? safe.x + safe.w : Infinity,
+                Math.max(tight.x + tight.w + 3, solved.renderBox.x + solved.renderBox.w + 3)
+              );
+              const backdropTop = Math.max(
+                safe ? safe.y : 0,
+                Math.min(tight.y - 2, solved.renderBox.y)
+              );
+              const backdropBottom = Math.min(
+                safe ? safe.y + safe.h : Infinity,
+                Math.max(tight.y + tight.h + 2, solved.renderBox.y + solved.renderBox.h + 2)
+              );
               const backdropW = Math.max(1, backdropRight - backdropLeft);
               const backdropH = Math.max(1, backdropBottom - backdropTop);
 

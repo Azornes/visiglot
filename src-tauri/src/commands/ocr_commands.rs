@@ -469,9 +469,10 @@ pub async fn open_google_captcha_resolver(
                         color: #e0e0e0 !important;
                         overflow: hidden !important;
                         margin: 0 !important;
-                        padding: 0 !important;
+                        padding: 38px 0 0 0 !important;
                         width: 100vw !important;
                         height: 100vh !important;
+                        box-sizing: border-box !important;
                         display: flex !important;
                         flex-direction: column !important;
                         align-items: center !important;
@@ -498,8 +499,8 @@ pub async fn open_google_captcha_resolver(
                 setInterval(() => {
                     safeAddStyle('visiglot-demo-style', demoCss);
 
-                    // Pasek statusu
-                    if (document.body && !document.getElementById('visiglot-status-bar')) {
+                    // Pasek statusu - WYŁĄCZNIE w oknie głównym (window === window.top), nigdy wewnątrz iframe!
+                    if (window === window.top && document.body && !document.getElementById('visiglot-status-bar')) {
                         const bar = document.createElement('div');
                         bar.id = 'visiglot-status-bar';
                         bar.style.cssText = 'position:fixed;top:0;left:0;right:0;height:34px;background:#1e1e1e;color:#a8c7fa;font-family:system-ui,-apple-system,sans-serif;font-size:12px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:2147483647;border-bottom:1px solid #333;box-sizing:border-box;';
@@ -730,7 +731,7 @@ pub async fn open_google_captcha_resolver(
                 const topTimer = setInterval(() => {
                     safeAddStyle('visiglot-top-style', topCss);
 
-                    if (document.body && !document.getElementById('visiglot-status-bar')) {
+                    if (window === window.top && document.body && !document.getElementById('visiglot-status-bar')) {
                         const bar = document.createElement('div');
                         bar.id = 'visiglot-status-bar';
                         bar.style.cssText = 'position:fixed;top:0;left:0;right:0;height:34px;background:#1e1e1e;color:#a8c7fa;font-family:system-ui,-apple-system,sans-serif;font-size:12px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:2147483647;border-bottom:1px solid #333;box-sizing:border-box;';

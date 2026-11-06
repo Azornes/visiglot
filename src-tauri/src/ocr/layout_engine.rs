@@ -79,10 +79,24 @@ pub fn has_visual_barrier_between(img: &RgbaImage, upper: &Rect, lower: &Rect) -
         return false;
     }
 
+    let gap = y_end - y_start;
+    // Standard paragraph leading / line-spacing is 4-10px. UI card borders and dividers never exist in <= 10px gaps.
+    if gap <= 10 {
+        return false;
+    }
+
     let overlap_start = upper.x.max(lower.x);
     let overlap_end = (upper.x + upper.w).min(lower.x + lower.w);
     let overlap_w = overlap_end - overlap_start;
-    if overlap_w < 4.0 {
+    if overlap_w < 12.0 {
+        return false;
+    }
+
+    // Step away from text glyph edges into the pure gap interior (+2px from top, -2px from bottom)
+    // so font descenders (y, p, g) are never falsely classified as a UI divider line!
+    let inner_y_start = (y_start + 2).min(img_h.saturating_sub(1));
+    let inner_y_end = y_end.saturating_sub(2).max(inner_y_start);
+    if inner_y_end <= inner_y_start {
         return false;
     }
 
@@ -93,8 +107,8 @@ pub fn has_visual_barrier_between(img: &RgbaImage, upper: &Rect, lower: &Rect) -
         let t = i as f32 / (steps + 1) as f32;
         let x = ((overlap_start + overlap_w * t).round() as u32).min(img_w.saturating_sub(1));
 
-        let mut prev_px = *img.get_pixel(x, y_start);
-        for y in (y_start + 1)..=y_end {
+        let mut prev_px = *img.get_pixel(x, inner_y_start);
+        for y in (inner_y_start + 1)..=inner_y_end {
             let px = *img.get_pixel(x, y);
 
             // Ignore spellcheck red squiggly lines (high R, low G and B)
@@ -164,10 +178,34 @@ pub fn should_merge_lines(
     let upper_line_h = upper.font_size.map(|f| f as f32).unwrap_or_else(|| upper_h / line_count);
     let lower_line_h = lower.font_size.map(|f| f as f32).unwrap_or(lower_h);
 
-    // 1. Font scale homogeneity (line heights must not differ by more than 35%)
+    // 1. Font scale homogeneity (line heights must not differ by more than 45%)
     let max_h = upper_line_h.max(lower_line_h);
     let min_h = upper_line_h.min(lower_line_h);
-    if max_h > 0.0 && (max_h - min_h) / max_h > 0.35 {
+    if max_h > 0.0 && (max_h - min_h) / max_h > 0.45 {
+        return false;
+    }
+
+    // Code editor line numbers / gutters: lines consisting entirely of digits must stand alone
+    let upper_trimmed = upper.text.trim();
+    let lower_trimmed = lower.text.trim();
+    if (upper_trimmed.chars().all(|c| c.is_ascii_digit()) && !upper_trimmed.is_empty())
+        || (lower_trimmed.chars().all(|c| c.is_ascii_digit()) && !lower_trimmed.is_empty())
+    {
+        return false;
+    }
+
+    // Code / YAML declarations ending with colon (e.g. "repositories:", "secrets:") must never merge with indented block contents below
+    if upper_trimmed.ends_with(':') {
+        return false;
+    }
+
+    // List items or bullet points (e.g. "- owner: acme", "• LessWrong", "* item") start discrete items
+    if lower_trimmed.starts_with("- ")
+        || lower_trimmed.starts_with("* ")
+        || lower_trimmed.starts_with("• ")
+        || lower_trimmed.starts_with("1. ")
+        || lower_trimmed.starts_with("2. ")
+    {
         return false;
     }
 
@@ -363,13 +401,22 @@ pub fn compute_safe_bounds(
             continue;
         }
 
-        let vert_overlap = (tight.y + tight.h).min(other.y + other.h) - tight.y.max(other.y);
-        if vert_overlap >= 2.0 {
-            if other.x + other.w <= tight.x {
-                min_x = min_x.max(other.x + other.w + pad);
-            } else if other.x >= tight.x + tight.w {
-                max_x = max_x.min(other.x - pad);
-            }
+        let vert_dist = if other.y > tight.y + tight.h {
+            other.y - (tight.y + tight.h)
+        } else if tight.y > other.y + other.h {
+            tight.y - (other.y + other.h)
+        } else {
+            0.0
+        };
+
+        // Neighbor in adjacent column / sidebar / action buttons within +/- 120px vertically
+        if other.x >= tight.x + tight.w && vert_dist <= 120.0 {
+            max_x = max_x.min(other.x - pad);
+        }
+
+        // Left neighbor (avatar / line numbers gutter / file tree within +/- 120px)
+        if other.x + other.w <= tight.x && vert_dist <= 120.0 {
+            min_x = min_x.max(other.x + other.w + pad);
         }
 
         let horiz_overlap = (tight.x + tight.w).min(other.x + other.w) - tight.x.max(other.x);
@@ -389,9 +436,11 @@ pub fn compute_safe_bounds(
             .map(Rgba)
             .unwrap_or_else(|| sample_perimeter_median_color(img, &tight));
         let sample_ys = [
-            ((tight.y + tight.h * 0.25).round() as u32).min(ih.saturating_sub(1)),
+            ((tight.y + tight.h * 0.15).round() as u32).min(ih.saturating_sub(1)),
+            ((tight.y + tight.h * 0.35).round() as u32).min(ih.saturating_sub(1)),
             ((tight.y + tight.h * 0.50).round() as u32).min(ih.saturating_sub(1)),
-            ((tight.y + tight.h * 0.75).round() as u32).min(ih.saturating_sub(1)),
+            ((tight.y + tight.h * 0.65).round() as u32).min(ih.saturating_sub(1)),
+            ((tight.y + tight.h * 0.85).round() as u32).min(ih.saturating_sub(1)),
         ];
 
         // Sweep right: stops at dark button border or next element
@@ -677,9 +726,21 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
             .as_deref()
             .and_then(parse_hex_rgb)
             .unwrap_or([20, 24, 32, 255]);
-        let safe = compute_safe_bounds(img, idx, &tight_bounds, Some(bg), 240.0, 120.0);
-
         let kind = classify_block_kind(block, block.line_count.unwrap_or(1));
+        let (max_expand_x, max_expand_y) = match kind {
+            BlockKind::Paragraph => (
+                (tight.w * 0.08).clamp(10.0, 32.0), // Multi-line paragraphs preserve reading column width!
+                140.0,
+            ),
+            BlockKind::SingleLineWidget => (
+                (tight.w * 0.20).clamp(12.0, 42.0), // UI widgets strictly contained within button bounds!
+                24.0,
+            ),
+            BlockKind::Header => (100.0, 60.0),
+            BlockKind::TableCell => (20.0, 20.0),
+        };
+        let safe = compute_safe_bounds(img, idx, &tight_bounds, Some(bg), max_expand_x, max_expand_y);
+
         let overflow = match kind {
             BlockKind::Paragraph => OverflowAxis::VerticalOnly,
             BlockKind::Header => OverflowAxis::Both,

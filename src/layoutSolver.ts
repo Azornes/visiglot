@@ -143,23 +143,26 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
   if (kind === 'paragraph') {
     // Multi-line paragraphs must preserve the original reading column width (tight.w)
     // so that text wraps into balanced lines instead of stretching into an unreadable single line!
-    maxAllowedW = Math.max(tight.w, Math.min(tight.w * 1.08, safe.w));
+    maxAllowedW = Math.max(tight.w, Math.min(tight.w * 1.05, safe.w));
   } else if (isButtonOrWidget) {
     // Buttons, pills, chips, and bounded UI widgets:
-    // Strictly contain expansion within the button's physical boundaries (max +16% of width or +16px)
+    // Strictly contain expansion within the button's physical boundaries (max +15% of width or +12px)
     // so translated text never spills over button borders or into neighboring icons (e.g. arrow, chevron)!
-    const maxButtonSlack = Math.min(rightSlack, Math.max(10, tight.w * 0.16));
+    const maxButtonSlack = Math.min(rightSlack, Math.max(8, tight.w * 0.15));
     maxAllowedW = tight.w + maxButtonSlack;
   } else if (alignment === 'center') {
     maxAllowedW = tight.w + 2 * Math.min(leftSlack, rightSlack);
   } else if (alignment === 'left') {
-    maxAllowedW = tight.w + rightSlack;
+    maxAllowedW = tight.w + Math.min(rightSlack, 60);
   } else if (alignment === 'right') {
-    maxAllowedW = tight.w + leftSlack;
+    maxAllowedW = tight.w + Math.min(leftSlack, 60);
   }
 
   maxAllowedW = Math.max(tight.w, Math.min(maxAllowedW, safe.w));
-  const maxAllowedH = Math.max(tight.h * 1.35, safe.h);
+  // For paragraphs, allow vertical expansion downwards into obstacle-free safe area
+  const maxAllowedH = kind === 'paragraph'
+    ? Math.max(tight.h * 1.6, safe.h)
+    : Math.max(tight.h * 1.35, safe.h);
 
   // Single-line only for short widgets / buttons
   const isSingleLinePreferred =

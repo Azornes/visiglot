@@ -1,7 +1,129 @@
+function extractBox(vertices) {
+    if (!vertices || !vertices.length) {
+        return { x: 0, y: 0, width: 1, height: 1 };
+    }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const v of vertices) {
+        const x = (v && typeof v.x === 'number') ? v.x : 0;
+        const y = (v && typeof v.y === 'number') ? v.y : 0;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+    if (minX === Infinity) return { x: 0, y: 0, width: 1, height: 1 };
+    return {
+        x: Math.max(0, Math.round(minX)),
+        y: Math.max(0, Math.round(minY)),
+        width: Math.max(1, Math.round(maxX - minX)),
+        height: Math.max(1, Math.round(maxY - minY))
+    };
+}
+
+function parseGoogleVisionResponse(data) {
+    if (!data || !data.responses || !data.responses.length) {
+        return { text: "", lines: [] };
+    }
+    const first = data.responses[0];
+    const lines = [];
+    let fullText = "";
+
+    if (first.fullTextAnnotation) {
+        fullText = (first.fullTextAnnotation.text || "").trim();
+        const pages = first.fullTextAnnotation.pages || [];
+
+        for (const page of pages) {
+            for (const block of (page.blocks || [])) {
+                for (const para of (block.paragraphs || [])) {
+                    let curWords = [];
+                    let curLineText = [];
+
+                    function flushLine() {
+                        if (curWords.length === 0) return;
+                        let lineMinX = Infinity, lineMinY = Infinity, lineMaxX = -Infinity, lineMaxY = -Infinity;
+                        for (const w of curWords) {
+                            if (w.x < lineMinX) lineMinX = w.x;
+                            if (w.y < lineMinY) lineMinY = w.y;
+                            if (w.x + w.width > lineMaxX) lineMaxX = w.x + w.width;
+                            if (w.y + w.height > lineMaxY) lineMaxY = w.y + w.height;
+                        }
+                        lines.push({
+                            text: curLineText.join(" ").trim(),
+                            x: Math.max(0, Math.round(lineMinX)),
+                            y: Math.max(0, Math.round(lineMinY)),
+                            width: Math.max(1, Math.round(lineMaxX - lineMinX)),
+                            height: Math.max(1, Math.round(lineMaxY - lineMinY)),
+                            words: curWords.slice()
+                        });
+                        curWords = [];
+                        curLineText = [];
+                    }
+
+                    for (const word of (para.words || [])) {
+                        let wordText = "";
+                        let isLineEnd = false;
+                        for (const sym of (word.symbols || [])) {
+                            wordText += sym.text || "";
+                            const bType = sym.property && sym.property.detectedBreak && sym.property.detectedBreak.type;
+                            if (bType === "LINE_BREAK" || bType === "EOL_SURE_SPACE") {
+                                isLineEnd = true;
+                            }
+                        }
+                        if (!wordText) continue;
+
+                        const box = extractBox(word.boundingBox ? word.boundingBox.vertices : []);
+                        curWords.push({
+                            text: wordText,
+                            x: box.x,
+                            y: box.y,
+                            width: box.width,
+                            height: box.height,
+                            confidence: typeof word.confidence === 'number' ? word.confidence : undefined
+                        });
+                        curLineText.push(wordText);
+
+                        if (isLineEnd) {
+                            flushLine();
+                        }
+                    }
+                    flushLine();
+                }
+            }
+        }
+    } else if (first.textAnnotations && first.textAnnotations.length > 0) {
+        fullText = (first.textAnnotations[0].description || "").trim();
+        for (let i = 1; i < first.textAnnotations.length; i++) {
+            const ann = first.textAnnotations[i];
+            const wText = (ann.description || "").trim();
+            if (!wText) continue;
+            const box = extractBox(ann.boundingPoly ? ann.boundingPoly.vertices : []);
+            lines.push({
+                text: wText,
+                x: box.x,
+                y: box.y,
+                width: box.width,
+                height: box.height,
+                words: [{
+                    text: wText,
+                    x: box.x,
+                    y: box.y,
+                    width: box.width,
+                    height: box.height
+                }]
+            });
+        }
+    }
+
+    return {
+        text: fullText,
+        lines: lines
+    };
+}
+
 export default {
     async recognize(imageBase64, lang, context) {
         if (!imageBase64 || !imageBase64.trim()) {
-            return "";
+            return { text: "", lines: [] };
         }
 
         const token = (context && (context.captchaToken || context.token)) || "";
@@ -51,16 +173,6 @@ export default {
         }
 
         const data = res.json();
-        if (data && data.responses && data.responses.length > 0) {
-            const first = data.responses[0];
-            if (first.fullTextAnnotation && first.fullTextAnnotation.text) {
-                return first.fullTextAnnotation.text;
-            }
-            if (first.textAnnotations && first.textAnnotations.length > 0) {
-                return first.textAnnotations[0].description || "";
-            }
-        }
-
-        return "";
+        return parseGoogleVisionResponse(data);
     }
 };
