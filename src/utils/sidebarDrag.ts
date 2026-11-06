@@ -18,7 +18,7 @@ export interface SidebarDragConfig {
 
 export const DEFAULT_SIDEBAR_DRAG_CONFIG: SidebarDragConfig = {
   collapsedWidth: 68,
-  expandedWidth: 230,
+  expandedWidth: 360,
   dragThreshold: 30,
   widthCollapseThreshold: 175,
   widthExpandThreshold: 120,
