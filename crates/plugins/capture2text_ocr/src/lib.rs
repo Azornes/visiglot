@@ -1,0 +1,122 @@
+use abi_stable::{
+    export_root_module,
+    prefix_type::PrefixTypeTrait,
+    sabi_extern_fn,
+    sabi_trait::TD_Opaque,
+    std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
+};
+use ocr_translator_sdk::*;
+use serde::Deserialize;
+use std::path::PathBuf;
+use std::process::Command;
+
+#[derive(Default, Deserialize)]
+struct Capture2TextConfig {
+    #[serde(default)]
+    capture2text_exe_path: String,
+}
+
+pub struct Capture2TextOcrPlugin {
+    config: Capture2TextConfig,
+}
+
+impl Capture2TextOcrPlugin {
+    pub fn new() -> Self {
+        Self {
+            config: Capture2TextConfig::default(),
+        }
+    }
+
+    fn exe_path(&self) -> PathBuf {
+        PathBuf::from(self.config.capture2text_exe_path.trim())
+    }
+}
+
+impl OcrEngine for Capture2TextOcrPlugin {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
+        if !config_json.is_empty() {
+            if let Ok(cfg) = serde_json::from_str::<Capture2TextConfig>(config_json.as_str()) {
+                self.config = cfg;
+            }
+        }
+        ROk(())
+    }
+
+    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+        let exe = self.exe_path();
+        if !exe.exists() {
+            return RResult::RErr(RBoxError::new(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("Nie znaleziono pliku Capture2Text pod ścieżką: {}", exe.display()),
+            )));
+        }
+
+        let temp_dir = std::env::temp_dir();
+        let temp_img = temp_dir.join(format!("c2t_ocr_{}.bmp", uuid::Uuid::new_v4()));
+
+        let img_buf = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
+            Some(b) => b,
+            None => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "Niepoprawny bufor obrazu RGBA",
+                )));
+            }
+        };
+
+        if let Err(e) = img_buf.save(&temp_img) {
+            return RResult::RErr(RBoxError::new(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("Błąd zapisu BMP: {}", e),
+            )));
+        }
+
+        let output = Command::new(&exe)
+            .args([
+                "--image",
+                &temp_img.to_string_lossy(),
+                "--output-format",
+                "${capture}",
+            ])
+            .output();
+
+        let _ = std::fs::remove_file(&temp_img);
+
+        match output {
+            Ok(out) if out.status.success() => {
+                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                ROk(RString::from(text))
+            }
+            Ok(out) => {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err)))
+            }
+            Err(e) => RResult::RErr(RBoxError::new(e)),
+        }
+    }
+}
+
+#[export_root_module]
+pub fn get_library() -> PluginModule_Ref {
+    PluginModule {
+        plugin_name,
+        create_ocr,
+        create_translator,
+    }
+    .leak_into_prefix()
+}
+
+#[sabi_extern_fn]
+pub fn plugin_name() -> RStr<'static> {
+    RStr::from("Capture2Text OCR (.dll)")
+}
+
+#[sabi_extern_fn]
+pub fn create_ocr() -> ROption<OcrEngineBox> {
+    RSome(OcrEngine_TO::from_value(Capture2TextOcrPlugin::new(), TD_Opaque))
+}
+
+#[sabi_extern_fn]
+pub fn create_translator() -> ROption<TranslatorEngineBox> {
+    RNone
+}

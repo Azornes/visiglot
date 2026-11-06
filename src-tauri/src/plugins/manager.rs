@@ -1,0 +1,298 @@
+use crate::plugins::auto_build::auto_compile_plugins;
+use abi_stable::std_types::ROption;
+use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, TranslatorEngineBox};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock, RwLock};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NativePluginInfo {
+    pub id: String,
+    pub name: String,
+    pub file_name: String,
+    pub path: String,
+    pub has_ocr: bool,
+    pub has_translator: bool,
+}
+
+#[derive(Clone)]
+pub struct LoadedPlugin {
+    pub info: NativePluginInfo,
+    pub module_ref: PluginModule_Ref,
+}
+
+pub struct NativePluginManager {
+    plugins: RwLock<HashMap<String, LoadedPlugin>>,
+}
+
+static MANAGER: OnceLock<Arc<NativePluginManager>> = OnceLock::new();
+
+pub fn get_native_plugin_manager() -> &'static Arc<NativePluginManager> {
+    MANAGER.get_or_init(|| {
+        let mgr = Arc::new(NativePluginManager {
+            plugins: RwLock::new(HashMap::new()),
+        });
+        mgr.reload();
+        mgr
+    })
+}
+
+impl NativePluginManager {
+    /// Zwraca listę potencjalnych folderów, z których skanowane są pliki .dll
+    pub fn get_plugin_directories() -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+
+        // 1. Folder ./plugins obok katalogu roboczego
+        dirs.push(PathBuf::from("plugins"));
+
+        // 2. Folder ../plugins (przydatne przy uruchomieniu z src-tauri)
+        dirs.push(PathBuf::from("../plugins"));
+
+        // 3. Folder obok pliku wykonywalnego .exe
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(parent) = exe_path.parent() {
+                let p = parent.join("plugins");
+                if !dirs.contains(&p) {
+                    dirs.push(p);
+                }
+            }
+        }
+
+        // 4. Folder w AppData użytkownika (%LOCALAPPDATA%/ocr-subtitle-translator/plugins)
+        if let Some(local_data) = dirs::data_local_dir() {
+            let app_plugins = local_data.join("ocr-subtitle-translator").join("plugins");
+            if !dirs.contains(&app_plugins) {
+                dirs.push(app_plugins);
+            }
+        }
+
+        dirs
+    }
+
+    /// Skanuje foldery i ładuje wszystkie wykryte kompatybilne wtyczki .dll
+    pub fn reload(&self) -> Vec<NativePluginInfo> {
+        // 1. Automatyczna kompilacja źródeł (Auto-Build Loader) jeśli kompilator jest dostępny
+        let search_bases = [PathBuf::from("."), PathBuf::from("..")];
+        for base in &search_bases {
+            let src_dir = base.join("plugins_src");
+            let bin_dir = base.join("plugins");
+            let cache_dir = base.join("plugins_cache");
+            let crates_plugins = base.join("crates").join("plugins");
+
+            if src_dir.exists() {
+                auto_compile_plugins(&src_dir, &bin_dir, &cache_dir);
+            }
+            if crates_plugins.exists() {
+                auto_compile_plugins(&crates_plugins, &bin_dir, &cache_dir);
+            }
+        }
+
+        if let Some(local_data) = dirs::data_local_dir() {
+            let app_src = local_data.join("ocr-subtitle-translator").join("plugins_src");
+            let app_bin = local_data.join("ocr-subtitle-translator").join("plugins");
+            let app_cache = local_data.join("ocr-subtitle-translator").join("plugins_cache");
+            if app_src.exists() {
+                auto_compile_plugins(&app_src, &app_bin, &app_cache);
+            }
+        }
+
+        let mut loaded = HashMap::new();
+        let search_dirs = Self::get_plugin_directories();
+
+        for dir in search_dirs {
+            if !dir.exists() {
+                // Jeśli to domyślny folder "plugins", upewnijmy się, że istnieje
+                if dir == Path::new("plugins") {
+                    let _ = fs::create_dir_all(&dir);
+                }
+                continue;
+            }
+
+            let entries = match fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("dll")).unwrap_or(false) {
+                    let file_name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+
+                    // Bezpieczna weryfikacja i załadowanie modułu RootModule z abi_stable (wielu niezależnych wtyczek)
+                    match abi_stable::library::lib_header_from_path(&path)
+                        .and_then(|h| h.init_root_module::<PluginModule_Ref>())
+                    {
+                        Ok(module_ref) => {
+                            let name = (module_ref.plugin_name())().to_string();
+                            let has_ocr = (module_ref.create_ocr())().is_some();
+                            let has_translator = (module_ref.create_translator())().is_some();
+
+                            log::info!(
+                                "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}) z {}",
+                                id, name, has_ocr, has_translator, path.display()
+                            );
+
+                            let info = NativePluginInfo {
+                                id: id.clone(),
+                                name,
+                                file_name,
+                                path: path.to_string_lossy().to_string(),
+                                has_ocr,
+                                has_translator,
+                            };
+
+                            loaded.insert(id, LoadedPlugin {
+                                info,
+                                module_ref,
+                            });
+                        }
+                        Err(err) => {
+                            log::warn!("Pominięto plik .dll {} (nie jest wtyczką ocr_translator lub niekompatybilne ABI): {:?}", path.display(), err);
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut lock = self.plugins.write().unwrap();
+        *lock = loaded;
+
+        lock.values().map(|p| p.info.clone()).collect()
+    }
+
+    /// Zwraca listę informacji o załadowanych wtyczkach
+    pub fn list_plugins(&self) -> Vec<NativePluginInfo> {
+        let lock = self.plugins.read().unwrap();
+        lock.values().map(|p| p.info.clone()).collect()
+    }
+
+    /// Tworzy nową instancję silnika tłumacza z danej wtyczki
+    pub fn create_translator(&self, plugin_id: &str) -> Option<TranslatorEngineBox> {
+        let lock = self.plugins.read().unwrap();
+        let plugin = lock.get(plugin_id)?;
+        match (plugin.module_ref.create_translator())() {
+            ROption::RSome(engine) => Some(engine),
+            ROption::RNone => None,
+        }
+    }
+
+    /// Tworzy nową instancję silnika OCR z danej wtyczki
+    pub fn create_ocr(&self, plugin_id: &str) -> Option<OcrEngineBox> {
+        let lock = self.plugins.read().unwrap();
+        let plugin = lock.get(plugin_id)?;
+        match (plugin.module_ref.create_ocr())() {
+            ROption::RSome(engine) => Some(engine),
+            ROption::RNone => None,
+        }
+    }
+
+    /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera tłumaczenia
+    pub fn has_translator(&self, plugin_id: &str) -> bool {
+        let lock = self.plugins.read().unwrap();
+        lock.get(plugin_id).map(|p| p.info.has_translator).unwrap_or(false)
+    }
+
+    /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera OCR
+    pub fn has_ocr(&self, plugin_id: &str) -> bool {
+        let lock = self.plugins.read().unwrap();
+        lock.get(plugin_id).map(|p| p.info.has_ocr).unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use abi_stable::std_types::{ROk, RStr};
+
+    #[test]
+    fn test_load_and_run_native_grok_plugin() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        // Sprawdź, czy grok_translator_plugin.dll został wykryty w folderze plugins/
+        let grok = plugins.iter().find(|p| p.id.contains("grok_translator"));
+        assert!(grok.is_some(), "Grok translator plugin .dll should be detected in plugins/ folder");
+        let grok_info = grok.unwrap();
+        assert!(grok_info.has_translator);
+        assert!(!grok_info.has_ocr);
+
+        // Utwórz silnik tłumacza i przetestuj wywołanie FFI
+        let mut translator = mgr.create_translator(&grok_info.id).expect("Should create translator instance");
+        let init_res = translator.init(RStr::from(r#"{"prompt_prefix": "TEST"}"#));
+        assert!(matches!(init_res, ROk(())));
+
+        let trans_res = translator.translate(RStr::from("Hello world"), RStr::from("en"), RStr::from("pl"));
+        let translated_text = trans_res.expect("Translation should succeed");
+        assert!(translated_text.as_str().contains("[TEST] [Grok AI (en -> pl)]: Hello world"));
+    }
+
+    #[test]
+    fn test_auto_build_single_rs_plugin() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let echo = plugins.iter().find(|p| p.id.contains("echo_translator"));
+        assert!(echo.is_some(), "Single file plugin echo_translator should be auto-compiled and loaded");
+        let echo_info = echo.unwrap();
+
+        let mut translator = mgr.create_translator(&echo_info.id).expect("Should create echo translator");
+        let _ = translator.init(RStr::from("{}"));
+        let res = translator.translate(RStr::from("Auto-Build Rocks"), RStr::from("en"), RStr::from("pl"));
+        let text = res.expect("Echo translation should succeed");
+        assert!(text.as_str().contains("[Echo (en -> pl)]: Auto-Build Rocks"));
+    }
+
+    #[test]
+    fn test_all_migrated_translation_plugins() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let expected_translators = [
+            "google_free_translator",
+            "deepl_translator",
+            "custom_llm_translator",
+            "grok_translator_plugin",
+        ];
+
+        for id in expected_translators {
+            let found = plugins.iter().find(|p| p.id == id);
+            assert!(found.is_some(), "Wtyczka tłumacza '{}' powinna być załadowana w plugins/", id);
+            let info = found.unwrap();
+            assert!(info.has_translator, "Wtyczka '{}' musi zgłaszać wsparcie tłumacza", id);
+
+            let mut trans = mgr.create_translator(id).expect("Utworzenie instancji tłumacza");
+            let init_res = trans.init(RStr::from("{}"));
+            assert!(matches!(init_res, ROk(())));
+        }
+    }
+
+    #[test]
+    fn test_all_migrated_ocr_plugins() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let expected_ocr = [
+            "windows_ocr",
+            "tesseract_ocr",
+            "rapid_ocr",
+            "baidu_ocr",
+            "capture2text_ocr",
+            "google_vision_ocr",
+        ];
+
+        for id in expected_ocr {
+            let found = plugins.iter().find(|p| p.id == id);
+            assert!(found.is_some(), "Wtyczka OCR '{}' powinna być załadowana w plugins/", id);
+            let info = found.unwrap();
+            assert!(info.has_ocr, "Wtyczka '{}' musi zgłaszać wsparcie OCR", id);
+
+            let mut ocr = mgr.create_ocr(id).expect("Utworzenie instancji OCR");
+            let init_res = ocr.init(RStr::from("{}"));
+            assert!(matches!(init_res, ROk(())));
+        }
+    }
+}
+

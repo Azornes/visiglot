@@ -1,0 +1,9 @@
+[package]
+name = "ocr_translator_sdk"
+version = "0.1.0"
+edition = "2024"
+authors = ["Darek"]
+description = "Universal Native Plugin SDK for OCR & Subtitle Translator using abi_stable"
+
+[dependencies]
+abi_stable = "0.11.3"

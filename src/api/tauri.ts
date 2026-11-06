@@ -6,6 +6,7 @@ import type {
   DynamicTranslatorInfo,
   FullScreenCaptureResult,
   MultiTranslationResult,
+  NativePluginInfo,
   OcrResultPayload,
   SubtitleEntry,
   SubtitleProject,
@@ -134,6 +135,15 @@ export const api = {
 
   async reloadDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
     return await invoke<DynamicTranslatorInfo[]>('reload_dynamic_translators');
+  },
+
+  // Native Plugins (.dll via abi_stable) Commands
+  async getNativePlugins(): Promise<NativePluginInfo[]> {
+    return await invoke<NativePluginInfo[]>('get_native_plugins');
+  },
+
+  async reloadNativePlugins(): Promise<NativePluginInfo[]> {
+    return await invoke<NativePluginInfo[]>('reload_native_plugins');
   },
 
   // Subtitle Commands

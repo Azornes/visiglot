@@ -4,6 +4,7 @@ pub mod dynamic;
 pub mod google_free;
 pub mod grok;
 pub mod languages;
+pub mod native_plugin;
 pub mod trait_def;
 
 pub use custom_llm::CustomLlmTranslator;
@@ -12,6 +13,7 @@ pub use dynamic::{DynamicTranslatorInfo, DynamicTranslatorManager, DynamicTransl
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
 pub use languages::{get_available_languages, normalize_language_code};
+pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
 
 use crate::config::TranslationSettings;
@@ -21,6 +23,22 @@ pub struct TranslationManager;
 impl TranslationManager {
     pub fn get_provider(settings: &TranslationSettings) -> Box<dyn TranslationProvider> {
         let active = settings.active_provider.as_str();
+
+        // 0. Sprawdź, czy to wtyczka natywna .dll (np. "plugin:grok_translator_plugin" lub po nazwie/ID)
+        let native_mgr = crate::plugins::get_native_plugin_manager();
+        let native_id = if let Some(stripped) = active.strip_prefix("plugin:") {
+            Some(stripped)
+        } else if native_mgr.has_translator(active) {
+            Some(active)
+        } else {
+            None
+        };
+
+        let config_json = serde_json::to_string(settings).unwrap_or_default();
+
+        if let Some(id) = native_id {
+            return Box::new(NativePluginTranslator::new(id, config_json));
+        }
 
         // 1. Sprawdź, czy to wtyczka dynamiczna (np. "dynamic:bing" lub po ID "bing")
         let dynamic_id = if let Some(stripped) = active.strip_prefix("dynamic:") {
@@ -36,18 +54,43 @@ impl TranslationManager {
         }
 
         match active {
-            "DeepL" => Box::new(DeepLTranslator::new(settings.deepl_api_key.clone())),
-            "OpenAI" | "ChatGPT" | "CustomLLM" => Box::new(CustomLlmTranslator::new(
-                settings.openai_api_url.clone(),
-                settings.openai_api_key.clone(),
-                settings.openai_model.clone(),
-                None,
-            )),
-            "Grok" => Box::new(GrokTranslator::new(
-                settings.openai_api_key.clone(),
-                settings.grok_chrome_path.clone(),
-                settings.grok_chromedriver_path.clone(),
-            )),
+            "GoogleFree" => {
+                if native_mgr.has_translator("google_free_translator") {
+                    Box::new(NativePluginTranslator::new("google_free_translator", config_json))
+                } else {
+                    Box::new(GoogleFreeTranslator::new())
+                }
+            }
+            "DeepL" => {
+                if native_mgr.has_translator("deepl_translator") {
+                    Box::new(NativePluginTranslator::new("deepl_translator", config_json))
+                } else {
+                    Box::new(DeepLTranslator::new(settings.deepl_api_key.clone()))
+                }
+            }
+            "OpenAI" | "ChatGPT" | "CustomLLM" => {
+                if native_mgr.has_translator("custom_llm_translator") {
+                    Box::new(NativePluginTranslator::new("custom_llm_translator", config_json))
+                } else {
+                    Box::new(CustomLlmTranslator::new(
+                        settings.openai_api_url.clone(),
+                        settings.openai_api_key.clone(),
+                        settings.openai_model.clone(),
+                        None,
+                    ))
+                }
+            }
+            "Grok" => {
+                if native_mgr.has_translator("grok_translator_plugin") {
+                    Box::new(NativePluginTranslator::new("grok_translator_plugin", config_json))
+                } else {
+                    Box::new(GrokTranslator::new(
+                        settings.openai_api_key.clone(),
+                        settings.grok_chrome_path.clone(),
+                        settings.grok_chromedriver_path.clone(),
+                    ))
+                }
+            }
             "Multi" | "MyMemory" => Box::new(DynamicTranslatorProvider::new("mymemory")),
             "Bing" => Box::new(DynamicTranslatorProvider::new("bing")),
             "Lingva" => Box::new(DynamicTranslatorProvider::new("lingva")),
@@ -70,7 +113,13 @@ impl TranslationManager {
             "Linguee" => Box::new(DynamicTranslatorProvider::new("linguee")),
             "QCRI" => Box::new(DynamicTranslatorProvider::new("qcri")),
             "Cambridge" => Box::new(DynamicTranslatorProvider::new("cambridge")),
-            _ => Box::new(GoogleFreeTranslator::new()),
+            _ => {
+                if native_mgr.has_translator("google_free_translator") {
+                    Box::new(NativePluginTranslator::new("google_free_translator", config_json))
+                } else {
+                    Box::new(GoogleFreeTranslator::new())
+                }
+            }
         }
     }
 

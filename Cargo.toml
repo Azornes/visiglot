@@ -1,0 +1,20 @@
+[workspace]
+members = [
+    "ocr_translator_sdk",
+    "src-tauri",
+    "crates/plugins/google_free_translator",
+    "crates/plugins/deepl_translator",
+    "crates/plugins/custom_llm_translator",
+    "crates/plugins/grok_translator",
+    "crates/plugins/windows_ocr",
+    "crates/plugins/tesseract_ocr",
+    "crates/plugins/rapid_ocr",
+    "crates/plugins/baidu_ocr",
+    "crates/plugins/capture2text_ocr",
+    "crates/plugins/google_vision_ocr",
+]
+exclude = [
+    "plugins_cache",
+    "target",
+]
+resolver = "2"

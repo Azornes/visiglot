@@ -1,3 +1,9 @@
+# Rust target & build cache
+target/
+plugins_cache/
+plugins_bin/*.dll
+plugins/*.dll
+
 # Logs
 logs
 *.log

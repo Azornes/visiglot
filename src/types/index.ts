@@ -201,6 +201,15 @@ export interface DynamicOcrInfo {
   path: string;
 }
 
+export interface NativePluginInfo {
+  id: string;
+  name: string;
+  file_name: string;
+  path: string;
+  has_ocr: boolean;
+  has_translator: boolean;
+}
+
 export interface MultiTranslationResult {
   provider: string;
   success: boolean;

@@ -2,6 +2,7 @@ pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
 pub mod ocr;
+pub mod plugins;
 pub mod screen;
 pub mod speech;
 pub mod subtitles;
@@ -135,6 +136,8 @@ pub fn run() {
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,
+            commands::get_native_plugins,
+            commands::reload_native_plugins,
             commands::load_subtitles,
             commands::check_progress,
             commands::load_progress,
