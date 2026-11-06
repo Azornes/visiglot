@@ -50,7 +50,7 @@ export interface SubtitleSettings {
 }
 
 export interface SpeechSettings {
-  active_provider: 'ChromeWebSpeech' | 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech';
+  active_provider: string; // 'ChromeWebSpeech' | 'GroqWhisper' | 'EdgeSpeech' | 'OpenAIWhisper' | 'CustomWhisper' | 'WebSpeech' | 'plugin:<id>'
   language: string;
   groq_api_key: string;
   openai_api_key: string;
@@ -208,6 +208,7 @@ export interface NativePluginInfo {
   path: string;
   has_ocr: boolean;
   has_translator: boolean;
+  has_speech?: boolean;
 }
 
 export interface MultiTranslationResult {

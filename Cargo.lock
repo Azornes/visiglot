@@ -675,6 +675,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "custom_whisper"
+version = "0.1.0"
+dependencies = [
+ "abi_stable",
+ "ocr_translator_sdk",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1536,6 +1547,17 @@ dependencies = [
 
 [[package]]
 name = "grok_translator_plugin"
+version = "0.1.0"
+dependencies = [
+ "abi_stable",
+ "ocr_translator_sdk",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "groq_whisper"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
@@ -2750,6 +2772,17 @@ dependencies = [
  "dunce",
  "is-wsl",
  "libc",
+]
+
+[[package]]
+name = "openai_whisper"
+version = "0.1.0"
+dependencies = [
+ "abi_stable",
+ "ocr_translator_sdk",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

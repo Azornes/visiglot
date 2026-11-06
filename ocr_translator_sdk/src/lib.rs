@@ -25,11 +25,37 @@ pub trait TranslatorEngine: Send + Sync {
     fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError>;
 }
 
+// 3. Interfejs silnika transkrypcji mowy (Speech-to-Text / Audio)
+#[sabi_trait]
+pub trait SpeechEngine: Send + Sync {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
+    fn transcribe(
+        &self,
+        audio_bytes: RSlice<'_, u8>,
+        format: RStr<'_>,
+        lang: RStr<'_>,
+    ) -> RResult<RString, RBoxError>;
+}
+
 // Typy opakowujące wskaźniki na wtyczki (Box<dyn Trait> bezpieczne dla .dll)
 pub type OcrEngineBox = OcrEngine_TO<'static, RBox<()>>;
 pub type TranslatorEngineBox = TranslatorEngine_TO<'static, RBox<()>>;
+pub type SpeechEngineBox = SpeechEngine_TO<'static, RBox<()>>;
 
-// 3. Główny nagłówek pliku .dll (RootModule)
+// Pomocnicze funkcje domyślne dla wtyczek
+pub extern "C" fn default_create_ocr() -> ROption<OcrEngineBox> {
+    ROption::RNone
+}
+
+pub extern "C" fn default_create_translator() -> ROption<TranslatorEngineBox> {
+    ROption::RNone
+}
+
+pub extern "C" fn default_create_speech() -> ROption<SpeechEngineBox> {
+    ROption::RNone
+}
+
+// 4. Główny nagłówek pliku .dll (RootModule)
 // Atrybut #[sabi(kind(Prefix))] pozwala w przyszłości dodawać nowe pola na końcu
 // bez psucia kompatybilności ze starymi wtyczkami!
 #[repr(C)]
@@ -44,6 +70,9 @@ pub struct PluginModule {
     // Jeśli wtyczka to Tłumacz, zwraca RSome(TranslatorEngineBox), inaczej RNone
     #[sabi(last_prefix_field)]
     pub create_translator: extern "C" fn() -> ROption<TranslatorEngineBox>,
+
+    // Jeśli wtyczka to Speech-to-Text, zwraca RSome(SpeechEngineBox), inaczej RNone
+    pub create_speech: extern "C" fn() -> ROption<SpeechEngineBox>,
 }
 
 impl RootModule for PluginModule_Ref {

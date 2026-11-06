@@ -12,6 +12,9 @@ members = [
     "crates/plugins/baidu_ocr",
     "crates/plugins/capture2text_ocr",
     "crates/plugins/google_vision_ocr",
+    "crates/plugins/groq_whisper",
+    "crates/plugins/openai_whisper",
+    "crates/plugins/custom_whisper",
 ]
 exclude = [
     "plugins_cache",

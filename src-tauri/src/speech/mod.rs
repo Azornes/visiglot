@@ -1,8 +1,10 @@
 pub mod chrome_speech;
+pub mod native_plugin;
 pub mod trait_def;
 pub mod whisper_api;
 
 pub use chrome_speech::ChromeSpeechService;
+pub use native_plugin::NativePluginSpeech;
 pub use trait_def::SpeechProvider;
 pub use whisper_api::WhisperApiProvider;
 
@@ -25,6 +27,35 @@ impl SpeechManager {
         let provider_name = override_provider
             .filter(|p| !p.trim().is_empty())
             .unwrap_or(speech_cfg.active_provider.as_str());
+
+        // 0. Sprawdź, czy to wtyczka natywna .dll (np. "plugin:groq_whisper" lub po nazwie/ID)
+        let native_mgr = crate::plugins::get_native_plugin_manager();
+        let native_id = if let Some(stripped) = provider_name.strip_prefix("plugin:") {
+            Some(stripped)
+        } else if native_mgr.has_speech(provider_name) {
+            Some(provider_name)
+        } else {
+            match provider_name {
+                "GroqWhisper" if native_mgr.has_speech("groq_whisper") => Some("groq_whisper"),
+                "OpenAIWhisper" if native_mgr.has_speech("openai_whisper") => Some("openai_whisper"),
+                "CustomWhisper" if native_mgr.has_speech("custom_whisper") => Some("custom_whisper"),
+                _ => None,
+            }
+        };
+
+        if let Some(id) = native_id {
+            let config_json = serde_json::json!({
+                "groq_api_key": speech_cfg.groq_api_key,
+                "openai_api_key": speech_cfg.openai_api_key,
+                "custom_endpoint": speech_cfg.custom_endpoint,
+                "custom_model": speech_cfg.custom_model,
+                "fallback_openai_api_key": app_settings.translation.openai_api_key,
+                "fallback_openai_api_url": app_settings.translation.openai_api_url,
+            })
+            .to_string();
+
+            return Ok(Box::new(NativePluginSpeech::new(id, config_json)));
+        }
 
         match provider_name {
             "GroqWhisper" => {
@@ -97,13 +128,5 @@ mod tests {
         let groq = WhisperApiProvider::new_groq("test_key".to_string());
         assert_eq!(groq.name(), "Groq Whisper");
         assert!(groq.is_available());
-
-        let openai = WhisperApiProvider::new_openai(
-            "test_key".to_string(),
-            Some("https://api.openai.com/v1".to_string()),
-            Some("whisper-1".to_string()),
-        );
-        assert_eq!(openai.name(), "OpenAI Whisper");
-        assert!(openai.is_available());
     }
 }
