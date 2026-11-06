@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X, ChevronDown, Check } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
@@ -108,8 +108,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     });
   }, []);
 
-  // Update position on open, scroll, or resize
-  useEffect(() => {
+  // Update position synchronously before paint on open, scroll, or resize
+  useLayoutEffect(() => {
     if (isOpen) {
       updateMenuPosition();
       window.addEventListener('resize', updateMenuPosition);
@@ -211,11 +211,22 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     };
   }, [isOpen]);
 
+  const handleToggle = () => {
+    if (disabled) return;
+    if (!isOpen) {
+      updateMenuPosition();
+      setIsOpen(true);
+    } else {
+      setIsOpen(false);
+    }
+  };
+
   // Keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!isOpen) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
         e.preventDefault();
+        updateMenuPosition();
         setIsOpen(true);
       }
       return;
@@ -275,7 +286,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         id={id}
         type="button"
         disabled={disabled}
-        onClick={() => !disabled && setIsOpen(!isOpen)}
+        onClick={handleToggle}
         onKeyDown={handleKeyDown}
         className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg border text-left transition-all ${
           isOpen
@@ -327,11 +338,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {/* Floating Dropdown Menu via React Portal directly into document.body (Never clipped by card overflow) */}
       {isOpen &&
+        menuCoords.width > 0 &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             ref={menuRef}
-            className={`fixed z-[99999] bg-[#1c1c1b] border border-[#484640] rounded-xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col animate-in fade-in duration-100 ${menuClassName}`}
+            className={`fixed z-[99999] bg-[#1c1c1b] border border-[#484640] rounded-xl shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col ${menuClassName}`}
             style={{
               top: `${menuCoords.top}px`,
               left: `${menuCoords.left}px`,
