@@ -382,6 +382,7 @@ pub async fn open_google_captcha_resolver(
             let _ = win.show();
             let _ = win.set_focus();
             let _ = win.navigate(parsed_url.clone());
+            spawn_captcha_monitor(win.clone(), app.clone());
             return Ok(());
         }
     }
@@ -390,7 +391,14 @@ pub async fn open_google_captcha_resolver(
 
     let init_script = r##"
         (function() {
-            console.log('[Visiglot reCAPTCHA] Inicjalizacja skryptu w:', window.location.href, '| isTop:', window.top === window);
+            // Skrypt inicjalizacyjny uruchamia się we wszystkich ramkach, w tym iframe Google reCAPTCHA.
+            // Pasek statusu i modyfikacje tworzymy TYLKO w oknie głównym (top frame)!
+            // Zapobiega to wstrzykiwaniu podwójnego paska statusu do ramki iframe reCAPTCHA!
+            if (window.top !== window) {
+                return;
+            }
+
+            console.log('[Visiglot reCAPTCHA] Inicjalizacja skryptu w oknie głównym:', window.location.href);
 
             // Poprawny, zweryfikowany plik JPEG 32x32 z pełnymi nagłówkami SOI i EOI
             const POINT_JPG_BASE64 = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9k=";
@@ -413,16 +421,18 @@ pub async fn open_google_captcha_resolver(
             function notifySolved(token) {
                 if (isSolved) return;
                 isSolved = true;
-                console.log('[Visiglot reCAPTCHA] Rozwiązano reCAPTCHA! Token:', token ? (token.substring(0, 15) + '...') : '(pusty)');
+                const tok = token || '';
+                console.log('[Visiglot reCAPTCHA] Rozwiązano reCAPTCHA! Token:', tok ? (tok.substring(0, 15) + '...') : '(pusty)');
                 
+                // 1. Bezpośrednia zmiana tytułu i hasha URL - backend w Rust natychmiast
+                // odczytuje to z kontrolera okna bez potrzeby istnienia window.__TAURI__!
                 try {
-                    window.top.postMessage({ type: 'VISIGLOT_CAPTCHA_SOLVED', token: token || '' }, '*');
+                    document.title = "VISIGLOT_SOLVED:" + tok;
+                    window.location.hash = "#visiglot_solved=" + encodeURIComponent(tok);
                 } catch(e) {}
 
                 try {
-                    if (window.__TAURI__ && window.__TAURI__.event) {
-                        window.__TAURI__.event.emit('google-captcha-solved', { solved: true, token: token || '' });
-                    }
+                    window.top.postMessage({ type: 'VISIGLOT_CAPTCHA_SOLVED', token: tok }, '*');
                 } catch(e) {}
 
                 const statusEl = document.getElementById('visiglot-msg');
@@ -430,14 +440,6 @@ pub async fn open_google_captcha_resolver(
                     statusEl.textContent = 'Sukces! Zamykanie okna...';
                     statusEl.style.color = '#4ade80';
                 }
-
-                setTimeout(() => {
-                    try {
-                        if (window.__TAURI__ && window.__TAURI__.core) {
-                            window.__TAURI__.core.invoke('close_google_captcha_resolver').catch(() => {});
-                        }
-                    } catch(e) {}
-                }, 800);
             }
 
             function safeAddStyle(id, css) {
@@ -816,8 +818,9 @@ pub async fn open_google_captcha_resolver(
     };
 
     match final_res {
-        Ok(_) => {
+        Ok(win) => {
             log::info!("[CaptchaResolver] Okno weryfikacji reCAPTCHA zostało pomyślnie utworzone.");
+            spawn_captcha_monitor(win, app);
             Ok(())
         }
         Err(e) => {
@@ -826,6 +829,39 @@ pub async fn open_google_captcha_resolver(
             Err(err_msg)
         }
     }
+}
+
+fn spawn_captcha_monitor(win: tauri::WebviewWindow, app: tauri::AppHandle) {
+    use tauri::Emitter;
+    tokio::spawn(async move {
+        for _ in 0..600 {
+            tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
+            let title = match win.title() {
+                Ok(t) => t,
+                Err(_) => break, // Okno zostało zamknięte przez użytkownika
+            };
+            let url_hash = win.url().ok().and_then(|u| u.fragment().map(|f| f.to_string()));
+            let token_opt = if let Some(token) = title.strip_prefix("VISIGLOT_SOLVED:") {
+                Some(token.to_string())
+            } else if let Some(hash) = &url_hash {
+                hash.strip_prefix("visiglot_solved=").map(|t| t.to_string())
+            } else {
+                None
+            };
+
+            if let Some(token) = token_opt {
+                log::info!("[CaptchaResolver] Wykryto rozwiązanie reCAPTCHA! Token: {}...", &token[..token.len().min(15)]);
+                let _ = app.emit("google-captcha-solved", serde_json::json!({
+                    "solved": true,
+                    "token": token
+                }));
+                let _ = win.set_title("🛡️ Sukces! Zamykanie...");
+                tokio::time::sleep(tokio::time::Duration::from_millis(400)).await;
+                let _ = win.destroy();
+                break;
+            }
+        }
+    });
 }
 
 #[tauri::command]
