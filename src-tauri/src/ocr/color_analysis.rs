@@ -270,7 +270,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
         let mut word_colors: Vec<((u8, u8, u8), usize)> = Vec::new();
 
         if !line.words.is_empty() {
-            for w in &line.words {
+            for w in line.words.iter_mut() {
                 let wx = (w.x.max(0) as u32).min(img_w.saturating_sub(1));
                 let wy = (w.y.max(0) as u32).min(img_h.saturating_sub(1));
                 let ww = w.width.min(img_w.saturating_sub(wx)).max(1);
@@ -280,6 +280,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
                 if let Some((color, _count)) = sample_box_text_color(
                     &img, img_w, img_h, wx, wy, ww, wh, bg_lum, is_dark_bg
                 ) {
+                    w.color = Some(format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2));
                     word_colors.push((color, char_len));
                 }
             }
@@ -361,7 +362,46 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut [DetectedLine]) {
             ((31, 35, 40), None)
         };
 
-        // 3. Compute font size & boldness
+        // 3. Build pixel-verified color spans from words
+        let mut color_spans: Vec<super::trait_def::ColorSpan> = Vec::new();
+        for w in &line.words {
+            if let Some(col) = &w.color {
+                let is_accent = if let Some(acc) = &accent_rgb {
+                    if let (Ok(r), Ok(g), Ok(b)) = (
+                        u8::from_str_radix(&col[1..3], 16),
+                        u8::from_str_radix(&col[3..5], 16),
+                        u8::from_str_radix(&col[5..7], 16),
+                    ) {
+                        let dist = (acc.0 as i32 - r as i32).abs()
+                            + (acc.1 as i32 - g as i32).abs()
+                            + (acc.2 as i32 - b as i32).abs();
+                        dist <= 35
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+
+                if let Some(last_span) = color_spans.last_mut() {
+                    if last_span.color == *col && last_span.is_accent == is_accent {
+                        last_span.text.push(' ');
+                        last_span.text.push_str(&w.text);
+                        continue;
+                    }
+                }
+                color_spans.push(super::trait_def::ColorSpan {
+                    text: w.text.clone(),
+                    color: col.clone(),
+                    is_accent,
+                });
+            }
+        }
+        if !color_spans.is_empty() {
+            line.color_spans = Some(color_spans);
+        }
+
+        // 4. Compute font size & boldness
         let font_size = ((lh as f32) * 0.72).round().max(10.0).min(48.0) as u32;
 
         line.bg_color = Some(format!("#{:02x}{:02x}{:02x}", bg_r, bg_g, bg_b));

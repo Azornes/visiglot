@@ -1,5 +1,6 @@
 pub mod baidu;
 pub mod capture2text;
+pub mod color_analysis;
 pub mod dynamic;
 pub mod google_vision;
 pub mod native_plugin;
@@ -15,7 +16,7 @@ pub use google_vision::GoogleVisionOcr;
 pub use native_plugin::NativePluginOcr;
 pub use rapid_ocr::RapidOcr;
 pub use tesseract::TesseractOcr;
-pub use trait_def::OcrProvider;
+pub use trait_def::{ColorSpan, DetectedLine, DetectedWord, OcrProvider, OcrStructuredResult, TextColorProfile};
 pub use windows_ocr::WindowsOcr;
 
 use crate::config::OcrSettings;
@@ -42,11 +43,7 @@ impl OcrEngineManager {
 
         match engine_id {
             "windows_ocr" | "windows_local" | "windows" => {
-                if native_mgr.has_ocr("windows_ocr") {
-                    Some(("Windows OCR (.dll)".to_string(), Box::new(NativePluginOcr::new("windows_ocr", &config_json))))
-                } else {
-                    Some(("Windows OCR".to_string(), Box::new(WindowsOcr::new())))
-                }
+                Some(("Windows OCR".to_string(), Box::new(WindowsOcr::new())))
             }
             "google_free" | "google_vision_free" => {
                 Some((
