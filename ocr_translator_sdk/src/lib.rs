@@ -1,0 +1,54 @@
+#![allow(non_camel_case_types)]
+#![allow(non_local_definitions)]
+
+use abi_stable::{
+    declare_root_module_statics,
+    library::RootModule,
+    package_version_strings,
+    sabi_trait,
+    sabi_types::VersionStrings,
+    std_types::{RBox, RBoxError, ROption, RResult, RSlice, RStr, RString},
+    StableAbi,
+};
+
+// 1. Interfejs silnika OCR
+#[sabi_trait]
+pub trait OcrEngine: Send + Sync {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
+    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError>;
+}
+
+// 2. Interfejs silnika Tłumacza
+#[sabi_trait]
+pub trait TranslatorEngine: Send + Sync {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
+    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError>;
+}
+
+// Typy opakowujące wskaźniki na wtyczki (Box<dyn Trait> bezpieczne dla .dll)
+pub type OcrEngineBox = OcrEngine_TO<'static, RBox<()>>;
+pub type TranslatorEngineBox = TranslatorEngine_TO<'static, RBox<()>>;
+
+// 3. Główny nagłówek pliku .dll (RootModule)
+// Atrybut #[sabi(kind(Prefix))] pozwala w przyszłości dodawać nowe pola na końcu
+// bez psucia kompatybilności ze starymi wtyczkami!
+#[repr(C)]
+#[derive(StableAbi)]
+#[sabi(kind(Prefix(prefix_ref = PluginModule_Ref)))]
+pub struct PluginModule {
+    pub plugin_name: extern "C" fn() -> RStr<'static>,
+
+    // Jeśli wtyczka to OCR, zwraca RSome(OcrEngineBox), inaczej RNone
+    pub create_ocr: extern "C" fn() -> ROption<OcrEngineBox>,
+
+    // Jeśli wtyczka to Tłumacz, zwraca RSome(TranslatorEngineBox), inaczej RNone
+    #[sabi(last_prefix_field)]
+    pub create_translator: extern "C" fn() -> ROption<TranslatorEngineBox>,
+}
+
+impl RootModule for PluginModule_Ref {
+    declare_root_module_statics! {PluginModule_Ref}
+    const BASE_NAME: &'static str = "ocr_translator_plugin";
+    const NAME: &'static str = "ocr_translator_plugin";
+    const VERSION_STRINGS: VersionStrings = package_version_strings!();
+}

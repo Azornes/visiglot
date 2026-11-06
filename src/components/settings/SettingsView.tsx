@@ -25,7 +25,7 @@ import {
   ShieldCheck,
   Clipboard,
 } from 'lucide-react';
-import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo } from '../../types';
+import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, NativePluginInfo } from '../../types';
 import { api } from '../../api/tauri';
 import { listen } from '@tauri-apps/api/event';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
@@ -72,6 +72,10 @@ export const SettingsView = ({
   const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicOcrInfo[]>([]);
   const [isReloadingOcr, setIsReloadingOcr] = useState(false);
   const [ocrReloadMsg, setOcrReloadMsg] = useState<string | null>(null);
+
+  const [nativePlugins, setNativePlugins] = useState<NativePluginInfo[]>([]);
+  const [isReloadingNative, setIsReloadingNative] = useState(false);
+  const [nativeReloadMsg, setNativeReloadMsg] = useState<string | null>(null);
 
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
@@ -523,8 +527,24 @@ export const SettingsView = ({
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
     api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
+    api.getNativePlugins().then(setNativePlugins).catch(console.error);
     refreshAudioDevices();
   }, [refreshAudioDevices]);
+
+  const handleReloadNativePlugins = async () => {
+    setIsReloadingNative(true);
+    try {
+      const list = await api.reloadNativePlugins();
+      setNativePlugins(list);
+      setNativeReloadMsg(`Przeładowano (${list.length} wtyczek .dll)`);
+      setTimeout(() => setNativeReloadMsg(null), 3500);
+    } catch (err) {
+      setNativeReloadMsg(`Błąd: ${err}`);
+      setTimeout(() => setNativeReloadMsg(null), 4000);
+    } finally {
+      setIsReloadingNative(false);
+    }
+  };
 
   const handleReloadPlugins = async () => {
     setIsReloadingPlugins(true);
@@ -928,6 +948,17 @@ export const SettingsView = ({
                       <option value="Multi">Multi-Translators Pool</option>
                       <option value="Disabled">Wyłączone</option>
                     </optgroup>
+                    {nativePlugins.filter((p) => p.has_translator).length > 0 && (
+                      <optgroup label="Natywne Wtyczki C-ABI (.dll abi_stable)">
+                        {nativePlugins
+                          .filter((p) => p.has_translator)
+                          .map((p) => (
+                            <option key={p.id} value={`plugin:${p.id}`}>
+                              {p.name} (.dll)
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
                     {dynamicTranslators.length > 0 && (
                       <optgroup label="Dynamiczne Wtyczki JS (QuickJS)">
                         {dynamicTranslators.map((t) => (
@@ -1122,6 +1153,116 @@ export const SettingsView = ({
                   {dynamicTranslators.length === 0 && (
                     <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
                       Brak zainstalowanych wtyczek w folderze extensions/translators.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Card: Natywne Wtyczki DLL (abi_stable) */}
+            <div className="settings-card">
+              <div className="settings-card-header">
+                <div className="settings-card-title">
+                  <Cpu size={17} color="var(--accent)" />
+                  <h3>Natywne Wtyczki C-ABI (.dll abi_stable)</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
+                    0 ms Zero-Copy
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleReloadNativePlugins}
+                    disabled={isReloadingNative}
+                    className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
+                    title="Przeładuj pliki .dll w locie z folderu plugins/"
+                  >
+                    <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
+                    <span>Przeładuj (.dll)</span>
+                  </button>
+                </div>
+              </div>
+              <div className="settings-card-body">
+                {nativeReloadMsg && (
+                  <div className="mb-3 text-xs p-2 rounded bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--fg)]">
+                    {nativeReloadMsg}
+                  </div>
+                )}
+
+                <p className="text-xs text-[var(--fg-dim)] mb-3">
+                  Wtyczki skompilowane w technologii <code>abi_stable</code> (format <code>.dll</code>). Działają z pełną mocą procesora i GPU bez konieczności rekompilacji programu. Umieść pliki <code>.dll</code> w folderze <code>plugins/</code>.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {nativePlugins.map((plugin) => {
+                    const isSelected =
+                      formData.translation.active_provider === `plugin:${plugin.id}` ||
+                      formData.translation.active_provider === plugin.id;
+                    return (
+                      <div
+                        key={plugin.id}
+                        className={`p-3 rounded-lg border transition-colors flex flex-col justify-between gap-2 ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/5'
+                            : 'border-[var(--border)] bg-[var(--surface-hover)]'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="font-semibold text-xs text-[var(--fg)]">
+                              {plugin.name}
+                            </span>
+                            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)]">
+                              .dll
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
+                            {plugin.file_name}
+                          </div>
+                          <div className="flex gap-1.5 mt-2">
+                            {plugin.has_translator && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                                Tłumacz
+                              </span>
+                            )}
+                            {plugin.has_ocr && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                                OCR
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                          <span>Status: Gotowa</span>
+                          {plugin.has_translator && (
+                            isSelected ? (
+                              <span className="text-[var(--accent)] font-medium">Aktywny</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFormData({
+                                    ...formData,
+                                    translation: {
+                                      ...formData.translation,
+                                      active_provider: `plugin:${plugin.id}`,
+                                    },
+                                  })
+                                }
+                                className="text-xs text-[var(--accent)] hover:underline font-medium"
+                              >
+                                Ustaw aktywny
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {nativePlugins.length === 0 && (
+                    <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                      Brak plików .dll w folderze plugins/.
                     </div>
                   )}
                 </div>

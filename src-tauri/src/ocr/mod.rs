@@ -2,6 +2,7 @@ pub mod baidu;
 pub mod capture2text;
 pub mod dynamic;
 pub mod google_vision;
+pub mod native_plugin;
 pub mod rapid_ocr;
 pub mod tesseract;
 pub mod trait_def;
@@ -11,6 +12,7 @@ pub use baidu::BaiduAipOcr;
 pub use capture2text::Capture2TextOcr;
 pub use dynamic::{DynamicOcrInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use google_vision::GoogleVisionOcr;
+pub use native_plugin::NativePluginOcr;
 pub use rapid_ocr::RapidOcr;
 pub use tesseract::TesseractOcr;
 pub use trait_def::OcrProvider;
@@ -29,8 +31,15 @@ impl OcrEngineManager {
     ) -> Result<String, String> {
         let mut providers: Vec<(&str, Box<dyn OcrProvider>)> = Vec::new();
 
+        let native_mgr = crate::plugins::get_native_plugin_manager();
+        let config_json = serde_json::to_string(settings).unwrap_or_default();
+
         if settings.windows_local {
-            providers.push(("Windows OCR", Box::new(WindowsOcr::new())));
+            if native_mgr.has_ocr("windows_ocr") {
+                providers.push(("Windows OCR (.dll)", Box::new(NativePluginOcr::new("windows_ocr", &config_json))));
+            } else {
+                providers.push(("Windows OCR", Box::new(WindowsOcr::new())));
+            }
         }
         if settings.google_free {
             providers.push((
@@ -39,39 +48,59 @@ impl OcrEngineManager {
             ));
         }
         if settings.tesseract {
-            providers.push((
-                "Tesseract",
-                Box::new(TesseractOcr::new(settings.tesseract_exe_path.clone())),
-            ));
+            if native_mgr.has_ocr("tesseract_ocr") {
+                providers.push(("Tesseract (.dll)", Box::new(NativePluginOcr::new("tesseract_ocr", &config_json))));
+            } else {
+                providers.push((
+                    "Tesseract",
+                    Box::new(TesseractOcr::new(settings.tesseract_exe_path.clone())),
+                ));
+            }
         }
         if settings.rapid_ocr {
-            providers.push(("RapidOCR", Box::new(RapidOcr::new())));
+            if native_mgr.has_ocr("rapid_ocr") {
+                providers.push(("RapidOCR (.dll)", Box::new(NativePluginOcr::new("rapid_ocr", &config_json))));
+            } else {
+                providers.push(("RapidOCR", Box::new(RapidOcr::new())));
+            }
         }
         if settings.baidu {
-            providers.push((
-                "Baidu AIP",
-                Box::new(BaiduAipOcr::new(
-                    settings.baidu_app_id.clone(),
-                    settings.baidu_api_key.clone(),
-                    settings.baidu_secret_key.clone(),
-                )),
-            ));
+            if native_mgr.has_ocr("baidu_ocr") {
+                providers.push(("Baidu AIP (.dll)", Box::new(NativePluginOcr::new("baidu_ocr", &config_json))));
+            } else {
+                providers.push((
+                    "Baidu AIP",
+                    Box::new(BaiduAipOcr::new(
+                        settings.baidu_app_id.clone(),
+                        settings.baidu_api_key.clone(),
+                        settings.baidu_secret_key.clone(),
+                    )),
+                ));
+            }
         }
         if settings.capture2text {
-            providers.push((
-                "Capture2Text",
-                Box::new(Capture2TextOcr::new(
-                    settings.capture2text_exe_path.clone(),
-                )),
-            ));
+            if native_mgr.has_ocr("capture2text_ocr") {
+                providers.push(("Capture2Text (.dll)", Box::new(NativePluginOcr::new("capture2text_ocr", &config_json))));
+            } else {
+                providers.push((
+                    "Capture2Text",
+                    Box::new(Capture2TextOcr::new(
+                        settings.capture2text_exe_path.clone(),
+                    )),
+                ));
+            }
         }
         if settings.google_api {
-            providers.push((
-                "Google Cloud Vision",
-                Box::new(GoogleVisionOcr::new_api(
-                    settings.google_vision_creds_path.clone(),
-                )),
-            ));
+            if native_mgr.has_ocr("google_vision_ocr") {
+                providers.push(("Google Cloud Vision (.dll)", Box::new(NativePluginOcr::new("google_vision_ocr", &config_json))));
+            } else {
+                providers.push((
+                    "Google Cloud Vision",
+                    Box::new(GoogleVisionOcr::new_api(
+                        settings.google_vision_creds_path.clone(),
+                    )),
+                ));
+            }
         }
 
         // Dodaj pozostałe włączone dynamiczne wtyczki OCR (np. OCR.space)
@@ -82,6 +111,24 @@ impl OcrEngineManager {
                 providers.push((
                     leaked_name,
                     Box::new(dynamic::DynamicOcrProvider::new(&dyn_p.manifest.id)),
+                ));
+            }
+        }
+
+        // Dodaj pozostałe wtyczki natywne .dll (np. wgrane przez użytkownika)
+        for plugin in native_mgr.list_plugins() {
+            if plugin.has_ocr
+                && plugin.id != "windows_ocr"
+                && plugin.id != "tesseract_ocr"
+                && plugin.id != "rapid_ocr"
+                && plugin.id != "baidu_ocr"
+                && plugin.id != "capture2text_ocr"
+                && plugin.id != "google_vision_ocr"
+            {
+                let leaked_name: &'static str = Box::leak(plugin.name.clone().into_boxed_str());
+                providers.push((
+                    leaked_name,
+                    Box::new(NativePluginOcr::new(plugin.id, &config_json)),
                 ));
             }
         }
