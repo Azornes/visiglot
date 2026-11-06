@@ -36,6 +36,15 @@ pub fn run() {
                                     return;
                                 }
                             }
+                            if let Ok(rep_sc) = s.ui.replace_hotkey.parse::<Shortcut>() {
+                                if shortcut == &rep_sc {
+                                    let app_clone = app.clone();
+                                    tauri::async_runtime::spawn(async move {
+                                        clipboard_watcher::trigger_selection_replace(&app_clone).await;
+                                    });
+                                    return;
+                                }
+                            }
                             if let Ok(dict_sc) = s.ui.dictation_hotkey.parse::<Shortcut>() {
                                 if shortcut == &dict_sc {
                                     let _ = app.emit("trigger-dictation-toggle", ());
@@ -95,17 +104,18 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             {
                 if let Some(hud) = app.get_webview_window("game-hud") {
-                    if window_vibrancy::apply_acrylic(&hud, Some((16, 20, 28, 110))).is_err() {
-                        let _ = window_vibrancy::apply_blur(&hud, Some((16, 20, 28, 110)));
-                    }
+                    let _ = hud.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+                    let _ = window_vibrancy::clear_acrylic(&hud);
+                    let _ = window_vibrancy::apply_blur(&hud, Some((16, 20, 28, 80)));
                 }
             }
 
-            let (hotkey_str, selection_hotkey_str, dictation_hotkey_str) = {
+            let (hotkey_str, selection_hotkey_str, replace_hotkey_str, dictation_hotkey_str) = {
                 let settings = settings_manager.get();
                 (
                     settings.ui.global_hotkey.clone(),
                     settings.ui.selection_hotkey.clone(),
+                    settings.ui.replace_hotkey.clone(),
                     settings.ui.dictation_hotkey.clone(),
                 )
             };
@@ -129,6 +139,17 @@ pub fn run() {
                     log::info!("[Shortcut] Registered selection translate shortcut: {}", selection_hotkey_str);
                 }
             } else if let Ok(fallback) = "Control+Alt+S".parse::<Shortcut>() {
+                let _ = app.global_shortcut().register(fallback);
+            }
+
+            // Register selection translate & replace hotkey (Zastąp zaznaczenie tłumaczeniem)
+            if let Ok(rep_shortcut) = replace_hotkey_str.parse::<Shortcut>() {
+                if let Err(e) = app.global_shortcut().register(rep_shortcut) {
+                    log::warn!("[Shortcut] Failed to register replace shortcut '{}': {}", replace_hotkey_str, e);
+                } else {
+                    log::info!("[Shortcut] Registered selection replace shortcut: {}", replace_hotkey_str);
+                }
+            } else if let Ok(fallback) = "Control+Alt+R".parse::<Shortcut>() {
                 let _ = app.global_shortcut().register(fallback);
             }
 
@@ -193,6 +214,9 @@ pub fn run() {
             commands::set_window_title,
             commands::open_google_captcha_resolver,
             commands::close_google_captcha_resolver,
+            commands::launch_grok_web,
+            commands::get_grok_web_status,
+            commands::test_grok_web_translation,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {

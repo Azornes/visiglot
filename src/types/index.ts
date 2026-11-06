@@ -22,13 +22,24 @@ export interface OcrSettings {
   google_vision_creds_path: string;
 }
 
+export interface GrokWebStatus {
+  is_running: boolean;
+  is_connected: boolean;
+  is_logged_in: boolean;
+  current_url: string;
+  browser_path: string;
+  port: number;
+  error?: string | null;
+}
+
 export interface TranslationSettings {
-  active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "Multi" | "Disabled"
+  active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "GrokWeb" | "Multi" | "Disabled"
   source_language: string;
   target_language: string;
   results_to_clipboard: boolean;
   window_mode: boolean;
   game_mode: boolean;
+  game_hud_mode?: 'floating' | 'inplace';
   clipboard_watcher_enabled?: boolean;
   clipboard_watcher_auto_translate?: boolean;
   deepl_api_key: string;
@@ -37,6 +48,9 @@ export interface TranslationSettings {
   openai_model: string;
   grok_chrome_path: string;
   grok_chromedriver_path: string;
+  grok_browser_type?: 'auto' | 'chrome' | 'edge' | 'brave' | 'custom';
+  grok_port?: number;
+  grok_web_url?: string;
   edge_gpt_cookies_path: string;
 }
 
@@ -80,6 +94,7 @@ export interface UiSettings {
   scaling: string;
   global_hotkey: string;
   selection_hotkey?: string;
+  replace_hotkey?: string;
   dictation_hotkey?: string;
   sound_cues_enabled?: boolean;
 }
@@ -158,10 +173,37 @@ export interface MultiOcrResult {
   duration_ms: number;
 }
 
+export interface DetectedWord {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DetectedLine {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  words: DetectedWord[];
+  translated_text?: string;
+}
+
+export interface TextColorProfile {
+  text_color: string;
+  bg_color: string;
+  stroke_color: string;
+  is_dark_bg: boolean;
+}
+
 export interface OcrResultPayload {
   recognized_text: string;
   image_base64?: string;
   bounds?: ScreenBounds;
+  lines?: DetectedLine[];
+  color_profile?: TextColorProfile;
   multi_results?: MultiOcrResult[];
 }
 

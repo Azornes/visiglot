@@ -135,6 +135,27 @@ export function App() {
     } catch {}
   }, [theme]);
 
+  const [uiScaling, setUiScaling] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ocr_ui_scale') || '100%';
+    } catch {
+      return '100%';
+    }
+  });
+
+  useEffect(() => {
+    const raw = uiScaling || '100%';
+    const parsed = parseFloat(raw);
+    if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
+      document.documentElement.style.zoom = `${parsed / 100}`;
+    } else {
+      document.documentElement.style.zoom = '1';
+    }
+    try {
+      localStorage.setItem('ocr_ui_scale', raw);
+    } catch {}
+  }, [uiScaling]);
+
   // Clean up global cursor class on unmount
   useEffect(() => {
     return () => {
@@ -209,6 +230,7 @@ export function App() {
       scaling: '100%',
       global_hotkey: 'Control+Alt+x',
       selection_hotkey: 'Control+Alt+S',
+      replace_hotkey: 'Control+Alt+R',
       dictation_hotkey: 'Control+Alt+D',
       sound_cues_enabled: true,
     },
@@ -232,9 +254,19 @@ export function App() {
         if (s.ui?.theme === 'light' || s.ui?.theme === 'dark') {
           setTheme(s.ui.theme);
         }
+        if (s.ui?.scaling) {
+          setUiScaling(s.ui.scaling);
+        }
       })
       .catch((err) => console.error('Failed to load settings:', err));
   }, []);
+
+  // Synchronize UI scaling when settings are updated
+  useEffect(() => {
+    if (settings.ui?.scaling && settings.ui.scaling !== uiScaling) {
+      setUiScaling(settings.ui.scaling);
+    }
+  }, [settings.ui?.scaling, uiScaling]);
 
   // Synchronize sound effects enabled state with user settings
   useEffect(() => {
@@ -262,6 +294,36 @@ export function App() {
     let unlistenFn: UnlistenFn | null = null;
     listen('trigger-dictation-toggle', () => {
       setActiveTab('ocr');
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+
+    return () => {
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
+  }, []);
+
+  // Listen for global selection replace event (Translate & Replace in-place)
+  useEffect(() => {
+    let unlistenFn: UnlistenFn | null = null;
+    listen<{
+      original: string;
+      translated: string;
+      provider: string;
+      sourceLang: string;
+      targetLang: string;
+    }>('selection-replaced', (event) => {
+      soundEffects.playSuccessChime();
+      handleAddHistory({
+        type: 'ocr',
+        source_text: event.payload.original,
+        translated_text: event.payload.translated,
+        provider: `${event.payload.provider} (Replace)`,
+        source_lang: event.payload.sourceLang,
+        target_lang: event.payload.targetLang,
+      });
     }).then((unlisten) => {
       unlistenFn = unlisten;
     });

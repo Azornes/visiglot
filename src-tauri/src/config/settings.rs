@@ -71,14 +71,32 @@ impl Default for OcrSettings {
     }
 }
 
+fn default_hud_mode() -> String {
+    "inplace".to_string()
+}
+
+fn default_grok_browser_type() -> String {
+    "auto".to_string()
+}
+
+fn default_grok_port() -> u16 {
+    9222
+}
+
+fn default_grok_web_url() -> String {
+    "https://grok.com".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslationSettings {
-    pub active_provider: String, // "GoogleFree", "DeepL", "OpenAI", "EdgeGPT", "Grok", "Bing", "MyMemory", "Reverso", "Disabled"
+    pub active_provider: String, // "GoogleFree", "DeepL", "OpenAI", "EdgeGPT", "Grok", "GrokWeb", "Bing", "MyMemory", "Reverso", "Disabled"
     pub source_language: String,
     pub target_language: String,
     pub results_to_clipboard: bool,
     pub window_mode: bool,
     pub game_mode: bool,
+    #[serde(default = "default_hud_mode")]
+    pub game_hud_mode: String,
     #[serde(default)]
     pub clipboard_watcher_enabled: bool,
     #[serde(default)]
@@ -89,6 +107,12 @@ pub struct TranslationSettings {
     pub openai_model: String,
     pub grok_chrome_path: String,
     pub grok_chromedriver_path: String,
+    #[serde(default = "default_grok_browser_type")]
+    pub grok_browser_type: String,
+    #[serde(default = "default_grok_port")]
+    pub grok_port: u16,
+    #[serde(default = "default_grok_web_url")]
+    pub grok_web_url: String,
     pub edge_gpt_cookies_path: String,
 }
 
@@ -101,6 +125,7 @@ impl Default for TranslationSettings {
             results_to_clipboard: true,
             window_mode: false,
             game_mode: false,
+            game_hud_mode: default_hud_mode(),
             clipboard_watcher_enabled: false,
             clipboard_watcher_auto_translate: false,
             deepl_api_key: "".to_string(),
@@ -109,6 +134,9 @@ impl Default for TranslationSettings {
             openai_model: "gpt-4o-mini".to_string(),
             grok_chrome_path: r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
             grok_chromedriver_path: r"D:\Programowanie\chromedriver.exe".to_string(),
+            grok_browser_type: default_grok_browser_type(),
+            grok_port: default_grok_port(),
+            grok_web_url: default_grok_web_url(),
             edge_gpt_cookies_path: "".to_string(),
         }
     }
@@ -220,6 +248,8 @@ pub struct UiSettings {
     pub global_hotkey: String,
     #[serde(default = "default_selection_hotkey")]
     pub selection_hotkey: String,
+    #[serde(default = "default_replace_hotkey")]
+    pub replace_hotkey: String,
     #[serde(default = "default_dictation_hotkey")]
     pub dictation_hotkey: String,
     #[serde(default = "default_true")]
@@ -228,6 +258,10 @@ pub struct UiSettings {
 
 fn default_selection_hotkey() -> String {
     "Control+Alt+S".to_string()
+}
+
+fn default_replace_hotkey() -> String {
+    "Control+Alt+R".to_string()
 }
 
 fn default_dictation_hotkey() -> String {
@@ -241,6 +275,7 @@ impl Default for UiSettings {
             scaling: "100%".to_string(),
             global_hotkey: "Control+Alt+x".to_string(),
             selection_hotkey: "Control+Alt+S".to_string(),
+            replace_hotkey: "Control+Alt+R".to_string(),
             dictation_hotkey: "Control+Alt+D".to_string(),
             sound_cues_enabled: true,
         }
