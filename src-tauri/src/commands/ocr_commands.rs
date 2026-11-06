@@ -3,7 +3,7 @@ use crate::ocr::dynamic::{
     get_dynamic_ocr_engines as list_dyn_ocr, reload_dynamic_ocr_engines as reload_dyn_ocr,
     toggle_dynamic_ocr_engine as toggle_dyn_ocr, DynamicOcrInfo,
 };
-use crate::ocr::OcrEngineManager;
+use crate::ocr::{OcrEngineManager, OcrProvider};
 use crate::screen::{capture_full_screen as screen_cap_full, capture_region, ScreenBounds};
 use base64::Engine;
 use serde::Serialize;
@@ -22,6 +22,10 @@ pub struct OcrResultPayload {
     pub image_base64: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<ScreenBounds>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Vec<crate::ocr::DetectedLine>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_profile: Option<crate::ocr::TextColorProfile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multi_results: Option<Vec<crate::ocr::MultiOcrResult>>,
 }
@@ -48,20 +52,34 @@ async fn process_captured_region_ocr(
                     .map(|r| r.text.clone())
                     .unwrap_or_default()
             });
+        let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
+        let lines = if engines.iter().any(|e| e == "windows_ocr" || e == "windows") {
+            let win_provider = crate::ocr::WindowsOcr::new();
+            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+                if s.lines.is_empty() { None } else { Some(s.lines) }
+            })
+        } else {
+            None
+        };
         return Ok(OcrResultPayload {
             recognized_text: first_success,
             image_base64: Some(image_base64),
             bounds: None,
+            lines,
+            color_profile,
             multi_results: Some(multi_results),
         });
     }
 
     if let Some((_name, provider)) = engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, settings)) {
-        let recognized_text = provider.recognize(bytes, lang).await?;
+        let mut structured = provider.recognize_structured(bytes, lang).await?;
+        crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut structured.lines);
         return Ok(OcrResultPayload {
-            recognized_text,
+            recognized_text: structured.text,
             image_base64: Some(image_base64),
             bounds: None,
+            lines: if structured.lines.is_empty() { None } else { Some(structured.lines) },
+            color_profile: structured.color_profile,
             multi_results: None,
         });
     }
@@ -80,30 +98,50 @@ async fn process_captured_region_ocr(
                     .map(|r| r.text.clone())
                         .unwrap_or_default()
             });
+        let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
+        let lines = if settings.selected_multi_engines.iter().any(|e| e == "windows_ocr" || e == "windows") {
+            let win_provider = crate::ocr::WindowsOcr::new();
+            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+                if s.lines.is_empty() { None } else { Some(s.lines) }
+            })
+        } else {
+            None
+        };
         return Ok(OcrResultPayload {
             recognized_text: first_success,
             image_base64: Some(image_base64),
             bounds: None,
+            lines,
+            color_profile,
             multi_results: Some(multi_results),
         });
     }
 
-    let recognized_text = if !settings.active_engine.is_empty() {
+    if !settings.active_engine.is_empty() {
         if let Some((_name, provider)) =
             OcrEngineManager::build_provider(&settings.active_engine, settings)
         {
-            provider.recognize(bytes, lang).await?
-        } else {
-            OcrEngineManager::run_ocr(settings, bytes, lang).await?
+            let mut structured = provider.recognize_structured(bytes, lang).await?;
+            crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut structured.lines);
+            return Ok(OcrResultPayload {
+                recognized_text: structured.text,
+                image_base64: Some(image_base64),
+                bounds: None,
+                lines: if structured.lines.is_empty() { None } else { Some(structured.lines) },
+                color_profile: structured.color_profile,
+                multi_results: None,
+            });
         }
-    } else {
-        OcrEngineManager::run_ocr(settings, bytes, lang).await?
-    };
+    }
 
+    let recognized_text = OcrEngineManager::run_ocr(settings, bytes, lang).await?;
+    let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
     Ok(OcrResultPayload {
         recognized_text,
         image_base64: Some(image_base64),
         bounds: None,
+        lines: None,
+        color_profile,
         multi_results: None,
     })
 }
