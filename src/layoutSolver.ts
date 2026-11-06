@@ -216,14 +216,14 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
   // TIER 1: Original Font Size (100% width)
   let attempt = evaluateCandidate(baseSize, 100, 0, baseLhRatio);
   if (attempt.fits) {
-    return finalizeLayout(tight, maxAllowedW, alignment, attempt, baseSize, 100, 0, isBold, isSingleLinePreferred);
+    return finalizeLayout(tight, safe, maxAllowedW, alignment, attempt, baseSize, 100, 0, isBold, isSingleLinePreferred);
   }
 
   // TIER 2: Variable Font Width (wdth: 92% -> 82%) + subtle tracking
   for (const stretch of [92, 86, 82]) {
     attempt = evaluateCandidate(baseSize, stretch, -0.02, baseLhRatio * 0.95);
     if (attempt.fits) {
-      return finalizeLayout(tight, maxAllowedW, alignment, attempt, baseSize, stretch, -0.02, isBold, isSingleLinePreferred);
+      return finalizeLayout(tight, safe, maxAllowedW, alignment, attempt, baseSize, stretch, -0.02, isBold, isSingleLinePreferred);
     }
   }
 
@@ -245,11 +245,12 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
     }
   }
 
-  return finalizeLayout(tight, maxAllowedW, alignment, bestEval, bestSize, 82, -0.025, isBold, isSingleLinePreferred);
+  return finalizeLayout(tight, safe, maxAllowedW, alignment, bestEval, bestSize, 82, -0.025, isBold, isSingleLinePreferred);
 }
 
 function finalizeLayout(
   tight: Rect,
+  safe: Rect,
   maxAllowedW: number,
   alignment: 'left' | 'center' | 'right',
   evalResult: { lines: string[]; usedW: number; usedH: number; lineHeightPx: number },
@@ -264,9 +265,12 @@ function finalizeLayout(
 
   let x = tight.x;
   if (alignment === 'center') {
-    x = tight.x + tight.w * 0.5 - targetW * 0.5;
+    x = Math.max(safe.x, tight.x + tight.w * 0.5 - targetW * 0.5);
   } else if (alignment === 'right') {
-    x = tight.x + tight.w - targetW;
+    x = Math.max(safe.x, tight.x + tight.w - targetW);
+  } else {
+    // Left-aligned: strictly anchor to tight.x
+    x = tight.x;
   }
 
   const topTrim = getTopTrimOffsetPx(solvedFontSizePx, isBold);
