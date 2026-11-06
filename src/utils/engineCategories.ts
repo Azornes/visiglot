@@ -98,6 +98,39 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
 // OCR Engines Categorization
 // ---------------------------------------------------------------------------
 
+export function getOcrDisplayName(id: string): string {
+  const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  switch (cleanId) {
+    case 'windows_ocr':
+    case 'windows_local':
+    case 'windows':
+      return 'Windows OCR';
+    case 'google_free':
+    case 'google_vision_free':
+      return 'Google Vision Free';
+    case 'tesseract':
+    case 'tesseract_ocr':
+      return 'Tesseract';
+    case 'rapid_ocr':
+    case 'rapid':
+      return 'RapidOCR';
+    case 'baidu':
+    case 'baidu_ocr':
+      return 'Baidu AIP';
+    case 'capture2text':
+    case 'capture2text_ocr':
+      return 'Capture2Text';
+    case 'google_api':
+    case 'google_vision':
+    case 'google_vision_ocr':
+      return 'Google Cloud Vision';
+    case 'ocr_space':
+      return 'OCR.space';
+    default:
+      return id;
+  }
+}
+
 export function getOcrMeta(id: string): EngineCategoryMeta {
   const cleanId = id.trim().toLowerCase();
 
