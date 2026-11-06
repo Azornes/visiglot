@@ -35,6 +35,21 @@
         "skipTaskbar": true,
         "resizable": true,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech"
+      },
+      {
+        "label": "game-hud",
+        "title": "Game HUD",
+        "url": "index.html?window=game-hud",
+        "width": 460,
+        "height": 130,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "resizable": true,
+        "shadow": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech"
       }
     ],
     "security": {

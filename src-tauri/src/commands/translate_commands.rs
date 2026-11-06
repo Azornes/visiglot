@@ -113,3 +113,58 @@ pub fn hide_quick_popup(app_handle: tauri::AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[tauri::command]
+pub fn show_game_hud(
+    app_handle: tauri::AppHandle,
+    text: String,
+    x: Option<i32>,
+    y: Option<i32>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<(), String> {
+    use tauri::{Emitter, Manager};
+    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+        let min_w = 260u32;
+        let max_w = 900u32;
+        let mut target_w = width.unwrap_or(440).clamp(min_w, max_w);
+        let mut target_h = height.unwrap_or(120).clamp(70, 600);
+
+        if target_w < 320 {
+            target_w = 360;
+        }
+
+        if text.len() > 120 {
+            target_h = target_h.max(140);
+        }
+        if text.len() > 250 {
+            target_h = target_h.max(200);
+        }
+
+        let _ = hud.set_size(tauri::PhysicalSize::new(target_w, target_h));
+
+        if let (Some(cur_x), Some(cur_y)) = (x, y) {
+            let src_box_h = height.unwrap_or(50) as i32;
+            let target_y = if cur_y - (target_h as i32) > 20 {
+                cur_y - (target_h as i32) - 10
+            } else {
+                cur_y + src_box_h + 10
+            };
+            let _ = hud.set_position(tauri::PhysicalPosition::new(cur_x.max(10), target_y.max(10)));
+        }
+
+        let _ = hud.set_always_on_top(true);
+        let _ = hud.show();
+        let _ = hud.emit("game-hud-update", serde_json::json!({ "text": text }));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_game_hud(app_handle: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+        let _ = hud.hide();
+    }
+    Ok(())
+}

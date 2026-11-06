@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import {
   Save,
   Camera,
@@ -42,6 +42,9 @@ import {
   isEdgeLanguageSupported,
 } from '../../utils/audioRecorder';
 import { LanguageSelect } from '../common/LanguageSelect';
+import { SearchableSelect, type SearchableSelectGroup, type SearchableSelectOption } from '../common/SearchableSelect';
+import { EngineIcon } from '../common/EngineIcons';
+import { groupTranslators } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
 
@@ -208,6 +211,281 @@ export const SettingsView = ({
       setIsLoadingDevices(false);
     }
   }, []);
+
+  // Memoized SearchableSelect groups for Speech STT engines
+  const speechGroups = useMemo<SearchableSelectGroup[]>(() => {
+    const isGroqDll = nativePlugins.some((p) => p.id === 'groq_whisper');
+    const isOpenAiDll = nativePlugins.some((p) => p.id === 'openai_whisper');
+    const isCustomDll = nativePlugins.some((p) => p.id === 'custom_whisper');
+
+    const externalSpeechPlugins = nativePlugins.filter(
+      (p) => p.has_speech && !BUILTIN_SPEECH_IDS.has(p.id)
+    );
+
+    return [
+      {
+        label: 'Dedykowany proces Google Chrome',
+        icon: <EngineIcon id="chrome" size={13} />,
+        options: [
+          {
+            value: 'ChromeWebSpeech',
+            label: 'Google Web Speech',
+            description: 'Chrome w tle, działa bez kluczy API, szeroka baza języków',
+            badge: 'Web Free',
+            badgeType: 'free',
+            iconId: 'chrome',
+            keywords: ['chrome', 'google', 'web speech', 'darmowy', 'mikrofon', 'audio'],
+          },
+        ],
+      },
+      {
+        label: 'Wbudowane w aplikację (On-Device / Web API)',
+        icon: <Cpu size={13} className="text-blue-400" />,
+        options: [
+          {
+            value: 'EdgeSpeech',
+            label: 'Microsoft Edge Speech Recognition',
+            description: 'Lokalny model On-Device / 100% Offline na dysku bez sieci',
+            badge: '100% Offline',
+            badgeType: 'offline',
+            iconId: 'edge',
+            keywords: ['edge', 'microsoft', 'offline', 'on-device', 'lokalny'],
+          },
+          {
+            value: 'WebSpeech',
+            label: 'Web Speech API',
+            description: 'Standardowy tryb mowy silnika WebView2',
+            badge: 'WebView2',
+            badgeType: 'default',
+            iconId: 'webspeech',
+            keywords: ['webspeech', 'webview2', 'browser'],
+          },
+        ],
+      },
+      {
+        label: 'Chmurowe i Lokalne Modele Whisper AI',
+        icon: <EngineIcon id="whisper" size={13} />,
+        options: [
+          {
+            value: 'GroqWhisper',
+            label: 'Groq Whisper STT',
+            description: 'Zalecany - darmowy, ~200ms latency, whisper-large-v3-turbo',
+            badge: isGroqDll ? '⚡ .dll' : 'Free Cloud',
+            badgeType: isGroqDll ? 'dll' : 'free',
+            iconId: 'groq',
+            keywords: ['groq', 'whisper', 'szybki', 'darmowy', 'turbo', 'large-v3'],
+          },
+          {
+            value: 'OpenAIWhisper',
+            label: 'OpenAI Whisper STT',
+            description: 'Oficjalny model whisper-1 od OpenAI',
+            badge: isOpenAiDll ? '⚡ .dll' : 'API Key',
+            badgeType: isOpenAiDll ? 'dll' : 'api',
+            iconId: 'openai',
+            keywords: ['openai', 'whisper', 'whisper-1', 'chatgpt'],
+          },
+          {
+            value: 'CustomWhisper',
+            label: 'Własny Whisper / Lokalne API',
+            description: 'Ollama, LM Studio, vLLM, self-hosted endpoints',
+            badge: isCustomDll ? '⚡ .dll' : 'Custom API',
+            badgeType: isCustomDll ? 'dll' : 'dynamic',
+            iconId: 'custom_llm',
+            keywords: ['custom', 'whisper', 'ollama', 'lm studio', 'vllm', 'local'],
+          },
+        ],
+      },
+      ...(externalSpeechPlugins.length > 0
+        ? [
+            {
+              label: 'Zewnętrzne Wtyczki C-ABI (.dll)',
+              icon: <EngineIcon id="plugin" size={13} />,
+              options: externalSpeechPlugins.map((p) => ({
+                value: `plugin:${p.id}`,
+                label: cleanPluginName(p.name),
+                description: 'Zewnętrzny moduł C-ABI STT (.dll)',
+                badge: '⚡ .dll',
+                badgeType: 'dll' as const,
+                iconId: 'plugin',
+                keywords: ['plugin', 'dll', p.id, p.name],
+              })),
+            },
+          ]
+        : []),
+    ];
+  }, [nativePlugins]);
+
+  // Memoized SearchableSelect groups for Translation engines
+  const translationGroups = useMemo<SearchableSelectGroup[]>(() => {
+    const isGoogleDll = nativePlugins.some((p) => p.id === 'google_free_translator');
+    const isDeeplDll = nativePlugins.some((p) => p.id === 'deepl_translator');
+    const isCustomLlmDll = nativePlugins.some((p) => p.id === 'custom_llm_translator');
+    const isGrokDll = nativePlugins.some((p) => p.id.startsWith('grok_translator'));
+
+    const externalPlugins = nativePlugins.filter(
+      (p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id)
+    );
+
+    const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
+
+    return [
+      {
+        label: 'Darmowe Silniki Web (Bez Klucza API)',
+        icon: <EngineIcon id="google" size={13} />,
+        options: [
+          {
+            value: 'GoogleFree',
+            label: 'Google Translate',
+            description: 'Darmowy endpoint webowy, ultra-szybki',
+            badge: isGoogleDll ? '⚡ .dll' : 'Web Free',
+            badgeType: isGoogleDll ? 'dll' : 'free',
+            iconId: 'google',
+            keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
+          },
+          ...webFreeDynamic.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Skrypt QuickJS v${t.version}`,
+            badge: `JS v${t.version}`,
+            badgeType: 'dynamic' as const,
+            iconId: t.id,
+            keywords: ['js', 'quickjs', t.id, t.name],
+          })),
+        ],
+      },
+      {
+        label: 'Oficjalne API (Wymaga Własnego Klucza)',
+        icon: <EngineIcon id="deepl" size={13} />,
+        options: [
+          {
+            value: 'DeepL',
+            label: 'DeepL API',
+            description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
+            badge: isDeeplDll ? '⚡ .dll' : 'API Key',
+            badgeType: isDeeplDll ? 'dll' : 'api',
+            iconId: 'deepl',
+            keywords: ['deepl', 'api', 'tlumacz', 'pro'],
+          },
+          {
+            value: 'Grok',
+            label: 'Grok API (x.ai)',
+            description: 'Zaawansowany model językowy x.ai',
+            badge: isGrokDll ? '⚡ .dll' : 'API Key',
+            badgeType: isGrokDll ? 'dll' : 'api',
+            iconId: 'groq',
+            keywords: ['grok', 'xai', 'api'],
+          },
+          ...apiKeyDynamic.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Zewnętrzne API v${t.version}`,
+            badge: 'API Key',
+            badgeType: 'api' as const,
+            iconId: t.id,
+            keywords: ['api', t.id, t.name],
+          })),
+        ],
+      },
+      {
+        label: 'Sztuczna Inteligencja (LLM & Offline)',
+        icon: <EngineIcon id="custom_llm" size={13} />,
+        options: [
+          {
+            value: 'CustomLLM',
+            label: 'OpenAI & Custom LLM',
+            description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
+            badge: isCustomLlmDll ? '⚡ .dll' : 'AI / LLM',
+            badgeType: isCustomLlmDll ? 'dll' : 'offline',
+            iconId: 'custom_llm',
+            keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
+          },
+          {
+            value: 'Multi',
+            label: 'Multi-Translators Pool',
+            description: 'Pula agregująca z automatycznym fallbackiem',
+            badge: 'Pool',
+            badgeType: 'default',
+            iconId: 'multi',
+            keywords: ['multi', 'pool', 'fallback', 'agregator'],
+          },
+          ...llmDynamic.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Model LLM v${t.version}`,
+            badge: 'AI JS',
+            badgeType: 'dynamic' as const,
+            iconId: t.id,
+            keywords: ['llm', 'ai', t.id, t.name],
+          })),
+        ],
+      },
+      ...(externalPlugins.length > 0
+        ? [
+            {
+              label: 'Zewnętrzne Wtyczki C-ABI (.dll)',
+              icon: <EngineIcon id="plugin" size={13} />,
+              options: externalPlugins.map((p) => ({
+                value: `plugin:${p.id}`,
+                label: cleanPluginName(p.name),
+                description: 'Zewnętrzny moduł tłumaczący C-ABI (.dll)',
+                badge: '⚡ .dll',
+                badgeType: 'dll' as const,
+                iconId: 'plugin',
+                keywords: ['plugin', 'dll', p.id, p.name],
+              })),
+            },
+          ]
+        : []),
+      {
+        label: 'Inne Opcje',
+        options: [
+          {
+            value: 'Disabled',
+            label: 'Wyłączone (Tylko OCR)',
+            description: 'Wyłącza automatyczne tłumaczenie tekstu',
+            badge: 'Wyłączone',
+            badgeType: 'default',
+            iconId: 'disabled',
+            keywords: ['disabled', 'wylaczone', 'ocr only'],
+          },
+        ],
+      },
+    ];
+  }, [nativePlugins, dynamicTranslators]);
+
+  const promptProfileOptions: SearchableSelectOption[] = useMemo(
+    () => [
+      {
+        value: 'general',
+        label: 'Ogólny (Dialogi filmowe)',
+        description: 'Naturalne tłumaczenie dialogów, filmów i seriali',
+        badge: 'Standard',
+        badgeType: 'default',
+      },
+      {
+        value: 'english_polish',
+        label: 'Angielski → Polski',
+        description: 'Zoptymalizowany pod specyfikę gramatyki i idiomy PL',
+        badge: 'Precyzyjny',
+        badgeType: 'free',
+      },
+      {
+        value: 'chinese_cultivation',
+        label: 'Chiński (Donghua / Kultywacja / Mitologia)',
+        description: 'Zachowuje terminologię Xianxia/Wuxia: Qi, Dantian, kultywacja',
+        badge: 'Donghua',
+        badgeType: 'api',
+      },
+      {
+        value: 'custom',
+        label: 'Własny niestandardowy prompt',
+        description: 'Definiowany przez użytkownika w polu tekstowym poniżej',
+        badge: 'Custom',
+        badgeType: 'dynamic',
+      },
+    ],
+    []
+  );
 
   const stopMicTest = useCallback(() => {
     if (micTestTimeoutRef.current) {
@@ -970,60 +1248,24 @@ export const SettingsView = ({
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">Domyślny silnik translacji:</label>
-                  <select
+                  <SearchableSelect
+                    id="default-translation-engine"
+                    label="Domyślny silnik translacji:"
+                    hint="Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów."
                     value={normalizedTranslationProvider}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setFormData({
                         ...formData,
                         translation: {
                           ...formData.translation,
-                          active_provider: e.target.value,
+                          active_provider: val,
                         },
                       })
                     }
-                    className="sort-select w-full"
-                  >
-                    <optgroup label="Wbudowane silniki">
-                      <option value="GoogleFree">
-                        Google Translate (Free / Ultra Fast) {nativePlugins.some((p) => p.id === 'google_free_translator') ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                      <option value="DeepL">
-                        DeepL API (Wymaga klucza) {nativePlugins.some((p) => p.id === 'deepl_translator') ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                      <option value="CustomLLM">
-                        OpenAI & Custom LLM (Ollama, LM Studio) {nativePlugins.some((p) => p.id === 'custom_llm_translator') ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                      <option value="Grok">
-                        Grok API / Automatyzacja {nativePlugins.some((p) => p.id.startsWith('grok_translator')) ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                      <option value="Multi">Multi-Translators Pool</option>
-                      <option value="Disabled">Wyłączone</option>
-                    </optgroup>
-                    {nativePlugins.filter((p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id)).length > 0 && (
-                      <optgroup label="Zewnętrzne Wtyczki C-ABI (.dll)">
-                        {nativePlugins
-                          .filter((p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id))
-                          .map((p) => (
-                            <option key={p.id} value={`plugin:${p.id}`}>
-                              {cleanPluginName(p.name)} (.dll)
-                            </option>
-                          ))}
-                      </optgroup>
-                    )}
-                    {dynamicTranslators.length > 0 && (
-                      <optgroup label="Dynamiczne Wtyczki JS (QuickJS)">
-                        {dynamicTranslators.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} (v{t.version})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
-                  <span className="form-hint">
-                    Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów.
-                  </span>
+                    groups={translationGroups}
+                    placeholder="Wybierz silnik tłumaczenia..."
+                    searchPlaceholder="Szukaj tłumacza (Google, DeepL, Grok, LLM, .dll)..."
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[var(--border)] mt-3">
@@ -1570,25 +1812,24 @@ export const SettingsView = ({
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">Domyślny profil tłumaczenia:</label>
-                  <select
+                  <SearchableSelect
+                    id="default-prompt-profile"
+                    label="Domyślny profil tłumaczenia:"
+                    hint="Określa ton, konwencję nazewnictwa oraz terminologię używaną przez modele AI."
                     value={formData.subtitles.prompt_profile}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setFormData({
                         ...formData,
                         subtitles: {
                           ...formData.subtitles,
-                          prompt_profile: e.target.value,
+                          prompt_profile: val,
                         },
                       })
                     }
-                    className="sort-select w-full"
-                  >
-                    <option value="general">Ogólny (Dialogi filmowe)</option>
-                    <option value="english_polish">Angielski &rarr; Polski</option>
-                    <option value="chinese_cultivation">Chiński (Donghua / Kultywacja / Mitologia)</option>
-                    <option value="custom">Własny niestandardowy prompt</option>
-                  </select>
+                    options={promptProfileOptions}
+                    placeholder="Wybierz profil..."
+                    searchPlaceholder="Szukaj profilu (Ogólny, Chiński, Angielski)..."
+                  />
                 </div>
 
                 {formData.subtitles.prompt_profile === 'custom' && (
@@ -1627,50 +1868,24 @@ export const SettingsView = ({
 
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">Aktywny dostawca transkrypcji:</label>
-                  <select
+                  <SearchableSelect
+                    id="active-speech-provider"
+                    label="Aktywny dostawca transkrypcji:"
+                    hint="Wybierz silnik odpowiedzialny za zamianę mowy z mikrofonu lub plików audio na tekst."
                     value={normalizedSpeechProvider}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setFormData({
                         ...formData,
                         speech: {
                           ...formData.speech,
-                          active_provider: e.target.value as AppSettings['speech']['active_provider'],
+                          active_provider: val as AppSettings['speech']['active_provider'],
                         },
                       })
                     }
-                    className="sort-select w-full"
-                  >
-                    <optgroup label="Dedykowany proces Google Chrome">
-                      <option value="ChromeWebSpeech">Google Web Speech (Chrome w tle - Działa bez kluczy API, jak w ocrTranslator3)</option>
-                    </optgroup>
-                    <optgroup label="Wbudowane w aplikację (On-Device / Web API)">
-                      <option value="EdgeSpeech">Microsoft Edge Speech Recognition (Lokalny model On-Device / Offline)</option>
-                      <option value="WebSpeech">Web Speech API (Standardowy tryb WebView2)</option>
-                    </optgroup>
-                    <optgroup label="Chmurowe i lokalne modele Whisper AI">
-                      <option value="GroqWhisper">
-                        Groq Whisper (Zalecany - Darmowy, ~200ms latency, whisper-large-v3-turbo) {nativePlugins.some((p) => p.id === 'groq_whisper') ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                      <option value="OpenAIWhisper">
-                        OpenAI Whisper (Model whisper-1) {nativePlugins.some((p) => p.id === 'openai_whisper') ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                      <option value="CustomWhisper">
-                        Własny Whisper / Lokalne API (Ollama, LM Studio, vLLM) {nativePlugins.some((p) => p.id === 'custom_whisper') ? '⚡ [.dll aktywny]' : ''}
-                      </option>
-                    </optgroup>
-                    {nativePlugins.filter((p) => p.has_speech && !BUILTIN_SPEECH_IDS.has(p.id)).length > 0 && (
-                      <optgroup label="Zewnętrzne Wtyczki C-ABI (.dll)">
-                        {nativePlugins
-                          .filter((p) => p.has_speech && !BUILTIN_SPEECH_IDS.has(p.id))
-                          .map((p) => (
-                            <option key={p.id} value={`plugin:${p.id}`}>
-                              {cleanPluginName(p.name)} (.dll)
-                            </option>
-                          ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    groups={speechGroups}
+                    placeholder="Wybierz silnik transkrypcji..."
+                    searchPlaceholder="Szukaj modelu mowy (Groq, Whisper, Edge, Chrome, .dll)..."
+                  />
                 </div>
 
                 {normalizedSpeechProvider === 'ChromeWebSpeech' && (

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   Play,
@@ -18,14 +18,24 @@ import {
   MicOff,
   ShieldCheck,
 } from 'lucide-react';
-import type { AppSettings, ClipboardCapturedPayload, DynamicTranslatorInfo, FullScreenCaptureResult, MultiTranslationResult } from '../../types';
+import type {
+  AppSettings,
+  ClipboardCapturedPayload,
+  DynamicOcrInfo,
+  DynamicTranslatorInfo,
+  FullScreenCaptureResult,
+  MultiOcrResult,
+  MultiTranslationResult,
+  ScreenBounds,
+} from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { LanguageSelect } from '../common/LanguageSelect';
+import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
+import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName } from '../../utils/languages';
-import { getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
+import { getOcrDisplayName, getOcrMeta, getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
-import { GameHudOverlay } from './GameHudOverlay';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -72,6 +82,73 @@ export const OcrView = ({
   ]);
   const [multiResults, setMultiResults] = useState<MultiTranslationResult[]>([]);
 
+  // Multi-Engine OCR comparison mode
+  const [isMultiOcr, setIsMultiOcr] = useState(settings.ocr.is_multi_engine ?? false);
+  const [selectedMultiOcrEngines, setSelectedMultiOcrEngines] = useState<string[]>(
+    settings.ocr.selected_multi_engines && settings.ocr.selected_multi_engines.length > 0
+      ? settings.ocr.selected_multi_engines
+      : ['windows_ocr', 'google_free', 'rapid_ocr']
+  );
+  const [multiOcrResults, setMultiOcrResults] = useState<MultiOcrResult[]>([]);
+  const [copiedMultiOcrEngine, setCopiedMultiOcrEngine] = useState<string | null>(null);
+  const [lastCapturedImage, setLastCapturedImage] = useState<string | null>(null);
+
+  const activeSingleOcrEngine = settings.ocr.active_engine || 'windows_ocr';
+
+  const toggleMultiOcrEngine = (id: string) => {
+    setSelectedMultiOcrEngines((prev) => {
+      const updated = prev.includes(id)
+        ? prev.length <= 1
+          ? prev
+          : prev.filter((p) => p !== id)
+        : prev.length >= 6
+        ? prev
+        : [...prev, id];
+
+      onUpdateSettings({
+        ...settings,
+        ocr: {
+          ...settings.ocr,
+          selected_multi_engines: updated,
+          windows_local: updated.includes('windows_ocr'),
+          google_free: updated.includes('google_free'),
+          tesseract: updated.includes('tesseract'),
+          rapid_ocr: updated.includes('rapid_ocr'),
+          baidu: updated.includes('baidu'),
+          capture2text: updated.includes('capture2text'),
+        },
+      });
+      return updated;
+    });
+  };
+
+  const handleToggleMultiOcr = (enabled: boolean) => {
+    setIsMultiOcr(enabled);
+    onUpdateSettings({
+      ...settings,
+      ocr: {
+        ...settings.ocr,
+        is_multi_engine: enabled,
+      },
+    });
+  };
+
+  const setActiveSingleOcrEngine = (engineId: string) => {
+    onUpdateSettings({
+      ...settings,
+      ocr: {
+        ...settings.ocr,
+        active_engine: engineId,
+        windows_local: engineId === 'windows_ocr',
+        google_free: engineId === 'google_free',
+        tesseract: engineId === 'tesseract',
+        rapid_ocr: engineId === 'rapid_ocr',
+        baidu: engineId === 'baidu',
+        capture2text: engineId === 'capture2text',
+      },
+    });
+  };
+
   const toggleMultiProvider = (id: string) => {
     setSelectedMultiProviders((prev) => {
       if (prev.includes(id)) {
@@ -94,9 +171,136 @@ export const OcrView = ({
   // Screen selection state
   const [captureModalData, setCaptureModalData] = useState<FullScreenCaptureResult | null>(null);
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
+  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicOcrInfo[]>([]);
+
+  const availableOcrEngines = [
+    { id: 'windows_ocr', label: 'Windows OCR', tag: 'Offline' },
+    { id: 'google_free', label: 'Google Free', tag: 'Web Free' },
+    { id: 'rapid_ocr', label: 'RapidOCR', tag: 'Offline' },
+    { id: 'tesseract', label: 'Tesseract', tag: 'Offline' },
+    { id: 'baidu', label: 'Baidu AIP', tag: 'API Key' },
+    { id: 'capture2text', label: 'Capture2Text', tag: 'Offline' },
+    ...dynamicOcrEngines.map((d) => ({
+      id: d.id,
+      label: d.name,
+      tag: 'Wtyczka',
+    })),
+  ];
+
+  const translationGroups = useMemo<SearchableSelectGroup[]>(() => {
+    const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
+
+    return [
+      {
+        label: 'Darmowe Silniki Web (Bez Klucza API)',
+        icon: <EngineIcon id="google" size={13} />,
+        options: [
+          {
+            value: 'GoogleFree',
+            label: 'Google Translate',
+            description: 'Darmowy endpoint webowy, ultra-szybki',
+            badge: '⚡ .dll',
+            badgeType: 'free',
+            iconId: 'google',
+            keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
+          },
+          ...webFreeDynamic.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Skrypt QuickJS v${t.version}`,
+            badge: `JS v${t.version}`,
+            badgeType: 'dynamic' as const,
+            iconId: t.id,
+            keywords: ['js', 'quickjs', t.id, t.name],
+          })),
+        ],
+      },
+      {
+        label: 'Oficjalne API (Wymaga Własnego Klucza)',
+        icon: <EngineIcon id="deepl" size={13} />,
+        options: [
+          {
+            value: 'DeepL',
+            label: 'DeepL API',
+            description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
+            badge: '⚡ .dll',
+            badgeType: 'api',
+            iconId: 'deepl',
+            keywords: ['deepl', 'api', 'tlumacz', 'pro'],
+          },
+          {
+            value: 'Grok',
+            label: 'Grok API (x.ai)',
+            description: 'Zaawansowany model językowy x.ai',
+            badge: '⚡ .dll',
+            badgeType: 'api',
+            iconId: 'groq',
+            keywords: ['grok', 'xai', 'api'],
+          },
+          ...apiKeyDynamic.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Zewnętrzne API v${t.version}`,
+            badge: 'API Key',
+            badgeType: 'api' as const,
+            iconId: t.id,
+            keywords: ['api', t.id, t.name],
+          })),
+        ],
+      },
+      {
+        label: 'Sztuczna Inteligencja (LLM & Offline)',
+        icon: <EngineIcon id="custom_llm" size={13} />,
+        options: [
+          {
+            value: 'CustomLLM',
+            label: 'OpenAI & Custom LLM',
+            description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
+            badge: '⚡ .dll',
+            badgeType: 'offline',
+            iconId: 'custom_llm',
+            keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
+          },
+          {
+            value: 'Multi',
+            label: 'Multi-Translators Pool',
+            description: 'Pula agregująca z automatycznym fallbackiem',
+            badge: 'Pool',
+            badgeType: 'default',
+            iconId: 'multi',
+            keywords: ['multi', 'pool', 'fallback', 'agregator'],
+          },
+          ...llmDynamic.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Model LLM v${t.version}`,
+            badge: 'AI JS',
+            badgeType: 'dynamic' as const,
+            iconId: t.id,
+            keywords: ['llm', 'ai', t.id, t.name],
+          })),
+        ],
+      },
+      {
+        label: 'Inne Opcje',
+        options: [
+          {
+            value: 'Disabled',
+            label: 'Wyłączone (Tylko OCR)',
+            description: 'Wyłącza automatyczne tłumaczenie tekstu',
+            badge: 'Wyłączone',
+            badgeType: 'default',
+            iconId: 'disabled',
+            keywords: ['disabled', 'wylaczone', 'ocr only'],
+          },
+        ],
+      },
+    ];
+  }, [dynamicTranslators]);
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
+    api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
 
     let unlisten: (() => void) | undefined;
     listen('google-captcha-solved', async () => {
@@ -114,7 +318,6 @@ export const OcrView = ({
   }, []);
 
   // Game Mode HUD state
-  const [hudText, setHudText] = useState<string | null>(null);
   const [hudCoords, setHudCoords] = useState<{ x: number; y: number; width: number; height: number }>({
     x: 200,
     y: 200,
@@ -363,26 +566,49 @@ export const OcrView = ({
         return;
       }
 
+      const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
+      const multiEnginesParam = isMultiOcr
+        ? selectedMultiOcrEngines.length > 0
+          ? selectedMultiOcrEngines
+          : ['windows_ocr', 'google_free', 'rapid_ocr']
+        : undefined;
+
       // Screen mode: check if Saved last area
       if (settings.ocr.last_ocr_area_mode === 'saved') {
-        setStatusMessage('Przechwytywanie zapisanego obszaru...');
+        setStatusMessage(
+          isMultiOcr
+            ? `Przechwytywanie zapisanego obszaru (Multi-OCR ${multiEnginesParam?.length} silników)...`
+            : 'Przechwytywanie zapisanego obszaru...'
+        );
         const t0 = performance.now();
-        const res = await api.ocrLastSavedArea(settings.translation.source_language);
+        const res = await api.ocrLastSavedArea(
+          settings.translation.source_language,
+          engineParam,
+          multiEnginesParam
+        );
         const ocrMs = Math.round(performance.now() - t0);
         setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-        await handleOcrResult(res.recognized_text, res.image_base64, ocrMs);
+        await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results, res.bounds);
         setIsLoading(false);
         return;
       }
 
       // Professional multi-monitor native snipping tool (like ShareX)
-      setStatusMessage('Tryb zaznaczania na pełnym ekranie (ESC / PPM anuluje)...');
+      setStatusMessage(
+        isMultiOcr
+          ? `Zaznacz obszar (Multi-OCR ${multiEnginesParam?.length} silników, ESC / PPM anuluje)...`
+          : 'Tryb zaznaczania na pełnym ekranie (ESC / PPM anuluje)...'
+      );
       const t0 = performance.now();
-      const res = await api.startInteractiveSnipping(settings.translation.source_language);
+      const res = await api.startInteractiveSnipping(
+        settings.translation.source_language,
+        engineParam,
+        multiEnginesParam
+      );
       if (res) {
         const ocrMs = Math.round(performance.now() - t0);
         setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-        await handleOcrResult(res.recognized_text, res.image_base64, ocrMs);
+        await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results, res.bounds);
       } else {
         setStatusMessage('Anulowano zaznaczanie obszaru');
       }
@@ -434,17 +660,32 @@ export const OcrView = ({
 
     setHudCoords({
       x: Math.min(x1, x2),
-      y: Math.min(y1, y2) - 100 > 20 ? Math.min(y1, y2) - 100 : Math.max(y1, y2) + 20,
+      y: Math.min(y1, y2),
       width: Math.abs(x2 - x1),
       height: Math.abs(y2 - y1),
     });
 
+    const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
+    const multiEnginesParam = isMultiOcr
+      ? selectedMultiOcrEngines.length > 0
+        ? selectedMultiOcrEngines
+        : ['windows_ocr', 'google_free', 'rapid_ocr']
+      : undefined;
+
     const t0 = performance.now();
     try {
-      const res = await api.captureAndOcr(x1, y1, x2, y2, settings.translation.source_language);
+      const res = await api.captureAndOcr(
+        x1,
+        y1,
+        x2,
+        y2,
+        settings.translation.source_language,
+        engineParam,
+        multiEnginesParam
+      );
       const ocrMs = Math.round(performance.now() - t0);
       setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-      await handleOcrResult(res.recognized_text, res.image_base64, ocrMs);
+      await handleOcrResult(res.recognized_text, res.image_base64, ocrMs, res.multi_results);
     } catch (err: unknown) {
       setStatusMessage(`Błąd OCR: ${err}`);
     } finally {
@@ -452,7 +693,22 @@ export const OcrView = ({
     }
   };
 
-  const handleOcrResult = async (recognized: string, _imgBase64?: string, ocrMs?: number) => {
+  const handleOcrResult = async (
+    recognized: string,
+    imgBase64?: string,
+    ocrMs?: number,
+    multiResults?: MultiOcrResult[],
+    bounds?: ScreenBounds
+  ) => {
+    if (bounds) {
+      setHudCoords(bounds);
+    }
+    if (imgBase64) {
+      setLastCapturedImage(imgBase64);
+    }
+    if (multiResults && multiResults.length > 0) {
+      setMultiOcrResults(multiResults);
+    }
     setOcrText(recognized);
 
     if (settings.translation.results_to_clipboard) {
@@ -460,22 +716,87 @@ export const OcrView = ({
     }
 
     if (settings.translation.active_provider !== 'Disabled') {
-      setStatusMessage(`OCR gotowy (${ocrMs ? `${ocrMs}ms` : ''}). Tłumaczenie...`);
+      const ocrInfo =
+        isMultiOcr && multiResults?.length
+          ? `Multi-OCR (${multiResults.length} silników: ${ocrMs}ms)`
+          : `OCR: ${ocrMs ? `${ocrMs}ms` : ''}`;
+      setStatusMessage(`${ocrInfo}. Tłumaczenie...`);
       await runTranslation(recognized);
     } else {
-      setStatusMessage(`OCR zakończony sukcesem ${ocrMs ? `(${ocrMs}ms)` : ''}`);
+      setStatusMessage(
+        isMultiOcr && multiResults?.length
+          ? `Multi-OCR zakończone (${multiResults.length} silników, ${ocrMs}ms)`
+          : `OCR zakończony sukcesem ${ocrMs ? `(${ocrMs}ms)` : ''}`
+      );
       if (settings.translation.game_mode) {
-        setHudText(recognized);
+        api.showGameHud(recognized, hudCoords.x, hudCoords.y, hudCoords.width, hudCoords.height).catch(console.error);
       }
     }
   };
 
-  const runTranslation = async (text: string) => {
+  const handleReRunOcr = async () => {
+    if (!lastCapturedImage) {
+      await handleStart();
+      return;
+    }
+
+    setIsLoading(true);
+    const t0 = performance.now();
+
+    if (isMultiOcr) {
+      try {
+        const activeList =
+          selectedMultiOcrEngines.length > 0
+            ? selectedMultiOcrEngines
+            : ['windows_ocr', 'google_free', 'rapid_ocr'];
+        setStatusMessage(`Ponowne rozpoznawanie Multi-OCR (${activeList.length} silników)...`);
+        const results = await api.ocrImageMulti(
+          lastCapturedImage,
+          settings.translation.source_language,
+          activeList
+        );
+        const ocrMs = Math.round(performance.now() - t0);
+        setMultiOcrResults(results);
+
+        const firstSuccess = results.find((r) => r.success && r.text.trim());
+        if (firstSuccess) {
+          await handleOcrResult(firstSuccess.text, lastCapturedImage, ocrMs, results);
+        } else {
+          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+          setStatusMessage(`Multi-OCR zakończone bez wykrytego tekstu (${ocrMs}ms)`);
+        }
+      } catch (err: unknown) {
+        setStatusMessage(`Błąd ponownego Multi-OCR: ${err}`);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    try {
+      setStatusMessage(`Ponowne rozpoznawanie (${getOcrDisplayName(activeSingleOcrEngine)})...`);
+      const recognized = await api.ocrImageBase64(
+        lastCapturedImage,
+        settings.translation.source_language,
+        activeSingleOcrEngine
+      );
+      const ocrMs = Math.round(performance.now() - t0);
+      setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+      await handleOcrResult(recognized, lastCapturedImage, ocrMs);
+    } catch (err: unknown) {
+      setStatusMessage(`Błąd ponownego OCR: ${err}`);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const runTranslation = async (text: string, overrideBounds?: ScreenBounds) => {
     if (!text || !text.trim()) {
       setStatusMessage('Brak tekstu do przetłumaczenia');
       return;
     }
 
+    const coords = overrideBounds || hudCoords;
     setIsLoading(true);
     const t0 = performance.now();
 
@@ -499,7 +820,7 @@ export const OcrView = ({
             navigator.clipboard.writeText(firstSuccess.text);
           }
           if (settings.translation.game_mode) {
-            setHudText(firstSuccess.text);
+            api.showGameHud(firstSuccess.text, coords.x, coords.y, coords.width, coords.height).catch(console.error);
           }
         }
 
@@ -546,7 +867,7 @@ export const OcrView = ({
       }
 
       if (settings.translation.game_mode) {
-        setHudText(trans);
+        api.showGameHud(trans, coords.x, coords.y, coords.width, coords.height).catch(console.error);
       }
 
       onAddHistory({
@@ -618,16 +939,6 @@ export const OcrView = ({
     }
   };
 
-  const updateOcrEngine = (engine: keyof typeof settings.ocr, value: boolean) => {
-    onUpdateSettings({
-      ...settings,
-      ocr: {
-        ...settings.ocr,
-        [engine]: value,
-      },
-    });
-  };
-
   return (
     <div className="flex flex-col h-full overflow-y-auto p-5 gap-5">
       {/* Interactive Selection Canvas Modal */}
@@ -639,37 +950,62 @@ export const OcrView = ({
         />
       )}
 
-      {/* Floating Game HUD Overlay */}
-      {hudText && (
-        <GameHudOverlay
-          text={hudText}
-          initialX={hudCoords.x}
-          initialY={hudCoords.y}
-          width={hudCoords.width}
-          height={hudCoords.height}
-          onClose={() => setHudText(null)}
-        />
-      )}
 
       {/* Top 3 Cards in Agent Monitor Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {/* Card 1: OCR Engines */}
-        <div className="settings-card flex flex-col h-full">
+        <div className="settings-card flex flex-col h-full min-w-0">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Layers size={17} color="var(--accent)" />
               <h3>Silniki OCR</h3>
             </div>
-            <span className="settings-badge active">Współbieżne</span>
+            <button
+              type="button"
+              onClick={() => handleToggleMultiOcr(!isMultiOcr)}
+              className={`font-toggle-btn flex items-center gap-1 px-2 ${isMultiOcr ? 'active' : ''}`}
+              style={isMultiOcr ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
+              title="Przełącz tryb Single (pojedynczy silnik) / Multi-Engine (porównanie wielu silników OCR)"
+            >
+              <Layers size={12} />
+              <span>{isMultiOcr ? 'Multi-Engine' : 'Single'}</span>
+            </button>
           </div>
 
           <div className="settings-card-body flex-1 flex flex-col justify-between">
+            <div className="text-[11px] text-[var(--fg-dim)] mb-2 flex items-center justify-between">
+              <span>{isMultiOcr ? 'Zaznacz silniki do współbieżnego porównania:' : 'Aktywny silnik OCR:'}</span>
+              <span className="font-semibold text-[var(--accent)]">
+                {isMultiOcr
+                  ? `${selectedMultiOcrEngines.length} aktywnych`
+                  : getOcrDisplayName(activeSingleOcrEngine)}
+              </span>
+            </div>
+
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="checkbox-tile compact">
+              <label
+                className={`checkbox-tile compact cursor-pointer ${
+                  !isMultiOcr && activeSingleOcrEngine === 'windows_ocr' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
+                }`}
+                onClick={() => {
+                  if (!isMultiOcr) setActiveSingleOcrEngine('windows_ocr');
+                }}
+              >
                 <input
-                  type="checkbox"
-                  checked={settings.ocr.windows_local}
-                  onChange={(e) => updateOcrEngine('windows_local', e.target.checked)}
+                  type={isMultiOcr ? 'checkbox' : 'radio'}
+                  name="ocr_engine_selection"
+                  checked={
+                    isMultiOcr
+                      ? selectedMultiOcrEngines.includes('windows_ocr')
+                      : activeSingleOcrEngine === 'windows_ocr'
+                  }
+                  onChange={() => {
+                    if (isMultiOcr) {
+                      toggleMultiOcrEngine('windows_ocr');
+                    } else {
+                      setActiveSingleOcrEngine('windows_ocr');
+                    }
+                  }}
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center justify-between">
@@ -681,11 +1017,29 @@ export const OcrView = ({
               </label>
 
               <div className="flex items-center gap-1.5">
-                <label className="checkbox-tile compact flex-1">
+                <label
+                  className={`checkbox-tile compact flex-1 cursor-pointer ${
+                    !isMultiOcr && activeSingleOcrEngine === 'google_free' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
+                  }`}
+                  onClick={() => {
+                    if (!isMultiOcr) setActiveSingleOcrEngine('google_free');
+                  }}
+                >
                   <input
-                    type="checkbox"
-                    checked={settings.ocr.google_free}
-                    onChange={(e) => updateOcrEngine('google_free', e.target.checked)}
+                    type={isMultiOcr ? 'checkbox' : 'radio'}
+                    name="ocr_engine_selection"
+                    checked={
+                      isMultiOcr
+                        ? selectedMultiOcrEngines.includes('google_free')
+                        : activeSingleOcrEngine === 'google_free'
+                    }
+                    onChange={() => {
+                      if (isMultiOcr) {
+                        toggleMultiOcrEngine('google_free');
+                      } else {
+                        setActiveSingleOcrEngine('google_free');
+                      }
+                    }}
                   />
                   <div className="checkbox-tile-content">
                     <span className="tile-title flex items-center justify-between">
@@ -715,11 +1069,29 @@ export const OcrView = ({
                 </button>
               </div>
 
-              <label className="checkbox-tile compact">
+              <label
+                className={`checkbox-tile compact cursor-pointer ${
+                  !isMultiOcr && activeSingleOcrEngine === 'tesseract' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
+                }`}
+                onClick={() => {
+                  if (!isMultiOcr) setActiveSingleOcrEngine('tesseract');
+                }}
+              >
                 <input
-                  type="checkbox"
-                  checked={settings.ocr.tesseract}
-                  onChange={(e) => updateOcrEngine('tesseract', e.target.checked)}
+                  type={isMultiOcr ? 'checkbox' : 'radio'}
+                  name="ocr_engine_selection"
+                  checked={
+                    isMultiOcr
+                      ? selectedMultiOcrEngines.includes('tesseract')
+                      : activeSingleOcrEngine === 'tesseract'
+                  }
+                  onChange={() => {
+                    if (isMultiOcr) {
+                      toggleMultiOcrEngine('tesseract');
+                    } else {
+                      setActiveSingleOcrEngine('tesseract');
+                    }
+                  }}
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center justify-between">
@@ -730,11 +1102,29 @@ export const OcrView = ({
                 </div>
               </label>
 
-              <label className="checkbox-tile compact">
+              <label
+                className={`checkbox-tile compact cursor-pointer ${
+                  !isMultiOcr && activeSingleOcrEngine === 'rapid_ocr' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
+                }`}
+                onClick={() => {
+                  if (!isMultiOcr) setActiveSingleOcrEngine('rapid_ocr');
+                }}
+              >
                 <input
-                  type="checkbox"
-                  checked={settings.ocr.rapid_ocr}
-                  onChange={(e) => updateOcrEngine('rapid_ocr', e.target.checked)}
+                  type={isMultiOcr ? 'checkbox' : 'radio'}
+                  name="ocr_engine_selection"
+                  checked={
+                    isMultiOcr
+                      ? selectedMultiOcrEngines.includes('rapid_ocr')
+                      : activeSingleOcrEngine === 'rapid_ocr'
+                  }
+                  onChange={() => {
+                    if (isMultiOcr) {
+                      toggleMultiOcrEngine('rapid_ocr');
+                    } else {
+                      setActiveSingleOcrEngine('rapid_ocr');
+                    }
+                  }}
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center justify-between">
@@ -745,11 +1135,29 @@ export const OcrView = ({
                 </div>
               </label>
 
-              <label className="checkbox-tile compact">
+              <label
+                className={`checkbox-tile compact cursor-pointer ${
+                  !isMultiOcr && activeSingleOcrEngine === 'baidu' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
+                }`}
+                onClick={() => {
+                  if (!isMultiOcr) setActiveSingleOcrEngine('baidu');
+                }}
+              >
                 <input
-                  type="checkbox"
-                  checked={settings.ocr.baidu}
-                  onChange={(e) => updateOcrEngine('baidu', e.target.checked)}
+                  type={isMultiOcr ? 'checkbox' : 'radio'}
+                  name="ocr_engine_selection"
+                  checked={
+                    isMultiOcr
+                      ? selectedMultiOcrEngines.includes('baidu')
+                      : activeSingleOcrEngine === 'baidu'
+                  }
+                  onChange={() => {
+                    if (isMultiOcr) {
+                      toggleMultiOcrEngine('baidu');
+                    } else {
+                      setActiveSingleOcrEngine('baidu');
+                    }
+                  }}
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center justify-between">
@@ -760,11 +1168,29 @@ export const OcrView = ({
                 </div>
               </label>
 
-              <label className="checkbox-tile compact">
+              <label
+                className={`checkbox-tile compact cursor-pointer ${
+                  !isMultiOcr && activeSingleOcrEngine === 'capture2text' ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]' : ''
+                }`}
+                onClick={() => {
+                  if (!isMultiOcr) setActiveSingleOcrEngine('capture2text');
+                }}
+              >
                 <input
-                  type="checkbox"
-                  checked={settings.ocr.capture2text}
-                  onChange={(e) => updateOcrEngine('capture2text', e.target.checked)}
+                  type={isMultiOcr ? 'checkbox' : 'radio'}
+                  name="ocr_engine_selection"
+                  checked={
+                    isMultiOcr
+                      ? selectedMultiOcrEngines.includes('capture2text')
+                      : activeSingleOcrEngine === 'capture2text'
+                  }
+                  onChange={() => {
+                    if (isMultiOcr) {
+                      toggleMultiOcrEngine('capture2text');
+                    } else {
+                      setActiveSingleOcrEngine('capture2text');
+                    }
+                  }}
                 />
                 <div className="checkbox-tile-content">
                   <span className="tile-title flex items-center justify-between">
@@ -807,7 +1233,7 @@ export const OcrView = ({
         </div>
 
         {/* Card 2: Input Mode & HUD Presentation */}
-        <div className="settings-card flex flex-col h-full">
+        <div className="settings-card flex flex-col h-full min-w-0">
           <div className="settings-card-header">
             <div className="settings-card-title">
               <Monitor size={17} color="var(--accent)" />
@@ -908,7 +1334,10 @@ export const OcrView = ({
                 <span className="switch-track" />
               </label>
 
-              <label className="flex items-center justify-between p-2 rounded-lg border border-[var(--border)] bg-[rgba(0,0,0,0.22)] cursor-pointer hover:border-[var(--border-strong)] transition">
+              <label
+                className="flex items-center justify-between p-2 rounded-lg border border-[var(--border)] bg-[rgba(0,0,0,0.22)] cursor-pointer hover:border-[var(--border-strong)] transition"
+                title="Pływające okno tłumaczenia HUD z matowym szkłem nad grą. Kliknij środkowym przyciskiem myszy, aby zamknąć."
+              >
                 <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                   <Gamepad2 size={13} color="var(--accent)" />
                   <span className="truncate">Game HUD</span>
@@ -917,15 +1346,19 @@ export const OcrView = ({
                   type="checkbox"
                   className="switch-input"
                   checked={settings.translation.game_mode}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    if (!enabled) {
+                      api.hideGameHud().catch(() => {});
+                    }
                     onUpdateSettings({
                       ...settings,
                       translation: {
                         ...settings.translation,
-                        game_mode: e.target.checked,
+                        game_mode: enabled,
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
                 <span className="switch-track" />
               </label>
@@ -936,10 +1369,9 @@ export const OcrView = ({
         {/* Card 3: Translation Provider & Language Selection */}
         {(() => {
           const transMeta = getTranslatorMeta(settings.translation.active_provider);
-          const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
 
           return (
-            <div className="settings-card flex flex-col h-full">
+            <div className="settings-card flex flex-col h-full min-w-0">
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Sparkles size={17} color="var(--accent)" />
@@ -950,108 +1382,93 @@ export const OcrView = ({
                 </span>
               </div>
 
-              <div className="settings-card-body flex-1 flex flex-col justify-between">
-                <div className="flex flex-col gap-2.5">
+              <div className="settings-card-body flex-1 flex flex-col justify-between min-w-0">
+                <div className="flex flex-col gap-2.5 min-w-0">
                   <div className="form-group">
-                    <label className="form-label text-xs">Dostawca tłumaczeń:</label>
-                    <select
+                    <SearchableSelect
+                      id="ocr-translation-provider"
+                      label="Dostawca tłumaczeń:"
                       value={settings.translation.active_provider}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         onUpdateSettings({
                           ...settings,
                           translation: {
                             ...settings.translation,
-                            active_provider: e.target.value,
+                            active_provider: val,
                           },
                         })
                       }
-                      className="sort-select w-full"
-                    >
-                      <optgroup label="🌐 Darmowe Web (Bez klucza API)">
-                        <option value="GoogleFree">Google Translate (Free / Ultra Fast)</option>
-                        {webFreeDynamic.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} (v{t.version})
-                          </option>
-                        ))}
-                      </optgroup>
-
-                      <optgroup label="🔑 Oficjalne API (Wymaga własnego klucza)">
-                        <option value="DeepL">DeepL API (Free / Pro)</option>
-                        <option value="Grok">Grok API (x.ai)</option>
-                        {apiKeyDynamic.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} (v{t.version})
-                          </option>
-                        ))}
-                      </optgroup>
-
-                      <optgroup label="🤖 Sztuczna Inteligencja (LLM & Offline)">
-                        <option value="CustomLLM">Custom LLM (OpenAI, Claude, Ollama [Offline])</option>
-                        <option value="Multi">Multi-Translators Pool</option>
-                        {llmDynamic.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} (v{t.version})
-                          </option>
-                        ))}
-                      </optgroup>
-
-                      <optgroup label="🚫 Wyłączone">
-                        <option value="Disabled">Wyłączone (Tylko OCR)</option>
-                      </optgroup>
-                    </select>
+                      groups={translationGroups}
+                      placeholder="Wybierz silnik tłumaczenia..."
+                      searchPlaceholder="Szukaj tłumacza (Google, DeepL, Grok, LLM)..."
+                    />
                   </div>
 
               {/* Language Pair Selectors */}
-              <div className="flex items-center gap-2">
-                <div className="flex-1">
-                  <LanguageSelect
-                    label="Z języka (Źródłowy):"
-                    includeAuto={true}
-                    value={settings.translation.source_language}
-                    onChange={(code) =>
-                      onUpdateSettings({
-                        ...settings,
-                        translation: {
-                          ...settings.translation,
-                          source_language: code,
-                        },
-                      })
-                    }
-                  />
+              <div className="flex flex-col gap-1.5 w-full min-w-0">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label htmlFor="ocr-source-lang" className="flex-1 min-w-0 form-label text-[11px] truncate cursor-pointer">
+                    Z języka (Źródłowy):
+                  </label>
+                  <span className="w-9 shrink-0" aria-hidden="true" />
+                  <label htmlFor="ocr-target-lang" className="flex-1 min-w-0 form-label text-[11px] truncate cursor-pointer">
+                    Na język (Docelowy):
+                  </label>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={swapLanguages}
-                  className="btn-secondary self-end mb-1"
-                  style={{ padding: '8px 10px', height: '34px' }}
-                  title="Zamień języki miejscami"
-                >
-                  <ArrowRightLeft size={14} />
-                </button>
+                <div className="flex items-center gap-2 w-full min-w-0">
+                  <div className="flex-1 min-w-0">
+                    <LanguageSelect
+                      id="ocr-source-lang"
+                      includeAuto={true}
+                      value={settings.translation.source_language}
+                      onChange={(code) =>
+                        onUpdateSettings({
+                          ...settings,
+                          translation: {
+                            ...settings.translation,
+                            source_language: code,
+                          },
+                        })
+                      }
+                      className="w-full"
+                      selectClassName="h-[34px]"
+                    />
+                  </div>
 
-                <div className="flex-1">
-                  <LanguageSelect
-                    label="Na język (Docelowy):"
-                    includeAuto={false}
-                    value={settings.translation.target_language}
-                    onChange={(code) =>
-                      onUpdateSettings({
-                        ...settings,
-                        translation: {
-                          ...settings.translation,
-                          target_language: code,
-                        },
-                      })
-                    }
-                  />
+                  <button
+                    type="button"
+                    onClick={swapLanguages}
+                    className="btn-secondary shrink-0 w-9 h-[34px] !p-0 flex items-center justify-center rounded-lg"
+                    title="Zamień języki miejscami"
+                  >
+                    <ArrowRightLeft size={14} />
+                  </button>
+
+                  <div className="flex-1 min-w-0">
+                    <LanguageSelect
+                      id="ocr-target-lang"
+                      includeAuto={false}
+                      value={settings.translation.target_language}
+                      onChange={(code) =>
+                        onUpdateSettings({
+                          ...settings,
+                          translation: {
+                            ...settings.translation,
+                            target_language: code,
+                          },
+                        })
+                      }
+                      className="w-full"
+                      selectClassName="h-[34px]"
+                    />
+                  </div>
                 </div>
               </div>
 
               {/* Quick Language Presets (DeepL / Translator Style) */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                <span className="text-[10.5px] text-[var(--fg-dim)] font-medium">Presety:</span>
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5 min-w-0">
+                <span className="text-[10.5px] text-[var(--fg-dim)] font-medium shrink-0">Presety:</span>
                 {[
                   { label: 'Chiński ➔ PL', from: 'zh', to: 'pl' },
                   { label: 'Angielski ➔ PL', from: 'en', to: 'pl' },
@@ -1071,7 +1488,7 @@ export const OcrView = ({
                         },
                       })
                     }
-                    className="filter-chip"
+                    className="filter-chip shrink-0"
                     style={{ padding: '2px 7px', fontSize: '10.5px' }}
                   >
                     {preset.label}
@@ -1148,6 +1565,20 @@ export const OcrView = ({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {/* Multi-Engine OCR Toggle Button */}
+              <button
+                type="button"
+                onClick={() => handleToggleMultiOcr(!isMultiOcr)}
+                className={`font-toggle-btn flex items-center gap-1 px-2 ${isMultiOcr ? 'active' : ''}`}
+                style={isMultiOcr ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
+                title="Włącz/wyłącz tryb porównywania wielu silników OCR jednocześnie"
+              >
+                <Layers size={13} />
+                <span>{isMultiOcr ? 'Multi-Engine' : 'Single'}</span>
+              </button>
+
+              <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
+
               {/* Typography controls */}
               <button
                 type="button"
@@ -1231,34 +1662,181 @@ export const OcrView = ({
 
               <button
                 type="button"
-                onClick={() => setOcrText('')}
-                disabled={!ocrText}
+                onClick={() => {
+                  setOcrText('');
+                  setMultiOcrResults([]);
+                }}
+                disabled={!ocrText && multiOcrResults.length === 0}
                 className="icon-btn"
                 style={{ width: '28px', height: '28px' }}
-                title="Wyczyść tekst"
+                title="Wyczyść tekst OCR"
               >
                 <Trash2 size={13} />
               </button>
             </div>
           </div>
 
-          <div className="relative p-4 flex-1 flex flex-col min-h-0 bg-[var(--bg)]">
-            {!ocrText && (
-              <div className="editor-empty-state">
-                <Crop size={32} opacity={0.3} color="var(--accent)" />
-                <span className="font-semibold text-xs text-[var(--fg-heading)]">Pole rozpoznanego tekstu jest puste</span>
-                <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
-                  Kliknij przycisk <strong className="text-[var(--accent)]">URUCHOM</strong>, naciśnij <kbd>Ctrl+Alt+X</kbd> lub zacznij pisać tutaj ręcznie.
-                </span>
-              </div>
+          {/* Multi-Engine OCR Selector Bar */}
+          {isMultiOcr && (
+            <div className="px-4 py-2 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
+                <Layers size={12} color="var(--accent)" /> Silniki OCR ({selectedMultiOcrEngines.length}/6):
+              </span>
+              {availableOcrEngines.map((p) => {
+                const isSelected = selectedMultiOcrEngines.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleMultiOcrEngine(p.id)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
+                      isSelected
+                        ? 'bg-[var(--accent)] text-white shadow-sm'
+                        : 'bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                    }`}
+                  >
+                    {isSelected ? '✓ ' : '+ '}
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="relative p-4 flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-auto">
+            {isMultiOcr ? (
+              multiOcrResults.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full">
+                  {multiOcrResults.map((res) => {
+                    const cleanEngine = getOcrDisplayName(res.engine);
+                    const meta = getOcrMeta(res.engine);
+                    const isCopied = copiedMultiOcrEngine === res.engine;
+                    const isMain = ocrText === res.text;
+                    return (
+                      <div
+                        key={res.engine}
+                        className={`flex flex-col bg-[var(--bg-card)] border rounded-lg p-3 shadow-xs transition-colors ${
+                          isMain
+                            ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                            : 'border-[var(--border)] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)]">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                              {cleanEngine}
+                            </span>
+                            <span className={`pill ${meta.badgeClass} text-[9px] px-1 py-0`}>
+                              {meta.badgeLabel}
+                            </span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                                res.success
+                                  ? 'bg-[rgba(16,185,129,0.12)] text-emerald-500'
+                                  : 'bg-[rgba(239,68,68,0.12)] text-red-500'
+                              }`}
+                            >
+                              {res.success ? `${res.duration_ms}ms` : 'Błąd'}
+                            </span>
+                            {isMain && (
+                              <span className="pill active text-[9px] px-1.5 py-0">Główny</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {res.success && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => speakText(res.text)}
+                                  className="icon-btn p-1"
+                                  title="Odsłuchaj wymowę (TTS)"
+                                >
+                                  <Volume2 size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(res.text);
+                                    setCopiedMultiOcrEngine(res.engine);
+                                    setTimeout(() => setCopiedMultiOcrEngine(null), 1500);
+                                  }}
+                                  className="icon-btn p-1"
+                                  title="Kopiuj ten wynik"
+                                >
+                                  {isCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setOcrText(res.text);
+                                    setStatusMessage(`Ustawiono ${cleanEngine} jako główny tekst OCR`);
+                                    if (settings.translation.active_provider !== 'Disabled') {
+                                      await runTranslation(res.text);
+                                    }
+                                  }}
+                                  className={`text-[10px] px-1.5 py-0.5 rounded border transition ${
+                                    isMain
+                                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                      : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                                  }`}
+                                  title="Ustaw ten wynik jako główny i przetłumacz"
+                                >
+                                  {isMain ? 'Główny ✓' : 'Główny'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex-1 overflow-auto">
+                          {res.success ? (
+                            <p
+                              className={`text-xs leading-relaxed text-[var(--fg)] ${
+                                isMono ? 'font-mono' : 'font-sans'
+                              } whitespace-pre-wrap select-text`}
+                            >
+                              {res.text || <span className="text-[var(--fg-dim)] italic">(pusty wynik OCR)</span>}
+                            </p>
+                          ) : (
+                            <p className="text-xs text-red-400 italic">
+                              {res.error || 'Wystąpił błąd podczas rozpoznawania tekstu.'}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="editor-empty-state">
+                  <Layers size={32} opacity={0.3} color="var(--accent)" />
+                  <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                    Tryb porównywania silników OCR (Multi-Engine)
+                  </span>
+                  <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
+                    Wybierz silniki z paska powyżej i wykonaj zrzut ekranu (lub kliknij <strong>URUCHOM</strong>), aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
+                  </span>
+                </div>
+              )
+            ) : (
+              <>
+                {!ocrText && (
+                  <div className="editor-empty-state">
+                    <Crop size={32} opacity={0.3} color="var(--accent)" />
+                    <span className="font-semibold text-xs text-[var(--fg-heading)]">Pole rozpoznanego tekstu jest puste</span>
+                    <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
+                      Kliknij przycisk <strong className="text-[var(--accent)]">URUCHOM</strong>, naciśnij <kbd>Ctrl+Alt+X</kbd> lub zacznij pisać tutaj ręcznie.
+                    </span>
+                  </div>
+                )}
+                <textarea
+                  value={ocrText}
+                  onChange={(e) => setOcrText(e.target.value)}
+                  className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
+                    fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
+                  } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
+                />
+              </>
             )}
-            <textarea
-              value={ocrText}
-              onChange={(e) => setOcrText(e.target.value)}
-              className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
-                fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
-              } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
-            />
           </div>
 
           <div className="settings-card-footer">
@@ -1266,21 +1844,36 @@ export const OcrView = ({
               className="text-xs text-[var(--fg-dim)] truncate max-w-[280px]"
               title={statusMessage || undefined}
             >
-              {statusMessage
-                ? statusMessage
-                : perfMetrics?.ocrMs
-                ? `OCR: ${perfMetrics.ocrMs}ms`
-                : 'Wpisz tekst lub wykonaj zrzut'}
+              {isMultiOcr ? (
+                <>Silniki OCR: <strong className="text-[var(--fg-heading)]">{selectedMultiOcrEngines.length}</strong></>
+              ) : (
+                <>Silnik OCR: <strong className="text-[var(--fg-heading)]">{getOcrDisplayName(activeSingleOcrEngine)}</strong></>
+              )}
+              {perfMetrics?.ocrMs ? ` (${perfMetrics.ocrMs}ms)` : ''}
             </span>
-            <button
-              type="button"
-              onClick={() => runTranslation(ocrText)}
-              disabled={!ocrText.trim() || isLoading}
-              className="btn-secondary"
-              style={{ padding: '5px 12px', fontSize: '12px' }}
-            >
-              Przetłumacz ten tekst
-            </button>
+            <div className="flex items-center gap-2">
+              {lastCapturedImage && (
+                <button
+                  type="button"
+                  onClick={handleReRunOcr}
+                  disabled={isLoading}
+                  className="btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: '11px' }}
+                  title="Ponów OCR na ostatnio przechwyconym obrazie (bez robienia nowego zrzutu)"
+                >
+                  Ponów OCR
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => runTranslation(ocrText)}
+                disabled={!ocrText.trim() || isLoading}
+                className="btn-secondary"
+                style={{ padding: '5px 12px', fontSize: '12px' }}
+              >
+                Przetłumacz ten tekst
+              </button>
+            </div>
           </div>
         </div>
 

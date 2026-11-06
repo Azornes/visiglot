@@ -176,6 +176,26 @@ export const api = {
     return await invoke<void>('hide_quick_popup');
   },
 
+  async showGameHud(
+    text: string,
+    x?: number,
+    y?: number,
+    width?: number,
+    height?: number
+  ): Promise<void> {
+    return await invoke<void>('show_game_hud', {
+      text,
+      x: x !== undefined ? Math.round(x) : null,
+      y: y !== undefined ? Math.round(y) : null,
+      width: width !== undefined ? Math.round(width) : null,
+      height: height !== undefined ? Math.round(height) : null,
+    });
+  },
+
+  async hideGameHud(): Promise<void> {
+    return await invoke<void>('hide_game_hud');
+  },
+
   async getDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
     return await invoke<DynamicTranslatorInfo[]>('get_dynamic_translators');
   },

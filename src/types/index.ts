@@ -156,6 +156,7 @@ export interface MultiOcrResult {
 export interface OcrResultPayload {
   recognized_text: string;
   image_base64?: string;
+  bounds?: ScreenBounds;
   multi_results?: MultiOcrResult[];
 }
 

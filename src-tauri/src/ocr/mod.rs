@@ -264,3 +264,46 @@ impl OcrEngineManager {
         Ok(output.trim().to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_multi_ocr_result_serialization() {
+        let res = MultiOcrResult {
+            engine: "windows_ocr".to_string(),
+            success: true,
+            text: "Rozpoznany tekst".to_string(),
+            error: None,
+            duration_ms: 45,
+        };
+        let json = serde_json::to_string(&res).expect("serialization should work");
+        assert!(json.contains("windows_ocr"));
+        assert!(json.contains("Rozpoznany tekst"));
+
+        let deserialized: MultiOcrResult =
+            serde_json::from_str(&json).expect("deserialization should work");
+        assert_eq!(deserialized.engine, "windows_ocr");
+        assert!(deserialized.success);
+        assert_eq!(deserialized.duration_ms, 45);
+    }
+
+    #[test]
+    fn test_build_provider_resolution() {
+        let settings = OcrSettings::default();
+        assert!(OcrEngineManager::build_provider("windows_ocr", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("google_free", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("rapid_ocr", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("non_existent_engine_xyz", &settings).is_none());
+    }
+
+    #[test]
+    fn test_ocr_settings_defaults() {
+        let settings = OcrSettings::default();
+        assert_eq!(settings.active_engine, "windows_ocr");
+        assert!(!settings.is_multi_engine);
+        assert!(settings.selected_multi_engines.contains(&"windows_ocr".to_string()));
+        assert!(settings.selected_multi_engines.contains(&"google_free".to_string()));
+    }
+}
