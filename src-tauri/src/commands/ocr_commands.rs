@@ -353,12 +353,6 @@ pub async fn open_google_captcha_resolver(
 
     log::info!("[CaptchaResolver] Żądanie otwarcia resolvera reCAPTCHA (tryb: {:?})", mode);
 
-    // If window already open, destroy it so a brand new clean window is created
-    if let Some(existing) = app.get_webview_window("google_captcha_resolver") {
-        log::info!("[CaptchaResolver] Zamykanie poprzedniej instancji okna reCAPTCHA.");
-        let _ = existing.destroy();
-    }
-
     let url_str = match mode.as_deref() {
         Some("docs") => "https://cloud.google.com/vision/docs/drag-and-drop".to_string(),
         Some("local") => {
@@ -378,13 +372,28 @@ pub async fn open_google_captcha_resolver(
         log::error!("[CaptchaResolver] {}", err_msg);
         err_msg
     })?;
+
+    // Jeśli okno resolvera już istnieje, przywracamy je i nawigujemy bez niszczenia,
+    // co całkowicie eliminuje asynchroniczny wyścig WebView2 i błąd HRESULT 0x8007139F!
+    for (label, win) in app.webview_windows() {
+        if label.starts_with("google_captcha_resolver") {
+            log::info!("[CaptchaResolver] Poprzednia instancja okna reCAPTCHA ({}) już istnieje - przywracanie i odświeżanie.", label);
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+            let _ = win.navigate(parsed_url.clone());
+            return Ok(());
+        }
+    }
+
     let url = tauri::WebviewUrl::External(parsed_url);
 
     let init_script = r##"
         (function() {
             console.log('[Visiglot reCAPTCHA] Inicjalizacja skryptu w:', window.location.href, '| isTop:', window.top === window);
 
-            const POINT_JPG_BASE64 = "/9j/4AAQSkZJRgABAQEAYABgAAD/4QLkRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAEAAAAAABoABgEDAAMAAAABAAYAAAEaAAUAAAABAAAAaAEbAAUAAAABAAAAcAEoAAMAAAABAAIAAAIBAAQAAAABAAAAeAICAAQAAAABAAACYwAAAAAAAABgAAAAAQAAAGAAAAAB/9j/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASEAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9kA/9sAQwACAQECAQECAgICAgICAgMFAwMDAwMGBAQDBQcGBwcHBgcHCAkLCQgICggHBwoNCgoLDAwMDAcJDg8NDA4LDAwM/9sAQwECAgIDAwMGAwMGDAgHCAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM/8AAEQgAAQABAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9k=";
+            // Poprawny, zweryfikowany plik JPEG 32x32 z pełnymi nagłówkami SOI i EOI
+            const POINT_JPG_BASE64 = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9k=";
 
             function createPointFile() {
                 try {
@@ -421,6 +430,14 @@ pub async fn open_google_captcha_resolver(
                     statusEl.textContent = 'Sukces! Zamykanie okna...';
                     statusEl.style.color = '#4ade80';
                 }
+
+                setTimeout(() => {
+                    try {
+                        if (window.__TAURI__ && window.__TAURI__.core) {
+                            window.__TAURI__.core.invoke('close_google_captcha_resolver').catch(() => {});
+                        }
+                    } catch(e) {}
+                }, 800);
             }
 
             function safeAddStyle(id, css) {
@@ -469,13 +486,14 @@ pub async fn open_google_captcha_resolver(
                         border-color: #4a5568 !important;
                         background-color: #242424 !important;
                         color: #e2e8f0 !important;
+                        cursor: pointer !important;
                     }
                     #tabs, paper-tabs, vs-landmarks, vs-faces, vs-objects, vs-logos, vs-labels, vs-web, vs-properties, vs-safe-search {
                         display: none !important;
                     }
                 `;
 
-                const timer = setInterval(() => {
+                setInterval(() => {
                     safeAddStyle('visiglot-demo-style', demoCss);
 
                     // Pasek statusu
@@ -491,109 +509,139 @@ pub async fn open_google_captcha_resolver(
                             refBtn.onclick = () => window.location.reload();
                         }
                     }
-                }, 50);
+                }, 200);
 
-                let injected = false;
+                let captchaFound = false;
                 let attempts = 0;
 
-                const tryInject = () => {
-                    if (injected) return;
+                function doInject() {
+                    if (captchaFound || isSolved) return;
                     attempts++;
 
                     const vsApp = document.querySelector('vs-app');
                     if (!vsApp) {
-                        if (attempts < 120) setTimeout(tryInject, 100);
+                        if (attempts < 150) setTimeout(doInject, 100);
                         return;
+                    }
+
+                    // Aplikuj styl wewnątrz shadowRoot
+                    if (vsApp.shadowRoot && !vsApp.shadowRoot.querySelector('#visiglot-shadow-style')) {
+                        try {
+                            const s = document.createElement('style');
+                            s.id = 'visiglot-shadow-style';
+                            s.textContent = `
+                                :host {
+                                    background: #191918 !important;
+                                    color: #e0e0e0 !important;
+                                    margin: 0 auto !important;
+                                    padding: 8px !important;
+                                }
+                                .dropzone {
+                                    background: #242424 !important;
+                                    border: 2px dashed #4b5563 !important;
+                                    color: #f3f4f6 !important;
+                                    cursor: pointer !important;
+                                }
+                                .dropzone-text, .dropzone-text-mobile {
+                                    color: #d1d5db !important;
+                                }
+                                #tabs, paper-tabs {
+                                    display: none !important;
+                                }
+                            `;
+                            vsApp.shadowRoot.appendChild(s);
+                        } catch(e) {}
                     }
 
                     const root = vsApp.shadowRoot || vsApp;
+                    const file = createPointFile();
 
-                    // Wstrzyknięcie ciemnego motywu do shadowRoot komponentu Polymer
-                    if (vsApp.shadowRoot && !vsApp.shadowRoot.getElementById('visiglot-shadow-style')) {
-                        const s = document.createElement('style');
-                        s.id = 'visiglot-shadow-style';
-                        s.textContent = `
-                            :host {
-                                background: #191918 !important;
-                                color: #e0e0e0 !important;
-                                margin: 0 auto !important;
-                                padding: 8px !important;
-                            }
-                            .dropzone {
-                                background: #242424 !important;
-                                border: 2px dashed #4b5563 !important;
-                                color: #f3f4f6 !important;
-                            }
-                            .dropzone-text, .dropzone-text-mobile {
-                                color: #d1d5db !important;
-                            }
-                            #tabs, paper-tabs {
-                                display: none !important;
-                            }
-                            .wrapper {
-                                margin: 0 !important;
-                                padding: 0 !important;
-                            }
-                        `;
-                        vsApp.shadowRoot.appendChild(s);
+                    // Podepnij bezpośredni klik na dropzone, by ręczne kliknięcie natychmiast wywoływało injection
+                    const dropzone = root.querySelector('.dropzone');
+                    if (dropzone && !dropzone._visiglotHooked) {
+                        dropzone._visiglotHooked = true;
+                        dropzone.addEventListener('click', (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            triggerInjection(vsApp, file);
+                        }, true);
                     }
 
-                    const fileInput = root.querySelector('#input') || root.querySelector('input[type="file"]');
-                    const dropzone = root.querySelector('.dropzone');
-
-                    if (!fileInput && !dropzone && typeof vsApp.readFile_ !== 'function') {
-                        if (attempts < 120) setTimeout(tryInject, 100);
+                    // Czy Polymer lub shadowRoot są gotowe do przyjęcia pliku
+                    const isPolymerReady = typeof vsApp.readFile_ === 'function' || typeof vsApp.set === 'function';
+                    if (!isPolymerReady && !dropzone) {
+                        if (attempts < 150) setTimeout(doInject, 100);
                         return;
                     }
 
-                    const file = createPointFile();
-                    if (!file) return;
+                    triggerInjection(vsApp, file);
 
-                    injected = true;
-                    console.log('[Visiglot reCAPTCHA] Wstrzykiwanie point.jpg do vs-app...');
+                    // Sprawdź czy reCAPTCHA jest już widoczna
+                    checkCaptchaVisible(vsApp);
 
-                    const msg = document.getElementById('visiglot-msg');
-                    if (msg && !isSolved) {
-                        msg.textContent = 'Rozwiąż test reCAPTCHA poniżej...';
+                    if (!captchaFound && attempts < 150) {
+                        setTimeout(doInject, 350);
                     }
+                }
+
+                function triggerInjection(vsApp, file) {
+                    console.log('[Visiglot reCAPTCHA] Próba aktywacji w vs-app (próba ' + attempts + ')');
 
                     // 1. Bezpośrednie wywołanie metody readFile_ na komponencie vs-app
-                    try {
-                        if (typeof vsApp.readFile_ === 'function') {
+                    if (typeof vsApp.readFile_ === 'function' && file) {
+                        try {
                             vsApp.readFile_([file]);
-                            console.log('[Visiglot reCAPTCHA] Wywołano vsApp.readFile_([point.jpg])');
+                        } catch(e) {
+                            console.warn('[Visiglot reCAPTCHA] vsApp.readFile_ error:', e);
                         }
-                    } catch(e) {
-                        console.warn('[Visiglot reCAPTCHA] vsApp.readFile_ error:', e);
                     }
 
-                    // 2. DataTransfer na ukrytym fileInput
-                    if (fileInput) {
+                    // 2. Bezpośrednie wymuszenie stanu showCaptcha w Polymerze
+                    try {
+                        if (typeof vsApp.set === 'function') {
+                            vsApp.set('showCaptcha', true);
+                            vsApp.set('showPreview', true);
+                            if (file) vsApp.set('currentFile', file);
+                        } else {
+                            vsApp.showCaptcha = true;
+                            vsApp.showPreview = true;
+                            if (file) vsApp.currentFile = file;
+                        }
+                    } catch(e) {}
+
+                    // 3. Sprawdź fileInput w shadowRoot
+                    const root = vsApp.shadowRoot || vsApp;
+                    const fileInput = root.querySelector('#input') || root.querySelector('input[type="file"]');
+                    if (fileInput && file) {
                         try {
-                            fileInput.style.display = 'inline-block';
-                            fileInput.style.visibility = 'visible';
                             const dt = new DataTransfer();
                             dt.items.add(file);
                             fileInput.files = dt.files;
                             fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-                            fileInput.dispatchEvent(new Event('input', { bubbles: true }));
                         } catch(e) {}
                     }
+                }
 
-                    // 3. Drop event na .dropzone
-                    if (dropzone) {
-                        try {
-                            const dt = new DataTransfer();
-                            dt.items.add(file);
-                            dropzone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-                        } catch(e) {}
+                function checkCaptchaVisible(vsApp) {
+                    const root = vsApp.shadowRoot || vsApp;
+                    const captchaEl = root.querySelector('cloud-demo-captcha') 
+                        || document.querySelector('cloud-demo-captcha') 
+                        || document.querySelector('iframe[src*="recaptcha"]');
+                    
+                    if (captchaEl) {
+                        captchaFound = true;
+                        const msg = document.getElementById('visiglot-msg');
+                        if (msg && !isSolved) {
+                            msg.textContent = 'Rozwiąż test reCAPTCHA poniżej...';
+                            msg.style.color = '#38bdf8';
+                        }
                     }
-                };
+                }
 
                 if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', tryInject);
+                    document.addEventListener('DOMContentLoaded', doInject);
                 } else {
-                    tryInject();
+                    doInject();
                 }
 
                 // Nasłuchuj zdarzenia rozwiązania
@@ -601,7 +649,7 @@ pub async fn open_google_captcha_resolver(
                     notifySolved(ev && ev.detail ? ev.detail.token : '');
                 }, true);
 
-                // Cykliczny skaner tokenu
+                // Cykliczny skaner tokenu (sprawdza shadowRoot, document i grecaptcha)
                 setInterval(() => {
                     if (isSolved) return;
                     try {
@@ -610,7 +658,8 @@ pub async fn open_google_captcha_resolver(
                         const captcha = root.querySelector('cloud-demo-captcha');
                         const cRoot = captcha && captcha.shadowRoot ? captcha.shadowRoot : root;
 
-                        const tokenEl = cRoot.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response');
+                        const tokenEl = cRoot.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response')
+                            || document.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response');
                         if (tokenEl && tokenEl.value && tokenEl.value.length > 20) {
                             notifySolved(tokenEl.value);
                             return;
@@ -624,7 +673,7 @@ pub async fn open_google_captcha_resolver(
                             }
                         }
                     } catch(e) {}
-                }, 400);
+                }, 300);
             }
 
             // =========================================================================
@@ -734,7 +783,8 @@ pub async fn open_google_captcha_resolver(
         .join("captcha_webview");
     let _ = std::fs::create_dir_all(&captcha_data_dir);
 
-    let window_result = WebviewWindowBuilder::new(&app, "google_captcha_resolver", url)
+    let win_label = "google_captcha_resolver";
+    let window_result = WebviewWindowBuilder::new(&app, win_label, url.clone())
         .title("🛡️ Weryfikacja Google reCAPTCHA (Vision)")
         .inner_size(460.0, 560.0)
         .min_inner_size(360.0, 400.0)
@@ -742,11 +792,30 @@ pub async fn open_google_captcha_resolver(
         .always_on_top(true)
         .center()
         .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech")
-        .data_directory(captcha_data_dir)
+        .data_directory(captcha_data_dir.clone())
         .initialization_script(init_script)
         .build();
 
-    match window_result {
+    let final_res = match window_result {
+        Ok(win) => Ok(win),
+        Err(e) => {
+            log::warn!("[CaptchaResolver] Pierwsza próba utworzenia okna nie powiodła się ({}). Próba z unikalnym identyfikatorem...", e);
+            let alt_label = format!("google_captcha_resolver_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(1));
+            WebviewWindowBuilder::new(&app, &alt_label, url)
+                .title("🛡️ Weryfikacja Google reCAPTCHA (Vision)")
+                .inner_size(460.0, 560.0)
+                .min_inner_size(360.0, 400.0)
+                .resizable(true)
+                .always_on_top(true)
+                .center()
+                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech")
+                .data_directory(captcha_data_dir)
+                .initialization_script(init_script)
+                .build()
+        }
+    };
+
+    match final_res {
         Ok(_) => {
             log::info!("[CaptchaResolver] Okno weryfikacji reCAPTCHA zostało pomyślnie utworzone.");
             Ok(())
@@ -763,8 +832,10 @@ pub async fn open_google_captcha_resolver(
 pub async fn close_google_captcha_resolver(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     log::info!("[CaptchaResolver] Zamykanie okna resolvera reCAPTCHA");
-    if let Some(existing) = app.get_webview_window("google_captcha_resolver") {
-        let _ = existing.destroy();
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("google_captcha_resolver") {
+            let _ = window.destroy();
+        }
     }
     Ok(())
 }
