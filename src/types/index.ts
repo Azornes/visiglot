@@ -1,4 +1,7 @@
 export interface OcrSettings {
+  active_engine?: string;
+  is_multi_engine?: boolean;
+  selected_multi_engines?: string[];
   google_free: boolean;
   windows_local: boolean;
   tesseract: boolean;
@@ -142,9 +145,18 @@ export interface FullScreenCaptureResult {
   image_base64: string;
 }
 
+export interface MultiOcrResult {
+  engine: string;
+  success: boolean;
+  text: string;
+  error?: string | null;
+  duration_ms: number;
+}
+
 export interface OcrResultPayload {
   recognized_text: string;
   image_base64?: string;
+  multi_results?: MultiOcrResult[];
 }
 
 export interface HistoryItem {
