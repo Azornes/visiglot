@@ -479,6 +479,8 @@ export const OcrView = ({
     let unlisten: (() => void) | undefined;
     listen('google-captcha-solved', async () => {
       setStatusMessage('Pomyślnie rozwiązano reCAPTCHA! Sesja Google Vision aktywna.');
+      onShowToast?.('Pomyślnie rozwiązano reCAPTCHA! Sesja Google Vision aktywna.', 'success');
+      logger.info('reCAPTCHA', 'Pomyślnie rozwiązano Google reCAPTCHA. Sesja aktywna.');
       try {
         await api.closeGoogleCaptchaResolver();
       } catch {}
@@ -1207,13 +1209,20 @@ export const OcrView = ({
       /^#[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^https?:\/\/\S+$/i.test(trimmed) ||
       /^\.[A-Za-z0-9_-]+$/.test(trimmed) ||
+      /^[A-Za-z0-9_.-]+\/$/i.test(trimmed) || // Single directory names (agents/, skills/, runners/)
       /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/i.test(trimmed) || // Relative repo file paths (docs/troubleshooting/..., public/release-notes)
       /^(?:https?:\/\/)?(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/\S*)?$/i.test(trimmed) || // Domains/URLs (handy.computer, github.com)
-      /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|yml|yaml|ini|cfg)$/i.test(trimmed) ||
-      /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais)$/i.test(trimmed) ||
-      /^(?:ShareX|Handy|Wikipedia|Google|Asus|ROG|Ryzen|Intel|NVIDIA|CapCut|Pathogenic|Singularity|GeminiPRO|GeminiAI|GitHub)$/i.test(trimmed) ||
+      /^[A-Za-z0-9_.-]+\s*\.\s*(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|ya?ml|ini|cfg)$/i.test(trimmed) ||
+      /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais|agents|skills|runners|automations|webhooks|scorers|benchmarks)$/i.test(trimmed) ||
+      /^(?:ShareX|Handy|Wikipedia|Google|Asus|ROG|Ryzen|Intel|NVIDIA|CapCut|Pathogenic|Singularity|GeminiPRO|GeminiAI|GitHub|YAML)$/i.test(trimmed) ||
       /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed) || // Version strings (v0.10.0, 0.10.0)
-      /^(?:(?:is|state|author|assignee|label|milestone|type|repo|org|project):[A-Za-z0-9_.-]+\s*)+$/i.test(trimmed); // Search queries (is:issue state:open)
+      /^(?:(?:is|state|author|assignee|label|milestone|type|repo|org|project):[A-Za-z0-9_.-]+\s*)+$/i.test(trimmed) || // Search queries (is:issue state:open)
+      /^[a-z]+(?:[A-Z][a-z0-9]+)+[.:;]?$/.test(trimmed) || // camelCase code identifiers (schemaVersion, mcpServers, cloudProviders, roleArn, agentDefaults, warpId)
+      /^[a-z0-9]+(?:-[a-z0-9]+)+[.:;]?$/i.test(trimmed) || // kebab-case identifiers (web-server-factory, web-factory, web-server, web-client)
+      /^[A-Z0-9_]{3,}[.:;]?$/.test(trimmed) || // SCREAMING_SNAKE_CASE (DEPLOY_API_TOKEN, YOUR_MCP_SERVER_ID, YAML)
+      /^arn:[a-z0-9-]+:[a-z0-9-]+:.*$/i.test(trimmed) || // AWS ARN
+      /^(?:schemaVersion|mcpServers|cloudProviders|roleArn|agentDefaults|warpId|warpld|repositories|secrets|integrations|alias|sentry|aws)[.:;]?$/i.test(trimmed) || // Code keys / config sections
+      /^[-•]?\s*[A-Za-z0-9_.-]+(?:\s*[:;=~•-]\s*|\s+)[A-Za-z0-9_./:-]+$/.test(trimmed); // Single-token key-value code pairs or bullet items
 
     if (isPureHandle) {
       return trimmed;

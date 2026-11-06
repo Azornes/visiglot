@@ -558,17 +558,83 @@ pub fn is_filename_or_code_identifier(text: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
+    // 1. Dotfiles (.cargo, .github, .vscode, .env)
     if trimmed.starts_with('.') && trimmed.len() > 1 && !trimmed.contains(' ') {
         return true;
     }
-    let code_dirs = ["src", "tests", "docs", "tools", "skrypty", "scripts", "crates", "packages", "dist", "build", "target", "bin", "lib"];
-    if code_dirs.contains(&trimmed) {
+    // 2. Directory names ending with slash (agents/, automations/, runners/, skills/, webhooks/)
+    if trimmed.ends_with('/') && !trimmed.contains(' ') {
         return true;
     }
+    // 3. Known code directories & config sections
+    let code_dirs = [
+        "src", "tests", "docs", "tools", "skrypty", "scripts", "crates", "packages",
+        "dist", "build", "target", "bin", "lib", "agents", "skills", "runners",
+        "automations", "webhooks", "scorers", "benchmarks", "repositories", "secrets",
+        "integrations", "sentry", "aws", "alias", "schemaversion", "agentdefaults"
+    ];
+    let lower_trimmed = trimmed.to_ascii_lowercase();
+    let bare_key = lower_trimmed.trim_end_matches([':', '.', ';']);
+    if code_dirs.contains(&trimmed) || code_dirs.contains(&bare_key) {
+        return true;
+    }
+    // 4. File extensions (including OCR variants with space like "factory. yaml")
     let extensions = [".rs", ".ts", ".tsx", ".js", ".py", ".json", ".toml", ".lock", ".md", ".txt", ".png", ".jpg", ".svg", ".css", ".html", ".sh", ".bat", ".yml", ".yaml"];
+    let no_space = trimmed.replace(' ', "");
     for ext in extensions {
-        if trimmed.ends_with(ext) && !trimmed.contains(' ') {
+        if no_space.ends_with(ext) {
             return true;
+        }
+    }
+    // 5. Code identifiers: camelCase (e.g. schemaVersion, mcpServers, cloudProviders, roleArn, agentDefaults)
+    let is_camel = trimmed.len() >= 4
+        && !trimmed.contains(' ')
+        && trimmed.chars().next().map(|c| c.is_ascii_lowercase()).unwrap_or(false)
+        && trimmed.chars().any(|c| c.is_ascii_uppercase())
+        && trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':' || c == '.');
+    if is_camel {
+        return true;
+    }
+    // 6. SCREAMING_SNAKE_CASE: e.g. DEPLOY_API_TOKEN, YOUR_MCP_SERVER_ID, YAML
+    let is_screaming = trimmed.len() >= 3
+        && !trimmed.contains(' ')
+        && trimmed.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_' || c == ':' || c == '.');
+    if is_screaming {
+        return true;
+    }
+    // 7. kebab-case: e.g. web-server-factory, web-factory, web-server, web-client
+    let is_kebab = trimmed.len() >= 5
+        && trimmed.contains('-')
+        && !trimmed.contains(' ')
+        && trimmed.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == ':' || c == '.');
+    if is_kebab {
+        return true;
+    }
+    // 8. AWS ARN or URI identifier
+    if trimmed.starts_with("arn:") || trimmed.starts_with("YOUR_") {
+        return true;
+    }
+    // 9. YAML / Code bullet item: e.g. "- type: slack", "- type: linear", "- owner: acme", "- DEPLOY_API_TOKEN"
+    if trimmed.len() <= 60 {
+        if let Some(after) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("• ")) {
+            let after = after.trim();
+            if after.contains(':') || after.contains('-') || after.chars().all(|c| c.is_ascii_uppercase() || c == '_') {
+                return true;
+            }
+        }
+    }
+    // 10. Single-token key-value code pairs (e.g. "name: web-server", "owner: acme", "warpId: YOUR_MCP_SERVER_ID", "type: slack", "schemaVersion: v1alpha1")
+    if trimmed.len() <= 65 {
+        let sep = [":", ";", "=", "•"].into_iter().find(|&s| trimmed.contains(s));
+        if let Some(s) = sep {
+            let parts: Vec<&str> = trimmed.splitn(2, s).collect();
+            if parts.len() == 2 {
+                let k = parts[0].trim();
+                let v = parts[1].trim();
+                if !k.is_empty() && !v.is_empty() && !v.contains(' ') && v.len() >= 2 {
+                    return true;
+                }
+            }
         }
     }
     false
@@ -832,7 +898,7 @@ pub fn group_lines_into_blocks(lines: &mut Vec<DetectedLine>) {
                 // NOT parts of a continuous paragraph!
                 let is_curr_short_item = curr.width < 140 && curr_trimmed.len() < 24;
                 let is_next_short_item = next.width < 140 && next_trimmed.len() < 24;
-                if is_curr_short_item && is_next_short_item && next_starts_upper && !ends_with_continuation_punct {
+                if is_curr_short_item && is_next_short_item && (next_starts_upper || v_gap >= 6) && !ends_with_continuation_punct {
                     continue;
                 }
 
@@ -2024,6 +2090,22 @@ mod tests {
                     println!("[TORRENT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
                         i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
                         if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() });
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnose_code_editor_image() {
+        let img_path = "C:/Users/User/Pictures/sample.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
+            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+                println!("\n=== CODE EDITOR RESULT ({} blocks) ===", res.lines.len());
+                for (i, l) in res.lines.iter().enumerate() {
+                    println!("[CODE {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
+                        i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
+                        if l.text.chars().count() > 65 { l.text.chars().take(60).collect::<String>() } else { l.text.clone() });
                 }
             }
         }
