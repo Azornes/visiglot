@@ -413,25 +413,32 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
               const isBadgeOrPill =
                 line.block_kind === 'single_line_widget' &&
-                tight.h <= 36 &&
+                tight.h <= 40 &&
                 line.bg_color &&
                 line.bg_color !== bgColor &&
                 !lineText.includes(':') &&
                 !/^\d{4}-\d{2}-\d{2}/.test(lineText);
 
+              const backdropLeft = Math.min(tight.x - 3, solved.renderBox.x - 3);
+              const backdropRight = Math.max(tight.x + tight.w + 3, solved.renderBox.x + solved.renderBox.w + 3);
+              const backdropTop = Math.min(tight.y - 2, solved.renderBox.y);
+              const backdropBottom = Math.max(tight.y + tight.h + 2, solved.renderBox.y + solved.renderBox.h + 2);
+              const backdropW = Math.max(1, backdropRight - backdropLeft);
+              const backdropH = Math.max(1, backdropBottom - backdropTop);
+
               return (
                 <React.Fragment key={idx}>
-                  {/* Layer 1: Solid Backdrop (cleanly occludes original text without blurry smudges or halos) */}
+                  {/* Layer 1: Solid Backdrop (cleanly occludes original text and accommodates translated text) */}
                   <div
                     data-tauri-drag-region
                     className="absolute pointer-events-none select-none"
                     style={{
-                      left: `${Math.max(0, tight.x - 3)}px`,
-                      top: `${Math.max(0, tight.y - 2)}px`,
-                      width: `${tight.w + 6}px`,
-                      height: `${tight.h + 4}px`,
+                      left: `${Math.max(0, backdropLeft)}px`,
+                      top: `${Math.max(0, backdropTop)}px`,
+                      width: `${backdropW}px`,
+                      height: `${backdropH}px`,
                       backgroundColor: lineBg,
-                      borderRadius: isBadgeOrPill ? `${Math.round((tight.h + 4) / 2)}px` : '3px',
+                      borderRadius: isBadgeOrPill ? `${Math.round(backdropH / 2)}px` : '3px',
                     }}
                   />
 
