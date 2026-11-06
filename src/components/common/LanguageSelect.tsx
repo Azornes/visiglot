@@ -6,6 +6,7 @@ import {
   type AppLanguage,
 } from '../../utils/languages';
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect';
+import { getLocaleFlagIcon } from '../FlagIcons';
 
 interface LanguageSelectProps {
   value?: string;
@@ -42,11 +43,11 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
   const options = useMemo<SearchableSelectOption[]>(() => {
     return filteredList.map((lang) => ({
       value: lang.code,
-      label: `${lang.flagEmoji} ${lang.name}`,
+      label: lang.name,
       description: lang.englishName !== lang.name ? lang.englishName : undefined,
       badge: lang.code.toUpperCase(),
       badgeType: 'default',
-      icon: <span className="text-sm select-none leading-none">{lang.flagEmoji}</span>,
+      icon: getLocaleFlagIcon(lang.code, 18, 'circle'),
       keywords: [lang.code, lang.name, lang.englishName],
     }));
   }, [filteredList]);
@@ -66,3 +67,4 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
     />
   );
 };
+

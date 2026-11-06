@@ -40,7 +40,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     }
   }, [onClose]);
 
-  // Ensure window and body are 100% transparent without any background color or blur covering the game
+  // Ensure window base and html/body are transparent so the blurred glass widget floats cleanly
   useEffect(() => {
     document.documentElement.classList.add('bg-transparent-hud');
     document.body.classList.add('bg-transparent-hud');
@@ -106,7 +106,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   }, [close]);
 
   // Mouse controls (identical to original Python program):
-  // - Left click (button 0): Native window drag across any monitor
+  // - Left click (button 0): Smooth native window drag across any monitor
   // - Middle click (button 1): Instant destroy/close
   // - Right click: Instant destroy/close
   const handleMouseDown = async (e: React.MouseEvent) => {
@@ -117,11 +117,16 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       return;
     }
     if (e.button === 0) {
+      // First try Rust backend command for direct compositor dragging
       try {
-        const appWindow = getCurrentWebviewWindow();
-        await appWindow.startDragging();
+        await api.dragGameHud();
       } catch {
-        // Fallback to data-tauri-drag-region
+        try {
+          const appWindow = getCurrentWebviewWindow();
+          await appWindow.startDragging();
+        } catch {
+          // Fallback to data-tauri-drag-region
+        }
       }
     }
   };
@@ -156,10 +161,10 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     let base = Math.floor(h * 0.52);
     if (len > 120) base = Math.min(base, 13);
     else if (len > 60) base = Math.min(base, 15);
-    else if (len > 30) base = Math.min(base, 18);
-    else base = Math.min(base, 22);
+    else if (len > 30) base = Math.min(base, 17);
+    else base = Math.min(base, 21);
 
-    return `${Math.max(11, Math.min(32, base + fontSizeOffset))}px`;
+    return `${Math.max(12, Math.min(28, base + fontSizeOffset))}px`;
   };
 
   return (
@@ -171,21 +176,25 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       title="Przeciągaj lewym przyciskiem myszy. Kliknij kółkiem (środkowym) lub prawym, aby zamknąć."
-      className="w-screen h-screen flex items-center justify-center select-none box-border cursor-move overflow-hidden m-0 p-0"
+      className="w-screen h-screen flex items-center justify-center select-none box-border cursor-move overflow-hidden p-1.5"
       style={{
-        backgroundColor: 'transparent',
-        background: 'transparent',
+        backgroundColor: 'rgba(12, 16, 24, 0.52)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        borderRadius: '10px',
+        border: '1px solid rgba(255, 255, 255, 0.14)',
+        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.45)',
         opacity: isFading ? 0 : 1,
         transition: 'opacity 3s ease-out',
       }}
     >
       <div
         data-tauri-drag-region
-        className="w-full h-full flex items-center justify-center text-center px-1 pointer-events-none"
+        className="w-full h-full flex items-center justify-center text-center px-2 pointer-events-none"
       >
         <span
           data-tauri-drag-region
-          className="font-bold text-white tracking-wide leading-tight break-words select-none"
+          className="font-bold text-white tracking-wide leading-snug break-words select-none"
           style={{
             fontSize: computeFontSize(),
             color: '#ffffff',

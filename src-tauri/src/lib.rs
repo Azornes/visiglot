@@ -137,6 +137,7 @@ pub fn run() {
             commands::hide_quick_popup,
             commands::show_game_hud,
             commands::hide_game_hud,
+            commands::drag_game_hud,
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,

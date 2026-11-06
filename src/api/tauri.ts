@@ -200,6 +200,10 @@ export const api = {
     return await invoke<void>('hide_game_hud');
   },
 
+  async dragGameHud(): Promise<void> {
+    return await invoke<void>('drag_game_hud');
+  },
+
   async getDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
     return await invoke<DynamicTranslatorInfo[]>('get_dynamic_translators');
   },
