@@ -244,11 +244,15 @@ fn setup_globals<'js>(
 
     globals.set("__rawFetch", raw_fetch_fn)?;
 
+    let captcha_token = super::get_captcha_token().unwrap_or_default();
+
     let setup_context_js = format!(
         r#"
         globalThis.context = {{
             userAgent: {user_agent:?},
             lang: {lang:?},
+            captchaToken: {captcha_token:?},
+            token: {captcha_token:?},
             fetch: function(fetchUrl, options) {{
                 const [statusStr, finalUrl, body] = globalThis.__rawFetch(fetchUrl, options);
                 const status = parseInt(statusStr, 10);
@@ -269,6 +273,7 @@ fn setup_globals<'js>(
         "#,
         user_agent = DEFAULT_USER_AGENT,
         lang = lang,
+        captcha_token = captcha_token,
     );
     ctx.eval::<(), _>(&*setup_context_js)?;
 
