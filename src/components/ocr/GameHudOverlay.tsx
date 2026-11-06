@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { api } from '../../api/tauri';
+import { solveBlockLayout } from '../../layoutSolver';
 import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
 
 interface GameHudPayload {
@@ -392,153 +393,85 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                 return null;
               }
 
-              const lineH = line.height || 20;
+              const solved = solveBlockLayout(
+                {
+                  ...line,
+                  translated_text: lineText,
+                },
+                fontSizeOffset
+              );
 
               const lineBold = line.is_bold ?? false;
               const lineBg = line.bg_color || bgColor;
               const lineTextCol = line.text_color || textColor;
+              const tight = line.tight_bounds || {
+                x: line.x,
+                y: line.y,
+                w: line.width,
+                h: line.height,
+              };
 
-              // Font size: calibrated to native typographic scale (minimum 11-13px, default 14-15px for body)
-              const baseFont = (line.font_size && line.font_size >= 11)
-                ? line.font_size
-                : Math.max(14, Math.round(lineH * 0.84));
-
-              const minFont = baseFont <= 12 ? 11 : 13;
-              let effectiveFont = Math.max(minFont, Math.min(34, baseFont + fontSizeOffset));
-              const transLen = Math.max(1, lineText.length);
-
-              // Check if another line is horizontally adjacent ON THE SAME VERTICAL ROW
-              let maxAvailableW = 1600;
-              for (const other of lines) {
-                if (other !== line && other.x > line.x) {
-                  const otherH = other.height || 20;
-                  const vertOverlap = Math.min(line.y + Math.max(lineH, 36), other.y + otherH) - Math.max(line.y, other.y);
-                  // Only lines that physically share vertical vertical row (overlap >= 2px) constrain width
-                  if (vertOverlap >= 2) {
-                    const gap = other.x - line.x - 8;
-                    if (gap > 0 && gap < maxAvailableW) {
-                      maxAvailableW = gap;
-                    }
-                  }
-                }
-              }
-
-              // Realistic character factor: bold & title text are wider (~0.68), standard text ~0.60
-              const charFactor = (lineBold || effectiveFont >= 17) ? 0.68 : 0.60;
-              let estimatedTransWidth = Math.round(transLen * (effectiveFont * charFactor));
-
-              // Multi-line wrap decision:
-              // - Short titles, labels, badges, buttons, and filenames (transLen <= 30 and no \n) are NEVER multi-line
-              // 1. Explicit newline in text
-              // 2. Detected physical line_count > 1 on a block that is physically tall enough (lineH >= 28) with transLen >= 25
-              // 3. Fallback: block with height >= 32px and >= 40 chars
-              // 4. Long prose/bullet item (>= 50 chars) where translation exceeds available column width
-              const isShortTitleOrItem = transLen <= 30 && !lineText.includes('\n');
-              const isMultiLine = !isShortTitleOrItem && (
-                lineText.includes('\n') ||
-                (line.line_count !== undefined && line.line_count > 1 && lineH >= 28 && transLen >= 25 && !lineBold) ||
-                (lineH >= 32 && transLen >= 40 && !lineBold) ||
-                (transLen >= 50 && !lineBold && line.width >= 200 && estimatedTransWidth > line.width + 16)
-              );
-
-              // Auto-fit font size for single-line titles/badges/table cells that exceed maxAvailableW
-              if (!isMultiLine && estimatedTransWidth > maxAvailableW && effectiveFont > 11) {
-                while (effectiveFont > 11 && Math.round(transLen * (effectiveFont * charFactor)) > maxAvailableW) {
-                  effectiveFont--;
-                }
-              }
-
-              // Left-aligned anchor & vertical container expansion without clipping
-              const patchH = isMultiLine
-                ? Math.max(lineH + 4, Math.ceil(transLen / Math.max(20, Math.floor(line.width / (effectiveFont * 0.58)))) * Math.round(effectiveFont * 1.35))
-                : Math.max(lineH + 2, Math.round(effectiveFont * 1.30));
-              const patchTop = isMultiLine
-                ? Math.max(0, line.y - 2)
-                : Math.max(0, line.y - Math.round((patchH - lineH) / 2));
-              const patchLeft = Math.max(0, line.x - 2);
-
-              // Width: for multi-line, strictly preserve the original paragraph column width (+ small padding)
-              // so it wraps vertically within its column and NEVER spills over into sidebars!
-              // For single-line, expand horizontally to fit translation up to column boundary.
-              const desiredW = isMultiLine
-                ? Math.min(line.width + 8, maxAvailableW)
-                : Math.min(Math.max(line.width + 6, estimatedTransWidth + 10), maxAvailableW);
-              const patchW = isMultiLine
-                ? desiredW
-                : Math.max(line.width + 4, Math.min(maxAvailableW, desiredW));
-
-              // Detect pill badges, tags, or buttons (e.g. Help/question cyan badge, Dołącz button, GitHub tag)
-              // Standard metadata keys (with colons ':'), dates, and table cells must NOT be rendered as rounded pills
               const isBadgeOrPill =
-                transLen <= 20 &&
-                lineH >= 16 &&
-                lineH <= 26 &&
+                line.block_kind === 'single_line_widget' &&
+                tight.h <= 36 &&
                 line.bg_color &&
                 line.bg_color !== bgColor &&
                 !lineText.includes(':') &&
                 !/^\d{4}-\d{2}-\d{2}/.test(lineText);
 
-              const patchRadius = isBadgeOrPill
-                ? `${Math.round(patchH / 2)}px`
-                : '3px';
-
               return (
-                <div
-                  key={idx}
-                  data-tauri-drag-region
-                  className={`absolute ${isMultiLine ? 'block' : 'flex items-center justify-start'} overflow-hidden pointer-events-auto`}
-                  style={{
-                    left: `${patchLeft}px`,
-                    top: `${patchTop}px`,
-                    width: `${patchW}px`,
-                    height: isMultiLine ? undefined : `${patchH}px`,
-                    minHeight: `${patchH}px`,
-                    backgroundColor: lineBg,
-                    borderRadius: patchRadius,
-                    paddingLeft: isBadgeOrPill ? '8px' : '4px',
-                    paddingRight: isBadgeOrPill ? '8px' : '4px',
-                    boxShadow: `0 0 3px 1px ${lineBg}`, // Soft 1px feathering cleanly dissolves borders
-                  }}
-                >
-                  {isMultiLine ? (
-                    <div
-                      data-tauri-drag-region
-                      className={`text-left select-none ${
-                        lineBold ? 'font-bold' : 'font-normal'
-                      }`}
-                      style={{
-                        fontSize: `${effectiveFont}px`,
-                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                        textShadow: 'none',
-                        lineHeight: 1.35,
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-word',
-                      }}
-                    >
-                      {renderLineWithColorSpans(lineText, lineTextCol, line.color_spans)}
-                    </div>
-                  ) : (
-                    <span
-                      data-tauri-drag-region
-                      className={`text-left select-none whitespace-nowrap overflow-hidden text-ellipsis ${
-                        lineBold ? 'font-bold' : 'font-normal'
-                      }`}
-                      style={{
-                        fontSize: `${effectiveFont}px`,
-                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                        textShadow: 'none',
-                        lineHeight: 1.25,
-                        maxWidth: '100%',
-                        display: 'inline-block',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {renderLineWithColorSpans(lineText, lineTextCol, line.color_spans)}
-                    </span>
-                  )}
-                </div>
+                <React.Fragment key={idx}>
+                  {/* Layer 1: Solid Backdrop (cleanly occludes original text without blurry smudges or halos) */}
+                  <div
+                    data-tauri-drag-region
+                    className="absolute pointer-events-none select-none"
+                    style={{
+                      left: `${Math.max(0, tight.x - 3)}px`,
+                      top: `${Math.max(0, tight.y - 2)}px`,
+                      width: `${tight.w + 6}px`,
+                      height: `${tight.h + 4}px`,
+                      backgroundColor: lineBg,
+                      borderRadius: isBadgeOrPill ? `${Math.round((tight.h + 4) / 2)}px` : '3px',
+                    }}
+                  />
+
+                  {/* Layer 2: Typeset Translated Text with Container Bounds and Ellipsis */}
+                  <div
+                    data-tauri-drag-region
+                    className="absolute pointer-events-auto select-none"
+                    style={{
+                      left: `${solved.renderBox.x}px`,
+                      top: `${solved.renderBox.y}px`,
+                      width: solved.lines.length === 1 ? 'max-content' : `${solved.renderBox.w}px`,
+                      maxWidth: `${solved.maxAllowedW}px`,
+                      maxHeight: solved.lines.length === 1 ? `${solved.renderBox.h}px` : undefined,
+                      overflow: 'hidden',
+                      background: 'transparent',
+                      fontFamily: '"Roboto Condensed", "Bahnschrift", "Segoe UI Variable Text", "Arial Narrow", -apple-system, system-ui, sans-serif',
+                      fontVariationSettings: `'wdth' ${solved.fontStretchPct}`,
+                      letterSpacing: `${solved.letterSpacingEm}em`,
+                      fontSize: `${solved.fontSizePx}px`,
+                      lineHeight: solved.lines.length > 1 ? `${solved.lineHeightPx}px` : 1.0,
+                      fontWeight: lineBold ? 600 : 400,
+                      textAlign: (line.alignment || 'left') as React.CSSProperties['textAlign'],
+                    }}
+                  >
+                    {solved.lines.map((lStr, lIdx) => (
+                      <div
+                        key={lIdx}
+                        data-tauri-drag-region
+                        style={{
+                          whiteSpace: solved.lines.length > 1 ? 'pre-wrap' : 'nowrap',
+                          wordBreak: solved.lines.length > 1 ? 'break-word' : 'normal',
+                          textOverflow: 'ellipsis',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {renderLineWithColorSpans(lStr, lineTextCol, line.color_spans)}
+                      </div>
+                    ))}
+                  </div>
+                </React.Fragment>
               );
             })
           ) : (
