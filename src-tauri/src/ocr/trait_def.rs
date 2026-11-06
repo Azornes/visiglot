@@ -41,6 +41,8 @@ pub struct DetectedLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_bold: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_spans: Option<Vec<ColorSpan>>,
 }
 

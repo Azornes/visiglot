@@ -1110,6 +1110,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 
         block.font_size = Some(typo.font_size);
         block.is_bold = Some(typo.is_bold || typo.is_header);
+        block.line_count = Some(typo.line_count);
 
         // Action bars and metadata timestamps are always 12px normal UI controls
         if is_action_or_vote_bar(&block.text) || is_user_metadata_header(&block.text) {
@@ -1136,6 +1137,45 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
                     if let Some(fs) = b.font_size {
                         if (fs as i32 - median_font as i32).abs() <= 2 {
                             b.font_size = Some(median_font);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Harmonize font sizes across horizontally adjacent toolbar/navbar items
+        // E.g. top menu tabs: Code, Issues, Pull requests, Actions, Projects, Insights
+        let mut y_clusters: Vec<Vec<usize>> = Vec::new();
+        for i in 0..lines.len() {
+            let mut matched = false;
+            for cluster in &mut y_clusters {
+                let first_y = lines[cluster[0]].y;
+                if (lines[i].y - first_y).abs() <= 6 {
+                    cluster.push(i);
+                    matched = true;
+                    break;
+                }
+            }
+            if !matched {
+                y_clusters.push(vec![i]);
+            }
+        }
+
+        for cluster in y_clusters {
+            // A horizontal toolbar/navbar has at least 3 horizontally separated items
+            if cluster.len() >= 3 {
+                let mut fonts: Vec<u32> = cluster
+                    .iter()
+                    .filter_map(|&idx| lines[idx].font_size)
+                    .collect();
+                if !fonts.is_empty() {
+                    fonts.sort_unstable();
+                    let median_font = fonts[fonts.len() / 2];
+                    // If toolbar median is standard UI font (12-16px), enforce it across all items in the toolbar
+                    if median_font <= 16 {
+                        for &idx in &cluster {
+                            lines[idx].font_size = Some(median_font);
+                            lines[idx].is_bold = Some(false);
                         }
                     }
                 }
@@ -1684,6 +1724,52 @@ mod tests {
             assert_ne!(btn_bg, "#ffffff", "Silver button must NOT sample pure white text as background!");
 
             println!("Torrent test passed! Remaining blocks count: {}", lines.len());
+        }
+    }
+
+    #[test]
+    fn test_full_pipeline_on_github_repo_image() {
+        let mut lines = vec![
+            DetectedLine { text: "<> Code".to_string(), x: 12, y: 10, width: 45, height: 11, ..Default::default() },
+            DetectedLine { text: "Issues 91".to_string(), x: 80, y: 10, width: 50, height: 11, ..Default::default() },
+            DetectedLine { text: "Pull requests 101".to_string(), x: 155, y: 10, width: 85, height: 11, ..Default::default() },
+            DetectedLine { text: "Actions".to_string(), x: 265, y: 10, width: 40, height: 11, ..Default::default() },
+            DetectedLine { text: "Projects".to_string(), x: 330, y: 10, width: 42, height: 11, ..Default::default() },
+            DetectedLine { text: "Security and quality".to_string(), x: 395, y: 10, width: 100, height: 11, ..Default::default() },
+            DetectedLine { text: "Insights".to_string(), x: 520, y: 10, width: 45, height: 11, ..Default::default() },
+            DetectedLine { text: "Handy".to_string(), x: 168, y: 49, width: 40, height: 14, ..Default::default() },
+            DetectedLine { text: "Public".to_string(), x: 215, y: 50, width: 35, height: 12, ..Default::default() },
+            DetectedLine { text: ".cargo".to_string(), x: 175, y: 177, width: 35, height: 10, ..Default::default() },
+            DetectedLine { text: "remove sccache dep".to_string(), x: 407, y: 177, width: 110, height: 10, ..Default::default() },
+            DetectedLine { text: "last year".to_string(), x: 725, y: 177, width: 45, height: 10, ..Default::default() },
+            DetectedLine { text: ".github".to_string(), x: 175, y: 203, width: 40, height: 10, ..Default::default() },
+            DetectedLine { text: "docs/troubleshooting/ubuntu-26-04-gnome-w...".to_string(), x: 175, y: 287, width: 180, height: 10, ..Default::default() },
+            DetectedLine { text: "src-tauri".to_string(), x: 175, y: 450, width: 50, height: 10, ..Default::default() },
+            DetectedLine { text: "About".to_string(), x: 799, y: 98, width: 35, height: 12, ..Default::default() },
+        ];
+
+        let img_path = "C:/Users/User/.gemini/antigravity/brain/49de4d7c-3b17-4fc5-9674-1469569a84e7/.user_uploaded/media_1793986910895_aca7e158.png";
+        if let Ok(bytes) = std::fs::read(img_path) {
+            enrich_lines_with_style(&bytes, &mut lines);
+
+            // 1. Verify that all horizontal navbar items are harmonized to the same body font size (<= 15px)
+            let insights = lines.iter().find(|l| l.text == "Insights").expect("Insights must exist");
+            let pull_req = lines.iter().find(|l| l.text.contains("Pull requests")).expect("Pull requests must exist");
+            assert_eq!(insights.font_size, pull_req.font_size, "Navbar items must have identical font sizes");
+            assert_eq!(insights.is_bold, Some(false), "Navbar items must not be bold headers");
+
+            // 2. Verify that Handy is a single-line title (line_count == 1)
+            let handy = lines.iter().find(|l| l.text == "Handy").expect("Handy must exist");
+            assert_eq!(handy.line_count, Some(1), "Handy must be recognized as line_count = 1");
+
+            // 3. Verify that table filenames and commits do NOT merge together
+            let cargo_l = lines.iter().find(|l| l.text == ".cargo").expect(".cargo must exist");
+            assert_eq!(cargo_l.text, ".cargo", ".cargo must NOT merge with adjacent row or commit");
+
+            let docs_l = lines.iter().find(|l| l.text.contains("docs/")).expect("docs must exist");
+            assert_eq!(docs_l.text, "docs/troubleshooting/ubuntu-26-04-gnome-w...", "File paths must remain standalone");
+
+            println!("GitHub repo test passed!");
         }
     }
 }

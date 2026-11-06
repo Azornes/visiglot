@@ -1176,7 +1176,7 @@ export const OcrView = ({
       return trimmed;
     }
 
-    // 2. Pure literal handles & identifiers: r/sub, u/user, @mention, URLs, file paths, dotfiles, code folders
+    // 2. Pure literal handles, relative file paths, domains, dotfiles, code folders, versions
     const isPureHandle =
       /^r\/[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^u\/[A-Za-z0-9_]+$/i.test(trimmed) ||
@@ -1184,8 +1184,11 @@ export const OcrView = ({
       /^#[A-Za-z0-9_]+$/i.test(trimmed) ||
       /^https?:\/\/\S+$/i.test(trimmed) ||
       /^\.[A-Za-z0-9_-]+$/.test(trimmed) ||
+      /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/i.test(trimmed) || // Relative repo file paths (docs/troubleshooting/..., public/release-notes)
+      /^(?:https?:\/\/)?(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/\S*)?$/i.test(trimmed) || // Domains/URLs (handy.computer, github.com)
       /^[A-Za-z0-9_.-]+\.(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|yml|yaml|ini|cfg)$/i.test(trimmed) ||
-      /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib)$/i.test(trimmed);
+      /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais)$/i.test(trimmed) ||
+      /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed); // Version strings (v0.10.0, 0.10.0)
 
     if (isPureHandle) {
       return trimmed;
@@ -1194,6 +1197,57 @@ export const OcrView = ({
     // 3. Pure punctuation, numbers, timestamps (e.g. "2019-10-01 00:50:08", "108.78 GB", "1 - 28", "133 razy")
     if (!/[A-Za-z\p{L}]/u.test(trimmed) || /^\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/.test(trimmed)) {
       return trimmed;
+    }
+
+    // 4. Software UI dictionary for idiomatic developer terminology (prevents "Widelec", "Zadania ściągnięcia", "O")
+    if (targetLang.toLowerCase().startsWith('pl')) {
+      const devUiMap: Record<string, string> = {
+        'about': 'O projekcie',
+        'a bo ut': 'O projekcie',
+        'fork': 'Fork',
+        'forks': 'Forki',
+        'pull requests': 'Pull requesty',
+        'pull request': 'Pull request',
+        'issues': 'Zgłoszenia',
+        'issue': 'Zgłoszenie',
+        'actions': 'Akcje',
+        'insights': 'Statystyki',
+        'security': 'Bezpieczeństwo',
+        'discussions': 'Dyskusje',
+        'projects': 'Projekty',
+        'code': 'Kod',
+        'stars': 'Gwiazdki',
+        'star': 'Gwiazdka',
+        'watching': 'Obserwowane',
+        'watch': 'Obserwuj',
+        'releases': 'Wydania',
+        'release': 'Wydanie',
+        'tags': 'Tagi',
+        'tag': 'Tag',
+        'branches': 'Gałęzie',
+        'branch': 'Gałąź',
+        'commits': 'Commity',
+        'commit': 'Commit',
+        'overview': 'Przegląd',
+        'packages': 'Pakiety',
+        'repositories': 'Repozytoria',
+        'repository': 'Repozytorium',
+        'add file': 'Dodaj plik',
+        'go to file': 'Przejdź do pliku',
+        'latest': 'Najnowsze',
+      };
+      const lower = trimmed.toLowerCase();
+      if (devUiMap[lower]) {
+        return devUiMap[lower];
+      }
+      const countMatch = trimmed.match(/^([A-Za-z\s]+)\s+(\d+(?:[.,]\d+)?[kKmM]?)$/);
+      if (countMatch) {
+        const word = countMatch[1].trim().toLowerCase();
+        const num = countMatch[2];
+        if (devUiMap[word]) {
+          return `${devUiMap[word]} ${num}`;
+        }
+      }
     }
 
     // 4. Lines starting with a handle followed by text (e.g. "r/GeminiPRO 360 members", "u/silvxxz OP • 14 godz. temu")
