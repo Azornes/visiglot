@@ -39,6 +39,7 @@ import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, typ
 import { getLocaleFlagIcon } from './components/FlagIcons';
 import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
+import { GlobalTooltip } from './components/GlobalTooltip';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -304,6 +305,21 @@ export function App() {
       setUiScaling(settings.ui.scaling);
     }
   }, [settings.ui?.scaling, uiScaling]);
+
+  // Synchronize theme when settings are updated
+  useEffect(() => {
+    if (settings.ui?.theme === 'light' || settings.ui?.theme === 'dark') {
+      if (settings.ui.theme !== theme) {
+        setTheme(settings.ui.theme);
+      }
+    } else if (settings.ui?.theme === 'system') {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const effectiveTheme = prefersDark ? 'dark' : 'light';
+      if (effectiveTheme !== theme) {
+        setTheme(effectiveTheme);
+      }
+    }
+  }, [settings.ui?.theme, theme]);
 
   // Synchronize sound effects enabled state with user settings
   useEffect(() => {
@@ -655,6 +671,7 @@ export function App() {
 
   return (
     <div className="app-container" data-theme={theme}>
+      <GlobalTooltip />
       {/* Sidebar Navigation */}
       <aside
         ref={sidebarRef}
