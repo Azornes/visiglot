@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallba
 import { createPortal } from 'react-dom';
 import { Search, X, ChevronDown, Check } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
+import { HelpTip } from './HelpTip';
 
 export interface SearchableSelectOption {
   value: string;
@@ -35,6 +36,9 @@ export interface SearchableSelectProps {
   id?: string;
   label?: string;
   hint?: string;
+  helpTip?: string;
+  variant?: 'default' | 'card-tile';
+  hideSearch?: boolean;
 }
 
 export const SearchableSelect: React.FC<SearchableSelectProps> = ({
@@ -51,6 +55,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   id,
   label,
   hint,
+  helpTip,
+  variant = 'default',
+  hideSearch = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,9 +105,13 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     const spaceBelow = window.innerHeight - rect.bottom - margin;
     const spaceAbove = rect.top - margin;
 
-    // Minimum sensible height is ~240px; if space below is >= 260px or more than space above, open bottom
+    const estimatedHeight = hideSearch
+      ? Math.min(450, ((groups?.flatMap((g) => g.options).length || options?.length || 5) * 44 + 20)) * zoom
+      : 260 * zoom;
+
+    // Minimum sensible height is ~240px; if space below is >= estimatedHeight or more than space above, open bottom
     const placement: 'bottom' | 'top' =
-      spaceBelow < 260 * zoom && spaceAbove > spaceBelow ? 'top' : 'bottom';
+      spaceBelow < estimatedHeight && spaceAbove > spaceBelow ? 'top' : 'bottom';
 
     const availableSpace = placement === 'bottom' ? spaceBelow : spaceAbove;
     // Cap at 750px or 85% of window height so it never exceeds window, but is as tall as possible
@@ -198,17 +209,28 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     return filteredGroups.flatMap((g) => g.options.filter((o) => !o.disabled));
   }, [filteredGroups]);
 
-  // Auto-focus search input when opening
+  // Auto-focus search input (or menu if hideSearch) when opening, and scroll to active item
   useEffect(() => {
     if (isOpen) {
       setSearchQuery('');
-      setHighlightedIndex(0);
+      const currentIdx = visibleOptions.findIndex((o) => o.value === value);
+      setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
       const timer = setTimeout(() => {
-        searchInputRef.current?.focus();
+        if (!hideSearch) {
+          searchInputRef.current?.focus();
+        } else {
+          menuRef.current?.focus();
+        }
+        if (listRef.current) {
+          const selectedEl = listRef.current.querySelector('[data-selected="true"]') as HTMLElement | null;
+          if (selectedEl) {
+            selectedEl.scrollIntoView({ block: 'nearest' });
+          }
+        }
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isOpen]);
+  }, [isOpen, hideSearch, value, visibleOptions]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -297,42 +319,109 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     <div className={`relative flex flex-col ${className}`} ref={containerRef}>
       {label && (
         <label htmlFor={id} className="form-label text-xs font-semibold mb-1.5 flex items-center justify-between">
-          <span>{label}</span>
+          <span className="flex items-center gap-1.5">
+            <span>{label}</span>
+            {helpTip && <HelpTip text={helpTip} side="bottom" align="left" />}
+          </span>
         </label>
       )}
 
       {/* Trigger Button */}
-      <button
-        ref={buttonRef}
-        id={id}
-        type="button"
-        disabled={disabled}
-        onClick={handleToggle}
-        onKeyDown={handleKeyDown}
-        className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg border text-left transition-all ${
-          isOpen
-            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/20 bg-[var(--control-bg)] text-[var(--fg)]'
-            : 'border-[var(--border)] hover:border-[var(--accent)]/50 bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)]'
-        } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          {selectedOption ? (
-            <>
-              <div className="w-6 h-6 rounded-md bg-[var(--panel)] flex items-center justify-center shrink-0 border border-[var(--border)]">
-                {selectedOption.icon ? (
-                  selectedOption.icon
-                ) : (
-                  <EngineIcon id={selectedOption.iconId || selectedOption.value} size={15} />
-                )}
-              </div>
-              <div className="flex flex-col min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-[var(--fg)] truncate">
+      {variant === 'card-tile' ? (
+        <button
+          ref={buttonRef}
+          id={id}
+          type="button"
+          disabled={disabled}
+          onClick={handleToggle}
+          onKeyDown={handleKeyDown}
+          className={`group w-full flex items-center justify-between gap-3 px-3 py-2 min-h-[50px] rounded-lg border text-left transition-all select-none ${
+            isOpen
+              ? 'border-[var(--accent)]/70 ring-1 ring-[var(--accent)]/25 bg-[var(--accent)]/10 shadow-xs'
+              : 'border-[var(--border)] hover:border-[var(--border-strong)] bg-[var(--control-bg)]/40 hover:bg-[var(--panel-hover)]/70 shadow-xs hover:border-[var(--accent)]/50'
+          } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {selectedOption ? (
+              <>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)] shadow-xs">
+                  {selectedOption.icon ? (
+                    selectedOption.icon
+                  ) : (
+                    <EngineIcon id={selectedOption.iconId || selectedOption.value} size={16} />
+                  )}
+                </div>
+                <div className="flex flex-col min-w-0 flex-1 leading-tight">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-[12.5px] text-[var(--fg-heading)] truncate">
+                      {selectedOption.label}
+                    </span>
+                    {selectedOption.badge && (
+                      <span
+                        className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 leading-none ${getBadgeStyle(
+                          selectedOption.badgeType
+                        )}`}
+                      >
+                        {selectedOption.badge}
+                      </span>
+                    )}
+                  </div>
+                  {selectedOption.description && (
+                    <span className="text-[11px] text-[var(--fg-dim)] truncate block mt-0.5 opacity-90 leading-normal">
+                      {selectedOption.description}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <span className="text-xs text-[var(--fg-dim)]">{placeholder}</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 pl-1">
+            <span className="text-[10.5px] font-semibold text-[var(--accent)] flex items-center gap-1 bg-[var(--accent)]/15 px-2 py-0.5 rounded border border-[var(--accent)]/30 group-hover:bg-[var(--accent)] group-hover:text-white transition-all">
+              <span>Zmień</span>
+              <ChevronDown
+                size={12}
+                className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
+            <div className="w-3.5 h-3.5 rounded-full border border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs flex items-center justify-center shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+            </div>
+          </div>
+        </button>
+      ) : (
+        <button
+          ref={buttonRef}
+          id={id}
+          type="button"
+          disabled={disabled}
+          onClick={handleToggle}
+          onKeyDown={handleKeyDown}
+          className={`group w-full flex items-center justify-between gap-2.5 px-3 py-2 min-h-[42px] rounded-lg border text-left transition-all select-none ${
+            isOpen
+              ? 'border-[var(--accent)]/70 ring-1 ring-[var(--accent)]/25 bg-[var(--control-bg)]/80 text-[var(--fg-heading)] shadow-xs'
+              : 'border-[var(--border)] hover:border-[var(--border-strong)] bg-[var(--control-bg)]/40 hover:bg-[var(--panel-hover)]/70 text-[var(--fg)]'
+          } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {selectedOption ? (
+              <>
+                <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)] shadow-xs overflow-hidden">
+                  {selectedOption.icon ? (
+                    selectedOption.icon
+                  ) : (
+                    <EngineIcon id={selectedOption.iconId || selectedOption.value} size={15} />
+                  )}
+                </div>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="text-[13px] font-semibold text-[var(--fg-heading)] truncate">
                     {selectedOption.label}
                   </span>
                   {selectedOption.badge && (
                     <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded border font-semibold shrink-0 uppercase tracking-wider ${getBadgeStyle(
+                      className={`text-[9.5px] px-2 py-0.5 rounded font-mono font-bold tracking-wider shrink-0 uppercase ${getBadgeStyle(
                         selectedOption.badgeType
                       )}`}
                     >
@@ -340,20 +429,20 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     </span>
                   )}
                 </div>
-              </div>
-            </>
-          ) : (
-            <span className="text-xs text-[var(--fg-dim)]">{placeholder}</span>
-          )}
-        </div>
+              </>
+            ) : (
+              <span className="text-xs text-[var(--fg-dim)]">{placeholder}</span>
+            )}
+          </div>
 
-        <ChevronDown
-          size={14}
-          className={`text-[var(--fg-dim)] transition-transform duration-200 shrink-0 ${
-            isOpen ? 'rotate-180 text-[var(--accent)]' : ''
-          }`}
-        />
-      </button>
+          <ChevronDown
+            size={15}
+            className={`text-[var(--fg-dim)] transition-transform duration-200 shrink-0 group-hover:text-[var(--fg)] ${
+              isOpen ? 'rotate-180 text-[var(--accent)]' : ''
+            }`}
+          />
+        </button>
+      )}
 
       {hint && <span className="form-hint mt-1 text-[11px] text-[var(--fg-dim)]">{hint}</span>}
 
@@ -364,8 +453,10 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         createPortal(
           <div
             ref={menuRef}
+            tabIndex={-1}
+            onKeyDown={handleKeyDown}
             data-theme={document.documentElement.getAttribute('data-theme') || undefined}
-            className={`fixed z-[99999] bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl overflow-hidden flex flex-col text-[var(--fg)] shadow-2xl ${menuClassName}`}
+            className={`fixed z-[99999] bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl overflow-hidden flex flex-col text-[var(--fg)] shadow-2xl backdrop-blur-md outline-none ${menuClassName}`}
             style={{
               top: `${menuCoords.top}px`,
               left: `${menuCoords.left}px`,
@@ -376,114 +467,152 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             }}
           >
             {/* Live Search Input Bar */}
-            <div className="p-2 border-b border-[var(--border)] bg-[var(--panel)] shrink-0">
-              <div className="relative flex items-center">
-                <Search size={14} className="absolute left-2.5 text-[var(--fg-dim)] pointer-events-none" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setHighlightedIndex(0);
-                  }}
-                  onKeyDown={handleKeyDown}
-                  placeholder={searchPlaceholder}
-                  className="w-full bg-[var(--control-bg)] border border-[var(--border)] rounded-lg pl-8 pr-7 py-1.5 text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] focus:outline-none focus:border-[var(--accent)] transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
-                  >
-                    <X size={13} />
-                  </button>
-                )}
+            {!hideSearch && (
+              <div className="p-2.5 border-b border-[var(--border)] bg-[var(--menu-bg)] shrink-0">
+                <div className="relative flex items-center">
+                  <Search size={15} className="absolute left-3 text-[var(--fg-dim)] pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setHighlightedIndex(0);
+                    }}
+                    onKeyDown={handleKeyDown}
+                    placeholder={searchPlaceholder}
+                    className="w-full h-9 bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-9 pr-9 text-xs text-[var(--fg-heading)] placeholder:text-[var(--fg-dim)]/70 focus:outline-none focus:border-[var(--accent)]/70 focus:ring-1 focus:ring-[var(--accent)]/20 transition-all"
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] p-1 rounded-md hover:bg-[var(--panel-hover)] cursor-pointer transition-colors"
+                      title="Wyczyść wyszukiwanie"
+                    >
+                      <X size={13} />
+                    </button>
+                  ) : (
+                    <span className="absolute right-3 text-[10px] font-mono text-[var(--fg-dim)]/50 pointer-events-none hidden sm:inline">
+                      ESC
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Options List - Dynamic Full Height to display maximum visible items */}
-            <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[var(--menu-bg)]">
+            <div
+              ref={listRef}
+              className="searchable-select-menu-list flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-[var(--menu-bg)]"
+            >
               {filteredGroups.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-1.5">
-                  <Search size={20} className="opacity-30" />
-                  <span>Brak silników pasujących do &ldquo;{searchQuery}&rdquo;</span>
+                <div className="py-8 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
+                  <Search size={22} className="opacity-30" />
+                  <span>Brak pozycji pasujących do &ldquo;{searchQuery}&rdquo;</span>
                 </div>
               ) : (
                 filteredGroups.map((group, groupIdx) => (
-                  <div key={groupIdx} className="flex flex-col">
+                  <div
+                    key={groupIdx}
+                    className={`flex flex-col ${
+                      groupIdx > 0 ? 'mt-3 pt-2.5 border-t border-[var(--border)]/70' : ''
+                    }`}
+                  >
                     {group.label && (
-                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] bg-[var(--panel-hover)] flex items-center justify-between border-y border-[var(--border)] my-1 first:mt-0">
-                        <span className="flex items-center gap-1.5">
-                          {group.icon}
-                          {group.label}
+                      <div className="px-2.5 pt-2 pb-1.5 flex items-center justify-between select-none">
+                        <span className="flex items-center gap-2">
+                          <span className="text-[var(--accent)] shrink-0">{group.icon}</span>
+                          <span className="text-[12px] font-bold uppercase tracking-wider text-[var(--fg-heading)]">
+                            {group.label}
+                          </span>
                         </span>
-                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] font-mono">
+                        <span className="text-[9.5px] px-2 py-0.5 rounded-full font-mono font-medium bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)]">
                           {group.options.length}
                         </span>
                       </div>
                     )}
 
-                    {group.options.map((option) => {
-                      const isSelected = option.value === value;
-                      const flatIdx = visibleOptions.findIndex((o) => o.value === option.value);
-                      const isHighlighted = flatIdx === highlightedIndex;
+                    <div className="flex flex-col gap-0.5">
+                      {group.options.map((option) => {
+                        const isSelected = option.value === value;
+                        const flatIdx = visibleOptions.findIndex((o) => o.value === option.value);
+                        const isHighlighted = flatIdx === highlightedIndex;
 
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          disabled={option.disabled}
-                          onClick={() => {
-                            onChange(option.value);
-                            setIsOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-all ${
-                            isSelected
-                              ? 'bg-[var(--accent)]/15 text-[var(--fg-heading)] border border-[var(--accent)]/50 font-medium'
-                              : isHighlighted
-                              ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)]'
-                              : 'hover:bg-[var(--panel-hover)] text-[var(--fg)]'
-                          } ${option.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="w-6 h-6 rounded-md bg-[var(--panel)] flex items-center justify-center shrink-0 border border-[var(--border)]">
-                              {option.icon ? (
-                                option.icon
-                              ) : (
-                                <EngineIcon id={option.iconId || option.value} size={15} />
-                              )}
-                            </div>
-                            <div className="flex flex-col min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className={`text-xs font-medium truncate ${isSelected ? 'text-[var(--accent)] font-semibold' : 'text-[var(--fg-heading)]'}`}>
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            disabled={option.disabled}
+                            data-selected={isSelected}
+                            onClick={() => {
+                              onChange(option.value);
+                              setIsOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-all ${
+                              isSelected
+                                ? 'bg-[var(--accent)]/15 text-[var(--fg-heading)] border border-[var(--accent)]/50 shadow-xs'
+                                : isHighlighted
+                                ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] border border-transparent'
+                                : 'hover:bg-[var(--panel-hover)] text-[var(--fg)] border border-transparent'
+                            } ${option.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                          >
+                            {/* Left: Icon + Text (Name & Description) */}
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <div
+                                className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 border transition-colors shadow-xs ${
+                                  isSelected
+                                    ? 'bg-[var(--accent)]/20 border-[var(--accent)]/40 text-[var(--accent)]'
+                                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-heading)]'
+                                }`}
+                              >
+                                {option.icon ? (
+                                  option.icon
+                                ) : (
+                                  <EngineIcon id={option.iconId || option.value} size={14} />
+                                )}
+                              </div>
+
+                              <div className="flex flex-col min-w-0 flex-1 justify-center leading-snug">
+                                <span className="text-xs font-semibold tracking-tight truncate leading-tight text-[var(--fg-heading)]">
                                   {option.label}
                                 </span>
-                                {option.badge && (
+                                {option.description && (
                                   <span
-                                    className={`text-[9.5px] px-1.5 py-0.2 rounded border font-semibold shrink-0 uppercase tracking-wider ${getBadgeStyle(
-                                      option.badgeType
-                                    )}`}
+                                    className={`text-[10.5px] truncate mt-0.5 leading-tight ${
+                                      isSelected
+                                        ? 'text-[var(--fg)] opacity-90'
+                                        : 'text-[var(--fg-dim)]'
+                                    }`}
                                   >
-                                    {option.badge}
+                                    {option.description}
                                   </span>
                                 )}
                               </div>
-                              {option.description && (
-                                <span className="text-[10.5px] text-[var(--fg-dim)] truncate mt-0.5">
-                                  {option.description}
+                            </div>
+
+                            {/* Right: Badge + Selection Indicator */}
+                            <div className="flex items-center gap-2 shrink-0 pl-1">
+                              {option.badge && (
+                                <span
+                                  className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold tracking-wider uppercase border leading-none shrink-0 ${getBadgeStyle(
+                                    option.badgeType
+                                  )}`}
+                                >
+                                  {option.badge}
                                 </span>
                               )}
-                            </div>
-                          </div>
 
-                          {isSelected && (
-                            <Check size={14} className="text-[var(--accent)] shrink-0 mr-1" />
-                          )}
-                        </button>
-                      );
-                    })}
+                              <div className="w-4 h-4 flex items-center justify-center shrink-0">
+                                {isSelected && (
+                                  <Check size={14} strokeWidth={2.5} className="text-[var(--accent)]" />
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 ))
               )}
