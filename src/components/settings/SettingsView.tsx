@@ -22,7 +22,6 @@ import {
   Cpu,
   Globe,
   Download,
-  ShieldCheck,
   Clipboard,
   Keyboard,
   Filter,
@@ -30,6 +29,21 @@ import {
   Trash2,
   ScrollText,
   FolderOpen,
+  ChevronDown,
+  Moon,
+  Sun,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  Power,
+  Clock,
+  Zap,
+  Compass,
+  Shield,
+  FileText,
+  Terminal,
+  Gamepad2,
+  MessageSquare,
 } from 'lucide-react';
 import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -55,6 +69,8 @@ import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } fr
 import { getLocaleFlagIcon } from '../FlagIcons';
 import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
+import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
+import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -111,6 +127,21 @@ export const SettingsView = ({
   })();
   const [activeTab, setActiveTab] = useState<'ocr' | 'translation' | 'subtitles' | 'speech' | 'ui'>('ocr');
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  // Language presets state and real-time synchronization
+  const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
+  const [showLanguagePresetsModal, setShowLanguagePresetsModal] = useState(false);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const customEvent = e as CustomEvent<LanguagePreset[]>;
+      if (customEvent.detail) {
+        setLanguagePresets(customEvent.detail);
+      }
+    };
+    window.addEventListener('language-presets-updated', handler);
+    return () => window.removeEventListener('language-presets-updated', handler);
+  }, []);
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
   const [isReloadingPlugins, setIsReloadingPlugins] = useState(false);
   const [pluginReloadMsg, setPluginReloadMsg] = useState<string | null>(null);
@@ -122,6 +153,27 @@ export const SettingsView = ({
   const [nativePlugins, setNativePlugins] = useState<NativePluginInfo[]>([]);
   const [isReloadingNative, setIsReloadingNative] = useState(false);
   const [nativeReloadMsg, setNativeReloadMsg] = useState<string | null>(null);
+
+  const [isNativeTranslatorsCollapsed, setIsNativeTranslatorsCollapsed] = useState(true);
+  const [isNativeOcrCollapsed, setIsNativeOcrCollapsed] = useState(true);
+  const [isNativeSpeechCollapsed, setIsNativeSpeechCollapsed] = useState(true);
+  const [isDynamicTranslatorsCollapsed, setIsDynamicTranslatorsCollapsed] = useState(true);
+  const [isDynamicOcrCollapsed, setIsDynamicOcrCollapsed] = useState(true);
+
+  const nativeTranslatorPlugins = useMemo(
+    () => nativePlugins.filter((p) => p.has_translator),
+    [nativePlugins]
+  );
+
+  const nativeOcrPlugins = useMemo(
+    () => nativePlugins.filter((p) => p.has_ocr || p.has_text_hook),
+    [nativePlugins]
+  );
+
+  const nativeSpeechPlugins = useMemo(
+    () => nativePlugins.filter((p) => p.has_speech),
+    [nativePlugins]
+  );
 
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
@@ -303,14 +355,14 @@ export const SettingsView = ({
 
     return [
       {
-        label: 'Dedykowany proces Google Chrome',
-        icon: <EngineIcon id="chrome" size={13} />,
+        label: 'Google Chrome (Web Speech)',
+        icon: <EngineIcon id="chrome" size={14} />,
         options: [
           {
             value: 'ChromeWebSpeech',
             label: 'Google Web Speech',
             description: 'Chrome w tle, działa bez kluczy API, szeroka baza języków',
-            badge: 'Web Free',
+            badge: 'WEB FREE',
             badgeType: 'free',
             iconId: 'chrome',
             keywords: ['chrome', 'google', 'web speech', 'darmowy', 'mikrofon', 'audio'],
@@ -318,14 +370,14 @@ export const SettingsView = ({
         ],
       },
       {
-        label: 'Wbudowane w aplikację (On-Device / Web API)',
-        icon: <Cpu size={13} className="text-blue-400" />,
+        label: 'Wbudowane w aplikację (Offline / WebView2)',
+        icon: <Cpu size={14} />,
         options: [
           {
             value: 'EdgeSpeech',
             label: 'Microsoft Edge Speech Recognition',
             description: 'Lokalny model On-Device / 100% Offline na dysku bez sieci',
-            badge: '100% Offline',
+            badge: '100% OFFLINE',
             badgeType: 'offline',
             iconId: 'edge',
             keywords: ['edge', 'microsoft', 'offline', 'on-device', 'lokalny'],
@@ -334,7 +386,7 @@ export const SettingsView = ({
             value: 'WebSpeech',
             label: 'Web Speech API',
             description: 'Standardowy tryb mowy silnika WebView2',
-            badge: 'WebView2',
+            badge: 'WEBVIEW2',
             badgeType: 'default',
             iconId: 'webspeech',
             keywords: ['webspeech', 'webview2', 'browser'],
@@ -342,14 +394,14 @@ export const SettingsView = ({
         ],
       },
       {
-        label: 'Chmurowe i Lokalne Modele Whisper AI',
-        icon: <EngineIcon id="whisper" size={13} />,
+        label: 'Modele Whisper AI (Chmurowe & Lokalne)',
+        icon: <EngineIcon id="whisper" size={14} />,
         options: [
           {
             value: 'GroqWhisper',
             label: 'Groq Whisper STT',
-            description: 'Zalecany - darmowy, ~200ms latency, whisper-large-v3-turbo',
-            badge: isGroqDll ? '⚡ .dll' : 'Free Cloud',
+            description: 'Zalecany — darmowy, ~200ms latency, whisper-large-v3-turbo',
+            badge: isGroqDll ? '.DLL' : 'FREE CLOUD',
             badgeType: isGroqDll ? 'dll' : 'free',
             iconId: 'groq',
             keywords: ['groq', 'whisper', 'szybki', 'darmowy', 'turbo', 'large-v3'],
@@ -358,7 +410,7 @@ export const SettingsView = ({
             value: 'OpenAIWhisper',
             label: 'OpenAI Whisper STT',
             description: 'Oficjalny model whisper-1 od OpenAI',
-            badge: isOpenAiDll ? '⚡ .dll' : 'API Key',
+            badge: isOpenAiDll ? '.DLL' : 'API KEY',
             badgeType: isOpenAiDll ? 'dll' : 'api',
             iconId: 'openai',
             keywords: ['openai', 'whisper', 'whisper-1', 'chatgpt'],
@@ -367,7 +419,7 @@ export const SettingsView = ({
             value: 'CustomWhisper',
             label: 'Własny Whisper / Lokalne API',
             description: 'Ollama, LM Studio, vLLM, self-hosted endpoints',
-            badge: isCustomDll ? '⚡ .dll' : 'Custom API',
+            badge: isCustomDll ? '.DLL' : 'CUSTOM API',
             badgeType: isCustomDll ? 'dll' : 'dynamic',
             iconId: 'custom_llm',
             keywords: ['custom', 'whisper', 'ollama', 'lm studio', 'vllm', 'local'],
@@ -378,12 +430,12 @@ export const SettingsView = ({
         ? [
             {
               label: 'Zewnętrzne Wtyczki C-ABI (.dll)',
-              icon: <EngineIcon id="plugin" size={13} />,
+              icon: <EngineIcon id="plugin" size={14} />,
               options: externalSpeechPlugins.map((p) => ({
                 value: `plugin:${p.id}`,
                 label: cleanPluginName(p.name),
                 description: 'Zewnętrzny moduł C-ABI STT (.dll)',
-                badge: '⚡ .dll',
+                badge: '.DLL',
                 badgeType: 'dll' as const,
                 iconId: 'plugin',
                 keywords: ['plugin', 'dll', p.id, p.name],
@@ -410,13 +462,13 @@ export const SettingsView = ({
     return [
       {
         label: 'Darmowe Silniki Web (Bez Klucza API)',
-        icon: <EngineIcon id="google" size={13} />,
+        icon: <EngineIcon id="google" size={14} />,
         options: [
           {
             value: 'GoogleFree',
             label: 'Google Translate',
             description: 'Darmowy endpoint webowy, ultra-szybki',
-            badge: isGoogleDll ? '⚡ .dll' : 'Web Free',
+            badge: isGoogleDll ? '.DLL' : 'WEB FREE',
             badgeType: isGoogleDll ? 'dll' : 'free',
             iconId: 'google',
             keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
@@ -434,13 +486,13 @@ export const SettingsView = ({
       },
       {
         label: 'Oficjalne API (Wymaga Własnego Klucza)',
-        icon: <EngineIcon id="deepl" size={13} />,
+        icon: <EngineIcon id="deepl" size={14} />,
         options: [
           {
             value: 'DeepL',
             label: 'DeepL API',
             description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
-            badge: isDeeplDll ? '⚡ .dll' : 'API Key',
+            badge: isDeeplDll ? '.DLL' : 'API KEY',
             badgeType: isDeeplDll ? 'dll' : 'api',
             iconId: 'deepl',
             keywords: ['deepl', 'api', 'tlumacz', 'pro'],
@@ -449,7 +501,7 @@ export const SettingsView = ({
             value: 'Grok',
             label: 'Grok API (x.ai)',
             description: 'Zaawansowany model językowy x.ai',
-            badge: isGrokDll ? '⚡ .dll' : 'API Key',
+            badge: isGrokDll ? '.DLL' : 'API KEY',
             badgeType: isGrokDll ? 'dll' : 'api',
             iconId: 'groq',
             keywords: ['grok', 'xai', 'api'],
@@ -458,7 +510,7 @@ export const SettingsView = ({
             value: t.id,
             label: t.name,
             description: `Zewnętrzne API v${t.version}`,
-            badge: 'API Key',
+            badge: 'API KEY',
             badgeType: 'api' as const,
             iconId: t.id,
             keywords: ['api', t.id, t.name],
@@ -467,13 +519,13 @@ export const SettingsView = ({
       },
       {
         label: 'Sztuczna Inteligencja (LLM & Offline)',
-        icon: <EngineIcon id="custom_llm" size={13} />,
+        icon: <EngineIcon id="custom_llm" size={14} />,
         options: [
           {
             value: 'GrokWeb',
             label: 'Grok Web (Darmowy Browser CDP)',
             description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
-            badge: 'Web CDP',
+            badge: 'WEB CDP',
             badgeType: 'dynamic' as const,
             iconId: 'groq',
             keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge'],
@@ -482,7 +534,7 @@ export const SettingsView = ({
             value: 'CustomLLM',
             label: 'OpenAI & Custom LLM',
             description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
-            badge: isCustomLlmDll ? '⚡ .dll' : 'AI / LLM',
+            badge: isCustomLlmDll ? '.DLL' : 'AI / LLM',
             badgeType: isCustomLlmDll ? 'dll' : 'offline',
             iconId: 'custom_llm',
             keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
@@ -491,7 +543,7 @@ export const SettingsView = ({
             value: 'Multi',
             label: 'Multi-Translators Pool',
             description: 'Pula agregująca z automatycznym fallbackiem',
-            badge: 'Pool',
+            badge: 'POOL',
             badgeType: 'default',
             iconId: 'multi',
             keywords: ['multi', 'pool', 'fallback', 'agregator'],
@@ -500,7 +552,7 @@ export const SettingsView = ({
             value: t.id,
             label: t.name,
             description: `Model LLM v${t.version}`,
-            badge: 'AI JS',
+            badge: `AI v${t.version}`,
             badgeType: 'dynamic' as const,
             iconId: t.id,
             keywords: ['llm', 'ai', t.id, t.name],
@@ -511,12 +563,12 @@ export const SettingsView = ({
         ? [
             {
               label: 'Zewnętrzne Wtyczki C-ABI (.dll)',
-              icon: <EngineIcon id="plugin" size={13} />,
+              icon: <EngineIcon id="plugin" size={14} />,
               options: externalPlugins.map((p) => ({
                 value: `plugin:${p.id}`,
                 label: cleanPluginName(p.name),
                 description: 'Zewnętrzny moduł tłumaczący C-ABI (.dll)',
-                badge: '⚡ .dll',
+                badge: '.DLL',
                 badgeType: 'dll' as const,
                 iconId: 'plugin',
                 keywords: ['plugin', 'dll', p.id, p.name],
@@ -531,7 +583,7 @@ export const SettingsView = ({
             value: 'Disabled',
             label: 'Wyłączone (Tylko OCR)',
             description: 'Wyłącza automatyczne tłumaczenie tekstu',
-            badge: 'Wyłączone',
+            badge: 'WYŁĄCZONE',
             badgeType: 'default',
             iconId: 'disabled',
             keywords: ['disabled', 'wylaczone', 'ocr only'],
@@ -987,6 +1039,99 @@ export const SettingsView = ({
     }
   };
 
+  const handleSelectTranslatorPlugin = (plugin: NativePluginInfo) => {
+    setFormData((prev) => ({
+      ...prev,
+      translation: {
+        ...prev.translation,
+        active_provider: BUILTIN_TRANSLATOR_IDS.has(plugin.id)
+          ? (plugin.id === 'google_free_translator'
+              ? 'GoogleFree'
+              : plugin.id === 'deepl_translator'
+              ? 'DeepL'
+              : plugin.id === 'custom_llm_translator'
+              ? 'CustomLLM'
+              : 'Grok')
+          : `plugin:${plugin.id}`,
+      },
+    }));
+  };
+
+  const handleSelectOcrPlugin = (plugin: NativePluginInfo) => {
+    let activeEngine = plugin.id;
+    if (plugin.id === 'windows_ocr') activeEngine = 'windows_ocr';
+    else if (plugin.id === 'tesseract_ocr') activeEngine = 'tesseract';
+    else if (plugin.id === 'rapid_ocr') activeEngine = 'rapid_ocr';
+    else if (plugin.id === 'baidu_ocr') activeEngine = 'baidu';
+    else if (plugin.id === 'capture2text_ocr') activeEngine = 'capture2text';
+    else if (plugin.id === 'google_vision_ocr') activeEngine = 'google_vision_ocr';
+
+    setFormData((prev) => ({
+      ...prev,
+      ocr: {
+        ...prev.ocr,
+        active_engine: activeEngine,
+        windows_local: activeEngine === 'windows_ocr',
+        google_free: activeEngine === 'google_free',
+        tesseract: activeEngine === 'tesseract',
+        rapid_ocr: activeEngine === 'rapid_ocr',
+        baidu: activeEngine === 'baidu',
+        capture2text: activeEngine === 'capture2text',
+      },
+    }));
+  };
+
+  const handleSelectSpeechPlugin = (plugin: NativePluginInfo) => {
+    const provider = BUILTIN_SPEECH_IDS.has(plugin.id)
+      ? (plugin.id === 'groq_whisper'
+          ? 'GroqWhisper'
+          : plugin.id === 'openai_whisper'
+          ? 'OpenAIWhisper'
+          : 'CustomWhisper')
+      : `plugin:${plugin.id}`;
+
+    setFormData((prev) => ({
+      ...prev,
+      speech: {
+        ...prev.speech,
+        active_provider: provider as AppSettings['speech']['active_provider'],
+      },
+    }));
+  };
+
+  const isTranslatorPluginSelected = (plugin: NativePluginInfo) => {
+    return (
+      formData.translation.active_provider === `plugin:${plugin.id}` ||
+      formData.translation.active_provider === plugin.id ||
+      (plugin.id === 'google_free_translator' && normalizedTranslationProvider === 'GoogleFree') ||
+      (plugin.id === 'deepl_translator' && normalizedTranslationProvider === 'DeepL') ||
+      (plugin.id === 'custom_llm_translator' && normalizedTranslationProvider === 'CustomLLM') ||
+      ((plugin.id === 'grok_translator' || plugin.id === 'grok_translator_plugin') && normalizedTranslationProvider === 'Grok')
+    );
+  };
+
+  const isOcrPluginSelected = (plugin: NativePluginInfo) => {
+    const active = formData.ocr.active_engine || 'windows_ocr';
+    if (active === plugin.id) return true;
+    if (plugin.id === 'windows_ocr' && (active === 'windows_ocr' || active === 'windows_local' || active === 'windows')) return true;
+    if (plugin.id === 'tesseract_ocr' && (active === 'tesseract' || active === 'tesseract_ocr')) return true;
+    if (plugin.id === 'rapid_ocr' && (active === 'rapid_ocr' || active === 'rapid')) return true;
+    if (plugin.id === 'baidu_ocr' && (active === 'baidu' || active === 'baidu_ocr')) return true;
+    if (plugin.id === 'capture2text_ocr' && (active === 'capture2text' || active === 'capture2text_ocr')) return true;
+    if (plugin.id === 'google_vision_ocr' && (active === 'google_vision' || active === 'google_vision_ocr' || active === 'google_api')) return true;
+    return active === `plugin:${plugin.id}`;
+  };
+
+  const isSpeechPluginSelected = (plugin: NativePluginInfo) => {
+    return (
+      (plugin.id === 'groq_whisper' && normalizedSpeechProvider === 'GroqWhisper') ||
+      (plugin.id === 'openai_whisper' && normalizedSpeechProvider === 'OpenAIWhisper') ||
+      (plugin.id === 'custom_whisper' && normalizedSpeechProvider === 'CustomWhisper') ||
+      formData.speech.active_provider === `plugin:${plugin.id}` ||
+      formData.speech.active_provider === plugin.id
+    );
+  };
+
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
 
   const handleSave = async () => {
@@ -1015,15 +1160,23 @@ export const SettingsView = ({
     setFormData(settings);
     const parsed = parseFloat(settings.ui?.scaling || '100%');
     document.documentElement.style.zoom = !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';
+    if (settings.ui?.theme === 'light' || settings.ui?.theme === 'dark') {
+      document.documentElement.setAttribute('data-theme', settings.ui.theme);
+      document.body.setAttribute('data-theme', settings.ui.theme);
+    }
   };
 
-  // Restore saved scale on unmount if user navigated away without saving
+  // Restore saved scale and theme on unmount if user navigated away without saving
   useEffect(() => {
     return () => {
       const parsed = parseFloat(settings.ui?.scaling || '100%');
       document.documentElement.style.zoom = !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';
+      if (settings.ui?.theme === 'light' || settings.ui?.theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', settings.ui.theme);
+        document.body.setAttribute('data-theme', settings.ui.theme);
+      }
     };
-  }, [settings.ui?.scaling]);
+  }, [settings.ui?.scaling, settings.ui?.theme]);
 
   const enabledOcrCount = [
     formData.ocr.google_free,
@@ -1271,15 +1424,158 @@ export const SettingsView = ({
               </div>
             </div>
 
+            {/* Card: Natywne Wtyczki OCR (.dll abi_stable) */}
+            <div className="settings-card full-width">
+              <div
+                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
+                onClick={() => setIsNativeOcrCollapsed((prev) => !prev)}
+              >
+                <div className="settings-card-title">
+                  <Cpu size={17} color="var(--accent)" />
+                  <h3>Natywne Wtyczki OCR (.dll abi_stable)</h3>
+                  <HelpTip text="Wtyczki silników rozpoznawania pisma (OCR) oraz przechwytywania w technologii abi_stable (.dll). Wykonywane bezpośrednio na procesorze / GPU z zerowym narzutem." side="bottom" align="left" />
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                    {nativeOcrPlugins.length} {nativeOcrPlugins.length === 1 ? 'wtyczka' : nativeOcrPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
+                    0 ms Zero-Copy
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleReloadNativePlugins}
+                    disabled={isReloadingNative}
+                    className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
+                    title="Przeładuj pliki .dll w locie z folderu plugins/"
+                  >
+                    <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
+                    <span>Przeładuj (.dll)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsNativeOcrCollapsed((prev) => !prev)}
+                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
+                    title={isNativeOcrCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
+                    aria-expanded={!isNativeOcrCollapsed}
+                  >
+                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
+                      {isNativeOcrCollapsed ? 'Rozwiń' : 'Zwiń'}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        isNativeOcrCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+              {!isNativeOcrCollapsed && (
+                <div className="settings-card-body">
+                  {nativeReloadMsg && (
+                    <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                      {nativeReloadMsg}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                    {nativeOcrPlugins.map((plugin) => {
+                      const isSelected = isOcrPluginSelected(plugin);
+
+                      return (
+                        <div
+                          key={plugin.id}
+                          className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
+                            isSelected
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
+                              : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between mb-1 gap-1.5">
+                              <span className="font-semibold text-xs text-[var(--fg-heading)] truncate">
+                                {cleanPluginName(plugin.name)}
+                              </span>
+                              <span className="text-[9.5px] uppercase font-mono px-1.5 py-0.5 rounded select-badge-dll shrink-0 font-bold">
+                                .DLL
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
+                              {plugin.file_name}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {plugin.has_ocr && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-offline font-semibold">
+                                  OCR
+                                </span>
+                              )}
+                              {plugin.has_text_hook && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-api font-semibold">
+                                  Text Hooker
+                                </span>
+                              )}
+                              {plugin.has_ocr && (plugin.id === 'windows_ocr' || plugin.id === 'google_vision_ocr' ? (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-semibold flex items-center gap-1" title="Wspiera inteligentne wklejanie w miejsce tekstu (In-Place Gaming HUD)">
+                                  <Gamepad2 size={10} /> In-Place
+                                </span>
+                              ) : (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400 border border-zinc-500/20 font-semibold flex items-center gap-1" title="Działa w trybie pływającego dymka HUD">
+                                  <MessageSquare size={10} /> Dymek
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                            <span>Status: Gotowa</span>
+                            {plugin.has_ocr ? (
+                              isSelected ? (
+                                <span className="text-[var(--accent)] font-semibold text-xs flex items-center gap-1">
+                                  <Check size={13} className="text-[var(--accent)]" />
+                                  <span>Wybrany silnik OCR</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectOcrPlugin(plugin)}
+                                  className="text-xs text-[var(--accent)] hover:underline font-medium cursor-pointer"
+                                >
+                                  Wybierz jako główny
+                                </button>
+                              )
+                            ) : plugin.has_text_hook ? (
+                              <span className="text-[11px] text-[var(--fg-dim)] italic">Dostępny w widoku OCR</span>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {nativeOcrPlugins.length === 0 && (
+                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                        Brak plików OCR .dll w folderze plugins/.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Card: Dynamiczne Wtyczki OCR (QuickJS) */}
             <div className="settings-card full-width">
-              <div className="settings-card-header">
+              <div
+                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
+                onClick={() => setIsDynamicOcrCollapsed((prev) => !prev)}
+              >
                 <div className="settings-card-title">
                   <Puzzle size={17} color="var(--accent)" />
                   <h3>Dynamiczne Wtyczki OCR (QuickJS)</h3>
                   <HelpTip text="Wtyczki webowych scraperów OCR wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki provider.js w extensions/ocr/ bez rekompilacji." side="bottom" align="left" />
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                    {dynamicOcrEngines.length} {dynamicOcrEngines.length === 1 ? 'wtyczka' : dynamicOcrEngines.length < 5 ? 'wtyczki' : 'wtyczek'}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   {ocrReloadMsg && (
                     <span className="text-xs text-[var(--accent)] font-medium">{ocrReloadMsg}</span>
                   )}
@@ -1293,54 +1589,73 @@ export const SettingsView = ({
                     <RefreshCw size={13} className={isReloadingOcr ? 'animate-spin' : ''} />
                     <span>{isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki OCR'}</span>
                   </button>
-                </div>
-              </div>
-              <div className="settings-card-body">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {dynamicOcrEngines.map((plugin) => (
-                    <div
-                      key={plugin.id}
-                      className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
-                        plugin.enabled
-                          ? 'border-[var(--accent)] bg-[var(--accent)]/5'
-                          : 'border-[var(--border)] bg-[var(--bg-card)]'
+                  <button
+                    type="button"
+                    onClick={() => setIsDynamicOcrCollapsed((prev) => !prev)}
+                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
+                    title={isDynamicOcrCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
+                    aria-expanded={!isDynamicOcrCollapsed}
+                  >
+                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
+                      {isDynamicOcrCollapsed ? 'Rozwiń' : 'Zwiń'}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        isDynamicOcrCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
                       }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
-                            v{plugin.version}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
-                          {plugin.description || 'Brak opisu wtyczki'}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                        <span>Autor: {plugin.author || 'Nieznany'}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleOcrEngine(plugin.id, plugin.enabled)}
-                          className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
-                            plugin.enabled
-                              ? 'bg-[var(--accent)] text-white'
-                              : 'bg-[var(--bg-input)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
-                          }`}
-                        >
-                          {plugin.enabled ? 'Włączona' : 'Wyłączona'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {dynamicOcrEngines.length === 0 && (
-                    <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                      Brak zainstalowanych wtyczek w folderze extensions/ocr.
-                    </div>
-                  )}
+                    />
+                  </button>
                 </div>
               </div>
+              {!isDynamicOcrCollapsed && (
+                <div className="settings-card-body">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {dynamicOcrEngines.map((plugin) => (
+                      <div
+                        key={plugin.id}
+                        className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
+                          plugin.enabled
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/5'
+                            : 'border-[var(--border)] bg-[var(--bg-card)]'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
+                              v{plugin.version}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
+                            {plugin.description || 'Brak opisu wtyczki'}
+                          </p>
+                        </div>
+
+                        <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                          <span>Autor: {plugin.author || 'Nieznany'}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleOcrEngine(plugin.id, plugin.enabled)}
+                            className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
+                              plugin.enabled
+                                ? 'bg-[var(--accent)] text-white'
+                                : 'bg-[var(--bg-input)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                            }`}
+                          >
+                            {plugin.enabled ? 'Włączona' : 'Wyłączona'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {dynamicOcrEngines.length === 0 && (
+                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                        Brak zainstalowanych wtyczek w folderze extensions/ocr.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Card: Filtry RegEx & Czyszczenie tekstu OCR */}
@@ -1388,9 +1703,10 @@ export const SettingsView = ({
                       <h3>Filtry tekstu OCR & RegEx (Czyszczenie śmieci i powtórzeń)</h3>
                       <HelpTip text="Automatycznie usuwa zniekształcenia OCR, powtarzające się litery (stuttering), szum obramowań okien (| / ---) oraz pozwala zdefiniować własne reguły RegEx przed wysłaniem tekstu do translatora lub Game HUD." side="bottom" align="left" />
                     </div>
-                    <label className="switch">
+                    <label className="switch" title={cleanConf.enabled ? 'Filtry włączone' : 'Filtry wyłączone'}>
                       <input
                         type="checkbox"
+                        className="switch-input"
                         checked={cleanConf.enabled}
                         onChange={(e) => updateClean({ ...cleanConf, enabled: e.target.checked })}
                       />
@@ -1619,7 +1935,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="default-translation-engine"
                     label="Domyślny silnik translacji:"
-                    hint="Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów."
+                    helpTip="Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów."
                     value={normalizedTranslationProvider}
                     onChange={(val) =>
                       setFormData({
@@ -1639,6 +1955,7 @@ export const SettingsView = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[var(--border)] mt-3">
                   <LanguageSelect
                     label="Domyślny język źródłowy (Z języka):"
+                    helpTip="Język wykrywany automatycznie lub określony na sztywno."
                     includeAuto={true}
                     value={formData.translation.source_language}
                     onChange={(code) =>
@@ -1654,6 +1971,7 @@ export const SettingsView = ({
 
                   <LanguageSelect
                     label="Domyślny język docelowy (Na język):"
+                    helpTip="Domyślny język, na który tłumaczony jest tekst."
                     includeAuto={false}
                     value={formData.translation.target_language}
                     onChange={(code) =>
@@ -1666,6 +1984,61 @@ export const SettingsView = ({
                       })
                     }
                   />
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border)] mt-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
+                      <Sparkles size={13} className="text-[var(--accent)]" />
+                      Szybkie pary językowe (Presety w widoku OCR)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowLanguagePresetsModal(true)}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      title="Zarządzaj listą presetów (dodaj nową parę, usuń, przywróć domyślne)"
+                    >
+                      <Plus size={12} />
+                      <span>Zarządzaj presetami</span>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {languagePresets.map((preset) => {
+                      const isCurrent =
+                        formData.translation.source_language === preset.from &&
+                        formData.translation.target_language === preset.to;
+                      return (
+                        <button
+                          key={preset.id || preset.label}
+                          type="button"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              translation: {
+                                ...formData.translation,
+                                source_language: preset.from,
+                                target_language: preset.to,
+                              },
+                            })
+                          }
+                          title={`Ustaw tę parę (${preset.from.toUpperCase()} ➔ ${preset.to.toUpperCase()})`}
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-all cursor-pointer flex items-center gap-1.5 ${
+                            isCurrent
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs'
+                              : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <span>{preset.label}</span>
+                          <span className={`text-[10px] font-mono ${isCurrent ? 'text-white/80' : 'text-[var(--accent)] font-semibold'}`}>
+                            {preset.from.toUpperCase()}➔{preset.to.toUpperCase()}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="text-[11px] text-[var(--fg-dim)]">
+                    Presety wyświetlają się pod selektorami językowymi w widoku głównym OCR i umożliwiają błyskawiczne przełączanie par jednym kliknięciem.
+                  </span>
                 </div>
               </div>
             </div>
@@ -1681,35 +2054,40 @@ export const SettingsView = ({
                   {formData.translation.clipboard_watcher_enabled ? 'Włączony' : 'Wyłączony'}
                 </span>
               </div>
-              <div className="settings-card-body">
-                <div className="flex flex-col gap-3">
-                  <label className="checkbox-tile">
-                    <input
-                      type="checkbox"
-                      checked={formData.translation.clipboard_watcher_enabled || false}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: {
-                            ...formData.translation,
-                            clipboard_watcher_enabled: e.target.checked,
-                          },
-                        })
-                      }
-                    />
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                        Włącz aktywny nasłuch schowka systemowego w tle
-                      </span>
-                      <span className="text-[11.5px] text-[var(--fg-dim)]">
-                        Gdy skopiujesz tekst (Ctrl+C) w dowolnym programie w systemie Windows, aplikacja natychmiast go przechwyci.
-                      </span>
-                    </div>
-                  </label>
+              <div className="settings-card-body flex flex-col gap-3">
+                <label className="switch-control">
+                  <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
+                    <Clipboard size={13} className="text-[var(--fg-dim)] shrink-0" />
+                    <span>Aktywny nasłuch schowka w tle:</span>
+                    <HelpTip text="Gdy skopiujesz tekst (Ctrl+C) w dowolnym programie w systemie Windows, aplikacja natychmiast go przechwyci." side="top" align="left" />
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="switch-input"
+                    checked={formData.translation.clipboard_watcher_enabled || false}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        translation: {
+                          ...formData.translation,
+                          clipboard_watcher_enabled: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span className="switch-track" />
+                </label>
 
-                  <label className="checkbox-tile">
+                <div className="pt-3 border-t border-[var(--border)]">
+                  <label className="switch-control">
+                    <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
+                      <Sparkles size={13} className="text-[var(--fg-dim)] shrink-0" />
+                      <span>Automatyczne tłumaczenie schowka:</span>
+                      <HelpTip text="Po skopiowaniu nowego tekstu od razu uruchamia tłumaczenie wybranym silnikiem bez konieczności klikania przycisku." side="top" align="left" />
+                    </span>
                     <input
                       type="checkbox"
+                      className="switch-input"
                       checked={formData.translation.clipboard_watcher_auto_translate || false}
                       onChange={(e) =>
                         setFormData({
@@ -1721,14 +2099,7 @@ export const SettingsView = ({
                         })
                       }
                     />
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                        Automatycznie tłumacz przechwycony tekst ze schowka
-                      </span>
-                      <span className="text-[11.5px] text-[var(--fg-dim)]">
-                        Po skopiowaniu nowego tekstu od razu uruchamia tłumaczenie wybranym silnikiem bez konieczności klikania przycisku.
-                      </span>
-                    </div>
+                    <span className="switch-track" />
                   </label>
                 </div>
               </div>
@@ -1736,12 +2107,19 @@ export const SettingsView = ({
 
             {/* Card: Dynamiczne Wtyczki Tłumaczy (JS QuickJS) */}
             <div className="settings-card full-width">
-              <div className="settings-card-header">
+              <div
+                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
+                onClick={() => setIsDynamicTranslatorsCollapsed((prev) => !prev)}
+              >
                 <div className="settings-card-title">
                   <Puzzle size={17} color="var(--accent)" />
                   <h3>Dynamiczne Wtyczki Tłumaczy (QuickJS)</h3>
+                  <HelpTip text="Wtyczki scraperów i słowników wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki provider.js w extensions/translators/ bez rekompilacji." side="bottom" align="left" />
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                    {dynamicTranslators.length} {dynamicTranslators.length === 1 ? 'wtyczka' : dynamicTranslators.length < 5 ? 'wtyczki' : 'wtyczek'}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   {pluginReloadMsg && (
                     <span className="text-xs text-[var(--accent)] font-medium">{pluginReloadMsg}</span>
                   )}
@@ -1755,80 +2133,102 @@ export const SettingsView = ({
                     <RefreshCw size={13} className={isReloadingPlugins ? 'animate-spin' : ''} />
                     <span>{isReloadingPlugins ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsDynamicTranslatorsCollapsed((prev) => !prev)}
+                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
+                    title={isDynamicTranslatorsCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
+                    aria-expanded={!isDynamicTranslatorsCollapsed}
+                  >
+                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
+                      {isDynamicTranslatorsCollapsed ? 'Rozwiń' : 'Zwiń'}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        isDynamicTranslatorsCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
+                      }`}
+                    />
+                  </button>
                 </div>
               </div>
-              <div className="settings-card-body">
-                <p className="text-xs text-[var(--fg-dim)] mb-3">
-                  Wtyczki są wykonywane wewnątrz wbudowanego w Rusta silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki <code>provider.js</code> w folderze <code>extensions/translators/</code> bez konieczności ponownego budowania aplikacji.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {dynamicTranslators.map((plugin) => {
-                    const isSelected =
-                      formData.translation.active_provider.toLowerCase() === plugin.id.toLowerCase();
-                    return (
-                      <div
-                        key={plugin.id}
-                        className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
-                          isSelected
-                            ? 'border-[var(--accent)] bg-[var(--accent)]/5'
-                            : 'border-[var(--border)] bg-[var(--bg-card)]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
-                              v{plugin.version}
-                            </span>
+              {!isDynamicTranslatorsCollapsed && (
+                <div className="settings-card-body">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {dynamicTranslators.map((plugin) => {
+                      const isSelected =
+                        formData.translation.active_provider.toLowerCase() === plugin.id.toLowerCase();
+                      return (
+                        <div
+                          key={plugin.id}
+                          className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
+                            isSelected
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/5'
+                              : 'border-[var(--border)] bg-[var(--bg-card)]'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
+                                v{plugin.version}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
+                              {plugin.description || 'Brak opisu wtyczki'}
+                            </p>
                           </div>
-                          <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
-                            {plugin.description || 'Brak opisu wtyczki'}
-                          </p>
-                        </div>
 
-                        <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                          <span>Autor: {plugin.author || 'Nieznany'}</span>
-                          {isSelected ? (
-                            <span className="text-[var(--accent)] font-medium">Aktywny</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setFormData({
-                                  ...formData,
-                                  translation: {
-                                    ...formData.translation,
-                                    active_provider: plugin.id,
-                                  },
-                                })
-                              }
-                              className="text-xs text-[var(--accent)] hover:underline font-medium"
-                            >
-                              Ustaw aktywny
-                            </button>
-                          )}
+                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                            <span>Autor: {plugin.author || 'Nieznany'}</span>
+                            {isSelected ? (
+                              <span className="text-[var(--accent)] font-medium">Aktywny</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFormData({
+                                    ...formData,
+                                    translation: {
+                                      ...formData.translation,
+                                      active_provider: plugin.id,
+                                    },
+                                  })
+                                }
+                                className="text-xs text-[var(--accent)] hover:underline font-medium"
+                              >
+                                Ustaw aktywny
+                              </button>
+                            )}
+                          </div>
                         </div>
+                      );
+                    })}
+                    {dynamicTranslators.length === 0 && (
+                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                        Brak zainstalowanych wtyczek w folderze extensions/translators.
                       </div>
-                    );
-                  })}
-                  {dynamicTranslators.length === 0 && (
-                    <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                      Brak zainstalowanych wtyczek w folderze extensions/translators.
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Card: Natywne Wtyczki DLL (abi_stable) */}
-            <div className="settings-card">
-              <div className="settings-card-header">
+            {/* Card: Natywne Wtyczki Tłumaczy (abi_stable) */}
+            <div className="settings-card full-width">
+              <div
+                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
+                onClick={() => setIsNativeTranslatorsCollapsed((prev) => !prev)}
+              >
                 <div className="settings-card-title">
                   <Cpu size={17} color="var(--accent)" />
-                  <h3>Natywne Wtyczki C-ABI (.dll abi_stable)</h3>
+                  <h3>Natywne Wtyczki Tłumaczy (.dll abi_stable)</h3>
+                  <HelpTip text="Natywne wtyczki silników tłumaczeniowych w technologii abi_stable (.dll). Wykonywane lokalnie z maksymalną wydajnością bez konieczności rekompilacji programu. Umieść pliki .dll w folderze plugins/." side="bottom" align="left" />
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                    {nativeTranslatorPlugins.length} {nativeTranslatorPlugins.length === 1 ? 'wtyczka' : nativeTranslatorPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
                     0 ms Zero-Copy
                   </span>
@@ -1842,228 +2242,194 @@ export const SettingsView = ({
                     <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
                     <span>Przeładuj (.dll)</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsNativeTranslatorsCollapsed((prev) => !prev)}
+                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
+                    title={isNativeTranslatorsCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
+                    aria-expanded={!isNativeTranslatorsCollapsed}
+                  >
+                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
+                      {isNativeTranslatorsCollapsed ? 'Rozwiń' : 'Zwiń'}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        isNativeTranslatorsCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
+                      }`}
+                    />
+                  </button>
                 </div>
               </div>
-              <div className="settings-card-body">
-                {nativeReloadMsg && (
-                  <div className="mb-3 text-xs p-2 rounded bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--fg)]">
-                    {nativeReloadMsg}
-                  </div>
-                )}
-
-                <p className="text-xs text-[var(--fg-dim)] mb-3">
-                  Wtyczki skompilowane w technologii <code>abi_stable</code> (format <code>.dll</code>). Działają z pełną mocą procesora i GPU bez konieczności rekompilacji programu. Umieść pliki <code>.dll</code> w folderze <code>plugins/</code>.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {nativePlugins.map((plugin) => {
-                    const isSelected =
-                      formData.translation.active_provider === `plugin:${plugin.id}` ||
-                      formData.translation.active_provider === plugin.id ||
-                      (plugin.id === 'groq_whisper' && normalizedSpeechProvider === 'GroqWhisper') ||
-                      (plugin.id === 'openai_whisper' && normalizedSpeechProvider === 'OpenAIWhisper') ||
-                      (plugin.id === 'custom_whisper' && normalizedSpeechProvider === 'CustomWhisper') ||
-                      (plugin.id === 'google_free_translator' && normalizedTranslationProvider === 'GoogleFree') ||
-                      (plugin.id === 'deepl_translator' && normalizedTranslationProvider === 'DeepL') ||
-                      (plugin.id === 'custom_llm_translator' && normalizedTranslationProvider === 'CustomLLM') ||
-                      ((plugin.id === 'grok_translator' || plugin.id === 'grok_translator_plugin') && normalizedTranslationProvider === 'Grok');
-
-                    return (
-                      <div
-                        key={plugin.id}
-                        className={`p-3 rounded-lg border transition-colors flex flex-col justify-between gap-2 ${
-                          isSelected
-                            ? 'border-[var(--accent)] bg-[var(--accent)]/5'
-                            : 'border-[var(--border)] bg-[var(--surface-hover)]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="font-semibold text-xs text-[var(--fg)]">
-                              {cleanPluginName(plugin.name)}
-                            </span>
-                            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)]">
-                              .dll
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
-                            {plugin.file_name}
-                          </div>
-                          <div className="flex gap-1.5 mt-2">
-                            {plugin.has_translator && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                Tłumacz
-                              </span>
-                            )}
-                            {plugin.has_ocr && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                                OCR
-                              </span>
-                            )}
-                            {plugin.has_speech && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                Głos / STT
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                          <span>Status: Gotowa</span>
-                          {plugin.has_translator && (
-                            isSelected ? (
-                              <span className="text-[var(--accent)] font-medium">Aktywny</span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFormData({
-                                    ...formData,
-                                    translation: {
-                                      ...formData.translation,
-                                      active_provider: BUILTIN_TRANSLATOR_IDS.has(plugin.id)
-                                        ? (plugin.id === 'google_free_translator'
-                                            ? 'GoogleFree'
-                                            : plugin.id === 'deepl_translator'
-                                            ? 'DeepL'
-                                            : plugin.id === 'custom_llm_translator'
-                                            ? 'CustomLLM'
-                                            : 'Grok')
-                                        : `plugin:${plugin.id}`,
-                                    },
-                                  })
-                                }
-                                className="text-xs text-[var(--accent)] hover:underline font-medium"
-                              >
-                                Ustaw aktywny
-                              </button>
-                            )
-                          )}
-                          {!plugin.has_translator && plugin.has_speech && (
-                            isSelected ? (
-                              <span className="text-[var(--accent)] font-medium">Aktywny</span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFormData({
-                                    ...formData,
-                                    speech: {
-                                      ...formData.speech,
-                                      active_provider: BUILTIN_SPEECH_IDS.has(plugin.id)
-                                        ? (plugin.id === 'groq_whisper'
-                                            ? 'GroqWhisper'
-                                            : plugin.id === 'openai_whisper'
-                                            ? 'OpenAIWhisper'
-                                            : 'CustomWhisper')
-                                        : `plugin:${plugin.id}`,
-                                    },
-                                  })
-                                }
-                                className="text-xs text-[var(--accent)] hover:underline font-medium"
-                              >
-                                Ustaw aktywny
-                              </button>
-                            )
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {nativePlugins.length === 0 && (
-                    <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                      Brak plików .dll w folderze plugins/.
+              {!isNativeTranslatorsCollapsed && (
+                <div className="settings-card-body">
+                  {nativeReloadMsg && (
+                    <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                      {nativeReloadMsg}
                     </div>
                   )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                    {nativeTranslatorPlugins.map((plugin) => {
+                      const isSelected = isTranslatorPluginSelected(plugin);
+
+                      return (
+                        <div
+                          key={plugin.id}
+                          className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
+                            isSelected
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
+                              : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between mb-1 gap-1.5">
+                              <span className="font-semibold text-xs text-[var(--fg-heading)] truncate">
+                                {cleanPluginName(plugin.name)}
+                              </span>
+                              <span className="text-[9.5px] uppercase font-mono px-1.5 py-0.5 rounded select-badge-dll shrink-0 font-bold">
+                                .DLL
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
+                              {plugin.file_name}
+                            </div>
+                            <div className="flex gap-1.5 mt-2">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
+                                Tłumacz
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                            <span>Status: Gotowa</span>
+                            {isSelected ? (
+                              <span className="text-[var(--accent)] font-semibold text-xs flex items-center gap-1">
+                                <Check size={13} className="text-[var(--accent)]" />
+                                <span>Wybrany tłumacz</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSelectTranslatorPlugin(plugin)}
+                                className="text-xs text-[var(--accent)] hover:underline font-medium cursor-pointer"
+                              >
+                                Wybierz jako główny
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {nativeTranslatorPlugins.length === 0 && (
+                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                        Brak plików tłumaczy .dll w folderze plugins/.
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Card: DeepL API */}
-            <div className="settings-card">
-              <div className="settings-card-header">
-                <div className="settings-card-title">
-                  <KeyRound size={17} color="var(--accent)" />
-                  <h3>DeepL Translator</h3>
+            {/* Row: DeepL & Custom LLM Side by Side */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 col-span-full">
+              {/* Card: DeepL API */}
+              <div className="settings-card flex flex-col h-full">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <KeyRound size={17} color="var(--accent)" />
+                    <h3>DeepL Translator</h3>
+                  </div>
+                  <span className="settings-badge">Free / Pro</span>
                 </div>
-                <span className="settings-badge">Free / Pro</span>
+                <div className="settings-card-body flex-1 flex flex-col justify-start">
+                  <div className="form-group mb-0">
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>DeepL API Key:</span>
+                      <HelpTip text="Obsługuje zarówno klucze darmowe (z końcówką :fx) jak i konta komercyjne DeepL Pro." side="bottom" align="left" />
+                    </label>
+                    <input
+                      type="password"
+                      value={formData.translation.deepl_api_key}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: { ...formData.translation, deepl_api_key: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="Klucz API DeepL (kończący się na :fx dla wersji darmowej)"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="settings-card-body">
-                <div className="form-group">
-                  <label className="form-label">DeepL API Key:</label>
-                  <input
-                    type="password"
-                    value={formData.translation.deepl_api_key}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: { ...formData.translation, deepl_api_key: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="Klucz API DeepL (kończący się na :fx dla wersji darmowej)"
-                  />
-                  <span className="form-hint">Obsługuje zarówno konta darmowe jak i komercyjne</span>
-                </div>
-              </div>
-            </div>
 
-            {/* Card: Custom LLM / OpenAI */}
-            <div className="settings-card">
-              <div className="settings-card-header">
-                <div className="settings-card-title">
-                  <Bot size={17} color="var(--accent)" />
-                  <h3>OpenAI & Custom LLM</h3>
+              {/* Card: Custom LLM / OpenAI */}
+              <div className="settings-card flex flex-col h-full">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <Bot size={17} color="var(--accent)" />
+                    <h3>OpenAI & Custom LLM</h3>
+                  </div>
+                  <span className="settings-badge active">Ollama / LM Studio / OpenAI</span>
                 </div>
-                <span className="settings-badge active">Ollama / LM Studio / OpenAI</span>
-              </div>
-              <div className="settings-card-body">
-                <div className="form-group">
-                  <label className="form-label">Adres URL punktu końcowego API:</label>
-                  <input
-                    type="text"
-                    value={formData.translation.openai_api_url}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: { ...formData.translation, openai_api_url: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="https://api.openai.com/v1 lub http://localhost:11434/v1"
-                  />
-                </div>
+                <div className="settings-card-body flex-1 flex flex-col justify-between">
+                  <div className="form-group">
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Adres URL punktu końcowego API:</span>
+                      <HelpTip text="Standardowy endpoint zgodny z OpenAI, np. https://api.openai.com/v1 lub lokalny http://localhost:11434/v1 dla Ollama / LM Studio." side="bottom" align="left" />
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.translation.openai_api_url}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: { ...formData.translation, openai_api_url: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="https://api.openai.com/v1 lub http://localhost:11434/v1"
+                    />
+                  </div>
 
-                <div className="form-group">
-                  <label className="form-label">Nazwa Modelu:</label>
-                  <input
-                    type="text"
-                    value={formData.translation.openai_model}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: { ...formData.translation, openai_model: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="gpt-4o-mini lub llama3:latest"
-                  />
-                </div>
+                  <div className="form-group">
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Nazwa Modelu:</span>
+                      <HelpTip text="Identyfikator modelu LLM, np. gpt-4o-mini, llama3:latest lub qwen2.5." side="bottom" align="left" />
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.translation.openai_model}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: { ...formData.translation, openai_model: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="gpt-4o-mini lub llama3:latest"
+                    />
+                  </div>
 
-                <div className="form-group">
-                  <label className="form-label">Klucz API:</label>
-                  <input
-                    type="password"
-                    value={formData.translation.openai_api_key}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: { ...formData.translation, openai_api_key: e.target.value },
-                      })
-                    }
-                    className="form-input"
-                    placeholder="sk-..."
-                  />
+                  <div className="form-group mb-0">
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Klucz API:</span>
+                      <HelpTip text="Klucz API dostawcy (dla lokalnych Ollama / LM Studio można wpisać dowolny ciąg, np. 'ollama')." side="bottom" align="left" />
+                    </label>
+                    <input
+                      type="password"
+                      value={formData.translation.openai_api_key}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          translation: { ...formData.translation, openai_api_key: e.target.value },
+                        })
+                      }
+                      className="form-input"
+                      placeholder="sk-..."
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -2074,6 +2440,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Sparkles size={17} color="var(--accent)" />
                   <h3>Grok Web — Automatyzacja Przeglądarki (Darmowy Grok przez CDP)</h3>
+                  <HelpTip text="Umożliwia darmowe tłumaczenie całych paczek napisów oraz OCR za pośrednictwem oficjalnej strony Grok (grok.com / x.ai) przez wbudowany protokół Chrome DevTools Protocol (CDP) bez konieczności płatnego klucza API i bez chromedriver.exe." side="bottom" align="left" />
                 </div>
                 <div className="flex items-center gap-2">
                   {grokWebStatus?.is_running && grokWebStatus?.is_logged_in ? (
@@ -2091,12 +2458,6 @@ export const SettingsView = ({
               </div>
 
               <div className="settings-card-body space-y-4">
-                <p className="text-xs text-[var(--fg-dim)]">
-                  Umożliwia darmowe tłumaczenie całych paczek napisów oraz OCR za pośrednictwem oficjalnej strony Grok (x.ai / grok.com) 
-                  bez konieczności posiadania płatnego klucza API i <strong>bez pliku chromedriver.exe</strong>. 
-                  Aplikacja łączy się bezpośrednio z przeglądarką przez wbudowany protokół Chrome DevTools Protocol (CDP).
-                </p>
-
                 {/* Status alert message */}
                 {grokWebStatus?.error && (
                   <div className="p-3 bg-[var(--control-bg)] border border-[var(--border)] rounded-md text-xs text-[var(--fg-dim)] flex items-start gap-2">
@@ -2150,30 +2511,37 @@ export const SettingsView = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[var(--border)]">
                   <div className="form-group">
-                    <label className="form-label">Wybór przeglądarki:</label>
-                    <select
+                    <SearchableSelect
+                      id="grok-browser-type"
+                      label="Wybór przeglądarki:"
+                      helpTip="Przeglądarka używana do automatyzacji CDP. Zalecana opcja auto-wykrywania."
                       value={formData.translation.grok_browser_type || 'auto'}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setFormData({
                           ...formData,
                           translation: {
                             ...formData.translation,
-                            grok_browser_type: e.target.value as any,
+                            grok_browser_type: val as any,
                           },
                         })
                       }
-                      className="form-input"
-                    >
-                      <option value="auto">Auto-wykrywanie (Chrome / Edge / Brave)</option>
-                      <option value="chrome">Google Chrome</option>
-                      <option value="edge">Microsoft Edge (wbudowany w Windows)</option>
-                      <option value="brave">Brave Browser</option>
-                      <option value="custom">Własna ścieżka do przeglądarki</option>
-                    </select>
+                      options={[
+                        { value: 'auto', label: 'Auto-wykrywanie (Chrome / Edge / Brave)', badge: 'AUTO', icon: <Globe size={16} className="text-cyan-400" />, description: 'Automatycznie znajduje zainstalowaną przeglądarkę Chromium' },
+                        { value: 'chrome', label: 'Google Chrome', badge: 'CHROME', icon: <Globe size={16} className="text-emerald-400" />, description: 'Oficjalna przeglądarka Google Chrome' },
+                        { value: 'edge', label: 'Microsoft Edge (Windows)', badge: 'EDGE', icon: <Compass size={16} className="text-blue-400" />, description: 'Wbudowana w system Windows przeglądarka Edge' },
+                        { value: 'brave', label: 'Brave Browser', badge: 'BRAVE', icon: <Shield size={16} className="text-orange-400" />, description: 'Przeglądarka Brave z blokowaniem reklam' },
+                        { value: 'custom', label: 'Własna ścieżka do przeglądarki', badge: 'PLIK', icon: <FolderOpen size={16} className="text-purple-400" />, description: 'Ręcznie określona ścieżka do pliku wykonywalnego .exe' },
+                      ]}
+                      hideSearch={true}
+                      placeholder="Wybierz przeglądarkę..."
+                    />
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Port debugowania CDP:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Port debugowania CDP:</span>
+                      <HelpTip text="Port zdalnego debugowania przeglądarki Chrome/Edge (standardowo 9222)." side="bottom" align="left" />
+                    </label>
                     <input
                       type="number"
                       value={formData.translation.grok_port || 9222}
@@ -2192,7 +2560,10 @@ export const SettingsView = ({
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Docelowy adres URL:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Docelowy adres URL:</span>
+                      <HelpTip text="Adres oficjalnej platformy Grok (https://grok.com)." side="bottom" align="left" />
+                    </label>
                     <input
                       type="text"
                       value={formData.translation.grok_web_url || 'https://grok.com'}
@@ -2212,7 +2583,10 @@ export const SettingsView = ({
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Niestandardowa ścieżka do pliku .exe przeglądarki (opcjonalnie):</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Niestandardowa ścieżka do pliku .exe przeglądarki (opcjonalnie):</span>
+                    <HelpTip text="Pozostaw puste dla automatycznego wykrycia. Profil sesji (ciasteczka, logowanie) zapisuje się bezpiecznie w folderze aplikacji." side="bottom" align="left" />
+                  </label>
                   <input
                     type="text"
                     value={formData.translation.grok_chrome_path}
@@ -2225,9 +2599,6 @@ export const SettingsView = ({
                     className="form-input"
                     placeholder="np. C:\Program Files\Google\Chrome\Application\chrome.exe"
                   />
-                  <span className="text-[11px] text-[var(--fg-dim)] mt-1 block">
-                    Pozostaw puste lub domyślne dla automatycznego wykrycia. Profil sesji (ciasteczka, logowanie) zapisuje się bezpiecznie w folderze aplikacji.
-                  </span>
                 </div>
               </div>
             </div>
@@ -2237,18 +2608,23 @@ export const SettingsView = ({
         {/* TAB 3: Subtitles Settings */}
         {activeTab === 'subtitles' && (
           <div className="settings-cards-grid">
-            {/* Batch & Auto-Save Card */}
-            <div className="settings-card">
+            <div className="settings-grid-2col">
+              {/* Batch & Auto-Save Card */}
+              <div className="settings-card flex flex-col h-full">
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Sliders size={17} color="var(--accent)" />
                   <h3>Parametry Paczek (Chunking)</h3>
+                  <HelpTip text="Konfiguracja podziału tekstu napisów na paczki przekazywane do modeli AI oraz częstotliwość automatycznego utrwalania sesji." side="bottom" align="left" />
                 </div>
                 <span className="settings-badge">Tłumaczenie napisów</span>
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">Domyślny rozmiar paczki (liczba linii):</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Domyślny rozmiar paczki (liczba linii):</span>
+                    <HelpTip text="Zalecane: 50–100 linii dla optymalnej stabilności i dokładności modeli LLM." side="bottom" align="left" />
+                  </label>
                   <input
                     type="number"
                     value={formData.subtitles.default_chunk_size}
@@ -2265,11 +2641,13 @@ export const SettingsView = ({
                     max={500}
                     className="form-input"
                   />
-                  <span className="form-hint">Zalecane: 50–100 linii dla optymalnej stabilności LLM</span>
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Interwał automatycznego zapisu (minuty):</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Interwał automatycznego zapisu (minuty):</span>
+                    <HelpTip text="Częstotliwość automatycznego zapisu bieżącego postępu do pliku .progress.json na dysku." side="bottom" align="left" />
+                  </label>
                   <input
                     type="number"
                     value={formData.subtitles.auto_save_interval_mins}
@@ -2286,17 +2664,17 @@ export const SettingsView = ({
                     max={60}
                     className="form-input"
                   />
-                  <span className="form-hint">Zapis do pliku .progress.json</span>
                 </div>
               </div>
             </div>
 
             {/* Prompts Profile Card */}
-            <div className="settings-card">
+            <div className="settings-card flex flex-col h-full">
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Sparkles size={17} color="var(--accent)" />
                   <h3>Profile Promptów Tłumaczeniowych</h3>
+                  <HelpTip text="Wybierz profil stylu tłumaczenia. Prompt określa ton wypowiedzi, słownictwo oraz specyfikę uniwersum (np. kultywacja Donghua, anime lub ogólny)." side="bottom" align="left" />
                 </div>
                 <span className="settings-badge active">{formData.subtitles.prompt_profile}</span>
               </div>
@@ -2305,7 +2683,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="default-prompt-profile"
                     label="Domyślny profil tłumaczenia:"
-                    hint="Określa ton, konwencję nazewnictwa oraz terminologię używaną przez modele AI."
+                    helpTip="Określa ton, konwencję nazewnictwa oraz terminologię używaną przez modele AI."
                     value={formData.subtitles.prompt_profile}
                     onChange={(val) =>
                       setFormData({
@@ -2324,7 +2702,10 @@ export const SettingsView = ({
 
                 {formData.subtitles.prompt_profile === 'custom' && (
                   <div className="form-group">
-                    <label className="form-label">Własna treść promptu systemowego:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>Własna treść promptu systemowego:</span>
+                      <HelpTip text="Własne wytyczne wstrzykiwane jako instrukcja systemowa przed tłumaczeniem każdej paczki napisów." side="bottom" align="left" />
+                    </label>
                     <textarea
                       value={formData.subtitles.custom_prompt}
                       onChange={(e) =>
@@ -2341,17 +2722,20 @@ export const SettingsView = ({
               </div>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
         {/* TAB 4: Speech-to-Text (Voice / Microphone) */}
         {activeTab === 'speech' && (
           <div className="settings-cards-grid">
-            {/* Card 1: Provider & Core Audio Settings */}
-            <div className="settings-card">
-              <div className="settings-card-header">
+            <div className="settings-grid-2col">
+              {/* Card 1: Provider & Core Audio Settings */}
+              <div className="settings-card flex flex-col h-full">
+                <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Mic size={17} color="var(--accent)" />
                   <h3>Silnik Rozpoznawania Mowy (STT)</h3>
+                  <HelpTip text="Konfiguracja transkrypcji mowy z mikrofonu na żywo za pomocą silników lokalnych (Edge, Whisper) lub chmurowych (Groq, Chrome)." side="bottom" align="left" />
                 </div>
                 <span className="settings-badge active">{normalizedSpeechProvider}</span>
               </div>
@@ -2361,7 +2745,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="active-speech-provider"
                     label="Aktywny dostawca transkrypcji:"
-                    hint="Wybierz silnik odpowiedzialny za zamianę mowy z mikrofonu lub plików audio na tekst."
+                    helpTip="Wybierz silnik odpowiedzialny za zamianę mowy z mikrofonu lub plików audio na tekst."
                     value={normalizedSpeechProvider}
                     onChange={(val) =>
                       setFormData({
@@ -2379,82 +2763,46 @@ export const SettingsView = ({
                 </div>
 
                 {normalizedSpeechProvider === 'ChromeWebSpeech' && (
-                  <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex flex-col gap-2.5 mb-3">
+                  <div className="p-3 rounded-lg bg-[var(--control-bg)]/30 border border-[var(--border)] text-xs flex flex-col gap-2.5 mb-3">
                     <div className="flex items-start gap-2">
-                      <Sparkles size={15} className="mt-0.5 shrink-0 text-emerald-400" />
-                      <div className="leading-relaxed flex-1">
-                        <strong>Google Web Speech (Oficjalny silnik Google Chrome w tle):</strong> Dokładnie taki sam mechanizm jak w aplikacji <code>ocrTranslator3</code>. Aplikacja w tle zarządza dedykowanym procesem Google Chrome (poza ekranem), łączącym się z oficjalnymi darmowymi serwerami rozpoznawania mowy Google Speech.
-                        <br />
-                        <span className="text-[11px] text-emerald-200 block mt-1">
-                          &bull; Działa całkowicie bezpłatnie i bez żadnych kluczy API.<br />
-                          &bull; Precyzyjne rozpoznawanie mowy w czasie rzeczywistym z podglądem na żywo (język polski, angielski i inne).<br />
-                          &bull; Pełna automatyczna ciągłość dyktowania — brak limitów czasowych i brak niespodziewanego wyłączania mikrofonu.
-                        </span>
+                      <Sparkles size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+                      <div className="leading-relaxed flex-1 text-[var(--fg-dim)]">
+                        <strong className="text-[var(--fg)]">Google Web Speech (Chrome w tle):</strong> Oficjalne darmowe serwery rozpoznawania mowy Google Speech. Bezpłatne, bez kluczy API, precyzyjne rozpoznawanie na żywo z automatyczną ciągłością dyktowania.
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-emerald-500/25 flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-emerald-100 flex items-center gap-1.5">
-                        <Cpu size={14} className="text-emerald-400" />
-                        Zarządzanie pamięcią RAM procesu Google Chrome:
-                      </label>
-                      <select
+                    <div className="pt-2 border-t border-[var(--border)] flex flex-col gap-1.5">
+                      <SearchableSelect
+                        id="chrome-process-mode"
+                        label="Zarządzanie pamięcią RAM procesu Google Chrome:"
+                        helpTip="Aplikacja zamyka wyłącznie swój dedykowany proces Chrome (po PID). Twoje prywatne okna i karty przeglądarki nigdy nie zostaną naruszone."
                         value={formData.speech.chrome_process_mode || 'close_on_stop'}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setFormData({
                             ...formData,
                             speech: {
                               ...formData.speech,
-                              chrome_process_mode: e.target.value as 'close_on_stop' | 'keep_alive' | 'timeout_30s',
+                              chrome_process_mode: val as 'close_on_stop' | 'keep_alive' | 'timeout_30s',
                             },
                           })
                         }
-                        className="sort-select w-full bg-[var(--bg-secondary)] text-[var(--fg)] border-[var(--border)]"
-                      >
-                        <option value="close_on_stop">
-                          Zamykaj natychmiast po wyłączeniu dyktowania (Zalecane — 0 MB RAM w spoczynku)
-                        </option>
-                        <option value="timeout_30s">
-                          Zamykaj po 30 sekundach bezczynności (Inteligentny kompromis — brak opóźnień przy częstym mówieniu)
-                        </option>
-                        <option value="keep_alive">
-                          Utrzymuj w tle do zamknięcia aplikacji (Błyskawiczny start, ok. 60 MB RAM)
-                        </option>
-                      </select>
-
-                      <div className="text-[11px] text-emerald-200/90 leading-relaxed mt-0.5">
-                        {formData.speech.chrome_process_mode === 'close_on_stop' && (
-                          <span>
-                            Proces Chrome w tle jest natychmiast zamykany po kliknięciu stopu. Całkowicie zwalnia pamięć RAM. Przy kolejnym naciśnięciu mikrofonu Chrome startuje w tle w ułamku sekundy (~300ms).
-                          </span>
-                        )}
-                        {formData.speech.chrome_process_mode === 'timeout_30s' && (
-                          <span>
-                            Gdy dyktujesz zdanie po zdaniu, proces Chrome pozostaje otwarty bez opóźnień. Jeśli nie powiesz nic przez 30 sekund, proces automatycznie się zamknie i zwolni pamięć RAM.
-                          </span>
-                        )}
-                        {formData.speech.chrome_process_mode === 'keep_alive' && (
-                          <span>
-                            Proces Chrome oczekuje w uśpieniu w tle do momentu wyłączenia aplikacji, gwarantując zerowy czas oczekiwania na start dyktowania.
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-300 font-medium pt-1">
-                        <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
-                        <span>
-                          <strong>Pełne bezpieczeństwo:</strong> Aplikacja zamyka wyłącznie swój własny dedykowany proces (po numerze PID). Twoje prywatne okna i karty przeglądarki Google Chrome nigdy nie zostaną naruszone ani zamknięte!
-                        </span>
-                      </div>
+                        options={[
+                          { value: 'close_on_stop', label: 'Zamykaj natychmiast po wyłączeniu dyktowania (Zalecane)', badge: '0 MB RAM', icon: <Power size={16} className="text-emerald-400" />, description: 'Zalecane — zwalnia pamięć RAM w spoczynku do zera' },
+                          { value: 'timeout_30s', label: 'Zamykaj po 30 sekundach bezczynności', badge: '30 SEK', icon: <Clock size={16} className="text-amber-400" />, description: 'Inteligentny kompromis — brak opóźnień przy częstym mówieniu' },
+                          { value: 'keep_alive', label: 'Utrzymuj w tle do zamknięcia aplikacji', badge: 'SZYBKI', icon: <Zap size={16} className="text-blue-400" />, description: 'Błyskawiczny start kosztem ok. 60 MB RAM' },
+                        ]}
+                        hideSearch={true}
+                        placeholder="Wybierz tryb RAM..."
+                      />
                     </div>
                   </div>
                 )}
 
                 {normalizedSpeechProvider === 'EdgeSpeech' && (
-                  <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs flex items-start gap-2 mb-3">
-                    <Cpu size={15} className="mt-0.5 shrink-0 text-blue-400" />
+                  <div className="p-3 rounded-lg bg-[var(--control-bg)]/30 border border-[var(--border)] text-xs text-[var(--fg-dim)] flex items-start gap-2 mb-3">
+                    <Cpu size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
                     <div className="leading-relaxed">
-                      <strong>Microsoft Edge On-Device Speech:</strong> Rozpoznawanie mowy oparte o wbudowany w Edge silnik i pakiet językowy pobierany na dysk. Działa lokalnie (offline) bez kluczy API i bez opóźnień sieciowych.
+                      <strong className="text-[var(--fg)]">Microsoft Edge On-Device Speech:</strong> Rozpoznawanie mowy oparte o wbudowany w Edge silnik i pakiet językowy pobierany na dysk. Działa lokalnie (offline) bez kluczy API i bez opóźnień sieciowych.
                     </div>
                   </div>
                 )}
@@ -2463,47 +2811,43 @@ export const SettingsView = ({
                   <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2 mb-3">
                     <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-400" />
                     <div className="leading-relaxed flex-1">
-                      <strong>Standardowy tryb Web Speech API:</strong> W aplikacji desktopowej WebView2 (silnik Edge) standardowe Web Speech API nie łączy się z chmurą Google (brak kluczy Google) i próbuje korzystać z lokalnego pakietu mowy Windows. Ponieważ system Windows domyślnie nie posiada pakietu mowy dla języka polskiego, a tryb <code>auto</code> nie jest obsługiwany przez specyfikację Web Speech, występuje błąd <em>language-not-supported</em>.
-                      <br />
-                      <div className="mt-2 flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-amber-500/20">
-                        <span><strong>Rozwiązanie:</strong> Wybierz działający silnik dla języka polskiego:</span>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({
-                                ...formData,
-                                speech: { ...formData.speech, active_provider: 'ChromeWebSpeech' },
-                              });
-                              setSttFeedback({
-                                type: 'info',
-                                title: 'Przełączono na Google Web Speech',
-                                message: 'Dostawca zmieniony na Google Web Speech (Chrome w tle). Kliknij "Przetestuj transkrypcję (ChromeWebSpeech)".',
-                              });
-                            }}
-                            className="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/50 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1"
-                          >
-                            <span>👉 Przełącz na Google Web Speech (Chrome)</span>
-                            <span>&rarr;</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({
-                                ...formData,
-                                speech: { ...formData.speech, active_provider: 'GroqWhisper' },
-                              });
-                              setSttFeedback({
-                                type: 'info',
-                                title: 'Przełączono na Groq Whisper',
-                                message: 'Dostawca transkrypcji został zmieniony. Kliknij "Przetestuj transkrypcję (GroqWhisper)" poniżej.',
-                              });
-                            }}
-                            className="bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition"
-                          >
-                            Przełącz na Groq Whisper &rarr;
-                          </button>
-                        </div>
+                      <strong>Standardowy tryb Web Speech API:</strong> W aplikacji WebView2 (Edge) standardowe Web Speech API próbuje korzystać z lokalnego pakietu mowy Windows. Dla języka polskiego zalecamy przełączenie na Google Web Speech lub Groq Whisper.
+                      <div className="mt-2 flex items-center gap-2 flex-wrap pt-1 border-t border-amber-500/20">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData({
+                              ...formData,
+                              speech: { ...formData.speech, active_provider: 'ChromeWebSpeech' },
+                            });
+                            setSttFeedback({
+                              type: 'info',
+                              title: 'Przełączono na Google Web Speech',
+                              message: 'Dostawca zmieniony na Google Web Speech (Chrome w tle).',
+                            });
+                          }}
+                          className="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/50 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition flex items-center gap-1"
+                        >
+                          <span>👉 Przełącz na Google Web Speech (Chrome)</span>
+                          <span>&rarr;</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData({
+                              ...formData,
+                              speech: { ...formData.speech, active_provider: 'GroqWhisper' },
+                            });
+                            setSttFeedback({
+                              type: 'info',
+                              title: 'Przełączono na Groq Whisper',
+                              message: 'Dostawca transkrypcji został zmieniony na Groq Whisper.',
+                            });
+                          }}
+                          className="bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition"
+                        >
+                          Przełącz na Groq Whisper &rarr;
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -2512,6 +2856,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <LanguageSelect
                     label="Język mowy (Speech Language):"
+                    helpTip="Wybierz język wypowiedzi dla rozpoznawania głosu."
                     includeAuto={normalizedSpeechProvider !== 'EdgeSpeech'}
                     value={formData.speech.language}
                     onChange={(code) =>
@@ -2529,8 +2874,7 @@ export const SettingsView = ({
                         <span>Brak wsparcia dla języka &quot;{formData.speech.language || 'auto'}&quot; w modelu Edge On-Device!</span>
                       </div>
                       <p className="leading-relaxed">
-                        Lokalny model Microsoft Edge wspiera obecnie tylko 6 języków: <strong>en-US (angielski), de-DE (niemiecki), es-ES (hiszpański), it-IT (włoski), pt-PT (portugalski) i ko-KR (koreański)</strong>.
-                        Język polski (<code>pl</code>) ani tryb <code>auto</code> nie są jeszcze udostępnione w modelach offline Microsoftu.
+                        Lokalny model Microsoft Edge wspiera obecnie tylko 6 języków: <strong>en-US, de-DE, es-ES, it-IT, pt-PT i ko-KR</strong>.
                       </p>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
@@ -2555,86 +2899,97 @@ export const SettingsView = ({
 
                 <div className="form-group">
                   <div className="flex justify-between items-center mb-1">
-                    <label className="form-label mb-0">Domyślny mikrofon wejściowy:</label>
+                    <label className="form-label mb-0 flex items-center gap-1.5">
+                      <span>Domyślny mikrofon wejściowy:</span>
+                      <HelpTip text="Wybierz fizyczny mikrofon, z którego rejestrowany będzie dźwięk dla modeli transkrypcji." side="bottom" align="left" />
+                    </label>
                     <button
                       type="button"
                       onClick={refreshAudioDevices}
                       disabled={isLoadingDevices}
-                      className="btn-action flex items-center gap-1 text-[11px] py-0.5 px-2 text-[var(--accent)] hover:bg-[var(--accent-dim)] rounded transition cursor-pointer"
+                      className="btn-action flex items-center gap-1 text-[11px] py-0.5 px-2 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded transition cursor-pointer border border-transparent hover:border-[var(--border)]"
                       title="Odśwież listę dostępnych urządzeń audio"
                     >
                       <RefreshCw size={11} className={isLoadingDevices ? 'animate-spin' : ''} />
                       <span>{isLoadingDevices ? 'Wykrywanie...' : 'Odśwież'}</span>
                     </button>
                   </div>
-                  <select
+                  <SearchableSelect
+                    id="speech-microphone"
                     value={formData.speech.microphone_device_id || 'default'}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setFormData({
                         ...formData,
                         speech: {
                           ...formData.speech,
-                          microphone_device_id: e.target.value,
+                          microphone_device_id: val,
                         },
                       })
                     }
-                    className="sort-select w-full"
-                  >
-                    <option value="default">Domyślny mikrofon systemowy (Windows Default)</option>
-                    {audioDevices.map((device, idx) => (
-                      <option key={device.deviceId || idx} value={device.deviceId}>
-                        {device.label || `Mikrofon #${idx + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    Wybierz fizyczny mikrofon, z którego rejestrowany będzie dźwięk dla modeli Whisper STT.
-                  </span>
+                    options={[
+                      {
+                        value: 'default',
+                        label: 'Domyślny mikrofon systemowy (Windows Default)',
+                        badge: 'SYSTEM',
+                        icon: <Mic size={16} className="text-[var(--accent)]" />,
+                        description: 'Używaj domyślnego urządzenia audio skonfigurowanego w systemie Windows',
+                      },
+                      ...audioDevices.map((device, idx) => ({
+                        value: device.deviceId,
+                        label: device.label || `Mikrofon #${idx + 1}`,
+                        badge: 'AUDIO',
+                        icon: <Mic size={16} className="text-emerald-400" />,
+                        description: `Fizyczne urządzenie audio (ID: ${device.deviceId.slice(0, 10)}...)`,
+                      })),
+                    ]}
+                    hideSearch={audioDevices.length < 5}
+                    placeholder="Wybierz mikrofon..."
+                  />
                 </div>
 
                 {/* Panel diagnostyczny: Test mikrofonu i silnika STT */}
-                <div className="p-3 rounded-lg border border-[var(--border)] bg-[rgba(0,0,0,0.22)] flex flex-col gap-2.5 my-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
-                      <Volume2 size={13} color="var(--accent)" />
+                <div className="p-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 flex flex-col gap-2.5 my-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <span className="text-xs font-semibold text-[var(--fg-heading)] flex items-center gap-1.5 shrink-0">
+                      <Volume2 size={13} className="text-[var(--fg-dim)] shrink-0" />
                       Diagnostyka mikrofonu i silnika STT
                     </span>
-                    <span className="text-[11px] text-[var(--fg-dim)]">
+                    <span className="text-[11px] text-[var(--fg-dim)] truncate">
                       Wybrane wejście:{' '}
-                      <strong className="text-[var(--accent)] font-medium">
+                      <strong className="text-[var(--fg)] font-medium">
                         {audioDevices.find((d) => d.deviceId === formData.speech.microphone_device_id)?.label ||
                           'Domyślny mikrofon systemowy'}
                       </strong>
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={handleToggleMicTest}
-                      className={`btn-action flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-md transition cursor-pointer ${
+                      className={`btn-action w-full flex items-center justify-center gap-1.5 text-xs py-2 px-3 rounded-md transition cursor-pointer ${
                         isTestingMic
-                          ? 'bg-amber-600/25 text-amber-400 border border-amber-500/40'
-                          : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-card)] text-[var(--fg)] border border-[var(--border)]'
+                          ? 'bg-amber-600/25 text-amber-300 border border-amber-500/50'
+                          : 'bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] border border-[var(--border)] hover:border-[var(--border-strong)]'
                       }`}
                     >
-                      <Activity size={13} className={isTestingMic ? 'animate-pulse text-amber-400' : ''} />
-                      <span>{isTestingMic ? 'Zatrzymaj test mikrofonu' : 'Testuj sygnał mikrofonu (VU-Meter)'}</span>
+                      <Activity size={13} className={isTestingMic ? 'animate-pulse text-amber-300' : 'text-[var(--fg-dim)]'} />
+                      <span className="truncate">{isTestingMic ? 'Zatrzymaj test mikrofonu' : 'Testuj sygnał mikrofonu (VU-Meter)'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={handleToggleSttTest}
-                      className={`btn-action flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-md transition cursor-pointer ${
+                      className={`btn-action w-full flex items-center justify-center gap-1.5 text-xs py-2 px-3 rounded-md transition cursor-pointer ${
                         isTestingStt
-                          ? 'bg-red-600 hover:bg-red-700 text-white font-semibold animate-pulse'
-                          : 'btn-primary'
+                          ? 'bg-red-600 hover:bg-red-700 text-white font-medium animate-pulse border border-red-500'
+                          : 'bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] border border-[var(--border)] hover:border-[var(--border-strong)]'
                       }`}
                     >
-                      {isTestingStt ? <MicOff size={13} /> : <Mic size={13} />}
-                      <span>
+                      {isTestingStt ? <MicOff size={13} className="text-white" /> : <Mic size={13} className="text-[var(--fg-dim)]" />}
+                      <span className="truncate">
                         {isTestingStt
-                          ? `Nagrywanie testowe... Kliknij, aby transkrybować (${sttTestSeconds}s)`
+                          ? `Nagrywanie... Kliknij, aby transkrybować (${sttTestSeconds}s)`
                           : `Przetestuj transkrypcję (${normalizedSpeechProvider})`}
                       </span>
                     </button>
@@ -2642,10 +2997,10 @@ export const SettingsView = ({
 
                   {/* VU-Meter live indicator */}
                   {isTestingMic && (
-                    <div className="flex flex-col gap-1 p-2 rounded bg-[var(--bg-card)] border border-[var(--border)]">
+                    <div className="flex flex-col gap-1 p-2 rounded-lg bg-[var(--control-bg)]/40 border border-[var(--border)]">
                       <div className="flex justify-between items-center text-[11px]">
                         <span className="text-[var(--fg-dim)]">Wskaźnik natężenia głosu:</span>
-                        <span className={`font-mono font-bold ${micVolume > 4 ? 'text-emerald-400' : 'text-[var(--fg-dim)]'}`}>
+                        <span className={`font-mono font-medium ${micVolume > 4 ? 'text-emerald-400' : 'text-[var(--fg-dim)]'}`}>
                           {micVolume > 4 ? `Sygnał audio aktywny (${micVolume}%)` : 'Oczekiwanie na głos... (Mów do mikrofonu)'}
                         </span>
                       </div>
@@ -2710,7 +3065,9 @@ export const SettingsView = ({
                 <div className="pt-3 border-t border-[var(--border)]">
                   <label className="switch-control justify-between">
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
-                      <Sparkles size={13} color="var(--accent)" /> Automatyczne tłumaczenie podyktowanego tekstu:
+                      <Sparkles size={13} className="text-[var(--fg-dim)] shrink-0" />
+                      <span>Automatyczne tłumaczenie podyktowanego tekstu:</span>
+                      <HelpTip text="Po zakończeniu nagrania mowa zostanie od razu przetłumaczona na wybrany język docelowy." side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -2725,15 +3082,14 @@ export const SettingsView = ({
                     />
                     <span className="switch-track" />
                   </label>
-                  <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
-                    Po zakończeniu nagrania mowa zostanie od razu przetłumaczona na wybrany język docelowy.
-                  </span>
                 </div>
 
                 <div className="pt-3 border-t border-[var(--border)]">
                   <label className="switch-control justify-between">
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
-                      <Volume2 size={13} color="var(--accent)" /> Inteligentne VAD (odcinanie ciszy i szumów):
+                      <Volume2 size={13} className="text-[var(--fg-dim)] shrink-0" />
+                      <span>Inteligentne VAD (odcinanie ciszy i szumów):</span>
+                      <HelpTip text="Wykrywa początek i koniec rzeczywistej mowy. Odrzuca ciszę przed i po wypowiedzi, eliminując halucynacje Whisper i przyspieszając transkrypcję." side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -2748,17 +3104,16 @@ export const SettingsView = ({
                     />
                     <span className="switch-track" />
                   </label>
-                  <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
-                    Wykrywa początek i koniec rzeczywistej mowy. Odrzuca martwą ciszę przed i po wypowiedzi, eliminując halucynacje Whisper i przyspieszając transkrypcję.
-                  </span>
 
                   {(formData.speech.vad_enabled ?? true) && (
-                    <div className="mt-2.5 pl-2.5 border-l-2 border-[var(--accent)]/50 flex flex-col gap-1.5 py-1 bg-[var(--control-bg)]/60 rounded-r">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--fg)] font-medium">Czułość progu detekcji (VAD Threshold):</span>
-                        <span className="text-[var(--accent)] font-mono text-[11px] font-semibold">
-                          {(formData.speech.vad_threshold ?? 0.015).toFixed(3)}{' '}
-                          <span className="text-[var(--fg-dim)] font-normal">
+                    <div className="mt-2.5 p-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <span className="text-xs text-[var(--fg)] font-medium">Czułość progu detekcji (VAD Threshold):</span>
+                        <span className="text-[11px] text-[var(--fg-dim)] mt-0.5">
+                          <strong className="text-[var(--fg-heading)] font-mono font-semibold">
+                            {(formData.speech.vad_threshold ?? 0.015).toFixed(3)}
+                          </strong>{' '}
+                          <span>
                             ({(formData.speech.vad_threshold ?? 0.015) <= 0.01
                               ? 'Wysoka czułość - cichy głos'
                               : (formData.speech.vad_threshold ?? 0.015) >= 0.025
@@ -2767,27 +3122,29 @@ export const SettingsView = ({
                           </span>
                         </span>
                       </div>
-                      <input
-                        type="range"
-                        min="0.005"
-                        max="0.040"
-                        step="0.005"
-                        value={formData.speech.vad_threshold ?? 0.015}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            speech: {
-                              ...formData.speech,
-                              vad_threshold: parseFloat(e.target.value),
-                            },
-                          })
-                        }
-                        className="w-full cursor-pointer accent-[var(--accent)]"
-                      />
-                      <div className="flex justify-between text-[10px] text-[var(--fg-dim)]">
-                        <span>Cichy mikrofon (0.005)</span>
-                        <span>Domyślna (0.015)</span>
-                        <span>Szum tła (0.040)</span>
+                      <div className="flex flex-col items-end shrink-0 w-full sm:w-56 gap-1">
+                        <input
+                          type="range"
+                          min="0.005"
+                          max="0.040"
+                          step="0.005"
+                          value={formData.speech.vad_threshold ?? 0.015}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              speech: {
+                                ...formData.speech,
+                                vad_threshold: parseFloat(e.target.value),
+                              },
+                            })
+                          }
+                          className="w-full cursor-pointer accent-[var(--accent)]"
+                        />
+                        <div className="flex justify-between w-full text-[10px] text-[var(--fg-dim)]">
+                          <span>Cichy (0.005)</span>
+                          <span>Domyślna</span>
+                          <span>Szum (0.040)</span>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2796,7 +3153,9 @@ export const SettingsView = ({
                 <div className="pt-3 border-t border-[var(--border)]">
                   <label className="switch-control justify-between">
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
-                      <Keyboard size={13} color="var(--accent)" /> Domyślne wklejanie pod kursor (Auto-paste):
+                      <Keyboard size={13} className="text-[var(--fg-dim)] shrink-0" />
+                      <span>Domyślne wklejanie pod kursor (Auto-paste):</span>
+                      <HelpTip text="Po zakończeniu dyktowania automatycznie wkleja tekst do aktywnego okna (Word, Discord, edytor tekstu, przeglądarka itp.)." side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -2811,15 +3170,12 @@ export const SettingsView = ({
                     />
                     <span className="switch-track" />
                   </label>
-                  <span className="text-[11px] text-[var(--fg-dim)] block mt-1">
-                    Po zakończeniu dyktowania automatycznie wkleja tekst do aktywnego okna (Word, Discord, edytor tekstu, przeglądarka itp.).
-                  </span>
                 </div>
               </div>
             </div>
 
             {/* Card 2: Credentials & Endpoints */}
-            <div className="settings-card">
+            <div className="settings-card flex flex-col h-full">
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <KeyRound size={17} color="var(--accent)" />
@@ -2832,7 +3188,10 @@ export const SettingsView = ({
                 {normalizedSpeechProvider === 'GroqWhisper' && (
                   <div className="form-group">
                     <div className="flex justify-between items-center">
-                      <label className="form-label">Groq API Key:</label>
+                      <label className="form-label flex items-center gap-1.5">
+                        <span>Groq API Key:</span>
+                        <HelpTip text="Groq oferuje bezpłatną, ultra-szybką transkrypcję modelem whisper-large-v3-turbo." side="bottom" align="left" />
+                      </label>
                       <button
                         type="button"
                         onClick={() => openUrl('https://console.groq.com/keys').catch(() => window.open('https://console.groq.com/keys', '_blank'))}
@@ -2853,15 +3212,15 @@ export const SettingsView = ({
                       className="form-input text-xs font-mono"
                       placeholder="gsk_..."
                     />
-                    <span className="text-[11px] text-[var(--fg-dim)]">
-                      Groq oferuje bezpłatną, ultra-szybką transkrypcję modelem <code>whisper-large-v3-turbo</code>.
-                    </span>
                   </div>
                 )}
 
                 {normalizedSpeechProvider === 'OpenAIWhisper' && (
                   <div className="form-group">
-                    <label className="form-label">OpenAI API Key:</label>
+                    <label className="form-label flex items-center gap-1.5">
+                      <span>OpenAI API Key:</span>
+                      <HelpTip text="Jeśli pozostawisz to pole puste, aplikacja automatycznie użyje klucza z zakładki Dostawcy Tłumaczeń." side="bottom" align="left" />
+                    </label>
                     <input
                       type="password"
                       value={formData.speech.openai_api_key}
@@ -2874,9 +3233,6 @@ export const SettingsView = ({
                       className="form-input text-xs font-mono"
                       placeholder="sk-proj-... (pozostaw puste aby użyć klucza z Tłumaczeń)"
                     />
-                    <span className="text-[11px] text-[var(--fg-dim)]">
-                      Jeśli pozostawisz to pole puste, aplikacja automatycznie użyje klucza z zakładki Dostawcy Tłumaczeń.
-                    </span>
                   </div>
                 )}
 
@@ -2953,7 +3309,10 @@ export const SettingsView = ({
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Custom Whisper Endpoint URL:</label>
+                      <label className="form-label flex items-center gap-1.5">
+                        <span>Custom Whisper Endpoint URL:</span>
+                        <HelpTip text="Adres URL endpointu transkrypcji audio (np. lokalny Ollama, Faster-Whisper lub zdalny Groq)." side="bottom" align="left" />
+                      </label>
                       <input
                         type="text"
                         value={formData.speech.custom_endpoint}
@@ -2988,41 +3347,57 @@ export const SettingsView = ({
 
                 {normalizedSpeechProvider === 'EdgeSpeech' && (
                   <div className="flex flex-col gap-3">
-                    <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg text-xs leading-relaxed text-blue-200">
-                      <div className="flex items-center gap-2 mb-1.5 font-semibold text-blue-100">
-                        <Cpu size={15} className="text-blue-400" />
+                    <div className="p-3 bg-[var(--control-bg)]/30 border border-[var(--border)] rounded-lg text-xs leading-relaxed text-[var(--fg-dim)]">
+                      <div className="flex items-center gap-2 mb-1.5 font-semibold text-[var(--fg)]">
+                        <Cpu size={15} className="text-[var(--accent)]" />
                         <span>Microsoft Edge Speech Recognition (On-Device Model)</span>
                       </div>
                       Używa oficjalnego lokalnego modelu mowy Microsoft Edge wbudowanego w silnik WebView2.
-                      Dźwięk jest przetwarzany w 100% lokalnie na Twoim komputerze bez opłat, limitów tokenów i bez wysyłania danych do chmury (zgodnie ze standardem W3C Web Speech On-Device).
+                      Dźwięk jest przetwarzany w 100% lokalnie na Twoim komputerze bez opłat i bez wysyłania danych do chmury.
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="form-group">
-                        <label className="form-label">Tryb jakości / zastosowanie:</label>
-                        <select
+                        <SearchableSelect
+                          id="edge-speech-quality"
+                          label="Tryb jakości / zastosowanie:"
+                          helpTip="Określa docelową złożoność akustyczną przekazywaną do silnika mowy Edge."
                           value={formData.speech.edge_quality || 'dictation'}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setFormData({
                               ...formData,
                               speech: {
                                 ...formData.speech,
-                                edge_quality: e.target.value as 'dictation' | 'command',
+                                edge_quality: val as 'dictation' | 'command',
                               },
                             })
                           }
-                          className="sort-select w-full"
-                        >
-                          <option value="dictation">Dyktowanie ciągłe (dictation) - zdania, napisy, mowa</option>
-                          <option value="command">Krótkie polecenia (command) - komendy głosowe</option>
-                        </select>
-                        <span className="form-hint">
-                          Określa docelową złożoność akustyczną przekazywaną do silnika mowy Edge.
-                        </span>
+                          options={[
+                            {
+                              value: 'dictation',
+                              label: 'Dyktowanie ciągłe (dictation)',
+                              badge: 'TEKST',
+                              icon: <FileText size={16} className="text-blue-400" />,
+                              description: 'Pełne zdania, napisy, interpunkcja i płynna mowa ciągła',
+                            },
+                            {
+                              value: 'command',
+                              label: 'Krótkie polecenia (command)',
+                              badge: 'KOMENDY',
+                              icon: <Terminal size={16} className="text-purple-400" />,
+                              description: 'Błyskawiczna reakcja na pojedyncze komendy głosowe',
+                            },
+                          ]}
+                          hideSearch={true}
+                          placeholder="Wybierz tryb jakości..."
+                        />
                       </div>
 
                       <div className="form-group">
-                        <label className="form-label">Wymuszenie trybu lokalnego:</label>
+                        <label className="form-label flex items-center gap-1.5">
+                          <span>Wymuszenie trybu lokalnego:</span>
+                          <HelpTip text="Blokuje wysyłanie audio do chmury — sesja działa wyłącznie na lokalnym modelu." side="bottom" align="left" />
+                        </label>
                         <div className="flex items-center gap-2 mt-2">
                           <input
                             type="checkbox"
@@ -3043,9 +3418,6 @@ export const SettingsView = ({
                             Wymuś przetwarzanie lokalne (<code>processLocally = true</code>)
                           </label>
                         </div>
-                        <span className="form-hint">
-                          Blokuje wysyłanie audio do chmury — sesja działa wyłącznie na lokalnym modelu.
-                        </span>
                       </div>
                     </div>
 
@@ -3136,11 +3508,129 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                <div className="p-3 bg-[var(--control-bg)]/60 rounded border border-[var(--border)] text-xs text-[var(--fg-dim)] mt-1">
+                <div className="p-3 bg-[var(--control-bg)]/30 rounded-lg border border-[var(--border)] text-xs text-[var(--fg-dim)] leading-relaxed mt-1">
                   <span className="font-semibold text-[var(--fg)] block mb-1">Architektura bez Selenium:</span>
                   Dźwięk jest pobierany bezpośrednio z Twojego mikrofonu przez Web Audio API w 16kHz mono WAV i wysyłany asynchronicznie przez backend Rust. Brak ukrytych procesów Chrome i znikome zużycie RAM.
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Card: Natywne Wtyczki Mowy STT (.dll abi_stable) */}
+            <div className="settings-card full-width">
+              <div
+                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
+                onClick={() => setIsNativeSpeechCollapsed((prev) => !prev)}
+              >
+                <div className="settings-card-title">
+                  <Cpu size={17} color="var(--accent)" />
+                  <h3>Natywne Wtyczki Mowy STT (.dll abi_stable)</h3>
+                  <HelpTip text="Natywne wtyczki silników mowy na tekst (Whisper, Groq) skompilowane w technologii abi_stable (.dll). Wykonywane lokalnie lub przez zoptymalizowany C-ABI bez narzutu pamięciowego." side="bottom" align="left" />
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                    {nativeSpeechPlugins.length} {nativeSpeechPlugins.length === 1 ? 'wtyczka' : nativeSpeechPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
+                    0 ms Zero-Copy
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleReloadNativePlugins}
+                    disabled={isReloadingNative}
+                    className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
+                    title="Przeładuj pliki .dll w locie z folderu plugins/"
+                  >
+                    <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
+                    <span>Przeładuj (.dll)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsNativeSpeechCollapsed((prev) => !prev)}
+                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
+                    title={isNativeSpeechCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
+                    aria-expanded={!isNativeSpeechCollapsed}
+                  >
+                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
+                      {isNativeSpeechCollapsed ? 'Rozwiń' : 'Zwiń'}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        isNativeSpeechCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+              {!isNativeSpeechCollapsed && (
+                <div className="settings-card-body">
+                  {nativeReloadMsg && (
+                    <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                      {nativeReloadMsg}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                    {nativeSpeechPlugins.map((plugin) => {
+                      const isSelected = isSpeechPluginSelected(plugin);
+
+                      return (
+                        <div
+                          key={plugin.id}
+                          className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
+                            isSelected
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
+                              : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between mb-1 gap-1.5">
+                              <span className="font-semibold text-xs text-[var(--fg-heading)] truncate">
+                                {cleanPluginName(plugin.name)}
+                              </span>
+                              <span className="text-[9.5px] uppercase font-mono px-1.5 py-0.5 rounded select-badge-dll shrink-0 font-bold">
+                                .DLL
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
+                              {plugin.file_name}
+                            </div>
+                            <div className="flex gap-1.5 mt-2">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
+                                Głos / STT
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                            <span>Status: Gotowa</span>
+                            {isSelected ? (
+                              <span className="text-[var(--accent)] font-semibold text-xs flex items-center gap-1">
+                                <Check size={13} className="text-[var(--accent)]" />
+                                <span>Wybrany silnik mowy</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSelectSpeechPlugin(plugin)}
+                                className="text-xs text-[var(--accent)] hover:underline font-medium cursor-pointer"
+                              >
+                                Wybierz jako główny
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {nativeSpeechPlugins.length === 0 && (
+                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
+                        Brak plików mowy STT .dll w folderze plugins/.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -3162,7 +3652,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="app-ui-language"
                     label={`${t('settings.languageTitle')}:`}
-                    hint={t('settings.languageDesc')}
+                    helpTip={t('settings.languageDesc')}
                     value={selectedLang}
                     onChange={(code) => handleLanguageChange(code)}
                     options={Object.values(SUPPORTED_LOCALES).map((loc) => ({
@@ -3204,29 +3694,68 @@ export const SettingsView = ({
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">{t('settings.themeLabel')}:</label>
-                  <select
+                  <SearchableSelect
+                    id="app-ui-theme"
+                    label={`${t('settings.themeLabel')}:`}
+                    helpTip="Wybierz motyw graficzny: ciemny, jasny lub dopasowany automatycznie do systemu Windows."
                     value={formData.ui.theme}
-                    onChange={(e) =>
+                    onChange={(val) => {
+                      const nextTheme = val as 'dark' | 'light' | 'system';
                       setFormData({
                         ...formData,
-                        ui: { ...formData.ui, theme: e.target.value as 'dark' | 'light' | 'system' },
-                      })
-                    }
-                    className="sort-select w-full"
-                  >
-                    <option value="dark">{t('settings.themeDark')}</option>
-                    <option value="light">{t('settings.themeLight')}</option>
-                    <option value="system">{t('settings.themeSystem')}</option>
-                  </select>
+                        ui: { ...formData.ui, theme: nextTheme },
+                      });
+                      if (nextTheme === 'light' || nextTheme === 'dark') {
+                        document.documentElement.setAttribute('data-theme', nextTheme);
+                        document.body.setAttribute('data-theme', nextTheme);
+                      } else {
+                        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                        const eff = prefersDark ? 'dark' : 'light';
+                        document.documentElement.setAttribute('data-theme', eff);
+                        document.body.setAttribute('data-theme', eff);
+                      }
+                    }}
+                    options={[
+                      {
+                        value: 'dark',
+                        label: t('settings.themeDark'),
+                        description: 'Ciepły grafit, głęboki kontrast i redukcja zmęczenia wzroku',
+                        badge: 'DARK',
+                        badgeType: 'default',
+                        icon: <Moon size={16} className="text-amber-400" />,
+                        keywords: ['ciemny', 'dark', 'charcoal', 'noc'],
+                      },
+                      {
+                        value: 'light',
+                        label: t('settings.themeLight'),
+                        description: 'Ciepła biel papierowa o wysokim kontraście i czytelności',
+                        badge: 'LIGHT',
+                        badgeType: 'default',
+                        icon: <Sun size={16} className="text-amber-500" />,
+                        keywords: ['jasny', 'light', 'papier', 'dzień'],
+                      },
+                      {
+                        value: 'system',
+                        label: t('settings.themeSystem'),
+                        description: 'Automatycznie przełącza motyw zgodnie z ustawieniami Windows',
+                        badge: 'AUTO',
+                        badgeType: 'default',
+                        icon: <Monitor size={16} className="text-blue-400" />,
+                        keywords: ['system', 'auto', 'windows'],
+                      },
+                    ]}
+                    hideSearch={true}
+                    placeholder="Wybierz motyw..."
+                  />
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">{t('settings.scalingLabel')}:</label>
-                  <select
-                    value={formData.ui.scaling}
-                    onChange={(e) => {
-                      const val = e.target.value;
+                  <SearchableSelect
+                    id="app-ui-scaling"
+                    label={`${t('settings.scalingLabel')}:`}
+                    helpTip="Dostosuj skalowanie interfejsu (80% - 125%) pod kątem rozdzielczości Twojego monitora."
+                    value={formData.ui.scaling || '100%'}
+                    onChange={(val) => {
                       setFormData({
                         ...formData,
                         ui: { ...formData.ui, scaling: val },
@@ -3236,19 +3765,21 @@ export const SettingsView = ({
                         document.documentElement.style.zoom = `${parsed / 100}`;
                       }
                     }}
-                    className="sort-select w-full"
-                  >
-                    <option value="80%">80%</option>
-                    <option value="85%">85%</option>
-                    <option value="90%">90%</option>
-                    <option value="95%">95%</option>
-                    <option value="100%">100% (Domyślne)</option>
-                    <option value="105%">105%</option>
-                    <option value="110%">110%</option>
-                    <option value="115%">115%</option>
-                    <option value="120%">120%</option>
-                    <option value="125%">125%</option>
-                  </select>
+                    options={[
+                      { value: '80%', label: '80%', badge: '0.80x', icon: <ZoomOut size={16} className="text-[var(--accent)]" />, description: 'Bardzo mały interfejs dla małych ekranów' },
+                      { value: '85%', label: '85%', badge: '0.85x', icon: <ZoomOut size={16} className="text-[var(--accent)]" />, description: 'Zmniejszony widok' },
+                      { value: '90%', label: '90%', badge: '0.90x', icon: <ZoomOut size={16} className="text-[var(--accent)]" />, description: 'Kompaktowe elementy i czcionki' },
+                      { value: '95%', label: '95%', badge: '0.95x', icon: <ZoomOut size={16} className="text-[var(--accent)]" />, description: 'Lekko pomniejszony widok' },
+                      { value: '100%', label: '100% (Domyślne)', badge: '1.00x', icon: <Maximize2 size={16} className="text-[var(--accent)]" />, description: 'Optymalne dla standardowych monitorów Full HD / 2K' },
+                      { value: '105%', label: '105%', badge: '1.05x', icon: <ZoomIn size={16} className="text-[var(--accent)]" />, description: 'Lekko powiększony widok' },
+                      { value: '110%', label: '110%', badge: '1.10x', icon: <ZoomIn size={16} className="text-[var(--accent)]" />, description: 'Wygodna czytelność dla monitorów 2K / 1440p' },
+                      { value: '115%', label: '115%', badge: '1.15x', icon: <ZoomIn size={16} className="text-[var(--accent)]" />, description: 'Powiększone czcionki i kontrolki' },
+                      { value: '120%', label: '120%', badge: '1.20x', icon: <ZoomIn size={16} className="text-[var(--accent)]" />, description: 'Wyraźny widok dla wyższych rozdzielczości' },
+                      { value: '125%', label: '125%', badge: '1.25x', icon: <ZoomIn size={16} className="text-[var(--accent)]" />, description: 'Duży widok zoptymalizowany dla monitorów 4K / High-DPI' },
+                    ]}
+                    hideSearch={true}
+                    placeholder="Wybierz skalowanie..."
+                  />
                 </div>
               </div>
             </div>
@@ -3257,13 +3788,17 @@ export const SettingsView = ({
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <KeyRound size={17} color="var(--accent)" />
-                  <h3>Globalny Skrót Klawiszowy</h3>
+                  <h3>Globalne Skróty Klawiszowe</h3>
+                  <HelpTip text="Globalne skróty klawiszowe działające w całym systemie Windows, nawet gdy okno aplikacji jest zminimalizowane." side="bottom" align="left" />
                 </div>
                 <span className="settings-badge active">Windows Hook</span>
               </div>
               <div className="settings-card-body">
                 <div className="form-group">
-                  <label className="form-label">Skrót natychmiastowego OCR:</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Skrót natychmiastowego OCR:</span>
+                    <HelpTip text="Kombinacja klawiszy wywołująca OCR z dowolnego programu (domyślnie Control+Alt+Q; unikaj kolidujących znaków AltGr)." side="bottom" align="left" />
+                  </label>
                   <input
                     type="text"
                     value={formData.ui.global_hotkey || 'Control+Alt+Q'}
@@ -3276,13 +3811,13 @@ export const SettingsView = ({
                     className="form-input font-mono"
                     placeholder="Control+Alt+Q"
                   />
-                  <span className="form-hint">
-                    Kombinacja klawiszy wywołująca OCR z dowolnego programu (domyślnie Control+Alt+Q; unikaj kolidujących znaków AltGr).
-                  </span>
                 </div>
 
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
-                  <label className="form-label">Skrót szybkiego tłumaczenia zaznaczenia (Pop-up Selection):</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Skrót szybkiego tłumaczenia zaznaczenia (Pop-up Selection):</span>
+                    <HelpTip text="Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem (domyślnie Control+Alt+T; nie koliduje z polskim AltGr+S / literą „ś”)." side="bottom" align="left" />
+                  </label>
                   <input
                     type="text"
                     value={formData.ui.selection_hotkey || 'Control+Alt+T'}
@@ -3295,13 +3830,13 @@ export const SettingsView = ({
                     className="form-input font-mono"
                     placeholder="Control+Alt+T"
                   />
-                  <span className="form-hint">
-                    Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem (domyślnie Control+Alt+T; nie koliduje z polskim AltGr+S / literą „ś”).
-                  </span>
                 </div>
 
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
-                  <label className="form-label">Skrót tłumaczenia i zastąpienia zaznaczenia (Translate & Replace Selection):</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Skrót tłumaczenia i zastąpienia zaznaczenia (Translate & Replace):</span>
+                    <HelpTip text="Zaznacz tekst (np. w mailu, Wordzie lub formularzu) i wciśnij skrót – tekst zostanie w ułamku sekundy przetłumaczony i zastąpiony w tym samym miejscu (workflow jak w DeepL Desktop)." side="bottom" align="left" />
+                  </label>
                   <input
                     type="text"
                     value={formData.ui.replace_hotkey || 'Control+Alt+R'}
@@ -3314,13 +3849,13 @@ export const SettingsView = ({
                     className="form-input font-mono"
                     placeholder="Control+Alt+R"
                   />
-                  <span className="form-hint">
-                    Zaznacz napisany tekst (np. w mailu, komentarzu, Wordzie lub formularzu) i wciśnij skrót – tekst zostanie w ułamku sekundy przetłumaczony i zastąpiony w tym samym miejscu (workflow jak w DeepL Desktop).
-                  </span>
                 </div>
 
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
-                  <label className="form-label">Skrót dyktowania głosem (Dictate & Paste to active window):</label>
+                  <label className="form-label flex items-center gap-1.5">
+                    <span>Skrót dyktowania głosem (Dictate & Paste):</span>
+                    <HelpTip text="Naciśnij w dowolnym programie, powiedz tekst i naciśnij ponownie – rozpoznane słowa zostaną natychmiast wklejone w miejscu kursora (workflow jak w Handy)." side="bottom" align="left" />
+                  </label>
                   <input
                     type="text"
                     value={formData.ui.dictation_hotkey || 'Control+Alt+D'}
@@ -3333,15 +3868,14 @@ export const SettingsView = ({
                     className="form-input font-mono"
                     placeholder="Control+Alt+D"
                   />
-                  <span className="form-hint">
-                    Naciśnij w dowolnym programie (Word, komunikator, przeglądarka), powiedz tekst i naciśnij ponownie – rozpoznane słowa zostaną natychmiast wklejone w miejscu kursora (workflow jak w Handy).
-                  </span>
                 </div>
 
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
                   <label className="switch-control justify-between">
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
-                      <Volume2 size={13} color="var(--accent)" /> Dźwięki powiadomień (Audio Cues & Sound Feedback):
+                      <Volume2 size={13} className="text-[var(--fg-dim)] shrink-0" />
+                      <span>Dźwięki powiadomień (Audio Cues & Feedback):</span>
+                      <HelpTip text="Subtelne dźwięki Web Audio: klik migawki aparatu przy OCR, łagodny chime przy ukończeniu tłumaczenia oraz sygnalizatory dyktowania." side="top" align="right" />
                     </span>
                     <input
                       type="checkbox"
@@ -3356,9 +3890,6 @@ export const SettingsView = ({
                     />
                     <span className="switch-track" />
                   </label>
-                  <span className="form-hint">
-                    Subtelne dźwięki Web Audio: klik migawki aparatu przy OCR, łagodny chime przy ukończeniu tłumaczenia/transkrypcji oraz sygnalizatory startu i zatrzymania dyktowania.
-                  </span>
 
                   {(formData.ui.sound_cues_enabled ?? true) && (
                     <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[var(--border)]/50 flex-wrap">
@@ -3407,14 +3938,12 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <ScrollText size={17} color="var(--accent)" />
                   <h3>Diagnostyka i Dziennik Zdarzeń (Logi)</h3>
+                  <HelpTip text="Przeglądaj historię operacji, błędy API silników OCR i tłumaczy, logi backendu Rust oraz kopiuj raporty jednym kliknięciem." side="bottom" align="left" />
                 </div>
                 <span className="settings-badge">System</span>
               </div>
               <div className="settings-card-body">
-                <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
-                  Przeglądaj historię operacji, błędy API silników OCR i tłumaczy, logi backendu Rust oraz kopiuj raporty jednym kliknięciem.
-                </p>
-                <div className="flex items-center gap-2 pt-2">
+                <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={onOpenLogViewer}
@@ -3476,6 +4005,25 @@ export const SettingsView = ({
           </button>
         </div>
       </div>
+
+      {/* Language Presets Management Modal */}
+      <LanguagePresetsModal
+        isOpen={showLanguagePresetsModal}
+        onClose={() => setShowLanguagePresetsModal(false)}
+        currentFrom={formData.translation.source_language}
+        currentTo={formData.translation.target_language}
+        presets={languagePresets}
+        onSelectPreset={(preset) => {
+          setFormData({
+            ...formData,
+            translation: {
+              ...formData.translation,
+              source_language: preset.from,
+              target_language: preset.to,
+            },
+          });
+        }}
+      />
     </div>
   );
 };
