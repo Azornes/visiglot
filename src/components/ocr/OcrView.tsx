@@ -8,6 +8,7 @@ import {
   Volume2,
   ArrowRightLeft,
   Sparkles,
+  Plus,
   Monitor,
   Gamepad2,
   Clipboard,
@@ -31,6 +32,7 @@ import {
   Terminal,
   Cpu,
   ScrollText,
+  MessageSquare,
 } from 'lucide-react';
 import { logger } from '../../services/logger';
 import type {
@@ -54,9 +56,10 @@ import { soundEffects } from '../../utils/soundEffects';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
-import { getLanguageDisplayName } from '../../utils/languages';
+import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
+import { LanguagePresetsModal } from './LanguagePresetsModal';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -117,6 +120,21 @@ export const OcrView = ({
   const [copiedOcr, setCopiedOcr] = useState(false);
   const [copiedTrans, setCopiedTrans] = useState(false);
   const [copiedMultiProvider, setCopiedMultiProvider] = useState<string | null>(null);
+
+  // Language presets state and real-time synchronization
+  const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
+  const [showPresetModal, setShowPresetModal] = useState(false);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const customEvent = e as CustomEvent<LanguagePreset[]>;
+      if (customEvent.detail) {
+        setLanguagePresets(customEvent.detail);
+      }
+    };
+    window.addEventListener('language-presets-updated', handler);
+    return () => window.removeEventListener('language-presets-updated', handler);
+  }, []);
 
   // Multi-Engine comparison mode
   const [isMultiEngine, setIsMultiEngine] = useState(false);
@@ -249,6 +267,7 @@ export const OcrView = ({
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
+      supportsInPlace: true,
     },
     {
       id: 'google_free',
@@ -258,6 +277,7 @@ export const OcrView = ({
       tag: 'Web Free',
       badgeStyle: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
       hasCaptcha: true,
+      supportsInPlace: true,
     },
     {
       id: 'tesseract',
@@ -267,6 +287,7 @@ export const OcrView = ({
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
+      supportsInPlace: false,
     },
     {
       id: 'rapid_ocr',
@@ -276,6 +297,7 @@ export const OcrView = ({
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
+      supportsInPlace: false,
     },
     {
       id: 'baidu',
@@ -285,6 +307,7 @@ export const OcrView = ({
       tag: 'Klucz API',
       badgeStyle: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
       hasCaptcha: false,
+      supportsInPlace: false,
     },
     {
       id: 'capture2text',
@@ -294,6 +317,7 @@ export const OcrView = ({
       tag: 'Offline',
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
+      supportsInPlace: false,
     },
     ...dynamicOcrEngines
       .filter(
@@ -311,8 +335,18 @@ export const OcrView = ({
         tag: 'Wtyczka',
         badgeStyle: 'bg-violet-500/15 text-violet-400 border-violet-500/25',
         hasCaptcha: false,
+        supportsInPlace: d.id === 'google_vision_free',
       })),
   ], [dynamicOcrEngines]);
+
+  const isCurrentInPlaceSupported = useMemo(() => {
+    if (isMultiOcr) {
+      return selectedMultiOcrEngines.some(
+        (id) => id === 'windows_ocr' || id === 'google_free' || id === 'google_vision'
+      );
+    }
+    return ['windows_ocr', 'google_free', 'google_vision'].includes(activeSingleOcrEngine);
+  }, [isMultiOcr, selectedMultiOcrEngines, activeSingleOcrEngine]);
 
   // OCR Engines Availability State (checks actual EXE presence and API credentials)
   const [ocrAvailability, setOcrAvailability] = useState<Record<string, boolean>>(() => ({
@@ -367,14 +401,14 @@ export const OcrView = ({
     return [
       {
         label: 'Darmowe Silniki Web (Bez Klucza API)',
-        icon: <EngineIcon id="google" size={13} />,
+        icon: <EngineIcon id="google" size={14} />,
         options: [
           {
             value: 'GoogleFree',
             label: 'Google Translate',
             description: 'Darmowy endpoint webowy, ultra-szybki',
-            badge: '⚡ .dll',
-            badgeType: 'free',
+            badge: '.DLL',
+            badgeType: 'dll',
             iconId: 'google',
             keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
           },
@@ -391,14 +425,14 @@ export const OcrView = ({
       },
       {
         label: 'Oficjalne API (Wymaga Własnego Klucza)',
-        icon: <EngineIcon id="deepl" size={13} />,
+        icon: <EngineIcon id="deepl" size={14} />,
         options: [
           {
             value: 'DeepL',
             label: 'DeepL API',
             description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
-            badge: '⚡ .dll',
-            badgeType: 'api',
+            badge: '.DLL',
+            badgeType: 'dll',
             iconId: 'deepl',
             keywords: ['deepl', 'api', 'tlumacz', 'pro'],
           },
@@ -406,8 +440,8 @@ export const OcrView = ({
             value: 'Grok',
             label: 'Grok API (x.ai)',
             description: 'Zaawansowany model językowy x.ai',
-            badge: '⚡ .dll',
-            badgeType: 'api',
+            badge: '.DLL',
+            badgeType: 'dll',
             iconId: 'groq',
             keywords: ['grok', 'xai', 'api'],
           },
@@ -415,7 +449,7 @@ export const OcrView = ({
             value: t.id,
             label: t.name,
             description: `Zewnętrzne API v${t.version}`,
-            badge: 'API Key',
+            badge: 'API KEY',
             badgeType: 'api' as const,
             iconId: t.id,
             keywords: ['api', t.id, t.name],
@@ -424,14 +458,14 @@ export const OcrView = ({
       },
       {
         label: 'Sztuczna Inteligencja (LLM & Offline)',
-        icon: <EngineIcon id="custom_llm" size={13} />,
+        icon: <EngineIcon id="custom_llm" size={14} />,
         options: [
           {
             value: 'CustomLLM',
             label: 'OpenAI & Custom LLM',
             description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
-            badge: '⚡ .dll',
-            badgeType: 'offline',
+            badge: '.DLL',
+            badgeType: 'dll',
             iconId: 'custom_llm',
             keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
           },
@@ -439,7 +473,7 @@ export const OcrView = ({
             value: 'Multi',
             label: 'Multi-Translators Pool',
             description: 'Pula agregująca z automatycznym fallbackiem',
-            badge: 'Pool',
+            badge: 'POOL',
             badgeType: 'default',
             iconId: 'multi',
             keywords: ['multi', 'pool', 'fallback', 'agregator'],
@@ -448,7 +482,7 @@ export const OcrView = ({
             value: t.id,
             label: t.name,
             description: `Model LLM v${t.version}`,
-            badge: 'AI JS',
+            badge: `AI v${t.version}`,
             badgeType: 'dynamic' as const,
             iconId: t.id,
             keywords: ['llm', 'ai', t.id, t.name],
@@ -457,12 +491,13 @@ export const OcrView = ({
       },
       {
         label: 'Inne Opcje',
+        icon: <EngineIcon id="disabled" size={14} />,
         options: [
           {
             value: 'Disabled',
             label: 'Wyłączone (Tylko OCR)',
             description: 'Wyłącza automatyczne tłumaczenie tekstu',
-            badge: 'Wyłączone',
+            badge: 'WYŁĄCZONE',
             badgeType: 'default',
             iconId: 'disabled',
             keywords: ['disabled', 'wylaczone', 'ocr only'],
@@ -1728,29 +1763,46 @@ export const OcrView = ({
                         <span className="font-semibold text-[11.5px] text-[var(--fg-heading)] truncate">
                           {engine.label}
                         </span>
-                        {engine.hasCaptcha && (
-                          <button
-                            type="button"
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              try {
-                                logger.info('reCAPTCHA', 'Otwieranie okna mini-resolvera Google reCAPTCHA...');
-                                await api.openGoogleCaptchaResolver('online');
-                                setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA.');
-                                onShowToast?.('Otwarto lekki Mini-Resolver reCAPTCHA. Rozwiąż captcha w oknie.', 'info');
-                              } catch (err: unknown) {
-                                const msg = err instanceof Error ? err.message : String(err);
-                                logger.error('reCAPTCHA', `Błąd otwierania resolvera reCAPTCHA: ${msg}`, err);
-                                setStatusMessage(`Błąd reCAPTCHA: ${msg}`);
-                                onShowToast?.(`Błąd resolvera reCAPTCHA: ${msg}`, 'error', err);
-                              }
-                            }}
-                            className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--accent)]"
-                            title="Rozwiąż reCAPTCHA w osobnym oknie"
-                          >
-                            <ShieldCheck size={11} color="var(--accent)" />
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1 shrink-0">
+                          {engine.supportsInPlace ? (
+                            <span
+                              className="text-[7.5px] font-mono px-1 py-0.2 rounded border bg-purple-500/15 text-purple-300 border-purple-500/30 flex items-center gap-0.5 leading-none shrink-0"
+                              title="Wspiera inteligentne wklejanie w miejsce tekstu (In-Place Gaming HUD) z dopasowaniem tła i fontu"
+                            >
+                              <Gamepad2 size={7.5} /> In-Place
+                            </span>
+                          ) : (
+                            <span
+                              className="text-[7.5px] font-mono px-1 py-0.2 rounded border bg-zinc-500/15 text-zinc-400 border-zinc-500/20 flex items-center gap-0.5 leading-none shrink-0"
+                              title="Działa w trybie pływającego dymka HUD (silnik zwraca płaski tekst bez koordynatów słów)"
+                            >
+                              <MessageSquare size={7.5} /> Dymek
+                            </span>
+                          )}
+                          {engine.hasCaptcha && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                try {
+                                  logger.info('reCAPTCHA', 'Otwieranie okna mini-resolvera Google reCAPTCHA...');
+                                  await api.openGoogleCaptchaResolver('online');
+                                  setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA.');
+                                  onShowToast?.('Otwarto lekki Mini-Resolver reCAPTCHA. Rozwiąż captcha w oknie.', 'info');
+                                } catch (err: unknown) {
+                                  const msg = err instanceof Error ? err.message : String(err);
+                                  logger.error('reCAPTCHA', `Błąd otwierania resolvera reCAPTCHA: ${msg}`, err);
+                                  setStatusMessage(`Błąd reCAPTCHA: ${msg}`);
+                                  onShowToast?.(`Błąd resolvera reCAPTCHA: ${msg}`, 'error', err);
+                                }
+                              }}
+                              className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--accent)]"
+                              title="Rozwiąż reCAPTCHA w osobnym oknie"
+                            >
+                              <ShieldCheck size={11} color="var(--accent)" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 leading-none">
                         {isReady ? (
@@ -2092,7 +2144,7 @@ export const OcrView = ({
                   <div className="inline-flex p-0.2 rounded bg-[var(--panel)] border border-[var(--border)] text-[9px] ml-0.5">
                     <button
                       type="button"
-                      title="Wkleja w miejsce gry"
+                      title="Wkleja w miejsce tekstu na ekranie (In-Place Gaming HUD - wymaga Windows OCR lub Google Free)"
                       onClick={(e) => {
                         e.stopPropagation();
                         onUpdateSettings({
@@ -2103,17 +2155,18 @@ export const OcrView = ({
                           },
                         });
                       }}
-                      className={`px-1 py-0.2 rounded font-medium transition ${
+                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
                         (settings.translation.game_hud_mode || 'inplace') === 'inplace'
-                          ? 'bg-[var(--accent)] text-white'
+                          ? 'bg-[var(--accent)] text-white shadow-2xs'
                           : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                       }`}
                     >
-                      Wklej
+                      <Gamepad2 size={9} />
+                      <span>Wklej</span>
                     </button>
                     <button
                       type="button"
-                      title="Pływający dymek"
+                      title="Pływający dymek HUD nad zaznaczonym obszarem (działa z każdym silnikiem)"
                       onClick={(e) => {
                         e.stopPropagation();
                         onUpdateSettings({
@@ -2124,15 +2177,27 @@ export const OcrView = ({
                           },
                         });
                       }}
-                      className={`px-1 py-0.2 rounded font-medium transition ${
+                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
                         settings.translation.game_hud_mode === 'floating'
-                          ? 'bg-[var(--accent)] text-white'
+                          ? 'bg-[var(--accent)] text-white shadow-2xs'
                           : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                       }`}
                     >
-                      Dymek
+                      <MessageSquare size={9} />
+                      <span>Dymek</span>
                     </button>
                   </div>
+                )}
+
+                {/* Warning / indicator if In-Place mode selected but active OCR engine does not support it */}
+                {settings.translation.game_mode && (settings.translation.game_hud_mode || 'inplace') === 'inplace' && !isCurrentInPlaceSupported && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-[8.5px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded cursor-help font-mono"
+                    title="Wybrany silnik OCR zwraca płaski tekst bez koordynatów słów – nakładka wyświetli się w dymku. Aby wklejać bezpośrednio na grafikę, wybierz Windows OCR lub Google Free."
+                  >
+                    <AlertTriangle size={8.5} className="text-amber-400 shrink-0" />
+                    <span>Dymek (brak koord.)</span>
+                  </span>
                 )}
               </div>
             </div>
@@ -2157,11 +2222,10 @@ export const OcrView = ({
               </div>
 
               <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
-                <div className="flex flex-col gap-1.5 min-w-0">
-                  <div className="form-group mb-0">
+                <div className="flex flex-col gap-2 min-w-0">
+                  <div className="flex flex-col min-w-0">
                     <SearchableSelect
                       id="ocr-translation-provider"
-                      label="Wybierz silnik:"
                       value={settings.translation.active_provider}
                       onChange={(val) =>
                         onUpdateSettings({
@@ -2175,18 +2239,18 @@ export const OcrView = ({
                       groups={translationGroups}
                       placeholder="Wybierz silnik tłumaczenia..."
                       searchPlaceholder="Szukaj tłumacza (Google, DeepL, Grok, LLM)..."
-                      buttonClassName="!py-1 !px-2.5 !h-[30px] text-xs"
+                      variant="card-tile"
                     />
                   </div>
 
                   {/* Language Pair Selectors */}
                   <div className="flex flex-col gap-1 w-full min-w-0">
                     <div className="flex items-center justify-between gap-1.5 text-xs">
-                      <label htmlFor="ocr-source-lang" className="flex-1 min-w-0 form-label text-[10.5px] truncate cursor-pointer mb-0">
+                      <label htmlFor="ocr-source-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0">
                         Z języka (Źródłowy):
                       </label>
-                      <span className="w-7 shrink-0" aria-hidden="true" />
-                      <label htmlFor="ocr-target-lang" className="flex-1 min-w-0 form-label text-[10.5px] truncate cursor-pointer mb-0">
+                      <span className="w-8 shrink-0" aria-hidden="true" />
+                      <label htmlFor="ocr-target-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0">
                         Na język (Docelowy):
                       </label>
                     </div>
@@ -2207,14 +2271,14 @@ export const OcrView = ({
                             })
                           }
                           className="w-full"
-                          selectClassName="!h-[30px] !py-0.5 text-xs"
+                          selectClassName="!h-[36px]"
                         />
                       </div>
 
                       <button
                         type="button"
                         onClick={swapLanguages}
-                        className="btn-secondary shrink-0 w-7 h-[30px] !p-0 flex items-center justify-center rounded-lg"
+                        className="w-8 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
                         title="Zamień języki miejscami"
                       >
                         <ArrowRightLeft size={13} />
@@ -2235,40 +2299,58 @@ export const OcrView = ({
                             })
                           }
                           className="w-full"
-                          selectClassName="!h-[30px] !py-0.5 text-xs"
+                          selectClassName="!h-[36px]"
                         />
                       </div>
                     </div>
                   </div>
 
                   {/* Quick Language Presets */}
-                  <div className="flex items-center gap-1 flex-wrap min-w-0">
-                    <span className="text-[10px] text-[var(--fg-dim)] font-medium shrink-0">Presety:</span>
-                    {[
-                      { label: 'Chiński ➔ PL', from: 'zh', to: 'pl' },
-                      { label: 'Angielski ➔ PL', from: 'en', to: 'pl' },
-                      { label: 'Japoński ➔ PL', from: 'ja', to: 'pl' },
-                      { label: 'Koreański ➔ PL', from: 'ko', to: 'pl' },
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() =>
-                          onUpdateSettings({
-                            ...settings,
-                            translation: {
-                              ...settings.translation,
-                              source_language: preset.from,
-                              target_language: preset.to,
-                            },
-                          })
-                        }
-                        className="filter-chip shrink-0"
-                        style={{ padding: '1.5px 6px', fontSize: '10px' }}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-1 flex-wrap min-w-0 pt-0.5">
+                    <span className="text-[10px] text-[var(--fg-dim)] font-medium shrink-0 flex items-center gap-1">
+                      <Sparkles size={10} className="text-[var(--accent)]" />
+                      Presety:
+                    </span>
+                    {languagePresets.map((preset) => {
+                      const isActive =
+                        settings.translation.source_language === preset.from &&
+                        settings.translation.target_language === preset.to;
+
+                      return (
+                        <button
+                          key={preset.id || `${preset.from}-${preset.to}-${preset.label}`}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              translation: {
+                                ...settings.translation,
+                                source_language: preset.from,
+                                target_language: preset.to,
+                              },
+                            })
+                          }
+                          title={`${preset.from.toUpperCase()} ➔ ${preset.to.toUpperCase()}`}
+                          className={`px-2 py-0.5 rounded text-[10.5px] font-medium border transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs'
+                              : 'bg-[var(--control-bg)]/40 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]/70'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPresetModal(true)}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-dashed border-[var(--border)] hover:border-[var(--accent)] bg-[var(--control-bg)]/20 hover:bg-[var(--accent)]/10 text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-all cursor-pointer"
+                      title="Zarządzaj presetami językowymi (dodaj bieżącą parę, usuń, edytuj)"
+                    >
+                      <Plus size={10} />
+                      <span>Dodaj</span>
+                    </button>
                   </div>
                 </div>
 
@@ -3234,6 +3316,24 @@ export const OcrView = ({
           </div>
         </div>
       )}
+      {/* Language Presets Management Modal */}
+      <LanguagePresetsModal
+        isOpen={showPresetModal}
+        onClose={() => setShowPresetModal(false)}
+        currentFrom={settings.translation.source_language}
+        currentTo={settings.translation.target_language}
+        presets={languagePresets}
+        onSelectPreset={(preset) => {
+          onUpdateSettings({
+            ...settings,
+            translation: {
+              ...settings.translation,
+              source_language: preset.from,
+              target_language: preset.to,
+            },
+          });
+        }}
+      />
     </div>
   );
 };

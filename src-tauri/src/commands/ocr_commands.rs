@@ -59,6 +59,15 @@ async fn process_captured_region_ocr(
                 crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
+        } else if let Some(struct_eng) = engines.iter().find(|e| *e == "google_free" || *e == "google_vision") {
+            if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
+                provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
+                    crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
+                    if s.lines.is_empty() { None } else { Some(s.lines) }
+                })
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -102,6 +111,15 @@ async fn process_captured_region_ocr(
                 crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
+        } else if let Some(struct_eng) = settings.selected_multi_engines.iter().find(|e| *e == "google_free" || *e == "google_vision") {
+            if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
+                provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
+                    crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
+                    if s.lines.is_empty() { None } else { Some(s.lines) }
+                })
+            } else {
+                None
+            }
         } else {
             None
         };
