@@ -38,8 +38,7 @@ async fn extract_structured_lines_for_multi(
 ) -> Option<Vec<crate::ocr::DetectedLine>> {
     if engines.iter().any(|e| crate::ocr::canonicalize_ocr_id(e) == "windows_ocr") {
         let win_provider = crate::ocr::WindowsOcr::new();
-        win_provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
-            crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
+        win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
             if s.lines.is_empty() { None } else { Some(s.lines) }
         })
     } else if let Some(struct_eng) = engines.iter().find(|e| {
@@ -47,8 +46,7 @@ async fn extract_structured_lines_for_multi(
         canon == "google_free" || canon == "google_vision_ocr"
     }) {
         if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
-            provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
-                crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
+            provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
         } else {
@@ -106,8 +104,7 @@ async fn process_captured_region_ocr(
 
         let (text, lines, color_profile) = if let Some(engine_id) = effective_single {
             if let Some((_name, provider)) = OcrEngineManager::build_provider(engine_id, settings) {
-                let mut structured = provider.recognize_structured(bytes, lang).await?;
-                crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut structured.lines);
+                let structured = provider.recognize_structured(bytes, lang).await?;
                 let lines = if structured.lines.is_empty() { None } else { Some(structured.lines) };
                 (structured.text, lines, structured.color_profile)
             } else {
