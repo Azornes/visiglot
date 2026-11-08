@@ -1,22 +1,16 @@
 use crate::dynamic_extensions::{
     default_extensions_dir as resolve_default_dir,
-    load_single_extension,
     project_extensions_dir as resolve_project_dir,
-    save_extension_manifest,
-    DynamicExtensionInfo,
-    LoadedDynamicExtension,
+    DynamicExtensionInfo, DynamicExtensionStore, LoadedDynamicExtension,
 };
 use super::engine::DynamicOcrScriptEngine;
 use base64::Engine;
-use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
-use std::sync::{OnceLock, RwLock};
+use std::sync::OnceLock;
 
 pub struct DynamicOcrManager {
-    providers: RwLock<HashMap<String, LoadedDynamicExtension>>,
+    store: DynamicExtensionStore,
     engine: DynamicOcrScriptEngine,
-    extensions_dir: PathBuf,
     client: reqwest::Client,
 }
 
@@ -32,103 +26,38 @@ pub fn project_extensions_dir() -> Option<PathBuf> {
 
 impl DynamicOcrManager {
     pub fn init_with_dir(dir: PathBuf) -> Result<Self, String> {
+        let store = DynamicExtensionStore::new("ocr", dir);
         let engine = DynamicOcrScriptEngine::new();
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
 
-        let mut manager = Self {
-            providers: RwLock::new(HashMap::new()),
+        Ok(Self {
+            store,
             engine,
-            extensions_dir: dir,
             client,
-        };
-        let _ = manager.load_all();
-        Ok(manager)
-    }
-
-    pub fn load_all(&mut self) -> Result<usize, String> {
-        let mut loaded = HashMap::new();
-
-        // 1. Załaduj wtyczki z katalogu projektu / bundla
-        if let Some(proj_dir) = project_extensions_dir() {
-            if let Ok(entries) = fs::read_dir(&proj_dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        if let Ok(provider) = load_single_extension(&path) {
-                            log::info!(
-                                "[DynamicOcrManager] Załadowano wtyczkę OCR z projektu '{}' v{} ({})",
-                                provider.manifest.name,
-                                provider.manifest.version,
-                                provider.manifest.id
-                            );
-                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Załaduj wtyczki z katalogu użytkownika (AppData)
-        if !self.extensions_dir.exists() {
-            let _ = fs::create_dir_all(&self.extensions_dir);
-        }
-
-        if let Ok(entries) = fs::read_dir(&self.extensions_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    match load_single_extension(&path) {
-                        Ok(provider) => {
-                            log::info!(
-                                "[DynamicOcrManager] Załadowano wtyczkę OCR z AppData '{}' v{} ({})",
-                                provider.manifest.name,
-                                provider.manifest.version,
-                                provider.manifest.id
-                            );
-                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                        }
-                        Err(err) => {
-                            log::error!(
-                                "[DynamicOcrManager] Błąd ładowania wtyczki OCR z {}: {}",
-                                path.display(),
-                                err
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        let count = loaded.len();
-        let mut lock = self.providers.write().unwrap();
-        *lock = loaded;
-
-        Ok(count)
+        })
     }
 
     pub fn get_provider(&self, id: &str) -> Option<LoadedDynamicExtension> {
-        let lock = self.providers.read().ok()?;
-        let clean_id = id.trim().to_lowercase();
-        lock.get(&clean_id).cloned()
+        self.store.get(id)
     }
 
     pub fn get_enabled_providers(&self) -> Vec<LoadedDynamicExtension> {
-        let lock = match self.providers.read() {
-            Ok(g) => g,
-            Err(_) => return Vec::new(),
-        };
+        self.store.get_enabled()
+    }
 
-        let mut list: Vec<LoadedDynamicExtension> = lock
-            .values()
-            .filter(|p| p.manifest.enabled)
-            .cloned()
-            .collect();
+    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
+        self.store.list()
+    }
 
-        list.sort_by(|a, b| b.manifest.priority.cmp(&a.manifest.priority));
-        list
+    pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
+        self.store.toggle_enabled(id, enabled)
+    }
+
+    pub fn reload(&self) -> Result<usize, String> {
+        self.store.reload()
     }
 
     pub async fn recognize(
@@ -156,33 +85,6 @@ impl DynamicOcrManager {
             )
             .await
     }
-
-    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
-        let lock = match self.providers.read() {
-            Ok(guard) => guard,
-            Err(_) => return Vec::new(),
-        };
-
-        let mut list: Vec<DynamicExtensionInfo> = lock
-            .values()
-            .map(|p| p.to_info())
-            .collect();
-
-        list.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.name.cmp(&b.name)));
-        list
-    }
-
-    pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
-        let clean_id = id.trim().to_lowercase();
-        let mut lock = self.providers.write().unwrap();
-        if let Some(loaded) = lock.get_mut(&clean_id) {
-            loaded.manifest.enabled = enabled;
-            let _ = save_extension_manifest(&loaded.dir_path, &loaded.manifest);
-            Ok(enabled)
-        } else {
-            Err(format!("Wtyczka OCR o ID '{id}' nie istnieje"))
-        }
-    }
 }
 
 pub fn get_manager() -> &'static DynamicOcrManager {
@@ -202,13 +104,7 @@ pub fn get_dynamic_ocr_providers() -> Vec<LoadedDynamicExtension> {
 }
 
 pub fn reload_dynamic_ocr_engines() -> Result<usize, String> {
-    let dir = default_extensions_dir();
-    let mut mgr = DynamicOcrManager::init_with_dir(dir)?;
-    let count = mgr.load_all()?;
-    let lock_mgr = get_manager();
-    let mut write_lock = lock_mgr.providers.write().unwrap();
-    *write_lock = mgr.providers.into_inner().unwrap();
-    Ok(count)
+    get_manager().reload()
 }
 
 pub fn toggle_dynamic_ocr_engine(id: &str, enabled: bool) -> Result<bool, String> {
@@ -250,7 +146,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let temp_dir = std::env::temp_dir().join(format!("test_ocr_ext_mgr_{nonce}"));
-        let mgr = DynamicOcrManager::init_with_dir(temp_dir).unwrap();
+        let mgr = DynamicOcrManager::init_with_dir(temp_dir.clone()).unwrap();
 
         assert!(
             mgr.get_provider("google_vision_free").is_some(),
@@ -260,5 +156,7 @@ mod tests {
             mgr.get_provider("ocr_space").is_some(),
             "Wtyczka 'ocr_space' powinna zostać odnaleziona"
         );
+
+        let _ = std::fs::remove_dir_all(temp_dir);
     }
 }
