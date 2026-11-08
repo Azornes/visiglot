@@ -1,16 +1,17 @@
 import React from 'react';
 import {
-  Zap,
   Mic,
-  Cpu,
-  ScanText,
   Layers,
   ShieldCheck,
   Languages,
+  Camera,
+  Puzzle,
 } from 'lucide-react';
 
 interface EngineIconProps {
   id?: string;
+  name?: string;
+  category?: 'ocr' | 'translator' | 'speech' | string;
   size?: number;
   className?: string;
 }
@@ -57,6 +58,36 @@ export const OpenAIIcon: React.FC<{ size?: number; className?: string }> = ({ si
       clipRule="evenodd"
       d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759c.241.139.39.397.39.675v6.735l-2.022-1.168a.078.078 0 0 1-.035-.054v-5.583a4.484 4.484 0 0 1-.273-.435h-.001v-.001zm-1.63-8.843a4.47 4.47 0 0 1 2.34-1.977v5.688a.787.787 0 0 0 .393.681l4.779 2.758-2.02 1.168a.075.075 0 0 1-.065.006l-4.838-2.793A4.503 4.503 0 0 1 1.97 9.461zm15.938 2.607L13.13 9.31a.792.792 0 0 0-.785 0L7.566 12.068 5.546 10.9a.075.075 0 0 1-.038-.052V5.265a4.504 4.504 0 0 1 7.37-3.453l-.142.08-4.778 2.758a.795.795 0 0 0-.393.681v6.737l2.02-1.168a.073.073 0 0 1 .065-.006l4.838 2.793a4.497 4.497 0 0 1 1.42 1.48v-.001zm2.39-1.567l-.142-.085-4.779-2.755a.79.79 0 0 0-.392-.681V.41l2.022 1.168a.075.075 0 0 1 .035.054v5.583a4.496 4.496 0 0 1 3.256 3.486v.001zm1.732 5.038a4.474 4.474 0 0 1-2.34 1.977v-5.688a.788.788 0 0 0-.392-.681l-4.78-2.758 2.02-1.169a.075.075 0 0 1 .065-.005l4.838 2.793a4.503 4.503 0 0 1 .589 5.532z"
       fill="#10A37F"
+    />
+  </svg>
+);
+
+export const GrokIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#111111" stroke="#333333" strokeWidth="0.8" />
+    <path
+      d="M5.5 18.5L13.8 5.5H18.5L10.2 18.5H5.5Z"
+      fill="#FFFFFF"
+    />
+    <path
+      d="M14.2 13.5L18.5 18.5H15.2L12.5 15.2L14.2 13.5Z"
+      fill="#FFFFFF"
+    />
+  </svg>
+);
+
+export const GeminiIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <defs>
+      <linearGradient id="geminiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#4E82EE" />
+        <stop offset="50%" stopColor="#9B72CB" />
+        <stop offset="100%" stopColor="#D96570" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M12 2C12 7.52 7.52 12 2 12C7.52 12 12 16.48 12 22C12 16.48 16.48 12 22 12C16.48 12 12 7.52 12 2Z"
+      fill="url(#geminiGrad)"
     />
   </svg>
 );
@@ -216,101 +247,410 @@ export const ReversoIcon: React.FC<{ size?: number; className?: string }> = ({ s
   </svg>
 );
 
-/**
- * Universal Engine Icon Resolver: Maps any engine ID, provider name, or tag to its matching brand SVG.
- */
-export const EngineIcon: React.FC<EngineIconProps> = ({ id = '', size = 16, className = '' }) => {
-  const norm = id.toLowerCase().trim();
+export const AlibabaIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#FF6A00" />
+    <path
+      d="M12 5.5c-3.6 0-6.5 2.9-6.5 6.5s2.9 6.5 6.5 6.5 6.5-2.9 6.5-6.5S15.6 5.5 12 5.5zm1.5 9.8c-.5.3-1.1.4-1.8.4-1.8 0-3-1.1-3-2.9 0-1.8 1.2-2.9 3-2.9.7 0 1.3.2 1.8.4v5zm0-2.3c0-.9-.5-1.5-1.4-1.5-.8 0-1.4.6-1.4 1.5s.6 1.5 1.4 1.5c.9 0 1.4-.6 1.4-1.5z"
+      fill="#FFFFFF"
+    />
+  </svg>
+);
 
-  // Google products
+export const DuckDuckGoIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <circle cx="12" cy="12" r="10" fill="#DE5833" />
+    <circle cx="12" cy="11" r="5" fill="#FFFFFF" />
+    <circle cx="13" cy="10" r="1.2" fill="#1E293B" />
+    <path d="M15 11l4 1-4 1.5V11z" fill="#F8A51D" />
+    <path d="M10 16l2-1 2 1-1-2-1 2z" fill="#4B9B48" />
+  </svg>
+);
+
+export const CambridgeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#A00000" />
+    <path
+      d="M6 7h12v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7z"
+      fill="#FFFFFF"
+    />
+    <path d="M12 7v13M6 13h12" stroke="#A00000" strokeWidth="1.5" />
+    <circle cx="9" cy="10" r="1" fill="#FFD700" />
+    <circle cx="15" cy="10" r="1" fill="#FFD700" />
+    <circle cx="9" cy="16.5" r="1" fill="#FFD700" />
+    <circle cx="15" cy="16.5" r="1" fill="#FFD700" />
+  </svg>
+);
+
+export const YoudaoIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#E53935" />
+    <path
+      d="M7 6.5h3.5v11H7v-11zm6.5 0h3.5v11h-3.5v-11zM7 11h10v2H7v-2z"
+      fill="#FFFFFF"
+    />
+  </svg>
+);
+
+export const TesseractIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#1E3A8A" fillOpacity="0.4" stroke="#3B82F6" strokeWidth="1.2" />
+    <path
+      d="M12 4l7 4v8l-7 4-7-4V8l7-4z"
+      stroke="#60A5FA"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M12 12l7-4M12 12v8M12 12L5 8"
+      stroke="#93C5FD"
+      strokeWidth="1.2"
+    />
+    <circle cx="12" cy="12" r="2.2" fill="#60A5FA" />
+  </svg>
+);
+
+export const RapidOcrIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#831843" fillOpacity="0.4" stroke="#EC4899" strokeWidth="1.2" />
+    <path
+      d="M13.5 3L6 13h5.5l-2 8 8.5-11h-5.5l1-7z"
+      fill="#F472B6"
+    />
+  </svg>
+);
+
+export const Capture2TextIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#064E3B" fillOpacity="0.4" stroke="#10B981" strokeWidth="1.2" />
+    <path
+      d="M6 9V6h3M15 6h3v3M18 15v3h-3M9 18H6v-3"
+      stroke="#34D399"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M9 12h6M12 9v6"
+      stroke="#6EE7B7"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const OcrSpaceIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#00A651" />
+    <path
+      d="M7 5h7l4 4v10H7V5zm2 2v12h8v-8h-3V7H9z"
+      fill="#FFFFFF"
+    />
+    <path d="M10 12h4M10 15h3" stroke="#00A651" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+export const LingueeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#024D99" />
+    <path
+      d="M8 6h3.2v8.5H16V18H8V6z"
+      fill="#FFFFFF"
+    />
+    <circle cx="15.5" cy="10.5" r="2.8" stroke="#FFCC00" strokeWidth="1.4" fill="none" />
+    <path d="M17.5 12.5l2.2 2.2" stroke="#FFCC00" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+export const PonsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#008037" />
+    <text x="12" y="16" textAnchor="middle" fill="#FFED00" fontWeight="900" fontSize="8" fontFamily="sans-serif" letterSpacing="0.5">
+      PONS
+    </text>
+  </svg>
+);
+
+export const MyMemoryIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#0D47A1" />
+    <circle cx="12" cy="12" r="6" stroke="#64B5F6" strokeWidth="1.5" />
+    <path d="M12 6v12M6 12h12M7.5 7.5l9 9M16.5 7.5l-9 9" stroke="#90CAF9" strokeWidth="1" />
+  </svg>
+);
+
+export const ModernMtIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#18181B" stroke="#3F3F46" strokeWidth="1" />
+    <path
+      d="M5.5 16.5V7.5l4.5 4.5 4.5-4.5v9"
+      stroke="#A855F7"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path d="M18.5 8.5v8M16.5 12.5h4" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const LibreTranslateIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#4F46E5" />
+    <path
+      d="M5 7h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-3 3V7z"
+      fill="#FFFFFF"
+    />
+    <path d="M8.5 10.5l2 3 2-3" stroke="#4F46E5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const TransmartIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#0052D9" />
+    <path
+      d="M12 4.5l7 7.5-7 7.5-7-7.5 7-7.5z"
+      fill="#FFFFFF"
+    />
+    <circle cx="12" cy="12" r="2.2" fill="#0052D9" />
+  </svg>
+);
+
+export const CaiyunIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#0284C7" />
+    <path
+      d="M7 16a3.5 3.5 0 0 1-.5-6.9 4.5 4.5 0 0 1 8.8-1.3A3.5 3.5 0 0 1 17 16H7z"
+      fill="#FFFFFF"
+    />
+    <path d="M8.5 13.5h7" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+export const SystranIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#E11932" />
+    <circle cx="12" cy="12" r="6" stroke="#FFFFFF" strokeWidth="1.5" />
+    <path d="M6 12h12M12 6c2 2 3 4 3 6s-1 4-3 6" stroke="#FFFFFF" strokeWidth="1.2" />
+  </svg>
+);
+
+export const SogouIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#FB6022" />
+    <circle cx="12" cy="12" r="5" fill="#FFFFFF" />
+    <circle cx="10" cy="11" r="1.2" fill="#FB6022" />
+    <circle cx="14" cy="11" r="1.2" fill="#FB6022" />
+    <path d="M10.5 14c.8.6 2.2.6 3 0" stroke="#FB6022" strokeWidth="1" strokeLinecap="round" />
+  </svg>
+);
+
+export const VolcengineIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#1664FF" />
+    <path d="M5.5 14l3.5-6 3.5 6M11.5 14l3.5-6 3.5 6" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/**
+ * Universal Engine Icon Resolver: Maps any engine ID, provider name, or tag to its matching official brand SVG.
+ */
+export const EngineIcon: React.FC<EngineIconProps> = ({
+  id = '',
+  name = '',
+  category = '',
+  size = 16,
+  className = '',
+}) => {
+  const norm = `${id} ${name}`.toLowerCase().trim();
+
+  // 1. Google products (Vision, Translate, Cloud)
   if (norm.includes('google') || norm === 'chrome_web_speech' || norm === 'chromewebspeech') {
     if (norm.includes('chrome')) return <ChromeIcon size={size} className={className} />;
     return <GoogleIcon size={size} className={className} />;
   }
 
-  // DeepL
+  // 2. Microsoft Windows OCR
+  if (norm.includes('windows') || norm.includes('win_ocr') || norm.includes('winocr')) {
+    return <WindowsIcon size={size} className={className} />;
+  }
+
+  // 3. DeepL
   if (norm.includes('deepl')) {
     return <DeepLIcon size={size} className={className} />;
   }
 
-  // Groq
+  // 4. Grok / xAI
+  if (norm.includes('grok') || norm.includes('xai')) {
+    return <GrokIcon size={size} className={className} />;
+  }
+
+  // 5. OpenAI / ChatGPT
+  if (norm.includes('openai') || norm.includes('chatgpt') || (norm.includes('gpt') && !norm.includes('papago'))) {
+    return <OpenAIIcon size={size} className={className} />;
+  }
+
+  // 6. Groq
   if (norm.includes('groq')) {
     return <GroqIcon size={size} className={className} />;
   }
 
-  // OpenAI / ChatGPT
-  if (norm.includes('openai') || norm.includes('chatgpt') || norm.includes('gpt')) {
-    return <OpenAIIcon size={size} className={className} />;
-  }
-
-  // Microsoft Edge
-  if (norm.includes('edge')) {
-    return <EdgeIcon size={size} className={className} />;
-  }
-
-  // Windows Media OCR / On-Device
-  if (norm.includes('windows')) {
-    return <WindowsIcon size={size} className={className} />;
-  }
-
-  // Whisper / Speech
+  // 7. Whisper / Audio STT
   if (norm.includes('whisper')) {
     return <WhisperIcon size={size} className={className} />;
   }
 
-  // Baidu
+  // 8. Baidu (OCR & Translator)
   if (norm.includes('baidu')) {
     return <BaiduIcon size={size} className={className} />;
   }
 
-  // Ollama / Local LLM / LM Studio
-  if (norm.includes('ollama') || norm.includes('lmstudio') || norm.includes('custom_llm') || norm.includes('customllm')) {
-    return <OllamaIcon size={size} className={className} />;
+  // 9. Bing / Copilot / Microsoft Edge
+  if (norm.includes('bing') || norm.includes('copilot')) {
+    return <BingIcon size={size} className={className} />;
+  }
+  if (norm.includes('edge')) {
+    return <EdgeIcon size={size} className={className} />;
   }
 
-  // Yandex
+  // 10. Gemini
+  if (norm.includes('gemini')) {
+    return <GeminiIcon size={size} className={className} />;
+  }
+
+  // 11. Yandex
   if (norm.includes('yandex')) {
     return <YandexIcon size={size} className={className} />;
   }
 
-  // Bing
-  if (norm.includes('bing')) {
-    return <BingIcon size={size} className={className} />;
-  }
-
-  // Papago
-  if (norm.includes('papago')) {
+  // 12. Papago / Naver
+  if (norm.includes('papago') || norm.includes('naver')) {
     return <PapagoIcon size={size} className={className} />;
   }
 
-  // Reverso
+  // 13. Reverso
   if (norm.includes('reverso')) {
     return <ReversoIcon size={size} className={className} />;
   }
 
-  // C-ABI Native DLL Plugins
+  // 14. DuckDuckGo
+  if (norm.includes('duckduckgo') || norm.includes('ddg')) {
+    return <DuckDuckGoIcon size={size} className={className} />;
+  }
+
+  // 15. Alibaba
+  if (norm.includes('alibaba') || norm.includes('ali_trans')) {
+    return <AlibabaIcon size={size} className={className} />;
+  }
+
+  // 16. Cambridge
+  if (norm.includes('cambridge')) {
+    return <CambridgeIcon size={size} className={className} />;
+  }
+
+  // 17. Youdao / NetEase
+  if (norm.includes('youdao') || norm.includes('netease')) {
+    return <YoudaoIcon size={size} className={className} />;
+  }
+
+  // 18. Tesseract OCR
+  if (norm.includes('tesseract')) {
+    return <TesseractIcon size={size} className={className} />;
+  }
+
+  // 19. RapidOCR
+  if (norm.includes('rapid')) {
+    return <RapidOcrIcon size={size} className={className} />;
+  }
+
+  // 20. Capture2Text
+  if (norm.includes('capture2text')) {
+    return <Capture2TextIcon size={size} className={className} />;
+  }
+
+  // 21. OCR.space
+  if (norm.includes('ocr_space') || norm.includes('ocrspace')) {
+    return <OcrSpaceIcon size={size} className={className} />;
+  }
+
+  // 22. Linguee
+  if (norm.includes('linguee')) {
+    return <LingueeIcon size={size} className={className} />;
+  }
+
+  // 23. PONS
+  if (norm.includes('pons')) {
+    return <PonsIcon size={size} className={className} />;
+  }
+
+  // 24. MyMemory
+  if (norm.includes('mymemory')) {
+    return <MyMemoryIcon size={size} className={className} />;
+  }
+
+  // 25. ModernMT
+  if (norm.includes('modernmt') || norm.includes('modern_mt')) {
+    return <ModernMtIcon size={size} className={className} />;
+  }
+
+  // 26. LibreTranslate
+  if (norm.includes('libretranslate') || norm.includes('libre_translate')) {
+    return <LibreTranslateIcon size={size} className={className} />;
+  }
+
+  // 27. Transmart
+  if (norm.includes('transmart') || norm.includes('tencent')) {
+    return <TransmartIcon size={size} className={className} />;
+  }
+
+  // 28. Caiyun
+  if (norm.includes('caiyun') || norm.includes('colorfulclouds')) {
+    return <CaiyunIcon size={size} className={className} />;
+  }
+
+  // 29. Systran
+  if (norm.includes('systran')) {
+    return <SystranIcon size={size} className={className} />;
+  }
+
+  // 30. Sogou
+  if (norm.includes('sogou')) {
+    return <SogouIcon size={size} className={className} />;
+  }
+
+  // 31. Volcengine / ByteDance
+  if (norm.includes('volcengine') || norm.includes('bytedance')) {
+    return <VolcengineIcon size={size} className={className} />;
+  }
+
+  // 32. Ollama / LM Studio / Local LLM
+  if (
+    norm.includes('ollama') ||
+    norm.includes('lmstudio') ||
+    norm.includes('custom_llm') ||
+    norm.includes('customllm')
+  ) {
+    return <OllamaIcon size={size} className={className} />;
+  }
+
+  // Category based fallback if specified
+  if (category === 'ocr') {
+    return <Camera size={size} className={`text-sky-400 ${className}`} />;
+  }
+  if (category === 'speech') {
+    return <Mic size={size} className={`text-purple-400 ${className}`} />;
+  }
+  if (category === 'translator') {
+    return <Languages size={size} className={`text-emerald-400 ${className}`} />;
+  }
+
+  // C-ABI Native DLL Plugins fallback
   if (norm.startsWith('plugin:') || norm.includes('.dll') || norm.includes('abi_stable') || norm.includes('native')) {
     return <DllChipIcon size={size} className={className} />;
   }
 
-  // Dynamic JS QuickJS plugins
+  // Dynamic JS QuickJS plugins fallback
   if (norm.startsWith('dynamic:') || norm.includes('quickjs') || norm.includes('scraper')) {
     return <QuickJsIcon size={size} className={className} />;
-  }
-
-  // Tesseract OCR
-  if (norm.includes('tesseract')) {
-    return <ScanText size={size} className={`text-indigo-400 ${className}`} />;
-  }
-
-  // RapidOCR
-  if (norm.includes('rapid')) {
-    return <Zap size={size} className={`text-pink-400 ${className}`} />;
-  }
-
-  // Capture2Text
-  if (norm.includes('capture2text')) {
-    return <Cpu size={size} className={`text-emerald-400 ${className}`} />;
   }
 
   // Multi Pool
@@ -329,5 +669,5 @@ export const EngineIcon: React.FC<EngineIconProps> = ({ id = '', size = 16, clas
   }
 
   // General default fallback
-  return <Languages size={size} className={`text-zinc-400 ${className}`} />;
+  return <Puzzle size={size} className={`text-amber-400 ${className}`} />;
 };
