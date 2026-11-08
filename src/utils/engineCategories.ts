@@ -1,4 +1,4 @@
-import type { DynamicTranslatorInfo } from '../types';
+import type { DynamicExtensionInfo } from '../types';
 
 export type EngineKind = 'offline' | 'web_free' | 'api_key' | 'llm' | 'disabled';
 
@@ -228,10 +228,10 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
   };
 }
 
-export function groupTranslators(dynamicTranslators: DynamicTranslatorInfo[] = []) {
-  const webFreeDynamic: DynamicTranslatorInfo[] = [];
-  const apiKeyDynamic: DynamicTranslatorInfo[] = [];
-  const llmDynamic: DynamicTranslatorInfo[] = [];
+export function groupTranslators(dynamicTranslators: DynamicExtensionInfo[] = []) {
+  const webFreeDynamic: DynamicExtensionInfo[] = [];
+  const apiKeyDynamic: DynamicExtensionInfo[] = [];
+  const llmDynamic: DynamicExtensionInfo[] = [];
 
   for (const t of dynamicTranslators) {
     // Skip disabled plugins and developer boilerplate templates

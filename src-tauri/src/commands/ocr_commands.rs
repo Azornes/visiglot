@@ -1,7 +1,7 @@
 use crate::config::SettingsManager;
 use crate::ocr::dynamic::{
     get_dynamic_ocr_engines as list_dyn_ocr, reload_dynamic_ocr_engines as reload_dyn_ocr,
-    toggle_dynamic_ocr_engine as toggle_dyn_ocr, DynamicOcrInfo,
+    toggle_dynamic_ocr_engine as toggle_dyn_ocr, DynamicExtensionInfo,
 };
 use crate::ocr::{OcrEngineManager, OcrProvider};
 use crate::screen::{capture_full_screen as screen_cap_full, capture_region, ScreenBounds};
@@ -347,12 +347,12 @@ pub async fn ocr_image_multi(
 }
 
 #[tauri::command]
-pub fn get_dynamic_ocr_engines() -> Vec<DynamicOcrInfo> {
+pub fn get_dynamic_ocr_engines() -> Vec<DynamicExtensionInfo> {
     list_dyn_ocr()
 }
 
 #[tauri::command]
-pub fn reload_dynamic_ocr_engines() -> Result<Vec<DynamicOcrInfo>, String> {
+pub fn reload_dynamic_ocr_engines() -> Result<Vec<DynamicExtensionInfo>, String> {
     reload_dyn_ocr()?;
     Ok(list_dyn_ocr())
 }
@@ -812,7 +812,7 @@ pub async fn open_google_captcha_resolver(
         .resizable(true)
         .always_on_top(true)
         .center()
-        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech")
+        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --no-proxy-server")
         .data_directory(captcha_data_dir.clone())
         .initialization_script(init_script)
         .build();
@@ -829,7 +829,7 @@ pub async fn open_google_captcha_resolver(
                 .resizable(true)
                 .always_on_top(true)
                 .center()
-                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech")
+                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --no-proxy-server")
                 .data_directory(captcha_data_dir)
                 .initialization_script(init_script)
                 .build()

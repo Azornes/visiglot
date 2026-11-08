@@ -45,7 +45,7 @@ import {
   Gamepad2,
   MessageSquare,
 } from 'lucide-react';
-import type { AppSettings, DynamicOcrInfo, DynamicTranslatorInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
+import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { listen } from '@tauri-apps/api/event';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
@@ -142,11 +142,11 @@ export const SettingsView = ({
     window.addEventListener('language-presets-updated', handler);
     return () => window.removeEventListener('language-presets-updated', handler);
   }, []);
-  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
+  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [isReloadingPlugins, setIsReloadingPlugins] = useState(false);
   const [pluginReloadMsg, setPluginReloadMsg] = useState<string | null>(null);
 
-  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicOcrInfo[]>([]);
+  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicExtensionInfo[]>([]);
   const [isReloadingOcr, setIsReloadingOcr] = useState(false);
   const [ocrReloadMsg, setOcrReloadMsg] = useState<string | null>(null);
 
@@ -1288,7 +1288,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Ścieżka tesseract.exe:</span>
-                      <HelpTip text="Wymagane do działania silnika Tesseract OCR (pełna ścieżka do pliku tesseract.exe)." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.tesseractPath')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -1307,7 +1307,7 @@ export const SettingsView = ({
                   <div className="form-group mb-0">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Ścieżka Capture2Text_CLI.exe:</span>
-                      <HelpTip text="Opcjonalna ścieżka do narzędzia Capture2Text_CLI.exe na dysku." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.capture2textPath')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -1338,7 +1338,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>App ID:</span>
-                      <HelpTip text="Identyfikator aplikacji z panelu Baidu AI Cloud." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.baiduAppId')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -1357,7 +1357,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>API Key:</span>
-                      <HelpTip text="Klucz API Baidu OCR z uprawnieniami do rozpoznawania pisma." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.baiduApiKey')} side="bottom" align="left" />
                     </label>
                     <input
                       type="password"
@@ -1375,7 +1375,7 @@ export const SettingsView = ({
                   <div className="form-group mb-0">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Secret Key:</span>
-                      <HelpTip text="Klucz prywatny powiązany z kontem Baidu AIP." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.baiduSecretKey')} side="bottom" align="left" />
                     </label>
                     <input
                       type="password"
@@ -1405,7 +1405,7 @@ export const SettingsView = ({
                   <div className="form-group mb-0">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Plik poświadczeń JSON (service account):</span>
-                      <HelpTip text="Klucz konta usługi Google Cloud (Service Account JSON) z uprawnieniami Cloud Vision API." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.googleVisionCreds')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -1433,13 +1433,13 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Cpu size={17} color="var(--accent)" />
                   <h3>Natywne Wtyczki OCR (.dll abi_stable)</h3>
-                  <HelpTip text="Wtyczki silników rozpoznawania pisma (OCR) oraz przechwytywania w technologii abi_stable (.dll). Wykonywane bezpośrednio na procesorze / GPU z zerowym narzutem." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.nativeOcrPlugins')} side="bottom" align="left" />
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
                     {nativeOcrPlugins.length} {nativeOcrPlugins.length === 1 ? 'wtyczka' : nativeOcrPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
+                  <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
                     0 ms Zero-Copy
                   </span>
                   <button
@@ -1516,11 +1516,11 @@ export const SettingsView = ({
                                 </span>
                               )}
                               {plugin.has_ocr && (plugin.id === 'windows_ocr' || plugin.id === 'google_vision_ocr' ? (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-semibold flex items-center gap-1" title="Wspiera inteligentne wklejanie w miejsce tekstu (In-Place Gaming HUD)">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-semibold flex items-center gap-1" title={t('tooltips.inPlaceHudSupport')}>
                                   <Gamepad2 size={10} /> In-Place
                                 </span>
                               ) : (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400 border border-zinc-500/20 font-semibold flex items-center gap-1" title="Działa w trybie pływającego dymka HUD">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400 border border-zinc-500/20 font-semibold flex items-center gap-1" title={t('tooltips.floatingHudBubble')}>
                                   <MessageSquare size={10} /> Dymek
                                 </span>
                               ))}
@@ -1570,7 +1570,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Puzzle size={17} color="var(--accent)" />
                   <h3>Dynamiczne Wtyczki OCR (QuickJS)</h3>
-                  <HelpTip text="Wtyczki webowych scraperów OCR wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki provider.js w extensions/ocr/ bez rekompilacji." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.dynamicOcrPlugins')} side="bottom" align="left" />
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
                     {dynamicOcrEngines.length} {dynamicOcrEngines.length === 1 ? 'wtyczka' : dynamicOcrEngines.length < 5 ? 'wtyczki' : 'wtyczek'}
                   </span>
@@ -1701,7 +1701,7 @@ export const SettingsView = ({
                     <div className="settings-card-title">
                       <Filter size={17} color="var(--accent)" />
                       <h3>Filtry tekstu OCR & RegEx (Czyszczenie śmieci i powtórzeń)</h3>
-                      <HelpTip text="Automatycznie usuwa zniekształcenia OCR, powtarzające się litery (stuttering), szum obramowań okien (| / ---) oraz pozwala zdefiniować własne reguły RegEx przed wysłaniem tekstu do translatora lub Game HUD." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.textCleanMaster')} side="bottom" align="left" />
                     </div>
                     <label className="switch" title={cleanConf.enabled ? 'Filtry włączone' : 'Filtry wyłączone'}>
                       <input
@@ -1727,7 +1727,7 @@ export const SettingsView = ({
                           />
                           <span className="font-semibold text-[var(--fg)]">Usuwanie powtórzonych znaków (stuttering)</span>
                         </div>
-                        <HelpTip text="Skraca ciągi nienaturalnie powtarzających się znaków z OCR (np. Dooooobryyy -> Doobryy)." side="top" align="right" />
+                        <HelpTip text={t('tooltips.cleanDuplicateChars')} side="top" align="right" />
                       </label>
 
                       <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
@@ -1740,7 +1740,7 @@ export const SettingsView = ({
                           />
                           <span className="font-semibold text-[var(--fg)]">Usuwanie szumu i luźnych symboli OCR</span>
                         </div>
-                        <HelpTip text="Filtruje linie złożone wyłącznie z kresek |, ---, ___, ~~~ itp." side="top" align="right" />
+                        <HelpTip text={t('tooltips.cleanSymbolsNoise')} side="top" align="right" />
                       </label>
 
                       <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
@@ -1753,7 +1753,7 @@ export const SettingsView = ({
                           />
                           <span className="font-semibold text-[var(--fg)]">Usuwanie pustych linii</span>
                         </div>
-                        <HelpTip text="Zwija wielokrotne puste linie w jednolity akapit tekstu." side="top" align="right" />
+                        <HelpTip text={t('tooltips.cleanEmptyLines')} side="top" align="right" />
                       </label>
 
                       <label className="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-input)]/40 cursor-pointer hover:bg-[var(--bg-input)] transition-colors">
@@ -1766,7 +1766,7 @@ export const SettingsView = ({
                           />
                           <span className="font-semibold text-[var(--fg)]">Usuwanie nawiasów dialogowych z gier</span>
                         </div>
-                        <HelpTip text="Usuwa zewnętrzne nawiasy dialogowe 【...】, 「...」, [...] pozostawiając czysty tekst." side="top" align="right" />
+                        <HelpTip text={t('tooltips.cleanDialogueBrackets')} side="top" align="right" />
                       </label>
                     </div>
 
@@ -1885,7 +1885,7 @@ export const SettingsView = ({
                             <Sparkles size={13} />
                             Tester filtrów i RegEx na żywo:
                           </span>
-                          <HelpTip text="Wpisz lub wklej tekst po lewej stronie, aby natychmiast zobaczyć w czasie rzeczywistym efekt działania aktywnych filtrów po prawej stronie." side="top" align="left" />
+                          <HelpTip text={t('tooltips.cleanTester')} side="top" align="left" />
                         </div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
@@ -1935,7 +1935,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="default-translation-engine"
                     label="Domyślny silnik translacji:"
-                    helpTip="Wybierz silnik używany domyślnie podczas tłumaczenia zrzutów ekranu, schowka oraz napisów."
+                    helpTip={t('tooltips.defaultTranslationEngine')}
                     value={normalizedTranslationProvider}
                     onChange={(val) =>
                       setFormData({
@@ -1955,7 +1955,7 @@ export const SettingsView = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[var(--border)] mt-3">
                   <LanguageSelect
                     label="Domyślny język źródłowy (Z języka):"
-                    helpTip="Język wykrywany automatycznie lub określony na sztywno."
+                    helpTip={t('tooltips.sourceLang')}
                     includeAuto={true}
                     value={formData.translation.source_language}
                     onChange={(code) =>
@@ -1971,7 +1971,7 @@ export const SettingsView = ({
 
                   <LanguageSelect
                     label="Domyślny język docelowy (Na język):"
-                    helpTip="Domyślny język, na który tłumaczony jest tekst."
+                    helpTip={t('tooltips.targetLang')}
                     includeAuto={false}
                     value={formData.translation.target_language}
                     onChange={(code) =>
@@ -2059,7 +2059,7 @@ export const SettingsView = ({
                   <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                     <Clipboard size={13} className="text-[var(--fg-dim)] shrink-0" />
                     <span>Aktywny nasłuch schowka w tle:</span>
-                    <HelpTip text="Gdy skopiujesz tekst (Ctrl+C) w dowolnym programie w systemie Windows, aplikacja natychmiast go przechwyci." side="top" align="left" />
+                    <HelpTip text={t('tooltips.clipboardWatcher')} side="top" align="left" />
                   </span>
                   <input
                     type="checkbox"
@@ -2083,7 +2083,7 @@ export const SettingsView = ({
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                       <Sparkles size={13} className="text-[var(--fg-dim)] shrink-0" />
                       <span>Automatyczne tłumaczenie schowka:</span>
-                      <HelpTip text="Po skopiowaniu nowego tekstu od razu uruchamia tłumaczenie wybranym silnikiem bez konieczności klikania przycisku." side="top" align="left" />
+                      <HelpTip text={t('tooltips.clipboardAutoTranslate')} side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -2114,7 +2114,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Puzzle size={17} color="var(--accent)" />
                   <h3>Dynamiczne Wtyczki Tłumaczy (QuickJS)</h3>
-                  <HelpTip text="Wtyczki scraperów i słowników wykonywane wewnątrz silnika JavaScript (QuickJS). Możesz dodawać i modyfikować pliki provider.js w extensions/translators/ bez rekompilacji." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.dynamicTranslators')} side="bottom" align="left" />
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
                     {dynamicTranslators.length} {dynamicTranslators.length === 1 ? 'wtyczka' : dynamicTranslators.length < 5 ? 'wtyczki' : 'wtyczek'}
                   </span>
@@ -2223,13 +2223,13 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Cpu size={17} color="var(--accent)" />
                   <h3>Natywne Wtyczki Tłumaczy (.dll abi_stable)</h3>
-                  <HelpTip text="Natywne wtyczki silników tłumaczeniowych w technologii abi_stable (.dll). Wykonywane lokalnie z maksymalną wydajnością bez konieczności rekompilacji programu. Umieść pliki .dll w folderze plugins/." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.nativeTranslators')} side="bottom" align="left" />
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
                     {nativeTranslatorPlugins.length} {nativeTranslatorPlugins.length === 1 ? 'wtyczka' : nativeTranslatorPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
+                  <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
                     0 ms Zero-Copy
                   </span>
                   <button
@@ -2346,7 +2346,7 @@ export const SettingsView = ({
                   <div className="form-group mb-0">
                     <label className="form-label flex items-center gap-1.5">
                       <span>DeepL API Key:</span>
-                      <HelpTip text="Obsługuje zarówno klucze darmowe (z końcówką :fx) jak i konta komercyjne DeepL Pro." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.deeplApiKey')} side="bottom" align="left" />
                     </label>
                     <input
                       type="password"
@@ -2377,7 +2377,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Adres URL punktu końcowego API:</span>
-                      <HelpTip text="Standardowy endpoint zgodny z OpenAI, np. https://api.openai.com/v1 lub lokalny http://localhost:11434/v1 dla Ollama / LM Studio." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.openaiApiUrl')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -2396,7 +2396,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Nazwa Modelu:</span>
-                      <HelpTip text="Identyfikator modelu LLM, np. gpt-4o-mini, llama3:latest lub qwen2.5." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.openaiModel')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -2415,7 +2415,7 @@ export const SettingsView = ({
                   <div className="form-group mb-0">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Klucz API:</span>
-                      <HelpTip text="Klucz API dostawcy (dla lokalnych Ollama / LM Studio można wpisać dowolny ciąg, np. 'ollama')." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.openaiApiKey')} side="bottom" align="left" />
                     </label>
                     <input
                       type="password"
@@ -2439,8 +2439,8 @@ export const SettingsView = ({
               <div className="settings-card-header">
                 <div className="settings-card-title">
                   <Sparkles size={17} color="var(--accent)" />
-                  <h3>Grok Web — Automatyzacja Przeglądarki (Darmowy Grok przez CDP)</h3>
-                  <HelpTip text="Umożliwia darmowe tłumaczenie całych paczek napisów oraz OCR za pośrednictwem oficjalnej strony Grok (grok.com / x.ai) przez wbudowany protokół Chrome DevTools Protocol (CDP) bez konieczności płatnego klucza API i bez chromedriver.exe." side="bottom" align="left" />
+                  <h3>Grok Web: automatyzacja przeglądarki (darmowy Grok przez CDP)</h3>
+                  <HelpTip text={t('tooltips.grokWeb')} side="bottom" align="left" />
                 </div>
                 <div className="flex items-center gap-2">
                   {grokWebStatus?.is_running && grokWebStatus?.is_logged_in ? (
@@ -2514,7 +2514,7 @@ export const SettingsView = ({
                     <SearchableSelect
                       id="grok-browser-type"
                       label="Wybór przeglądarki:"
-                      helpTip="Przeglądarka używana do automatyzacji CDP. Zalecana opcja auto-wykrywania."
+                      helpTip={t('tooltips.grokBrowser')}
                       value={formData.translation.grok_browser_type || 'auto'}
                       onChange={(val) =>
                         setFormData({
@@ -2540,7 +2540,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Port debugowania CDP:</span>
-                      <HelpTip text="Port zdalnego debugowania przeglądarki Chrome/Edge (standardowo 9222)." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.grokPort')} side="bottom" align="left" />
                     </label>
                     <input
                       type="number"
@@ -2562,7 +2562,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Docelowy adres URL:</span>
-                      <HelpTip text="Adres oficjalnej platformy Grok (https://grok.com)." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.grokPlatformUrl')} side="bottom" align="left" />
                     </label>
                     <input
                       type="text"
@@ -2585,7 +2585,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Niestandardowa ścieżka do pliku .exe przeglądarki (opcjonalnie):</span>
-                    <HelpTip text="Pozostaw puste dla automatycznego wykrycia. Profil sesji (ciasteczka, logowanie) zapisuje się bezpiecznie w folderze aplikacji." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.grokCustomPath')} side="bottom" align="left" />
                   </label>
                   <input
                     type="text"
@@ -2615,7 +2615,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Sliders size={17} color="var(--accent)" />
                   <h3>Parametry Paczek (Chunking)</h3>
-                  <HelpTip text="Konfiguracja podziału tekstu napisów na paczki przekazywane do modeli AI oraz częstotliwość automatycznego utrwalania sesji." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.subtitlesBatchConfig')} side="bottom" align="left" />
                 </div>
                 <span className="settings-badge">Tłumaczenie napisów</span>
               </div>
@@ -2623,7 +2623,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Domyślny rozmiar paczki (liczba linii):</span>
-                    <HelpTip text="Zalecane: 50–100 linii dla optymalnej stabilności i dokładności modeli LLM." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.chunkSize')} side="bottom" align="left" />
                   </label>
                   <input
                     type="number"
@@ -2646,7 +2646,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Interwał automatycznego zapisu (minuty):</span>
-                    <HelpTip text="Częstotliwość automatycznego zapisu bieżącego postępu do pliku .progress.json na dysku." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.autoSave')} side="bottom" align="left" />
                   </label>
                   <input
                     type="number"
@@ -2674,7 +2674,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Sparkles size={17} color="var(--accent)" />
                   <h3>Profile Promptów Tłumaczeniowych</h3>
-                  <HelpTip text="Wybierz profil stylu tłumaczenia. Prompt określa ton wypowiedzi, słownictwo oraz specyfikę uniwersum (np. kultywacja Donghua, anime lub ogólny)." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.promptProfile')} side="bottom" align="left" />
                 </div>
                 <span className="settings-badge active">{formData.subtitles.prompt_profile}</span>
               </div>
@@ -2683,7 +2683,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="default-prompt-profile"
                     label="Domyślny profil tłumaczenia:"
-                    helpTip="Określa ton, konwencję nazewnictwa oraz terminologię używaną przez modele AI."
+                    helpTip={t('tooltips.promptProfileHelp')}
                     value={formData.subtitles.prompt_profile}
                     onChange={(val) =>
                       setFormData({
@@ -2704,7 +2704,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>Własna treść promptu systemowego:</span>
-                      <HelpTip text="Własne wytyczne wstrzykiwane jako instrukcja systemowa przed tłumaczeniem każdej paczki napisów." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.customPrompt')} side="bottom" align="left" />
                     </label>
                     <textarea
                       value={formData.subtitles.custom_prompt}
@@ -2735,7 +2735,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Mic size={17} color="var(--accent)" />
                   <h3>Silnik Rozpoznawania Mowy (STT)</h3>
-                  <HelpTip text="Konfiguracja transkrypcji mowy z mikrofonu na żywo za pomocą silników lokalnych (Edge, Whisper) lub chmurowych (Groq, Chrome)." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.speechTranscriptionConfig')} side="bottom" align="left" />
                 </div>
                 <span className="settings-badge active">{normalizedSpeechProvider}</span>
               </div>
@@ -2745,7 +2745,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="active-speech-provider"
                     label="Aktywny dostawca transkrypcji:"
-                    helpTip="Wybierz silnik odpowiedzialny za zamianę mowy z mikrofonu lub plików audio na tekst."
+                    helpTip={t('tooltips.speechEngine')}
                     value={normalizedSpeechProvider}
                     onChange={(val) =>
                       setFormData({
@@ -2775,7 +2775,7 @@ export const SettingsView = ({
                       <SearchableSelect
                         id="chrome-process-mode"
                         label="Zarządzanie pamięcią RAM procesu Google Chrome:"
-                        helpTip="Aplikacja zamyka wyłącznie swój dedykowany proces Chrome (po PID). Twoje prywatne okna i karty przeglądarki nigdy nie zostaną naruszone."
+                        helpTip={t('tooltips.chromeRamMode')}
                         value={formData.speech.chrome_process_mode || 'close_on_stop'}
                         onChange={(val) =>
                           setFormData({
@@ -2787,8 +2787,8 @@ export const SettingsView = ({
                           })
                         }
                         options={[
-                          { value: 'close_on_stop', label: 'Zamykaj natychmiast po wyłączeniu dyktowania (Zalecane)', badge: '0 MB RAM', icon: <Power size={16} className="text-emerald-400" />, description: 'Zalecane — zwalnia pamięć RAM w spoczynku do zera' },
-                          { value: 'timeout_30s', label: 'Zamykaj po 30 sekundach bezczynności', badge: '30 SEK', icon: <Clock size={16} className="text-amber-400" />, description: 'Inteligentny kompromis — brak opóźnień przy częstym mówieniu' },
+                          { value: 'close_on_stop', label: 'Zamykaj po wyłączeniu dyktowania (Zalecane)', badge: '0 MB RAM', icon: <Power size={16} className="text-emerald-400" />, description: 'Zwalnia pamięć RAM w spoczynku' },
+                          { value: 'timeout_30s', label: 'Zamykaj po 30 sekundach bezczynności', badge: '30 SEK', icon: <Clock size={16} className="text-amber-400" />, description: 'Utrzymuje proces przez 30 sekund, eliminując opóźnienia przy częstym dyktowaniu' },
                           { value: 'keep_alive', label: 'Utrzymuj w tle do zamknięcia aplikacji', badge: 'SZYBKI', icon: <Zap size={16} className="text-blue-400" />, description: 'Błyskawiczny start kosztem ok. 60 MB RAM' },
                         ]}
                         hideSearch={true}
@@ -2856,7 +2856,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <LanguageSelect
                     label="Język mowy (Speech Language):"
-                    helpTip="Wybierz język wypowiedzi dla rozpoznawania głosu."
+                    helpTip={t('tooltips.speechLanguage')}
                     includeAuto={normalizedSpeechProvider !== 'EdgeSpeech'}
                     value={formData.speech.language}
                     onChange={(code) =>
@@ -2901,7 +2901,7 @@ export const SettingsView = ({
                   <div className="flex justify-between items-center mb-1">
                     <label className="form-label mb-0 flex items-center gap-1.5">
                       <span>Domyślny mikrofon wejściowy:</span>
-                      <HelpTip text="Wybierz fizyczny mikrofon, z którego rejestrowany będzie dźwięk dla modeli transkrypcji." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.microphone')} side="bottom" align="left" />
                     </label>
                     <button
                       type="button"
@@ -3067,7 +3067,7 @@ export const SettingsView = ({
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                       <Sparkles size={13} className="text-[var(--fg-dim)] shrink-0" />
                       <span>Automatyczne tłumaczenie podyktowanego tekstu:</span>
-                      <HelpTip text="Po zakończeniu nagrania mowa zostanie od razu przetłumaczona na wybrany język docelowy." side="top" align="left" />
+                      <HelpTip text={t('tooltips.speechAutoTranslate')} side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -3088,8 +3088,8 @@ export const SettingsView = ({
                   <label className="switch-control justify-between">
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                       <Volume2 size={13} className="text-[var(--fg-dim)] shrink-0" />
-                      <span>Inteligentne VAD (odcinanie ciszy i szumów):</span>
-                      <HelpTip text="Wykrywa początek i koniec rzeczywistej mowy. Odrzuca ciszę przed i po wypowiedzi, eliminując halucynacje Whisper i przyspieszając transkrypcję." side="top" align="left" />
+                      <span>Detekcja głosu i odcinanie ciszy (VAD):</span>
+                      <HelpTip text={t('tooltips.vad')} side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -3155,7 +3155,7 @@ export const SettingsView = ({
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                       <Keyboard size={13} className="text-[var(--fg-dim)] shrink-0" />
                       <span>Domyślne wklejanie pod kursor (Auto-paste):</span>
-                      <HelpTip text="Po zakończeniu dyktowania automatycznie wkleja tekst do aktywnego okna (Word, Discord, edytor tekstu, przeglądarka itp.)." side="top" align="left" />
+                      <HelpTip text={t('tooltips.autoPaste')} side="top" align="left" />
                     </span>
                     <input
                       type="checkbox"
@@ -3190,7 +3190,7 @@ export const SettingsView = ({
                     <div className="flex justify-between items-center">
                       <label className="form-label flex items-center gap-1.5">
                         <span>Groq API Key:</span>
-                        <HelpTip text="Groq oferuje bezpłatną, ultra-szybką transkrypcję modelem whisper-large-v3-turbo." side="bottom" align="left" />
+                        <HelpTip text={t('tooltips.groqApiKey')} side="bottom" align="left" />
                       </label>
                       <button
                         type="button"
@@ -3219,7 +3219,7 @@ export const SettingsView = ({
                   <div className="form-group">
                     <label className="form-label flex items-center gap-1.5">
                       <span>OpenAI API Key:</span>
-                      <HelpTip text="Jeśli pozostawisz to pole puste, aplikacja automatycznie użyje klucza z zakładki Dostawcy Tłumaczeń." side="bottom" align="left" />
+                      <HelpTip text={t('tooltips.customWhisperApiKey')} side="bottom" align="left" />
                     </label>
                     <input
                       type="password"
@@ -3311,7 +3311,7 @@ export const SettingsView = ({
                     <div className="form-group">
                       <label className="form-label flex items-center gap-1.5">
                         <span>Custom Whisper Endpoint URL:</span>
-                        <HelpTip text="Adres URL endpointu transkrypcji audio (np. lokalny Ollama, Faster-Whisper lub zdalny Groq)." side="bottom" align="left" />
+                        <HelpTip text={t('tooltips.customWhisperUrl')} side="bottom" align="left" />
                       </label>
                       <input
                         type="text"
@@ -3361,7 +3361,7 @@ export const SettingsView = ({
                         <SearchableSelect
                           id="edge-speech-quality"
                           label="Tryb jakości / zastosowanie:"
-                          helpTip="Określa docelową złożoność akustyczną przekazywaną do silnika mowy Edge."
+                          helpTip={t('tooltips.edgeAcoustic')}
                           value={formData.speech.edge_quality || 'dictation'}
                           onChange={(val) =>
                             setFormData({
@@ -3396,7 +3396,7 @@ export const SettingsView = ({
                       <div className="form-group">
                         <label className="form-label flex items-center gap-1.5">
                           <span>Wymuszenie trybu lokalnego:</span>
-                          <HelpTip text="Blokuje wysyłanie audio do chmury — sesja działa wyłącznie na lokalnym modelu." side="bottom" align="left" />
+                          <HelpTip text={t('tooltips.edgeLocalMode')} side="bottom" align="left" />
                         </label>
                         <div className="flex items-center gap-2 mt-2">
                           <input
@@ -3525,13 +3525,13 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <Cpu size={17} color="var(--accent)" />
                   <h3>Natywne Wtyczki Mowy STT (.dll abi_stable)</h3>
-                  <HelpTip text="Natywne wtyczki silników mowy na tekst (Whisper, Groq) skompilowane w technologii abi_stable (.dll). Wykonywane lokalnie lub przez zoptymalizowany C-ABI bez narzutu pamięciowego." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.nativeSpeechPlugins')} side="bottom" align="left" />
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
                     {nativeSpeechPlugins.length} {nativeSpeechPlugins.length === 1 ? 'wtyczka' : nativeSpeechPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="settings-badge" title="100% natywna prędkość procesora, zero rekompilacji">
+                  <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
                     0 ms Zero-Copy
                   </span>
                   <button
@@ -3697,7 +3697,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="app-ui-theme"
                     label={`${t('settings.themeLabel')}:`}
-                    helpTip="Wybierz motyw graficzny: ciemny, jasny lub dopasowany automatycznie do systemu Windows."
+                    helpTip={t('tooltips.themeHelp')}
                     value={formData.ui.theme}
                     onChange={(val) => {
                       const nextTheme = val as 'dark' | 'light' | 'system';
@@ -3753,7 +3753,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="app-ui-scaling"
                     label={`${t('settings.scalingLabel')}:`}
-                    helpTip="Dostosuj skalowanie interfejsu (80% - 125%) pod kątem rozdzielczości Twojego monitora."
+                    helpTip={t('tooltips.scalingHelp')}
                     value={formData.ui.scaling || '100%'}
                     onChange={(val) => {
                       setFormData({
@@ -3789,7 +3789,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <KeyRound size={17} color="var(--accent)" />
                   <h3>Globalne Skróty Klawiszowe</h3>
-                  <HelpTip text="Globalne skróty klawiszowe działające w całym systemie Windows, nawet gdy okno aplikacji jest zminimalizowane." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.hotkeysGlobal')} side="bottom" align="left" />
                 </div>
                 <span className="settings-badge active">Windows Hook</span>
               </div>
@@ -3797,7 +3797,7 @@ export const SettingsView = ({
                 <div className="form-group">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Skrót natychmiastowego OCR:</span>
-                    <HelpTip text="Kombinacja klawiszy wywołująca OCR z dowolnego programu (domyślnie Control+Alt+Q; unikaj kolidujących znaków AltGr)." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.hotkeyOcr')} side="bottom" align="left" />
                   </label>
                   <input
                     type="text"
@@ -3816,7 +3816,7 @@ export const SettingsView = ({
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Skrót szybkiego tłumaczenia zaznaczenia (Pop-up Selection):</span>
-                    <HelpTip text="Zaznacz tekst myszą w dowolnej aplikacji i naciśnij ten skrót – przy kursorze natychmiast wyskoczy pływający pop-up z tłumaczeniem (domyślnie Control+Alt+T; nie koliduje z polskim AltGr+S / literą „ś”)." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.hotkeySelection')} side="bottom" align="left" />
                   </label>
                   <input
                     type="text"
@@ -3835,7 +3835,7 @@ export const SettingsView = ({
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Skrót tłumaczenia i zastąpienia zaznaczenia (Translate & Replace):</span>
-                    <HelpTip text="Zaznacz tekst (np. w mailu, Wordzie lub formularzu) i wciśnij skrót – tekst zostanie w ułamku sekundy przetłumaczony i zastąpiony w tym samym miejscu (workflow jak w DeepL Desktop)." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.hotkeyReplace')} side="bottom" align="left" />
                   </label>
                   <input
                     type="text"
@@ -3854,7 +3854,7 @@ export const SettingsView = ({
                 <div className="form-group mt-3 pt-3 border-t border-[var(--border)]">
                   <label className="form-label flex items-center gap-1.5">
                     <span>Skrót dyktowania głosem (Dictate & Paste):</span>
-                    <HelpTip text="Naciśnij w dowolnym programie, powiedz tekst i naciśnij ponownie – rozpoznane słowa zostaną natychmiast wklejone w miejscu kursora (workflow jak w Handy)." side="bottom" align="left" />
+                    <HelpTip text={t('tooltips.hotkeyDictation')} side="bottom" align="left" />
                   </label>
                   <input
                     type="text"
@@ -3875,7 +3875,7 @@ export const SettingsView = ({
                     <span className="text-xs font-medium text-[var(--fg)] flex items-center gap-1.5">
                       <Volume2 size={13} className="text-[var(--fg-dim)] shrink-0" />
                       <span>Dźwięki powiadomień (Audio Cues & Feedback):</span>
-                      <HelpTip text="Subtelne dźwięki Web Audio: klik migawki aparatu przy OCR, łagodny chime przy ukończeniu tłumaczenia oraz sygnalizatory dyktowania." side="top" align="right" />
+                      <HelpTip text={t('tooltips.soundCues')} side="top" align="right" />
                     </span>
                     <input
                       type="checkbox"
@@ -3938,7 +3938,7 @@ export const SettingsView = ({
                 <div className="settings-card-title">
                   <ScrollText size={17} color="var(--accent)" />
                   <h3>Diagnostyka i Dziennik Zdarzeń (Logi)</h3>
-                  <HelpTip text="Przeglądaj historię operacji, błędy API silników OCR i tłumaczy, logi backendu Rust oraz kopiuj raporty jednym kliknięciem." side="bottom" align="left" />
+                  <HelpTip text={t('tooltips.logsDiagnostics')} side="bottom" align="left" />
                 </div>
                 <span className="settings-badge">System</span>
               </div>

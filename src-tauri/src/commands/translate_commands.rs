@@ -1,7 +1,7 @@
 use crate::config::SettingsManager;
 use crate::translation::dynamic::{
     get_dynamic_translators as list_dyn, reload_dynamic_translators as reload_dyn,
-    DynamicTranslatorInfo,
+    DynamicExtensionInfo,
 };
 use crate::translation::{get_available_languages, TranslationManager};
 use std::sync::Arc;
@@ -89,12 +89,12 @@ pub fn get_languages() -> Vec<(&'static str, &'static str)> {
 }
 
 #[tauri::command]
-pub fn get_dynamic_translators() -> Vec<DynamicTranslatorInfo> {
+pub fn get_dynamic_translators() -> Vec<DynamicExtensionInfo> {
     list_dyn()
 }
 
 #[tauri::command]
-pub fn reload_dynamic_translators() -> Result<Vec<DynamicTranslatorInfo>, String> {
+pub fn reload_dynamic_translators() -> Result<Vec<DynamicExtensionInfo>, String> {
     reload_dyn()?;
     Ok(list_dyn())
 }
@@ -127,7 +127,10 @@ pub fn show_game_hud(
     color_profile: Option<crate::ocr::TextColorProfile>,
 ) -> Result<(), String> {
     use tauri::{Emitter, Manager};
-    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+    let hud_opt = app_handle
+        .get_webview_window("game-hud")
+        .or_else(|| crate::get_or_create_game_hud(&app_handle).ok());
+    if let Some(hud) = hud_opt {
         #[cfg(target_os = "windows")]
         {
             let _ = hud.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));

@@ -1,20 +1,20 @@
+use crate::dynamic_extensions::{
+    default_extensions_dir as resolve_default_dir,
+    load_single_extension,
+    project_extensions_dir as resolve_project_dir,
+    save_extension_manifest,
+    DynamicExtensionInfo,
+    LoadedDynamicExtension,
+};
 use super::engine::DynamicOcrScriptEngine;
-use super::manifest::{DynamicOcrInfo, DynamicOcrManifest};
 use base64::Engine;
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 
-#[derive(Clone)]
-pub struct LoadedDynamicOcr {
-    pub manifest: DynamicOcrManifest,
-    pub script_code: String,
-    pub dir_path: PathBuf,
-}
-
 pub struct DynamicOcrManager {
-    providers: RwLock<HashMap<String, LoadedDynamicOcr>>,
+    providers: RwLock<HashMap<String, LoadedDynamicExtension>>,
     engine: DynamicOcrScriptEngine,
     extensions_dir: PathBuf,
     client: reqwest::Client,
@@ -23,37 +23,11 @@ pub struct DynamicOcrManager {
 static MANAGER: OnceLock<DynamicOcrManager> = OnceLock::new();
 
 pub fn default_extensions_dir() -> PathBuf {
-    let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-    let new_dir = base.join("visiglot").join("extensions").join("ocr");
-    let old_dir = base.join("ocr-subtitle-translator").join("extensions").join("ocr");
-    if !new_dir.exists() && old_dir.exists() {
-        return old_dir;
-    }
-    new_dir
+    resolve_default_dir("ocr")
 }
 
 pub fn project_extensions_dir() -> Option<PathBuf> {
-    let cwd_ext = PathBuf::from("extensions").join("ocr");
-    if cwd_ext.is_dir() {
-        return Some(cwd_ext);
-    }
-    let parent_ext = PathBuf::from("..").join("extensions").join("ocr");
-    if parent_ext.is_dir() {
-        return Some(parent_ext);
-    }
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(parent) = exe_path.parent() {
-            let next_to_exe = parent.join("extensions").join("ocr");
-            if next_to_exe.is_dir() {
-                return Some(next_to_exe);
-            }
-            let resources_ext = parent.join("resources").join("extensions").join("ocr");
-            if resources_ext.is_dir() {
-                return Some(resources_ext);
-            }
-        }
-    }
-    None
+    resolve_project_dir("ocr")
 }
 
 impl DynamicOcrManager {
@@ -83,19 +57,14 @@ impl DynamicOcrManager {
                 for entry in entries.flatten() {
                     let path = entry.path();
                     if path.is_dir() {
-                        let manifest_path = path.join("manifest.json");
-                        let script_path = path.join("provider.js");
-
-                        if manifest_path.exists() && script_path.exists() {
-                            if let Ok(provider) = self.load_single_extension(&path, &manifest_path, &script_path) {
-                                log::info!(
-                                    "[DynamicOcrManager] Załadowano wtyczkę OCR z projektu '{}' v{} ({})",
-                                    provider.manifest.name,
-                                    provider.manifest.version,
-                                    provider.manifest.id
-                                );
-                                loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                            }
+                        if let Ok(provider) = load_single_extension(&path) {
+                            log::info!(
+                                "[DynamicOcrManager] Załadowano wtyczkę OCR z projektu '{}' v{} ({})",
+                                provider.manifest.name,
+                                provider.manifest.version,
+                                provider.manifest.id
+                            );
+                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
                         }
                     }
                 }
@@ -111,27 +80,22 @@ impl DynamicOcrManager {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    let manifest_path = path.join("manifest.json");
-                    let script_path = path.join("provider.js");
-
-                    if manifest_path.exists() && script_path.exists() {
-                        match self.load_single_extension(&path, &manifest_path, &script_path) {
-                            Ok(provider) => {
-                                log::info!(
-                                    "[DynamicOcrManager] Załadowano wtyczkę OCR z AppData '{}' v{} ({})",
-                                    provider.manifest.name,
-                                    provider.manifest.version,
-                                    provider.manifest.id
-                                );
-                                loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                            }
-                            Err(err) => {
-                                log::error!(
-                                    "[DynamicOcrManager] Błąd ładowania wtyczki OCR z {}: {}",
-                                    path.display(),
-                                    err
-                                );
-                            }
+                    match load_single_extension(&path) {
+                        Ok(provider) => {
+                            log::info!(
+                                "[DynamicOcrManager] Załadowano wtyczkę OCR z AppData '{}' v{} ({})",
+                                provider.manifest.name,
+                                provider.manifest.version,
+                                provider.manifest.id
+                            );
+                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
+                        }
+                        Err(err) => {
+                            log::error!(
+                                "[DynamicOcrManager] Błąd ładowania wtyczki OCR z {}: {}",
+                                path.display(),
+                                err
+                            );
                         }
                     }
                 }
@@ -145,40 +109,19 @@ impl DynamicOcrManager {
         Ok(count)
     }
 
-    fn load_single_extension(
-        &self,
-        dir_path: &Path,
-        manifest_path: &Path,
-        script_path: &Path,
-    ) -> Result<LoadedDynamicOcr, String> {
-        let manifest_content = fs::read_to_string(manifest_path)
-            .map_err(|e| format!("Błąd odczytu manifest.json OCR: {e}"))?;
-        let manifest: DynamicOcrManifest = serde_json::from_str(&manifest_content)
-            .map_err(|e| format!("Błąd parsowania manifest.json OCR: {e}"))?;
-
-        let script_code = fs::read_to_string(script_path)
-            .map_err(|e| format!("Błąd odczytu provider.js OCR: {e}"))?;
-
-        Ok(LoadedDynamicOcr {
-            manifest,
-            script_code,
-            dir_path: dir_path.to_path_buf(),
-        })
-    }
-
-    pub fn get_provider(&self, id: &str) -> Option<LoadedDynamicOcr> {
+    pub fn get_provider(&self, id: &str) -> Option<LoadedDynamicExtension> {
         let lock = self.providers.read().ok()?;
         let clean_id = id.trim().to_lowercase();
         lock.get(&clean_id).cloned()
     }
 
-    pub fn get_enabled_providers(&self) -> Vec<LoadedDynamicOcr> {
+    pub fn get_enabled_providers(&self) -> Vec<LoadedDynamicExtension> {
         let lock = match self.providers.read() {
             Ok(g) => g,
             Err(_) => return Vec::new(),
         };
 
-        let mut list: Vec<LoadedDynamicOcr> = lock
+        let mut list: Vec<LoadedDynamicExtension> = lock
             .values()
             .filter(|p| p.manifest.enabled)
             .cloned()
@@ -214,25 +157,15 @@ impl DynamicOcrManager {
             .await
     }
 
-    pub fn list(&self) -> Vec<DynamicOcrInfo> {
+    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
         let lock = match self.providers.read() {
             Ok(guard) => guard,
             Err(_) => return Vec::new(),
         };
 
-        let mut list: Vec<DynamicOcrInfo> = lock
+        let mut list: Vec<DynamicExtensionInfo> = lock
             .values()
-            .map(|p| DynamicOcrInfo {
-                id: p.manifest.id.clone(),
-                name: p.manifest.name.clone(),
-                version: p.manifest.version.clone(),
-                description: p.manifest.description.clone(),
-                author: p.manifest.author.clone(),
-                enabled: p.manifest.enabled,
-                priority: p.manifest.priority,
-                supported_languages: p.manifest.supported_languages.clone(),
-                path: p.dir_path.to_string_lossy().to_string(),
-            })
+            .map(|p| p.to_info())
             .collect();
 
         list.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.name.cmp(&b.name)));
@@ -244,11 +177,7 @@ impl DynamicOcrManager {
         let mut lock = self.providers.write().unwrap();
         if let Some(loaded) = lock.get_mut(&clean_id) {
             loaded.manifest.enabled = enabled;
-            // Zapisz zaktualizowany manifest.json na dysku
-            let manifest_path = loaded.dir_path.join("manifest.json");
-            if let Ok(json) = serde_json::to_string_pretty(&loaded.manifest) {
-                let _ = fs::write(&manifest_path, json);
-            }
+            let _ = save_extension_manifest(&loaded.dir_path, &loaded.manifest);
             Ok(enabled)
         } else {
             Err(format!("Wtyczka OCR o ID '{id}' nie istnieje"))
@@ -264,11 +193,11 @@ pub fn get_manager() -> &'static DynamicOcrManager {
     })
 }
 
-pub fn get_dynamic_ocr_engines() -> Vec<DynamicOcrInfo> {
+pub fn get_dynamic_ocr_engines() -> Vec<DynamicExtensionInfo> {
     get_manager().list()
 }
 
-pub fn get_dynamic_ocr_providers() -> Vec<LoadedDynamicOcr> {
+pub fn get_dynamic_ocr_providers() -> Vec<LoadedDynamicExtension> {
     get_manager().get_enabled_providers()
 }
 

@@ -1,6 +1,7 @@
 pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
+pub mod dynamic_extensions;
 pub mod ocr;
 pub mod plugins;
 pub mod screen;
@@ -13,8 +14,69 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+pub const WEBVIEW2_FAST_ARGS: &str = "--proxy-server=direct:// --proxy-bypass-list=* --disable-features=WinHttpProxyResolver,msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSmartScreenPua,msEdgeTranslate --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run --no-default-browser-check";
+
+pub fn get_or_create_quick_popup(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
+    if let Some(w) = app.get_webview_window("quick-popup") {
+        return Ok(w);
+    }
+    tauri::WebviewWindowBuilder::new(
+        app,
+        "quick-popup",
+        tauri::WebviewUrl::App("index.html?window=quick-popup".into()),
+    )
+    .title("Quick Translate")
+    .inner_size(480.0, 310.0)
+    .min_inner_size(380.0, 220.0)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .visible(false)
+    .skip_taskbar(true)
+    .resizable(true)
+    .additional_browser_args(WEBVIEW2_FAST_ARGS)
+    .build()
+    .map_err(|e| e.to_string())
+}
+
+pub fn get_or_create_game_hud(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
+    if let Some(w) = app.get_webview_window("game-hud") {
+        return Ok(w);
+    }
+    let hud = tauri::WebviewWindowBuilder::new(
+        app,
+        "game-hud",
+        tauri::WebviewUrl::App("index.html?window=game-hud".into()),
+    )
+    .title("Game HUD")
+    .inner_size(300.0, 40.0)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .visible(false)
+    .skip_taskbar(true)
+    .resizable(true)
+    .shadow(false)
+    .additional_browser_args(WEBVIEW2_FAST_ARGS)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = hud.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+        let _ = window_vibrancy::clear_acrylic(&hud);
+        let _ = window_vibrancy::apply_blur(&hud, Some((16, 20, 28, 80)));
+    }
+    Ok(hud)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", WEBVIEW2_FAST_ARGS);
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
@@ -63,12 +125,18 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            let t_setup = std::time::Instant::now();
+            log::info!("[Startup::Setup] Entered setup handler (+0ms)");
+
             let app_data_dir = app
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("visiglot"));
+            log::info!("[Startup::Setup] App data dir resolved (+{:?}): {:?}", t_setup.elapsed(), app_data_dir);
+
             let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
+            log::info!("[Startup::Setup] SettingsManager initialized (+{:?})", t_setup.elapsed());
 
             let chrome_path_cfg = {
                 let s = settings_manager.get();
@@ -80,9 +148,11 @@ pub fn run() {
                 if chrome_path_cfg.trim().is_empty() { None } else { Some(&chrome_path_cfg) },
             );
             app.manage(chrome_service);
+            log::info!("[Startup::Setup] ChromeSpeechService initialized (+{:?})", t_setup.elapsed());
 
             // Restore saved window state (position, size, maximized)
             if let Some(window) = app.get_webview_window("main") {
+                log::info!("[Startup::Setup] Main window handle obtained (+{:?})", t_setup.elapsed());
                 if let Some(icon) = app.default_window_icon() {
                     let _ = window.set_icon(icon.clone());
                 }
@@ -107,30 +177,49 @@ pub fn run() {
                         let _ = window.maximize();
                     }
                 }
-            }
-
-            #[cfg(target_os = "windows")]
-            {
-                if let Some(hud) = app.get_webview_window("game-hud") {
-                    let _ = hud.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
-                    let _ = window_vibrancy::clear_acrylic(&hud);
-                    let _ = window_vibrancy::apply_blur(&hud, Some((16, 20, 28, 80)));
-                }
+                log::info!("[Startup::Setup] Main window geometry restored (+{:?})", t_setup.elapsed());
             }
 
             let settings = settings_manager.get();
             update_global_shortcuts(app.handle(), &settings);
+            log::info!("[Startup::Setup] Shortcuts configured (+{:?})", t_setup.elapsed());
 
             // Start background Clipboard Watcher
             let clipboard_watcher = Arc::new(clipboard_watcher::ClipboardWatcher::new());
             clipboard_watcher.start(app.handle().clone(), settings_manager.clone());
             app.manage(clipboard_watcher);
+            log::info!("[Startup::Setup] ClipboardWatcher started (+{:?})", t_setup.elapsed());
 
             // Initialize Game Text Hooker Service
             let hooker_service = Arc::new(commands::hooker_commands::TextHookerService::new());
             app.manage(hooker_service);
 
+            log::info!("[Startup::Setup] All backend setup completed in +{:?}. Main UI loop starting...", t_setup.elapsed());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            match event {
+                tauri::WindowEvent::Focused(f) => {
+                    log::info!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
+                }
+                tauri::WindowEvent::CloseRequested { .. } => {
+                    log::info!("[Startup::Window] Window '{}' close requested", window.label());
+                }
+                tauri::WindowEvent::Destroyed => {
+                    log::info!("[Startup::Window] Window '{}' destroyed", window.label());
+                }
+                _ => {}
+            }
+        })
+        .on_page_load(|window, payload| {
+            match payload.event() {
+                tauri::webview::PageLoadEvent::Started => {
+                    log::info!("[Startup::Webview] Window '{}' started page load: {:?}", window.label(), payload.url());
+                }
+                tauri::webview::PageLoadEvent::Finished => {
+                    log::info!("[Startup::Webview] Window '{}' finished page load: {:?}", window.label(), payload.url());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::capture_full_screen,
