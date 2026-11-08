@@ -165,6 +165,8 @@ export interface UiSettings {
   dictation_hotkey?: string;
   sound_cues_enabled?: boolean;
   theme_preset?: string;
+  light_theme_preset?: string;
+  dark_theme_preset?: string;
   accent_color?: string;
   bg_color?: string;
   fg_color?: string;
@@ -189,6 +191,17 @@ export interface ClipboardCapturedPayload {
   autoTranslate: boolean;
 }
 
+export interface SystemFontStyle {
+  name: string;
+  weight: number;
+  style: string;
+}
+
+export interface SystemFontFamily {
+  name: string;
+  styles: SystemFontStyle[];
+}
+
 export interface AppSettings {
   ocr: OcrSettings;
   translation: TranslationSettings;
@@ -196,6 +209,7 @@ export interface AppSettings {
   subtitles: SubtitleSettings;
   speech: SpeechSettings;
   ui: UiSettings;
+  disabled_plugins?: string[];
 }
 
 export interface SubtitleEntry {

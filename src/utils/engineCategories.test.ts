@@ -6,7 +6,9 @@ import {
   getOcrDisplayName,
   buildTranslationSelectGroups,
   cleanPluginName,
+  getPluginExecutionMethod,
 } from './engineCategories.ts';
+import { getTranslatorInfo } from './translatorDetails.ts';
 
 test('canonicalizeOcrId normalizes windows ocr aliases', () => {
   assert.equal(canonicalizeOcrId('windows_ocr'), 'windows_ocr');
@@ -119,4 +121,140 @@ test('buildTranslationSelectGroups handles disabled option flag and external plu
   assert.ok(externalGroup);
   assert.equal(externalGroup?.options[0].value, 'plugin:community_deepseek');
   assert.equal(externalGroup?.options[0].label, 'DeepSeek');
+});
+
+test('buildTranslationSelectGroups filters unready providers when hideUnready is true', () => {
+  // When hideUnready is true and no DeepL API key is provided, DeepL should not be included
+  const groupsWithoutKey = buildTranslationSelectGroups({
+    hideUnready: true,
+    deeplApiKey: '',
+    openaiApiKey: '',
+  });
+
+  const apiGroupWithoutKey = groupsWithoutKey.find(
+    (g) => g.label === 'Oficjalne API (Wymaga Własnego Klucza)'
+  );
+  // Without apiKeyDynamic or ready official APIs, group should either not exist or not have DeepL
+  assert.ok(
+    !apiGroupWithoutKey || !apiGroupWithoutKey.options.some((o) => o.value === 'DeepL'),
+    'DeepL should be hidden when hideUnready is true and deeplApiKey is empty'
+  );
+
+  // When deeplApiKey is provided, DeepL should appear
+  const groupsWithKey = buildTranslationSelectGroups({
+    hideUnready: true,
+    deeplApiKey: 'valid-test-key',
+  });
+  const apiGroupWithKey = groupsWithKey.find(
+    (g) => g.label === 'Oficjalne API (Wymaga Własnego Klucza)'
+  );
+  assert.ok(apiGroupWithKey, 'API group should be present when key is provided');
+  assert.ok(
+    apiGroupWithKey.options.some((o) => o.value === 'DeepL'),
+    'DeepL should be present when deeplApiKey is provided'
+  );
+
+  // When CustomLLM is pointing to localhost, it should be ready without an API key
+  const groupsWithLocalLlm = buildTranslationSelectGroups({
+    hideUnready: true,
+    openaiApiKey: '',
+    openaiApiUrl: 'http://localhost:11434/v1',
+  });
+  const llmGroupLocal = groupsWithLocalLlm.find(
+    (g) => g.label === 'Sztuczna Inteligencja (LLM & Offline)'
+  );
+  assert.ok(
+    llmGroupLocal?.options.some((o) => o.value === 'CustomLLM'),
+    'Local Ollama/LM Studio CustomLLM should remain ready without an API key'
+  );
+});
+
+test('getPluginExecutionMethod accurately classifies OCR engines', () => {
+  // Local offline OCR
+  assert.equal(getPluginExecutionMethod('windows_ocr', 'ocr').type, 'local');
+  assert.equal(getPluginExecutionMethod('tesseract_ocr', 'ocr').type, 'local');
+  assert.equal(getPluginExecutionMethod('rapid_ocr', 'ocr').type, 'local');
+  assert.equal(getPluginExecutionMethod('capture2text_ocr', 'ocr').type, 'local');
+  assert.equal(getPluginExecutionMethod('text_hooker', 'ocr').type, 'local');
+  assert.equal(getPluginExecutionMethod('example-template', 'ocr').type, 'local');
+
+  // Cloud API OCR
+  assert.equal(getPluginExecutionMethod('baidu_ocr', 'ocr').type, 'api');
+  assert.equal(getPluginExecutionMethod('google_vision_ocr', 'ocr').type, 'api');
+
+  // Web scrapers / free proxy OCR
+  assert.equal(getPluginExecutionMethod('google_vision_free', 'ocr').type, 'scraper');
+  assert.equal(getPluginExecutionMethod('ocr_space', 'ocr').type, 'scraper');
+});
+
+test('getPluginExecutionMethod accurately classifies translator engines', () => {
+  // Scrapers
+  assert.equal(getPluginExecutionMethod('google_free_translator', 'translator').type, 'scraper');
+  assert.equal(getPluginExecutionMethod('bing', 'translator').type, 'scraper');
+  assert.equal(getPluginExecutionMethod('yandex', 'translator').type, 'scraper');
+  assert.equal(getPluginExecutionMethod('reverso', 'translator').type, 'scraper');
+
+  // Cloud API
+  assert.equal(getPluginExecutionMethod('deepl_translator', 'translator').type, 'api');
+  assert.equal(getPluginExecutionMethod('grok_translator', 'translator').type, 'api');
+  assert.equal(getPluginExecutionMethod('gemini', 'translator').type, 'api');
+  assert.equal(getPluginExecutionMethod('itranslate', 'translator').type, 'api');
+
+  // AI / LLM
+  assert.equal(getPluginExecutionMethod('custom_llm_translator', 'translator').type, 'llm');
+  assert.equal(getPluginExecutionMethod('duckduckgo', 'translator').type, 'llm');
+
+  // Local / echo
+  assert.equal(getPluginExecutionMethod('echo_translator', 'translator').type, 'local');
+});
+
+test('getPluginExecutionMethod accurately classifies speech engines', () => {
+  assert.equal(getPluginExecutionMethod('groq_whisper', 'speech').type, 'api');
+  assert.equal(getPluginExecutionMethod('openai_whisper', 'speech').type, 'api');
+  assert.equal(getPluginExecutionMethod('custom_whisper', 'speech').type, 'api');
+  assert.equal(getPluginExecutionMethod('edge_speech', 'speech').type, 'local');
+});
+
+test('getTranslatorInfo returns rich details and supported languages', () => {
+  const google = getTranslatorInfo('GoogleFree');
+  assert.equal(google.name, 'Google Translate');
+  assert.equal(google.supportsAutoDetect, true);
+  assert.ok(google.languagesCount.includes('130+'));
+  assert.ok(google.supportedLanguages.some((l) => l.code === 'pl'));
+  assert.ok(google.supportedLanguages.some((l) => l.code === 'en'));
+  assert.ok(google.highlights.length >= 2);
+
+  const deepl = getTranslatorInfo('DeepL');
+  assert.equal(deepl.name, 'DeepL API');
+  assert.equal(deepl.requiresApiKey, true);
+  assert.ok(deepl.supportedLanguages.some((l) => l.code === 'pl'));
+
+  const papago = getTranslatorInfo('papago');
+  assert.equal(papago.name, 'Naver Papago');
+  assert.ok(papago.specializationBadge?.includes('Japoński'));
+  assert.ok(papago.supportedLanguages.some((l) => l.code === 'ja'));
+  assert.ok(papago.supportedLanguages.some((l) => l.code === 'ko'));
+
+  const transmart = getTranslatorInfo('transmart');
+  assert.equal(transmart.name, 'Tencent TranSmart');
+  assert.ok(transmart.specializationBadge?.includes('Donghua'));
+
+  const customLlm = getTranslatorInfo('CustomLLM');
+  assert.ok(customLlm.name.includes('LLM'));
+  assert.ok(customLlm.highlights.some((h) => h.includes('Ollama')));
+
+  const disabled = getTranslatorInfo('Disabled');
+  assert.equal(disabled.category, 'disabled');
+  assert.equal(disabled.supportedLanguages.length, 0);
+});
+
+test('buildTranslationSelectGroups populates infoData for every option', () => {
+  const groups = buildTranslationSelectGroups();
+  for (const group of groups) {
+    for (const option of group.options) {
+      assert.ok(option.infoData, `Option ${option.value} in group ${group.label} must have infoData`);
+      assert.ok(option.infoData.name, `Option ${option.value} must have a valid infoData.name`);
+      assert.ok(option.infoData.languagesCount, `Option ${option.value} must have a valid languagesCount`);
+    }
+  }
 });

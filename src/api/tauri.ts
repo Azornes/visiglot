@@ -19,6 +19,7 @@ import type {
   SubtitleProject,
   SubtitleTrackInfo,
   SystemDiagnostics,
+  SystemFontFamily,
   TextCleanSettings,
 } from '../types';
 
@@ -246,6 +247,10 @@ export const api = {
     return await invoke<DynamicExtensionInfo[]>('reload_dynamic_translators');
   },
 
+  async toggleDynamicTranslator(id: string, enabled: boolean): Promise<boolean> {
+    return await invoke<boolean>('toggle_dynamic_translator', { id, enabled });
+  },
+
   // Native Plugins (.dll via abi_stable) Commands
   async getNativePlugins(): Promise<NativePluginInfo[]> {
     return await invoke<NativePluginInfo[]>('get_native_plugins');
@@ -401,6 +406,14 @@ export const api = {
   async getSystemFonts(): Promise<string[]> {
     try {
       return await invoke<string[]>('get_system_fonts');
+    } catch {
+      return [];
+    }
+  },
+
+  async getSystemFontFamilies(): Promise<SystemFontFamily[]> {
+    try {
+      return await invoke<SystemFontFamily[]>('get_system_font_families');
     } catch {
       return [];
     }

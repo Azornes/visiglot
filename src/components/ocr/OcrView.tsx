@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   Play,
@@ -25,9 +25,7 @@ import {
   AlertTriangle,
   Zap,
   Sliders,
-  Info,
   Unlink,
-  Cpu,
   ScrollText,
   MessageSquare,
 } from 'lucide-react';
@@ -46,6 +44,7 @@ import type {
   DetectedLine,
   TextColorProfile,
   TextHookEventPayload,
+  NativePluginInfo,
 } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
@@ -54,7 +53,7 @@ import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, buildTranslationSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
+import { getOcrDisplayName, getOcrMeta, getTranslatorMeta, buildTranslationSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
 import { MultiResultCard } from '../common/MultiResultCard';
@@ -238,36 +237,15 @@ export const OcrView = ({
   const [captureModalData, setCaptureModalData] = useState<FullScreenCaptureResult | null>(null);
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicExtensionInfo[]>([]);
-
-  const availableOcrEngines = [
-    { id: 'windows_ocr', label: 'Windows OCR', tag: 'Offline' },
-    { id: 'google_free', label: 'Google Free', tag: 'Web Free' },
-    { id: 'rapid_ocr', label: 'RapidOCR', tag: 'Offline' },
-    { id: 'tesseract', label: 'Tesseract', tag: 'Offline' },
-    { id: 'baidu', label: 'Baidu AIP', tag: 'API Key' },
-    { id: 'capture2text', label: 'Capture2Text', tag: 'Offline' },
-    ...dynamicOcrEngines
-      .filter(
-        (d) =>
-          d.enabled &&
-          !d.id.toLowerCase().includes('template') &&
-          !d.id.toLowerCase().includes('example') &&
-          d.id !== 'google_vision_free'
-      )
-      .map((d) => ({
-        id: d.id,
-        label: d.name,
-        tag: 'Wtyczka',
-      })),
-  ];
+  const [nativePlugins, setNativePlugins] = useState<NativePluginInfo[]>([]);
 
   const ocrEnginesList = useMemo(() => [
     {
       id: 'windows_ocr',
       label: 'Windows OCR',
-      desc: 'Natywny WinRT offline',
-      unreadyReason: 'Niedostępny',
-      tag: 'Offline',
+      desc: t('ocr.engineDesc.windowsOcr'),
+      unreadyReason: t('ocr.unreadyReason.unavailable'),
+      tag: t('ocr.tags.local'),
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
       supportsInPlace: true,
@@ -275,9 +253,9 @@ export const OcrView = ({
     {
       id: 'google_free',
       label: 'Google Free',
-      desc: 'Szybki endpoint API',
-      unreadyReason: 'Wymaga połączenia z siecią',
-      tag: 'Web Free',
+      desc: t('ocr.engineDesc.googleFree'),
+      unreadyReason: t('ocr.unreadyReason.networkRequired'),
+      tag: t('ocr.tags.webFree'),
       badgeStyle: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
       hasCaptcha: true,
       supportsInPlace: true,
@@ -285,9 +263,9 @@ export const OcrView = ({
     {
       id: 'tesseract',
       label: 'Tesseract',
-      desc: 'Lokalny binarny silnik',
-      unreadyReason: 'Brak tesseract.exe (ustaw w Ustawieniach)',
-      tag: 'Offline',
+      desc: t('ocr.engineDesc.tesseract'),
+      unreadyReason: t('ocr.unreadyReason.tesseractExeMissing'),
+      tag: t('ocr.tags.local'),
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
       supportsInPlace: false,
@@ -295,9 +273,9 @@ export const OcrView = ({
     {
       id: 'rapid_ocr',
       label: 'RapidOCR',
-      desc: 'ONNX Runtime',
-      unreadyReason: 'Wymaga Python / biblioteki rapidocr',
-      tag: 'Offline',
+      desc: t('ocr.engineDesc.rapidOcr'),
+      unreadyReason: t('ocr.unreadyReason.rapidOcrPythonMissing'),
+      tag: t('ocr.tags.local'),
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
       supportsInPlace: false,
@@ -305,9 +283,9 @@ export const OcrView = ({
     {
       id: 'baidu',
       label: 'Baidu AIP',
-      desc: 'REST API Chiny',
-      unreadyReason: 'Brak klucza API (podaj w Ustawieniach)',
-      tag: 'Klucz API',
+      desc: t('ocr.engineDesc.baidu'),
+      unreadyReason: t('ocr.unreadyReason.baiduApiKeyMissing'),
+      tag: t('ocr.tags.apiKey'),
       badgeStyle: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
       hasCaptcha: false,
       supportsInPlace: false,
@@ -315,9 +293,9 @@ export const OcrView = ({
     {
       id: 'capture2text',
       label: 'Capture2Text',
-      desc: 'Narzędzie zewnętrzne',
-      unreadyReason: 'Brak Capture2Text_CLI.exe (podaj w Ustawieniach)',
-      tag: 'Offline',
+      desc: t('ocr.engineDesc.capture2text'),
+      unreadyReason: t('ocr.unreadyReason.capture2textExeMissing'),
+      tag: t('ocr.tags.local'),
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
       supportsInPlace: false,
@@ -333,14 +311,14 @@ export const OcrView = ({
       .map((d) => ({
         id: d.id,
         label: d.name,
-        desc: d.description || 'Wtyczka OCR',
-        unreadyReason: 'Wtyczka wyłączona',
-        tag: 'Wtyczka',
+        desc: d.description || t('ocr.engineDesc.pluginDefault'),
+        unreadyReason: t('ocr.unreadyReason.pluginDisabled'),
+        tag: t('ocr.tags.plugin'),
         badgeStyle: 'bg-violet-500/15 text-violet-400 border-violet-500/25',
         hasCaptcha: false,
         supportsInPlace: d.id === 'google_vision_free',
       })),
-  ], [dynamicOcrEngines]);
+  ], [dynamicOcrEngines, t]);
 
   const isCurrentInPlaceSupported = useMemo(() => {
     if (isMultiOcr) {
@@ -352,17 +330,27 @@ export const OcrView = ({
   }, [isMultiOcr, selectedMultiOcrEngines, activeSingleOcrEngine]);
 
   // OCR Engines Availability State (checks actual EXE presence and API credentials)
-  const [ocrAvailability, setOcrAvailability] = useState<Record<string, boolean>>(() => ({
-    windows_ocr: true,
-    google_free: true,
-    rapid_ocr: true,
-    tesseract: Boolean(settings.ocr.tesseract_exe_path?.trim()),
-    capture2text: Boolean(settings.ocr.capture2text_exe_path?.trim()),
-    baidu: Boolean(settings.ocr.baidu_api_key?.trim() && settings.ocr.baidu_secret_key?.trim()),
-  }));
+  const [ocrAvailability, setOcrAvailability] = useState<Record<string, boolean>>(() => {
+    const disabledList = settings.disabled_plugins || [];
+    const isTessPathValid = Boolean(settings.ocr.tesseract_exe_path?.trim());
+    const isC2TPathValid = Boolean(settings.ocr.capture2text_exe_path?.trim());
+    const isBaiduKeyValid = Boolean(settings.ocr.baidu_api_key?.trim() && settings.ocr.baidu_secret_key?.trim());
+    const isGVisKeyValid = Boolean(settings.ocr.google_vision_creds_path?.trim());
+
+    return {
+      windows_ocr: !disabledList.includes('windows_ocr'),
+      google_free: !disabledList.includes('google_free') && !disabledList.includes('google_vision_free'),
+      rapid_ocr: !disabledList.includes('rapid_ocr'),
+      tesseract: !disabledList.includes('tesseract_ocr') && isTessPathValid,
+      capture2text: !disabledList.includes('capture2text_ocr') && isC2TPathValid,
+      baidu: !disabledList.includes('baidu_ocr') && isBaiduKeyValid,
+      google_vision: !disabledList.includes('google_vision_ocr') && isGVisKeyValid,
+    };
+  });
 
   const [hideUnreadyOcr, setHideUnreadyOcr] = useState<boolean>(() => {
-    return localStorage.getItem('ocr_hide_unready') === 'true';
+    const stored = localStorage.getItem('ocr_hide_unready');
+    return stored === null ? true : stored === 'true';
   });
 
   const toggleHideUnreadyOcr = () => {
@@ -379,33 +367,169 @@ export const OcrView = ({
       .catch((err) => {
         console.warn('Backend OCR availability check fallback:', err);
       });
-  }, [settings.ocr]);
+  }, [settings.ocr, settings.disabled_plugins]);
+
+  const isEngineReady = useCallback(
+    (id: string): boolean => {
+      const disabledList = settings.disabled_plugins || [];
+      if (disabledList.includes(id) || disabledList.includes(`${id}_ocr`)) {
+        return false;
+      }
+      // Check credentials & executable paths directly from settings
+      if (id === 'baidu' || id === 'baidu_ocr') {
+        if (!settings.ocr.baidu_api_key?.trim() || !settings.ocr.baidu_secret_key?.trim()) {
+          return false;
+        }
+      }
+      if (id === 'tesseract' || id === 'tesseract_ocr') {
+        if (!settings.ocr.tesseract_exe_path?.trim()) {
+          return false;
+        }
+      }
+      if (id === 'capture2text' || id === 'capture2text_ocr') {
+        if (!settings.ocr.capture2text_exe_path?.trim()) {
+          return false;
+        }
+      }
+      if (id === 'google_vision' || id === 'google_vision_ocr') {
+        if (!settings.ocr.google_vision_creds_path?.trim()) {
+          return false;
+        }
+      }
+      // Check backend file / API presence probe result
+      if (ocrAvailability[id] === false || ocrAvailability[`${id}_ocr`] === false) {
+        return false;
+      }
+      return true;
+    },
+    [settings.disabled_plugins, settings.ocr, ocrAvailability]
+  );
 
   const visibleOcrEngines = useMemo(() => {
-    if (!hideUnreadyOcr) return ocrEnginesList;
-    return ocrEnginesList.filter((engine) => ocrAvailability[engine.id] !== false);
-  }, [ocrEnginesList, hideUnreadyOcr, ocrAvailability]);
+    const disabledList = settings.disabled_plugins || [];
+    const enabledEngines = ocrEnginesList.filter(
+      (engine) => !disabledList.includes(engine.id) && !disabledList.includes(`${engine.id}_ocr`)
+    );
+    if (!hideUnreadyOcr) return enabledEngines;
+    return enabledEngines.filter((engine) => isEngineReady(engine.id));
+  }, [ocrEnginesList, hideUnreadyOcr, isEngineReady, settings.disabled_plugins]);
 
-  const hiddenCount = ocrEnginesList.length - visibleOcrEngines.length;
+  const availableOcrEngines = useMemo(() => {
+    return visibleOcrEngines.map((engine) => ({
+      id: engine.id,
+      label: engine.label,
+      tag: engine.tag,
+    }));
+  }, [visibleOcrEngines]);
+
+  const hiddenCount = useMemo(() => {
+    const disabledList = settings.disabled_plugins || [];
+    const enabledTotal = ocrEnginesList.filter(
+      (e) => !disabledList.includes(e.id) && !disabledList.includes(`${e.id}_ocr`)
+    ).length;
+    return enabledTotal - visibleOcrEngines.length;
+  }, [ocrEnginesList, visibleOcrEngines, settings.disabled_plugins]);
 
   // Fallback if currently active single engine is hidden by filter
   useEffect(() => {
-    if (hideUnreadyOcr && ocrAvailability[activeSingleOcrEngine] === false) {
-      const firstReady = ocrEnginesList.find((e) => ocrAvailability[e.id] !== false);
+    if (hideUnreadyOcr && !isEngineReady(activeSingleOcrEngine)) {
+      const firstReady = visibleOcrEngines.find((e) => isEngineReady(e.id));
       if (firstReady && firstReady.id !== activeSingleOcrEngine) {
         setActiveSingleOcrEngine(firstReady.id);
       }
     }
-  }, [hideUnreadyOcr, ocrAvailability, activeSingleOcrEngine, ocrEnginesList]);
+  }, [hideUnreadyOcr, isEngineReady, activeSingleOcrEngine, visibleOcrEngines]);
+
+  // Ensure multi-OCR only contains ready engines when filter is active
+  useEffect(() => {
+    if (isMultiOcr && hideUnreadyOcr) {
+      setSelectedMultiOcrEngines((prev) => {
+        const readyOnly = prev.filter((id) => isEngineReady(id));
+        if (readyOnly.length === 0) {
+          const fallback = visibleOcrEngines[0]?.id || 'windows_ocr';
+          return [fallback];
+        }
+        return readyOnly.length !== prev.length ? readyOnly : prev;
+      });
+    }
+  }, [isMultiOcr, hideUnreadyOcr, isEngineReady, visibleOcrEngines]);
+
+  const nativeTranslatorPlugins = useMemo(
+    () => nativePlugins.filter((p) => p.has_translator && !(settings.disabled_plugins || []).includes(p.id)),
+    [nativePlugins, settings.disabled_plugins]
+  );
 
   const translationGroups = useMemo<SearchableSelectGroup[]>(
-    () => buildTranslationSelectGroups({ dynamicTranslators }),
-    [dynamicTranslators]
+    () =>
+      buildTranslationSelectGroups({
+        dynamicTranslators,
+        nativePlugins: nativeTranslatorPlugins,
+        disabledPlugins: settings.disabled_plugins,
+        deeplApiKey: settings.translation.deepl_api_key,
+        openaiApiKey: settings.translation.openai_api_key || settings.llm?.api_key,
+        openaiApiUrl: settings.translation.openai_api_url,
+        hideUnready: true,
+      }),
+    [
+      dynamicTranslators,
+      nativeTranslatorPlugins,
+      settings.disabled_plugins,
+      settings.translation.deepl_api_key,
+      settings.translation.openai_api_key,
+      settings.translation.openai_api_url,
+      settings.llm?.api_key,
+    ]
   );
+
+  // Fallback if currently active translation provider is unready / hidden
+  useEffect(() => {
+    const active = settings.translation.active_provider;
+    const isDeeplSelected =
+      active === 'DeepL' || active === 'deepl_translator' || active === 'plugin:deepl_translator';
+    const isCustomLlmSelected =
+      active === 'CustomLLM' ||
+      active === 'custom_llm_translator' ||
+      active === 'plugin:custom_llm_translator';
+    const isDeeplMissingKey = isDeeplSelected && !settings.translation.deepl_api_key?.trim();
+    const isLocalLlm = Boolean(
+      settings.translation.openai_api_url &&
+        (settings.translation.openai_api_url.includes('localhost') ||
+          settings.translation.openai_api_url.includes('127.0.0.1') ||
+          settings.translation.openai_api_url.includes('11434') ||
+          settings.translation.openai_api_url.includes('1234'))
+    );
+    const isLlmMissingKey =
+      isCustomLlmSelected &&
+      !isLocalLlm &&
+      !(settings.translation.openai_api_key?.trim() || settings.llm?.api_key?.trim());
+    const isPluginDisabled = (settings.disabled_plugins || []).some(
+      (p) => active === p || active === `plugin:${p}` || active === `dynamic:${p}`
+    );
+
+    if (isDeeplMissingKey || isLlmMissingKey || isPluginDisabled) {
+      onUpdateSettings({
+        ...settings,
+        translation: {
+          ...settings.translation,
+          active_provider: 'GoogleFree',
+        },
+      });
+    }
+  }, [
+    settings,
+    settings.translation.active_provider,
+    settings.translation.deepl_api_key,
+    settings.translation.openai_api_key,
+    settings.translation.openai_api_url,
+    settings.llm?.api_key,
+    settings.disabled_plugins,
+    onUpdateSettings,
+  ]);
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
     api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
+    api.getNativePlugins().then(setNativePlugins).catch(console.error);
 
     let unlisten: (() => void) | undefined;
     listen('google-captcha-solved', async () => {
@@ -1326,7 +1450,12 @@ export const OcrView = ({
           <div className="dense-card-header">
             <div className="dense-card-title">
               <Layers size={15} color="var(--accent)" />
-              <h3>Silniki OCR</h3>
+              <div className="flex items-center gap-1.5">
+                <h3>Silniki OCR</h3>
+                <span className="text-[10px] text-[var(--fg-dim)] hidden sm:inline" title="Wybór w tym miejscu natychmiast steruje operacjami OCR, skrótami klawiszowymi i nakładką HUD">
+                  (Główny silnik aplikacji)
+                </span>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -1396,7 +1525,7 @@ export const OcrView = ({
                 const isSelected = isMultiOcr
                   ? selectedMultiOcrEngines.includes(engine.id)
                   : activeSingleOcrEngine === engine.id;
-                const isReady = ocrAvailability[engine.id] !== false;
+                const isReady = isEngineReady(engine.id);
 
                 return (
                   <div
@@ -1420,7 +1549,7 @@ export const OcrView = ({
                         }
                       }
                     }}
-                    title={`${engine.label} - ${!isReady ? engine.unreadyReason : engine.desc}`}
+                    title={`${engine.label} (${engine.tag}) • ${isReady ? t('ocr.engineReady') : t('ocr.engineNeedsConfig', { reason: engine.unreadyReason })}\n${engine.desc}\n${t('ocr.presentation')}: ${engine.supportsInPlace ? t('ocr.presentationInPlaceOrBubble') : t('ocr.presentationBubbleOnly')}`}
                     className={`group relative flex items-center gap-2 px-2 py-1.5 rounded-lg border transition-all cursor-pointer select-none text-left ${
                       isSelected
                         ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
@@ -1491,7 +1620,7 @@ export const OcrView = ({
                             className="text-[8.5px] font-mono px-1 py-0.2 rounded border bg-amber-500/15 text-amber-400 border-amber-500/25 flex items-center gap-0.5 leading-none"
                             title={engine.unreadyReason}
                           >
-                            <AlertCircle size={8} /> Brak
+                            <AlertCircle size={8} /> {t('ocr.missingBadge')}
                           </span>
                         )}
                         <span
@@ -1531,27 +1660,6 @@ export const OcrView = ({
                   </div>
                 );
               })}
-            </div>
-
-            {/* OCR Mode / Status Banner pinned at bottom */}
-            <div className="mt-auto px-2 py-1 rounded bg-[var(--control-bg)]/40 border border-[var(--border)]/70 flex items-center justify-between text-[10.5px] text-[var(--fg-dim)]">
-              <span className="flex items-center gap-1.5 truncate">
-                <Cpu size={11} className="text-[var(--accent)] shrink-0" />
-                <span className="truncate">
-                  {isMultiOcr
-                    ? `Tryb Multi: ${selectedMultiOcrEngines.length} silników równolegle`
-                    : `Silnik: ${getOcrDisplayName(activeSingleOcrEngine)} (${ocrAvailability[activeSingleOcrEngine] !== false ? 'Gotowy do pracy' : 'Wymaga konfiguracji'})`}
-                </span>
-              </span>
-              {hideUnreadyOcr && hiddenCount > 0 && (
-                <button
-                  type="button"
-                  onClick={toggleHideUnreadyOcr}
-                  className="text-[var(--accent)] hover:underline font-medium text-[10px] ml-1 shrink-0 cursor-pointer"
-                >
-                  +{hiddenCount}
-                </button>
-              )}
             </div>
           </div>
 
@@ -1624,7 +1732,7 @@ export const OcrView = ({
                   label: 'Ekran (ROI)',
                   desc: 'Zrzut celownikiem',
                   icon: <Monitor size={13} />,
-                  title: 'Zaznacz celownikiem lub użyj zapisanego obszaru ekranu',
+                  title: 'Ekran (ROI)\nZaznacz myszą obszar na ekranie lub użyj zapisanego profilu współrzędnych.',
                 },
                 {
                   id: 'game_hook' as const,
@@ -1633,28 +1741,30 @@ export const OcrView = ({
                     ? (hookStatus.process_name || 'Podłączono')
                     : 'Zamiast OCR',
                   icon: <Gamepad2 size={13} color={hookStatus.is_attached ? '#10b981' : undefined} />,
-                  title: 'Przechwytuj tekst bezpośrednio z procesu gry lub Named Pipe (zamiast OCR)',
+                  title: hookStatus.is_attached
+                    ? `Gra / Text Hooker (Połączono)\nPodłączono do procesu: ${hookStatus.process_name || `PID ${hookStatus.pid}`}`
+                    : 'Gra / Text Hooker\nPrzechwytywanie tekstu bezpośrednio z silnika gry przez wstrzyknięcie DLL / Named Pipe (bez potrzeby OCR).',
                 },
                 {
                   id: 'clipboard' as const,
                   label: 'Schowek',
                   desc: 'Ze schowka Windows',
                   icon: <Clipboard size={13} />,
-                  title: 'Pobierz aktualny tekst schowka Windows i przetłumacz',
+                  title: 'Schowek Windows\nAutomatyczne pobranie tekstu lub obrazu ze schowka systemowego i natychmiastowe przetłumaczenie.',
                 },
                 {
                   id: 'voice' as const,
                   label: 'Głos / Mikrofon',
                   desc: isRecording ? `Nagrywa: ${recordingSeconds}s` : 'Speech-to-Text',
                   icon: <Mic size={13} color={isRecording ? '#ef4444' : undefined} />,
-                  title: 'Mów do mikrofonu, transkrybuj przez AI Whisper i tłumacz na żywo',
+                  title: 'Głos / Mikrofon (Speech-to-Text)\nMów do mikrofonu – zamiana mowy na tekst przez silnik Whisper AI oraz tłumaczenie na żywo.',
                 },
                 {
                   id: 'text' as const,
                   label: 'Pole tekstu',
                   desc: 'Wpisz lub wklej',
                   icon: <Radio size={13} />,
-                  title: 'Przetłumacz wpisany lub wklejony tekst bez robienia zrzutu',
+                  title: 'Pole tekstu\nRęczne wpisywanie lub wklejanie tekstu bezpośrednio do tłumaczenia (bez robienia zrzutu ekranu).',
                 },
               ].map((mode) => {
                 const isSelected = inputMode === mode.id;
@@ -1725,24 +1835,6 @@ export const OcrView = ({
                   </div>
                 );
               })}
-            </div>
-
-            {/* Input Mode Helper Banner */}
-            <div className="mt-auto px-2 py-1 rounded bg-[var(--control-bg)]/40 border border-[var(--border)]/70 flex items-center justify-between text-[10.5px]">
-              <span className="text-[var(--fg-dim)] flex items-center gap-1.5 truncate">
-                <Info size={11} className="text-[var(--accent)] shrink-0" />
-                <span className="truncate">
-                  {inputMode === 'screen'
-                    ? 'Celownik ROI: Zaznacz obszar myszą na ekranie lub użyj zapisanego profilu'
-                    : inputMode === 'game_hook'
-                    ? (hookStatus.is_attached ? `Podłączono do: ${hookStatus.process_name}` : 'Przechwytywanie tekstu bezpośrednio z silnika gry')
-                    : inputMode === 'clipboard'
-                    ? 'Schowek Windows: Automatyczne pobranie tekstu lub grafiki ze schowka'
-                    : inputMode === 'voice'
-                    ? 'Speech-to-Text: Zamiana mowy na tekst przez silnik Whisper AI'
-                    : 'Tylko tekst: Tłumaczenie wpisanego tekstu bez robienia zrzutu ekranu'}
-                </span>
-              </span>
             </div>
           </div>
 
@@ -1890,7 +1982,12 @@ export const OcrView = ({
               <div className="dense-card-header">
                 <div className="dense-card-title">
                   <Sparkles size={15} color="var(--accent)" />
-                  <h3>Dostawca & Języki</h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3>Dostawca & Języki</h3>
+                    <span className="text-[10px] text-[var(--fg-dim)] hidden sm:inline" title="Wybór w tym miejscu natychmiast steruje tłumaczeniami w aplikacji, skrótami i nakładką HUD">
+                      (Główny tłumacz)
+                    </span>
+                  </div>
                 </div>
                 <span className="pill calm text-[10px] flex items-center gap-1 font-medium" title={transMeta.description}>
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -2029,16 +2126,6 @@ export const OcrView = ({
                       <span>Dodaj</span>
                     </button>
                   </div>
-                </div>
-
-                {/* Translator Info Banner pinned at bottom */}
-                <div className="mt-auto px-2 py-1 rounded bg-[var(--control-bg)]/40 border border-[var(--border)]/70 flex items-center justify-between text-[10.5px]">
-                  <span className="text-[var(--fg-dim)] flex items-center gap-1.5 truncate">
-                    <Sparkles size={11} className="text-[var(--accent)] shrink-0" />
-                    <span className="truncate">
-                      {getTranslatorDisplayName(settings.translation.active_provider)} ({transMeta.badgeLabel}) • {transMeta.description}
-                    </span>
-                  </span>
                 </div>
               </div>
 
@@ -2313,7 +2400,15 @@ export const OcrView = ({
                         key={res.engine}
                         id={res.engine}
                         title={cleanEngine}
-                        badgeLabel={meta.badgeLabel}
+                        badgeLabel={
+                          meta.category === 'offline'
+                            ? t('ocr.tags.local')
+                            : meta.category === 'api_key'
+                            ? t('ocr.tags.apiKey')
+                            : meta.category === 'web_free'
+                            ? t('ocr.tags.webFree')
+                            : meta.badgeLabel
+                        }
                         badgeClass={meta.badgeClass}
                         success={res.success}
                         durationMs={res.duration_ms}
@@ -2364,7 +2459,7 @@ export const OcrView = ({
                   onChange={(e) => setOcrText(e.target.value)}
                   className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
                     fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
-                  } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
+                  } ${isMono ? 'font-mono' : 'content-font'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
                 />
               </>
             )}
@@ -2622,7 +2717,7 @@ export const OcrView = ({
                   onChange={(e) => setTranslatedText(e.target.value)}
                   className={`w-full flex-1 bg-transparent resize-none border-none outline-none ${
                     fontSize === 'sm' ? 'text-xs' : fontSize === 'lg' ? 'text-base' : 'text-sm'
-                  } ${isMono ? 'font-mono' : 'font-sans'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
+                  } ${isMono ? 'font-mono' : 'content-font'} text-[var(--fg)] placeholder:text-transparent leading-relaxed relative z-1`}
                 />
               </>
             )}

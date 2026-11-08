@@ -60,7 +60,6 @@ import {
   buildTranslationSelectGroups,
   cleanPluginName,
   areOcrIdsEquivalent,
-  BUILTIN_TRANSLATOR_IDS,
   getPluginExecutionMethod,
   type PluginExecutionMethod,
 } from '../../utils/engineCategories';
@@ -71,17 +70,19 @@ import { HelpTip } from '../common/HelpTip';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { setSettingField } from '../../utils/settings';
+import { ThemePickerDropdown } from './ThemePickerDropdown';
+import { FontPickerDropdown, FontStylePickerDropdown, type FontStyleOption } from './FontPickerDropdown';
+import type { SystemFontFamily } from '../../types';
 import {
   THEME_PRESETS,
   ACCENT_PRESETS,
   BG_PRESETS,
   FG_PRESETS,
-  UI_FONTS,
-  FONT_STYLES,
-  CONTENT_FONTS,
-  CODE_FONTS,
   applyThemeToDom,
   exportThemeConfig,
+  getPresetPalette,
+  DEFAULT_ADVANCED_UI_SETTINGS,
+  isAdvancedUiCustomized,
   type ThemePresetId,
 } from '../../utils/themeEngine';
 
@@ -118,11 +119,7 @@ interface SettingsViewProps {
   onOpenLogViewer?: () => void;
 }
 
-const BUILTIN_SPEECH_IDS = new Set([
-  'groq_whisper',
-  'openai_whisper',
-  'custom_whisper',
-]);
+
 
 /* ==========================================================================
    ChatGPT-Style Setting Row & Section Components
@@ -143,7 +140,7 @@ const SettingRow = ({
   badge,
   tooltipText,
 }: SettingRowProps) => (
-  <div className="chatgpt-setting-row">
+  <div className={`chatgpt-setting-row ${!description ? 'is-compact' : ''}`}>
     <div className="flex-1 min-w-0 pr-4">
       <div className="text-[13.5px] font-medium text-[var(--fg-heading)] flex items-center gap-2">
         <span>{label}</span>
@@ -232,7 +229,8 @@ export const SettingsView = ({
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const [currentPreset, setCurrentPreset] = useState<ThemePresetId>(() => {
-    return (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || (settings.ui?.theme_preset as ThemePresetId) || 'visiglot';
+    const raw = (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || (settings.ui?.theme_preset as ThemePresetId) || 'visiglot';
+    return (raw as string) === 'paper' ? 'visiglot' : raw;
   });
   const [currentAccent, setCurrentAccent] = useState<string>(() => {
     return localStorage.getItem('ocr_accent') || settings.ui?.accent_color || '#d97757';
@@ -244,7 +242,229 @@ export const SettingsView = ({
     return localStorage.getItem('ocr_fg') || settings.ui?.fg_color || '#faf9f5';
   });
   const [isAdvancedAppearanceOpen, setIsAdvancedAppearanceOpen] = useState(false);
-  const [copiedThemeToast, setCopiedThemeToast] = useState(false);
+
+  const currentPresetObj = useMemo(
+    () => THEME_PRESETS.find((p) => p.id === currentPreset) || THEME_PRESETS[0],
+    [currentPreset]
+  );
+  const currentPresetPalette = useMemo(() => {
+    const effectiveMode: 'dark' | 'light' =
+      formData.ui.theme === 'light'
+        ? 'light'
+        : formData.ui.theme === 'dark'
+          ? 'dark'
+          : typeof window !== 'undefined' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+    return getPresetPalette(currentPresetObj, effectiveMode);
+  }, [currentPresetObj, formData.ui.theme]);
+
+  // Synchronize internal appearance state when settings.ui changes externally (e.g. sidebar theme toggle)
+  useEffect(() => {
+    if (!settings.ui) return;
+    const incomingTheme = settings.ui.theme;
+    if (incomingTheme && incomingTheme !== formData.ui.theme) {
+      const activePresetId =
+        (settings.ui.theme_preset as ThemePresetId) ||
+        (formData.ui.theme_preset as ThemePresetId) ||
+        currentPreset ||
+        'visiglot';
+      const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
+      const effectiveMode: 'dark' | 'light' =
+        incomingTheme === 'light'
+          ? 'light'
+          : incomingTheme === 'dark'
+            ? 'dark'
+            : typeof window !== 'undefined' &&
+                window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      const palette = getPresetPalette(preset, effectiveMode);
+
+      setCurrentPreset(activePresetId);
+      setCurrentAccent(settings.ui.accent_color || palette.accent);
+      setCurrentBg(settings.ui.bg_color || palette.bg);
+      setCurrentFg(settings.ui.fg_color || palette.fgHeading);
+
+      setFormData((prev) => ({
+        ...prev,
+        ui: {
+          ...prev.ui,
+          ...settings.ui,
+          theme: incomingTheme,
+          theme_preset: activePresetId,
+          accent_color: settings.ui.accent_color || palette.accent,
+          bg_color: settings.ui.bg_color || palette.bg,
+          fg_color: settings.ui.fg_color || palette.fgHeading,
+        },
+      }));
+    }
+  }, [
+    settings.ui,
+    settings.ui?.theme,
+    settings.ui?.theme_preset,
+    settings.ui?.accent_color,
+    settings.ui?.bg_color,
+    settings.ui?.fg_color,
+    currentPreset,
+    formData.ui.theme,
+    formData.ui.theme_preset,
+  ]);
+
+  // Persistent Settings Sidebar Width with clamp and localStorage
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('visiglot_settings_sidebar_width');
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (!isNaN(parsed) && parsed >= 230 && parsed <= 450) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return 280;
+  });
+
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [isResizerHovered, setIsResizerHovered] = useState(false);
+  const resizeStartXRef = useRef(0);
+  const resizeStartWidthRef = useRef(280);
+
+  const handleResizerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsResizingSidebar(true);
+    resizeStartXRef.current = e.clientX;
+    resizeStartWidthRef.current = sidebarWidth;
+    document.body.classList.add('resizing-sidebar');
+  };
+
+  const handleResizerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setSidebarWidth((w) => Math.max(230, w - 10));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setSidebarWidth((w) => Math.min(450, w + 10));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setSidebarWidth(280);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('visiglot_settings_sidebar_width', String(sidebarWidth));
+    } catch {}
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!isResizingSidebar) return;
+
+    const isRtl = document.documentElement.dir === 'rtl';
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const rawDeltaX = e.clientX - resizeStartXRef.current;
+      const deltaX = isRtl ? -rawDeltaX : rawDeltaX;
+      const newWidth = Math.max(230, Math.min(450, resizeStartWidthRef.current + deltaX));
+      setSidebarWidth(newWidth);
+    };
+
+    const handlePointerUp = () => {
+      setIsResizingSidebar(false);
+      document.body.classList.remove('resizing-sidebar');
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [isResizingSidebar]);
+
+  const [themeFeedback, setThemeFeedback] = useState<{
+    type: 'copy' | 'export';
+    message: string;
+  } | null>(null);
+  const themeFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [systemFonts, setSystemFonts] = useState<string[]>([]);
+  const [systemFontFamilies, setSystemFontFamilies] = useState<SystemFontFamily[]>([]);
+
+  useEffect(() => {
+    api.getSystemFontFamilies().then((families) => {
+      if (families && families.length > 0) {
+        setSystemFontFamilies(families);
+        setSystemFonts(families.map((f) => f.name));
+      } else {
+        api.getSystemFonts().then((fonts) => {
+          if (fonts && fonts.length > 0) {
+            setSystemFonts(fonts);
+          }
+        });
+      }
+    });
+  }, []);
+
+  const getStylesForFamily = (familyName: string): FontStyleOption[] => {
+    const clean = (familyName || 'system').trim();
+    if (clean === 'system') {
+      const segoe = systemFontFamilies.find((f) => f.name.toLowerCase() === 'segoe ui');
+      if (segoe && segoe.styles.length > 0) {
+        return segoe.styles.map((s) => ({
+          label: s.name,
+          value: s.name,
+          weight: s.weight,
+          style: s.style,
+        }));
+      }
+      return [
+        { label: 'Regular', value: 'Regular', weight: 400, style: 'normal' },
+        { label: 'Italic', value: 'Italic', weight: 400, style: 'italic' },
+        { label: 'Semibold', value: 'Semibold', weight: 600, style: 'normal' },
+        { label: 'Bold', value: 'Bold', weight: 700, style: 'normal' },
+      ];
+    }
+
+    const matched = systemFontFamilies.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+    if (matched && matched.styles.length > 0) {
+      return matched.styles.map((s) => ({
+        label: s.name,
+        value: s.name,
+        weight: s.weight,
+        style: s.style,
+      }));
+    }
+
+    return [
+      { label: 'Regular', value: 'Regular', weight: 400, style: 'normal' },
+      { label: 'Italic', value: 'Italic', weight: 400, style: 'italic' },
+      { label: 'Bold', value: 'Bold', weight: 700, style: 'normal' },
+    ];
+  };
+
+  const showThemeFeedback = (type: 'copy' | 'export', message: string) => {
+    if (themeFeedbackTimerRef.current) {
+      clearTimeout(themeFeedbackTimerRef.current);
+    }
+    setThemeFeedback({ type, message });
+    themeFeedbackTimerRef.current = setTimeout(() => {
+      setThemeFeedback(null);
+    }, 2200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (themeFeedbackTimerRef.current) {
+        clearTimeout(themeFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const accentPickerRef = useRef<HTMLInputElement>(null);
   const bgPickerRef = useRef<HTMLInputElement>(null);
@@ -259,6 +479,11 @@ export const SettingsView = ({
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
   const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
   const [copiedPluginId, setCopiedPluginId] = useState(false);
+  const [showPluginConfigSecret, setShowPluginConfigSecret] = useState(false);
+
+  useEffect(() => {
+    setShowPluginConfigSecret(false);
+  }, [selectedPluginKey]);
 
   useEffect(() => {
     applyThemeToDom(formData.ui);
@@ -266,11 +491,37 @@ export const SettingsView = ({
 
   const handleModeSelect = useCallback((mode: 'system' | 'light' | 'dark') => {
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, theme: mode };
+      const effectiveMode: 'dark' | 'light' =
+        mode === 'light'
+          ? 'light'
+          : mode === 'dark'
+            ? 'dark'
+            : typeof window !== 'undefined' &&
+                window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+
+      const activePresetId = (prev.ui.theme_preset as ThemePresetId) || currentPreset || 'visiglot';
+      const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
+      const palette = getPresetPalette(preset, effectiveMode);
+
+      setCurrentAccent(palette.accent);
+      setCurrentBg(palette.bg);
+      setCurrentFg(palette.fgHeading);
+
+      const nextUi = {
+        ...prev.ui,
+        theme: mode,
+        theme_preset: activePresetId,
+        accent_color: palette.accent,
+        bg_color: palette.bg,
+        fg_color: palette.fgHeading,
+      };
       applyThemeToDom(nextUi);
       return { ...prev, ui: nextUi };
     });
-  }, []);
+  }, [currentPreset]);
 
   const handleAccentChange = (accent: string) => {
     setCurrentAccent(accent);
@@ -303,17 +554,32 @@ export const SettingsView = ({
     setCurrentPreset(preset);
     const matched = THEME_PRESETS.find((p) => p.id === preset);
     if (matched) {
-      setCurrentAccent(matched.accent);
-      setCurrentBg(matched.bg);
-      setCurrentFg(matched.fgHeading);
       setFormData((prev) => {
+        const currentMode = prev.ui.theme || 'dark';
+        const effectiveMode: 'dark' | 'light' =
+          currentMode === 'light'
+            ? 'light'
+            : currentMode === 'dark'
+              ? 'dark'
+              : typeof window !== 'undefined' &&
+                  window.matchMedia &&
+                  window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+
+        const palette = getPresetPalette(matched, effectiveMode);
+
+        setCurrentAccent(palette.accent);
+        setCurrentBg(palette.bg);
+        setCurrentFg(palette.fgHeading);
+
         const nextUi = {
           ...prev.ui,
-          theme: matched.theme,
+          theme: currentMode, // Preserves active mode, does NOT force matched.theme!
           theme_preset: preset,
-          accent_color: matched.accent,
-          bg_color: matched.bg,
-          fg_color: matched.fgHeading,
+          accent_color: palette.accent,
+          bg_color: palette.bg,
+          fg_color: palette.fgHeading,
         };
         applyThemeToDom(nextUi);
         return { ...prev, ui: nextUi };
@@ -323,7 +589,15 @@ export const SettingsView = ({
 
   const handleFontFamilyChange = (font: string) => {
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, font_family: font };
+      const familyStyles = getStylesForFamily(font);
+      const currentStyle = prev.ui.ui_font_style || '';
+      const hasCurrent = familyStyles.some(
+        (s) =>
+          s.value.toLowerCase() === currentStyle.toLowerCase() ||
+          s.label.toLowerCase() === currentStyle.toLowerCase()
+      );
+      const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
+      const nextUi = { ...prev.ui, font_family: font, ui_font_style: nextStyle };
       applyThemeToDom(nextUi);
       return { ...prev, ui: nextUi };
     });
@@ -373,7 +647,16 @@ export const SettingsView = ({
 
   const handleContentFontChange = (font: string) => {
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, content_font: font };
+      const resolvedFamily = font === 'same_as_ui' ? (prev.ui.font_family || 'system') : font;
+      const familyStyles = getStylesForFamily(resolvedFamily);
+      const currentStyle = prev.ui.content_font_style || '';
+      const hasCurrent = familyStyles.some(
+        (s) =>
+          s.value.toLowerCase() === currentStyle.toLowerCase() ||
+          s.label.toLowerCase() === currentStyle.toLowerCase()
+      );
+      const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
+      const nextUi = { ...prev.ui, content_font: font, content_font_style: nextStyle };
       applyThemeToDom(nextUi);
       return { ...prev, ui: nextUi };
     });
@@ -389,7 +672,15 @@ export const SettingsView = ({
 
   const handleCodeFontChange = (font: string) => {
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, code_font: font };
+      const familyStyles = getStylesForFamily(font);
+      const currentStyle = prev.ui.code_font_style || '';
+      const hasCurrent = familyStyles.some(
+        (s) =>
+          s.value.toLowerCase() === currentStyle.toLowerCase() ||
+          s.label.toLowerCase() === currentStyle.toLowerCase()
+      );
+      const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
+      const nextUi = { ...prev.ui, code_font: font, code_font_style: nextStyle };
       applyThemeToDom(nextUi);
       return { ...prev, ui: nextUi };
     });
@@ -435,6 +726,21 @@ export const SettingsView = ({
     });
   };
 
+  const isAdvancedCustomized = useMemo(() => {
+    return isAdvancedUiCustomized(formData.ui);
+  }, [formData.ui]);
+
+  const handleResetAdvancedAppearance = () => {
+    setFormData((prev) => {
+      const nextUi = {
+        ...prev.ui,
+        ...DEFAULT_ADVANCED_UI_SETTINGS,
+      };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
   const handleCopyThemeConfig = async () => {
     try {
       const config = JSON.stringify(
@@ -463,8 +769,7 @@ export const SettingsView = ({
         2
       );
       await navigator.clipboard.writeText(config);
-      setCopiedThemeToast(true);
-      setTimeout(() => setCopiedThemeToast(false), 2000);
+      showThemeFeedback('copy', 'Skopiowano motyw!');
     } catch {
       // fallback
     }
@@ -472,6 +777,7 @@ export const SettingsView = ({
 
   const handleExportTheme = () => {
     exportThemeConfig(formData.ui);
+    showThemeFeedback('export', 'Zapisano motyw!');
   };
 
   const updateSetting = useCallback(
@@ -506,6 +812,19 @@ export const SettingsView = ({
     return p;
   })();
 
+  const speechBadge = useMemo(() => {
+    if (!normalizedSpeechProvider) return null;
+    const p = normalizedSpeechProvider.toLowerCase();
+    if (p.includes('groq')) return 'Groq';
+    if (p.includes('openai')) return 'OpenAI';
+    if (p.includes('custom')) return 'Custom';
+    const clean = normalizedSpeechProvider
+      .replace(/^plugin:/i, '')
+      .replace(/_?whisper/i, '')
+      .trim();
+    return clean ? clean : 'STT';
+  }, [normalizedSpeechProvider]);
+
   const normalizedTranslationProvider = (() => {
     const p = formData.translation.active_provider;
     if (p === 'plugin:google_free_translator' || p === 'google_free_translator') return 'GoogleFree';
@@ -535,6 +854,7 @@ export const SettingsView = ({
     isReloading: isReloadingPlugins,
     reloadMsg: pluginReloadMsg,
     handleReload: handleReloadPlugins,
+    togglePlugin: toggleTranslatorEngine,
   } = usePluginReloader({
     load: api.getDynamicTranslators,
     reload: api.reloadDynamicTranslators,
@@ -557,6 +877,10 @@ export const SettingsView = ({
     toggleOcrEngine(id, currentEnabled, api.toggleDynamicOcrEngine, 'Błąd zmiany stanu wtyczki OCR');
   }, [toggleOcrEngine]);
 
+  const handleToggleTranslatorEngine = useCallback((id: string, currentEnabled: boolean) => {
+    toggleTranslatorEngine(id, currentEnabled, api.toggleDynamicTranslator, 'Błąd zmiany stanu wtyczki tłumacza');
+  }, [toggleTranslatorEngine]);
+
   const {
     plugins: nativePlugins,
     isReloading: isReloadingNative,
@@ -567,6 +891,21 @@ export const SettingsView = ({
     reload: api.reloadNativePlugins,
     formatSuccessMessage: (count) => `Przeładowano (${count} wtyczek natywnych)`,
   });
+
+  const handleToggleNativePlugin = useCallback((id: string, nextEnabled: boolean) => {
+    const currentDisabled = formData.disabled_plugins || [];
+    let updatedDisabled: string[];
+    if (!nextEnabled) {
+      updatedDisabled = currentDisabled.includes(id) ? currentDisabled : [...currentDisabled, id];
+    } else {
+      updatedDisabled = currentDisabled.filter((pId) => pId !== id);
+    }
+    setFormData((prev) => {
+      const next = { ...prev, disabled_plugins: updatedDisabled };
+      onUpdateSettings(next);
+      return next;
+    });
+  }, [formData.disabled_plugins, onUpdateSettings]);
 
   const nativeTranslatorPlugins = useMemo(
     () => nativePlugins.filter((p) => p.has_translator),
@@ -1151,21 +1490,7 @@ export const SettingsView = ({
     };
   }, [stopMicTest, stopSttTest]);
 
-  const handleSelectTranslatorPlugin = (plugin: NativePluginInfo) => {
-    const isBuiltin = BUILTIN_TRANSLATOR_IDS.has(plugin.id);
-    const provider = isBuiltin ? plugin.id : `plugin:${plugin.id}`;
-    updateSetting('translation', 'active_provider', provider);
-  };
 
-  const handleSelectOcrPlugin = (plugin: NativePluginInfo) => {
-    updateSetting('ocr', 'active_engine', plugin.id);
-  };
-
-  const handleSelectSpeechPlugin = (plugin: NativePluginInfo) => {
-    const isBuiltin = BUILTIN_SPEECH_IDS.has(plugin.id);
-    const provider = isBuiltin ? plugin.id : `plugin:${plugin.id}`;
-    updateSetting('speech', 'active_provider', provider as AppSettings['speech']['active_provider']);
-  };
 
   const isTranslatorPluginSelected = (plugin: NativePluginInfo) => {
     return (
@@ -1302,8 +1627,15 @@ export const SettingsView = ({
     const items: UnifiedPluginItem[] = [];
 
     // 1. Native OCR plugins
+    const seenOcr = new Set<string>();
     nativeOcrPlugins.forEach((p) => {
+      const cleanName = cleanPluginName(p.name).toLowerCase();
+      if (seenOcr.has(cleanName) || seenOcr.has(p.id.toLowerCase())) return;
+      seenOcr.add(cleanName);
+      seenOcr.add(p.id.toLowerCase());
+
       const isSelected = isOcrPluginSelected(p);
+      const isPluginDisabled = (formData.disabled_plugins || []).includes(p.id);
       const friendlyDesc =
         p.id === 'windows_ocr'
           ? 'Wbudowany, błyskawiczny silnik Windows Media OCR z obsługą nakładki HUD In-Place (0 ms Zero-Copy)'
@@ -1334,7 +1666,7 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
-        enabled: isSelected,
+        enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
         developer: getPluginDeveloper(p.id),
@@ -1343,13 +1675,20 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'ocr', p.id),
-        onSelectMain: () => handleSelectOcrPlugin(p),
+        onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
       });
     });
 
     // 2. Native Translator plugins
+    const seenTrans = new Set<string>();
     nativeTranslatorPlugins.forEach((p) => {
+      const cleanName = cleanPluginName(p.name).toLowerCase();
+      if (seenTrans.has(cleanName) || seenTrans.has(p.id.toLowerCase())) return;
+      seenTrans.add(cleanName);
+      seenTrans.add(p.id.toLowerCase());
+
       const isSelected = isTranslatorPluginSelected(p);
+      const isPluginDisabled = (formData.disabled_plugins || []).includes(p.id);
       const friendlyDesc =
         p.id === 'google_free_translator'
           ? 'Błyskawiczny darmowy tłumacz Google Translate bez konieczności podawania klucza API'
@@ -1376,7 +1715,7 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
-        enabled: isSelected,
+        enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
         developer: getPluginDeveloper(p.id),
@@ -1385,13 +1724,20 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'translator', p.id),
-        onSelectMain: () => handleSelectTranslatorPlugin(p),
+        onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
       });
     });
 
     // 3. Native Speech plugins
+    const seenSpeech = new Set<string>();
     nativeSpeechPlugins.forEach((p) => {
+      const cleanName = cleanPluginName(p.name).toLowerCase();
+      if (seenSpeech.has(cleanName) || seenSpeech.has(p.id.toLowerCase())) return;
+      seenSpeech.add(cleanName);
+      seenSpeech.add(p.id.toLowerCase());
+
       const isSelected = isSpeechPluginSelected(p);
+      const isPluginDisabled = (formData.disabled_plugins || []).includes(p.id);
       const friendlyDesc =
         p.id === 'groq_whisper'
           ? 'Ultraszybka transkrypcja mowy Whisper w chmurze Groq LPU'
@@ -1416,7 +1762,7 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
-        enabled: isSelected,
+        enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="speech" size={22} />,
         developer: getPluginDeveloper(p.id),
@@ -1425,7 +1771,7 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'speech', p.id),
-        onSelectMain: () => handleSelectSpeechPlugin(p),
+        onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
       });
     });
 
@@ -1459,12 +1805,7 @@ export const SettingsView = ({
         filePath: p.path || `extensions/translators/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
         supportedMethods: getPluginMethods('dynamic', 'translator', p.id),
-        onSelectMain: () => updateSetting('translation', 'active_provider', `dynamic:${p.id}`),
-        onToggle: (enabled: boolean) => {
-          if (enabled) {
-            updateSetting('translation', 'active_provider', `dynamic:${p.id}`);
-          }
-        },
+        onToggle: () => handleToggleTranslatorEngine(p.id, p.enabled ?? true),
       });
     });
 
@@ -1495,7 +1836,6 @@ export const SettingsView = ({
         filePath: p.path || `extensions/ocr/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
         supportedMethods: getPluginMethods('dynamic', 'ocr', p.id),
-        onSelectMain: () => updateSetting('ocr', 'active_engine', `dynamic:${p.id}`),
         onToggle: () => handleToggleOcrEngine(p.id, p.enabled),
       });
     });
@@ -1510,13 +1850,13 @@ export const SettingsView = ({
     formData.ocr.active_engine,
     formData.translation.active_provider,
     formData.speech.active_provider,
+    formData.disabled_plugins,
     isOcrPluginSelected,
     isTranslatorPluginSelected,
     isSpeechPluginSelected,
-    updateSetting,
-    handleSelectOcrPlugin,
-    handleSelectTranslatorPlugin,
-    handleSelectSpeechPlugin,
+    handleToggleNativePlugin,
+    handleToggleTranslatorEngine,
+    handleToggleOcrEngine,
     handleToggleOcrEngine,
   ]);
 
@@ -1710,14 +2050,14 @@ export const SettingsView = ({
             label: 'Rozpoznawanie tekstu (OCR)',
             icon: Camera,
             badge: enabledOcrCount > 0 ? enabledOcrCount : null,
-            keywords: ['ocr', 'tesseract', 'baidu', 'google', 'capture2text', 'filtry', 'regex'],
+            keywords: ['ocr', 'tekst', 'rozpoznawanie', 'tesseract', 'baidu', 'google', 'capture2text', 'filtry', 'regex'],
           },
           {
             id: 'translation' as const,
-            label: 'Tłumaczenia (Translation)',
+            label: 'Tłumaczenia tekstu',
             icon: Languages,
             badge: dynamicTranslators.length > 0 ? `+${dynamicTranslators.length}` : null,
-            keywords: ['tłumacz', 'deepl', 'google', 'schowek', 'język', 'pary', 'presety'],
+            keywords: ['tłumacz', 'tłumaczenia', 'translation', 'deepl', 'google', 'schowek', 'język', 'pary', 'presety'],
           },
           {
             id: 'llm' as const,
@@ -1737,8 +2077,8 @@ export const SettingsView = ({
             id: 'speech' as const,
             label: 'Rozpoznawanie mowy (STT)',
             icon: Mic,
-            badge: normalizedSpeechProvider,
-            keywords: ['mowa', 'stt', 'mikrofon', 'whisper', 'groq', 'audio', 'edge'],
+            badge: speechBadge,
+            keywords: ['mowa', 'stt', 'transkrypcja', 'speech', 'mikrofon', 'whisper', 'groq', 'audio', 'edge'],
           },
         ],
       },
@@ -1765,7 +2105,7 @@ export const SettingsView = ({
     [
       enabledOcrCount,
       dynamicTranslators.length,
-      normalizedSpeechProvider,
+      speechBadge,
       nativeTranslatorPlugins.length,
       nativeOcrPlugins.length,
       nativeSpeechPlugins.length,
@@ -1794,7 +2134,14 @@ export const SettingsView = ({
       {/* ====================================================================
           LEFT SIDEBAR: ChatGPT-Style Settings Navigation
           ==================================================================== */}
-      <div className="chatgpt-settings-sidebar">
+      <div
+        className="chatgpt-settings-sidebar"
+        style={{
+          width: `${sidebarWidth}px`,
+          minWidth: `${sidebarWidth}px`,
+          maxWidth: `${sidebarWidth}px`,
+        }}
+      >
         {/* Top Header */}
         <div className="p-3.5 pb-2 flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-1">
@@ -1853,19 +2200,21 @@ export const SettingsView = ({
                     type="button"
                     onClick={() => setActiveTab(item.id as SettingsTabId)}
                     className={`chatgpt-nav-item ${isActive ? 'active' : ''}`}
+                    title={item.label}
                   >
                     <IconComponent
                       size={16}
-                      className={isActive ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'}
+                      className={`shrink-0 ${isActive ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'}`}
                     />
-                    <span className="flex-1 truncate">{item.label}</span>
-                    {item.badge && (
+                    <span className="flex-1 truncate text-left">{item.label}</span>
+                    {item.badge != null && item.badge !== '' && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded font-mono font-medium ${
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium shrink-0 max-w-[76px] truncate ${
                           isActive
                             ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
                             : 'bg-[var(--border)]/40 text-[var(--fg-dim)]'
                         }`}
+                        title={typeof item.badge === 'string' ? item.badge : undefined}
                       >
                         {item.badge}
                       </span>
@@ -1901,6 +2250,23 @@ export const SettingsView = ({
               <span>{t('settings.saveSettings')}</span>
             </button>
           </div>
+        </div>
+
+        {/* Resize Divider Handle */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Zmień szerokość panelu bocznego ustawień"
+          tabIndex={0}
+          className={`settings-sidebar-resize-handle ${isResizingSidebar ? 'is-dragging' : ''} ${isResizerHovered ? 'is-hovered' : ''}`}
+          onPointerDown={handleResizerPointerDown}
+          onDoubleClick={() => setSidebarWidth(280)}
+          onKeyDown={handleResizerKeyDown}
+          onMouseEnter={() => setIsResizerHovered(true)}
+          onMouseLeave={() => setIsResizerHovered(false)}
+          title="Przeciągnij, aby zmienić szerokość panelu. Kliknij dwukrotnie, aby zresetować (280px)."
+        >
+          <div className="settings-sidebar-resize-handle-bar" />
         </div>
       </div>
 
@@ -2060,23 +2426,33 @@ export const SettingsView = ({
                         type="button"
                         title="System (Automatyczny)"
                         onClick={() => handleModeSelect('system')}
-                        className={`w-[66px] h-[44px] rounded-lg overflow-hidden flex border transition-all cursor-pointer relative ${
+                        className={`w-[68px] h-[46px] rounded-lg overflow-hidden flex border transition-all cursor-pointer relative ${
                           formData.ui.theme === 'system'
                             ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
                             : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
                         }`}
                       >
                         {/* Left: Light */}
-                        <div className="w-1/2 h-full bg-[#f8f8f6] p-1.5 flex flex-col gap-1 border-r border-black/10">
-                          <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
-                          <div className="w-full h-0.5 rounded-full bg-neutral-300" />
-                          <div className="w-3/4 h-0.5 rounded-full bg-neutral-300" />
+                        <div className="w-1/2 h-full bg-[#f8f8f6] p-1.5 flex flex-col justify-between border-r border-black/10">
+                          <div className="w-2.5 h-2.5 rounded-full border border-black/15 bg-white flex items-center justify-center">
+                            <div className="w-1 h-1 rounded-full bg-[var(--accent)]" />
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <div className="w-full h-0.5 rounded-full bg-[var(--accent)]" />
+                            <div className="w-4/5 h-0.5 rounded-full bg-neutral-300" />
+                            <div className="w-3/5 h-0.5 rounded-full bg-neutral-300" />
+                          </div>
                         </div>
                         {/* Right: Dark */}
-                        <div className="w-1/2 h-full bg-[#1e1e1e] p-1.5 flex flex-col gap-1">
-                          <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
-                          <div className="w-full h-0.5 rounded-full bg-neutral-600" />
-                          <div className="w-3/4 h-0.5 rounded-full bg-neutral-600" />
+                        <div className="w-1/2 h-full bg-[#181818] p-1.5 flex flex-col justify-between">
+                          <div className="w-2.5 h-2.5 rounded-full border border-white/20 bg-neutral-800 flex items-center justify-center">
+                            <div className="w-1 h-1 rounded-full bg-[var(--accent)]" />
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <div className="w-full h-0.5 rounded-full bg-[var(--accent)]" />
+                            <div className="w-4/5 h-0.5 rounded-full bg-neutral-600" />
+                            <div className="w-3/5 h-0.5 rounded-full bg-neutral-600" />
+                          </div>
                         </div>
                       </button>
 
@@ -2085,19 +2461,20 @@ export const SettingsView = ({
                         type="button"
                         title="Jasny"
                         onClick={() => handleModeSelect('light')}
-                        className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#ffffff] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
+                        className={`w-[68px] h-[46px] rounded-lg overflow-hidden bg-[#ffffff] p-1.5 flex flex-col justify-between border transition-all cursor-pointer relative ${
                           formData.ui.theme === 'light'
                             ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
                             : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="w-3 h-1 rounded-full bg-blue-500" />
-                          <div className="w-1.5 h-1.5 rounded-full bg-neutral-300" />
+                        <div className="w-2.5 h-2.5 rounded-full border border-black/15 bg-neutral-100 flex items-center justify-center">
+                          <div className="w-1 h-1 rounded-full bg-blue-500" />
                         </div>
-                        <div className="w-full h-0.5 rounded-full bg-neutral-200 mt-0.5" />
-                        <div className="w-4/5 h-0.5 rounded-full bg-neutral-200" />
-                        <div className="w-3/5 h-0.5 rounded-full bg-neutral-200" />
+                        <div className="flex flex-col gap-0.5">
+                          <div className="w-full h-0.5 rounded-full bg-blue-500" />
+                          <div className="w-4/5 h-0.5 rounded-full bg-neutral-300" />
+                          <div className="w-3/5 h-0.5 rounded-full bg-neutral-300" />
+                        </div>
                       </button>
 
                       {/* 3. Dark Thumbnail */}
@@ -2105,67 +2482,81 @@ export const SettingsView = ({
                         type="button"
                         title="Ciemny"
                         onClick={() => handleModeSelect('dark')}
-                        className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#1e1e1e] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
+                        className={`w-[68px] h-[46px] rounded-lg overflow-hidden bg-[#181818] p-1.5 flex flex-col justify-between border transition-all cursor-pointer relative ${
                           formData.ui.theme === 'dark'
                             ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
                             : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="w-3 h-1 rounded-full bg-blue-400" />
-                          <div className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
+                        <div className="w-2.5 h-2.5 rounded-full border border-white/20 bg-neutral-800 flex items-center justify-center">
+                          <div className="w-1 h-1 rounded-full bg-blue-400" />
                         </div>
-                        <div className="w-full h-0.5 rounded-full bg-neutral-700 mt-0.5" />
-                        <div className="w-4/5 h-0.5 rounded-full bg-neutral-700" />
-                        <div className="w-3/5 h-0.5 rounded-full bg-neutral-700" />
+                        <div className="flex flex-col gap-0.5">
+                          <div className="w-full h-0.5 rounded-full bg-blue-400" />
+                          <div className="w-4/5 h-0.5 rounded-full bg-neutral-600" />
+                          <div className="w-3/5 h-0.5 rounded-full bg-neutral-600" />
+                        </div>
                       </button>
                     </div>
                   </div>
                 </div>
 
                 {/* Card 2: Visual Style Options */}
-                <div className="chatgpt-card">
+                <div className="chatgpt-card !overflow-visible relative z-30">
                   {/* Row 1: Motyw */}
-                  <div className="chatgpt-setting-row">
+                  <div className="chatgpt-setting-row is-compact">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw</div>
                     <div className="flex items-center gap-2">
+                      {themeFeedback && (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-[var(--accent)] px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap animate-in fade-in zoom-in-95 duration-150">
+                          <Check size={11} strokeWidth={2.5} />
+                          {themeFeedback.message}
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={handleExportTheme}
                         title="Pobierz konfigurację motywu jako plik JSON"
                         className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
                       >
-                        <Download size={14} />
+                        {themeFeedback?.type === 'export' ? (
+                          <Check size={14} className="text-emerald-400" />
+                        ) : (
+                          <Download size={14} />
+                        )}
                       </button>
                       <button
                         type="button"
                         onClick={handleCopyThemeConfig}
                         title="Kopiuj konfigurację motywu do schowka"
-                        className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer relative"
+                        className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
                       >
-                        <Copy size={14} />
-                        {copiedThemeToast && (
-                          <span className="absolute -top-7 left-1/2 -translate-x-1/2 bg-[var(--accent)] text-white text-[10px] font-semibold px-2 py-0.5 rounded shadow-md whitespace-nowrap pointer-events-none">
-                            Skopiowano!
-                          </span>
+                        {themeFeedback?.type === 'copy' ? (
+                          <Check size={14} className="text-emerald-400" />
+                        ) : (
+                          <Copy size={14} />
                         )}
                       </button>
-                      <select
-                        value={currentPreset}
-                        onChange={(e) => handlePresetChange(e.target.value as ThemePresetId)}
-                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                      >
-                        {THEME_PRESETS.map((preset) => (
-                          <option key={preset.id} value={preset.id}>
-                            Aa {preset.name}
-                          </option>
-                        ))}
-                      </select>
+                      <ThemePickerDropdown
+                        currentPresetId={currentPreset}
+                        onSelectPreset={handlePresetChange}
+                        currentMode={
+                          formData.ui.theme === 'light'
+                            ? 'light'
+                            : formData.ui.theme === 'dark'
+                              ? 'dark'
+                              : typeof window !== 'undefined' &&
+                                  window.matchMedia &&
+                                  window.matchMedia('(prefers-color-scheme: dark)').matches
+                                ? 'dark'
+                                : 'light'
+                        }
+                      />
                     </div>
                   </div>
 
                   {/* Row 2: Akcent */}
-                  <div className="chatgpt-setting-row">
+                  <div className="chatgpt-setting-row is-compact">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
                     <div className="flex items-center gap-2.5">
                       <input
@@ -2199,7 +2590,11 @@ export const SettingsView = ({
                           </option>
                         ))}
                         {!ACCENT_PRESETS.some((p) => p.value.toLowerCase() === currentAccent.toLowerCase()) && (
-                          <option value={currentAccent}>Własny ({currentAccent})</option>
+                          <option value={currentAccent}>
+                            {currentPresetPalette && currentPresetPalette.accent.toLowerCase() === currentAccent.toLowerCase()
+                              ? `Domyślny motywu (${currentPresetObj.name} - ${currentAccent})`
+                              : `Własny (${currentAccent})`}
+                          </option>
                         )}
                         <option value="custom">Wybierz z palety...</option>
                       </select>
@@ -2207,7 +2602,7 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 3: Tło */}
-                  <div className="chatgpt-setting-row">
+                  <div className="chatgpt-setting-row is-compact">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
                     <div className="flex items-center gap-2.5">
                       <input
@@ -2241,7 +2636,11 @@ export const SettingsView = ({
                           </option>
                         ))}
                         {!BG_PRESETS.some((p) => p.value.toLowerCase() === currentBg.toLowerCase()) && (
-                          <option value={currentBg}>Własny ({currentBg})</option>
+                          <option value={currentBg}>
+                            {currentPresetPalette && currentPresetPalette.bg.toLowerCase() === currentBg.toLowerCase()
+                              ? `Domyślny motywu (${currentPresetObj.name} - ${currentBg})`
+                              : `Własny (${currentBg})`}
+                          </option>
                         )}
                         <option value="custom">Wybierz z palety...</option>
                       </select>
@@ -2249,7 +2648,7 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 4: Pierwszy plan */}
-                  <div className="chatgpt-setting-row">
+                  <div className="chatgpt-setting-row is-compact">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
                     <div className="flex items-center gap-2.5">
                       <input
@@ -2283,7 +2682,11 @@ export const SettingsView = ({
                           </option>
                         ))}
                         {!FG_PRESETS.some((p) => p.value.toLowerCase() === currentFg.toLowerCase()) && (
-                          <option value={currentFg}>Własny ({currentFg})</option>
+                          <option value={currentFg}>
+                            {currentPresetPalette && currentPresetPalette.fgHeading.toLowerCase() === currentFg.toLowerCase()
+                              ? `Domyślny motywu (${currentPresetObj.name} - ${currentFg})`
+                              : `Własny (${currentFg})`}
+                          </option>
                         )}
                         <option value="custom">Wybierz z palety...</option>
                       </select>
@@ -2291,35 +2694,44 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 5: Czcionka */}
-                  <div className="chatgpt-setting-row">
+                  <div className="chatgpt-setting-row is-compact">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka</div>
-                    <select
+                    <FontPickerDropdown
                       value={formData.ui.font_family || 'system'}
-                      onChange={(e) => handleFontFamilyChange(e.target.value)}
-                      className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                    >
-                      {UI_FONTS.map((f) => (
-                        <option key={f.value} value={f.value}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => handleFontFamilyChange(val)}
+                      systemFonts={systemFonts}
+                      topOptions={[{ label: 'System', value: 'system' }]}
+                      ariaLabel="Wybierz czcionkę interfejsu"
+                    />
                   </div>
                 </div>
 
                 {/* Collapsible: Zaawansowane v */}
                 <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAdvancedAppearanceOpen(!isAdvancedAppearanceOpen)}
-                    className="flex items-center gap-1.5 text-xs font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer transition-colors"
-                  >
-                    <ChevronDown
-                      size={14}
-                      className={`transition-transform duration-200 ${isAdvancedAppearanceOpen ? 'rotate-180' : ''}`}
-                    />
-                    <span>Zaawansowane</span>
-                  </button>
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setIsAdvancedAppearanceOpen(!isAdvancedAppearanceOpen)}
+                      className="flex items-center gap-1.5 text-xs font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer transition-colors"
+                    >
+                      <ChevronDown
+                        size={14}
+                        className={`transition-transform duration-200 ${isAdvancedAppearanceOpen ? 'rotate-180' : ''}`}
+                      />
+                      <span>Zaawansowane</span>
+                    </button>
+
+                    {isAdvancedCustomized && (
+                      <button
+                        type="button"
+                        onClick={handleResetAdvancedAppearance}
+                        className="text-xs font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer transition-colors hover:underline"
+                        title="Przywróć domyślne wartości ustawień zaawansowanych wyglądu"
+                      >
+                        Przywróć ustawienia domyślne
+                      </button>
+                    )}
+                  </div>
 
                   {isAdvancedAppearanceOpen && (
                     <div className="mt-3 space-y-3.5">
@@ -2432,89 +2844,85 @@ export const SettingsView = ({
                       </div>
 
                       {/* Card 5: Typography styles, Translucent sidebar, Contrast */}
-                      <div className="chatgpt-card">
+                      <div className="chatgpt-card !overflow-visible relative z-30">
                         {/* Styl czcionki interfejsu */}
-                        <div className="chatgpt-setting-row">
+                        <div className="chatgpt-setting-row is-compact">
                           <div className="text-sm font-medium text-[var(--fg-heading)]">
                             Styl czcionki interfejsu
                           </div>
-                          <select
+                          <FontStylePickerDropdown
                             value={formData.ui.ui_font_style || 'normal'}
-                            onChange={(e) => handleUiFontStyleChange(e.target.value)}
-                            className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                          >
-                            {FONT_STYLES.map((s) => (
-                              <option key={s.value} value={s.value}>
-                                {s.label}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => handleUiFontStyleChange(val)}
+                            options={getStylesForFamily(formData.ui.font_family || 'system')}
+                            fontFamily={formData.ui.font_family || 'system'}
+                            ariaLabel="Styl czcionki interfejsu"
+                          />
                         </div>
 
                         {/* Czcionka treści */}
-                        <div className="chatgpt-setting-row">
+                        <div className="chatgpt-setting-row is-compact">
                           <div className="text-sm font-medium text-[var(--fg-heading)]">
                             Czcionka treści
                           </div>
                           <div className="flex items-center gap-2">
-                            <select
+                            <FontPickerDropdown
                               value={formData.ui.content_font || 'same_as_ui'}
-                              onChange={(e) => handleContentFontChange(e.target.value)}
-                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                            >
-                              {CONTENT_FONTS.map((cf) => (
-                                <option key={cf.value} value={cf.value}>
-                                  {cf.label}
-                                </option>
-                              ))}
-                            </select>
-                            <select
+                              onChange={(val) => handleContentFontChange(val)}
+                              systemFonts={systemFonts}
+                              topOptions={[
+                                { label: 'Taka sama jak czcionka interfejsu', value: 'same_as_ui' },
+                                { label: 'System', value: 'system' },
+                              ]}
+                              ariaLabel="Wybierz czcionkę treści"
+                            />
+                            <FontStylePickerDropdown
                               value={formData.ui.content_font_style || 'normal'}
-                              onChange={(e) => handleContentFontStyleChange(e.target.value)}
-                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                            >
-                              {FONT_STYLES.map((s) => (
-                                <option key={s.value} value={s.value}>
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(val) => handleContentFontStyleChange(val)}
+                              options={getStylesForFamily(
+                                formData.ui.content_font === 'same_as_ui'
+                                  ? formData.ui.font_family || 'system'
+                                  : formData.ui.content_font || 'system'
+                              )}
+                              fontFamily={
+                                formData.ui.content_font === 'same_as_ui'
+                                  ? formData.ui.font_family || 'system'
+                                  : formData.ui.content_font || 'system'
+                              }
+                              ariaLabel="Styl czcionki treści"
+                            />
                           </div>
                         </div>
 
                         {/* Czcionka kodu */}
-                        <div className="chatgpt-setting-row">
+                        <div className="chatgpt-setting-row is-compact">
                           <div className="text-sm font-medium text-[var(--fg-heading)]">
                             Czcionka kodu
                           </div>
                           <div className="flex items-center gap-2">
-                            <select
+                            <FontPickerDropdown
                               value={formData.ui.code_font || 'system'}
-                              onChange={(e) => handleCodeFontChange(e.target.value)}
-                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                            >
-                              {CODE_FONTS.map((cf) => (
-                                <option key={cf.value} value={cf.value}>
-                                  {cf.label}
-                                </option>
-                              ))}
-                            </select>
-                            <select
+                              onChange={(val) => handleCodeFontChange(val)}
+                              systemFonts={systemFonts}
+                              topOptions={[
+                                { label: 'System', value: 'system' },
+                                { label: 'Consolas', value: 'Consolas' },
+                                { label: 'Courier New', value: 'Courier New' },
+                                { label: 'Cascadia Code', value: 'Cascadia Code' },
+                              ]}
+                              ariaLabel="Wybierz czcionkę kodu"
+                            />
+                            <FontStylePickerDropdown
                               value={formData.ui.code_font_style || 'normal'}
-                              onChange={(e) => handleCodeFontStyleChange(e.target.value)}
-                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                            >
-                              {FONT_STYLES.slice(1).map((s) => (
-                                <option key={s.value} value={s.value}>
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(val) => handleCodeFontStyleChange(val)}
+                              options={getStylesForFamily(formData.ui.code_font || 'system')}
+                              fontFamily={formData.ui.code_font || 'system'}
+                              ariaLabel="Styl czcionki kodu"
+                            />
                           </div>
                         </div>
 
                         {/* Przezroczysty panel boczny */}
-                        <div className="chatgpt-setting-row">
+                        <div className="chatgpt-setting-row is-compact">
                           <div className="text-sm font-medium text-[var(--fg-heading)]">
                             Przezroczysty panel boczny
                           </div>
@@ -2530,20 +2938,29 @@ export const SettingsView = ({
                         </div>
 
                         {/* Kontrast */}
-                        <div className="chatgpt-setting-row">
+                        <div className="chatgpt-setting-row is-compact">
                           <div className="text-sm font-medium text-[var(--fg-heading)]">
                             Kontrast
                           </div>
                           <div className="flex items-center gap-3 w-52">
-                            <input
-                              type="range"
-                              min="20"
-                              max="100"
-                              step="5"
-                              value={formData.ui.contrast ?? 60}
-                              onChange={(e) => handleContrastChange(Number(e.target.value))}
-                              className="chatgpt-slider flex-1"
-                            />
+                            {(() => {
+                              const contrastVal = formData.ui.contrast ?? 60;
+                              const contrastPct = Math.round(((contrastVal - 20) / (100 - 20)) * 100);
+                              return (
+                                <input
+                                  type="range"
+                                  min="20"
+                                  max="100"
+                                  step="5"
+                                  value={contrastVal}
+                                  onChange={(e) => handleContrastChange(Number(e.target.value))}
+                                  className="chatgpt-slider flex-1"
+                                  style={{
+                                    background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${contrastPct}%, var(--border) ${contrastPct}%, var(--border) 100%)`,
+                                  }}
+                                />
+                              );
+                            })()}
                             <span className="text-xs font-mono text-[var(--fg)] min-w-[24px] text-right">
                               {formData.ui.contrast ?? 60}
                             </span>
@@ -2552,7 +2969,7 @@ export const SettingsView = ({
                       </div>
 
                       {/* Card 6: Diff markers & Pointer cursors */}
-                      <div className="chatgpt-card">
+                      <div className="chatgpt-card !overflow-visible relative z-10">
                         {/* Znaczniki zmian */}
                         <div className="chatgpt-setting-row">
                           <div>
@@ -2754,10 +3171,10 @@ export const SettingsView = ({
                 </p>
               </div>
 
-              <SettingSection title="Główny silnik OCR">
+              <SettingSection title="Domyślny silnik OCR">
                 <SettingRow
                   label="Domyślny silnik OCR"
-                  description="Wybierz silnik używany do rozpoznawania tekstu ze zrzutów ekranu"
+                  description="Silnik roboczy wybierasz bezpośrednio w widoku OCR & Tłumacz (to pole jest z nim w pełni zsynchronizowane)"
                   control={
                     <select
                       value={formData.ocr.active_engine || 'windows_ocr'}
@@ -2780,95 +3197,109 @@ export const SettingsView = ({
                 />
               </SettingSection>
 
-              <SettingSection title="Lokalne silniki OCR (Pliki EXE)">
-                <SettingRow
-                  label="Ścieżka tesseract.exe"
-                  description="Lokalna instalacja silnika open-source Tesseract OCR"
-                  tooltipText={t('tooltips.tesseractPath')}
-                  control={
-                    <input
-                      type="text"
-                      value={formData.ocr.tesseract_exe_path}
-                      onChange={(e) => updateSetting('ocr', 'tesseract_exe_path', e.target.value)}
-                      className="form-input text-xs w-72 font-mono"
-                      placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
+              {(!formData.disabled_plugins?.includes('tesseract_ocr') ||
+                !formData.disabled_plugins?.includes('capture2text_ocr')) && (
+                <SettingSection title="Lokalne silniki OCR (Pliki EXE)">
+                  {!formData.disabled_plugins?.includes('tesseract_ocr') && (
+                    <SettingRow
+                      label="Ścieżka tesseract.exe"
+                      description="Lokalna instalacja silnika open-source Tesseract OCR"
+                      tooltipText={t('tooltips.tesseractPath')}
+                      control={
+                        <input
+                          type="text"
+                          value={formData.ocr.tesseract_exe_path}
+                          onChange={(e) => updateSetting('ocr', 'tesseract_exe_path', e.target.value)}
+                          className="form-input text-xs w-72 font-mono"
+                          placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
+                        />
+                      }
                     />
-                  }
-                />
+                  )}
 
-                <SettingRow
-                  label="Ścieżka Capture2Text_CLI.exe"
-                  description="Lokalny silnik konsolowy Capture2Text"
-                  tooltipText={t('tooltips.capture2textPath')}
-                  control={
-                    <input
-                      type="text"
-                      value={formData.ocr.capture2text_exe_path}
-                      onChange={(e) => updateSetting('ocr', 'capture2text_exe_path', e.target.value)}
-                      className="form-input text-xs w-72 font-mono"
-                      placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
+                  {!formData.disabled_plugins?.includes('capture2text_ocr') && (
+                    <SettingRow
+                      label="Ścieżka Capture2Text_CLI.exe"
+                      description="Lokalny silnik konsolowy Capture2Text"
+                      tooltipText={t('tooltips.capture2textPath')}
+                      control={
+                        <input
+                          type="text"
+                          value={formData.ocr.capture2text_exe_path}
+                          onChange={(e) => updateSetting('ocr', 'capture2text_exe_path', e.target.value)}
+                          className="form-input text-xs w-72 font-mono"
+                          placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
+                        />
+                      }
                     />
-                  }
-                />
-              </SettingSection>
+                  )}
+                </SettingSection>
+              )}
 
-              <SettingSection title="Usługi chmurowe OCR (API)">
-                <div className="p-4 border-b border-[var(--border)]/35 space-y-3">
-                  <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                    <KeyRound size={14} className="text-[var(--accent)]" />
-                    <span>Baidu AIP OCR (Klucze API)</span>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">App ID:</label>
-                      <input
-                        type="text"
-                        value={formData.ocr.baidu_app_id}
-                        onChange={(e) => updateSetting('ocr', 'baidu_app_id', e.target.value)}
-                        className="form-input text-xs w-full"
-                        placeholder="np. 12345678"
-                      />
+              {(!formData.disabled_plugins?.includes('baidu_ocr') ||
+                !formData.disabled_plugins?.includes('google_vision_ocr')) && (
+                <SettingSection title="Usługi chmurowe OCR (API)">
+                  {!formData.disabled_plugins?.includes('baidu_ocr') && (
+                    <div className="p-4 border-b border-[var(--border)]/35 space-y-3">
+                      <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
+                        <KeyRound size={14} className="text-[var(--accent)]" />
+                        <span>Baidu AIP OCR (Klucze API)</span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">App ID:</label>
+                          <input
+                            type="text"
+                            value={formData.ocr.baidu_app_id}
+                            onChange={(e) => updateSetting('ocr', 'baidu_app_id', e.target.value)}
+                            className="form-input text-xs w-full"
+                            placeholder="np. 12345678"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">API Key:</label>
+                          <input
+                            type="password"
+                            value={formData.ocr.baidu_api_key}
+                            onChange={(e) => updateSetting('ocr', 'baidu_api_key', e.target.value)}
+                            className="form-input text-xs w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">Secret Key:</label>
+                          <input
+                            type="password"
+                            value={formData.ocr.baidu_secret_key}
+                            onChange={(e) => updateSetting('ocr', 'baidu_secret_key', e.target.value)}
+                            className="form-input text-xs w-full"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">API Key:</label>
-                      <input
-                        type="password"
-                        value={formData.ocr.baidu_api_key}
-                        onChange={(e) => updateSetting('ocr', 'baidu_api_key', e.target.value)}
-                        className="form-input text-xs w-full"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">Secret Key:</label>
-                      <input
-                        type="password"
-                        value={formData.ocr.baidu_secret_key}
-                        onChange={(e) => updateSetting('ocr', 'baidu_secret_key', e.target.value)}
-                        className="form-input text-xs w-full"
-                      />
-                    </div>
-                  </div>
-                </div>
+                  )}
 
-                <div className="p-4 space-y-2.5">
-                  <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                    <KeyRound size={14} className="text-[var(--accent)]" />
-                    <span>Google Cloud Vision API</span>
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                      Plik poświadczeń JSON (Service Account):
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.ocr.google_vision_creds_path}
-                      onChange={(e) => updateSetting('ocr', 'google_vision_creds_path', e.target.value)}
-                      className="form-input text-xs w-full font-mono"
-                      placeholder="C:\Users\User\credentials.json"
-                    />
-                  </div>
-                </div>
-              </SettingSection>
+                  {!formData.disabled_plugins?.includes('google_vision_ocr') && (
+                    <div className="p-4 space-y-2.5">
+                      <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
+                        <KeyRound size={14} className="text-[var(--accent)]" />
+                        <span>Google Cloud Vision API</span>
+                      </div>
+                      <div>
+                        <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                          Plik poświadczeń JSON (Service Account):
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.ocr.google_vision_creds_path}
+                          onChange={(e) => updateSetting('ocr', 'google_vision_creds_path', e.target.value)}
+                          className="form-input text-xs w-full font-mono"
+                          placeholder="C:\Users\User\credentials.json"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </SettingSection>
+              )}
 
               <SettingSection title="Filtry tekstu & Czyszczenie śmieci">
                 {(() => {
@@ -3106,10 +3537,10 @@ export const SettingsView = ({
                 </p>
               </div>
 
-              <SettingSection title="Główny dostawca tłumaczeń">
+              <SettingSection title="Domyślny dostawca tłumaczeń">
                 <SettingRow
                   label="Aktywny silnik tłumaczeń"
-                  description="Wybierz domyślnego dostawcę do tłumaczenia tekstu i napisów"
+                  description="Silnik roboczy wybierasz bezpośrednio w widoku OCR & Tłumacz (to pole jest z nim w pełni zsynchronizowane)"
                   control={
                     <SearchableSelect
                       id="active-translation-provider"
@@ -3118,6 +3549,11 @@ export const SettingsView = ({
                       groups={buildTranslationSelectGroups({
                         dynamicTranslators,
                         nativePlugins: nativeTranslatorPlugins,
+                        disabledPlugins: formData.disabled_plugins,
+                        deeplApiKey: formData.translation.deepl_api_key,
+                        openaiApiKey: formData.translation.openai_api_key || formData.llm?.api_key,
+                        openaiApiUrl: formData.translation.openai_api_url,
+                        hideUnready: true,
                       })}
                       placeholder="Wybierz tłumacza..."
                     />
@@ -3212,21 +3648,26 @@ export const SettingsView = ({
               </SettingSection>
 
               <SettingSection title="Usługi i Klucze Tłumaczeniowe">
-                <div className="p-4 border-b border-[var(--border)]/35 space-y-2.5">
-                  <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                    <KeyRound size={14} className="text-[var(--accent)]" />
-                    <span>DeepL Translator</span>
+                {!formData.disabled_plugins?.includes('deepl_translator') && (
+                  <div className="p-4 border-b border-[var(--border)]/35 space-y-2.5">
+                    <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <KeyRound size={14} className="text-[var(--accent)]" />
+                        <span>DeepL Translator</span>
+                      </div>
+                      <span className="text-[10px] text-[var(--fg-dim)] font-mono">deepl_translator.dll</span>
+                    </div>
+                    <div>
+                      <input
+                        type="password"
+                        value={formData.translation.deepl_api_key}
+                        onChange={(e) => updateSetting('translation', 'deepl_api_key', e.target.value)}
+                        placeholder="Wklej klucz API DeepL..."
+                        className="form-input text-xs w-full"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <input
-                      type="password"
-                      value={formData.translation.deepl_api_key}
-                      onChange={(e) => updateSetting('translation', 'deepl_api_key', e.target.value)}
-                      placeholder="Wklej klucz API DeepL..."
-                      className="form-input text-xs w-full"
-                    />
-                  </div>
-                </div>
+                )}
 
                 <div className="p-4 bg-[var(--control-bg)]/40 rounded-b-xl space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -3325,72 +3766,39 @@ export const SettingsView = ({
                   label="Gotowe presety dostawców"
                   description="Błyskawiczne skonfigurowanie adresu bazowego i zalecanych modeli"
                   control={
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={formData.llm?.provider_preset || 'openai'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val !== 'custom') {
+                            applyLlmPreset(val as 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek');
+                          }
+                        }}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg-heading)] outline-none cursor-pointer hover:border-[var(--border-strong)] min-w-[210px]"
+                      >
+                        {formData.llm?.provider_preset === 'custom' && (
+                          <option value="custom" disabled>Własna konfiguracja (Custom)</option>
+                        )}
+                        <option value="openai">OpenAI (Oficjalny API)</option>
+                        <option value="ollama">Ollama (Lokalny :11434)</option>
+                        <option value="lm_studio">LM Studio (Lokalny :1234)</option>
+                        <option value="groq">Groq (Szybki chmurowy)</option>
+                        <option value="openrouter">OpenRouter (Agregator modeli)</option>
+                        <option value="deepseek">DeepSeek (Ekonomiczny)</option>
+                      </select>
                       <button
                         type="button"
-                        onClick={() => applyLlmPreset('openai')}
-                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
-                          formData.llm?.provider_preset === 'openai'
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
-                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
-                        }`}
+                        onClick={() => {
+                          const current = formData.llm?.provider_preset || 'openai';
+                          if (current !== 'custom') {
+                            applyLlmPreset(current as 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek');
+                          }
+                        }}
+                        title="Zastosuj domyślne parametry dla wybranego presetu"
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)]"
                       >
-                        OpenAI
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyLlmPreset('ollama')}
-                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
-                          formData.llm?.provider_preset === 'ollama'
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
-                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
-                        }`}
-                      >
-                        Ollama (Lokalny)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyLlmPreset('lm_studio')}
-                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
-                          formData.llm?.provider_preset === 'lm_studio'
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
-                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
-                        }`}
-                      >
-                        LM Studio (Lokalny)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyLlmPreset('groq')}
-                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
-                          formData.llm?.provider_preset === 'groq'
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
-                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
-                        }`}
-                      >
-                        Groq (Szybki)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyLlmPreset('openrouter')}
-                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
-                          formData.llm?.provider_preset === 'openrouter'
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
-                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
-                        }`}
-                      >
-                        OpenRouter
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyLlmPreset('deepseek')}
-                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
-                          formData.llm?.provider_preset === 'deepseek'
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
-                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
-                        }`}
-                      >
-                        DeepSeek
+                        Zastosuj
                       </button>
                     </div>
                   }
@@ -4030,30 +4438,40 @@ export const SettingsView = ({
 
               <SettingSection title="Klucze i Modele STT">
                 <div className="p-4 space-y-3">
-                  <div>
-                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                      Groq API Key (dla silnika Groq Whisper):
-                    </label>
-                    <input
-                      type="password"
-                      value={formData.speech.groq_api_key || ''}
-                      onChange={(e) => updateSetting('speech', 'groq_api_key', e.target.value)}
-                      placeholder="gsk_..."
-                      className="form-input text-xs w-full font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                      OpenAI API Key (dla silnika OpenAI Whisper):
-                    </label>
-                    <input
-                      type="password"
-                      value={formData.speech.openai_api_key || ''}
-                      onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
-                      placeholder="sk-..."
-                      className="form-input text-xs w-full font-mono"
-                    />
-                  </div>
+                  {!formData.disabled_plugins?.includes('groq_whisper') && (
+                    <div>
+                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                        Groq API Key (dla silnika Groq Whisper):
+                      </label>
+                      <input
+                        type="password"
+                        value={formData.speech.groq_api_key || ''}
+                        onChange={(e) => updateSetting('speech', 'groq_api_key', e.target.value)}
+                        placeholder="gsk_..."
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </div>
+                  )}
+                  {!formData.disabled_plugins?.includes('openai_whisper') && (
+                    <div>
+                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                        OpenAI API Key (dla silnika OpenAI Whisper):
+                      </label>
+                      <input
+                        type="password"
+                        value={formData.speech.openai_api_key || ''}
+                        onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
+                        placeholder="sk-..."
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </div>
+                  )}
+                  {formData.disabled_plugins?.includes('groq_whisper') &&
+                    formData.disabled_plugins?.includes('openai_whisper') && (
+                      <div className="text-[11.5px] text-[var(--fg-dim)] italic">
+                        Wtyczki Groq Whisper i OpenAI Whisper są wyłączone w zakładce Wtyczki.
+                      </div>
+                    )}
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] text-[var(--fg-dim)]">
@@ -4127,7 +4545,7 @@ export const SettingsView = ({
                         </h2>
                         {activePluginDetail.isActiveMain && (
                           <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                            <Check size={11} /> Aktywny główny
+                            <Check size={11} /> Wybrana w widoku {activePluginDetail.categoryBadge}
                           </span>
                         )}
                       </div>
@@ -4150,16 +4568,6 @@ export const SettingsView = ({
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
-                    {!activePluginDetail.isActiveMain && activePluginDetail.onSelectMain && (
-                      <button
-                        type="button"
-                        onClick={activePluginDetail.onSelectMain}
-                        className="btn-primary !py-2 !px-4 text-xs font-semibold flex items-center gap-1.5 shadow-sm"
-                      >
-                        <Check size={13} />
-                        <span>Ustaw jako główny</span>
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -4263,50 +4671,28 @@ export const SettingsView = ({
                   </div>
 
                   <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
-                    {/* Row 1: Główny silnik */}
+                    {/* Row: Stan wtyczki (Włącz / Wyłącz) */}
                     <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
                       <div>
-                        <div className="font-medium text-sm text-[var(--fg-heading)]">Główny silnik w Visiglot</div>
+                        <div className="font-medium text-sm text-[var(--fg-heading)]">Aktywność wtyczki w programie</div>
                         <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                          Ustaw ten moduł jako domyślny dla operacji {activePluginDetail.categoryBadge}
+                          Włącz lub wyłącz ten moduł. Włączone wtyczki są dostępne na listach wyboru w widoku roboczym OCR i Tłumacza.
                         </div>
-                      </div>
-                      <div>
-                        {activePluginDetail.isActiveMain ? (
-                          <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-                            <Check size={13} /> Silnik domyślny
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={activePluginDetail.onSelectMain}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Ustaw jako główny
-                          </button>
+                        {activePluginDetail.isActiveMain && (
+                          <div className="text-[11.5px] text-emerald-400 flex items-center gap-1.5 mt-2 font-medium">
+                            <Check size={12} /> Ten moduł jest aktualnie wybrany w widoku roboczym {activePluginDetail.categoryBadge}.
+                          </div>
                         )}
                       </div>
-                    </div>
-
-                    {/* Row 2: Stan wtyczki (Włącz / Wyłącz) */}
-                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
                       <div>
-                        <div className="font-medium text-sm text-[var(--fg-heading)]">Stan aktywności modułu</div>
-                        <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                          Włącz lub tymczasowo wyłącz wtyczkę w procesie przetwarzania
-                        </div>
-                      </div>
-                      <div>
-                        <label className="switch">
+                        <label className="switch" title={activePluginDetail.enabled ? 'Wtyczka włączona' : 'Wtyczka wyłączona'}>
                           <input
                             type="checkbox"
                             className="switch-input"
-                            checked={activePluginDetail.isActiveMain || activePluginDetail.enabled}
+                            checked={activePluginDetail.enabled}
                             onChange={(e) => {
                               if (activePluginDetail.onToggle) {
                                 activePluginDetail.onToggle(e.target.checked);
-                              } else if (activePluginDetail.onSelectMain) {
-                                activePluginDetail.onSelectMain();
                               }
                             }}
                           />
@@ -4362,6 +4748,391 @@ export const SettingsView = ({
                         <span>{copiedPluginId ? 'Skopiowano!' : 'Kopiuj ID'}</span>
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                {/* Section 3: Konfiguracja i Klucze API */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-semibold text-[var(--fg-heading)] flex items-center gap-2">
+                      <KeyRound size={15} className="text-[var(--accent)]" />
+                      <span>Konfiguracja wtyczki i Klucze API</span>
+                    </div>
+                    {!activePluginDetail.enabled && (
+                      <span className="text-[11px] text-amber-400 font-medium">
+                        (Wtyczka jest obecnie wyłączona)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
+                    {/* DeepL Translator */}
+                    {activePluginDetail.id === 'deepl_translator' && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="font-medium text-[var(--fg-heading)]">Klucz DeepL API (Auth Key):</label>
+                            <span className="text-[10px] text-[var(--fg-dim)] font-mono">Darmowe (:fx) lub Pro</span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              type={showPluginConfigSecret ? 'text' : 'password'}
+                              value={formData.translation.deepl_api_key}
+                              onChange={(e) => updateSetting('translation', 'deepl_api_key', e.target.value)}
+                              placeholder="Wklej klucz API DeepL..."
+                              className="form-input text-xs w-full pr-8 font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
+                            >
+                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-[var(--fg-dim)] mt-1.5 leading-relaxed">
+                            Wprowadzony klucz jest natychmiast zapisywany i synchronizowany. Gdy wyłączysz tę wtyczkę, pole z kluczem zostanie ukryte w głównej zakładce &quot;Tłumaczenie&quot;.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom LLM Translator */}
+                    {activePluginDetail.id === 'custom_llm_translator' && (
+                      <div className="p-4 space-y-3.5">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres URL API (Endpoint):</label>
+                          <input
+                            type="text"
+                            value={formData.translation.openai_api_url}
+                            onChange={(e) => updateSetting('translation', 'openai_api_url', e.target.value)}
+                            placeholder="https://api.openai.com/v1"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Model LLM:</label>
+                          <input
+                            type="text"
+                            value={formData.translation.openai_model}
+                            onChange={(e) => updateSetting('translation', 'openai_model', e.target.value)}
+                            placeholder="gpt-4o-mini"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="font-medium text-[var(--fg-heading)]">Klucz API:</label>
+                            <span className="text-[10px] text-[var(--fg-dim)]">OpenAI, Groq, OpenRouter lub lokalny</span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              type={showPluginConfigSecret ? 'text' : 'password'}
+                              value={formData.translation.openai_api_key}
+                              onChange={(e) => {
+                                updateSetting('translation', 'openai_api_key', e.target.value);
+                                if (!formData.llm?.api_key) {
+                                  updateSetting('llm', 'api_key', e.target.value);
+                                }
+                              }}
+                              placeholder="sk-..."
+                              className="form-input text-xs w-full pr-8 font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
+                            >
+                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-[var(--border)]/40 flex items-center justify-between">
+                          <span className="text-[11px] text-[var(--fg-dim)]">Zaawansowane profile modeli i promptów:</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('llm')}
+                            className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)]"
+                          >
+                            <span>Przejdź do zakładki LLM &amp; AI</span>
+                            <ArrowRight size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Grok Translator */}
+                    {(activePluginDetail.id === 'grok_translator' || activePluginDetail.id === 'grok_translator_plugin') && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Ścieżka do przeglądarki Chrome (CDP):</label>
+                          <input
+                            type="text"
+                            value={formData.translation.grok_chrome_path}
+                            onChange={(e) => updateSetting('translation', 'grok_chrome_path', e.target.value)}
+                            className="form-input text-xs w-full font-mono"
+                            placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Port debugera CDP:</label>
+                            <input
+                              type="number"
+                              value={formData.translation.grok_port || 9222}
+                              onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
+                              className="form-input text-xs w-full font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres URL Grok:</label>
+                            <input
+                              type="text"
+                              value={formData.translation.grok_web_url || 'https://grok.com'}
+                              onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
+                              className="form-input text-xs w-full font-mono"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Baidu AIP OCR */}
+                    {activePluginDetail.id === 'baidu_ocr' && (
+                      <div className="p-4 space-y-3">
+                        <p className="text-[11.5px] text-[var(--fg-dim)]">
+                          Poświadczenia z konsoli Baidu AI Cloud (Baidu AIP OCR):
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">App ID:</label>
+                            <input
+                              type="text"
+                              value={formData.ocr.baidu_app_id}
+                              onChange={(e) => updateSetting('ocr', 'baidu_app_id', e.target.value)}
+                              className="form-input text-xs w-full"
+                              placeholder="np. 12345678"
+                            />
+                          </div>
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">API Key:</label>
+                            <input
+                              type={showPluginConfigSecret ? 'text' : 'password'}
+                              value={formData.ocr.baidu_api_key}
+                              onChange={(e) => updateSetting('ocr', 'baidu_api_key', e.target.value)}
+                              className="form-input text-xs w-full font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Secret Key:</label>
+                            <input
+                              type={showPluginConfigSecret ? 'text' : 'password'}
+                              value={formData.ocr.baidu_secret_key}
+                              onChange={(e) => updateSetting('ocr', 'baidu_secret_key', e.target.value)}
+                              className="form-input text-xs w-full font-mono"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                            className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            {showPluginConfigSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                            <span>{showPluginConfigSecret ? 'Ukryj klucze' : 'Pokaż klucze'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Google Cloud Vision OCR */}
+                    {activePluginDetail.id === 'google_vision_ocr' && (
+                      <div className="p-4 space-y-2.5">
+                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                          Klucz API Google Cloud Vision / Ścieżka JSON (Service Account):
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showPluginConfigSecret ? 'text' : 'password'}
+                            value={formData.ocr.google_vision_creds_path}
+                            onChange={(e) => updateSetting('ocr', 'google_vision_creds_path', e.target.value)}
+                            className="form-input text-xs w-full pr-8 font-mono"
+                            placeholder="AIzaSy... lub C:\credentials.json"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                            title={showPluginConfigSecret ? 'Ukryj' : 'Pokaż'}
+                          >
+                            {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Tesseract OCR */}
+                    {activePluginDetail.id === 'tesseract_ocr' && (
+                      <div className="p-4 space-y-2.5">
+                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                          Ścieżka do pliku tesseract.exe:
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.ocr.tesseract_exe_path}
+                          onChange={(e) => updateSetting('ocr', 'tesseract_exe_path', e.target.value)}
+                          className="form-input text-xs w-full font-mono"
+                          placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
+                        />
+                      </div>
+                    )}
+
+                    {/* Capture2Text OCR */}
+                    {activePluginDetail.id === 'capture2text_ocr' && (
+                      <div className="p-4 space-y-2.5">
+                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                          Ścieżka do Capture2Text_CLI.exe:
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.ocr.capture2text_exe_path}
+                          onChange={(e) => updateSetting('ocr', 'capture2text_exe_path', e.target.value)}
+                          className="form-input text-xs w-full font-mono"
+                          placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
+                        />
+                      </div>
+                    )}
+
+                    {/* Groq Whisper STT */}
+                    {activePluginDetail.id === 'groq_whisper' && (
+                      <div className="p-4 space-y-2.5">
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="font-medium text-[var(--fg-heading)]">Groq Cloud API Key (Whisper LPU):</label>
+                          <span className="text-[10px] text-[var(--fg-dim)] font-mono">gsk_...</span>
+                        </div>
+                        <div className="relative">
+                          <input
+                            type={showPluginConfigSecret ? 'text' : 'password'}
+                            value={formData.speech.groq_api_key || ''}
+                            onChange={(e) => updateSetting('speech', 'groq_api_key', e.target.value)}
+                            placeholder="gsk_..."
+                            className="form-input text-xs w-full pr-8 font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                            title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
+                          >
+                            {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-[var(--fg-dim)] mt-1.5 leading-relaxed">
+                          Umożliwia błyskawiczną transkrypcję mowy Whisper Turbo na procesorach LPU Groq.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* OpenAI Whisper STT */}
+                    {activePluginDetail.id === 'openai_whisper' && (
+                      <div className="p-4 space-y-2.5">
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="font-medium text-[var(--fg-heading)]">OpenAI API Key (Whisper-1):</label>
+                          <span className="text-[10px] text-[var(--fg-dim)] font-mono">sk-...</span>
+                        </div>
+                        <div className="relative">
+                          <input
+                            type={showPluginConfigSecret ? 'text' : 'password'}
+                            value={formData.speech.openai_api_key || ''}
+                            onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
+                            placeholder="sk-..."
+                            className="form-input text-xs w-full pr-8 font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                            title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
+                          >
+                            {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom Whisper STT */}
+                    {activePluginDetail.id === 'custom_whisper' && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres endpointu Whisper:</label>
+                          <input
+                            type="text"
+                            value={formData.speech.custom_endpoint}
+                            onChange={(e) => updateSetting('speech', 'custom_endpoint', e.target.value)}
+                            placeholder="https://api.groq.com/openai/v1/audio/transcriptions"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Nazwa modelu:</label>
+                          <input
+                            type="text"
+                            value={formData.speech.custom_model}
+                            onChange={(e) => updateSetting('speech', 'custom_model', e.target.value)}
+                            placeholder="whisper-large-v3-turbo"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Klucz API (opcjonalny):</label>
+                          <div className="relative">
+                            <input
+                              type={showPluginConfigSecret ? 'text' : 'password'}
+                              value={formData.speech.openai_api_key || ''}
+                              onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
+                              placeholder="Opcjonalny token autoryzacyjny..."
+                              className="form-input text-xs w-full pr-8 font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
+                            >
+                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Zero-Config Plugins */}
+                    {![
+                      'deepl_translator',
+                      'custom_llm_translator',
+                      'grok_translator',
+                      'grok_translator_plugin',
+                      'baidu_ocr',
+                      'google_vision_ocr',
+                      'tesseract_ocr',
+                      'capture2text_ocr',
+                      'groq_whisper',
+                      'openai_whisper',
+                      'custom_whisper',
+                    ].includes(activePluginDetail.id) && (
+                      <div className="p-4 flex items-center gap-3">
+                        <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+                        <div>
+                          <div className="font-medium text-[var(--fg-heading)]">Wtyczka bezkluczowa (Zero-Config)</div>
+                          <p className="text-[11.5px] text-[var(--fg-dim)] mt-0.5 leading-relaxed">
+                            Ten moduł nie wymaga wprowadzania klucza API, zewnętrznego konta ani dodatkowych ścieżek. Działa w pełni autonomicznie, lokalnie lub za pośrednictwem bezpłatnego silnika.
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4636,7 +5407,7 @@ export const SettingsView = ({
                               )}
                               {plugin.isActiveMain && (
                                 <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                                  <Check size={11} /> Aktywny główny
+                                  <Check size={11} /> Wybrany w {plugin.categoryBadge}
                                 </span>
                               )}
                             </div>
@@ -4652,34 +5423,22 @@ export const SettingsView = ({
                           className="flex items-center gap-3 shrink-0"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {!plugin.isActiveMain && plugin.onSelectMain && (
-                            <button
-                              type="button"
-                              onClick={plugin.onSelectMain}
-                              className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--fg-dim)] hover:text-[var(--fg)] opacity-75 group-hover:opacity-100 transition-opacity"
-                            >
-                              Ustaw jako główny
-                            </button>
-                          )}
-
-                          {/* Switch Toggle */}
+                          {/* Switch Toggle (Włącz / Wyłącz) */}
                           <label
                             className="switch"
                             title={
-                              plugin.isActiveMain
-                                ? 'Wtyczka aktywna jako główny silnik'
-                                : 'Kliknij, aby aktywować wtyczkę jako główną'
+                              plugin.enabled
+                                ? 'Wtyczka włączona w programie (dostępna w widoku roboczym)'
+                                : 'Wtyczka wyłączona (ukryta na listach wyboru)'
                             }
                           >
                             <input
                               type="checkbox"
                               className="switch-input"
-                              checked={plugin.isActiveMain || plugin.enabled}
+                              checked={plugin.enabled}
                               onChange={(e) => {
                                 if (plugin.onToggle) {
                                   plugin.onToggle(e.target.checked);
-                                } else if (plugin.onSelectMain) {
-                                  plugin.onSelectMain();
                                 }
                               }}
                             />

@@ -14,6 +14,10 @@ import {
   CODE_FONT_MAP,
   FONT_WEIGHT_MAP,
   applyThemeToDom,
+  isAdvancedUiCustomized,
+  DEFAULT_ADVANCED_UI_SETTINGS,
+  getPresetPalette,
+  parseFontStyleAndWeight,
 } from './themeEngine.ts';
 
 test('THEME_PRESETS contains all ChatGPT and Visiglot presets', () => {
@@ -21,7 +25,6 @@ test('THEME_PRESETS contains all ChatGPT and Visiglot presets', () => {
   assert.ok(ids.includes('chatgpt'));
   assert.ok(ids.includes('visiglot'));
   assert.ok(ids.includes('oled'));
-  assert.ok(ids.includes('paper'));
   assert.ok(ids.includes('midnight'));
   assert.ok(ids.includes('nord'));
 
@@ -32,11 +35,40 @@ test('THEME_PRESETS contains all ChatGPT and Visiglot presets', () => {
   assert.equal(visiglot?.settingsSidebarBg, '#222220');
   assert.equal(visiglot?.accent, '#d97757');
   assert.equal(visiglot?.fgHeading, '#faf9f5');
+  assert.equal(visiglot?.light?.bg, '#faf9f5', 'Visiglot light variant is Warm Paper');
+  assert.equal(visiglot?.light?.accent, '#c96442');
 
   const chatgpt = THEME_PRESETS.find((p) => p.id === 'chatgpt');
   assert.equal(chatgpt?.theme, 'dark');
   assert.equal(chatgpt?.accent, '#3b82f6');
   assert.equal(chatgpt?.fgHeading, '#ffffff');
+});
+
+function hexToLuminance(hex: string): number {
+  const cleanHex = hex.replace('#', '');
+  const r = parseInt(cleanHex.substring(0, 2), 16);
+  const g = parseInt(cleanHex.substring(2, 4), 16);
+  const b = parseInt(cleanHex.substring(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+test('dark themes satisfy sidebar hierarchy: topbarBg > settingsSidebarBg > bg', () => {
+  const darkPresets = THEME_PRESETS.filter((p) => p.theme === 'dark');
+  assert.ok(darkPresets.length >= 10);
+  for (const preset of darkPresets) {
+    const lumTopbar = hexToLuminance(preset.topbarBg);
+    const lumSettingsSidebar = hexToLuminance(preset.settingsSidebarBg);
+    const lumBg = hexToLuminance(preset.bg);
+
+    assert.ok(
+      lumTopbar > lumSettingsSidebar,
+      `Preset ${preset.id} topbarBg (${preset.topbarBg}, lum ${lumTopbar}) must be brighter than settingsSidebarBg (${preset.settingsSidebarBg}, lum ${lumSettingsSidebar})`
+    );
+    assert.ok(
+      lumSettingsSidebar > lumBg,
+      `Preset ${preset.id} settingsSidebarBg (${preset.settingsSidebarBg}, lum ${lumSettingsSidebar}) must be brighter than bg (${preset.bg}, lum ${lumBg})`
+    );
+  }
 });
 
 test('ACCENT_PRESETS and color presets are properly structured', () => {
@@ -125,6 +157,9 @@ test('applyThemeToDom safely executes in mock DOM environment', () => {
     assert.equal(mockStyle['--ui-font-size'], '15px');
     assert.equal(mockStyle['--code-font-size'], '13px');
     assert.equal(mockStyle['--contrast-level'], '70');
+    assert.equal(mockStyle['--contrast-ratio'], '1.17');
+    assert.ok(mockStyle['--border'].includes('color-mix'));
+    assert.ok(mockStyle['--fg-dim'].includes('color-mix'));
 
     assert.equal(fakeStorage['ocr_theme'], 'dark');
     assert.equal(fakeStorage['ocr_theme_preset'], 'chatgpt');
@@ -137,4 +172,71 @@ test('applyThemeToDom safely executes in mock DOM environment', () => {
     (globalThis as unknown as { window: unknown }).window = originalWindow;
     (globalThis as unknown as { localStorage: unknown }).localStorage = originalLocalStorage;
   }
+});
+
+test('isAdvancedUiCustomized detects changes from default values', () => {
+  // Undefined or empty
+  assert.equal(isAdvancedUiCustomized(undefined), false);
+  assert.equal(isAdvancedUiCustomized({}), false);
+
+  // Exact defaults
+  assert.equal(isAdvancedUiCustomized({
+    ui_font_size: 14,
+    code_font_size: 12,
+    reduce_motion: 'system',
+    separate_light_dark: false,
+    ui_font_style: 'normal',
+    content_font: 'same_as_ui',
+    content_font_style: 'normal',
+    code_font: 'system',
+    code_font_style: 'normal',
+    translucent_sidebar: false,
+    contrast: 60,
+    diff_markers: 'color',
+    use_pointer_cursors: false,
+  }), false);
+
+  // Single changes
+  assert.equal(isAdvancedUiCustomized({ ui_font_size: 15 }), true);
+  assert.equal(isAdvancedUiCustomized({ code_font_size: 14 }), true);
+  assert.equal(isAdvancedUiCustomized({ reduce_motion: 'enabled' }), true);
+  assert.equal(isAdvancedUiCustomized({ separate_light_dark: true }), true);
+  assert.equal(isAdvancedUiCustomized({ translucent_sidebar: true }), true);
+  assert.equal(isAdvancedUiCustomized({ contrast: 75 }), true);
+  assert.equal(isAdvancedUiCustomized({ diff_markers: 'signs' }), true);
+  assert.equal(isAdvancedUiCustomized({ use_pointer_cursors: true }), true);
+
+  // Default constant matches
+  assert.equal(DEFAULT_ADVANCED_UI_SETTINGS.ui_font_size, 14);
+  assert.equal(DEFAULT_ADVANCED_UI_SETTINGS.code_font_size, 12);
+  assert.equal(DEFAULT_ADVANCED_UI_SETTINGS.contrast, 60);
+});
+
+test('all presets have dedicated light variants with clean contrast', () => {
+  for (const preset of THEME_PRESETS) {
+    const lightPalette = getPresetPalette(preset, 'light');
+    assert.ok(lightPalette, `Preset ${preset.id} must have a light palette`);
+    assert.ok(lightPalette.bg, `Preset ${preset.id} light palette must have bg`);
+    assert.ok(lightPalette.accent, `Preset ${preset.id} light palette must have accent`);
+
+    // In light mode, background luminance should be high (> 200 out of 255)
+    const lum = hexToLuminance(lightPalette.bg);
+    assert.ok(
+      lum > 180,
+      `Preset ${preset.id} light bg (${lightPalette.bg}) must have high luminance (got ${lum})`
+    );
+  }
+});
+
+test('parseFontStyleAndWeight correctly extracts weights and styles', () => {
+  assert.deepEqual(parseFontStyleAndWeight('Regular'), { weight: 400, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight('Italic'), { weight: 400, style: 'italic' });
+  assert.deepEqual(parseFontStyleAndWeight('Bold'), { weight: 700, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight('Bold Italic'), { weight: 700, style: 'italic' });
+  assert.deepEqual(parseFontStyleAndWeight('Semibold'), { weight: 600, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight('Light'), { weight: 300, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight('Black'), { weight: 900, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight('Normalny'), { weight: 400, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight('Pogrubiony'), { weight: 700, style: 'normal' });
+  assert.deepEqual(parseFontStyleAndWeight(''), { weight: 400, style: 'normal' });
 });

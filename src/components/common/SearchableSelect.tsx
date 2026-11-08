@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, ChevronDown, Check } from 'lucide-react';
+import { Search, X, ChevronDown, Check, Info } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
 import { HelpTip } from './HelpTip';
+import { TranslatorInfoCard } from './TranslatorInfoCard';
+import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
 
 export interface SearchableSelectOption {
   value: string;
@@ -14,6 +16,7 @@ export interface SearchableSelectOption {
   iconId?: string;
   keywords?: string[];
   disabled?: boolean;
+  infoData?: TranslatorEngineInfo;
 }
 
 export interface SearchableSelectGroup {
@@ -83,6 +86,61 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     maxHeight: 500,
     placement: 'bottom',
   });
+
+  const [activeInfo, setActiveInfo] = useState<{
+    info: TranslatorEngineInfo;
+    anchorRect: DOMRect;
+  } | null>(null);
+  const infoHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isInfoCardHoveredRef = useRef<boolean>(false);
+
+  const handleOpenInfo = useCallback((info: TranslatorEngineInfo, target: HTMLElement) => {
+    if (infoHoverTimerRef.current) {
+      clearTimeout(infoHoverTimerRef.current);
+      infoHoverTimerRef.current = null;
+    }
+    const rect = target.getBoundingClientRect();
+    setActiveInfo({ info, anchorRect: rect });
+  }, []);
+
+  const handleCloseInfo = useCallback(() => {
+    if (infoHoverTimerRef.current) {
+      clearTimeout(infoHoverTimerRef.current);
+    }
+    infoHoverTimerRef.current = setTimeout(() => {
+      if (!isInfoCardHoveredRef.current) {
+        setActiveInfo(null);
+      }
+    }, 180);
+  }, []);
+
+  const handleInfoCardMouseEnter = useCallback(() => {
+    isInfoCardHoveredRef.current = true;
+    if (infoHoverTimerRef.current) {
+      clearTimeout(infoHoverTimerRef.current);
+      infoHoverTimerRef.current = null;
+    }
+  }, []);
+
+  const handleInfoCardMouseLeave = useCallback(() => {
+    isInfoCardHoveredRef.current = false;
+    handleCloseInfo();
+  }, [handleCloseInfo]);
+
+  // Close info card when dropdown is closed or component unmounts
+  useEffect(() => {
+    if (!isOpen) {
+      setActiveInfo(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (infoHoverTimerRef.current) {
+        clearTimeout(infoHoverTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateMenuPosition = useCallback(() => {
     if (!buttonRef.current) return;
@@ -294,7 +352,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         break;
       case 'Escape':
         e.preventDefault();
-        setIsOpen(false);
+        if (activeInfo) {
+          setActiveInfo(null);
+        } else {
+          setIsOpen(false);
+        }
         break;
     }
   };
@@ -336,6 +398,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           disabled={disabled}
           onClick={handleToggle}
           onKeyDown={handleKeyDown}
+          title={
+            selectedOption
+              ? `${selectedOption.label}${selectedOption.badge ? ` [${selectedOption.badge}]` : ''}${selectedOption.description ? `\n${selectedOption.description}` : ''}\n(Kliknij, aby otworzyć listę i wybrać innego dostawcę)`
+              : placeholder
+          }
           className={`group w-full flex items-center justify-between gap-3 px-3 py-2 min-h-[50px] rounded-lg border text-left transition-all select-none ${
             isOpen
               ? 'border-[var(--accent)]/70 ring-1 ring-[var(--accent)]/25 bg-[var(--accent)]/10 shadow-xs'
@@ -380,6 +447,33 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 pl-1">
+            {selectedOption?.infoData && (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={`Informacje o ${selectedOption.label}`}
+                onMouseEnter={(e) => handleOpenInfo(selectedOption.infoData!, e.currentTarget)}
+                onMouseLeave={handleCloseInfo}
+                onFocus={(e) => handleOpenInfo(selectedOption.infoData!, e.currentTarget)}
+                onBlur={handleCloseInfo}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (activeInfo?.info.id === selectedOption.infoData?.id) {
+                    setActiveInfo(null);
+                  } else {
+                    handleOpenInfo(selectedOption.infoData!, e.currentTarget);
+                  }
+                }}
+                className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/15 border border-transparent hover:border-[var(--accent)]/30 transition-all cursor-help shrink-0"
+                title=""
+              >
+                <Info size={14} className="shrink-0" />
+              </span>
+            )}
             <span className="text-[10.5px] font-semibold text-[var(--accent)] flex items-center gap-1 bg-[var(--accent)]/15 px-2 py-0.5 rounded border border-[var(--accent)]/30 group-hover:bg-[var(--accent)] group-hover:text-white transition-all">
               <span>Zmień</span>
               <ChevronDown
@@ -400,6 +494,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           disabled={disabled}
           onClick={handleToggle}
           onKeyDown={handleKeyDown}
+          title={
+            selectedOption
+              ? `${selectedOption.label}${selectedOption.badge ? ` [${selectedOption.badge}]` : ''}${selectedOption.description ? ` - ${selectedOption.description}` : ''}`
+              : placeholder
+          }
           className={`group w-full flex items-center justify-between gap-2.5 px-3 py-2 min-h-[42px] rounded-lg border text-left transition-all select-none ${
             isOpen
               ? 'border-[var(--accent)]/70 ring-1 ring-[var(--accent)]/25 bg-[var(--control-bg)]/80 text-[var(--fg-heading)] shadow-xs'
@@ -550,6 +649,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                             type="button"
                             disabled={option.disabled}
                             data-selected={isSelected}
+                            title={`${option.label}${option.badge ? ` [${option.badge}]` : ''}${option.description ? `\n${option.description}` : ''}`}
                             onClick={() => {
                               onChange(option.value);
                               setIsOpen(false);
@@ -596,8 +696,36 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                               </div>
                             </div>
 
-                            {/* Right: Badge + Selection Indicator */}
-                            <div className="flex items-center gap-2 shrink-0 pl-1">
+                            {/* Right: Info Icon + Badge + Selection Indicator */}
+                            <div className="flex items-center gap-1.5 shrink-0 pl-1">
+                              {option.infoData && (
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-label={`Informacje o ${option.label}`}
+                                  onMouseEnter={(e) => handleOpenInfo(option.infoData!, e.currentTarget)}
+                                  onMouseLeave={handleCloseInfo}
+                                  onFocus={(e) => handleOpenInfo(option.infoData!, e.currentTarget)}
+                                  onBlur={handleCloseInfo}
+                                  onMouseDown={(e) => {
+                                    e.stopPropagation();
+                                  }}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (activeInfo?.info.id === option.infoData?.id) {
+                                      setActiveInfo(null);
+                                    } else {
+                                      handleOpenInfo(option.infoData!, e.currentTarget);
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded-full flex items-center justify-center text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/20 border border-transparent hover:border-[var(--accent)]/30 transition-all cursor-help shrink-0"
+                                  title=""
+                                >
+                                  <Info size={13.5} className="shrink-0" />
+                                </span>
+                              )}
+
                               {option.badge && (
                                 <span
                                   className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold tracking-wider uppercase border leading-none shrink-0 ${getBadgeStyle(
@@ -625,6 +753,18 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           </div>,
           document.body
         )}
+
+      {/* Floating Rich Translator Info Card */}
+      {activeInfo && (
+        <TranslatorInfoCard
+          info={activeInfo.info}
+          anchorRect={activeInfo.anchorRect}
+          menuRect={menuRef.current ? menuRef.current.getBoundingClientRect() : null}
+          isOpen={Boolean(activeInfo)}
+          onMouseEnter={handleInfoCardMouseEnter}
+          onMouseLeave={handleInfoCardMouseLeave}
+        />
+      )}
     </div>
   );
 };

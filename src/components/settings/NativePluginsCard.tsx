@@ -112,7 +112,7 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                   className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
                     selected
                       ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
-                      : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
+                      : 'border-[var(--border)] bg-[var(--bg-input)]/40 hover:bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div>

@@ -1326,7 +1326,7 @@ export const HistoryView = ({
                       {/* Text content directly on dark card background */}
                       <div
                         className={`text-[var(--fg)] text-[12.5px] leading-relaxed whitespace-pre-wrap select-text ${
-                          isMonospace ? 'font-mono text-[11.5px]' : 'font-sans'
+                          isMonospace ? 'font-mono text-[11.5px]' : 'content-font'
                         } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
                       >
                         {highlightMatch(item.source_text, searchTerm)}
@@ -1388,7 +1388,7 @@ export const HistoryView = ({
                         {/* Text content directly on dark card background */}
                         <div
                           className={`text-[var(--fg-heading)] text-[12.5px] font-medium leading-relaxed whitespace-pre-wrap select-text ${
-                            isMonospace ? 'font-mono text-[11.5px]' : 'font-sans'
+                            isMonospace ? 'font-mono text-[11.5px]' : 'content-font'
                           } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
                         >
                           {highlightMatch(item.translated_text, searchTerm)}

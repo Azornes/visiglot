@@ -6,22 +6,22 @@
 export interface SidebarDragConfig {
   /** Width in pixels when the sidebar is collapsed (default: 68) */
   collapsedWidth: number;
-  /** Width in pixels when the sidebar is expanded (default: 230) */
+  /** Width in pixels when the sidebar is expanded (default: 180) */
   expandedWidth: number;
-  /** Minimum drag distance along the axis required to trigger toggle upon release (default: 30) */
+  /** Minimum drag distance along the axis required to trigger toggle upon release (default: 25) */
   dragThreshold: number;
-  /** If dragged below this width when expanded, commit collapse upon release (default: 175) */
+  /** If dragged below this width when expanded, commit collapse upon release (default: 130) */
   widthCollapseThreshold: number;
-  /** If dragged above this width when collapsed, commit expand upon release (default: 120) */
+  /** If dragged above this width when collapsed, commit expand upon release (default: 110) */
   widthExpandThreshold: number;
 }
 
 export const DEFAULT_SIDEBAR_DRAG_CONFIG: SidebarDragConfig = {
   collapsedWidth: 68,
-  expandedWidth: 360,
-  dragThreshold: 30,
-  widthCollapseThreshold: 175,
-  widthExpandThreshold: 120,
+  expandedWidth: 240,
+  dragThreshold: 25,
+  widthCollapseThreshold: 130,
+  widthExpandThreshold: 110,
 };
 
 /**

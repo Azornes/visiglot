@@ -68,3 +68,51 @@ export function getLanguageDisplayName(code?: string): string {
   const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code === norm);
   return found ? `${found.flagEmoji} ${found.name}` : code || '';
 }
+
+export interface LanguagePreset {
+  id: string;
+  label: string;
+  from: string;
+  to: string;
+}
+
+export const DEFAULT_LANGUAGE_PRESETS: LanguagePreset[] = [
+  { id: 'zh-pl', label: 'Chiński ➔ PL', from: 'zh', to: 'pl' },
+  { id: 'en-pl', label: 'Angielski ➔ PL', from: 'en', to: 'pl' },
+  { id: 'ja-pl', label: 'Japoński ➔ PL', from: 'ja', to: 'pl' },
+  { id: 'ko-pl', label: 'Koreański ➔ PL', from: 'ko', to: 'pl' },
+];
+
+const PRESETS_STORAGE_KEY = 'ocr_custom_language_presets';
+
+export function formatLanguagePairLabel(from: string, to: string): string {
+  const getShortName = (code: string) => {
+    if (code === 'auto') return 'Auto';
+    const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code === code);
+    if (!found) return code.toUpperCase();
+    return found.name.split(' ')[0];
+  };
+  return `${getShortName(from)} ➔ ${to.toUpperCase()}`;
+}
+
+export function loadLanguagePresets(): LanguagePreset[] {
+  try {
+    const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return DEFAULT_LANGUAGE_PRESETS;
+}
+
+export function saveLanguagePresets(presets: LanguagePreset[]): void {
+  try {
+    localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('language-presets-updated', { detail: presets }));
+    }
+  } catch {}
+}
