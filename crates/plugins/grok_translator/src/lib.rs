@@ -7,7 +7,6 @@ use abi_stable::{
 };
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
@@ -38,26 +37,17 @@ impl TranslatorEngine for GrokTranslator {
 
         // Jeśli klucz API do x.ai jest skonfigurowany, wysyłamy zapytanie do x.ai Grok API
         if !key.is_empty() {
-            let endpoint = "https://api.x.ai/v1/chat/completions";
-            let mut headers = HeaderMap::new();
-            headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-            if let Some(auth) = custom_llm_auth_header(key) {
-                if let Ok(hv) = HeaderValue::from_str(&auth) {
-                    headers.insert(AUTHORIZATION, hv);
-                }
-            }
-
             let sys_prompt = "You are Grok, an intelligent AI translator. Translate the text accurately into the target language. Preserve line numbers and formatting exactly.";
-            let payload = build_chat_completion_payload("grok-beta", sys_prompt, text.as_str(), 0.3);
-
-            if let Ok(res) = self.client.post(endpoint).headers(headers).json(&payload).send() {
-                if res.status().is_success() {
-                    if let Ok(resp) = res.json::<ChatCompletionResponse>() {
-                        if let Ok(translated) = parse_chat_completion_response(&resp) {
-                            return ROk(RString::from(translated));
-                        }
-                    }
-                }
+            if let Ok(translated) = execute_chat_completion(
+                &self.client,
+                "https://api.x.ai/v1/chat/completions",
+                Some(key),
+                "grok-beta",
+                sys_prompt,
+                text.as_str(),
+                0.3,
+            ) {
+                return ROk(RString::from(translated));
             }
         }
 

@@ -14,3 +14,4 @@ reqwest = { version = "0.12", features = ["blocking", "json", "multipart"], opti
 [features]
 default = []
 whisper_client = ["dep:reqwest"]
+llm_client = ["dep:reqwest"]
