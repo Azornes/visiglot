@@ -21,6 +21,7 @@ import { api } from '../../api/tauri';
 import type { SystemDiagnostics } from '../../types';
 import { useClipboard } from '../../hooks/useClipboard';
 import { downloadTextFile } from '../../utils/download';
+import { Modal } from './Modal';
 
 interface LogViewerModalProps {
   isOpen: boolean;
@@ -85,18 +86,6 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
       setIsLoadingBackend(false);
     }
   };
-
-  // Close on Escape
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -186,74 +175,58 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
     await copyToClipboard(diagnostics.log_dir, 'path');
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div
-        className="w-full max-w-5xl h-[88vh] max-h-[820px] bg-[var(--panel)] border border-[var(--border)] rounded-xl shadow-2xl flex flex-col overflow-hidden text-[var(--fg)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--card-bg)] shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
-              <ScrollText size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-[var(--fg-heading)]">
-                  Dziennik Zdarzeń i Diagnostyka
-                </h2>
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-mono font-medium bg-[var(--bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                  v{diagnostics?.app_version || '3.1.0'}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--fg-dim)] mt-0.5">
-                Podgląd logów aplikacji, błędów API, OCR, tłumaczeń i systemu
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleOpenLogFolder}
-              className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--fg-dim)] flex items-center gap-1.5 transition-colors"
-              title="Otwórz folder logów w Eksploratorze"
-            >
-              <FolderOpen size={14} />
-              <span className="hidden sm:inline">Folder logów</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportToFile}
-              className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--fg-dim)] flex items-center gap-1.5 transition-colors"
-              title="Eksportuj dziennik do pliku tekstowego .log"
-            >
-              <Download size={14} />
-              <span className="hidden sm:inline">Eksportuj</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyAll}
-              className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--accent)] text-white hover:brightness-110 flex items-center gap-1.5 shadow-sm transition-all"
-              title="Kopiuj wszystkie widoczne logi do schowka"
-            >
-              {isCopied('all') ? <Check size={14} /> : <Copy size={14} />}
-              <span>{isCopied('all') ? 'Skopiowano!' : 'Kopiuj wszystkie'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-md text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--bg)] transition-colors ml-1"
-              title="Zamknij (Escape)"
-            >
-              <X size={18} />
-            </button>
-          </div>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={
+        <div className="flex items-center gap-2">
+          <span>Dziennik Zdarzeń i Diagnostyka</span>
+          <span className="text-[11px] px-2 py-0.5 rounded-full font-mono font-medium bg-[var(--bg)] border border-[var(--border)] text-[var(--fg-dim)]">
+            v{diagnostics?.app_version || '3.1.0'}
+          </span>
         </div>
-
+      }
+      subtitle="Podgląd logów aplikacji, błędów API, OCR, tłumaczeń i systemu"
+      icon={<ScrollText size={18} className="text-[var(--accent)]" />}
+      maxWidth="1024px"
+      height="88vh"
+      maxHeight="820px"
+      cardClassName="w-full"
+      bodyClassName="p-0 flex flex-col overflow-hidden"
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={handleOpenLogFolder}
+            className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--fg-dim)] flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Otwórz folder logów w Eksploratorze"
+          >
+            <FolderOpen size={14} />
+            <span className="hidden sm:inline">Folder logów</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportToFile}
+            className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--fg-dim)] flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Eksportuj dziennik do pliku tekstowego .log"
+          >
+            <Download size={14} />
+            <span className="hidden sm:inline">Eksportuj</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyAll}
+            className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--accent)] text-white hover:brightness-110 flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+            title="Kopiuj wszystkie widoczne logi do schowka"
+          >
+            {isCopied('all') ? <Check size={14} /> : <Copy size={14} />}
+            <span>{isCopied('all') ? 'Skopiowano!' : 'Kopiuj wszystkie'}</span>
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-col h-full overflow-hidden">
         {/* Filters and Control Bar */}
         <div className="px-5 py-2.5 bg-[var(--bg)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3 shrink-0">
           {/* Level Filter Tabs */}
@@ -584,6 +557,6 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

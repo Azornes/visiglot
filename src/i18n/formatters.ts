@@ -26,6 +26,34 @@ export function formatNumber(
 }
 
 /**
+ * Parse date handling European DD.MM.YYYY, ISO 8601, numbers, and standard Date objects
+ */
+export function parseFlexibleDate(date: Date | string | number): Date {
+  if (date instanceof Date) return date;
+  if (typeof date === 'number') return new Date(date);
+  if (typeof date === 'string') {
+    const trimmed = date.trim();
+    const dmyMatch = trimmed.match(
+      /^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[,\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/
+    );
+    if (dmyMatch) {
+      const [, d, m, y, h, min, s] = dmyMatch;
+      const parsed = new Date(
+        Number(y),
+        Number(m) - 1,
+        Number(d),
+        Number(h || 0),
+        Number(min || 0),
+        Number(s || 0)
+      );
+      if (!isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date(trimmed);
+  }
+  return new Date(NaN);
+}
+
+/**
  * Format timestamp / Date using native Intl.DateTimeFormat
  */
 export function formatDate(
@@ -33,7 +61,7 @@ export function formatDate(
   options?: Intl.DateTimeFormatOptions,
   locale?: SupportedLocale | string
 ): string {
-  const d = typeof date === 'string' || typeof date === 'number' ? new Date(date) : date;
+  const d = parseFlexibleDate(date);
   if (isNaN(d.getTime())) return '';
 
   const bcp47 = resolveBcp47(locale);
@@ -50,6 +78,53 @@ export function formatDate(
     ).format(d);
   } catch {
     return d.toLocaleString();
+  }
+}
+
+/**
+ * Format relative time using native Intl.RelativeTimeFormat
+ */
+export function formatRelativeTime(
+  date: Date | string | number,
+  locale?: SupportedLocale | string,
+  baseDate?: Date | string | number
+): string {
+  const d = parseFlexibleDate(date);
+  if (isNaN(d.getTime())) return '';
+
+  const base = baseDate ? parseFlexibleDate(baseDate) : new Date();
+  if (isNaN(base.getTime())) return '';
+
+  const diffSec = Math.round((d.getTime() - base.getTime()) / 1000);
+  const absDiff = Math.abs(diffSec);
+  const bcp47 = resolveBcp47(locale);
+
+  try {
+    const rtf = new Intl.RelativeTimeFormat(bcp47, { numeric: 'auto' });
+
+    if (absDiff < 45) {
+      return rtf.format(0, 'second');
+    }
+    if (absDiff < 2700) {
+      const mins = Math.round(diffSec / 60);
+      return rtf.format(mins, 'minute');
+    }
+    if (absDiff < 79200) {
+      const hours = Math.round(diffSec / 3600);
+      return rtf.format(hours, 'hour');
+    }
+    if (absDiff < 2160000) {
+      const days = Math.round(diffSec / 86400);
+      return rtf.format(days, 'day');
+    }
+    if (absDiff < 27648000) {
+      const months = Math.round(diffSec / 2592000);
+      return rtf.format(months, 'month');
+    }
+    const years = Math.round(diffSec / 31536000);
+    return rtf.format(years, 'year');
+  } catch {
+    return formatDate(d, undefined, locale);
   }
 }
 
