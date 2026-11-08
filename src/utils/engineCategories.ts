@@ -1,4 +1,177 @@
-import type { DynamicExtensionInfo } from '../types';
+import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
+import type { SearchableSelectGroup } from '../components/common/SearchableSelect';
+
+export const cleanPluginName = (name: string): string =>
+  name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
+
+export const BUILTIN_TRANSLATOR_IDS = new Set([
+  'google_free_translator',
+  'deepl_translator',
+  'custom_llm_translator',
+  'grok_translator',
+  'grok_translator_plugin',
+]);
+
+export interface BuildTranslationGroupsOptions {
+  dynamicTranslators?: DynamicExtensionInfo[];
+  nativePlugins?: NativePluginInfo[];
+  includeDisabledOption?: boolean;
+}
+
+export function buildTranslationSelectGroups(
+  options: BuildTranslationGroupsOptions = {}
+): SearchableSelectGroup[] {
+  const { dynamicTranslators = [], nativePlugins = [], includeDisabledOption = true } = options;
+
+  const isGoogleDll = nativePlugins.some((p) => p.id === 'google_free_translator');
+  const isDeeplDll = nativePlugins.some((p) => p.id === 'deepl_translator');
+  const isCustomLlmDll = nativePlugins.some((p) => p.id === 'custom_llm_translator');
+  const isGrokDll = nativePlugins.some((p) => p.id.startsWith('grok_translator'));
+
+  const externalPlugins = nativePlugins.filter(
+    (p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id)
+  );
+
+  const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
+
+  const groups: SearchableSelectGroup[] = [
+    {
+      label: 'Darmowe Silniki Web (Bez Klucza API)',
+      iconId: 'google',
+      options: [
+        {
+          value: 'GoogleFree',
+          label: 'Google Translate',
+          description: 'Darmowy endpoint webowy, ultra-szybki',
+          badge: isGoogleDll ? '.DLL' : 'DARMOWY',
+          badgeType: isGoogleDll ? 'dll' : 'free',
+          iconId: 'google',
+          keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
+        },
+        ...webFreeDynamic.map((t) => ({
+          value: t.id,
+          label: t.name,
+          description: `Skrypt QuickJS v${t.version}`,
+          badge: `JS v${t.version}`,
+          badgeType: 'dynamic' as const,
+          iconId: t.id,
+          keywords: ['js', 'quickjs', t.id, t.name],
+        })),
+      ],
+    },
+    {
+      label: 'Oficjalne API (Wymaga Własnego Klucza)',
+      iconId: 'deepl',
+      options: [
+        {
+          value: 'DeepL',
+          label: 'DeepL API',
+          description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
+          badge: isDeeplDll ? '.DLL' : 'API KEY',
+          badgeType: isDeeplDll ? 'dll' : 'api',
+          iconId: 'deepl',
+          keywords: ['deepl', 'api', 'tlumacz', 'pro'],
+        },
+        {
+          value: 'Grok',
+          label: 'Grok API (x.ai)',
+          description: 'Zaawansowany model językowy x.ai',
+          badge: isGrokDll ? '.DLL' : 'API KEY',
+          badgeType: isGrokDll ? 'dll' : 'api',
+          iconId: 'groq',
+          keywords: ['grok', 'xai', 'api'],
+        },
+        ...apiKeyDynamic.map((t) => ({
+          value: t.id,
+          label: t.name,
+          description: `Zewnętrzne API v${t.version}`,
+          badge: 'API KEY',
+          badgeType: 'api' as const,
+          iconId: t.id,
+          keywords: ['api', t.id, t.name],
+        })),
+      ],
+    },
+    {
+      label: 'Sztuczna Inteligencja (LLM & Offline)',
+      iconId: 'custom_llm',
+      options: [
+        {
+          value: 'GrokWeb',
+          label: 'Grok Web (Darmowy Browser CDP)',
+          description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
+          badge: 'WEB CDP',
+          badgeType: 'dynamic' as const,
+          iconId: 'groq',
+          keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge'],
+        },
+        {
+          value: 'CustomLLM',
+          label: 'OpenAI & Custom LLM',
+          description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
+          badge: isCustomLlmDll ? '.DLL' : 'AI / LLM',
+          badgeType: isCustomLlmDll ? 'dll' : 'offline',
+          iconId: 'custom_llm',
+          keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
+        },
+        {
+          value: 'Multi',
+          label: 'Multi-Translators Pool',
+          description: 'Pula agregująca z automatycznym fallbackiem',
+          badge: 'POOL',
+          badgeType: 'default' as const,
+          iconId: 'multi',
+          keywords: ['multi', 'pool', 'fallback', 'agregator'],
+        },
+        ...llmDynamic.map((t) => ({
+          value: t.id,
+          label: t.name,
+          description: `Model LLM v${t.version}`,
+          badge: `AI v${t.version}`,
+          badgeType: 'dynamic' as const,
+          iconId: t.id,
+          keywords: ['llm', 'ai', t.id, t.name],
+        })),
+      ],
+    },
+  ];
+
+  if (externalPlugins.length > 0) {
+    groups.push({
+      label: 'Zewnętrzne Wtyczki C-ABI (.dll)',
+      iconId: 'plugin',
+      options: externalPlugins.map((p) => ({
+        value: `plugin:${p.id}`,
+        label: cleanPluginName(p.name),
+        description: 'Zewnętrzny moduł tłumaczący C-ABI (.dll)',
+        badge: '.DLL',
+        badgeType: 'dll' as const,
+        iconId: 'plugin',
+        keywords: ['plugin', 'dll', p.id, p.name],
+      })),
+    });
+  }
+
+  if (includeDisabledOption) {
+    groups.push({
+      label: 'Inne Opcje',
+      iconId: 'disabled',
+      options: [
+        {
+          value: 'Disabled',
+          label: 'Wyłączone (Tylko OCR)',
+          description: 'Wyłącza automatyczne tłumaczenie tekstu',
+          badge: 'WYŁĄCZONE',
+          badgeType: 'default' as const,
+          iconId: 'disabled',
+          keywords: ['disabled', 'wylaczone', 'ocr only'],
+        },
+      ],
+    });
+  }
+
+  return groups;
+}
 
 export type EngineKind = 'offline' | 'web_free' | 'api_key' | 'llm' | 'disabled';
 

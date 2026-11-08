@@ -3,6 +3,7 @@ import { Cpu, RefreshCw, ChevronDown, Check, Gamepad2, MessageSquare } from 'luc
 import type { NativePluginInfo } from '../../types';
 import { HelpTip } from '../common/HelpTip';
 import { useTranslation } from '../../i18n';
+import { cleanPluginName as defaultCleanPluginName } from '../../utils/engineCategories';
 
 interface NativePluginsCardProps {
   title: string;
@@ -31,7 +32,7 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
   kind,
   isSelected,
   onSelect,
-  cleanPluginName = (name) => name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim(),
+  cleanPluginName = defaultCleanPluginName,
 }) => {
   const { t } = useTranslation();
 

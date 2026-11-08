@@ -19,6 +19,7 @@ export interface SearchableSelectOption {
 export interface SearchableSelectGroup {
   label: string;
   icon?: React.ReactNode;
+  iconId?: string;
   options: SearchableSelectOption[];
 }
 
@@ -522,7 +523,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     {group.label && (
                       <div className="px-2.5 pt-2 pb-1.5 flex items-center justify-between select-none">
                         <span className="flex items-center gap-2">
-                          <span className="text-[var(--accent)] shrink-0">{group.icon}</span>
+                          {(group.icon || group.iconId) && (
+                            <span className="text-[var(--accent)] shrink-0">
+                              {group.icon ?? (group.iconId ? <EngineIcon id={group.iconId} size={14} /> : null)}
+                            </span>
+                          )}
                           <span className="text-[12px] font-bold uppercase tracking-wider text-[var(--fg-heading)]">
                             {group.label}
                           </span>
