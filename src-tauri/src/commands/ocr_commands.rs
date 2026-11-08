@@ -292,9 +292,7 @@ pub async fn ocr_image_base64(
     engine: Option<String>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&image_base64)
-        .map_err(|e| format!("Invalid base64 image: {}", e))?;
+    let bytes = super::decode_base64_payload(&image_base64)?;
 
     let settings = settings_state.get();
     let text = if let Some((_name, provider)) =
@@ -325,9 +323,7 @@ pub async fn ocr_image_multi(
     engines: Vec<String>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<crate::ocr::MultiOcrResult>, String> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&image_base64)
-        .map_err(|e| format!("Invalid base64 image: {}", e))?;
+    let bytes = super::decode_base64_payload(&image_base64)?;
 
     let settings = settings_state.get();
     let results = OcrEngineManager::run_ocr_multi(&engines, &settings.ocr, &bytes, &lang).await;
