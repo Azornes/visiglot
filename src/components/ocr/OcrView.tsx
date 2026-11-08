@@ -61,6 +61,7 @@ import { TextHookerModal } from './TextHookerModal';
 import { AntiCheatWarningModal } from './AntiCheatWarningModal';
 import { useClipboard } from '../../hooks/useClipboard';
 import { writeTextToClipboard, readTextFromClipboard } from '../../utils/clipboard';
+import { speakText } from '../../utils/speech';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -1612,14 +1613,6 @@ export const OcrView = ({
     });
   };
 
-  const speakText = (text: string) => {
-    if ('speechSynthesis' in window && text) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      window.speechSynthesis.speak(utterance);
-    }
-  };
-
   return (
     <div className="flex flex-col h-full overflow-y-auto p-3 gap-2.5">
       {/* Interactive Selection Canvas Modal */}
@@ -2522,7 +2515,7 @@ export const OcrView = ({
 
               <button
                 type="button"
-                onClick={() => speakText(ocrText)}
+                onClick={() => speakText(ocrText, settings.translation.source_language)}
                 disabled={!ocrText.trim()}
                 className="icon-btn"
                 style={{ width: '26px', height: '26px' }}
@@ -2635,7 +2628,7 @@ export const OcrView = ({
                         isMonoFont={isMono}
                         isCopied={isEngineCopied}
                         onCopy={() => copyToClipboard(res.text, `multi-ocr-${res.engine}`)}
-                        onSpeak={() => speakText(res.text)}
+                        onSpeak={() => speakText(res.text, settings.translation.source_language)}
                         onSetAsMain={async () => {
                           setOcrText(res.text);
                           setStatusMessage(`Ustawiono ${cleanEngine} jako główny tekst OCR`);
@@ -2797,7 +2790,7 @@ export const OcrView = ({
 
               <button
                 type="button"
-                onClick={() => speakText(translatedText)}
+                onClick={() => speakText(translatedText, settings.translation.target_language)}
                 disabled={!translatedText.trim()}
                 className="icon-btn"
                 style={{ width: '26px', height: '26px' }}
@@ -2895,7 +2888,7 @@ export const OcrView = ({
                         isMonoFont={isMono}
                         isCopied={isProviderCopied}
                         onCopy={() => copyToClipboard(res.text, `multi-trans-${res.provider}`)}
-                        onSpeak={() => speakText(res.text)}
+                        onSpeak={() => speakText(res.text, settings.translation.target_language)}
                         onSetAsMain={() => {
                           setTranslatedText(res.text);
                           setStatusMessage(`Ustawiono ${cleanProvider} jako główne tłumaczenie`);
