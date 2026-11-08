@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n';
 import { useState, useEffect, useRef } from 'react';
 import {
   FileText,
@@ -33,6 +34,7 @@ import { GoToLineDialog } from './GoToLineDialog';
 import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
 import { LanguageSelect } from '../common/LanguageSelect';
+import { Modal } from '../common/Modal';
 
 interface SubtitleViewProps {
   settings: AppSettings;
@@ -43,6 +45,8 @@ export const SubtitleView = ({
   settings,
   onUpdateSettings,
 }: SubtitleViewProps) => {
+  const { t } = useTranslation();
+
   const [project, setProject] = useState<SubtitleProject | null>(null);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [activeTranslatingIndices, setActiveTranslatingIndices] = useState<number[]>([]);
@@ -613,39 +617,36 @@ export const SubtitleView = ({
       />
 
       {/* Resume Progress Dialog */}
-      {showResumePrompt && (
-        <div className="modal-overlay">
-          <div className="modal-card" style={{ maxWidth: '480px' }}>
-            <div className="modal-header">
-              <h3>
-                <HelpCircle size={18} color="var(--accent)" />
-                Znaleziono zapisany postęp
-              </h3>
-            </div>
-            <div className="modal-body text-xs">
-              <p>
-                Dla tego pliku istnieje zapisany stan w pliku <span className="font-mono text-[var(--accent)]">.progress.json</span>. Czy chcesz wznowić tłumaczenie od zapisanego momentu?
-              </p>
-            </div>
-            <div className="modal-footer">
-              <button
-                type="button"
-                onClick={() => handleResumeProgress(false)}
-                className="btn-secondary"
-              >
-                Rozpocznij od nowa
-              </button>
-              <button
-                type="button"
-                onClick={() => handleResumeProgress(true)}
-                className="btn-primary"
-              >
-                Wznów postęp
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(showResumePrompt)}
+        onClose={() => handleResumeProgress(false)}
+        title="Znaleziono zapisany postęp"
+        icon={<HelpCircle size={18} color="var(--accent)" />}
+        maxWidth="480px"
+        bodyClassName="text-xs"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => handleResumeProgress(false)}
+              className="btn-secondary"
+            >
+              Rozpocznij od nowa
+            </button>
+            <button
+              type="button"
+              onClick={() => handleResumeProgress(true)}
+              className="btn-primary"
+            >
+              Wznów postęp
+            </button>
+          </>
+        }
+      >
+        <p>
+          Dla tego pliku istnieje zapisany stan w pliku <span className="font-mono text-[var(--accent)]">.progress.json</span>. Czy chcesz wznowić tłumaczenie od zapisanego momentu?
+        </p>
+      </Modal>
 
       {/* Project Status & Top Control Panel (Agent Monitor Style) */}
       <div className="settings-card">
@@ -667,7 +668,7 @@ export const SubtitleView = ({
                 setShowVideoExtract(true);
               }}
               className="btn-secondary flex items-center gap-1.5"
-              title="Wyodrębnij ścieżkę napisów z pliku MKV/MP4 za pomocą FFmpeg"
+              title={t('tooltips.extractSubtitles')}
             >
               <Film size={14} color="var(--accent)" />
               <span>Wideo (FFmpeg)</span>

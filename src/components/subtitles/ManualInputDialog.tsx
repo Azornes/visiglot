@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Check, AlertCircle, RefreshCw } from 'lucide-react';
+import { Check, AlertCircle, RefreshCw } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import type { SubtitleEntry } from '../../types';
 
 interface ManualInputDialogProps {
@@ -59,94 +60,27 @@ export const ManualInputDialog = ({
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" style={{ maxWidth: '980px', height: '85vh', maxHeight: '85vh' }}>
-        {/* Header */}
-        <div className="modal-header">
-          <div>
-            <h3>
-              <AlertCircle size={18} color="var(--c-awaiting_permission)" />
-              Ręczna Korekta Tłumaczenia Paczki (Manual Input)
-            </h3>
-            <p className="text-xs text-[var(--fg-dim)] mt-0.5">
-              Wykryto niezgodność liczby linii: {errorMessage || 'Wymagana korekta'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onCancel}
-            className="icon-btn"
-            style={{ width: '28px', height: '28px' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        {/* Validation Counter Banner */}
-        <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-4 text-[var(--fg-dim)]">
-            <span>Oczekiwano linii: <strong className="text-[var(--fg-heading)]">{expectedCount}</strong></span>
-            <span>Aktualnie wprowadzono: <strong className={isMatch ? 'text-[var(--c-new)]' : 'text-[var(--c-errored)]'}>{currentCount}</strong></span>
-          </div>
-
-          <div className={`settings-badge ${isMatch ? 'active' : 'disabled'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <span className={`dot-indicator ${isMatch ? 'dot-idle' : 'dot-needs'}`} />
-            <span>{isMatch ? 'Liczba linii poprawna' : `Brak zgodności (${currentCount}/${expectedCount})`}</span>
-          </div>
-        </div>
-
-        {/* Comparison Body */}
-        <div className="flex-1 grid grid-cols-2 divide-x divide-[var(--border)] overflow-hidden">
-          {/* Left: Original Lines */}
-          <div className="flex flex-col h-full bg-[var(--bg)] overflow-hidden">
-            <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] bg-[var(--panel)] border-b border-[var(--border)]">
-              Oryginalny Tekst ({chunk.length} linii)
-            </div>
-            <div
-              ref={leftScrollRef}
-              className="flex-1 p-3 overflow-y-auto space-y-2 font-mono text-xs select-text"
-            >
-              {chunk.map((item, idx) => (
-                <div key={item.index} className="flex gap-2.5 hover:bg-[var(--panel-hover)] p-1 rounded transition">
-                  <span className="text-[var(--fg-dim)] w-7 text-right select-none">{idx + 1}.</span>
-                  <span className="text-[var(--fg)] flex-1">{item.original_text.replace('\n', ' ')}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Right: Editable Translation Lines */}
-          <div className="flex flex-col h-full overflow-hidden bg-[var(--bg)]">
-            <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] bg-[var(--panel)] border-b border-[var(--border)] flex items-center justify-between">
-              <span>Przetłumaczony Tekst (1 linia = 1 napis)</span>
-              <button
-                type="button"
-                onClick={() => setEditedText(chunk.map((c) => c.original_text.replace('\n', ' ')).join('\n'))}
-                className="text-xs text-[var(--accent)] hover:underline flex items-center gap-1"
-              >
-                <RefreshCw size={11} /> Wstaw oryginał
-              </button>
-            </div>
-            <textarea
-              ref={rightScrollRef}
-              value={editedText}
-              onChange={(e) => setEditedText(e.target.value)}
-              onScroll={handleRightScroll}
-              placeholder="Wpisz lub wklej przetłumaczone linie (każdy napis w osobnej linii)..."
-              className="flex-1 p-3 bg-transparent resize-none border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed overflow-y-auto"
-            />
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="modal-footer justify-between">
+    <Modal
+      isOpen={true}
+      onClose={onCancel}
+      title="Ręczna Korekta Tłumaczenia Paczki (Manual Input)"
+      subtitle={`Wykryto niezgodność liczby linii: ${errorMessage || 'Wymagana korekta'}`}
+      icon={<AlertCircle size={18} color="var(--c-awaiting_permission)" />}
+      maxWidth="980px"
+      height="85vh"
+      maxHeight="85vh"
+      cardClassName="flex flex-col"
+      bodyClassName="p-0 flex flex-col flex-1 overflow-hidden"
+      footer={
+        <div className="flex items-center justify-between w-full">
           <button
             type="button"
             onClick={onSkip}
             className="btn-secondary"
+            title="Pomiń tę paczkę (pozostawi linie nieprzetłumaczone)"
           >
-            Pomiń tę paczkę
+            <RefreshCw size={14} />
+            <span>Pomiń tę paczkę</span>
           </button>
 
           <div className="flex items-center gap-3">
@@ -168,7 +102,64 @@ export const ManualInputDialog = ({
             </button>
           </div>
         </div>
+      }
+    >
+      {/* Validation Counter Banner */}
+      <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs">
+        <div className="flex items-center gap-4 text-[var(--fg-dim)]">
+          <span>Oczekiwano linii: <strong className="text-[var(--fg-heading)]">{expectedCount}</strong></span>
+          <span>Aktualnie wprowadzono: <strong className={isMatch ? 'text-[var(--c-new)]' : 'text-[var(--c-errored)]'}>{currentCount}</strong></span>
+        </div>
+
+        <div className={`settings-badge ${isMatch ? 'active' : 'disabled'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          <span className={`dot-indicator ${isMatch ? 'dot-idle' : 'dot-needs'}`} />
+          <span>{isMatch ? 'Liczba linii poprawna' : `Brak zgodności (${currentCount}/${expectedCount})`}</span>
+        </div>
       </div>
-    </div>
+
+      {/* Comparison Body */}
+      <div className="flex-1 grid grid-cols-2 divide-x divide-[var(--border)] overflow-hidden">
+        {/* Left Column: Original Lines */}
+        <div
+          ref={leftScrollRef}
+          className="p-4 overflow-y-auto space-y-2 bg-[var(--bg)] font-mono text-xs select-none"
+        >
+          <div className="text-[11px] font-semibold text-[var(--fg-dim)] mb-2 uppercase tracking-wider">
+            Oryginalne linie ({expectedCount}):
+          </div>
+          {chunk.map((entry, idx) => (
+            <div
+              key={entry.index}
+              className="p-2 rounded bg-[var(--control-bg)]/50 border border-[var(--border)] leading-relaxed"
+            >
+              <div className="text-[10px] text-[var(--accent)] mb-0.5">
+                #{idx + 1} ({entry.start_time} - {entry.end_time})
+              </div>
+              <div className="text-[var(--fg)] whitespace-pre-wrap">{entry.original_text}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Right Column: Editable Response */}
+        <div className="p-4 flex flex-col bg-[var(--bg-card)]">
+          <div className="text-[11px] font-semibold text-[var(--fg-dim)] mb-2 uppercase tracking-wider flex justify-between">
+            <span>Edytowalne Tłumaczenie ({currentCount} / {expectedCount}):</span>
+            <span className="text-[10px] text-[var(--fg-dim)] lowercase font-normal">
+              1 linia = 1 wpis
+            </span>
+          </div>
+
+          <textarea
+            ref={rightScrollRef}
+            onScroll={handleRightScroll}
+            value={editedText}
+            onChange={(e) => setEditedText(e.target.value)}
+            placeholder="Wklej lub popraw linie tłumaczenia..."
+            className="w-full flex-1 p-3 bg-[var(--bg-input)] border border-[var(--border)] rounded-lg font-mono text-xs leading-relaxed focus:outline-none focus:border-[var(--accent)] resize-none"
+            spellCheck={false}
+          />
+        </div>
+      </div>
+    </Modal>
   );
 };
