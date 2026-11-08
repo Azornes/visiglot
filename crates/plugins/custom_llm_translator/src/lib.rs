@@ -7,7 +7,6 @@ use abi_stable::{
 };
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
@@ -51,35 +50,15 @@ impl TranslatorEngine for CustomLlmTranslator {
         let model = custom_llm_model(&self.config.openai_model);
         let sys_prompt = build_custom_llm_prompt(to.as_str(), from.as_str(), Some(&self.config.custom_prompt));
 
-        let mut headers = HeaderMap::new();
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        if let Some(auth) = custom_llm_auth_header(&self.config.openai_api_key) {
-            if let Ok(hv) = HeaderValue::from_str(&auth) {
-                headers.insert(AUTHORIZATION, hv);
-            }
-        }
-
-        let payload = build_chat_completion_payload(model, &sys_prompt, text.as_str(), 0.3);
-
-        let res = match self.client.post(&endpoint).headers(headers).json(&payload).send() {
-            Ok(r) => r,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
-        };
-
-        if !res.status().is_success() {
-            let err_body = res.text().unwrap_or_default();
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("LLM API HTTP {}: {}", endpoint, err_body),
-            )));
-        }
-
-        let resp: ChatCompletionResponse = match res.json() {
-            Ok(j) => j,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
-        };
-
-        match parse_chat_completion_response(&resp) {
+        match execute_chat_completion(
+            &self.client,
+            &endpoint,
+            Some(&self.config.openai_api_key),
+            model,
+            &sys_prompt,
+            text.as_str(),
+            0.3,
+        ) {
             Ok(trans) => ROk(RString::from(trans)),
             Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err))),
         }

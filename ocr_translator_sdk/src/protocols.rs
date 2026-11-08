@@ -205,6 +205,50 @@ pub fn parse_chat_completion_response(resp: &ChatCompletionResponse) -> Result<S
     Err("Empty response from LLM".to_string())
 }
 
+#[cfg(feature = "llm_client")]
+pub fn execute_chat_completion(
+    client: &reqwest::blocking::Client,
+    endpoint: &str,
+    api_key: Option<&str>,
+    model: &str,
+    system_prompt: &str,
+    user_text: &str,
+    temperature: f64,
+) -> Result<String, String> {
+    use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    if let Some(key) = api_key {
+        if let Some(auth_val) = custom_llm_auth_header(key) {
+            if let Ok(hv) = HeaderValue::from_str(&auth_val) {
+                headers.insert(AUTHORIZATION, hv);
+            }
+        }
+    }
+
+    let payload = build_chat_completion_payload(model, system_prompt, user_text, temperature);
+
+    let res = client
+        .post(endpoint)
+        .headers(headers)
+        .json(&payload)
+        .send()
+        .map_err(|e| format!("LLM network error: {}", e))?;
+
+    if !res.status().is_success() {
+        let status = res.status();
+        let err_body = res.text().unwrap_or_default();
+        return Err(format!("LLM API error ({}): {}", status, err_body));
+    }
+
+    let resp: ChatCompletionResponse = res
+        .json()
+        .map_err(|e| format!("Failed to parse LLM response: {}", e))?;
+
+    parse_chat_completion_response(&resp)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
