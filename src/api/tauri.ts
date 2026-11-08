@@ -7,6 +7,8 @@ import type {
   GrokWebStatus,
   HookProcessInfo,
   HookStatus,
+  LlmTestResult,
+  ModelListResult,
   MultiOcrResult,
   MultiTranslationResult,
   NativePluginInfo,
@@ -339,6 +341,29 @@ export const api = {
     return await invoke<string>('test_grok_web_translation', { text, toLang });
   },
 
+  // LLM Commands
+  async testLlmConnection(
+    apiUrl: string,
+    apiKey: string,
+    model: string
+  ): Promise<LlmTestResult> {
+    return await invoke<LlmTestResult>('test_llm_connection', {
+      apiUrl,
+      apiKey,
+      model,
+    });
+  },
+
+  async fetchLlmModels(
+    apiUrl: string,
+    apiKey: string
+  ): Promise<ModelListResult> {
+    return await invoke<ModelListResult>('fetch_llm_models', {
+      apiUrl,
+      apiKey,
+    });
+  },
+
   async cleanText(text: string, settings?: TextCleanSettings): Promise<string> {
     return await invoke<string>('clean_text', { text, settings: settings || null });
   },
@@ -373,6 +398,14 @@ export const api = {
     return await invoke<void>('save_settings', { settings });
   },
 
+  async getSystemFonts(): Promise<string[]> {
+    try {
+      return await invoke<string[]>('get_system_fonts');
+    } catch {
+      return [];
+    }
+  },
+
   async setWindowTitle(title: string): Promise<void> {
     try {
       await invoke('set_window_title', { title });
@@ -380,6 +413,22 @@ export const api = {
       if (typeof document !== 'undefined') {
         document.title = title;
       }
+    }
+  },
+
+  async setWindowThemeColor(params: {
+    bgColor: string;
+    textColor?: string;
+    isDark?: boolean;
+  }): Promise<void> {
+    try {
+      await invoke('set_window_theme_color', {
+        bgColor: params.bgColor,
+        textColor: params.textColor ?? null,
+        isDark: params.isDark ?? null,
+      });
+    } catch {
+      // In browser preview or non-Windows platform, safely ignore
     }
   },
 
