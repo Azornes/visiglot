@@ -142,6 +142,56 @@ pub async fn capture_full_screen() -> Result<FullScreenCaptureResult, String> {
     })
 }
 
+pub(crate) fn normalize_bounds(x1: i32, y1: i32, x2: i32, y2: i32) -> ScreenBounds {
+    ScreenBounds {
+        x: x1.min(x2),
+        y: y1.min(y2),
+        width: (x2 - x1).abs(),
+        height: (y2 - y1).abs(),
+    }
+}
+
+pub(crate) fn save_ocr_area_if_enabled(
+    settings_manager: &SettingsManager,
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+) {
+    let settings = settings_manager.get();
+    if settings.ocr.last_ocr_area_mode == "on" {
+        let _ = settings_manager.update(|s| {
+            s.ocr.last_ocr_x = x1;
+            s.ocr.last_ocr_y = y1;
+            s.ocr.last_ocr_x2 = x2;
+            s.ocr.last_ocr_y2 = y2;
+            s.ocr.last_ocr_area_mode = "saved".to_string();
+        });
+    }
+}
+
+async fn capture_process_and_save_bounds(
+    coords: (i32, i32, i32, i32),
+    lang: &str,
+    engine: Option<String>,
+    multi_engines: Option<Vec<String>>,
+    settings_manager: &SettingsManager,
+    save_area: bool,
+) -> Result<OcrResultPayload, String> {
+    let (x1, y1, x2, y2) = coords;
+    let bytes = capture_region(x1, y1, x2, y2)?;
+
+    if save_area {
+        save_ocr_area_if_enabled(settings_manager, x1, y1, x2, y2);
+    }
+
+    let settings = settings_manager.get();
+    let mut payload =
+        process_captured_region_ocr(&bytes, lang, engine, multi_engines, &settings.ocr).await?;
+    payload.bounds = Some(normalize_bounds(x1, y1, x2, y2));
+    Ok(payload)
+}
+
 #[tauri::command]
 pub async fn start_interactive_snipping(
     lang: String,
@@ -172,22 +222,15 @@ pub async fn start_interactive_snipping(
     let x2 = bounds.x + bounds.width;
     let y2 = bounds.y + bounds.height;
 
-    let settings = settings_state.get();
-
-    // If "on", save this area for future reuse
-    if settings.ocr.last_ocr_area_mode == "on" {
-        let _ = settings_state.update(|s| {
-            s.ocr.last_ocr_x = x1;
-            s.ocr.last_ocr_y = y1;
-            s.ocr.last_ocr_x2 = x2;
-            s.ocr.last_ocr_y2 = y2;
-            s.ocr.last_ocr_area_mode = "saved".to_string();
-        });
-    }
-
-    let bytes = capture_region(x1, y1, x2, y2)?;
-    let mut payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
-    payload.bounds = Some(bounds);
+    let payload = capture_process_and_save_bounds(
+        (x1, y1, x2, y2),
+        &lang,
+        engine,
+        multi_engines,
+        &settings_state,
+        true,
+    )
+    .await?;
 
     Ok(Some(payload))
 }
@@ -203,28 +246,15 @@ pub async fn capture_and_ocr(
     multi_engines: Option<Vec<String>>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<OcrResultPayload, String> {
-    let bytes = capture_region(x1, y1, x2, y2)?;
-    let settings = settings_state.get();
-
-    // If "on", save this area for future reuse
-    if settings.ocr.last_ocr_area_mode == "on" {
-        let _ = settings_state.update(|s| {
-            s.ocr.last_ocr_x = x1;
-            s.ocr.last_ocr_y = y1;
-            s.ocr.last_ocr_x2 = x2;
-            s.ocr.last_ocr_y2 = y2;
-            s.ocr.last_ocr_area_mode = "saved".to_string();
-        });
-    }
-
-    let mut payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
-    payload.bounds = Some(ScreenBounds {
-        x: x1.min(x2),
-        y: y1.min(y2),
-        width: (x2 - x1).abs(),
-        height: (y2 - y1).abs(),
-    });
-    Ok(payload)
+    capture_process_and_save_bounds(
+        (x1, y1, x2, y2),
+        &lang,
+        engine,
+        multi_engines,
+        &settings_state,
+        true,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -244,15 +274,15 @@ pub async fn ocr_last_saved_area(
         return Err("Brak zapisanego obszaru OCR. Wybierz obszar na ekranie.".to_string());
     }
 
-    let bytes = capture_region(x1, y1, x2, y2)?;
-    let mut payload = process_captured_region_ocr(&bytes, &lang, engine, multi_engines, &settings.ocr).await?;
-    payload.bounds = Some(ScreenBounds {
-        x: x1.min(x2),
-        y: y1.min(y2),
-        width: (x2 - x1).abs(),
-        height: (y2 - y1).abs(),
-    });
-    Ok(payload)
+    capture_process_and_save_bounds(
+        (x1, y1, x2, y2),
+        &lang,
+        engine,
+        multi_engines,
+        &settings_state,
+        false,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -921,5 +951,60 @@ mod tests {
         assert!(res2.is_ok());
         let payload2 = res2.unwrap();
         assert!(payload2.multi_results.is_some());
+    }
+
+    #[test]
+    fn test_normalize_bounds() {
+        let b1 = normalize_bounds(10, 20, 110, 220);
+        assert_eq!(b1.x, 10);
+        assert_eq!(b1.y, 20);
+        assert_eq!(b1.width, 100);
+        assert_eq!(b1.height, 200);
+
+        let b2 = normalize_bounds(110, 220, 10, 20);
+        assert_eq!(b2.x, 10);
+        assert_eq!(b2.y, 20);
+        assert_eq!(b2.width, 100);
+        assert_eq!(b2.height, 200);
+
+        let b3 = normalize_bounds(50, 50, 50, 50);
+        assert_eq!(b3.x, 50);
+        assert_eq!(b3.y, 50);
+        assert_eq!(b3.width, 0);
+        assert_eq!(b3.height, 0);
+    }
+
+    #[test]
+    fn test_save_ocr_area_if_enabled() {
+        let temp_dir = std::env::temp_dir().join(format!("visiglot_test_ocr_{}", uuid::Uuid::new_v4()));
+        let _ = std::fs::create_dir_all(&temp_dir);
+        let mgr = SettingsManager::new(temp_dir.clone());
+
+        // When mode is "off", saving area should be ignored
+        let _ = mgr.update(|s| {
+            s.ocr.last_ocr_area_mode = "off".to_string();
+            s.ocr.last_ocr_x = 0;
+            s.ocr.last_ocr_y = 0;
+            s.ocr.last_ocr_x2 = 0;
+            s.ocr.last_ocr_y2 = 0;
+        });
+        save_ocr_area_if_enabled(&mgr, 10, 20, 30, 40);
+        let current = mgr.get();
+        assert_eq!(current.ocr.last_ocr_area_mode, "off");
+        assert_eq!(current.ocr.last_ocr_x, 0);
+
+        // When mode is "on", saving area should update coords and transition mode to "saved"
+        let _ = mgr.update(|s| {
+            s.ocr.last_ocr_area_mode = "on".to_string();
+        });
+        save_ocr_area_if_enabled(&mgr, 15, 25, 35, 45);
+        let updated = mgr.get();
+        assert_eq!(updated.ocr.last_ocr_area_mode, "saved");
+        assert_eq!(updated.ocr.last_ocr_x, 15);
+        assert_eq!(updated.ocr.last_ocr_y, 25);
+        assert_eq!(updated.ocr.last_ocr_x2, 35);
+        assert_eq!(updated.ocr.last_ocr_y2, 45);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
