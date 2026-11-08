@@ -1,0 +1,337 @@
+use crate::languages::{to_deepl_source, to_deepl_target, to_english_name, to_google_code};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+// ==========================================
+// 1. Google Translate Protocol
+// ==========================================
+pub const GOOGLE_TRANSLATE_URL: &str = "https://clients5.google.com/translate_a/t";
+pub const GOOGLE_TRANSLATE_USER_AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+pub fn google_translate_query_params<'a>(
+    text: &'a str,
+    from_lang: &'a str,
+    to_lang: &'a str,
+) -> [(&'static str, &'a str); 4] {
+    let sl = to_google_code(from_lang);
+    let tl = to_google_code(to_lang);
+    [
+        ("client", "dict-chrome-ex"),
+        ("sl", sl),
+        ("tl", tl),
+        ("q", text),
+    ]
+}
+
+pub fn parse_google_translate_response(json: &Value, fallback_text: &str) -> String {
+    if let Some(first) = json.as_array().and_then(|arr| arr.first()) {
+        if let Some(str_val) = first.as_array().and_then(|inner| inner.first()).and_then(|s| s.as_str()) {
+            return str_val.to_string();
+        } else if let Some(str_val) = first.as_str() {
+            return str_val.to_string();
+        }
+    }
+
+    if let Some(sentences) = json.get("sentences").and_then(|s| s.as_array()) {
+        let mut full_trans = String::new();
+        for sentence in sentences {
+            if let Some(trans) = sentence.get("trans").and_then(|t| t.as_str()) {
+                full_trans.push_str(trans);
+            }
+        }
+        if !full_trans.is_empty() {
+            return full_trans;
+        }
+    }
+
+    fallback_text.to_string()
+}
+
+// ==========================================
+// 2. DeepL Protocol
+// ==========================================
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct DeepLTranslation {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct DeepLResponse {
+    pub translations: Option<Vec<DeepLTranslation>>,
+    pub message: Option<String>,
+}
+
+pub fn deepl_endpoint(api_key: &str) -> &'static str {
+    if api_key.trim().ends_with(":fx") {
+        "https://api-free.deepl.com/v2/translate"
+    } else {
+        "https://api.deepl.com/v2/translate"
+    }
+}
+
+pub fn deepl_auth_header(api_key: &str) -> String {
+    format!("DeepL-Auth-Key {}", api_key.trim())
+}
+
+pub fn build_deepl_payload(text: &str, from_lang: &str, to_lang: &str) -> Value {
+    let target_lang = to_deepl_target(to_lang);
+    let source_lang = to_deepl_source(from_lang);
+
+    let mut payload = json!({
+        "text": [text],
+        "target_lang": target_lang
+    });
+
+    if let Some(src) = source_lang {
+        payload["source_lang"] = json!(src);
+    }
+
+    payload
+}
+
+pub fn parse_deepl_response(resp: &DeepLResponse, fallback_text: &str) -> Result<String, String> {
+    if let Some(first) = resp.translations.as_deref().and_then(|t| t.first()) {
+        return Ok(first.text.clone());
+    }
+
+    if let Some(msg) = &resp.message {
+        return Err(msg.clone());
+    }
+
+    if !fallback_text.is_empty() {
+        Ok(fallback_text.to_string())
+    } else {
+        Err("Unknown DeepL error".to_string())
+    }
+}
+
+// ==========================================
+// 3. OpenAI / Custom LLM Protocol
+// ==========================================
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ChatMessage {
+    pub content: String,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ChatChoice {
+    pub message: ChatMessage,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct ChatCompletionResponse {
+    pub choices: Option<Vec<ChatChoice>>,
+    pub error: Option<Value>,
+}
+
+pub fn custom_llm_endpoint(api_url: &str) -> String {
+    let trimmed = api_url.trim();
+    let base = if trimmed.is_empty() {
+        "https://api.openai.com/v1"
+    } else {
+        trimmed.trim_end_matches('/')
+    };
+    format!("{}/chat/completions", base)
+}
+
+pub fn custom_llm_model(model: &str) -> &str {
+    let trimmed = model.trim();
+    if trimmed.is_empty() {
+        "gpt-4o-mini"
+    } else {
+        trimmed
+    }
+}
+
+pub fn custom_llm_auth_header(api_key: &str) -> Option<String> {
+    let trimmed = api_key.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(format!("Bearer {}", trimmed))
+    }
+}
+
+pub fn build_custom_llm_prompt(to_lang: &str, from_lang: &str, custom_prompt: Option<&str>) -> String {
+    if let Some(prompt) = custom_prompt {
+        let trimmed = prompt.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+
+    if from_lang == "chat" {
+        "Jesteś profesjonalnym asystentem AI ds. tłumaczeń, terminologii Donghua (chińskie animacje, xianxia/wuxia, poziomy kultywacji, techniki) oraz stylistyki napisów. Odpowiadaj rzeczowo, pomocnie i po polsku.".to_string()
+    } else {
+        let target_name = to_english_name(to_lang);
+        format!(
+            "You are a professional translator. Translate the given text accurately into {}. Maintain the original formatting, line breaks, and numbering exactly. Output only the translated text, without commentary, greetings, or extra explanations.",
+            target_name
+        )
+    }
+}
+
+pub fn build_chat_completion_payload(
+    model: &str,
+    system_prompt: &str,
+    user_text: &str,
+    temperature: f64,
+) -> Value {
+    json!({
+        "model": custom_llm_model(model),
+        "messages": [
+            { "role": "system", "content": system_prompt },
+            { "role": "user", "content": user_text }
+        ],
+        "temperature": temperature
+    })
+}
+
+pub fn parse_chat_completion_response(resp: &ChatCompletionResponse) -> Result<String, String> {
+    if let Some(first) = resp.choices.as_deref().and_then(|c| c.first()) {
+        return Ok(first.message.content.trim().to_string());
+    }
+
+    if let Some(err) = &resp.error {
+        if let Some(msg) = err.get("message").and_then(|m| m.as_str()) {
+            return Err(format!("LLM error: {}", msg));
+        }
+        return Err(format!("LLM error response: {}", err));
+    }
+
+    Err("Empty response from LLM".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_google_translate_params_and_parsing() {
+        let params = google_translate_query_params("Hello world", "en", "pl");
+        assert_eq!(params[0], ("client", "dict-chrome-ex"));
+        assert_eq!(params[1], ("sl", "en"));
+        assert_eq!(params[2], ("tl", "pl"));
+        assert_eq!(params[3], ("q", "Hello world"));
+
+        // Format 1: nested array
+        let nested_json = json!([["Witaj świecie", "Hello world", null, null, 1]]);
+        assert_eq!(
+            parse_google_translate_response(&nested_json, "Hello world"),
+            "Witaj świecie"
+        );
+
+        // Format 2: flat array
+        let flat_json = json!(["Witaj świecie"]);
+        assert_eq!(
+            parse_google_translate_response(&flat_json, "Hello world"),
+            "Witaj świecie"
+        );
+
+        // Format 3: sentences object
+        let sentence_json = json!({
+            "sentences": [
+                { "trans": "Witaj " },
+                { "trans": "świecie" }
+            ]
+        });
+        assert_eq!(
+            parse_google_translate_response(&sentence_json, "fallback"),
+            "Witaj świecie"
+        );
+
+        // Fallback case
+        let empty_json = json!({});
+        assert_eq!(
+            parse_google_translate_response(&empty_json, "fallback"),
+            "fallback"
+        );
+    }
+
+    #[test]
+    fn test_deepl_protocol_endpoint_and_payload() {
+        assert_eq!(
+            deepl_endpoint("abcd-1234:fx"),
+            "https://api-free.deepl.com/v2/translate"
+        );
+        assert_eq!(
+            deepl_endpoint("abcd-1234"),
+            "https://api.deepl.com/v2/translate"
+        );
+        assert_eq!(deepl_auth_header("my-secret-key "), "DeepL-Auth-Key my-secret-key");
+
+        let payload_with_src = build_deepl_payload("Hello", "en", "pl");
+        assert_eq!(payload_with_src["text"], json!(["Hello"]));
+        assert_eq!(payload_with_src["target_lang"], "PL");
+        assert_eq!(payload_with_src["source_lang"], "EN");
+
+        let payload_auto_src = build_deepl_payload("Hello", "auto", "pl");
+        assert_eq!(payload_auto_src["source_lang"], Value::Null);
+
+        let success_resp: DeepLResponse = serde_json::from_str(
+            r#"{"translations":[{"text":"Witaj"}]}"#
+        ).unwrap();
+        assert_eq!(parse_deepl_response(&success_resp, "Hello").unwrap(), "Witaj");
+
+        let err_resp: DeepLResponse = serde_json::from_str(
+            r#"{"message":"Quota exceeded"}"#
+        ).unwrap();
+        assert_eq!(
+            parse_deepl_response(&err_resp, "Hello").unwrap_err(),
+            "Quota exceeded"
+        );
+    }
+
+    #[test]
+    fn test_custom_llm_protocol_endpoint_and_payload() {
+        assert_eq!(
+            custom_llm_endpoint(""),
+            "https://api.openai.com/v1/chat/completions"
+        );
+        assert_eq!(
+            custom_llm_endpoint("http://localhost:11434/v1/"),
+            "http://localhost:11434/v1/chat/completions"
+        );
+
+        assert_eq!(custom_llm_model(""), "gpt-4o-mini");
+        assert_eq!(custom_llm_model("  deepseek-chat  "), "deepseek-chat");
+
+        assert_eq!(
+            custom_llm_auth_header(" sk-12345 "),
+            Some("Bearer sk-12345".to_string())
+        );
+        assert_eq!(custom_llm_auth_header("   "), None);
+
+        let prompt_pl = build_custom_llm_prompt("pl", "en", None);
+        assert!(prompt_pl.contains("Polish"));
+
+        let prompt_chat = build_custom_llm_prompt("pl", "chat", None);
+        assert!(prompt_chat.contains("Donghua"));
+
+        let custom_override = build_custom_llm_prompt("pl", "en", Some("Custom rule"));
+        assert_eq!(custom_override, "Custom rule");
+
+        let payload = build_chat_completion_payload("gpt-4o", "sys", "usr", 0.5);
+        assert_eq!(payload["model"], "gpt-4o");
+        assert_eq!(payload["temperature"], 0.5);
+
+        let success_resp: ChatCompletionResponse = serde_json::from_str(
+            r#"{"choices":[{"message":{"role":"assistant","content":"  Tłumaczenie tekstu  "}}]}"#
+        ).unwrap();
+        assert_eq!(
+            parse_chat_completion_response(&success_resp).unwrap(),
+            "Tłumaczenie tekstu"
+        );
+
+        let err_resp: ChatCompletionResponse = serde_json::from_str(
+            r#"{"error":{"message":"Invalid model"}}"#
+        ).unwrap();
+        assert_eq!(
+            parse_chat_completion_response(&err_resp).unwrap_err(),
+            "LLM error: Invalid model"
+        );
+    }
+}

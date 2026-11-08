@@ -1,21 +1,11 @@
 use super::trait_def::TranslationProvider;
+use ocr_translator_sdk::{
+    build_deepl_payload, deepl_auth_header, deepl_endpoint, parse_deepl_response, DeepLResponse,
+};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::Client;
-use serde::Deserialize;
-use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
-
-#[derive(Deserialize)]
-struct DeepLTranslation {
-    text: String,
-}
-
-#[derive(Deserialize)]
-struct DeepLResponse {
-    translations: Option<Vec<DeepLTranslation>>,
-    message: Option<String>,
-}
 
 pub struct DeepLTranslator {
     client: Client,
@@ -52,30 +42,16 @@ impl TranslationProvider for DeepLTranslator {
             }
 
             let key = self.api_key.trim();
-            let base_url = if key.ends_with(":fx") {
-                "https://api-free.deepl.com/v2/translate"
-            } else {
-                "https://api.deepl.com/v2/translate"
-            };
-
-            let target_lang = crate::translation::languages::to_deepl_target(to_lang);
-            let source_lang = crate::translation::languages::to_deepl_source(from_lang);
+            let base_url = deepl_endpoint(key);
 
             let mut headers = HeaderMap::new();
             headers.insert(
                 AUTHORIZATION,
-                HeaderValue::from_str(&format!("DeepL-Auth-Key {}", key))
+                HeaderValue::from_str(&deepl_auth_header(key))
                     .map_err(|e| e.to_string())?,
             );
 
-            let mut payload = json!({
-                "text": [text],
-                "target_lang": target_lang
-            });
-
-            if let Some(src) = source_lang {
-                payload["source_lang"] = json!(src);
-            }
+            let payload = build_deepl_payload(text, from_lang, to_lang);
 
             let res = self
                 .client
@@ -96,13 +72,7 @@ impl TranslationProvider for DeepLTranslator {
                 .await
                 .map_err(|e| format!("Failed to parse DeepL response: {}", e))?;
 
-            if let Some(translations) = resp.translations {
-                if let Some(first) = translations.first() {
-                    return Ok(first.text.clone());
-                }
-            }
-
-            Err(resp.message.unwrap_or_else(|| "Unknown DeepL error".to_string()))
+            parse_deepl_response(&resp, text)
         })
     }
 }

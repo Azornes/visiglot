@@ -9,23 +9,11 @@ use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use serde::Deserialize;
-use serde_json::json;
 
 #[derive(Default, Deserialize)]
 struct DeepLConfig {
     #[serde(default)]
     deepl_api_key: String,
-}
-
-#[derive(Deserialize)]
-struct DeepLTranslation {
-    text: String,
-}
-
-#[derive(Deserialize)]
-struct DeepLResponse {
-    translations: Option<Vec<DeepLTranslation>>,
-    message: Option<String>,
 }
 
 pub struct DeepLTranslator {
@@ -61,28 +49,13 @@ impl TranslatorEngine for DeepLTranslator {
             )));
         }
 
-        let base_url = if key.ends_with(":fx") {
-            "https://api-free.deepl.com/v2/translate"
-        } else {
-            "https://api.deepl.com/v2/translate"
-        };
-
-        let target_lang = to_deepl_target(to.as_str());
-        let source_lang = to_deepl_source(from.as_str());
-
+        let base_url = deepl_endpoint(key);
         let mut headers = HeaderMap::new();
-        if let Ok(hv) = HeaderValue::from_str(&format!("DeepL-Auth-Key {}", key)) {
+        if let Ok(hv) = HeaderValue::from_str(&deepl_auth_header(key)) {
             headers.insert(AUTHORIZATION, hv);
         }
 
-        let mut payload = json!({
-            "text": [text.as_str()],
-            "target_lang": target_lang
-        });
-
-        if let Some(src) = source_lang {
-            payload["source_lang"] = json!(src);
-        }
+        let payload = build_deepl_payload(text.as_str(), from.as_str(), to.as_str());
 
         let res = match self.client.post(base_url).headers(headers).json(&payload).send() {
             Ok(r) => r,
@@ -102,17 +75,10 @@ impl TranslatorEngine for DeepLTranslator {
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
         };
 
-        if let Some(translations) = resp.translations {
-            if let Some(first) = translations.first() {
-                return ROk(RString::from(first.text.as_str()));
-            }
+        match parse_deepl_response(&resp, text.as_str()) {
+            Ok(trans) => ROk(RString::from(trans)),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err))),
         }
-
-        if let Some(msg) = resp.message {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, msg)));
-        }
-
-        ROk(RString::from(text.as_str()))
     }
 }
 
