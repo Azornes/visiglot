@@ -1,10 +1,11 @@
-use super::cli_runner::{run_cli_command, TempImageFile};
+use super::cli_runner::execute_image_cli_ocr;
 use super::trait_def::OcrProvider;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Command;
 
+#[derive(Default)]
 pub struct RapidOcr;
 
 impl RapidOcr {
@@ -69,14 +70,11 @@ impl OcrProvider for RapidOcr {
         _lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let temp_file = TempImageFile::create("ocr_rapid", "png", image_bytes).await?;
-            let temp_path = temp_file.path().to_path_buf();
             let python_bin = Self::find_python_or_runner().unwrap_or_else(|| PathBuf::from("python"));
 
-            let output = run_cli_command(
-                move || {
-                    let py_code = format!(
-                        r#"
+            execute_image_cli_ocr("RapidOCR", "ocr_rapid", "png", image_bytes, move |temp_path| {
+                let py_code = format!(
+                    r#"
 import sys
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -85,34 +83,16 @@ engine = RapidOCR()
 result, _ = engine(r'{}')
 if result:
     print(' '.join(res[1] for res in result))
-                        "#,
-                        temp_path.to_string_lossy()
-                    );
+                    "#,
+                    temp_path.to_string_lossy()
+                );
 
-                    Command::new(&python_bin)
-                        .args(["-W", "ignore", "-c", &py_code])
-                        .env("PYTHONIOENCODING", "utf-8")
-                        .output()
-                },
-                "RapidOCR",
-            )
-            .await?;
-
-            drop(temp_file);
-
-            let stdout_text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-
-            // If stdout has text, succeed even if stderr printed warnings (e.g. OpenVINO deprecation)
-            if !stdout_text.is_empty() {
-                return Ok(stdout_text);
-            }
-
-            if !output.status.success() {
-                let stderr_text = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return Err(format!("RapidOCR error: {}", stderr_text));
-            }
-
-            Ok("Nie znaleziono tekstu.".to_string())
+                Command::new(&python_bin)
+                    .args(["-W", "ignore", "-c", &py_code])
+                    .env("PYTHONIOENCODING", "utf-8")
+                    .output()
+            })
+            .await
         })
     }
 }
