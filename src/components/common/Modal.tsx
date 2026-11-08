@@ -7,6 +7,7 @@ export interface ModalProps {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
+  headerActions?: React.ReactNode;
   maxWidth?: string | number;
   height?: string | number;
   maxHeight?: string | number;
@@ -24,6 +25,7 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   subtitle,
   icon,
+  headerActions,
   maxWidth,
   height,
   maxHeight,
@@ -75,15 +77,18 @@ export const Modal: React.FC<ModalProps> = ({
               {title}
             </h3>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="icon-btn"
-            style={{ width: '28px', height: '28px' }}
-            title="Zamknij"
-          >
-            <X size={15} />
-          </button>
+          <div className="flex items-center gap-2">
+            {headerActions}
+            <button
+              type="button"
+              onClick={onClose}
+              className="icon-btn"
+              style={{ width: '28px', height: '28px' }}
+              title="Zamknij"
+            >
+              <X size={15} />
+            </button>
+          </div>
         </div>
 
         <div className={`modal-body ${bodyClassName}`.trim()}>{children}</div>

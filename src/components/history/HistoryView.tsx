@@ -27,7 +27,7 @@ import {
   CheckSquare,
 } from 'lucide-react';
 import type { HistoryItem } from '../../types';
-import { useTranslation, normalizeLocale } from '../../i18n';
+import { useTranslation, normalizeLocale, formatDate, formatRelativeTime } from '../../i18n';
 import { useClipboard } from '../../hooks/useClipboard';
 import { writeTextToClipboard } from '../../utils/clipboard';
 import { EngineIcon } from '../common/EngineIcons';
@@ -98,68 +98,9 @@ function formatTimestamp(raw: string, locale: string): { formatted: string; rela
     return { formatted: raw, relative: '' };
   }
 
-  const now = Date.now();
-  const diffSec = Math.floor((now - d.getTime()) / 1000);
-
-  let relative = '';
-  if (diffSec < 60 && diffSec >= -5) {
-    relative =
-      locale === 'pl'
-        ? 'przed chwilą'
-        : locale === 'de'
-        ? 'gerade eben'
-        : locale === 'ar'
-        ? 'منذ لحظات'
-        : 'just now';
-  } else if (diffSec < 3600 && diffSec >= 60) {
-    const mins = Math.floor(diffSec / 60);
-    relative =
-      locale === 'pl'
-        ? `${mins} min temu`
-        : locale === 'de'
-        ? `vor ${mins} Min.`
-        : locale === 'ar'
-        ? `منذ ${mins} دقيقة`
-        : `${mins}m ago`;
-  } else if (diffSec < 86400 && diffSec >= 3600) {
-    const hrs = Math.floor(diffSec / 3600);
-    relative =
-      locale === 'pl'
-        ? `${hrs} godz. temu`
-        : locale === 'de'
-        ? `vor ${hrs} Std.`
-        : locale === 'ar'
-        ? `منذ ${hrs} ساعة`
-        : `${hrs}h ago`;
-  } else if (diffSec < 172800 && diffSec >= 86400) {
-    relative =
-      locale === 'pl'
-        ? 'wczoraj'
-        : locale === 'de'
-        ? 'gestern'
-        : locale === 'ar'
-        ? 'أمس'
-        : 'yesterday';
-  } else if (diffSec >= 172800) {
-    const days = Math.floor(diffSec / 86400);
-    relative =
-      locale === 'pl'
-        ? `${days} dni temu`
-        : locale === 'de'
-        ? `vor ${days} Tagen`
-        : locale === 'ar'
-        ? `منذ ${days} يوم`
-        : `${days}d ago`;
-  }
-
-  const formatted = d.toLocaleString(
-    locale === 'pl'
-      ? 'pl-PL'
-      : locale === 'de'
-      ? 'de-DE'
-      : locale === 'ar'
-      ? 'ar-SA'
-      : 'en-US',
+  const relative = formatRelativeTime(d, locale);
+  const formatted = formatDate(
+    d,
     {
       day: '2-digit',
       month: '2-digit',
@@ -167,7 +108,8 @@ function formatTimestamp(raw: string, locale: string): { formatted: string; rela
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
-    }
+    },
+    locale
   );
 
   return { formatted, relative };

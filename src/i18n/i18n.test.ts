@@ -8,6 +8,8 @@ import i18n, {
   getCurrentDirection,
   formatNumber,
   formatDate,
+  formatRelativeTime,
+  parseFlexibleDate,
   formatAge,
   pluralizePolish,
   resolveBcp47,
@@ -104,4 +106,45 @@ test('pluralizePolish returns correct grammatical forms for Polish nouns', () =>
   assert.equal(pluralizePolish(25, ...forms), 'wtyczek');
   assert.equal(pluralizePolish(102, ...forms), 'wtyczki');
   assert.equal(pluralizePolish(112, ...forms), 'wtyczek');
+});
+
+test('parseFlexibleDate parses European DD.MM.YYYY, ISO and timestamps', () => {
+  const dmy = parseFlexibleDate('24.03.2024 14:30:00');
+  assert.equal(dmy.getFullYear(), 2024);
+  assert.equal(dmy.getMonth(), 2); // 0-based March
+  assert.equal(dmy.getDate(), 24);
+  assert.equal(dmy.getHours(), 14);
+  assert.equal(dmy.getMinutes(), 30);
+
+  const iso = parseFlexibleDate('2026-05-15T12:00:00Z');
+  assert.equal(iso.getFullYear(), 2026);
+});
+
+test('formatRelativeTime formats relative times with locale awareness', () => {
+  const base = new Date('2026-05-15T12:00:00Z');
+
+  // Past 5 minutes
+  const fiveMinAgo = new Date(base.getTime() - 5 * 60 * 1000);
+  assert.equal(formatRelativeTime(fiveMinAgo, 'en', base), '5 minutes ago');
+  assert.equal(formatRelativeTime(fiveMinAgo, 'pl', base), '5 minut temu');
+  assert.equal(formatRelativeTime(fiveMinAgo, 'de', base), 'vor 5 Minuten');
+
+  // Past 1 day (yesterday)
+  const oneDayAgo = new Date(base.getTime() - 24 * 3600 * 1000);
+  assert.equal(formatRelativeTime(oneDayAgo, 'en', base), 'yesterday');
+  assert.equal(formatRelativeTime(oneDayAgo, 'pl', base), 'wczoraj');
+  assert.equal(formatRelativeTime(oneDayAgo, 'de', base), 'gestern');
+
+  // Past 3 days
+  const threeDaysAgo = new Date(base.getTime() - 3 * 24 * 3600 * 1000);
+  assert.equal(formatRelativeTime(threeDaysAgo, 'en', base), '3 days ago');
+  assert.equal(formatRelativeTime(threeDaysAgo, 'pl', base), '3 dni temu');
+
+  // Just now
+  const justNow = new Date(base.getTime() - 10 * 1000);
+  assert.equal(formatRelativeTime(justNow, 'en', base), 'now');
+  assert.equal(formatRelativeTime(justNow, 'pl', base), 'teraz');
+
+  // Invalid date
+  assert.equal(formatRelativeTime('invalid-date', 'en', base), '');
 });
