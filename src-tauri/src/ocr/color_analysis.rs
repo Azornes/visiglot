@@ -1,5 +1,31 @@
-use super::trait_def::{DetectedLine, TextColorProfile};
+use super::trait_def::{DetectedLine, OcrStructuredResult, TextColorProfile};
 use image::GenericImageView;
+
+/// Deserializes raw OCR output (which may be JSON-encoded `OcrStructuredResult` or plain text)
+/// and enriches it with image color profile and per-line styles if needed.
+pub fn parse_and_enrich_structured_result(raw_text: &str, image_bytes: &[u8]) -> OcrStructuredResult {
+    let mut structured = serde_json::from_str::<OcrStructuredResult>(raw_text)
+        .unwrap_or_else(|_| OcrStructuredResult {
+            text: raw_text.to_string(),
+            lines: Vec::new(),
+            color_profile: None,
+        });
+
+    if structured.color_profile.is_none() {
+        structured.color_profile = analyze_image_colors(image_bytes);
+    }
+    enrich_lines_with_style(image_bytes, &mut structured.lines);
+    structured
+}
+
+/// Extracts plain text from raw OCR output, which may be JSON-encoded `OcrStructuredResult` or plain text.
+pub fn extract_ocr_text(raw_text: &str) -> String {
+    if let Ok(structured) = serde_json::from_str::<OcrStructuredResult>(raw_text) {
+        structured.text
+    } else {
+        raw_text.to_string()
+    }
+}
 
 pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
     let img = image::load_from_memory(image_bytes).ok()?;
@@ -2155,5 +2181,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_extract_ocr_text_plain_and_json() {
+        assert_eq!(extract_ocr_text("Plain recognized text"), "Plain recognized text");
+
+        let json = r#"{"text":"Extracted from structured JSON","lines":[]}"#;
+        assert_eq!(extract_ocr_text(json), "Extracted from structured JSON");
+    }
+
+    #[test]
+    fn test_parse_and_enrich_structured_result_plain_and_json() {
+        let dummy_png = [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+
+        // 1. Plain text input
+        let res_plain = parse_and_enrich_structured_result("Raw text line", &dummy_png);
+        assert_eq!(res_plain.text, "Raw text line");
+        assert!(res_plain.lines.is_empty());
+        assert!(res_plain.color_profile.is_some());
+
+        // 2. Structured JSON input
+        let json = r#"{"text":"JSON text","lines":[{"text":"Line 1","x":0,"y":0,"width":1,"height":1,"words":[]}]}"#;
+        let res_json = parse_and_enrich_structured_result(json, &dummy_png);
+        assert_eq!(res_json.text, "JSON text");
+        assert_eq!(res_json.lines.len(), 1);
+        assert_eq!(res_json.lines[0].text, "Line 1");
+        assert!(res_json.color_profile.is_some());
     }
 }

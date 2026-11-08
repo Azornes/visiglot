@@ -66,11 +66,7 @@ impl OcrProvider for NativePluginOcr {
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
             let raw = self.execute_raw_ocr(image_bytes).await?;
-            if let Ok(structured) = serde_json::from_str::<OcrStructuredResult>(&raw) {
-                Ok(structured.text)
-            } else {
-                Ok(raw)
-            }
+            Ok(crate::ocr::color_analysis::extract_ocr_text(&raw))
         })
     }
 
@@ -81,22 +77,7 @@ impl OcrProvider for NativePluginOcr {
     ) -> Pin<Box<dyn Future<Output = Result<OcrStructuredResult, String>> + Send + 'a>> {
         Box::pin(async move {
             let raw = self.execute_raw_ocr(image_bytes).await?;
-            let mut structured = if let Ok(s) = serde_json::from_str::<OcrStructuredResult>(&raw) {
-                s
-            } else {
-                OcrStructuredResult {
-                    text: raw,
-                    lines: Vec::new(),
-                    color_profile: None,
-                }
-            };
-
-            if structured.color_profile.is_none() {
-                structured.color_profile = crate::ocr::color_analysis::analyze_image_colors(image_bytes);
-            }
-            crate::ocr::color_analysis::enrich_lines_with_style(image_bytes, &mut structured.lines);
-
-            Ok(structured)
+            Ok(crate::ocr::color_analysis::parse_and_enrich_structured_result(&raw, image_bytes))
         })
     }
 }
