@@ -49,8 +49,16 @@ impl SpeechManager {
                 "openai_api_key": speech_cfg.openai_api_key,
                 "custom_endpoint": speech_cfg.custom_endpoint,
                 "custom_model": speech_cfg.custom_model,
-                "fallback_openai_api_key": app_settings.translation.openai_api_key,
-                "fallback_openai_api_url": app_settings.translation.openai_api_url,
+                "fallback_openai_api_key": if !app_settings.llm.api_key.trim().is_empty() {
+                    &app_settings.llm.api_key
+                } else {
+                    &app_settings.translation.openai_api_key
+                },
+                "fallback_openai_api_url": if !app_settings.llm.api_url.trim().is_empty() {
+                    &app_settings.llm.api_url
+                } else {
+                    &app_settings.translation.openai_api_url
+                },
             })
             .to_string();
 
@@ -71,12 +79,16 @@ impl SpeechManager {
             "OpenAIWhisper" => {
                 let key = if !speech_cfg.openai_api_key.trim().is_empty() {
                     speech_cfg.openai_api_key.clone()
+                } else if !app_settings.llm.api_key.trim().is_empty() {
+                    app_settings.llm.api_key.clone()
                 } else if !app_settings.translation.openai_api_key.trim().is_empty() {
                     app_settings.translation.openai_api_key.clone()
                 } else {
-                    return Err("Brak klucza API dla OpenAI Whisper. Skonfiguruj klucz OpenAI w Ustawieniach.".to_string());
+                    return Err("Brak klucza API dla OpenAI Whisper. Skonfiguruj klucz OpenAI w zakładce Modele LLM & AI lub w Ustawieniach Mowy.".to_string());
                 };
-                let base_url = if !app_settings.translation.openai_api_url.trim().is_empty() {
+                let base_url = if !app_settings.llm.api_url.trim().is_empty() {
+                    Some(app_settings.llm.api_url.clone())
+                } else if !app_settings.translation.openai_api_url.trim().is_empty() {
                     Some(app_settings.translation.openai_api_url.clone())
                 } else {
                     None

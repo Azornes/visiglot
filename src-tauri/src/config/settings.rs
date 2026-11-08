@@ -408,6 +408,10 @@ pub struct UiSettings {
     pub sound_cues_enabled: bool,
     #[serde(default = "default_theme_preset")]
     pub theme_preset: String,
+    #[serde(default)]
+    pub light_theme_preset: Option<String>,
+    #[serde(default)]
+    pub dark_theme_preset: Option<String>,
     #[serde(default = "default_accent_color")]
     pub accent_color: String,
     #[serde(default = "default_bg_color")]
@@ -523,6 +527,8 @@ impl Default for UiSettings {
             dictation_hotkey: "Control+Alt+D".to_string(),
             sound_cues_enabled: true,
             theme_preset: "visiglot".to_string(),
+            light_theme_preset: None,
+            dark_theme_preset: None,
             accent_color: "#d97757".to_string(),
             bg_color: "#191918".to_string(),
             fg_color: "#faf9f5".to_string(),
@@ -558,6 +564,8 @@ pub struct AppSettings {
     pub speech: SpeechSettings,
     #[serde(default)]
     pub ui: UiSettings,
+    #[serde(default)]
+    pub disabled_plugins: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -156,6 +156,7 @@ pub fn run() {
                 if let Some(icon) = app.default_window_icon() {
                     let _ = window.set_icon(icon.clone());
                 }
+                let mut restored_pos = false;
                 if let Some(state) = config::load_window_state(&app_data_dir) {
                     if state.width >= 600 && state.height >= 400 {
                         let _ = window.set_size(tauri::PhysicalSize::new(state.width, state.height));
@@ -171,11 +172,15 @@ pub fn run() {
                         });
                         if is_on_screen {
                             let _ = window.set_position(tauri::PhysicalPosition::new(state.x, state.y));
+                            restored_pos = true;
                         }
                     }
                     if state.is_maximized {
                         let _ = window.maximize();
                     }
+                }
+                if !restored_pos {
+                    let _ = window.center();
                 }
 
                 // Apply initial window titlebar theme color matching sidebar
@@ -183,11 +188,11 @@ pub fn run() {
                 let is_dark = ui_settings.theme != "light";
                 let initial_topbar_bg = match ui_settings.theme_preset.as_str() {
                     "chatgpt" => if is_dark { "#2d2d2d" } else { "#f9f9f9" },
-                    "oled" => if is_dark { "#161616" } else { "#f5f5f5" },
-                    "paper" => "#f0ede4",
-                    "midnight" => if is_dark { "#182238" } else { "#f1f5f9" },
-                    "nord" => if is_dark { "#313847" } else { "#e5e9f0" },
-                    _ => if is_dark { "#2c2c2a" } else { "#f2efe9" },
+                    "oled" => if is_dark { "#161616" } else { "#f8f8f8" },
+                    "paper" => "#f8f7f2",
+                    "midnight" => if is_dark { "#182238" } else { "#f4f7fb" },
+                    "nord" => if is_dark { "#313847" } else { "#f4f7fb" },
+                    _ => if is_dark { "#2c2c2a" } else { "#f8f7f2" },
                 };
                 let initial_fg = if is_dark { "#faf9f5" } else { "#1f1e1b" };
                 if let Ok(hwnd) = window.hwnd() {
@@ -199,7 +204,11 @@ pub fn run() {
                     );
                 }
 
-                log::info!("[Startup::Setup] Main window geometry restored (+{:?})", t_setup.elapsed());
+                // Reveal window only after size, position, maximization, and theme are configured: prevents startup jump/flicker
+                let _ = window.show();
+                let _ = window.set_focus();
+
+                log::info!("[Startup::Setup] Main window geometry restored and shown (+{:?})", t_setup.elapsed());
             }
 
             let settings = settings_manager.get();
@@ -219,20 +228,6 @@ pub fn run() {
             log::info!("[Startup::Setup] All backend setup completed in +{:?}. Main UI loop starting...", t_setup.elapsed());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            match event {
-                tauri::WindowEvent::Focused(f) => {
-                    log::info!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
-                }
-                tauri::WindowEvent::CloseRequested { .. } => {
-                    log::info!("[Startup::Window] Window '{}' close requested", window.label());
-                }
-                tauri::WindowEvent::Destroyed => {
-                    log::info!("[Startup::Window] Window '{}' destroyed", window.label());
-                }
-                _ => {}
-            }
-        })
         .on_page_load(|window, payload| {
             match payload.event() {
                 tauri::webview::PageLoadEvent::Started => {
@@ -240,6 +235,9 @@ pub fn run() {
                 }
                 tauri::webview::PageLoadEvent::Finished => {
                     log::info!("[Startup::Webview] Window '{}' finished page load: {:?}", window.label(), payload.url());
+                    if window.label() == "main" {
+                        let _ = window.show();
+                    }
                 }
             }
         })
@@ -267,6 +265,7 @@ pub fn run() {
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,
+            commands::toggle_dynamic_translator,
             commands::get_native_plugins,
             commands::reload_native_plugins,
             commands::load_subtitles,
@@ -285,6 +284,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::get_system_fonts,
+            commands::get_system_font_families,
             commands::set_window_title,
             commands::set_window_theme_color,
             commands::open_google_captcha_resolver,
@@ -305,30 +305,56 @@ pub fn run() {
             commands::get_recent_backend_logs,
         ])
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {
-                // Always terminate the dedicated Chrome speech process on application close
-                if let Some(chrome_service) = window.try_state::<Arc<speech::ChromeSpeechService>>() {
-                    chrome_service.terminate();
+            match event {
+                tauri::WindowEvent::Focused(f) => {
+                    log::info!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
                 }
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
+                    log::info!("[Startup::Window] Window '{}' close requested / destroyed", window.label());
+                    if window.label() == "main" {
+                        // Always terminate the dedicated Chrome speech process on main application close
+                        if let Some(chrome_service) = window.try_state::<Arc<speech::ChromeSpeechService>>() {
+                            chrome_service.terminate();
+                        }
 
-                let is_maximized = window.is_maximized().unwrap_or(false);
-                if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
-                    if size.width >= 600 && size.height >= 400 {
-                        if let Some(settings_manager) = window.try_state::<Arc<SettingsManager>>() {
-                            let dir = settings_manager.app_data_dir();
-                            let _ = config::save_window_state(
-                                &dir,
-                                &config::WindowState {
-                                    x: pos.x,
-                                    y: pos.y,
-                                    width: size.width,
-                                    height: size.height,
-                                    is_maximized,
-                                },
-                            );
+                        let is_minimized = window.is_minimized().unwrap_or(false);
+                        let is_maximized = window.is_maximized().unwrap_or(false);
+
+                        // Only save geometry when window is not minimized to avoid (-32000, -32000) coords
+                        if !is_minimized {
+                            if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
+                                if let Some(settings_manager) = window.try_state::<Arc<SettingsManager>>() {
+                                    let dir = settings_manager.app_data_dir();
+
+                                    // If currently maximized, preserve previous unmaximized size and position
+                                    let (save_x, save_y, save_w, save_h) = if is_maximized {
+                                        if let Some(prev) = config::load_window_state(&dir) {
+                                            (prev.x, prev.y, prev.width, prev.height)
+                                        } else {
+                                            (pos.x, pos.y, size.width, size.height)
+                                        }
+                                    } else {
+                                        (pos.x, pos.y, size.width, size.height)
+                                    };
+
+                                    if save_w >= 600 && save_h >= 400 {
+                                        let _ = config::save_window_state(
+                                            &dir,
+                                            &config::WindowState {
+                                                x: save_x,
+                                                y: save_y,
+                                                width: save_w,
+                                                height: save_h,
+                                                is_maximized,
+                                            },
+                                        );
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

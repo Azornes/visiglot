@@ -1,7 +1,7 @@
 use crate::config::SettingsManager;
 use crate::translation::dynamic::{
     get_dynamic_translators as list_dyn, reload_dynamic_translators as reload_dyn,
-    DynamicExtensionInfo,
+    toggle_dynamic_translator as toggle_dyn, DynamicExtensionInfo,
 };
 use crate::translation::{get_available_languages, TranslationManager};
 use std::sync::Arc;
@@ -97,6 +97,11 @@ pub fn get_dynamic_translators() -> Vec<DynamicExtensionInfo> {
 pub fn reload_dynamic_translators() -> Result<Vec<DynamicExtensionInfo>, String> {
     reload_dyn()?;
     Ok(list_dyn())
+}
+
+#[tauri::command]
+pub fn toggle_dynamic_translator(id: String, enabled: bool) -> Result<bool, String> {
+    toggle_dyn(&id, enabled)
 }
 
 #[tauri::command]

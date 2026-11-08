@@ -110,6 +110,10 @@ pub fn reload_dynamic_translators() -> Result<usize, String> {
     get_manager().reload()
 }
 
+pub fn toggle_dynamic_translator(id: &str, enabled: bool) -> Result<bool, String> {
+    get_manager().toggle_enabled(id, enabled)
+}
+
 pub async fn translate_dynamic(
     id: &str,
     text: &str,
