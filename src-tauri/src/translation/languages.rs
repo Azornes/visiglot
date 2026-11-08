@@ -166,13 +166,6 @@ pub fn to_google_code(lang: &str) -> &'static str {
     }
 }
 
-/// Whisper API ISO code (None when auto-detect)
-pub fn to_whisper_code(lang: &str) -> Option<&'static str> {
-    match normalize_canonical_code(lang) {
-        "auto" => None,
-        other => Some(other),
-    }
-}
 
 /// Baidu AIP OCR language_type parameter
 pub fn to_baidu_ocr_code(lang: &str) -> &'static str {
@@ -264,8 +257,8 @@ mod tests {
 
     #[test]
     fn test_whisper_adapter() {
-        assert_eq!(to_whisper_code("auto"), None);
-        assert_eq!(to_whisper_code("pl"), Some("pl"));
-        assert_eq!(to_whisper_code("Polish"), Some("pl"));
+        assert_eq!(ocr_translator_sdk::whisper::to_whisper_lang("auto"), None);
+        assert_eq!(ocr_translator_sdk::whisper::to_whisper_lang("pl"), Some("pl"));
+        assert_eq!(ocr_translator_sdk::whisper::to_whisper_lang("Polish"), Some("pl"));
     }
 }

@@ -1,6 +1,11 @@
 #![allow(non_camel_case_types)]
 #![allow(non_local_definitions)]
 
+pub mod whisper;
+pub use whisper::{audio_mime_type, to_whisper_lang};
+#[cfg(feature = "whisper_client")]
+pub use whisper::execute_whisper_transcription;
+
 use abi_stable::{
     declare_root_module_statics,
     library::RootModule,
