@@ -1156,6 +1156,52 @@ export const OcrView = ({
     ).catch(console.error);
   };
 
+  const finalizeTranslationResult = async ({
+    translatedText: textToUse,
+    sourceText,
+    providerLabel,
+    transMs,
+    statusDetail,
+    coords,
+    linesToUse,
+    colorProfileToUse,
+  }: {
+    translatedText: string;
+    sourceText: string;
+    providerLabel: string;
+    transMs: number;
+    statusDetail: string;
+    coords: ScreenBounds;
+    linesToUse?: DetectedLine[];
+    colorProfileToUse?: TextColorProfile;
+  }) => {
+    setTranslatedText(textToUse);
+
+    if (settings.translation.results_to_clipboard) {
+      void copyToClipboard(textToUse, 'trans');
+    }
+
+    await dispatchGameHudUpdate(textToUse, coords, linesToUse, colorProfileToUse);
+
+    setPerfMetrics((prev) => {
+      const next = { ...prev, transMs };
+      const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms • ` : '';
+      setStatusMessage(`Gotowe (${ocrPart}${statusDetail}: ${transMs}ms)`);
+      return next;
+    });
+
+    soundEffects.playSuccessChime();
+
+    onAddHistory({
+      type: 'ocr',
+      source_text: sourceText,
+      translated_text: textToUse,
+      provider: providerLabel,
+      source_lang: settings.translation.source_language,
+      target_lang: settings.translation.target_language,
+    });
+  };
+
   async function runTranslation(
     text: string,
     overrideBounds?: ScreenBounds,
@@ -1173,8 +1219,8 @@ export const OcrView = ({
     setIsLoading(true);
     const t0 = performance.now();
 
-    if (isMultiEngine) {
-      try {
+    try {
+      if (isMultiEngine) {
         const activeList = selectedMultiProviders.length > 0 ? selectedMultiProviders : ['GoogleFree'];
         setStatusMessage(`Tłumaczenie równoległe (${activeList.length} silników)...`);
         const results = await api.translateTextMulti(
@@ -1187,76 +1233,45 @@ export const OcrView = ({
         setMultiResults(results);
 
         const firstSuccess = results.find((r) => r.success && r.text.trim());
-        if (firstSuccess) {
-          setTranslatedText(firstSuccess.text);
-          if (settings.translation.results_to_clipboard) {
-            void copyToClipboard(firstSuccess.text, 'trans');
-          }
-          await dispatchGameHudUpdate(firstSuccess.text, coords, linesToUse, colorProfileToUse);
-        }
+        const resultText = firstSuccess ? firstSuccess.text : 'Multi-Engine';
+        const providerLabel = `Multi (${results.map((r) => r.provider).join(', ')})`;
 
-        setPerfMetrics((prev) => {
-          const next = { ...prev, transMs };
-          const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms • ` : '';
-          setStatusMessage(`Gotowe (${ocrPart}Multi-Engine ${results.length}: ${transMs}ms)`);
-          return next;
+        await finalizeTranslationResult({
+          translatedText: resultText,
+          sourceText: text,
+          providerLabel,
+          transMs,
+          statusDetail: `Multi-Engine ${results.length}`,
+          coords,
+          linesToUse,
+          colorProfileToUse,
         });
-        soundEffects.playSuccessChime();
+      } else {
+        const trans = await api.translateText(
+          text,
+          settings.translation.source_language,
+          settings.translation.target_language
+        );
+        const transMs = Math.round(performance.now() - t0);
 
-        onAddHistory({
-          type: 'ocr',
-          source_text: text,
-          translated_text: firstSuccess ? firstSuccess.text : 'Multi-Engine',
-          provider: `Multi (${results.map((r) => r.provider).join(', ')})`,
-          source_lang: settings.translation.source_language,
-          target_lang: settings.translation.target_language,
+        await finalizeTranslationResult({
+          translatedText: trans,
+          sourceText: text,
+          providerLabel: `${settings.translation.active_provider}`,
+          transMs,
+          statusDetail: 'Tłumaczenie',
+          coords,
+          linesToUse,
+          colorProfileToUse,
         });
-      } catch (err: unknown) {
-        soundEffects.playErrorTone();
-        setStatusMessage(`Błąd tłumaczenia wielosilnikowego: ${err}`);
-      } finally {
-        setIsLoading(false);
       }
-      return;
-    }
-
-    try {
-      const trans = await api.translateText(
-        text,
-        settings.translation.source_language,
-        settings.translation.target_language
-      );
-      const transMs = Math.round(performance.now() - t0);
-      setPerfMetrics((prev) => {
-        const next = { ...prev, transMs };
-        const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms • ` : '';
-        setStatusMessage(`Gotowe (${ocrPart}Tłumaczenie: ${transMs}ms)`);
-        return next;
-      });
-      setTranslatedText(trans);
-      soundEffects.playSuccessChime();
-
-      if (settings.translation.results_to_clipboard) {
-        void copyToClipboard(trans, 'trans');
-      }
-
-      await dispatchGameHudUpdate(trans, coords, linesToUse, colorProfileToUse);
-
-      onAddHistory({
-        type: 'ocr',
-        source_text: text,
-        translated_text: trans,
-        provider: `${settings.translation.active_provider}`,
-        source_lang: settings.translation.source_language,
-        target_lang: settings.translation.target_language,
-      });
     } catch (err: unknown) {
       soundEffects.playErrorTone();
       setStatusMessage(`Błąd tłumaczenia: ${err}`);
     } finally {
       setIsLoading(false);
     }
-  };
+  }
 
   // Listen for background clipboard capture events
   useEffect(() => {
