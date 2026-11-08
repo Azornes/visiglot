@@ -75,6 +75,7 @@ import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { NativePluginsCard } from './NativePluginsCard';
 import { DynamicPluginsCard } from './DynamicPluginsCard';
+import { setSettingField } from '../../utils/settings';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -102,6 +103,30 @@ export const SettingsView = ({
   };
 
   const [formData, setFormData] = useState<AppSettings>(settings);
+
+  const updateSetting = useCallback(
+    <S extends keyof AppSettings, K extends keyof AppSettings[S]>(
+      section: S,
+      key: K,
+      value: AppSettings[S][K]
+    ) => {
+      setFormData((prev) => setSettingField(prev, section, key, value));
+    },
+    []
+  );
+
+  const updateSection = useCallback(
+    <S extends keyof AppSettings>(section: S, patch: Partial<AppSettings[S]>) => {
+      setFormData((prev) => ({
+        ...prev,
+        [section]: {
+          ...prev[section],
+          ...patch,
+        },
+      }));
+    },
+    []
+  );
 
   const normalizedSpeechProvider = (() => {
     const p = formData.speech.active_provider;
@@ -689,10 +714,7 @@ export const SettingsView = ({
           action: {
             label: '👉 Przełącz na Google Web Speech (Chrome w tle)',
             onClick: () => {
-              setFormData((prev) => ({
-                ...prev,
-                speech: { ...prev.speech, active_provider: 'ChromeWebSpeech' },
-              }));
+              updateSetting('speech', 'active_provider', 'ChromeWebSpeech');
               setSttFeedback({
                 type: 'info',
                 title: 'Przełączono na Google Web Speech',
@@ -703,10 +725,7 @@ export const SettingsView = ({
           secondaryAction: {
             label: 'Przełącz na Groq Whisper',
             onClick: () => {
-              setFormData((prev) => ({
-                ...prev,
-                speech: { ...prev.speech, active_provider: 'GroqWhisper' },
-              }));
+              updateSetting('speech', 'active_provider', 'GroqWhisper');
               setSttFeedback({
                 type: 'info',
                 title: 'Przełączono na Groq Whisper',
@@ -755,10 +774,7 @@ export const SettingsView = ({
             action: (isLangError || isNetError) ? {
               label: '👉 Przełącz na Google Web Speech (Chrome w tle)',
               onClick: () => {
-                setFormData((prev) => ({
-                  ...prev,
-                  speech: { ...prev.speech, active_provider: 'ChromeWebSpeech' },
-                }));
+                updateSetting('speech', 'active_provider', 'ChromeWebSpeech');
                 setSttFeedback({
                   type: 'info',
                   title: 'Przełączono dostawcę na Google Web Speech',
@@ -769,10 +785,7 @@ export const SettingsView = ({
             secondaryAction: (isLangError || isNetError) ? {
               label: 'Przełącz na Groq Whisper',
               onClick: () => {
-                setFormData((prev) => ({
-                  ...prev,
-                  speech: { ...prev.speech, active_provider: 'GroqWhisper' },
-                }));
+                updateSetting('speech', 'active_provider', 'GroqWhisper');
                 setSttFeedback({
                   type: 'info',
                   title: 'Przełączono dostawcę na Groq Whisper',
@@ -893,39 +906,31 @@ export const SettingsView = ({
   };
 
   const handleSelectTranslatorPlugin = (plugin: NativePluginInfo) => {
-    setFormData((prev) => ({
-      ...prev,
-      translation: {
-        ...prev.translation,
-        active_provider: BUILTIN_TRANSLATOR_IDS.has(plugin.id)
-          ? (plugin.id === 'google_free_translator'
-              ? 'GoogleFree'
-              : plugin.id === 'deepl_translator'
-              ? 'DeepL'
-              : plugin.id === 'custom_llm_translator'
-              ? 'CustomLLM'
-              : 'Grok')
-          : `plugin:${plugin.id}`,
-      },
-    }));
+    const provider = BUILTIN_TRANSLATOR_IDS.has(plugin.id)
+      ? (plugin.id === 'google_free_translator'
+          ? 'GoogleFree'
+          : plugin.id === 'deepl_translator'
+          ? 'DeepL'
+          : plugin.id === 'custom_llm_translator'
+          ? 'CustomLLM'
+          : 'Grok')
+      : `plugin:${plugin.id}`;
+
+    updateSetting('translation', 'active_provider', provider);
   };
 
   const handleSelectOcrPlugin = (plugin: NativePluginInfo) => {
     const activeEngine = canonicalizeOcrId(plugin.id);
 
-    setFormData((prev) => ({
-      ...prev,
-      ocr: {
-        ...prev.ocr,
-        active_engine: activeEngine,
-        windows_local: activeEngine === 'windows_ocr',
-        google_free: activeEngine === 'google_free',
-        tesseract: activeEngine === 'tesseract',
-        rapid_ocr: activeEngine === 'rapid_ocr',
-        baidu: activeEngine === 'baidu',
-        capture2text: activeEngine === 'capture2text',
-      },
-    }));
+    updateSection('ocr', {
+      active_engine: activeEngine,
+      windows_local: activeEngine === 'windows_ocr',
+      google_free: activeEngine === 'google_free',
+      tesseract: activeEngine === 'tesseract',
+      rapid_ocr: activeEngine === 'rapid_ocr',
+      baidu: activeEngine === 'baidu',
+      capture2text: activeEngine === 'capture2text',
+    });
   };
 
   const handleSelectSpeechPlugin = (plugin: NativePluginInfo) => {
@@ -937,13 +942,7 @@ export const SettingsView = ({
           : 'CustomWhisper')
       : `plugin:${plugin.id}`;
 
-    setFormData((prev) => ({
-      ...prev,
-      speech: {
-        ...prev.speech,
-        active_provider: provider as AppSettings['speech']['active_provider'],
-      },
-    }));
+    updateSetting('speech', 'active_provider', provider as AppSettings['speech']['active_provider']);
   };
 
   const isTranslatorPluginSelected = (plugin: NativePluginInfo) => {
@@ -1133,12 +1132,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.ocr.tesseract_exe_path}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ocr: { ...formData.ocr, tesseract_exe_path: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ocr', 'tesseract_exe_path', e.target.value)}
                       className="form-input"
                       placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
                     />
@@ -1152,12 +1146,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.ocr.capture2text_exe_path}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ocr: { ...formData.ocr, capture2text_exe_path: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ocr', 'capture2text_exe_path', e.target.value)}
                       className="form-input"
                       placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
                     />
@@ -1183,12 +1172,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.ocr.baidu_app_id}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ocr: { ...formData.ocr, baidu_app_id: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ocr', 'baidu_app_id', e.target.value)}
                       className="form-input"
                       placeholder="np. 12345678"
                     />
@@ -1202,12 +1186,7 @@ export const SettingsView = ({
                     <input
                       type="password"
                       value={formData.ocr.baidu_api_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ocr: { ...formData.ocr, baidu_api_key: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ocr', 'baidu_api_key', e.target.value)}
                       className="form-input"
                     />
                   </div>
@@ -1220,12 +1199,7 @@ export const SettingsView = ({
                     <input
                       type="password"
                       value={formData.ocr.baidu_secret_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ocr: { ...formData.ocr, baidu_secret_key: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ocr', 'baidu_secret_key', e.target.value)}
                       className="form-input"
                     />
                   </div>
@@ -1250,12 +1224,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.ocr.google_vision_creds_path}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ocr: { ...formData.ocr, google_vision_creds_path: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ocr', 'google_vision_creds_path', e.target.value)}
                       className="form-input"
                       placeholder="C:\Users\User\credentials.json"
                     />
@@ -1335,13 +1304,7 @@ export const SettingsView = ({
               };
 
               const updateClean = (next: TextCleanSettings) => {
-                setFormData((prev) => ({
-                  ...prev,
-                  ocr: {
-                    ...prev.ocr,
-                    text_clean: next,
-                  },
-                }));
+                updateSetting('ocr', 'text_clean', next);
               };
 
               return (
@@ -1586,15 +1549,7 @@ export const SettingsView = ({
                     label="Domyślny silnik translacji:"
                     helpTip={t('tooltips.defaultTranslationEngine')}
                     value={normalizedTranslationProvider}
-                    onChange={(val) =>
-                      setFormData({
-                        ...formData,
-                        translation: {
-                          ...formData.translation,
-                          active_provider: val,
-                        },
-                      })
-                    }
+                    onChange={(val) => updateSetting('translation', 'active_provider', val)}
                     groups={translationGroups}
                     placeholder="Wybierz silnik tłumaczenia..."
                     searchPlaceholder="Szukaj tłumacza (Google, DeepL, Grok, LLM, .dll)..."
@@ -1607,15 +1562,7 @@ export const SettingsView = ({
                     helpTip={t('tooltips.sourceLang')}
                     includeAuto={true}
                     value={formData.translation.source_language}
-                    onChange={(code) =>
-                      setFormData({
-                        ...formData,
-                        translation: {
-                          ...formData.translation,
-                          source_language: code,
-                        },
-                      })
-                    }
+                    onChange={(code) => updateSetting('translation', 'source_language', code)}
                   />
 
                   <LanguageSelect
@@ -1623,15 +1570,7 @@ export const SettingsView = ({
                     helpTip={t('tooltips.targetLang')}
                     includeAuto={false}
                     value={formData.translation.target_language}
-                    onChange={(code) =>
-                      setFormData({
-                        ...formData,
-                        translation: {
-                          ...formData.translation,
-                          target_language: code,
-                        },
-                      })
-                    }
+                    onChange={(code) => updateSetting('translation', 'target_language', code)}
                   />
                 </div>
 
@@ -1661,13 +1600,9 @@ export const SettingsView = ({
                           key={preset.id || preset.label}
                           type="button"
                           onClick={() =>
-                            setFormData({
-                              ...formData,
-                              translation: {
-                                ...formData.translation,
-                                source_language: preset.from,
-                                target_language: preset.to,
-                              },
+                            updateSection('translation', {
+                              source_language: preset.from,
+                              target_language: preset.to,
                             })
                           }
                           title={`Ustaw tę parę (${preset.from.toUpperCase()} ➔ ${preset.to.toUpperCase()})`}
@@ -1714,15 +1649,7 @@ export const SettingsView = ({
                     type="checkbox"
                     className="switch-input"
                     checked={formData.translation.clipboard_watcher_enabled || false}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: {
-                          ...formData.translation,
-                          clipboard_watcher_enabled: e.target.checked,
-                        },
-                      })
-                    }
+                    onChange={(e) => updateSetting('translation', 'clipboard_watcher_enabled', e.target.checked)}
                   />
                   <span className="switch-track" />
                 </label>
@@ -1738,15 +1665,7 @@ export const SettingsView = ({
                       type="checkbox"
                       className="switch-input"
                       checked={formData.translation.clipboard_watcher_auto_translate || false}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: {
-                            ...formData.translation,
-                            clipboard_watcher_auto_translate: e.target.checked,
-                          },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'clipboard_watcher_auto_translate', e.target.checked)}
                     />
                     <span className="switch-track" />
                   </label>
@@ -1777,15 +1696,7 @@ export const SettingsView = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() =>
-                      setFormData({
-                        ...formData,
-                        translation: {
-                          ...formData.translation,
-                          active_provider: plugin.id,
-                        },
-                      })
-                    }
+                    onClick={() => updateSetting('translation', 'active_provider', plugin.id)}
                     className="text-xs text-[var(--accent)] hover:underline font-medium"
                   >
                     Ustaw aktywny
@@ -1829,12 +1740,7 @@ export const SettingsView = ({
                     <input
                       type="password"
                       value={formData.translation.deepl_api_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: { ...formData.translation, deepl_api_key: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'deepl_api_key', e.target.value)}
                       className="form-input"
                       placeholder="Klucz API DeepL (kończący się na :fx dla wersji darmowej)"
                     />
@@ -1860,12 +1766,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.translation.openai_api_url}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: { ...formData.translation, openai_api_url: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'openai_api_url', e.target.value)}
                       className="form-input"
                       placeholder="https://api.openai.com/v1 lub http://localhost:11434/v1"
                     />
@@ -1879,12 +1780,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.translation.openai_model}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: { ...formData.translation, openai_model: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'openai_model', e.target.value)}
                       className="form-input"
                       placeholder="gpt-4o-mini lub llama3:latest"
                     />
@@ -1898,12 +1794,7 @@ export const SettingsView = ({
                     <input
                       type="password"
                       value={formData.translation.openai_api_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: { ...formData.translation, openai_api_key: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'openai_api_key', e.target.value)}
                       className="form-input"
                       placeholder="sk-..."
                     />
@@ -1994,15 +1885,7 @@ export const SettingsView = ({
                       label="Wybór przeglądarki:"
                       helpTip={t('tooltips.grokBrowser')}
                       value={formData.translation.grok_browser_type || 'auto'}
-                      onChange={(val) =>
-                        setFormData({
-                          ...formData,
-                          translation: {
-                            ...formData.translation,
-                            grok_browser_type: val as any,
-                          },
-                        })
-                      }
+                      onChange={(val) => updateSetting('translation', 'grok_browser_type', val as any)}
                       options={[
                         { value: 'auto', label: 'Auto-wykrywanie (Chrome / Edge / Brave)', badge: 'AUTO', icon: <Globe size={16} className="text-cyan-400" />, description: 'Automatycznie znajduje zainstalowaną przeglądarkę Chromium' },
                         { value: 'chrome', label: 'Google Chrome', badge: 'CHROME', icon: <Globe size={16} className="text-emerald-400" />, description: 'Oficjalna przeglądarka Google Chrome' },
@@ -2023,15 +1906,7 @@ export const SettingsView = ({
                     <input
                       type="number"
                       value={formData.translation.grok_port || 9222}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: {
-                            ...formData.translation,
-                            grok_port: parseInt(e.target.value, 10) || 9222,
-                          },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
                       className="form-input"
                       placeholder="9222"
                     />
@@ -2045,15 +1920,7 @@ export const SettingsView = ({
                     <input
                       type="text"
                       value={formData.translation.grok_web_url || 'https://grok.com'}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          translation: {
-                            ...formData.translation,
-                            grok_web_url: e.target.value,
-                          },
-                        })
-                      }
+                      onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
                       className="form-input"
                       placeholder="https://grok.com"
                     />
@@ -2068,12 +1935,7 @@ export const SettingsView = ({
                   <input
                     type="text"
                     value={formData.translation.grok_chrome_path}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        translation: { ...formData.translation, grok_chrome_path: e.target.value },
-                      })
-                    }
+                    onChange={(e) => updateSetting('translation', 'grok_chrome_path', e.target.value)}
                     className="form-input"
                     placeholder="np. C:\Program Files\Google\Chrome\Application\chrome.exe"
                   />
@@ -2106,15 +1968,7 @@ export const SettingsView = ({
                   <input
                     type="number"
                     value={formData.subtitles.default_chunk_size}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        subtitles: {
-                          ...formData.subtitles,
-                          default_chunk_size: parseInt(e.target.value) || 50,
-                        },
-                      })
-                    }
+                    onChange={(e) => updateSetting('subtitles', 'default_chunk_size', parseInt(e.target.value) || 50)}
                     min={5}
                     max={500}
                     className="form-input"
@@ -2129,15 +1983,7 @@ export const SettingsView = ({
                   <input
                     type="number"
                     value={formData.subtitles.auto_save_interval_mins}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        subtitles: {
-                          ...formData.subtitles,
-                          auto_save_interval_mins: parseInt(e.target.value) || 5,
-                        },
-                      })
-                    }
+                    onChange={(e) => updateSetting('subtitles', 'auto_save_interval_mins', parseInt(e.target.value) || 5)}
                     min={1}
                     max={60}
                     className="form-input"
@@ -2163,15 +2009,7 @@ export const SettingsView = ({
                     label="Domyślny profil tłumaczenia:"
                     helpTip={t('tooltips.promptProfileHelp')}
                     value={formData.subtitles.prompt_profile}
-                    onChange={(val) =>
-                      setFormData({
-                        ...formData,
-                        subtitles: {
-                          ...formData.subtitles,
-                          prompt_profile: val,
-                        },
-                      })
-                    }
+                    onChange={(val) => updateSetting('subtitles', 'prompt_profile', val)}
                     options={promptProfileOptions}
                     placeholder="Wybierz profil..."
                     searchPlaceholder="Szukaj profilu (Ogólny, Chiński, Angielski)..."
@@ -2186,12 +2024,7 @@ export const SettingsView = ({
                     </label>
                     <textarea
                       value={formData.subtitles.custom_prompt}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          subtitles: { ...formData.subtitles, custom_prompt: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('subtitles', 'custom_prompt', e.target.value)}
                       rows={4}
                       className="form-input font-mono text-xs"
                     />
@@ -2226,13 +2059,7 @@ export const SettingsView = ({
                     helpTip={t('tooltips.speechEngine')}
                     value={normalizedSpeechProvider}
                     onChange={(val) =>
-                      setFormData({
-                        ...formData,
-                        speech: {
-                          ...formData.speech,
-                          active_provider: val as AppSettings['speech']['active_provider'],
-                        },
-                      })
+                      updateSetting('speech', 'active_provider', val as AppSettings['speech']['active_provider'])
                     }
                     groups={speechGroups}
                     placeholder="Wybierz silnik transkrypcji..."
@@ -2256,13 +2083,7 @@ export const SettingsView = ({
                         helpTip={t('tooltips.chromeRamMode')}
                         value={formData.speech.chrome_process_mode || 'close_on_stop'}
                         onChange={(val) =>
-                          setFormData({
-                            ...formData,
-                            speech: {
-                              ...formData.speech,
-                              chrome_process_mode: val as 'close_on_stop' | 'keep_alive' | 'timeout_30s',
-                            },
-                          })
+                          updateSetting('speech', 'chrome_process_mode', val as 'close_on_stop' | 'keep_alive' | 'timeout_30s')
                         }
                         options={[
                           { value: 'close_on_stop', label: 'Zamykaj po wyłączeniu dyktowania (Zalecane)', badge: '0 MB RAM', icon: <Power size={16} className="text-emerald-400" />, description: 'Zwalnia pamięć RAM w spoczynku' },
@@ -2294,10 +2115,7 @@ export const SettingsView = ({
                         <button
                           type="button"
                           onClick={() => {
-                            setFormData({
-                              ...formData,
-                              speech: { ...formData.speech, active_provider: 'ChromeWebSpeech' },
-                            });
+                            updateSetting('speech', 'active_provider', 'ChromeWebSpeech');
                             setSttFeedback({
                               type: 'info',
                               title: 'Przełączono na Google Web Speech',
@@ -2312,10 +2130,7 @@ export const SettingsView = ({
                         <button
                           type="button"
                           onClick={() => {
-                            setFormData({
-                              ...formData,
-                              speech: { ...formData.speech, active_provider: 'GroqWhisper' },
-                            });
+                            updateSetting('speech', 'active_provider', 'GroqWhisper');
                             setSttFeedback({
                               type: 'info',
                               title: 'Przełączono na Groq Whisper',
@@ -2337,12 +2152,7 @@ export const SettingsView = ({
                     helpTip={t('tooltips.speechLanguage')}
                     includeAuto={normalizedSpeechProvider !== 'EdgeSpeech'}
                     value={formData.speech.language}
-                    onChange={(code) =>
-                      setFormData({
-                        ...formData,
-                        speech: { ...formData.speech, language: code },
-                      })
-                    }
+                    onChange={(code) => updateSetting('speech', 'language', code)}
                   />
 
                   {normalizedSpeechProvider === 'EdgeSpeech' && !isEdgeLanguageSupported(formData.speech.language) && (
@@ -2357,7 +2167,7 @@ export const SettingsView = ({
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() => setFormData({ ...formData, speech: { ...formData.speech, active_provider: 'GroqWhisper' } })}
+                          onClick={() => updateSetting('speech', 'active_provider', 'GroqWhisper')}
                           className="btn btn-primary text-xs py-1 px-2.5 font-medium flex items-center gap-1.5"
                         >
                           <Sparkles size={13} />
@@ -2365,7 +2175,7 @@ export const SettingsView = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setFormData({ ...formData, speech: { ...formData.speech, language: 'en-US' } })}
+                          onClick={() => updateSetting('speech', 'language', 'en-US')}
                           className="btn btn-secondary text-xs py-1 px-2.5 font-medium"
                         >
                           Ustaw język na en-US (Angielski)
@@ -2395,15 +2205,7 @@ export const SettingsView = ({
                   <SearchableSelect
                     id="speech-microphone"
                     value={formData.speech.microphone_device_id || 'default'}
-                    onChange={(val) =>
-                      setFormData({
-                        ...formData,
-                        speech: {
-                          ...formData.speech,
-                          microphone_device_id: val,
-                        },
-                      })
-                    }
+                    onChange={(val) => updateSetting('speech', 'microphone_device_id', val)}
                     options={[
                       {
                         value: 'default',
@@ -2551,12 +2353,7 @@ export const SettingsView = ({
                       type="checkbox"
                       className="switch-input"
                       checked={formData.speech.auto_translate}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          speech: { ...formData.speech, auto_translate: e.target.checked },
-                        })
-                      }
+                      onChange={(e) => updateSetting('speech', 'auto_translate', e.target.checked)}
                     />
                     <span className="switch-track" />
                   </label>
@@ -2573,12 +2370,7 @@ export const SettingsView = ({
                       type="checkbox"
                       className="switch-input"
                       checked={formData.speech.vad_enabled ?? true}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          speech: { ...formData.speech, vad_enabled: e.target.checked },
-                        })
-                      }
+                      onChange={(e) => updateSetting('speech', 'vad_enabled', e.target.checked)}
                     />
                     <span className="switch-track" />
                   </label>
@@ -2607,15 +2399,7 @@ export const SettingsView = ({
                           max="0.040"
                           step="0.005"
                           value={formData.speech.vad_threshold ?? 0.015}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              speech: {
-                                ...formData.speech,
-                                vad_threshold: parseFloat(e.target.value),
-                              },
-                            })
-                          }
+                          onChange={(e) => updateSetting('speech', 'vad_threshold', parseFloat(e.target.value))}
                           className="w-full cursor-pointer accent-[var(--accent)]"
                         />
                         <div className="flex justify-between w-full text-[10px] text-[var(--fg-dim)]">
@@ -2639,12 +2423,7 @@ export const SettingsView = ({
                       type="checkbox"
                       className="switch-input"
                       checked={formData.speech.auto_paste_active_window ?? false}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          speech: { ...formData.speech, auto_paste_active_window: e.target.checked },
-                        })
-                      }
+                      onChange={(e) => updateSetting('speech', 'auto_paste_active_window', e.target.checked)}
                     />
                     <span className="switch-track" />
                   </label>
@@ -2681,12 +2460,7 @@ export const SettingsView = ({
                     <input
                       type="password"
                       value={formData.speech.groq_api_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          speech: { ...formData.speech, groq_api_key: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('speech', 'groq_api_key', e.target.value)}
                       className="form-input text-xs font-mono"
                       placeholder="gsk_..."
                     />
@@ -2702,12 +2476,7 @@ export const SettingsView = ({
                     <input
                       type="password"
                       value={formData.speech.openai_api_key}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          speech: { ...formData.speech, openai_api_key: e.target.value },
-                        })
-                      }
+                      onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
                       className="form-input text-xs font-mono"
                       placeholder="sk-proj-... (pozostaw puste aby użyć klucza z Tłumaczeń)"
                     />
@@ -2723,13 +2492,9 @@ export const SettingsView = ({
                           type="button"
                           className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
                           onClick={() =>
-                            setFormData({
-                              ...formData,
-                              speech: {
-                                ...formData.speech,
-                                custom_endpoint: 'http://127.0.0.1:8080/v1/audio/transcriptions',
-                                custom_model: 'whisper-1',
-                              },
+                            updateSection('speech', {
+                              custom_endpoint: 'http://127.0.0.1:8080/v1/audio/transcriptions',
+                              custom_model: 'whisper-1',
                             })
                           }
                         >
@@ -2739,13 +2504,9 @@ export const SettingsView = ({
                           type="button"
                           className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
                           onClick={() =>
-                            setFormData({
-                              ...formData,
-                              speech: {
-                                ...formData.speech,
-                                custom_endpoint: 'http://127.0.0.1:11434/v1/audio/transcriptions',
-                                custom_model: 'whisper',
-                              },
+                            updateSection('speech', {
+                              custom_endpoint: 'http://127.0.0.1:11434/v1/audio/transcriptions',
+                              custom_model: 'whisper',
                             })
                           }
                         >
@@ -2755,13 +2516,9 @@ export const SettingsView = ({
                           type="button"
                           className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
                           onClick={() =>
-                            setFormData({
-                              ...formData,
-                              speech: {
-                                ...formData.speech,
-                                custom_endpoint: 'http://127.0.0.1:8000/v1/audio/transcriptions',
-                                custom_model: 'Systran/faster-whisper-medium',
-                              },
+                            updateSection('speech', {
+                              custom_endpoint: 'http://127.0.0.1:8000/v1/audio/transcriptions',
+                              custom_model: 'Systran/faster-whisper-medium',
                             })
                           }
                         >
@@ -2771,13 +2528,9 @@ export const SettingsView = ({
                           type="button"
                           className="px-2 py-1 text-[11px] rounded bg-[var(--bg-card)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
                           onClick={() =>
-                            setFormData({
-                              ...formData,
-                              speech: {
-                                ...formData.speech,
-                                custom_endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
-                                custom_model: 'whisper-large-v3-turbo',
-                              },
+                            updateSection('speech', {
+                              custom_endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
+                              custom_model: 'whisper-large-v3-turbo',
                             })
                           }
                         >
@@ -2794,12 +2547,7 @@ export const SettingsView = ({
                       <input
                         type="text"
                         value={formData.speech.custom_endpoint}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            speech: { ...formData.speech, custom_endpoint: e.target.value },
-                          })
-                        }
+                        onChange={(e) => updateSetting('speech', 'custom_endpoint', e.target.value)}
                         className="form-input text-xs font-mono"
                         placeholder="https://api.groq.com/openai/v1/audio/transcriptions"
                       />
@@ -2810,12 +2558,7 @@ export const SettingsView = ({
                       <input
                         type="text"
                         value={formData.speech.custom_model}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            speech: { ...formData.speech, custom_model: e.target.value },
-                          })
-                        }
+                        onChange={(e) => updateSetting('speech', 'custom_model', e.target.value)}
                         className="form-input text-xs font-mono"
                         placeholder="whisper-large-v3-turbo"
                       />
@@ -2842,13 +2585,7 @@ export const SettingsView = ({
                           helpTip={t('tooltips.edgeAcoustic')}
                           value={formData.speech.edge_quality || 'dictation'}
                           onChange={(val) =>
-                            setFormData({
-                              ...formData,
-                              speech: {
-                                ...formData.speech,
-                                edge_quality: val as 'dictation' | 'command',
-                              },
-                            })
+                            updateSetting('speech', 'edge_quality', val as 'dictation' | 'command')
                           }
                           options={[
                             {
@@ -2881,15 +2618,7 @@ export const SettingsView = ({
                             type="checkbox"
                             id="edge_process_locally"
                             checked={formData.speech.edge_process_locally ?? true}
-                            onChange={(e) =>
-                              setFormData({
-                                ...formData,
-                                speech: {
-                                  ...formData.speech,
-                                  edge_process_locally: e.target.checked,
-                                },
-                              })
-                            }
+                            onChange={(e) => updateSetting('speech', 'edge_process_locally', e.target.checked)}
                             className="form-checkbox"
                           />
                           <label htmlFor="edge_process_locally" className="text-xs text-[var(--fg)] cursor-pointer">
@@ -2927,10 +2656,7 @@ export const SettingsView = ({
                             key={l.code}
                             type="button"
                             onClick={() => {
-                              setFormData({
-                                ...formData,
-                                speech: { ...formData.speech, language: l.code },
-                              });
+                              updateSetting('speech', 'language', l.code);
                               setEdgeModelFeedback(null);
                               handleCheckEdgeModel(l.code);
                             }}
@@ -3077,10 +2803,7 @@ export const SettingsView = ({
                     value={formData.ui.theme}
                     onChange={(val) => {
                       const nextTheme = val as 'dark' | 'light' | 'system';
-                      setFormData({
-                        ...formData,
-                        ui: { ...formData.ui, theme: nextTheme },
-                      });
+                      updateSetting('ui', 'theme', nextTheme);
                       if (nextTheme === 'light' || nextTheme === 'dark') {
                         document.documentElement.setAttribute('data-theme', nextTheme);
                         document.body.setAttribute('data-theme', nextTheme);
@@ -3132,10 +2855,7 @@ export const SettingsView = ({
                     helpTip={t('tooltips.scalingHelp')}
                     value={formData.ui.scaling || '100%'}
                     onChange={(val) => {
-                      setFormData({
-                        ...formData,
-                        ui: { ...formData.ui, scaling: val },
-                      });
+                      updateSetting('ui', 'scaling', val);
                       const parsed = parseFloat(val);
                       if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
                         document.documentElement.style.zoom = `${parsed / 100}`;
@@ -3178,12 +2898,7 @@ export const SettingsView = ({
                   <input
                     type="text"
                     value={formData.ui.global_hotkey || 'Control+Alt+Q'}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ui: { ...formData.ui, global_hotkey: e.target.value },
-                      })
-                    }
+                    onChange={(e) => updateSetting('ui', 'global_hotkey', e.target.value)}
                     className="form-input font-mono"
                     placeholder="Control+Alt+Q"
                   />
@@ -3197,12 +2912,7 @@ export const SettingsView = ({
                   <input
                     type="text"
                     value={formData.ui.selection_hotkey || 'Control+Alt+T'}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ui: { ...formData.ui, selection_hotkey: e.target.value },
-                      })
-                    }
+                    onChange={(e) => updateSetting('ui', 'selection_hotkey', e.target.value)}
                     className="form-input font-mono"
                     placeholder="Control+Alt+T"
                   />
@@ -3216,12 +2926,7 @@ export const SettingsView = ({
                   <input
                     type="text"
                     value={formData.ui.replace_hotkey || 'Control+Alt+R'}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ui: { ...formData.ui, replace_hotkey: e.target.value },
-                      })
-                    }
+                    onChange={(e) => updateSetting('ui', 'replace_hotkey', e.target.value)}
                     className="form-input font-mono"
                     placeholder="Control+Alt+R"
                   />
@@ -3235,12 +2940,7 @@ export const SettingsView = ({
                   <input
                     type="text"
                     value={formData.ui.dictation_hotkey || 'Control+Alt+D'}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        ui: { ...formData.ui, dictation_hotkey: e.target.value },
-                      })
-                    }
+                    onChange={(e) => updateSetting('ui', 'dictation_hotkey', e.target.value)}
                     className="form-input font-mono"
                     placeholder="Control+Alt+D"
                   />
@@ -3257,12 +2957,7 @@ export const SettingsView = ({
                       type="checkbox"
                       className="switch-input"
                       checked={formData.ui.sound_cues_enabled ?? true}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          ui: { ...formData.ui, sound_cues_enabled: e.target.checked },
-                        })
-                      }
+                      onChange={(e) => updateSetting('ui', 'sound_cues_enabled', e.target.checked)}
                     />
                     <span className="switch-track" />
                   </label>
@@ -3390,13 +3085,9 @@ export const SettingsView = ({
         currentTo={formData.translation.target_language}
         presets={languagePresets}
         onSelectPreset={(preset) => {
-          setFormData({
-            ...formData,
-            translation: {
-              ...formData.translation,
-              source_language: preset.from,
-              target_language: preset.to,
-            },
+          updateSection('translation', {
+            source_language: preset.from,
+            target_language: preset.to,
           });
         }}
       />
