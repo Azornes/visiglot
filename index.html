@@ -119,6 +119,15 @@
         if (savedMarkers) {
           document.documentElement.setAttribute('data-diff-markers', savedMarkers);
         }
+
+        const effectiveTopbar = document.documentElement.style.getPropertyValue('--topbar-bg') || (savedTheme === 'light' ? '#f2efe9' : '#2c2c2a');
+        if (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) {
+          window.__TAURI_INTERNALS__.invoke('set_window_theme_color', {
+            bgColor: effectiveTopbar,
+            textColor: savedFg || (savedTheme === 'light' ? '#1f1e1b' : '#faf9f5'),
+            isDark: savedTheme !== 'light'
+          }).catch(() => {});
+        }
       } catch {}
       if (window.location.search.includes('window=game-hud') || window.location.search.includes('window=quick-popup')) {
         document.documentElement.style.background = 'transparent';

@@ -177,6 +177,28 @@ pub fn run() {
                         let _ = window.maximize();
                     }
                 }
+
+                // Apply initial window titlebar theme color matching sidebar
+                let ui_settings = settings_manager.get().ui;
+                let is_dark = ui_settings.theme != "light";
+                let initial_topbar_bg = match ui_settings.theme_preset.as_str() {
+                    "chatgpt" => if is_dark { "#2d2d2d" } else { "#f9f9f9" },
+                    "oled" => if is_dark { "#161616" } else { "#f5f5f5" },
+                    "paper" => "#f0ede4",
+                    "midnight" => if is_dark { "#182238" } else { "#f1f5f9" },
+                    "nord" => if is_dark { "#313847" } else { "#e5e9f0" },
+                    _ => if is_dark { "#2c2c2a" } else { "#f2efe9" },
+                };
+                let initial_fg = if is_dark { "#faf9f5" } else { "#1f1e1b" };
+                if let Ok(hwnd) = window.hwnd() {
+                    let _ = commands::apply_native_window_theme_hwnd(
+                        hwnd.0 as isize,
+                        initial_topbar_bg,
+                        Some(initial_fg),
+                        Some(is_dark),
+                    );
+                }
+
                 log::info!("[Startup::Setup] Main window geometry restored (+{:?})", t_setup.elapsed());
             }
 
@@ -262,9 +284,13 @@ pub fn run() {
             commands::extract_video_subtitles,
             commands::get_settings,
             commands::save_settings,
+            commands::get_system_fonts,
             commands::set_window_title,
+            commands::set_window_theme_color,
             commands::open_google_captcha_resolver,
             commands::close_google_captcha_resolver,
+            commands::test_llm_connection,
+            commands::fetch_llm_models,
             commands::launch_grok_web,
             commands::get_grok_web_status,
             commands::test_grok_web_translation,
