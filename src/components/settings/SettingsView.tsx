@@ -14,7 +14,6 @@ import {
   FileCode,
   Mic,
   MicOff,
-  Puzzle,
   RefreshCw,
   Activity,
   AlertCircle,
@@ -29,7 +28,6 @@ import {
   Trash2,
   ScrollText,
   FolderOpen,
-  ChevronDown,
   Moon,
   Sun,
   Maximize2,
@@ -42,8 +40,6 @@ import {
   Shield,
   FileText,
   Terminal,
-  Gamepad2,
-  MessageSquare,
 } from 'lucide-react';
 import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -71,6 +67,8 @@ import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { NativePluginsCard } from './NativePluginsCard';
+import { DynamicPluginsCard } from './DynamicPluginsCard';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -1425,238 +1423,47 @@ export const SettingsView = ({
             </div>
 
             {/* Card: Natywne Wtyczki OCR (.dll abi_stable) */}
-            <div className="settings-card full-width">
-              <div
-                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
-                onClick={() => setIsNativeOcrCollapsed((prev) => !prev)}
-              >
-                <div className="settings-card-title">
-                  <Cpu size={17} color="var(--accent)" />
-                  <h3>Natywne Wtyczki OCR (.dll abi_stable)</h3>
-                  <HelpTip text={t('tooltips.nativeOcrPlugins')} side="bottom" align="left" />
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                    {nativeOcrPlugins.length} {nativeOcrPlugins.length === 1 ? 'wtyczka' : nativeOcrPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
-                    0 ms Zero-Copy
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleReloadNativePlugins}
-                    disabled={isReloadingNative}
-                    className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
-                    title="Przeładuj pliki .dll w locie z folderu plugins/"
-                  >
-                    <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
-                    <span>Przeładuj (.dll)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsNativeOcrCollapsed((prev) => !prev)}
-                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-                    title={isNativeOcrCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
-                    aria-expanded={!isNativeOcrCollapsed}
-                  >
-                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
-                      {isNativeOcrCollapsed ? 'Rozwiń' : 'Zwiń'}
-                    </span>
-                    <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-200 ${
-                        isNativeOcrCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              {!isNativeOcrCollapsed && (
-                <div className="settings-card-body">
-                  {nativeReloadMsg && (
-                    <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
-                      {nativeReloadMsg}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                    {nativeOcrPlugins.map((plugin) => {
-                      const isSelected = isOcrPluginSelected(plugin);
-
-                      return (
-                        <div
-                          key={plugin.id}
-                          className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
-                            isSelected
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
-                              : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between mb-1 gap-1.5">
-                              <span className="font-semibold text-xs text-[var(--fg-heading)] truncate">
-                                {cleanPluginName(plugin.name)}
-                              </span>
-                              <span className="text-[9.5px] uppercase font-mono px-1.5 py-0.5 rounded select-badge-dll shrink-0 font-bold">
-                                .DLL
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
-                              {plugin.file_name}
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 mt-2">
-                              {plugin.has_ocr && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-offline font-semibold">
-                                  OCR
-                                </span>
-                              )}
-                              {plugin.has_text_hook && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-api font-semibold">
-                                  Text Hooker
-                                </span>
-                              )}
-                              {plugin.has_ocr && (plugin.id === 'windows_ocr' || plugin.id === 'google_vision_ocr' ? (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-semibold flex items-center gap-1" title={t('tooltips.inPlaceHudSupport')}>
-                                  <Gamepad2 size={10} /> In-Place
-                                </span>
-                              ) : (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400 border border-zinc-500/20 font-semibold flex items-center gap-1" title={t('tooltips.floatingHudBubble')}>
-                                  <MessageSquare size={10} /> Dymek
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                            <span>Status: Gotowa</span>
-                            {plugin.has_ocr ? (
-                              isSelected ? (
-                                <span className="text-[var(--accent)] font-semibold text-xs flex items-center gap-1">
-                                  <Check size={13} className="text-[var(--accent)]" />
-                                  <span>Wybrany silnik OCR</span>
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSelectOcrPlugin(plugin)}
-                                  className="text-xs text-[var(--accent)] hover:underline font-medium cursor-pointer"
-                                >
-                                  Wybierz jako główny
-                                </button>
-                              )
-                            ) : plugin.has_text_hook ? (
-                              <span className="text-[11px] text-[var(--fg-dim)] italic">Dostępny w widoku OCR</span>
-                            ) : null}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {nativeOcrPlugins.length === 0 && (
-                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                        Brak plików OCR .dll w folderze plugins/.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NativePluginsCard
+              title="Natywne Wtyczki OCR (.dll abi_stable)"
+              tooltipText={t('tooltips.nativeOcrPlugins')}
+              plugins={nativeOcrPlugins}
+              isCollapsed={isNativeOcrCollapsed}
+              onToggleCollapse={() => setIsNativeOcrCollapsed((prev) => !prev)}
+              onReload={handleReloadNativePlugins}
+              isReloading={isReloadingNative}
+              reloadMsg={nativeReloadMsg}
+              kind="ocr"
+              isSelected={isOcrPluginSelected}
+              onSelect={handleSelectOcrPlugin}
+            />
 
             {/* Card: Dynamiczne Wtyczki OCR (QuickJS) */}
-            <div className="settings-card full-width">
-              <div
-                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
-                onClick={() => setIsDynamicOcrCollapsed((prev) => !prev)}
-              >
-                <div className="settings-card-title">
-                  <Puzzle size={17} color="var(--accent)" />
-                  <h3>Dynamiczne Wtyczki OCR (QuickJS)</h3>
-                  <HelpTip text={t('tooltips.dynamicOcrPlugins')} side="bottom" align="left" />
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                    {dynamicOcrEngines.length} {dynamicOcrEngines.length === 1 ? 'wtyczka' : dynamicOcrEngines.length < 5 ? 'wtyczki' : 'wtyczek'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  {ocrReloadMsg && (
-                    <span className="text-xs text-[var(--accent)] font-medium">{ocrReloadMsg}</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleReloadOcrPlugins}
-                    disabled={isReloadingOcr}
-                    className="btn btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
-                    title="Przeładuj wtyczki OCR z dysku bez rekompilacji"
-                  >
-                    <RefreshCw size={13} className={isReloadingOcr ? 'animate-spin' : ''} />
-                    <span>{isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki OCR'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsDynamicOcrCollapsed((prev) => !prev)}
-                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-                    title={isDynamicOcrCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
-                    aria-expanded={!isDynamicOcrCollapsed}
-                  >
-                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
-                      {isDynamicOcrCollapsed ? 'Rozwiń' : 'Zwiń'}
-                    </span>
-                    <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-200 ${
-                        isDynamicOcrCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              {!isDynamicOcrCollapsed && (
-                <div className="settings-card-body">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {dynamicOcrEngines.map((plugin) => (
-                      <div
-                        key={plugin.id}
-                        className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
-                          plugin.enabled
-                            ? 'border-[var(--accent)] bg-[var(--accent)]/5'
-                            : 'border-[var(--border)] bg-[var(--bg-card)]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
-                              v{plugin.version}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
-                            {plugin.description || 'Brak opisu wtyczki'}
-                          </p>
-                        </div>
-
-                        <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                          <span>Autor: {plugin.author || 'Nieznany'}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleOcrEngine(plugin.id, plugin.enabled)}
-                            className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
-                              plugin.enabled
-                                ? 'bg-[var(--accent)] text-white'
-                                : 'bg-[var(--bg-input)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
-                            }`}
-                          >
-                            {plugin.enabled ? 'Włączona' : 'Wyłączona'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                    {dynamicOcrEngines.length === 0 && (
-                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                        Brak zainstalowanych wtyczek w folderze extensions/ocr.
-                      </div>
-                    )}
-                  </div>
-                </div>
+            <DynamicPluginsCard
+              title="Dynamiczne Wtyczki OCR (QuickJS)"
+              tooltipText={t('tooltips.dynamicOcrPlugins')}
+              plugins={dynamicOcrEngines}
+              isCollapsed={isDynamicOcrCollapsed}
+              onToggleCollapse={() => setIsDynamicOcrCollapsed((prev) => !prev)}
+              onReload={handleReloadOcrPlugins}
+              isReloading={isReloadingOcr}
+              reloadMsg={ocrReloadMsg}
+              reloadButtonLabel="Przeładuj wtyczki OCR"
+              emptyMessage="Brak zainstalowanych wtyczek w folderze extensions/ocr."
+              isSelected={(plugin) => plugin.enabled}
+              renderAction={(plugin) => (
+                <button
+                  type="button"
+                  onClick={() => handleToggleOcrEngine(plugin.id, plugin.enabled)}
+                  className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
+                    plugin.enabled
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'bg-[var(--bg-input)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                  }`}
+                >
+                  {plugin.enabled ? 'Włączona' : 'Wyłączona'}
+                </button>
               )}
-            </div>
+            />
 
             {/* Card: Filtry RegEx & Czyszczenie tekstu OCR */}
             {(() => {
@@ -2106,230 +1913,59 @@ export const SettingsView = ({
             </div>
 
             {/* Card: Dynamiczne Wtyczki Tłumaczy (JS QuickJS) */}
-            <div className="settings-card full-width">
-              <div
-                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
-                onClick={() => setIsDynamicTranslatorsCollapsed((prev) => !prev)}
-              >
-                <div className="settings-card-title">
-                  <Puzzle size={17} color="var(--accent)" />
-                  <h3>Dynamiczne Wtyczki Tłumaczy (QuickJS)</h3>
-                  <HelpTip text={t('tooltips.dynamicTranslators')} side="bottom" align="left" />
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                    {dynamicTranslators.length} {dynamicTranslators.length === 1 ? 'wtyczka' : dynamicTranslators.length < 5 ? 'wtyczki' : 'wtyczek'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  {pluginReloadMsg && (
-                    <span className="text-xs text-[var(--accent)] font-medium">{pluginReloadMsg}</span>
-                  )}
+            <DynamicPluginsCard
+              title="Dynamiczne Wtyczki Tłumaczy (QuickJS)"
+              tooltipText={t('tooltips.dynamicTranslators')}
+              plugins={dynamicTranslators}
+              isCollapsed={isDynamicTranslatorsCollapsed}
+              onToggleCollapse={() => setIsDynamicTranslatorsCollapsed((prev) => !prev)}
+              onReload={handleReloadPlugins}
+              isReloading={isReloadingPlugins}
+              reloadMsg={pluginReloadMsg}
+              reloadButtonLabel="Przeładuj wtyczki"
+              emptyMessage="Brak zainstalowanych wtyczek w folderze extensions/translators."
+              isSelected={(plugin) =>
+                formData.translation.active_provider.toLowerCase() === plugin.id.toLowerCase()
+              }
+              renderAction={(plugin) => {
+                const isSelected =
+                  formData.translation.active_provider.toLowerCase() === plugin.id.toLowerCase();
+                return isSelected ? (
+                  <span className="text-[var(--accent)] font-medium">Aktywny</span>
+                ) : (
                   <button
                     type="button"
-                    onClick={handleReloadPlugins}
-                    disabled={isReloadingPlugins}
-                    className="btn btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
-                    title="Przeładuj wtyczki z dysku bez rekompilacji"
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        translation: {
+                          ...formData.translation,
+                          active_provider: plugin.id,
+                        },
+                      })
+                    }
+                    className="text-xs text-[var(--accent)] hover:underline font-medium"
                   >
-                    <RefreshCw size={13} className={isReloadingPlugins ? 'animate-spin' : ''} />
-                    <span>{isReloadingPlugins ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}</span>
+                    Ustaw aktywny
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsDynamicTranslatorsCollapsed((prev) => !prev)}
-                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-                    title={isDynamicTranslatorsCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
-                    aria-expanded={!isDynamicTranslatorsCollapsed}
-                  >
-                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
-                      {isDynamicTranslatorsCollapsed ? 'Rozwiń' : 'Zwiń'}
-                    </span>
-                    <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-200 ${
-                        isDynamicTranslatorsCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              {!isDynamicTranslatorsCollapsed && (
-                <div className="settings-card-body">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {dynamicTranslators.map((plugin) => {
-                      const isSelected =
-                        formData.translation.active_provider.toLowerCase() === plugin.id.toLowerCase();
-                      return (
-                        <div
-                          key={plugin.id}
-                          className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
-                            isSelected
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/5'
-                              : 'border-[var(--border)] bg-[var(--bg-card)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="font-semibold text-sm text-[var(--fg)]">{plugin.name}</span>
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--fg-dim)] border border-[var(--border)]">
-                                v{plugin.version}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
-                              {plugin.description || 'Brak opisu wtyczki'}
-                            </p>
-                          </div>
-
-                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                            <span>Autor: {plugin.author || 'Nieznany'}</span>
-                            {isSelected ? (
-                              <span className="text-[var(--accent)] font-medium">Aktywny</span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFormData({
-                                    ...formData,
-                                    translation: {
-                                      ...formData.translation,
-                                      active_provider: plugin.id,
-                                    },
-                                  })
-                                }
-                                className="text-xs text-[var(--accent)] hover:underline font-medium"
-                              >
-                                Ustaw aktywny
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {dynamicTranslators.length === 0 && (
-                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                        Brak zainstalowanych wtyczek w folderze extensions/translators.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+                );
+              }}
+            />
 
             {/* Card: Natywne Wtyczki Tłumaczy (abi_stable) */}
-            <div className="settings-card full-width">
-              <div
-                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
-                onClick={() => setIsNativeTranslatorsCollapsed((prev) => !prev)}
-              >
-                <div className="settings-card-title">
-                  <Cpu size={17} color="var(--accent)" />
-                  <h3>Natywne Wtyczki Tłumaczy (.dll abi_stable)</h3>
-                  <HelpTip text={t('tooltips.nativeTranslators')} side="bottom" align="left" />
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                    {nativeTranslatorPlugins.length} {nativeTranslatorPlugins.length === 1 ? 'wtyczka' : nativeTranslatorPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
-                    0 ms Zero-Copy
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleReloadNativePlugins}
-                    disabled={isReloadingNative}
-                    className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
-                    title="Przeładuj pliki .dll w locie z folderu plugins/"
-                  >
-                    <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
-                    <span>Przeładuj (.dll)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsNativeTranslatorsCollapsed((prev) => !prev)}
-                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-                    title={isNativeTranslatorsCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
-                    aria-expanded={!isNativeTranslatorsCollapsed}
-                  >
-                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
-                      {isNativeTranslatorsCollapsed ? 'Rozwiń' : 'Zwiń'}
-                    </span>
-                    <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-200 ${
-                        isNativeTranslatorsCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              {!isNativeTranslatorsCollapsed && (
-                <div className="settings-card-body">
-                  {nativeReloadMsg && (
-                    <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
-                      {nativeReloadMsg}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                    {nativeTranslatorPlugins.map((plugin) => {
-                      const isSelected = isTranslatorPluginSelected(plugin);
-
-                      return (
-                        <div
-                          key={plugin.id}
-                          className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
-                            isSelected
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
-                              : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between mb-1 gap-1.5">
-                              <span className="font-semibold text-xs text-[var(--fg-heading)] truncate">
-                                {cleanPluginName(plugin.name)}
-                              </span>
-                              <span className="text-[9.5px] uppercase font-mono px-1.5 py-0.5 rounded select-badge-dll shrink-0 font-bold">
-                                .DLL
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
-                              {plugin.file_name}
-                            </div>
-                            <div className="flex gap-1.5 mt-2">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
-                                Tłumacz
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                            <span>Status: Gotowa</span>
-                            {isSelected ? (
-                              <span className="text-[var(--accent)] font-semibold text-xs flex items-center gap-1">
-                                <Check size={13} className="text-[var(--accent)]" />
-                                <span>Wybrany tłumacz</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleSelectTranslatorPlugin(plugin)}
-                                className="text-xs text-[var(--accent)] hover:underline font-medium cursor-pointer"
-                              >
-                                Wybierz jako główny
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {nativeTranslatorPlugins.length === 0 && (
-                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                        Brak plików tłumaczy .dll w folderze plugins/.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NativePluginsCard
+              title="Natywne Wtyczki Tłumaczy (.dll abi_stable)"
+              tooltipText={t('tooltips.nativeTranslators')}
+              plugins={nativeTranslatorPlugins}
+              isCollapsed={isNativeTranslatorsCollapsed}
+              onToggleCollapse={() => setIsNativeTranslatorsCollapsed((prev) => !prev)}
+              onReload={handleReloadNativePlugins}
+              isReloading={isReloadingNative}
+              reloadMsg={nativeReloadMsg}
+              kind="translator"
+              isSelected={isTranslatorPluginSelected}
+              onSelect={handleSelectTranslatorPlugin}
+            />
 
             {/* Row: DeepL & Custom LLM Side by Side */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 col-span-full">
@@ -3516,122 +3152,20 @@ export const SettingsView = ({
             </div>
           </div>
 
-          {/* Card: Natywne Wtyczki Mowy STT (.dll abi_stable) */}
-            <div className="settings-card full-width">
-              <div
-                className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
-                onClick={() => setIsNativeSpeechCollapsed((prev) => !prev)}
-              >
-                <div className="settings-card-title">
-                  <Cpu size={17} color="var(--accent)" />
-                  <h3>Natywne Wtyczki Mowy STT (.dll abi_stable)</h3>
-                  <HelpTip text={t('tooltips.nativeSpeechPlugins')} side="bottom" align="left" />
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                    {nativeSpeechPlugins.length} {nativeSpeechPlugins.length === 1 ? 'wtyczka' : nativeSpeechPlugins.length < 5 ? 'wtyczki' : 'wtyczek'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
-                    0 ms Zero-Copy
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleReloadNativePlugins}
-                    disabled={isReloadingNative}
-                    className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
-                    title="Przeładuj pliki .dll w locie z folderu plugins/"
-                  >
-                    <RefreshCw size={12} className={isReloadingNative ? 'animate-spin' : ''} />
-                    <span>Przeładuj (.dll)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsNativeSpeechCollapsed((prev) => !prev)}
-                    className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-                    title={isNativeSpeechCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
-                    aria-expanded={!isNativeSpeechCollapsed}
-                  >
-                    <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
-                      {isNativeSpeechCollapsed ? 'Rozwiń' : 'Zwiń'}
-                    </span>
-                    <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-200 ${
-                        isNativeSpeechCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              {!isNativeSpeechCollapsed && (
-                <div className="settings-card-body">
-                  {nativeReloadMsg && (
-                    <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
-                      {nativeReloadMsg}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                    {nativeSpeechPlugins.map((plugin) => {
-                      const isSelected = isSpeechPluginSelected(plugin);
-
-                      return (
-                        <div
-                          key={plugin.id}
-                          className={`p-3 rounded-lg border transition-all flex flex-col justify-between gap-2.5 ${
-                            isSelected
-                              ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
-                              : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between mb-1 gap-1.5">
-                              <span className="font-semibold text-xs text-[var(--fg-heading)] truncate">
-                                {cleanPluginName(plugin.name)}
-                              </span>
-                              <span className="text-[9.5px] uppercase font-mono px-1.5 py-0.5 rounded select-badge-dll shrink-0 font-bold">
-                                .DLL
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-[var(--fg-dim)] font-mono truncate" title={plugin.file_name}>
-                              {plugin.file_name}
-                            </div>
-                            <div className="flex gap-1.5 mt-2">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
-                                Głos / STT
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                            <span>Status: Gotowa</span>
-                            {isSelected ? (
-                              <span className="text-[var(--accent)] font-semibold text-xs flex items-center gap-1">
-                                <Check size={13} className="text-[var(--accent)]" />
-                                <span>Wybrany silnik mowy</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleSelectSpeechPlugin(plugin)}
-                                className="text-xs text-[var(--accent)] hover:underline font-medium cursor-pointer"
-                              >
-                                Wybierz jako główny
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {nativeSpeechPlugins.length === 0 && (
-                      <div className="col-span-full py-4 text-center text-xs text-[var(--fg-dim)]">
-                        Brak plików mowy STT .dll w folderze plugins/.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* Card: Natywne Wtyczki Mowy STT (.dll abi_stable) */}
+            <NativePluginsCard
+              title="Natywne Wtyczki Mowy STT (.dll abi_stable)"
+              tooltipText={t('tooltips.nativeSpeechPlugins')}
+              plugins={nativeSpeechPlugins}
+              isCollapsed={isNativeSpeechCollapsed}
+              onToggleCollapse={() => setIsNativeSpeechCollapsed((prev) => !prev)}
+              onReload={handleReloadNativePlugins}
+              isReloading={isReloadingNative}
+              reloadMsg={nativeReloadMsg}
+              kind="speech"
+              isSelected={isSpeechPluginSelected}
+              onSelect={handleSelectSpeechPlugin}
+            />
           </div>
         )}
 
