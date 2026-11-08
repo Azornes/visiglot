@@ -101,15 +101,7 @@ impl SpeechProvider for WhisperApiProvider {
         lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let mime_type = match format.to_lowercase().as_str() {
-                "wav" => "audio/wav",
-                "mp3" => "audio/mpeg",
-                "ogg" => "audio/ogg",
-                "webm" => "audio/webm",
-                "m4a" => "audio/mp4",
-                _ => "application/octet-stream",
-            };
-
+            let mime_type = ocr_translator_sdk::whisper::audio_mime_type(format);
             let filename = format!("audio.{}", format);
             let part = Part::bytes(audio_bytes.to_vec())
                 .file_name(filename)
@@ -121,7 +113,7 @@ impl SpeechProvider for WhisperApiProvider {
                 .text("model", self.model.clone())
                 .text("response_format", "json");
 
-            if let Some(w_lang) = crate::translation::languages::to_whisper_code(lang) {
+            if let Some(w_lang) = ocr_translator_sdk::whisper::to_whisper_lang(lang) {
                 form = form.text("language", w_lang.to_string());
             }
 
