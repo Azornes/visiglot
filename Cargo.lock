@@ -1563,6 +1563,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "grok_web_translator"
+version = "0.1.0"
+dependencies = [
+ "abi_stable",
+ "futures-util",
+ "log",
+ "ocr_translator_sdk",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "groq_whisper"
 version = "0.1.0"
 dependencies = [
@@ -5085,7 +5100,6 @@ dependencies = [
  "tauri-plugin-log",
  "tauri-plugin-shell",
  "tokio",
- "tokio-tungstenite",
  "uuid",
  "window-vibrancy",
  "windows 0.58.0",
