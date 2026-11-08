@@ -1,21 +1,17 @@
-pub mod cdp_browser;
 pub mod custom_llm;
 pub mod deepl;
 pub mod dynamic;
 pub mod google_free;
 pub mod grok;
-pub mod grok_web;
 pub mod languages;
 pub mod native_plugin;
 pub mod trait_def;
 
-pub use cdp_browser::{CdpBrowserManager, GrokWebStatus};
 pub use custom_llm::CustomLlmTranslator;
 pub use deepl::DeepLTranslator;
 pub use dynamic::{DynamicExtensionInfo, DynamicTranslatorManager, DynamicTranslatorProvider};
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
-pub use grok_web::GrokWebTranslator;
 pub use languages::{get_available_languages, normalize_canonical_code};
 pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
@@ -92,13 +88,7 @@ impl TranslationManager {
                 }
             }
             "GrokWeb" => {
-                Box::new(GrokWebTranslator::new_with_prompt(
-                    settings.grok_browser_type.clone(),
-                    settings.grok_chrome_path.clone(),
-                    settings.grok_port,
-                    settings.grok_web_url.clone(),
-                    system_prompt,
-                ))
+                Box::new(NativePluginTranslator::new("grok_web_translator", config_json))
             }
             "Grok" => {
                 if native_mgr.has_translator("grok_translator") {
@@ -227,6 +217,10 @@ mod tests {
             &settings,
             Some("Specialized grok subtitle prompt".to_string()),
         );
-        assert_eq!(provider.name(), "GrokWeb");
+        assert!(
+            provider.name() == "GrokWeb" || provider.name() == "grok_web_translator",
+            "Expected GrokWeb or grok_web_translator, got: {}",
+            provider.name()
+        );
     }
 }

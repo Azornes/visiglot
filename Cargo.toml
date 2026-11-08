@@ -6,6 +6,7 @@ members = [
     "crates/plugins/deepl_translator",
     "crates/plugins/custom_llm_translator",
     "crates/plugins/grok_translator",
+    "crates/plugins/grok_web_translator",
     "crates/plugins/windows_ocr",
     "crates/plugins/tesseract_ocr",
     "crates/plugins/rapid_ocr",

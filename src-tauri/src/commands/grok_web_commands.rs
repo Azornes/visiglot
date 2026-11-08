@@ -1,37 +1,45 @@
 use crate::config::SettingsManager;
-use crate::translation::cdp_browser::{CdpBrowserManager, GrokWebStatus};
-use crate::translation::GrokWebTranslator;
-use crate::translation::TranslationProvider;
+use crate::plugins::get_native_plugin_manager;
+use abi_stable::std_types::{RResult, RStr};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::State;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GrokWebStatus {
+    pub is_running: bool,
+    pub is_connected: bool,
+    pub is_logged_in: bool,
+    pub current_url: String,
+    pub browser_path: String,
+    pub port: u16,
+    pub error: Option<String>,
+}
 
 #[tauri::command]
 pub async fn launch_grok_web(
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<GrokWebStatus, String> {
     let settings = settings_state.get();
-    let btype = settings.translation.grok_browser_type.clone();
-    let cpath = settings.translation.grok_chrome_path.clone();
-    let port = if settings.translation.grok_port == 0 {
-        9222
-    } else {
-        settings.translation.grok_port
-    };
-    let target_url = if settings.translation.grok_web_url.trim().is_empty() {
-        "https://grok.com".to_string()
-    } else {
-        settings.translation.grok_web_url.clone()
-    };
+    let config_json = serde_json::to_string(&settings.translation).unwrap_or_default();
 
-    // 1. Uruchom przeglądarkę
-    CdpBrowserManager::ensure_browser_running(&btype, &cpath, port, &target_url).await?;
+    tokio::task::spawn_blocking(move || {
+        let mgr = get_native_plugin_manager();
+        let mut engine = mgr
+            .create_translator("grok_web_translator")
+            .ok_or_else(|| "Wtyczka 'grok_web_translator.dll' nie została znaleziona w folderze plugins/. Skompiluj lub pobierz wtyczkę Grok Web.".to_string())?;
 
-    // 2. Upewnij się, że karta jest otwarta
-    let _ = CdpBrowserManager::get_or_create_grok_tab_ws(port, &target_url).await;
-
-    // 3. Zwróć aktualny status
-    let status = CdpBrowserManager::check_status(port, &target_url).await;
-    Ok(status)
+        let _ = engine.init(RStr::from(config_json.as_str()));
+        match engine.translate(RStr::from("launch"), RStr::from("__ACTION__"), RStr::from("")) {
+            RResult::ROk(resp) => {
+                serde_json::from_str::<GrokWebStatus>(resp.as_str())
+                    .map_err(|e| format!("Błąd parsowania statusu Grok Web: {}", e))
+            }
+            RResult::RErr(err) => Err(err.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -44,14 +52,36 @@ pub async fn get_grok_web_status(
     } else {
         settings.translation.grok_port
     };
-    let target_url = if settings.translation.grok_web_url.trim().is_empty() {
-        "https://grok.com".to_string()
-    } else {
-        settings.translation.grok_web_url.clone()
-    };
+    let config_json = serde_json::to_string(&settings.translation).unwrap_or_default();
 
-    let status = CdpBrowserManager::check_status(port, &target_url).await;
-    Ok(status)
+    tokio::task::spawn_blocking(move || {
+        let mgr = get_native_plugin_manager();
+        let mut engine = match mgr.create_translator("grok_web_translator") {
+            Some(e) => e,
+            None => {
+                return Ok(GrokWebStatus {
+                    is_running: false,
+                    is_connected: false,
+                    is_logged_in: false,
+                    current_url: "https://grok.com".to_string(),
+                    browser_path: String::new(),
+                    port,
+                    error: Some("Wtyczka 'grok_web_translator.dll' nie jest zainstalowana w folderze plugins/".to_string()),
+                });
+            }
+        };
+
+        let _ = engine.init(RStr::from(config_json.as_str()));
+        match engine.translate(RStr::from("status"), RStr::from("__ACTION__"), RStr::from("")) {
+            RResult::ROk(resp) => {
+                serde_json::from_str::<GrokWebStatus>(resp.as_str())
+                    .map_err(|e| format!("Błąd parsowania statusu Grok Web: {}", e))
+            }
+            RResult::RErr(err) => Err(err.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -61,12 +91,20 @@ pub async fn test_grok_web_translation(
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
     let settings = settings_state.get();
-    let translator = GrokWebTranslator::new(
-        settings.translation.grok_browser_type.clone(),
-        settings.translation.grok_chrome_path.clone(),
-        settings.translation.grok_port,
-        settings.translation.grok_web_url.clone(),
-    );
+    let config_json = serde_json::to_string(&settings.translation).unwrap_or_default();
 
-    translator.translate(&text, "auto", &to_lang).await
+    tokio::task::spawn_blocking(move || {
+        let mgr = get_native_plugin_manager();
+        let mut engine = mgr
+            .create_translator("grok_web_translator")
+            .ok_or_else(|| "Wtyczka 'grok_web_translator.dll' nie została znaleziona w folderze plugins/".to_string())?;
+
+        let _ = engine.init(RStr::from(config_json.as_str()));
+        match engine.translate(RStr::from(text.as_str()), RStr::from("auto"), RStr::from(to_lang.as_str())) {
+            RResult::ROk(res) => Ok(res.into_string()),
+            RResult::RErr(err) => Err(err.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

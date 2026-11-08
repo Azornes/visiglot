@@ -1,12 +1,12 @@
 use super::custom_llm::CustomLlmTranslator;
-use super::grok_web::GrokWebTranslator;
+use super::native_plugin::NativePluginTranslator;
 use super::trait_def::TranslationProvider;
 use std::future::Future;
 use std::pin::Pin;
 
 pub struct GrokTranslator {
     llm: CustomLlmTranslator,
-    web: GrokWebTranslator,
+    web: NativePluginTranslator,
     has_api_key: bool,
 }
 
@@ -19,6 +19,14 @@ impl GrokTranslator {
         web_url: String,
     ) -> Self {
         let has_api_key = !api_key.trim().is_empty();
+        let config_json = serde_json::json!({
+            "grok_chrome_path": chrome_path,
+            "grok_browser_type": browser_type,
+            "grok_port": port,
+            "grok_web_url": web_url,
+        })
+        .to_string();
+
         Self {
             llm: CustomLlmTranslator::new(
                 "https://api.x.ai/v1".to_string(),
@@ -26,7 +34,7 @@ impl GrokTranslator {
                 "grok-beta".to_string(),
                 Some("You are Grok, an intelligent AI translator. Translate the text accurately into the target language. Preserve line numbers and formatting.".to_string()),
             ),
-            web: GrokWebTranslator::new(browser_type, chrome_path, port, web_url),
+            web: NativePluginTranslator::new("grok_web_translator", config_json),
             has_api_key,
         }
     }
@@ -55,14 +63,14 @@ impl TranslationProvider for GrokTranslator {
                 }
             }
 
-            // 2. Jeśli brak klucza lub API zawiodło, użyj darmowej automatyzacji Grok Web (CDP)
+            // 2. Jeśli brak klucza lub API zawiodło, spróbuj przez wtyczkę Grok Web (CDP) jeśli jest dostępna
             if self.web.is_available() {
                 if let Ok(res) = self.web.translate(text, from_lang, to_lang).await {
                     return Ok(res);
                 }
             }
 
-            // 3. Ostateczny fallback na Google Free
+            // 3. Fallback na Google Free jeśli żadne nie zadziałało
             let fallback = super::google_free::GoogleFreeTranslator::new();
             fallback.translate(text, from_lang, to_lang).await
         })
