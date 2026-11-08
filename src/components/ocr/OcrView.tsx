@@ -32,6 +32,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { logger } from '../../services/logger';
+import { translateLineSmart } from '../../services/smartLineFilter';
 import type {
   AppSettings,
   ClipboardCapturedPayload,
@@ -1108,193 +1109,6 @@ export const OcrView = ({
     }
   };
 
-  const translateLineSmart = async (
-    rawText: string,
-    sourceLang: string,
-    targetLang: string
-  ): Promise<string> => {
-    const trimmed = rawText.trim();
-    if (!trimmed) return rawText;
-
-    // 1. Language bypass: If target is Polish and text already contains Polish diacritics, keep unchanged!
-    if (targetLang.toLowerCase().startsWith('pl') && /[ąćęłńóśźż]/i.test(trimmed)) {
-      return trimmed;
-    }
-
-    // 1b. Language bypass: If text is already in Polish, keep unchanged!
-    // Catches Polish prose, sentences, and website metadata even if English OCR stripped diacritics.
-    const isPolishProse =
-      /\b(?:jestem|jest|nie|jak|ale|oraz|przez|tylko|które|ktore|który|ktory|których|ktorych|będzie|bedzie|może|moze|kiedy|tutaj|teraz|bardzo|został|zostala|zostalo|według|wedlug|pracy|pracować|człowiek|roboty|odpowiedzi|odpowiedź|udostępnij|udostepnij|zgłoś|zglos|obserwuj|wspierający|wspierajacy|użytkownik|uzytkownik|zamknięte|zamkniete|poprawiony|sezon|odcinków|odcinkow|gatunek|premiera|produkcja|malowniczym|miejscu|komisariatu|śmierć|smierc|raju|przeglądaj|przegladaj)\b/i.test(trimmed);
-
-    if (targetLang.toLowerCase().startsWith('pl') && isPolishProse) {
-      return trimmed;
-    }
-
-    // 2. Pure literal handles, relative file paths, domains, dotfiles, code folders, versions, query filters
-    const isPureHandle =
-      /^r\/\s*[A-Za-z0-9_]+$/i.test(trimmed) ||
-      /^u\/\s*[A-Za-z0-9_]+$/i.test(trimmed) ||
-      /^@[A-Za-z0-9_]+$/i.test(trimmed) ||
-      /^#[A-Za-z0-9_]+$/i.test(trimmed) ||
-      /^https?:\/\/\S+$/i.test(trimmed) ||
-      /^\.[A-Za-z0-9_-]+$/.test(trimmed) ||
-      /^[A-Za-z0-9_.-]+\/$/i.test(trimmed) || // Single directory names (agents/, skills/, runners/)
-      /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/i.test(trimmed) || // Relative repo file paths (docs/troubleshooting/..., public/release-notes)
-      /^(?:https?:\/\/)?(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/\S*)?$/i.test(trimmed) || // Domains/URLs (handy.computer, github.com)
-      /^[A-Za-z0-9_.-]+\s*\.\s*(?:com|org|net|io|rs|ts|tsx|js|py|html|png|jpg|mp4|exe|dll|json|toml|lock|md|txt|svg|css|sh|bat|ya?ml|ini|cfg)$/i.test(trimmed) ||
-      /^(?:src|tests|docs|tools|scripts|crates|packages|dist|build|target|bin|lib|src-tauri|tauri|cargo|rustc|handy|cjpais|agents|skills|runners|automations|webhooks|scorers|benchmarks)$/i.test(trimmed) ||
-      /^(?:ShareX|Handy|Wikipedia|Google|Asus|ROG|Ryzen|Intel|NVIDIA|CapCut|Pathogenic|Singularity|GeminiPRO|GeminiAI|GitHub|YAML)$/i.test(trimmed) ||
-      /^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9_.-]+)?$/i.test(trimmed) || // Version strings (v0.10.0, 0.10.0)
-      /^(?:(?:is|state|author|assignee|label|milestone|type|repo|org|project):[A-Za-z0-9_.-]+\s*)+$/i.test(trimmed) || // Search queries (is:issue state:open)
-      /^[a-z]+(?:[A-Z][a-z0-9]+)+[.:;]?$/.test(trimmed) || // camelCase code identifiers (schemaVersion, mcpServers, cloudProviders, roleArn, agentDefaults, warpId)
-      /^[a-z0-9]+(?:-[a-z0-9]+)+[.:;]?$/i.test(trimmed) || // kebab-case identifiers (web-server-factory, web-factory, web-server, web-client)
-      /^[A-Z0-9_]{3,}[.:;]?$/.test(trimmed) || // SCREAMING_SNAKE_CASE (DEPLOY_API_TOKEN, YOUR_MCP_SERVER_ID, YAML)
-      /^arn:[a-z0-9-]+:[a-z0-9-]+:.*$/i.test(trimmed) || // AWS ARN
-      /^(?:schemaVersion|mcpServers|cloudProviders|roleArn|agentDefaults|warpId|warpld|repositories|secrets|integrations|alias|sentry|aws)[.:;]?$/i.test(trimmed) || // Code keys / config sections
-      /^[-•]?\s*[A-Za-z0-9_.-]+(?:\s*[:;=~•-]\s*|\s+)[A-Za-z0-9_./:-]+$/.test(trimmed); // Single-token key-value code pairs or bullet items
-
-    if (isPureHandle) {
-      return trimmed;
-    }
-
-    // 2b. Already Polish UI strings or search engine breadcrumbs (prevents translating Polish to Polish)
-    if (
-      /^t[i|ł]umaczenie strony/i.test(trimmed) ||
-      /^wi[e|ę]cej wynik[o|ó]w/i.test(trimmed) ||
-      /^wy[s|ś]wietl/i.test(trimmed) ||
-      /^do[l|ł][a|ą]cz$/i.test(trimmed) ||
-      /^(?:wszystkie|obejrzane|nowość|nowosc)$/i.test(trimmed) ||
-      /^\d+[\s\d,.]*\s*(?:tys|mln|mld)\.?\s*(?:wyświetleń|subskrybentów|kontrybucji|gości)?/i.test(trimmed)
-    ) {
-      return trimmed;
-    }
-
-    // 3. Pure punctuation, numbers, timestamps, durations (e.g. "2019-10-01 00:50:08", "40:38", "37:55", "108.78 GB", "1 - 28", "133 razy")
-    if (
-      !/[A-Za-z\p{L}]/u.test(trimmed) ||
-      /^\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/.test(trimmed) ||
-      /^\d{1,2}:\d{2}(?::\d{2})?$/.test(trimmed)
-    ) {
-      return trimmed;
-    }
-
-    // 4. Software UI dictionary for idiomatic developer and community terminology
-    if (targetLang.toLowerCase().startsWith('pl')) {
-      const devUiMap: Record<string, string> = {
-        'report': 'Zgłoś',
-        'reply': 'Odpowiedz',
-        'share': 'Udostępnij',
-        'comment': 'Komentuj',
-        'comments': 'Komentarze',
-        'site news': 'Aktualności serwisu',
-        'more articles': 'Więcej artykułów',
-        'upload': 'Prześlij',
-        'collections': 'Kolekcje',
-        'mods': 'Mody',
-        'mod': 'Mod',
-        'games': 'Gry',
-        'game': 'Gra',
-        'community': 'Społeczność',
-        'supporter': 'Wspierający',
-        'member': 'Użytkownik',
-        'premium': 'Premium',
-        'account closed': 'Konto zamknięte',
-        'changelog': 'Historia zmian',
-        'downloads': 'Pobieranie',
-        'screenshots': 'Zrzuty ekranu',
-        'about': 'O projekcie',
-        'a bo ut': 'O projekcie',
-        'new issue': 'Nowe zgłoszenie',
-        'open': 'Otwarte',
-        'opm': 'Otwarte',
-        'closed': 'Zamknięte',
-        'author': 'Autor',
-        'labels': 'Etykiety',
-        'milestones': 'Kamienie milowe',
-        'assignees': 'Przypisani',
-        'newest': 'Najnowsze',
-        'oldest': 'Najstarsze',
-        'dismiss': 'Odrzuć',
-        'views': 'Widoki',
-        'view': 'Widok',
-        'mentioned': 'Wspomniane',
-        'assigned to me': 'Przypisane do mnie',
-        'created by me': 'Utworzone przeze mnie',
-        'recent activity': 'Ostatnia aktywność',
-        'fork': 'Fork',
-        'forks': 'Forki',
-        'pull requests': 'Pull requesty',
-        'pull request': 'Pull request',
-        'issues': 'Zgłoszenia',
-        'issue': 'Zgłoszenie',
-        'actions': 'Akcje',
-        'insights': 'Statystyki',
-        'security': 'Bezpieczeństwo',
-        'discussions': 'Dyskusje',
-        'projects': 'Projekty',
-        'code': 'Kod',
-        '<> code': '<> Kod',
-        '< code': '< Kod',
-        'przeg ląd aj': 'Przeglądaj',
-        'przegladaj': 'Przeglądaj',
-        'przeglądaj': 'Przeglądaj',
-        'public': 'Publiczny',
-        'stars': 'Gwiazdki',
-        'star': 'Gwiazdka',
-        'watching': 'Obserwowane',
-        'watch': 'Obserwuj',
-        'releases': 'Wydania',
-        'release': 'Wydanie',
-        'tags': 'Tagi',
-        'tag': 'Tag',
-        'branches': 'Gałęzie',
-        'branch': 'Gałąź',
-        'commits': 'Commity',
-        'commit': 'Commit',
-        'overview': 'Przegląd',
-        'packages': 'Pakiety',
-        'repositories': 'Repozytoria',
-        'repository': 'Repozytorium',
-        'add file': 'Dodaj plik',
-        'go to file': 'Przejdź do pliku',
-        'latest': 'Najnowsze',
-      };
-      const lower = trimmed.toLowerCase();
-      if (devUiMap[lower]) {
-        return devUiMap[lower];
-      }
-      const countMatch = trimmed.match(/^([A-Za-z\s]+)\s+(\d+(?:[.,]\d+)?[kKmM]?)$/);
-      if (countMatch) {
-        const word = countMatch[1].trim().toLowerCase();
-        const num = countMatch[2];
-        if (devUiMap[word]) {
-          return `${devUiMap[word]} ${num}`;
-        }
-      }
-    }
-
-    // 4. Lines starting with a handle followed by text (e.g. "r/GeminiPRO 360 members", "u/silvxxz OP • 14 godz. temu")
-    const handlePrefixMatch = trimmed.match(/^((?:r|u)\/[A-Za-z0-9_]+|@[A-Za-z0-9_]+)\s+(.+)$/i);
-    if (handlePrefixMatch) {
-      const handle = handlePrefixMatch[1];
-      const rest = handlePrefixMatch[2];
-      try {
-        const restTrans = await api.translateText(rest, sourceLang, targetLang);
-        return `${handle} ${restTrans.trim() || rest}`;
-      } catch {
-        return trimmed;
-      }
-    }
-
-    // 5. General translation
-    try {
-      const trans = await api.translateText(trimmed, sourceLang, targetLang);
-      return trans.trim() || trimmed;
-    } catch {
-      return trimmed;
-    }
-  };
-
   const dispatchGameHudUpdate = async (
     translatedText: string,
     coords: ScreenBounds,
@@ -1314,7 +1128,8 @@ export const OcrView = ({
               const lTrans = await translateLineSmart(
                 trimmed,
                 settings.translation.source_language,
-                settings.translation.target_language
+                settings.translation.target_language,
+                api.translateText
               );
               return { ...l, translated_text: lTrans.trim() || l.text };
             } catch {
