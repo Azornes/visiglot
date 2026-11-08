@@ -19,7 +19,7 @@ import {
 import { logger, type LogEntry, type LogLevel } from '../../services/logger';
 import { api } from '../../api/tauri';
 import type { SystemDiagnostics } from '../../types';
-import { writeTextToClipboard } from '../../utils/clipboard';
+import { useClipboard } from '../../hooks/useClipboard';
 
 interface LogViewerModalProps {
   isOpen: boolean;
@@ -36,8 +36,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
   const [filterLevel, setFilterLevel] = useState<LogLevel | 'all' | 'backend'>(initialFilter);
   const [searchQuery, setSearchQuery] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [copiedAll, setCopiedAll] = useState(false);
+  const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 2000 });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   // Backend log file state
@@ -47,7 +46,6 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
 
   // System diagnostics state
   const [diagnostics, setDiagnostics] = useState<SystemDiagnostics | null>(null);
-  const [copiedPath, setCopiedPath] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -152,11 +150,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
 
   const handleCopyEntry = async (entry: LogEntry) => {
     const text = logger.formatLogAsText(entry);
-    const success = await writeTextToClipboard(text);
-    if (success) {
-      setCopiedId(entry.id);
-      setTimeout(() => setCopiedId(null), 1800);
-    }
+    await copyToClipboard(text, entry.id);
   };
 
   const handleCopyAll = async () => {
@@ -166,12 +160,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
     } else {
       textToCopy = logger.exportLogsAsText(filteredLogs);
     }
-
-    const success = await writeTextToClipboard(textToCopy);
-    if (success) {
-      setCopiedAll(true);
-      setTimeout(() => setCopiedAll(false), 2000);
-    }
+    await copyToClipboard(textToCopy, 'all');
   };
 
   const handleExportToFile = () => {
@@ -200,11 +189,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
 
   const handleCopyLogPath = async () => {
     if (!diagnostics?.log_dir) return;
-    const success = await writeTextToClipboard(diagnostics.log_dir);
-    if (success) {
-      setCopiedPath(true);
-      setTimeout(() => setCopiedPath(false), 2000);
-    }
+    await copyToClipboard(diagnostics.log_dir, 'path');
   };
 
   if (!isOpen) return null;
@@ -261,8 +246,8 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
               className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--accent)] text-white hover:brightness-110 flex items-center gap-1.5 shadow-sm transition-all"
               title="Kopiuj wszystkie widoczne logi do schowka"
             >
-              {copiedAll ? <Check size={14} /> : <Copy size={14} />}
-              <span>{copiedAll ? 'Skopiowano!' : 'Kopiuj wszystkie'}</span>
+              {isCopied('all') ? <Check size={14} /> : <Copy size={14} />}
+              <span>{isCopied('all') ? 'Skopiowano!' : 'Kopiuj wszystkie'}</span>
             </button>
             <button
               type="button"
@@ -547,7 +532,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
                       className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--panel)] transition-all shrink-0"
                       title="Kopiuj ten wpis do schowka"
                     >
-                      {copiedId === log.id ? (
+                      {isCopied(log.id) ? (
                         <Check size={12} className="text-emerald-400" />
                       ) : (
                         <Copy size={12} />
@@ -580,7 +565,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
             >
               {diagnostics?.log_dir || 'Ładowanie ścieżki...'}
             </code>
-            {copiedPath && (
+            {isCopied('path') && (
               <span className="text-emerald-400 text-[11px] font-medium flex items-center gap-1">
                 <Check size={12} /> Skopiowano!
               </span>
