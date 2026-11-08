@@ -39,6 +39,7 @@ import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
 import { GlobalTooltip } from './components/common/GlobalTooltip';
 import { writeTextToClipboard } from './utils/clipboard';
+import { applyThemeToDom } from './utils/themeEngine';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -241,6 +242,20 @@ export function App() {
       grok_chromedriver_path: '',
       edge_gpt_cookies_path: '',
     },
+    llm: {
+      api_url: 'https://api.openai.com/v1',
+      api_key: '',
+      model: 'gpt-4o-mini',
+      translation_model: 'gpt-4o-mini',
+      vision_model: 'gpt-4o',
+      audio_model: 'whisper-1',
+      tts_model: 'tts-1',
+      chat_model: 'gpt-4o-mini',
+      temperature: 0.3,
+      max_tokens: 2048,
+      system_prompt: '',
+      provider_preset: 'openai',
+    },
     subtitles: {
       default_chunk_size: 50,
       auto_save_interval_mins: 5,
@@ -275,6 +290,24 @@ export function App() {
       replace_hotkey: 'Control+Alt+R',
       dictation_hotkey: 'Control+Alt+D',
       sound_cues_enabled: true,
+      theme_preset: 'chatgpt',
+      accent_color: '#3b82f6',
+      bg_color: '#181818',
+      fg_color: '#ffffff',
+      font_family: 'system',
+      ui_font_size: 14,
+      code_font_size: 12,
+      reduce_motion: 'system',
+      separate_light_dark: false,
+      ui_font_style: 'normal',
+      content_font: 'same_as_ui',
+      content_font_style: 'normal',
+      code_font: 'system',
+      code_font_style: 'normal',
+      translucent_sidebar: true,
+      contrast: 60,
+      diff_markers: 'color',
+      use_pointer_cursors: false,
     },
   });
 
@@ -287,17 +320,29 @@ export function App() {
     }
   });
 
+  // Apply visual theme on initial mount
+  useEffect(() => {
+    applyThemeToDom();
+  }, []);
+
   // Load backend settings on mount
   useEffect(() => {
     api
       .getSettings()
       .then((s) => {
-        setSettings(s);
+        setSettings((prev) => ({
+          ...prev,
+          ...s,
+          llm: s.llm || prev.llm,
+        }));
         if (s.ui?.theme === 'light' || s.ui?.theme === 'dark') {
           setTheme(s.ui.theme);
         }
         if (s.ui?.scaling) {
           setUiScaling(s.ui.scaling);
+        }
+        if (s.ui) {
+          applyThemeToDom(s.ui);
         }
       })
       .catch((err) => console.error('Failed to load settings:', err));
@@ -309,6 +354,13 @@ export function App() {
       setUiScaling(settings.ui.scaling);
     }
   }, [settings.ui?.scaling, uiScaling]);
+
+  // Synchronize theme & appearance settings with DOM
+  useEffect(() => {
+    if (settings.ui) {
+      applyThemeToDom(settings.ui);
+    }
+  }, [settings.ui]);
 
   // Synchronize theme when settings are updated
   useEffect(() => {
