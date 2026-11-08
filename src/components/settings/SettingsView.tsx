@@ -125,6 +125,7 @@ interface SettingSectionProps {
   description?: string;
   children: React.ReactNode;
   action?: React.ReactNode;
+  noCard?: boolean;
 }
 
 const SettingSection = ({
@@ -132,20 +133,27 @@ const SettingSection = ({
   description,
   children,
   action,
+  noCard = false,
 }: SettingSectionProps) => (
-  <div className="pt-2">
-    <div className="flex items-center justify-between pb-2 mb-1 border-b border-[var(--border)]">
-      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-dim)]">
+  <div className="space-y-2 pt-1">
+    <div className="flex items-center justify-between px-0.5">
+      <h3 className="text-xs font-semibold text-[var(--fg-dim)] uppercase tracking-wider">
         {title}
       </h3>
       {action}
     </div>
     {description && (
-      <p className="text-xs text-[var(--fg-dim)] mb-2 mt-1">{description}</p>
+      <p className="text-xs text-[var(--fg-dim)] mb-1 px-0.5 leading-relaxed">
+        {description}
+      </p>
     )}
-    <div className="divide-y divide-[var(--border)]/25">
-      {children}
-    </div>
+    {noCard ? (
+      children
+    ) : (
+      <div className="chatgpt-card">
+        {children}
+      </div>
+    )}
   </div>
 );
 
@@ -1712,7 +1720,7 @@ export const SettingsView = ({
               </SettingSection>
 
               <SettingSection title="Usługi chmurowe OCR (API)">
-                <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 space-y-3">
+                <div className="p-4 border-b border-[var(--border)]/35 space-y-3">
                   <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                     <KeyRound size={14} className="text-[var(--accent)]" />
                     <span>Baidu AIP OCR (Klucze API)</span>
@@ -1749,7 +1757,7 @@ export const SettingsView = ({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 space-y-2.5 mt-3">
+                <div className="p-4 space-y-2.5">
                   <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                     <KeyRound size={14} className="text-[var(--accent)]" />
                     <span>Google Cloud Vision API</span>
@@ -1873,7 +1881,7 @@ export const SettingsView = ({
                       />
 
                       {/* RegEx Rules Table */}
-                      <div className="pt-3 pb-2 space-y-3">
+                      <div className="p-4 border-t border-[var(--border)]/35 space-y-3 bg-[var(--control-bg)]/10">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-semibold text-[var(--fg-heading)]">
                             Własne reguły RegEx (Zamiana / Usuwanie):
@@ -2111,7 +2119,7 @@ export const SettingsView = ({
               </SettingSection>
 
               <SettingSection title="Klucze API i Usługi Tłumaczeniowe">
-                <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 space-y-3">
+                <div className="p-4 border-b border-[var(--border)]/35 space-y-2.5">
                   <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                     <KeyRound size={14} className="text-[var(--accent)]" />
                     <span>DeepL Translator</span>
@@ -2127,7 +2135,7 @@ export const SettingsView = ({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 space-y-3 mt-3">
+                <div className="p-4 border-b border-[var(--border)]/35 space-y-3">
                   <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                     <Bot size={14} className="text-[var(--accent)]" />
                     <span>OpenAI & Custom LLM (Ollama, LM Studio, Groq, OpenRouter)</span>
@@ -2166,7 +2174,7 @@ export const SettingsView = ({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 space-y-2 mt-3">
+                <div className="p-4 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
@@ -2305,8 +2313,8 @@ export const SettingsView = ({
                   }
                 />
 
-                <div className="pt-2">
-                  <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15">
+                  <label className="text-[11px] text-[var(--fg-dim)] block mb-1.5 font-medium">
                     Dostosuj instrukcję systemową (Prompt):
                   </label>
                   <textarea
@@ -2534,7 +2542,7 @@ export const SettingsView = ({
               </SettingSection>
 
               <SettingSection title="Klucze i Modele STT">
-                <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 space-y-3">
+                <div className="p-4 space-y-3">
                   <div>
                     <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
                       Groq API Key (dla silnika Groq Whisper):
@@ -2608,7 +2616,7 @@ export const SettingsView = ({
                 </p>
               </div>
 
-              <SettingSection title="Natywne Wtyczki C-ABI (.DLL)">
+              <SettingSection title="Natywne Wtyczki C-ABI (.DLL)" noCard={true}>
                 <div className="space-y-4 pt-1">
                   <NativePluginsCard
                     title="Silniki OCR (.DLL)"
@@ -2654,7 +2662,7 @@ export const SettingsView = ({
                 </div>
               </SettingSection>
 
-              <SettingSection title="Dynamiczne Rozszerzenia JavaScript (QuickJS)">
+              <SettingSection title="Dynamiczne Rozszerzenia JavaScript (QuickJS)" noCard={true}>
                 <div className="space-y-4 pt-1">
                   <DynamicPluginsCard
                     title="Dynamiczni Tłumacze (32 Web Scrapery)"
