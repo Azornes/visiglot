@@ -60,6 +60,7 @@ import { MultiResultCard } from '../common/MultiResultCard';
 import { TextHookerModal } from './TextHookerModal';
 import { AntiCheatWarningModal } from './AntiCheatWarningModal';
 import { useClipboard } from '../../hooks/useClipboard';
+import { writeTextToClipboard, readTextFromClipboard } from '../../utils/clipboard';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -933,7 +934,7 @@ export const OcrView = ({
       if (inputMode === 'clipboard') {
         setStatusMessage('Pobieranie ze schowka...');
         try {
-          const clipText = await navigator.clipboard.readText();
+          const clipText = await readTextFromClipboard();
           setOcrText(clipText);
           await runTranslation(clipText);
         } catch {
@@ -2685,7 +2686,7 @@ export const OcrView = ({
               <button
                 type="button"
                 onClick={() => {
-                  logger.copyToClipboard(statusMessage);
+                  void writeTextToClipboard(statusMessage);
                   onOpenLogViewer?.();
                 }}
                 className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-950/40 border border-red-500/40 text-red-300 text-[11px] hover:bg-red-900/50 transition-colors max-w-[280px] text-left"

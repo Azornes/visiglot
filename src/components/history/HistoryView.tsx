@@ -29,6 +29,7 @@ import {
 import type { HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale } from '../../i18n';
 import { useClipboard } from '../../hooks/useClipboard';
+import { writeTextToClipboard } from '../../utils/clipboard';
 import { EngineIcon } from '../common/EngineIcons';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
@@ -580,7 +581,7 @@ export const HistoryView = ({
           }\n\n[${t('history.translation')}]:\n${it.translated_text || ''}\n`
       )
       .join('\n----------------------------------------\n\n');
-    navigator.clipboard.writeText(text);
+    void writeTextToClipboard(text);
     setCopiedBatch(true);
     setTimeout(() => setCopiedBatch(false), 2000);
   };

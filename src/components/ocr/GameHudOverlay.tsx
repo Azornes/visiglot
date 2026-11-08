@@ -1,9 +1,11 @@
+import { useTranslation } from '../../i18n';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { api } from '../../api/tauri';
 import { solveBlockLayout } from '../../layoutSolver';
 import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
+import { writeTextToClipboard } from '../../utils/clipboard';
 
 interface GameHudPayload {
   text: string;
@@ -31,6 +33,8 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   text: initialText,
   onClose,
 }) => {
+  const { t } = useTranslation();
+
   const [text, setText] = useState<string>(initialText || '');
   const [hudMode, setHudMode] = useState<'floating' | 'inplace'>('floating');
   const [lines, setLines] = useState<DetectedLine[]>([]);
@@ -255,12 +259,14 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   };
 
   // Double-click to quickly copy text to clipboard
-  const handleDoubleClick = (e: React.MouseEvent) => {
+  const handleDoubleClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (text) {
-      navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
+      const ok = await writeTextToClipboard(text);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      }
     }
   };
 
@@ -372,7 +378,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         onContextMenu={handleContextMenu}
         onWheel={handleWheel}
         onDoubleClick={handleDoubleClick}
-        title="Wklejony tekst w miejsce gry. Przeciągaj myszą. Kliknij kółkiem lub prawym aby zamknąć."
+        title={t('tooltips.gameHudDragTip')}
         className="w-full h-full select-none box-border cursor-move overflow-visible relative"
         style={{
           backgroundColor: 'transparent',
@@ -543,7 +549,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       onContextMenu={handleContextMenu}
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
-      title="Przeciągaj lewym przyciskiem myszy. Kliknij kółkiem (środkowym) lub prawym, aby zamknąć."
+      title="Przeciągaj myszą. Zamknij prawym przyciskiem lub kółkiem."
       className="w-full h-full flex items-center justify-center select-none box-border cursor-move p-1 overflow-hidden"
       style={{
         backgroundColor: 'rgba(16, 20, 28, 0.72)',

@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { writeTextToClipboard } from '../utils/clipboard';
 
 export interface UseClipboardOptions {
   timeout?: number;
@@ -20,8 +21,8 @@ export function useClipboard(options: UseClipboardOptions = {}) {
   const copy = useCallback(
     async (text: string, id: string = 'default'): Promise<boolean> => {
       if (!text) return false;
-      try {
-        await navigator.clipboard.writeText(text);
+      const success = await writeTextToClipboard(text);
+      if (success) {
         setCopiedId(id);
         if (timeoutRef.current !== null) {
           window.clearTimeout(timeoutRef.current);
@@ -30,11 +31,8 @@ export function useClipboard(options: UseClipboardOptions = {}) {
           setCopiedId(null);
           timeoutRef.current = null;
         }, timeout);
-        return true;
-      } catch (err) {
-        console.error('Failed to copy to clipboard:', err);
-        return false;
       }
+      return success;
     },
     [timeout]
   );

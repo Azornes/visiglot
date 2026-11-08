@@ -38,6 +38,7 @@ import { getLocaleFlagIcon } from './components/FlagIcons';
 import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
 import { GlobalTooltip } from './components/common/GlobalTooltip';
+import { writeTextToClipboard } from './utils/clipboard';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -956,7 +957,7 @@ export function App() {
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  const ok = await logger.copyToClipboard(toast.message);
+                  const ok = await writeTextToClipboard(toast.message);
                   if (ok) {
                     setToastCopied(true);
                     setTimeout(() => setToastCopied(false), 2000);
