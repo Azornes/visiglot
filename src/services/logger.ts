@@ -251,19 +251,6 @@ class LoggerService {
     const body = targetLogs.map((l) => this.formatLogAsText(l)).join('\n');
     return `${header}${body}\n`;
   }
-
-  public async copyToClipboard(text: string): Promise<boolean> {
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-      return false;
-    } catch (e) {
-      console.error('Failed to copy to clipboard:', e);
-      return false;
-    }
-  }
 }
 
 export const logger = new LoggerService();

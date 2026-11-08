@@ -19,6 +19,7 @@ import {
 import { logger, type LogEntry, type LogLevel } from '../../services/logger';
 import { api } from '../../api/tauri';
 import type { SystemDiagnostics } from '../../types';
+import { writeTextToClipboard } from '../../utils/clipboard';
 
 interface LogViewerModalProps {
   isOpen: boolean;
@@ -151,7 +152,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
 
   const handleCopyEntry = async (entry: LogEntry) => {
     const text = logger.formatLogAsText(entry);
-    const success = await logger.copyToClipboard(text);
+    const success = await writeTextToClipboard(text);
     if (success) {
       setCopiedId(entry.id);
       setTimeout(() => setCopiedId(null), 1800);
@@ -166,7 +167,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
       textToCopy = logger.exportLogsAsText(filteredLogs);
     }
 
-    const success = await logger.copyToClipboard(textToCopy);
+    const success = await writeTextToClipboard(textToCopy);
     if (success) {
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 2000);
@@ -199,7 +200,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
 
   const handleCopyLogPath = async () => {
     if (!diagnostics?.log_dir) return;
-    const success = await logger.copyToClipboard(diagnostics.log_dir);
+    const success = await writeTextToClipboard(diagnostics.log_dir);
     if (success) {
       setCopiedPath(true);
       setTimeout(() => setCopiedPath(false), 2000);
@@ -240,7 +241,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
               type="button"
               onClick={handleOpenLogFolder}
               className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--fg-dim)] flex items-center gap-1.5 transition-colors"
-              title="Otwórz folder z plikami logów w Eksploratorze Windows"
+              title="Otwórz folder logów w Eksploratorze"
             >
               <FolderOpen size={14} />
               <span className="hidden sm:inline">Folder logów</span>
