@@ -53,7 +53,7 @@ import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, groupTranslators, canonicalizeOcrId } from '../../utils/engineCategories';
+import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, buildTranslationSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
 import { MultiResultCard } from '../common/MultiResultCard';
@@ -397,117 +397,10 @@ export const OcrView = ({
     }
   }, [hideUnreadyOcr, ocrAvailability, activeSingleOcrEngine, ocrEnginesList]);
 
-  const translationGroups = useMemo<SearchableSelectGroup[]>(() => {
-    const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
-
-    return [
-      {
-        label: 'Darmowe Silniki Web (Bez Klucza API)',
-        icon: <EngineIcon id="google" size={14} />,
-        options: [
-          {
-            value: 'GoogleFree',
-            label: 'Google Translate',
-            description: 'Darmowy endpoint webowy, ultra-szybki',
-            badge: '.DLL',
-            badgeType: 'dll',
-            iconId: 'google',
-            keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
-          },
-          ...webFreeDynamic.map((t) => ({
-            value: t.id,
-            label: t.name,
-            description: `Skrypt QuickJS v${t.version}`,
-            badge: `JS v${t.version}`,
-            badgeType: 'dynamic' as const,
-            iconId: t.id,
-            keywords: ['js', 'quickjs', t.id, t.name],
-          })),
-        ],
-      },
-      {
-        label: 'Oficjalne API (Wymaga Własnego Klucza)',
-        icon: <EngineIcon id="deepl" size={14} />,
-        options: [
-          {
-            value: 'DeepL',
-            label: 'DeepL API',
-            description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
-            badge: '.DLL',
-            badgeType: 'dll',
-            iconId: 'deepl',
-            keywords: ['deepl', 'api', 'tlumacz', 'pro'],
-          },
-          {
-            value: 'Grok',
-            label: 'Grok API (x.ai)',
-            description: 'Zaawansowany model językowy x.ai',
-            badge: '.DLL',
-            badgeType: 'dll',
-            iconId: 'groq',
-            keywords: ['grok', 'xai', 'api'],
-          },
-          ...apiKeyDynamic.map((t) => ({
-            value: t.id,
-            label: t.name,
-            description: `Zewnętrzne API v${t.version}`,
-            badge: 'API KEY',
-            badgeType: 'api' as const,
-            iconId: t.id,
-            keywords: ['api', t.id, t.name],
-          })),
-        ],
-      },
-      {
-        label: 'Sztuczna Inteligencja (LLM & Offline)',
-        icon: <EngineIcon id="custom_llm" size={14} />,
-        options: [
-          {
-            value: 'CustomLLM',
-            label: 'OpenAI & Custom LLM',
-            description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
-            badge: '.DLL',
-            badgeType: 'dll',
-            iconId: 'custom_llm',
-            keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
-          },
-          {
-            value: 'Multi',
-            label: 'Multi-Translators Pool',
-            description: 'Pula agregująca z automatycznym fallbackiem',
-            badge: 'POOL',
-            badgeType: 'default',
-            iconId: 'multi',
-            keywords: ['multi', 'pool', 'fallback', 'agregator'],
-          },
-          ...llmDynamic.map((t) => ({
-            value: t.id,
-            label: t.name,
-            description: `Model LLM v${t.version}`,
-            badge: `AI v${t.version}`,
-            badgeType: 'dynamic' as const,
-            iconId: t.id,
-            keywords: ['llm', 'ai', t.id, t.name],
-          })),
-        ],
-      },
-      {
-        label: 'Inne Opcje',
-        icon: <EngineIcon id="disabled" size={14} />,
-        options: [
-          {
-            value: 'Disabled',
-            label: 'Wyłączone (Tylko OCR)',
-            description: 'Wyłącza automatyczne tłumaczenie tekstu',
-            badge: 'WYŁĄCZONE',
-            badgeType: 'default',
-            iconId: 'disabled',
-            keywords: ['disabled', 'wylaczone', 'ocr only'],
-          },
-        ],
-      },
-    ];
-  }, [dynamicTranslators]);
+  const translationGroups = useMemo<SearchableSelectGroup[]>(
+    () => buildTranslationSelectGroups({ dynamicTranslators }),
+    [dynamicTranslators]
+  );
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
