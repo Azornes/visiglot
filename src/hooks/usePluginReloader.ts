@@ -1,0 +1,134 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+
+export interface UsePluginReloaderOptions<T> {
+  load: () => Promise<T[]>;
+  reload: () => Promise<T[]>;
+  formatSuccessMessage: (count: number) => string;
+  successTimeoutMs?: number;
+  errorTimeoutMs?: number;
+}
+
+export interface UsePluginReloaderResult<T> {
+  plugins: T[];
+  setPlugins: React.Dispatch<React.SetStateAction<T[]>>;
+  isReloading: boolean;
+  reloadMsg: string | null;
+  handleReload: () => Promise<void>;
+  togglePlugin: (
+    id: string,
+    currentEnabled: boolean,
+    toggleApi: (id: string, nextStatus: boolean) => Promise<boolean>,
+    errorMessagePrefix?: string
+  ) => Promise<void>;
+}
+
+/**
+ * Pure transition logic for toggling an enabled item in an array immutably.
+ */
+export function togglePluginStatus<T extends { id: string; enabled?: boolean }>(
+  items: T[],
+  id: string,
+  newStatus: boolean
+): T[] {
+  return items.map((item) => (item.id === id ? { ...item, enabled: newStatus } : item));
+}
+
+/**
+ * Custom hook consolidating plugin loading, reloading in the background,
+ * timed status feedback messages, and enabling/disabling plugin toggles.
+ */
+export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
+  options: UsePluginReloaderOptions<T>
+): UsePluginReloaderResult<T> {
+  const {
+    load,
+    reload,
+    formatSuccessMessage,
+    successTimeoutMs = 3500,
+    errorTimeoutMs = 4000,
+  } = options;
+
+  const [plugins, setPlugins] = useState<T[]>([]);
+  const [isReloading, setIsReloading] = useState(false);
+  const [reloadMsg, setReloadMsg] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    load()
+      .then((data) => {
+        if (isMounted) {
+          setPlugins(data);
+        }
+      })
+      .catch((err) => {
+        console.error(err);
+      });
+
+    return () => {
+      isMounted = false;
+      clearTimer();
+    };
+  }, [load, clearTimer]);
+
+  const handleReload = useCallback(async () => {
+    setIsReloading(true);
+    try {
+      const list = await reload();
+      setPlugins(list);
+      clearTimer();
+      setReloadMsg(formatSuccessMessage(list.length));
+      timerRef.current = window.setTimeout(() => {
+        setReloadMsg(null);
+        timerRef.current = null;
+      }, successTimeoutMs);
+    } catch (err) {
+      clearTimer();
+      setReloadMsg(`Błąd: ${err}`);
+      timerRef.current = window.setTimeout(() => {
+        setReloadMsg(null);
+        timerRef.current = null;
+      }, errorTimeoutMs);
+    } finally {
+      setIsReloading(false);
+    }
+  }, [reload, formatSuccessMessage, successTimeoutMs, errorTimeoutMs, clearTimer]);
+
+  const togglePlugin = useCallback(
+    async (
+      id: string,
+      currentEnabled: boolean,
+      toggleApi: (id: string, nextStatus: boolean) => Promise<boolean>,
+      errorMessagePrefix: string = 'Błąd zmiany stanu wtyczki'
+    ) => {
+      try {
+        const nextStatus = !currentEnabled;
+        await toggleApi(id, nextStatus);
+        setPlugins((prev) => togglePluginStatus(prev, id, nextStatus));
+      } catch (err) {
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert(`${errorMessagePrefix}: ${err}`);
+        } else {
+          console.error(`${errorMessagePrefix}:`, err);
+        }
+      }
+    },
+    []
+  );
+
+  return {
+    plugins,
+    setPlugins,
+    isReloading,
+    reloadMsg,
+    handleReload,
+    togglePlugin,
+  };
+}

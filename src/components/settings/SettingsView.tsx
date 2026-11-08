@@ -41,8 +41,9 @@ import {
   FileText,
   Terminal,
 } from 'lucide-react';
-import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
+import { usePluginReloader } from '../../hooks/usePluginReloader';
 import { listen } from '@tauri-apps/api/event';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
 import {
@@ -161,17 +162,39 @@ export const SettingsView = ({
     window.addEventListener('language-presets-updated', handler);
     return () => window.removeEventListener('language-presets-updated', handler);
   }, []);
-  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
-  const [isReloadingPlugins, setIsReloadingPlugins] = useState(false);
-  const [pluginReloadMsg, setPluginReloadMsg] = useState<string | null>(null);
+  const {
+    plugins: dynamicTranslators,
+    isReloading: isReloadingPlugins,
+    reloadMsg: pluginReloadMsg,
+    handleReload: handleReloadPlugins,
+  } = usePluginReloader({
+    load: api.getDynamicTranslators,
+    reload: api.reloadDynamicTranslators,
+    formatSuccessMessage: (count) => `Przeładowano (${count} wtyczek)`,
+  });
 
-  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicExtensionInfo[]>([]);
-  const [isReloadingOcr, setIsReloadingOcr] = useState(false);
-  const [ocrReloadMsg, setOcrReloadMsg] = useState<string | null>(null);
+  const {
+    plugins: dynamicOcrEngines,
+    isReloading: isReloadingOcr,
+    reloadMsg: ocrReloadMsg,
+    handleReload: handleReloadOcrPlugins,
+    togglePlugin: toggleOcrEngine,
+  } = usePluginReloader({
+    load: api.getDynamicOcrEngines,
+    reload: api.reloadDynamicOcrEngines,
+    formatSuccessMessage: (count) => `Przeładowano (${count} wtyczek OCR)`,
+  });
 
-  const [nativePlugins, setNativePlugins] = useState<NativePluginInfo[]>([]);
-  const [isReloadingNative, setIsReloadingNative] = useState(false);
-  const [nativeReloadMsg, setNativeReloadMsg] = useState<string | null>(null);
+  const {
+    plugins: nativePlugins,
+    isReloading: isReloadingNative,
+    reloadMsg: nativeReloadMsg,
+    handleReload: handleReloadNativePlugins,
+  } = usePluginReloader({
+    load: api.getNativePlugins,
+    reload: api.reloadNativePlugins,
+    formatSuccessMessage: (count) => `Przeładowano (${count} wtyczek .dll)`,
+  });
 
   const [isNativeTranslatorsCollapsed, setIsNativeTranslatorsCollapsed] = useState(true);
   const [isNativeOcrCollapsed, setIsNativeOcrCollapsed] = useState(true);
@@ -842,67 +865,11 @@ export const SettingsView = ({
   }, [stopMicTest]);
 
   useEffect(() => {
-    api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
-    api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
-    api.getNativePlugins().then(setNativePlugins).catch(console.error);
     refreshAudioDevices();
   }, [refreshAudioDevices]);
 
-  const handleReloadNativePlugins = async () => {
-    setIsReloadingNative(true);
-    try {
-      const list = await api.reloadNativePlugins();
-      setNativePlugins(list);
-      setNativeReloadMsg(`Przeładowano (${list.length} wtyczek .dll)`);
-      setTimeout(() => setNativeReloadMsg(null), 3500);
-    } catch (err) {
-      setNativeReloadMsg(`Błąd: ${err}`);
-      setTimeout(() => setNativeReloadMsg(null), 4000);
-    } finally {
-      setIsReloadingNative(false);
-    }
-  };
-
-  const handleReloadPlugins = async () => {
-    setIsReloadingPlugins(true);
-    try {
-      const list = await api.reloadDynamicTranslators();
-      setDynamicTranslators(list);
-      setPluginReloadMsg(`Przeładowano (${list.length} wtyczek)`);
-      setTimeout(() => setPluginReloadMsg(null), 3500);
-    } catch (err) {
-      setPluginReloadMsg(`Błąd: ${err}`);
-      setTimeout(() => setPluginReloadMsg(null), 4000);
-    } finally {
-      setIsReloadingPlugins(false);
-    }
-  };
-
-  const handleReloadOcrPlugins = async () => {
-    setIsReloadingOcr(true);
-    try {
-      const list = await api.reloadDynamicOcrEngines();
-      setDynamicOcrEngines(list);
-      setOcrReloadMsg(`Przeładowano (${list.length} wtyczek OCR)`);
-      setTimeout(() => setOcrReloadMsg(null), 3500);
-    } catch (err) {
-      setOcrReloadMsg(`Błąd: ${err}`);
-      setTimeout(() => setOcrReloadMsg(null), 4000);
-    } finally {
-      setIsReloadingOcr(false);
-    }
-  };
-
-  const handleToggleOcrEngine = async (id: string, currentEnabled: boolean) => {
-    try {
-      const newStatus = !currentEnabled;
-      await api.toggleDynamicOcrEngine(id, newStatus);
-      setDynamicOcrEngines((prev) =>
-        prev.map((e) => (e.id === id ? { ...e, enabled: newStatus } : e))
-      );
-    } catch (err) {
-      alert(`Błąd zmiany stanu wtyczki OCR: ${err}`);
-    }
+  const handleToggleOcrEngine = (id: string, currentEnabled: boolean) => {
+    toggleOcrEngine(id, currentEnabled, api.toggleDynamicOcrEngine, 'Błąd zmiany stanu wtyczki OCR');
   };
 
   const handleSelectTranslatorPlugin = (plugin: NativePluginInfo) => {
