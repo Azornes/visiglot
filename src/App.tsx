@@ -39,7 +39,7 @@ import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
 import { GlobalTooltip } from './components/common/GlobalTooltip';
 import { writeTextToClipboard } from './utils/clipboard';
-import { applyThemeToDom } from './utils/themeEngine';
+import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -485,14 +485,26 @@ export function App() {
   const handleToggleTheme = () => {
     const nextTheme: 'dark' | 'light' = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
+
+    const activePresetId = (settings.ui?.theme_preset as ThemePresetId) || 'visiglot';
+    const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
+    const palette = getPresetPalette(preset, nextTheme);
+
+    const updatedUi = {
+      ...settings.ui,
+      theme: nextTheme,
+      theme_preset: activePresetId,
+      accent_color: palette.accent,
+      bg_color: palette.bg,
+      fg_color: palette.fgHeading,
+    };
+
     const updated: AppSettings = {
       ...settings,
-      ui: {
-        ...settings.ui,
-        theme: nextTheme,
-      },
+      ui: updatedUi,
     };
     setSettings(updated);
+    applyThemeToDom(updatedUi);
     api.saveSettings(updated).catch(() => {});
   };
 
@@ -713,7 +725,9 @@ export function App() {
     setActiveTab('ocr');
   };
 
-  const isEffectiveCollapsed = isSidebarCollapsed && !isDragging;
+  const isEffectiveCollapsed = isDragging
+    ? (dragWidth !== null ? dragWidth < 110 : isSidebarCollapsed)
+    : isSidebarCollapsed;
 
   return (
     <div className="app-container" data-theme={theme}>
@@ -753,25 +767,21 @@ export function App() {
               <AppLogo className="sidebar-logo-img" size={22} />
               {isEffectiveCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={18} />}
             </div>
-            {!isEffectiveCollapsed && (
-              <div className="sidebar-brand-text">
-                <span className="sidebar-title">{t('nav.brandTitle')}</span>
-                <span className="sidebar-subtitle">{t('nav.brandSubtitle')}</span>
-              </div>
-            )}
+            <div className="sidebar-brand-text">
+              <span className="sidebar-title">{t('nav.brandTitle')}</span>
+              <span className="sidebar-subtitle">{t('nav.brandSubtitle')}</span>
+            </div>
           </div>
 
-          {!isEffectiveCollapsed && (
-            <button
-              type="button"
-              className="sidebar-toggle-btn"
-              onClick={handleToggleCollapse}
-              title={t('nav.collapseSidebar')}
-              aria-label={t('nav.collapseSidebar')}
-            >
-              <ChevronsLeft size={14} />
-            </button>
-          )}
+          <button
+            type="button"
+            className="sidebar-toggle-btn"
+            onClick={handleToggleCollapse}
+            title={t('nav.collapseSidebar')}
+            aria-label={t('nav.collapseSidebar')}
+          >
+            <ChevronsLeft size={14} />
+          </button>
         </div>
 
         {/* Navigation List */}
@@ -786,7 +796,7 @@ export function App() {
               <span className="nav-item-icon">
                 <Camera size={18} />
               </span>
-              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.ocr')}</span>}
+              <span className="nav-item-label">{t('nav.ocr')}</span>
             </button>
 
             <button
@@ -798,7 +808,7 @@ export function App() {
               <span className="nav-item-icon">
                 <Subtitles size={18} />
               </span>
-              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.subtitles')}</span>}
+              <span className="nav-item-label">{t('nav.subtitles')}</span>
             </button>
 
             <button
@@ -810,7 +820,7 @@ export function App() {
               <span className="nav-item-icon">
                 <Bot size={18} />
               </span>
-              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.chat')}</span>}
+              <span className="nav-item-label">{t('nav.chat')}</span>
             </button>
 
             <button
@@ -822,7 +832,7 @@ export function App() {
               <span className="nav-item-icon">
                 <HistoryIcon size={18} />
               </span>
-              {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.history')}</span>}
+              <span className="nav-item-label">{t('nav.history')}</span>
               {history.length > 0 && (
                 <span className={`nav-item-badge ${isEffectiveCollapsed ? 'badge-dot' : ''}`}>
                   {!isEffectiveCollapsed ? history.length : ''}
@@ -845,12 +855,10 @@ export function App() {
             <span className="nav-item-icon nav-item-flag">
               {getLocaleFlagIcon(currentMeta.code, 18, 'circle')}
             </span>
-            {!isEffectiveCollapsed && (
-              <span className="nav-item-label flex items-center justify-between flex-1 pr-0.5">
-                <span className="lang-name-text">{currentMeta.nativeName}</span>
-                <span className="lang-code-badge">{currentMeta.code.toUpperCase()}</span>
-              </span>
-            )}
+            <div className="nav-item-label flex items-center justify-between flex-1 pr-2 min-w-0">
+              <span className="lang-name-text truncate">{currentMeta.nativeName}</span>
+              <span className="lang-code-badge shrink-0">{currentMeta.code.toUpperCase()}</span>
+            </div>
           </button>
 
           <button
@@ -862,11 +870,9 @@ export function App() {
             <span className="nav-item-icon">
               {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </span>
-            {!isEffectiveCollapsed && (
-              <span className="nav-item-label">
-                {theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode')}
-              </span>
-            )}
+            <span className="nav-item-label">
+              {theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode')}
+            </span>
           </button>
 
           {/* Logs & Diagnostics Toggle */}
@@ -883,22 +889,22 @@ export function App() {
                 : undefined
             }
           >
-            <span className="nav-item-icon relative">
-              <ScrollText size={18} />
-              {errorCount > 0 && isEffectiveCollapsed && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[var(--panel)] animate-pulse" />
-              )}
-            </span>
-            {!isEffectiveCollapsed && (
-              <div className="flex items-center justify-between flex-1 pr-0.5">
-                <span className="nav-item-label">Dziennik</span>
-                {errorCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30">
-                    {errorCount}
-                  </span>
+            <span className="nav-item-icon">
+              <span className="relative inline-flex items-center justify-center w-5 h-5">
+                <ScrollText size={18} />
+                {errorCount > 0 && isEffectiveCollapsed && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[var(--panel)] animate-pulse" />
                 )}
-              </div>
-            )}
+              </span>
+            </span>
+            <div className="nav-item-label flex items-center justify-between flex-1 pr-2 min-w-0">
+              <span className="truncate">Dziennik</span>
+              {errorCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30 shrink-0">
+                  {errorCount}
+                </span>
+              )}
+            </div>
           </button>
 
           <button
@@ -910,7 +916,7 @@ export function App() {
             <span className="nav-item-icon">
               <SettingsIcon size={18} />
             </span>
-            {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.settings')}</span>}
+            <span className="nav-item-label">{t('nav.settings')}</span>
           </button>
         </div>
 

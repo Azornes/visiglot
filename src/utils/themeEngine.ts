@@ -1,4 +1,5 @@
 import type { UiSettings } from '../types';
+import { invoke } from '@tauri-apps/api/core';
 
 export type ThemePresetId =
   | 'visiglot'
@@ -115,21 +116,21 @@ export const THEME_PRESETS: ThemePreset[] = [
     fg: '#e8e6dd',
     fgDim: '#a3a094',
     fgHeading: '#faf9f5',
-  light: {
-        "bg": "#faf9f5",
-        "topbarBg": "#f2efe9",
-        "settingsSidebarBg": "#e9e5dc",
-        "panel": "#ffffff",
-        "panelHover": "#f5f3ec",
-        "controlBg": "#eeebe2",
-        "cardBg": "#ffffff",
-        "border": "#dedad0",
-        "borderStrong": "#c7c2b4",
-        "fg": "#3d3d3a",
-        "fgDim": "#75726a",
-        "fgHeading": "#1f1e1b",
-        "accent": "#d97757",
-        "accentHover": "#c46243"
+    light: {
+      bg: '#faf9f5',
+      topbarBg: '#f7f5ee',
+      settingsSidebarBg: '#f3f1e8',
+      panel: '#ffffff',
+      panelHover: '#f8f6f0',
+      controlBg: '#eeebe2',
+      cardBg: '#ffffff',
+      border: '#dedad0',
+      borderStrong: '#c7c2b4',
+      fg: '#3d3d3a',
+      fgDim: '#75726a',
+      fgHeading: '#1f1e1b',
+      accent: '#c96442',
+      accentHover: '#d87553',
     },
   },
   {
@@ -202,42 +203,6 @@ export const THEME_PRESETS: ThemePreset[] = [
         "fgHeading": "#000000",
         "accent": "#2563eb",
         "accentHover": "#1d4ed8"
-    },
-  },
-  {
-    id: 'paper',
-    name: 'Papierowy Jasny',
-    category: 'standard',
-    theme: 'light',
-    accent: '#c96442',
-    accentHover: '#d87553',
-    bg: '#faf9f5',
-    topbarBg: '#f0ede4',
-    settingsSidebarBg: '#e8e4d8',
-    panel: '#ffffff',
-    panelHover: '#f5f3ec',
-    controlBg: '#eeebe2',
-    cardBg: '#ffffff',
-    border: '#dedad0',
-    borderStrong: '#c7c2b4',
-    fg: '#3d3d3a',
-    fgDim: '#75726a',
-    fgHeading: '#1f1e1b',
-  light: {
-        "bg": "#faf9f5",
-        "topbarBg": "#f0ede4",
-        "settingsSidebarBg": "#e8e4d8",
-        "panel": "#ffffff",
-        "panelHover": "#f5f3ec",
-        "controlBg": "#eeebe2",
-        "cardBg": "#ffffff",
-        "border": "#dedad0",
-        "borderStrong": "#c7c2b4",
-        "fg": "#3d3d3a",
-        "fgDim": "#75726a",
-        "fgHeading": "#1f1e1b",
-        "accent": "#c96442",
-        "accentHover": "#d87553"
     },
   },
   {
@@ -1318,6 +1283,57 @@ export const FONT_WEIGHT_MAP: Record<string, number> = {
 };
 
 /**
+ * Resolves font weight and font style (normal, italic, oblique) from a style descriptor.
+ * Supports DirectWrite style names ("Regular", "Italic", "Bold", "Bold Italic", "Narrow Bold", "Light", "Semibold", "Black", etc.),
+ * as well as legacy/preset values ("normal", "bold", "light", etc.).
+ */
+export function parseFontStyleAndWeight(styleName: string = 'normal'): {
+  weight: number;
+  style: 'normal' | 'italic' | 'oblique';
+} {
+  const s = (styleName || 'normal').trim().toLowerCase();
+
+  // Style detection
+  let fontStyle: 'normal' | 'italic' | 'oblique' = 'normal';
+  if (s.includes('italic') || s.includes('kursywa')) {
+    fontStyle = 'italic';
+  } else if (s.includes('oblique')) {
+    fontStyle = 'oblique';
+  }
+
+  // Weight detection (check longer/compound tokens first)
+  let weight = 400;
+  if (s.includes('black') || s.includes('heavy')) {
+    weight = 900;
+  } else if (s.includes('extrabold') || s.includes('extra bold') || s.includes('ultra bold')) {
+    weight = 800;
+  } else if (
+    s.includes('semibold') ||
+    s.includes('semi-bold') ||
+    s.includes('semi bold') ||
+    s.includes('demi') ||
+    s.includes('półgrub') ||
+    s.includes('półpogrub')
+  ) {
+    weight = 600;
+  } else if (s.includes('bold') || s.includes('pogrubion') || s.includes('negreta')) {
+    weight = 700;
+  } else if (s.includes('medium') || s.includes('średni')) {
+    weight = 500;
+  } else if (s.includes('extralight') || s.includes('ultra light') || s.includes('thin')) {
+    weight = 200;
+  } else if (s.includes('semilight') || s.includes('semi-light')) {
+    weight = 350;
+  } else if (s.includes('light') || s.includes('cienki') || s.includes('lekki')) {
+    weight = 300;
+  } else {
+    weight = 400;
+  }
+
+  return { weight, style: fontStyle };
+}
+
+/**
  * Applies all appearance settings directly to the DOM and CSS variables,
  * preserving distinct visual layers and contrasts across sidebar, cards, and page background.
  */
@@ -1327,8 +1343,9 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   const root = document.documentElement;
   const body = document.body;
 
-  // Determine preset (defaults to Visiglot)
-  let presetId = (ui.theme_preset as ThemePresetId) || 'visiglot';
+  // Determine preset (defaults to Visiglot; 'paper' maps to Visiglot's light variant)
+  let rawPresetId = (ui.theme_preset as ThemePresetId) || 'visiglot';
+  let presetId: ThemePresetId = (rawPresetId as string) === 'paper' ? 'visiglot' : rawPresetId;
 
   // 1. Theme mode (dark, light, or system)
   let effectiveTheme: 'dark' | 'light' = 'dark';
@@ -1353,26 +1370,52 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   const preset = THEME_PRESETS.find((p) => p.id === presetId) || THEME_PRESETS[0];
   const palette = getPresetPalette(preset, effectiveTheme);
 
+  const setBoth = (prop: string, val: string) => {
+    root.style.setProperty(prop, val);
+    if (body) {
+      body.style.setProperty(prop, val);
+    }
+    if (typeof document.querySelector === 'function') {
+      const appContainer = document.querySelector<HTMLElement>('.app-container');
+      if (appContainer) {
+        appContainer.style.setProperty(prop, val);
+      }
+    }
+  };
+
   root.setAttribute('data-theme', effectiveTheme);
   body.setAttribute('data-theme', effectiveTheme);
 
   // 2. Accent color
-  const accent = ui.accent_color || palette.accent;
-  const accentHover = palette.accentHover || accent;
-  root.style.setProperty('--accent', accent);
-  root.style.setProperty('--accent-hover', accentHover);
+  const isPresetAccent =
+    !ui.accent_color ||
+    ui.accent_color.toLowerCase() === preset.accent.toLowerCase() ||
+    Boolean(preset.light && ui.accent_color.toLowerCase() === preset.light.accent.toLowerCase());
+
+  const accent = isPresetAccent ? palette.accent : (ui.accent_color || palette.accent);
+  const accentHover = isPresetAccent
+    ? (palette.accentHover || palette.accent)
+    : (palette.accentHover || accent);
+  setBoth('--accent', accent);
+  setBoth('--accent-hover', accentHover);
 
   // Contrast calculation (20 - 100, default: 60)
   const contrast = ui.contrast ?? 60;
-  root.style.setProperty('--contrast-level', `${contrast}`);
+  setBoth('--contrast-level', `${contrast}`);
   const contrastRatio = contrast / 60;
-  root.style.setProperty('--contrast-ratio', `${contrastRatio.toFixed(2)}`);
+  setBoth('--contrast-ratio', `${contrastRatio.toFixed(2)}`);
 
   // Normalized delta: -1.0 (at contrast=20) to 0 (at contrast=60) to +1.0 (at contrast=100)
   const contrastDelta = Math.max(-1, Math.min(1, (contrast - 60) / 40));
 
   // Contrast adjustment helper for borders, dim text, and layer depth
-  const bg = ui.bg_color || palette.bg;
+  const isPresetBg =
+    !ui.bg_color ||
+    ui.bg_color.toLowerCase() === preset.bg.toLowerCase() ||
+    Boolean(preset.light && ui.bg_color.toLowerCase() === preset.light.bg.toLowerCase()) ||
+    ui.bg_color.toLowerCase() === palette.bg.toLowerCase();
+
+  const bg = isPresetBg ? palette.bg : (ui.bg_color || palette.bg);
   const adjustContrast = (baseColor: string, targetType: 'border' | 'dim' | 'card' | 'panel') => {
     if (contrastDelta === 0) return baseColor;
 
@@ -1424,89 +1467,119 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   };
 
   // 3. Foreground / Text colors
-  const fg = ui.fg_color || palette.fgHeading;
-  root.style.setProperty('--fg-heading', fg);
-  root.style.setProperty('--fg', palette.fg);
-  root.style.setProperty('--fg-dim', adjustContrast(palette.fgDim, 'dim'));
+  const isPresetFg =
+    !ui.fg_color ||
+    ui.fg_color.toLowerCase() === preset.fgHeading.toLowerCase() ||
+    Boolean(preset.light && ui.fg_color.toLowerCase() === preset.light.fgHeading.toLowerCase());
+
+  const fg = isPresetFg ? palette.fgHeading : (ui.fg_color || palette.fgHeading);
+  setBoth('--fg-heading', fg);
+  setBoth('--fg', palette.fg);
+  setBoth('--fg-dim', adjustContrast(palette.fgDim, 'dim'));
 
   // 4. Background & Layer Depth (Sidebars, Cards, Panels)
-  root.style.setProperty('--bg', bg);
+  setBoth('--bg', bg);
 
-  const isPresetBg = !ui.bg_color || ui.bg_color.toLowerCase() === palette.bg.toLowerCase();
+  const isDark = effectiveTheme === 'dark';
+
+  // Hierarchy rules:
+  // - Dark mode: Layered dark depth (topbarBg > settingsSidebarBg > bg).
+  // - Light mode: Never darken sidebars into heavy/muddy tones.
+  //   Sidebars are luminous, clean, and airy (softened with white),
+  //   separated by crisp 1px borders, while cards are crisp elevated #ffffff.
   const baseTopbarBg = isPresetBg
-    ? palette.topbarBg
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 80%, white)` : `color-mix(in srgb, ${bg} 96%, black)`);
+    ? (isDark ? palette.topbarBg : `color-mix(in srgb, ${palette.topbarBg} 35%, white)`)
+    : (isDark ? `color-mix(in srgb, ${bg} 80%, white)` : `color-mix(in srgb, ${bg} 75%, white)`);
+
   const baseSettingsSidebarBg = isPresetBg
-    ? palette.settingsSidebarBg
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 90%, white)` : `color-mix(in srgb, ${bg} 92%, black)`);
+    ? (isDark ? palette.settingsSidebarBg : `color-mix(in srgb, ${palette.settingsSidebarBg} 28%, white)`)
+    : (isDark ? `color-mix(in srgb, ${bg} 90%, white)` : `color-mix(in srgb, ${bg} 85%, white)`);
+
   const baseCardBg = isPresetBg
     ? palette.cardBg
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 84%, white)` : '#ffffff');
+    : (isDark ? `color-mix(in srgb, ${bg} 84%, white)` : '#ffffff');
+
   const baseControlBg = isPresetBg
-    ? palette.controlBg
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 74%, white)` : `color-mix(in srgb, ${bg} 88%, black)`);
+    ? (isDark ? palette.controlBg : `color-mix(in srgb, ${palette.controlBg || bg} 40%, white)`)
+    : (isDark ? `color-mix(in srgb, ${bg} 74%, white)` : `color-mix(in srgb, ${bg} 92%, black)`);
+
   const basePanel = isPresetBg
     ? palette.panel
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 78%, white)` : '#ffffff');
+    : (isDark ? `color-mix(in srgb, ${bg} 78%, white)` : '#ffffff');
+
   const basePanelHover = isPresetBg
-    ? palette.panelHover
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 70%, white)` : `color-mix(in srgb, ${bg} 92%, black)`);
+    ? (isDark ? palette.panelHover : `color-mix(in srgb, ${palette.panelHover || bg} 50%, white)`)
+    : (isDark ? `color-mix(in srgb, ${bg} 70%, white)` : `color-mix(in srgb, ${bg} 95%, black)`);
+
   const baseBorder = isPresetBg
     ? palette.border
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 68%, white)` : `color-mix(in srgb, ${bg} 82%, black)`);
+    : (isDark ? `color-mix(in srgb, ${bg} 68%, white)` : `color-mix(in srgb, ${bg} 85%, black)`);
+
   const baseBorderStrong = isPresetBg
     ? palette.borderStrong
-    : (effectiveTheme === 'dark' ? `color-mix(in srgb, ${bg} 58%, white)` : `color-mix(in srgb, ${bg} 72%, black)`);
+    : (isDark ? `color-mix(in srgb, ${bg} 58%, white)` : `color-mix(in srgb, ${bg} 75%, black)`);
 
   const resolvedTopbarBg = adjustContrast(baseTopbarBg, 'card');
-  root.style.setProperty('--topbar-bg', resolvedTopbarBg);
-  root.style.setProperty('--settings-sidebar-bg', adjustContrast(baseSettingsSidebarBg, 'card'));
-  root.style.setProperty('--bg-card', adjustContrast(baseCardBg, 'card'));
-  root.style.setProperty('--control-bg', adjustContrast(baseControlBg, 'panel'));
-  root.style.setProperty('--panel', adjustContrast(basePanel, 'panel'));
-  root.style.setProperty('--panel-hover', adjustContrast(basePanelHover, 'panel'));
-  root.style.setProperty('--border', adjustContrast(baseBorder, 'border'));
-  root.style.setProperty('--border-strong', adjustContrast(baseBorderStrong, 'border'));
+  setBoth('--topbar-bg', resolvedTopbarBg);
+  setBoth('--settings-sidebar-bg', adjustContrast(baseSettingsSidebarBg, 'card'));
+  setBoth('--bg-card', adjustContrast(baseCardBg, 'card'));
+  setBoth('--control-bg', adjustContrast(baseControlBg, 'panel'));
+  setBoth('--panel', adjustContrast(basePanel, 'panel'));
+  setBoth('--panel-hover', adjustContrast(basePanelHover, 'panel'));
+  setBoth('--border', adjustContrast(baseBorder, 'border'));
+  setBoth('--border-strong', adjustContrast(baseBorderStrong, 'border'));
+  setBoth('--active-bg', adjustContrast(baseControlBg, 'panel'));
+  setBoth('--chip-bg', adjustContrast(baseControlBg, 'panel'));
+  setBoth('--surface', adjustContrast(basePanel, 'panel'));
+  setBoth('--surface-hover', adjustContrast(basePanelHover, 'panel'));
+  setBoth('--bg-input', adjustContrast(baseControlBg, 'panel'));
+  setBoth('--menu-bg', adjustContrast(baseCardBg, 'card'));
+  setBoth('--menu-fg', fg);
 
   // 5. UI Font & Sizes
   const uiFontSize = ui.ui_font_size ?? 14;
   const codeFontSize = ui.code_font_size ?? 12;
 
-  root.style.setProperty('--ui-font-size', `${uiFontSize}px`);
-  root.style.setProperty('--code-font-size', `${codeFontSize}px`);
+  setBoth('--ui-font-size', `${uiFontSize}px`);
+  setBoth('--code-font-size', `${codeFontSize}px`);
 
   // UI Font family and style
   const uiFontKey = ui.font_family || 'system';
   const uiFontFamily =
     FONT_FAMILY_MAP[uiFontKey] ||
     (uiFontKey !== 'system' ? `"${uiFontKey}", sans-serif` : FONT_FAMILY_MAP.system);
-  root.style.setProperty('--ui-font-family', uiFontFamily);
+  setBoth('--ui-font-family', uiFontFamily);
 
-  const uiWeightKey = ui.ui_font_style || 'normal';
-  const uiWeight = FONT_WEIGHT_MAP[uiWeightKey] || 400;
-  root.style.setProperty('--ui-font-weight', `${uiWeight}`);
+  const uiStyleParsed = parseFontStyleAndWeight(ui.ui_font_style || 'normal');
+  setBoth('--ui-font-weight', `${uiStyleParsed.weight}`);
+  setBoth('--ui-font-style', uiStyleParsed.style);
 
   // Content font family and style
   const contentFontKey = ui.content_font || 'same_as_ui';
   const contentFontFamily =
     CONTENT_FONT_MAP[contentFontKey] ||
     (contentFontKey !== 'same_as_ui' ? `"${contentFontKey}", sans-serif` : 'inherit');
-  root.style.setProperty('--content-font-family', contentFontFamily);
+  setBoth('--content-font-family', contentFontFamily);
 
-  const contentWeightKey = ui.content_font_style || 'normal';
-  const contentWeight = FONT_WEIGHT_MAP[contentWeightKey] || 400;
-  root.style.setProperty('--content-font-weight', `${contentWeight}`);
+  if (contentFontKey === 'same_as_ui' && (!ui.content_font_style || ui.content_font_style === 'normal')) {
+    setBoth('--content-font-weight', 'inherit');
+    setBoth('--content-font-style', 'inherit');
+  } else {
+    const contentStyleParsed = parseFontStyleAndWeight(ui.content_font_style || 'normal');
+    setBoth('--content-font-weight', `${contentStyleParsed.weight}`);
+    setBoth('--content-font-style', contentStyleParsed.style);
+  }
 
   // Code font family and style
   const codeFontKey = ui.code_font || 'system';
   const codeFontFamily =
     CODE_FONT_MAP[codeFontKey] ||
     (codeFontKey !== 'system' ? `"${codeFontKey}", monospace` : CODE_FONT_MAP.system);
-  root.style.setProperty('--code-font-family', codeFontFamily);
+  setBoth('--code-font-family', codeFontFamily);
 
-  const codeWeightKey = ui.code_font_style || 'normal';
-  const codeWeight = FONT_WEIGHT_MAP[codeWeightKey] || 400;
-  root.style.setProperty('--code-font-weight', `${codeWeight}`);
+  const codeStyleParsed = parseFontStyleAndWeight(ui.code_font_style || 'normal');
+  setBoth('--code-font-weight', `${codeStyleParsed.weight}`);
+  setBoth('--code-font-style', codeStyleParsed.style);
 
   // 6. Motion (Reduce motion: system | enabled | disabled)
   const motion = ui.reduce_motion || 'system';
@@ -1573,6 +1646,22 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
 export function resolveCssColor(colorStr: string): string {
   if (typeof document === 'undefined') return colorStr;
   try {
+    // 1. Try Canvas 2D context to canonicalize any color (color-mix, css variables, lab, oklab, hsl) to #rrggbb hex!
+    if (typeof document.createElement === 'function') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = colorStr;
+        const fill = ctx.fillStyle;
+        if (fill && fill.startsWith('#')) {
+          return fill;
+        }
+      }
+    }
+
+    // 2. Fallback to DOM element computed style
     const container = document.body || document.documentElement;
     if (!container) return colorStr;
     const div = document.createElement('div');
@@ -1593,15 +1682,24 @@ export function resolveCssColor(colorStr: string): string {
 export function syncWindowThemeColor(bgColor: string, textColor?: string, isDark?: boolean) {
   if (typeof window === 'undefined') return;
   try {
-    const tauri = (window as unknown as { __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
-    if (tauri && typeof tauri.invoke === 'function') {
-      tauri.invoke('set_window_theme_color', {
-        bgColor,
-        textColor: textColor || null,
-        isDark: isDark ?? null,
-      }).catch(() => {});
-    }
-  } catch {}
+    invoke('set_window_theme_color', {
+      bgColor,
+      textColor: textColor || null,
+      isDark: isDark ?? null,
+    }).catch(() => {});
+  } catch {
+    // Non-tauri or browser environment fallback
+    try {
+      const globalInvoke = (window as unknown as { __TAURI__?: { core?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> } } }).__TAURI__?.core?.invoke;
+      if (typeof globalInvoke === 'function') {
+        globalInvoke('set_window_theme_color', {
+          bgColor,
+          textColor: textColor || null,
+          isDark: isDark ?? null,
+        }).catch(() => {});
+      }
+    } catch {}
+  }
 }
 
 /**

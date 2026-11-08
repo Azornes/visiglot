@@ -302,7 +302,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 </span>
                 <span>{msg.timestamp}</span>
               </div>
-              <div className="whitespace-pre-wrap select-text font-sans">{msg.content}</div>
+              <div className="whitespace-pre-wrap select-text content-font">{msg.content}</div>
 
               <button
                 type="button"

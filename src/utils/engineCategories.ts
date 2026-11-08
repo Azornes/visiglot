@@ -1,5 +1,6 @@
 import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
 import type { SearchableSelectGroup } from '../components/common/SearchableSelect';
+import { getTranslatorInfo } from './translatorDetails.ts';
 
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
@@ -16,12 +17,29 @@ export interface BuildTranslationGroupsOptions {
   dynamicTranslators?: DynamicExtensionInfo[];
   nativePlugins?: NativePluginInfo[];
   includeDisabledOption?: boolean;
+  disabledPlugins?: string[];
+  deeplApiKey?: string;
+  openaiApiKey?: string;
+  openaiApiUrl?: string;
+  hideUnready?: boolean;
 }
 
 export function buildTranslationSelectGroups(
   options: BuildTranslationGroupsOptions = {}
 ): SearchableSelectGroup[] {
-  const { dynamicTranslators = [], nativePlugins = [], includeDisabledOption = true } = options;
+  const {
+    dynamicTranslators = [],
+    nativePlugins = [],
+    includeDisabledOption = true,
+    disabledPlugins = [],
+    deeplApiKey = '',
+    openaiApiKey = '',
+    openaiApiUrl = '',
+    hideUnready = false,
+  } = options;
+
+  const isPluginDisabled = (id: string) =>
+    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_translator`);
 
   const isGoogleDll = nativePlugins.some((p) => p.id === 'google_free_translator');
   const isDeeplDll = nativePlugins.some((p) => p.id === 'deepl_translator');
@@ -29,25 +47,45 @@ export function buildTranslationSelectGroups(
   const isGrokDll = nativePlugins.some((p) => p.id.startsWith('grok_translator'));
 
   const externalPlugins = nativePlugins.filter(
-    (p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id)
+    (p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id) && !isPluginDisabled(p.id)
   );
 
-  const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(dynamicTranslators);
+  const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(
+    dynamicTranslators.filter((d) => d.enabled && !isPluginDisabled(d.id))
+  );
+
+  const isDeeplReady = !isPluginDisabled('deepl_translator') && (!hideUnready || Boolean(deeplApiKey?.trim()));
+  const isGrokReady = !isPluginDisabled('grok_translator') && !isPluginDisabled('grok_translator_plugin') && !hideUnready;
+  const isLocalLlm = Boolean(
+    openaiApiUrl &&
+      (openaiApiUrl.includes('localhost') ||
+        openaiApiUrl.includes('127.0.0.1') ||
+        openaiApiUrl.includes('11434') ||
+        openaiApiUrl.includes('1234'))
+  );
+  const isCustomLlmReady = !isPluginDisabled('custom_llm_translator') && (!hideUnready || isLocalLlm || Boolean(openaiApiKey?.trim()));
+  const isGrokWebReady = !isPluginDisabled('grok_translator') && !isPluginDisabled('grok_translator_plugin');
+  const isGoogleFreeReady = !isPluginDisabled('google_free_translator');
 
   const groups: SearchableSelectGroup[] = [
     {
       label: 'Darmowe Silniki Web (Bez Klucza API)',
       iconId: 'google',
       options: [
-        {
-          value: 'GoogleFree',
-          label: 'Google Translate',
-          description: 'Darmowy endpoint webowy, ultra-szybki',
-          badge: isGoogleDll ? '.DLL' : 'DARMOWY',
-          badgeType: isGoogleDll ? 'dll' : 'free',
-          iconId: 'google',
-          keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
-        },
+        ...(isGoogleFreeReady
+          ? [
+              {
+                value: 'GoogleFree',
+                label: 'Google Translate',
+                description: 'Darmowy endpoint webowy, ultra-szybki',
+                badge: isGoogleDll ? '.DLL' : 'DARMOWY',
+                badgeType: isGoogleDll ? ('dll' as const) : ('free' as const),
+                iconId: 'google',
+                keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
+                infoData: getTranslatorInfo('GoogleFree'),
+              },
+            ]
+          : []),
         ...webFreeDynamic.map((t) => ({
           value: t.id,
           label: t.name,
@@ -56,6 +94,7 @@ export function buildTranslationSelectGroups(
           badgeType: 'dynamic' as const,
           iconId: t.id,
           keywords: ['js', 'quickjs', t.id, t.name],
+          infoData: getTranslatorInfo(t.id, t),
         })),
       ],
     },
@@ -63,57 +102,80 @@ export function buildTranslationSelectGroups(
       label: 'Oficjalne API (Wymaga Własnego Klucza)',
       iconId: 'deepl',
       options: [
-        {
-          value: 'DeepL',
-          label: 'DeepL API',
-          description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
-          badge: isDeeplDll ? '.DLL' : 'API KEY',
-          badgeType: isDeeplDll ? 'dll' : 'api',
-          iconId: 'deepl',
-          keywords: ['deepl', 'api', 'tlumacz', 'pro'],
-        },
-        {
-          value: 'Grok',
-          label: 'Grok API (x.ai)',
-          description: 'Zaawansowany model językowy x.ai',
-          badge: isGrokDll ? '.DLL' : 'API KEY',
-          badgeType: isGrokDll ? 'dll' : 'api',
-          iconId: 'groq',
-          keywords: ['grok', 'xai', 'api'],
-        },
-        ...apiKeyDynamic.map((t) => ({
-          value: t.id,
-          label: t.name,
-          description: `Zewnętrzne API v${t.version}`,
-          badge: 'API KEY',
-          badgeType: 'api' as const,
-          iconId: t.id,
-          keywords: ['api', t.id, t.name],
-        })),
+        ...(isDeeplReady
+          ? [
+              {
+                value: 'DeepL',
+                label: 'DeepL API',
+                description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
+                badge: isDeeplDll ? '.DLL' : 'API KEY',
+                badgeType: isDeeplDll ? ('dll' as const) : ('api' as const),
+                iconId: 'deepl',
+                keywords: ['deepl', 'api', 'tlumacz', 'pro'],
+                infoData: getTranslatorInfo('DeepL'),
+              },
+            ]
+          : []),
+        ...(isGrokReady
+          ? [
+              {
+                value: 'Grok',
+                label: 'Grok API (x.ai)',
+                description: 'Zaawansowany model językowy x.ai',
+                badge: isGrokDll ? '.DLL' : 'API KEY',
+                badgeType: isGrokDll ? ('dll' as const) : ('api' as const),
+                iconId: 'groq',
+                keywords: ['grok', 'xai', 'api'],
+                infoData: getTranslatorInfo('Grok'),
+              },
+            ]
+          : []),
+        ...apiKeyDynamic
+          .filter(() => !hideUnready)
+          .map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: `Zewnętrzne API v${t.version}`,
+            badge: 'API KEY',
+            badgeType: 'api' as const,
+            iconId: t.id,
+            keywords: ['api', t.id, t.name],
+            infoData: getTranslatorInfo(t.id, t),
+          })),
       ],
     },
     {
       label: 'Sztuczna Inteligencja (LLM & Offline)',
       iconId: 'custom_llm',
       options: [
-        {
-          value: 'GrokWeb',
-          label: 'Grok Web (Darmowy Browser CDP)',
-          description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
-          badge: 'WEB CDP',
-          badgeType: 'dynamic' as const,
-          iconId: 'groq',
-          keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge'],
-        },
-        {
-          value: 'CustomLLM',
-          label: 'OpenAI & Custom LLM',
-          description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
-          badge: isCustomLlmDll ? '.DLL' : 'AI / LLM',
-          badgeType: isCustomLlmDll ? 'dll' : 'offline',
-          iconId: 'custom_llm',
-          keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
-        },
+        ...(isGrokWebReady
+          ? [
+              {
+                value: 'GrokWeb',
+                label: 'Grok Web (Darmowy Browser CDP)',
+                description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
+                badge: 'WEB CDP',
+                badgeType: 'dynamic' as const,
+                iconId: 'groq',
+                keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge'],
+                infoData: getTranslatorInfo('GrokWeb'),
+              },
+            ]
+          : []),
+        ...(isCustomLlmReady
+          ? [
+              {
+                value: 'CustomLLM',
+                label: 'OpenAI & Custom LLM',
+                description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
+                badge: isCustomLlmDll ? '.DLL' : 'AI / LLM',
+                badgeType: isCustomLlmDll ? ('dll' as const) : ('offline' as const),
+                iconId: 'custom_llm',
+                keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
+                infoData: getTranslatorInfo('CustomLLM'),
+              },
+            ]
+          : []),
         {
           value: 'Multi',
           label: 'Multi-Translators Pool',
@@ -122,6 +184,7 @@ export function buildTranslationSelectGroups(
           badgeType: 'default' as const,
           iconId: 'multi',
           keywords: ['multi', 'pool', 'fallback', 'agregator'],
+          infoData: getTranslatorInfo('Multi'),
         },
         ...llmDynamic.map((t) => ({
           value: t.id,
@@ -131,6 +194,7 @@ export function buildTranslationSelectGroups(
           badgeType: 'dynamic' as const,
           iconId: t.id,
           keywords: ['llm', 'ai', t.id, t.name],
+          infoData: getTranslatorInfo(t.id, t),
         })),
       ],
     },
@@ -148,6 +212,7 @@ export function buildTranslationSelectGroups(
         badgeType: 'dll' as const,
         iconId: 'plugin',
         keywords: ['plugin', 'dll', p.id, p.name],
+        infoData: getTranslatorInfo(`plugin:${p.id}`),
       })),
     });
   }
@@ -165,12 +230,13 @@ export function buildTranslationSelectGroups(
           badgeType: 'default' as const,
           iconId: 'disabled',
           keywords: ['disabled', 'wylaczone', 'ocr only'],
+          infoData: getTranslatorInfo('Disabled'),
         },
       ],
     });
   }
 
-  return groups;
+  return groups.filter((g) => g.options.length > 0);
 }
 
 export type EngineKind = 'offline' | 'web_free' | 'api_key' | 'llm' | 'disabled';
@@ -190,9 +256,7 @@ export interface EngineCategoryMeta {
 const API_KEY_TRANSLATORS = new Set([
   'deepl',
   'gemini',
-  'itranslate',
   'grok',
-  'qcri',
   'niutrans',
 ]);
 
@@ -366,7 +430,7 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
     return {
       category: 'offline',
       categoryLabel: '💻 Lokalne (100% Offline / Pełna Prywatność)',
-      badgeLabel: 'Offline',
+      badgeLabel: 'Lokalny',
       badgeClass: 'new',
       description: 'Przetwarzanie 100% na Twoim komputerze, zero ruchu sieciowego',
     };
@@ -455,5 +519,167 @@ export function groupTranslators(dynamicTranslators: DynamicExtensionInfo[] = []
     webFreeDynamic,
     apiKeyDynamic,
     llmDynamic,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Plugin Execution Method (Lokalny, Klucz API, Web Scraper, AI / LLM)
+// ---------------------------------------------------------------------------
+
+export type PluginExecutionMethod = 'local' | 'api' | 'scraper' | 'llm';
+
+export interface PluginMethodMeta {
+  type: PluginExecutionMethod;
+  label: string;
+  tooltip: string;
+  badgeClass: string;
+}
+
+export function getPluginExecutionMethod(
+  id: string,
+  category: 'ocr' | 'translator' | 'speech',
+  _type?: 'native' | 'dynamic'
+): PluginMethodMeta {
+  const cleanId = id.trim().toLowerCase().replace(/^plugin:/, '').replace(/^dynamic:/, '');
+
+  // 1. LLM / AI models (checked first across all categories)
+  if (
+    cleanId === 'custom_llm_translator' ||
+    cleanId === 'custom_llm' ||
+    cleanId === 'customllm' ||
+    cleanId === 'duckduckgo' ||
+    cleanId.includes('gpt') ||
+    cleanId.includes('claude') ||
+    cleanId.includes('ollama') ||
+    cleanId.includes('chatgpt')
+  ) {
+    return {
+      type: 'llm',
+      label: 'AI / LLM',
+      tooltip: 'Model sztucznej inteligencji (lokalny przez Ollama/LM Studio lub API w chmurze)',
+      badgeClass: 'plugin-badge-llm',
+    };
+  }
+
+  // 2. OCR category
+  if (category === 'ocr') {
+    // Known Cloud API OCR
+    if (
+      cleanId === 'baidu_ocr' ||
+      cleanId === 'baidu' ||
+      cleanId === 'google_vision_ocr' ||
+      cleanId === 'google_vision' ||
+      cleanId === 'googlevision'
+    ) {
+      return {
+        type: 'api',
+        label: 'Klucz API',
+        tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+        badgeClass: 'plugin-badge-api',
+      };
+    }
+
+    // Web scrapers / free proxy web endpoints
+    if (
+      cleanId === 'google_vision_free' ||
+      cleanId === 'google_free' ||
+      cleanId === 'ocr_space' ||
+      cleanId.includes('free') ||
+      cleanId.includes('proxy')
+    ) {
+      return {
+        type: 'scraper',
+        label: 'Web Scraper',
+        tooltip: 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa natychmiast)',
+        badgeClass: 'plugin-badge-scraper',
+      };
+    }
+
+    // Default for OCR plugins (windows_ocr, tesseract_ocr, rapid_ocr, capture2text_ocr, text_hooker, template, etc.)
+    return {
+      type: 'local',
+      label: 'Lokalny',
+      tooltip: 'Przetwarzanie w 100% lokalne na Twoim komputerze (offline, 0 ms opóźnienia, pełna prywatność)',
+      badgeClass: 'plugin-badge-local',
+    };
+  }
+
+  // 3. Translator category
+  if (category === 'translator') {
+    // API key translators
+    if (
+      cleanId === 'deepl_translator' ||
+      cleanId === 'deepl' ||
+      cleanId === 'grok_translator' ||
+      cleanId === 'grok_translator_plugin' ||
+      cleanId === 'grok' ||
+      cleanId === 'gemini' ||
+      cleanId === 'itranslate' ||
+      cleanId === 'qcri' ||
+      cleanId === 'niutrans' ||
+      cleanId.includes('api_key')
+    ) {
+      return {
+        type: 'api',
+        label: 'Klucz API',
+        tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+        badgeClass: 'plugin-badge-api',
+      };
+    }
+
+    // Local templates or echo translators
+    if (
+      cleanId === 'echo_translator' ||
+      cleanId === 'example-template' ||
+      cleanId.includes('template') ||
+      cleanId.includes('mock')
+    ) {
+      return {
+        type: 'local',
+        label: 'Lokalny',
+        tooltip: 'Moduł lokalny / szablon deweloperski (100% offline)',
+        badgeClass: 'plugin-badge-local',
+      };
+    }
+
+    // All dynamic scrapers and google_free_translator are Web Scrapers
+    return {
+      type: 'scraper',
+      label: 'Web Scraper',
+      tooltip: 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa od razu)',
+      badgeClass: 'plugin-badge-scraper',
+    };
+  }
+
+  // 4. Speech STT category
+  if (category === 'speech') {
+    if (
+      cleanId.includes('edge') ||
+      cleanId.includes('local') ||
+      cleanId.includes('offline') ||
+      cleanId.includes('device')
+    ) {
+      return {
+        type: 'local',
+        label: 'Lokalny',
+        tooltip: 'Model rozpoznawania mowy na Twoim urządzeniu (100% offline na dysku)',
+        badgeClass: 'plugin-badge-local',
+      };
+    }
+
+    // groq_whisper, openai_whisper, custom_whisper require cloud API endpoint / key
+    return {
+      type: 'api',
+      label: 'Klucz API',
+      tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+      badgeClass: 'plugin-badge-api',
+    };
+  }
+
+  return {
+    type: 'local',
+    label: 'Lokalny',
+    tooltip: 'Moduł lokalny',
+    badgeClass: 'plugin-badge-local',
   };
 }

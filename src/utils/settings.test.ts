@@ -54,6 +54,20 @@ const mockSettings: AppSettings = {
     chunk_size_tokens: 1000,
     chunk_overlap_lines: 2,
   },
+  llm: {
+    api_url: 'https://api.openai.com/v1',
+    api_key: '',
+    model: 'gpt-4o-mini',
+    translation_model: 'gpt-4o-mini',
+    vision_model: 'gpt-4o',
+    audio_model: 'whisper-1',
+    tts_model: 'tts-1',
+    chat_model: 'gpt-4o-mini',
+    temperature: 0.3,
+    max_tokens: 2048,
+    system_prompt: '',
+    provider_preset: 'openai',
+  },
   subtitles: {
     active_engine: 'GoogleFree',
     source_language: 'auto',
@@ -109,4 +123,10 @@ test('setSettingField immutably updates speech boolean field', () => {
   const updated = setSettingField(mockSettings, 'speech', 'auto_paste_into_active_window', true);
   assert.equal(updated.speech.auto_paste_into_active_window, true);
   assert.equal(mockSettings.speech.auto_paste_into_active_window, false);
+});
+
+test('setSettingField immutably updates llm field', () => {
+  const updated = setSettingField(mockSettings, 'llm', 'api_url', 'http://localhost:11434/v1');
+  assert.equal(updated.llm.api_url, 'http://localhost:11434/v1');
+  assert.equal(mockSettings.llm.api_url, 'https://api.openai.com/v1');
 });

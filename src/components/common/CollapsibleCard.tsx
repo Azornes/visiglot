@@ -32,7 +32,9 @@ export const CollapsibleCard: React.FC<CollapsibleCardProps> = ({
   return (
     <div className={`settings-card full-width ${className}`.trim()}>
       <div
-        className={`settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors ${headerClassName}`.trim()}
+        className={`settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors ${
+          isCollapsed ? '!border-b-0' : ''
+        } ${headerClassName}`.trim()}
         onClick={onToggleCollapse}
       >
         <div className="settings-card-title">

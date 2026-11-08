@@ -75,8 +75,8 @@ export const DynamicPluginsCard: React.FC<DynamicPluginsCardProps> = ({
               key={plugin.id}
               className={`p-3 rounded-lg border flex flex-col justify-between transition-all ${
                 selected
-                  ? 'border-[var(--accent)] bg-[var(--accent)]/5'
-                  : 'border-[var(--border)] bg-[var(--bg-card)]'
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/10 shadow-xs ring-1 ring-[var(--accent)]/30'
+                  : 'border-[var(--border)] bg-[var(--bg-input)]/40 hover:bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
               }`}
             >
               <div>

@@ -115,7 +115,7 @@ export const DualSubSettingsDialog = ({
       </div>
 
       {mergeDual && (
-        <div className="settings-card" style={{ padding: '14px', background: 'var(--bg)' }}>
+        <div className="settings-card" style={{ padding: '14px' }}>
           <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)] mb-3">
             <Sliders size={15} color="var(--accent)" />
             Ustawienia stylizacji napisów dwujęzycznych:

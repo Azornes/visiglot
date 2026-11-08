@@ -148,7 +148,7 @@ export const SubtitleTableView = ({
           // Row background color based on status (Agent Monitor palette)
           let rowStyle = 'hover:bg-[var(--panel-hover)]';
           if (isSelected) {
-            rowStyle = 'bg-[rgba(217,119,87,0.14)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
+            rowStyle = 'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
           } else if (isTranslating) {
             rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
           } else if (entry.is_edited) {
@@ -178,7 +178,7 @@ export const SubtitleTableView = ({
               <div
                 onDoubleClick={() => startEditing(entry.index, 'original', entry.original_text)}
                 onContextMenu={(e) => handleContextMenu(entry.index, 'original', e)}
-                className="pr-3 text-[var(--fg)] truncate select-text"
+                className="pr-3 text-[var(--fg)] truncate select-text content-font"
                 title={entry.original_text}
               >
                 {editingCell?.index === entry.index && editingCell?.field === 'original' ? (
@@ -192,7 +192,7 @@ export const SubtitleTableView = ({
                       if (e.key === 'Enter') commitEdit();
                       if (e.key === 'Escape') cancelEdit();
                     }}
-                    className="form-input w-full py-0.5 px-1.5 text-xs"
+                    className="form-input w-full py-0.5 px-1.5 text-xs content-font"
                   />
                 ) : (
                   <span>{entry.original_text.replace('\n', ' ')}</span>
@@ -203,7 +203,7 @@ export const SubtitleTableView = ({
               <div
                 onDoubleClick={() => startEditing(entry.index, 'translated', entry.translated_text)}
                 onContextMenu={(e) => handleContextMenu(entry.index, 'translated', e)}
-                className="pr-2 truncate select-text"
+                className="pr-2 truncate select-text content-font"
                 title={entry.translated_text}
               >
                 {editingCell?.index === entry.index && editingCell?.field === 'translated' ? (
@@ -217,7 +217,7 @@ export const SubtitleTableView = ({
                       if (e.key === 'Enter') commitEdit();
                       if (e.key === 'Escape') cancelEdit();
                     }}
-                    className="form-input w-full py-0.5 px-1.5 text-xs text-[var(--fg-heading)]"
+                    className="form-input w-full py-0.5 px-1.5 text-xs text-[var(--fg-heading)] content-font"
                   />
                 ) : (
                   <span
