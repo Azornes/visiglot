@@ -1,9 +1,9 @@
 import React from 'react';
-import { Cpu, RefreshCw, ChevronDown, Check, Gamepad2, MessageSquare } from 'lucide-react';
+import { Cpu, RefreshCw, Check, Gamepad2, MessageSquare } from 'lucide-react';
 import type { NativePluginInfo } from '../../types';
-import { HelpTip } from '../common/HelpTip';
 import { useTranslation, pluralizePolish } from '../../i18n';
 import { cleanPluginName as defaultCleanPluginName } from '../../utils/engineCategories';
+import { CollapsibleCard } from '../common/CollapsibleCard';
 
 interface NativePluginsCardProps {
   title: string;
@@ -62,63 +62,48 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
     }
   };
 
-  return (
-    <div className="settings-card full-width">
-      <div
-        className="settings-card-header cursor-pointer select-none hover:bg-[var(--panel-hover)] transition-colors"
-        onClick={onToggleCollapse}
-      >
-        <div className="settings-card-title">
-          <Cpu size={17} color="var(--accent)" />
-          <h3>{title}</h3>
-          <HelpTip text={tooltipText} side="bottom" align="left" />
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-            {plugins.length} {pluralizePolish(plugins.length, 'wtyczka', 'wtyczki', 'wtyczek')}
-          </span>
-        </div>
-        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
-            0 ms Zero-Copy
-          </span>
-          <button
-            type="button"
-            onClick={onReload}
-            disabled={isReloading}
-            className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
-            title="Przeładuj pliki .dll w locie z folderu plugins/"
-          >
-            <RefreshCw size={12} className={isReloading ? 'animate-spin' : ''} />
-            <span>Przeładuj (.dll)</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            className="p-1 rounded hover:bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-            title={isCollapsed ? 'Rozwiń listę wtyczek' : 'Zwiń listę wtyczek'}
-            aria-expanded={!isCollapsed}
-          >
-            <span className="text-[11px] hidden sm:inline text-[var(--fg-dim)] font-medium">
-              {isCollapsed ? 'Rozwiń' : 'Zwiń'}
-            </span>
-            <ChevronDown
-              size={15}
-              className={`transition-transform duration-200 ${
-                isCollapsed ? '' : 'rotate-180 text-[var(--accent)]'
-              }`}
-            />
-          </button>
-        </div>
-      </div>
-      {!isCollapsed && (
-        <div className="settings-card-body">
-          {reloadMsg && (
-            <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
-              {reloadMsg}
-            </div>
-          )}
+  const badge = (
+    <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+      {plugins.length} {pluralizePolish(plugins.length, 'wtyczka', 'wtyczki', 'wtyczek')}
+    </span>
+  );
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-            {plugins.map((plugin) => {
+  const headerActions = (
+    <>
+      <span className="settings-badge" title={t('tooltips.nativeDllTitle')}>
+        0 ms Zero-Copy
+      </span>
+      <button
+        type="button"
+        onClick={onReload}
+        disabled={isReloading}
+        className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
+        title="Przeładuj pliki .dll w locie z folderu plugins/"
+      >
+        <RefreshCw size={12} className={isReloading ? 'animate-spin' : ''} />
+        <span>Przeładuj (.dll)</span>
+      </button>
+    </>
+  );
+
+  return (
+    <CollapsibleCard
+      icon={<Cpu size={17} color="var(--accent)" />}
+      title={title}
+      tooltipText={tooltipText}
+      badge={badge}
+      isCollapsed={isCollapsed}
+      onToggleCollapse={onToggleCollapse}
+      headerActions={headerActions}
+    >
+      {reloadMsg && (
+        <div className="mb-3 text-xs p-2 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+          {reloadMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+        {plugins.map((plugin) => {
               const selected = isSelected(plugin);
 
               return (
@@ -221,9 +206,7 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                 {getEmptyLabel()}
               </div>
             )}
-          </div>
-        </div>
-      )}
-    </div>
+      </div>
+    </CollapsibleCard>
   );
 };
