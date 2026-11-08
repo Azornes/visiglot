@@ -35,6 +35,10 @@ import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { Modal } from '../common/Modal';
+import {
+  shiftTranslationsByIndices,
+  shiftTranslationsRange,
+} from '../../services/subtitleOperations';
 
 interface SubtitleViewProps {
   settings: AppSettings;
@@ -120,34 +124,12 @@ export const SubtitleView = ({
 
   const handleApplyShift = (startIndex: number, direction: 'down' | 'up') => {
     if (!project) return;
-    const updatedEntries = [...project.entries];
+    const { updatedEntries, changed } = shiftTranslationsRange(project.entries, startIndex, direction);
+    if (!changed) return;
 
-    if (direction === 'down') {
-      for (let i = updatedEntries.length - 1; i > startIndex; i--) {
-        updatedEntries[i].translated_text = updatedEntries[i - 1].translated_text;
-        updatedEntries[i].is_translated = Boolean(updatedEntries[i].translated_text);
-        updatedEntries[i].is_edited = true;
-      }
-      if (startIndex < updatedEntries.length) {
-        updatedEntries[startIndex].translated_text = '';
-        updatedEntries[startIndex].is_translated = false;
-        updatedEntries[startIndex].is_edited = true;
-      }
-    } else {
-      for (let i = startIndex; i < updatedEntries.length - 1; i++) {
-        updatedEntries[i].translated_text = updatedEntries[i + 1].translated_text;
-        updatedEntries[i].is_translated = Boolean(updatedEntries[i].translated_text);
-        updatedEntries[i].is_edited = true;
-      }
-      if (updatedEntries.length > 0) {
-        const last = updatedEntries.length - 1;
-        updatedEntries[last].translated_text = '';
-        updatedEntries[last].is_translated = false;
-        updatedEntries[last].is_edited = true;
-      }
-    }
-
-    setProject({ ...project, entries: updatedEntries });
+    const updatedProject = { ...project, entries: updatedEntries };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
     setStatusMessage(
       `Przesunięto wiersze (${direction === 'down' ? '+1 w dół' : '-1 w górę'}) od wiersza #${startIndex + 1}`
     );
@@ -263,46 +245,24 @@ export const SubtitleView = ({
 
   const handleShiftTranslationsUp = (indices: number[]) => {
     if (!project || indices.length === 0) return;
-    const sorted = [...indices].sort((a, b) => a - b);
-    const minIdx = sorted[0];
-    if (minIdx <= 1) return; // Cannot shift above 1
+    const { updatedEntries, newIndices, changed } = shiftTranslationsByIndices(project.entries, indices, 'up');
+    if (!changed) return;
 
-    const updated = [...project.entries];
-    for (let i = 0; i < sorted.length; i++) {
-      const currIdx = sorted[i] - 1; // 0-based
-      const targetIdx = currIdx - 1;
-      updated[targetIdx].translated_text = updated[currIdx].translated_text;
-      updated[targetIdx].is_translated = updated[currIdx].is_translated;
-      updated[currIdx].translated_text = '';
-      updated[currIdx].is_translated = false;
-    }
-
-    const updatedProject = { ...project, entries: updated };
+    const updatedProject = { ...project, entries: updatedEntries };
     setProject(updatedProject);
-    setSelectedIndices(sorted.map((idx) => idx - 1));
+    setSelectedIndices(newIndices);
     api.saveProgress(updatedProject);
     setStatusMessage('Przesunięto tłumaczenia o 1 wiersz w górę');
   };
 
   const handleShiftTranslationsDown = (indices: number[]) => {
     if (!project || indices.length === 0) return;
-    const sorted = [...indices].sort((a, b) => b - a); // reverse order for down shift
-    const maxIdx = sorted[0];
-    if (maxIdx >= project.entries.length) return; // Cannot shift below max
+    const { updatedEntries, newIndices, changed } = shiftTranslationsByIndices(project.entries, indices, 'down');
+    if (!changed) return;
 
-    const updated = [...project.entries];
-    for (let i = 0; i < sorted.length; i++) {
-      const currIdx = sorted[i] - 1; // 0-based
-      const targetIdx = currIdx + 1;
-      updated[targetIdx].translated_text = updated[currIdx].translated_text;
-      updated[targetIdx].is_translated = updated[currIdx].is_translated;
-      updated[currIdx].translated_text = '';
-      updated[currIdx].is_translated = false;
-    }
-
-    const updatedProject = { ...project, entries: updated };
+    const updatedProject = { ...project, entries: updatedEntries };
     setProject(updatedProject);
-    setSelectedIndices(sorted.map((idx) => idx + 1));
+    setSelectedIndices(newIndices);
     api.saveProgress(updatedProject);
     setStatusMessage('Przesunięto tłumaczenia o 1 wiersz w dół');
   };
