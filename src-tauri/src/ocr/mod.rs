@@ -1,6 +1,7 @@
 pub mod baidu;
 pub mod capture2text;
 pub mod cleaner;
+pub mod cli_runner;
 pub mod color_analysis;
 pub mod dynamic;
 pub mod google_vision;
@@ -14,6 +15,7 @@ pub mod windows_ocr;
 pub use baidu::BaiduAipOcr;
 pub use capture2text::Capture2TextOcr;
 pub use cleaner::clean_ocr_text;
+pub use cli_runner::{format_cli_ocr_result, run_cli_command, TempImageFile};
 pub use dynamic::{DynamicExtensionInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use google_vision::GoogleVisionOcr;
 pub use native_plugin::NativePluginOcr;

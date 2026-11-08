@@ -1,3 +1,4 @@
+use super::cli_runner::{run_cli_command, TempImageFile};
 use super::trait_def::OcrProvider;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -68,20 +69,14 @@ impl OcrProvider for RapidOcr {
         _lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let temp_dir = std::env::temp_dir();
-            let temp_file = temp_dir.join(format!("ocr_rapid_{}.png", uuid::Uuid::new_v4()));
-
-            tokio::fs::write(&temp_file, image_bytes)
-                .await
-                .map_err(|e| format!("Failed to write temp image: {}", e))?;
-
-            let temp_file_clone = temp_file.clone();
+            let temp_file = TempImageFile::create("ocr_rapid", "png", image_bytes).await?;
+            let temp_path = temp_file.path().to_path_buf();
             let python_bin = Self::find_python_or_runner().unwrap_or_else(|| PathBuf::from("python"));
-            let py_bin_clone = python_bin.clone();
 
-            let output = tokio::task::spawn_blocking(move || {
-                let py_code = format!(
-                    r#"
+            let output = run_cli_command(
+                move || {
+                    let py_code = format!(
+                        r#"
 import sys
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -90,20 +85,20 @@ engine = RapidOCR()
 result, _ = engine(r'{}')
 if result:
     print(' '.join(res[1] for res in result))
-                    "#,
-                    temp_file_clone.to_string_lossy()
-                );
+                        "#,
+                        temp_path.to_string_lossy()
+                    );
 
-                Command::new(&py_bin_clone)
-                    .args(["-W", "ignore", "-c", &py_code])
-                    .env("PYTHONIOENCODING", "utf-8")
-                    .output()
-            })
-            .await
-            .map_err(|e| format!("Task join error: {}", e))?
-            .map_err(|e| format!("RapidOCR execution failed: {}", e))?;
+                    Command::new(&python_bin)
+                        .args(["-W", "ignore", "-c", &py_code])
+                        .env("PYTHONIOENCODING", "utf-8")
+                        .output()
+                },
+                "RapidOCR",
+            )
+            .await?;
 
-            let _ = tokio::fs::remove_file(&temp_file).await;
+            drop(temp_file);
 
             let stdout_text = String::from_utf8_lossy(&output.stdout).trim().to_string();
 

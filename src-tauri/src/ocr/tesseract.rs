@@ -1,3 +1,4 @@
+use super::cli_runner::{format_cli_ocr_result, run_cli_command, TempImageFile};
 use super::trait_def::OcrProvider;
 use std::future::Future;
 use std::path::PathBuf;
@@ -41,42 +42,32 @@ impl OcrProvider for TesseractOcr {
                 ));
             }
 
-            let temp_dir = std::env::temp_dir();
-            let temp_file = temp_dir.join(format!("ocr_tess_{}.png", uuid::Uuid::new_v4()));
-
-            tokio::fs::write(&temp_file, image_bytes)
-                .await
-                .map_err(|e| format!("Failed to write temp image: {}", e))?;
-
+            let temp_file = TempImageFile::create("ocr_tess", "png", image_bytes).await?;
+            let temp_path = temp_file.path().to_path_buf();
             let exe = self.exe_path.clone();
-            let temp_file_clone = temp_file.clone();
             let tesseract_lang = crate::translation::languages::to_tesseract_code(lang).to_string();
 
-            let output = tokio::task::spawn_blocking(move || {
-                Command::new(&exe)
-                    .arg(&temp_file_clone)
-                    .arg("stdout")
-                    .arg("-l")
-                    .arg(&tesseract_lang)
-                    .output()
-            })
-            .await
-            .map_err(|e| format!("Task join error: {}", e))?
-            .map_err(|e| format!("Failed to execute tesseract: {}", e))?;
+            let output = run_cli_command(
+                move || {
+                    Command::new(&exe)
+                        .arg(&temp_path)
+                        .arg("stdout")
+                        .arg("-l")
+                        .arg(&tesseract_lang)
+                        .output()
+                },
+                "Tesseract",
+            )
+            .await?;
 
-            let _ = tokio::fs::remove_file(&temp_file).await;
+            drop(temp_file);
 
             if !output.status.success() {
                 let err = String::from_utf8_lossy(&output.stderr);
                 return Err(format!("Tesseract failed: {}", err.trim()));
             }
 
-            let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if text.is_empty() {
-                Ok("Nie znaleziono tekstu.".to_string())
-            } else {
-                Ok(text)
-            }
+            Ok(format_cli_ocr_result(&output.stdout))
         })
     }
 }
