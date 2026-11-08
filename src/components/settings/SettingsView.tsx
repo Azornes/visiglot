@@ -26,6 +26,7 @@ import {
   Settings,
   Copy,
   ChevronRight,
+  Puzzle,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -46,6 +47,7 @@ import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect } from '../common/SearchableSelect';
 import {
   buildTranslationSelectGroups,
+  cleanPluginName,
   areOcrIdsEquivalent,
   BUILTIN_TRANSLATOR_IDS,
 } from '../../utils/engineCategories';
@@ -55,8 +57,6 @@ import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { NativePluginsCard } from './NativePluginsCard';
-import { DynamicPluginsCard } from './DynamicPluginsCard';
 import { setSettingField } from '../../utils/settings';
 
 export type SettingsTabId =
@@ -194,6 +194,10 @@ export const SettingsView = ({
     return localStorage.getItem('ocr_fg') || '#faf9f5';
   });
   const [isAdvancedAppearanceOpen, setIsAdvancedAppearanceOpen] = useState(false);
+
+  type PluginCategoryFilter = 'all' | 'native' | 'dynamic' | 'ocr' | 'translator' | 'speech';
+  const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
+  const [pluginSearchQuery, setPluginSearchQuery] = useState('');
 
   useEffect(() => {
     const savedAccent = localStorage.getItem('ocr_accent');
@@ -362,11 +366,16 @@ export const SettingsView = ({
     isReloading: isReloadingOcr,
     reloadMsg: ocrReloadMsg,
     handleReload: handleReloadOcr,
+    togglePlugin: toggleOcrEngine,
   } = usePluginReloader({
     load: api.getDynamicOcrEngines,
     reload: api.reloadDynamicOcrEngines,
     formatSuccessMessage: (count) => `Przeładowano (${count} wtyczek OCR)`,
   });
+
+  const handleToggleOcrEngine = useCallback((id: string, currentEnabled: boolean) => {
+    toggleOcrEngine(id, currentEnabled, api.toggleDynamicOcrEngine, 'Błąd zmiany stanu wtyczki OCR');
+  }, [toggleOcrEngine]);
 
   const {
     plugins: nativePlugins,
@@ -378,12 +387,6 @@ export const SettingsView = ({
     reload: api.reloadNativePlugins,
     formatSuccessMessage: (count) => `Przeładowano (${count} wtyczek natywnych)`,
   });
-
-  const [isNativeTranslatorsCollapsed, setIsNativeTranslatorsCollapsed] = useState(false);
-  const [isNativeOcrCollapsed, setIsNativeOcrCollapsed] = useState(false);
-  const [isNativeSpeechCollapsed, setIsNativeSpeechCollapsed] = useState(false);
-  const [isDynamicTranslatorsCollapsed, setIsDynamicTranslatorsCollapsed] = useState(false);
-  const [isDynamicOcrCollapsed, setIsDynamicOcrCollapsed] = useState(false);
 
   const nativeTranslatorPlugins = useMemo(
     () => nativePlugins.filter((p) => p.has_translator),
@@ -879,6 +882,215 @@ export const SettingsView = ({
       formData.speech.active_provider === plugin.id
     );
   };
+
+  interface UnifiedPluginItem {
+    uniqueKey: string;
+    id: string;
+    name: string;
+    description: string;
+    type: 'native' | 'dynamic';
+    category: 'ocr' | 'translator' | 'speech';
+    originBadge: string;
+    categoryBadge: string;
+    enabled: boolean;
+    isActiveMain: boolean;
+    icon: React.ReactNode;
+    onSelectMain?: () => void;
+    onToggle?: (enabled: boolean) => void;
+  }
+
+  const allPluginItems = useMemo<UnifiedPluginItem[]>(() => {
+    const items: UnifiedPluginItem[] = [];
+
+    // 1. Native OCR plugins
+    nativeOcrPlugins.forEach((p) => {
+      const isSelected = isOcrPluginSelected(p);
+      const friendlyDesc =
+        p.id === 'windows_ocr'
+          ? 'Wbudowany, błyskawiczny silnik Windows Media OCR z obsługą nakładki HUD In-Place (0 ms Zero-Copy)'
+          : p.id === 'google_vision_ocr'
+          ? 'Rozpoznawanie tekstu za pomocą Google Cloud Vision API z obsługą nakładki HUD In-Place'
+          : p.id === 'tesseract_ocr'
+          ? 'Lokalny silnik OCR open-source dla ponad 100 języków (wymaga Tesseract CLI)'
+          : p.id === 'rapid_ocr'
+          ? 'Wysokowydajny lokalny model OCR oparty na ONNX Runtime'
+          : p.id === 'baidu_ocr'
+          ? 'Silnik Baidu AIP o wysokiej precyzji dla języków azjatyckich (chiński, japoński)'
+          : p.id === 'capture2text_ocr'
+          ? 'Lokalny moduł Capture2Text dla gier i komiksów'
+          : `Natywny silnik OCR C-ABI (${p.file_name})`;
+
+      items.push({
+        uniqueKey: `native:ocr:${p.id}`,
+        id: p.id,
+        name: cleanPluginName(p.name),
+        description: friendlyDesc,
+        type: 'native',
+        category: 'ocr',
+        originBadge: '.DLL (C-ABI)',
+        categoryBadge: 'OCR',
+        enabled: isSelected,
+        isActiveMain: isSelected,
+        icon: <Camera size={18} />,
+        onSelectMain: () => handleSelectOcrPlugin(p),
+      });
+    });
+
+    // 2. Native Translator plugins
+    nativeTranslatorPlugins.forEach((p) => {
+      const isSelected = isTranslatorPluginSelected(p);
+      const friendlyDesc =
+        p.id === 'google_free_translator'
+          ? 'Błyskawiczny darmowy tłumacz Google Translate bez konieczności podawania klucza API'
+          : p.id === 'deepl_translator'
+          ? 'Profesjonalne tłumaczenia wysokiej jakości DeepL API'
+          : p.id === 'custom_llm_translator'
+          ? 'Tłumaczenie za pomocą modeli językowych (OpenAI, Ollama, LM Studio, Groq)'
+          : p.id === 'grok_translator' || p.id === 'grok_translator_plugin'
+          ? 'Oficjalny translator xAI Grok z analizą niuansów językowych'
+          : `Natywny moduł tłumacza C-ABI (${p.file_name})`;
+
+      items.push({
+        uniqueKey: `native:trans:${p.id}`,
+        id: p.id,
+        name: cleanPluginName(p.name),
+        description: friendlyDesc,
+        type: 'native',
+        category: 'translator',
+        originBadge: '.DLL (C-ABI)',
+        categoryBadge: 'Tłumacz',
+        enabled: isSelected,
+        isActiveMain: isSelected,
+        icon: <Languages size={18} />,
+        onSelectMain: () => handleSelectTranslatorPlugin(p),
+      });
+    });
+
+    // 3. Native Speech plugins
+    nativeSpeechPlugins.forEach((p) => {
+      const isSelected = isSpeechPluginSelected(p);
+      const friendlyDesc =
+        p.id === 'groq_whisper'
+          ? 'Ultraszybka transkrypcja mowy Whisper w chmurze Groq LPU'
+          : p.id === 'openai_whisper'
+          ? 'Oficjalny model rozpoznawania mowy Whisper od OpenAI'
+          : p.id === 'custom_whisper'
+          ? 'Niestandardowy serwer Whisper API do transkrypcji mowy'
+          : `Natywny moduł mowy STT C-ABI (${p.file_name})`;
+
+      items.push({
+        uniqueKey: `native:speech:${p.id}`,
+        id: p.id,
+        name: cleanPluginName(p.name),
+        description: friendlyDesc,
+        type: 'native',
+        category: 'speech',
+        originBadge: '.DLL (C-ABI)',
+        categoryBadge: 'Mowa STT',
+        enabled: isSelected,
+        isActiveMain: isSelected,
+        icon: <Mic size={18} />,
+        onSelectMain: () => handleSelectSpeechPlugin(p),
+      });
+    });
+
+    // 4. Dynamic Translators (QuickJS)
+    dynamicTranslators.forEach((p) => {
+      const isSelected =
+        formData.translation.active_provider === `dynamic:${p.id}` ||
+        formData.translation.active_provider === p.id;
+
+      items.push({
+        uniqueKey: `dynamic:trans:${p.id}`,
+        id: p.id,
+        name: p.name,
+        description: p.description || `Dynamiczny tłumacz QuickJS: extensions/translators/${p.id}.js`,
+        type: 'dynamic',
+        category: 'translator',
+        originBadge: `QuickJS v${p.version || '1.0'}`,
+        categoryBadge: 'Web Scraper',
+        enabled: p.enabled ?? true,
+        isActiveMain: isSelected,
+        icon: <Languages size={18} />,
+        onSelectMain: () => updateSetting('translation', 'active_provider', `dynamic:${p.id}`),
+        onToggle: (enabled: boolean) => {
+          if (enabled) {
+            updateSetting('translation', 'active_provider', `dynamic:${p.id}`);
+          }
+        },
+      });
+    });
+
+    // 5. Dynamic OCR Engines (QuickJS)
+    dynamicOcrEngines.forEach((p) => {
+      const isSelected = formData.ocr.active_engine === `dynamic:${p.id}`;
+
+      items.push({
+        uniqueKey: `dynamic:ocr:${p.id}`,
+        id: p.id,
+        name: p.name,
+        description: p.description || `Dynamiczny silnik OCR QuickJS: extensions/ocr/${p.id}.js`,
+        type: 'dynamic',
+        category: 'ocr',
+        originBadge: `QuickJS v${p.version || '1.0'}`,
+        categoryBadge: 'OCR',
+        enabled: p.enabled,
+        isActiveMain: isSelected,
+        icon: <Camera size={18} />,
+        onSelectMain: () => updateSetting('ocr', 'active_engine', `dynamic:${p.id}`),
+        onToggle: () => handleToggleOcrEngine(p.id, p.enabled),
+      });
+    });
+
+    return items;
+  }, [
+    nativeOcrPlugins,
+    nativeTranslatorPlugins,
+    nativeSpeechPlugins,
+    dynamicTranslators,
+    dynamicOcrEngines,
+    formData.ocr.active_engine,
+    formData.translation.active_provider,
+    formData.speech.active_provider,
+    isOcrPluginSelected,
+    isTranslatorPluginSelected,
+    isSpeechPluginSelected,
+    updateSetting,
+    handleSelectOcrPlugin,
+    handleSelectTranslatorPlugin,
+    handleSelectSpeechPlugin,
+    handleToggleOcrEngine,
+  ]);
+
+  const pluginCounts = useMemo(() => {
+    const total = allPluginItems.length;
+    const native = allPluginItems.filter((p) => p.type === 'native').length;
+    const dynamic = allPluginItems.filter((p) => p.type === 'dynamic').length;
+    const ocr = allPluginItems.filter((p) => p.category === 'ocr').length;
+    const translator = allPluginItems.filter((p) => p.category === 'translator').length;
+    const speech = allPluginItems.filter((p) => p.category === 'speech').length;
+    return { total, native, dynamic, ocr, translator, speech };
+  }, [allPluginItems]);
+
+  const filteredPluginItems = useMemo(() => {
+    return allPluginItems.filter((item) => {
+      if (pluginCategoryFilter === 'native' && item.type !== 'native') return false;
+      if (pluginCategoryFilter === 'dynamic' && item.type !== 'dynamic') return false;
+      if (pluginCategoryFilter === 'ocr' && item.category !== 'ocr') return false;
+      if (pluginCategoryFilter === 'translator' && item.category !== 'translator') return false;
+      if (pluginCategoryFilter === 'speech' && item.category !== 'speech') return false;
+
+      if (pluginSearchQuery.trim()) {
+        const q = pluginSearchQuery.toLowerCase();
+        const matchesName = item.name.toLowerCase().includes(q);
+        const matchesDesc = item.description.toLowerCase().includes(q);
+        const matchesId = item.id.toLowerCase().includes(q);
+        const matchesBadge = item.originBadge.toLowerCase().includes(q);
+        return matchesName || matchesDesc || matchesId || matchesBadge;
+      }
+      return true;
+    });
+  }, [allPluginItems, pluginCategoryFilter, pluginSearchQuery]);
 
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
 
@@ -2604,114 +2816,218 @@ export const SettingsView = ({
             </div>
           )}
 
-          {/* TAB 7: Plugins */}
+          {/* TAB 7: Plugins (Codex Style) */}
           {activeTab === 'plugins' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Wtyczki i Rozszerzenia
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Zarządzaj natywnymi modułami DLL C-ABI oraz dynamicznymi wtyczkami JavaScript QuickJS.
-                </p>
+            <div className="space-y-5">
+              {/* Top Header */}
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                    Wtyczki
+                  </h2>
+                  <p className="text-xs text-[var(--fg-dim)] mt-0.5">
+                    Zarządzaj wtyczkami, modułami C-ABI (.DLL) oraz skryptami JavaScript QuickJS.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleReloadNativePlugins();
+                      handleReloadPlugins();
+                      handleReloadOcr();
+                    }}
+                    disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                    className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                    title="Przeładuj wszystkie wtyczki z dysku bez rekompilacji"
+                  >
+                    <RefreshCw
+                      size={13}
+                      className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
+                    />
+                    <span>
+                      {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
-              <SettingSection title="Natywne Wtyczki C-ABI (.DLL)" noCard={true}>
-                <div className="space-y-4 pt-1">
-                  <NativePluginsCard
-                    title="Silniki OCR (.DLL)"
-                    tooltipText={t('tooltips.nativeOcrPlugins')}
-                    plugins={nativeOcrPlugins}
-                    isCollapsed={isNativeOcrCollapsed}
-                    onToggleCollapse={() => setIsNativeOcrCollapsed((prev) => !prev)}
-                    onReload={handleReloadNativePlugins}
-                    isReloading={isReloadingNative}
-                    reloadMsg={nativeReloadMsg}
-                    kind="ocr"
-                    isSelected={isOcrPluginSelected}
-                    onSelect={handleSelectOcrPlugin}
-                  />
-
-                  <NativePluginsCard
-                    title="Silniki Tłumaczy (.DLL)"
-                    tooltipText={t('tooltips.nativeTranslatorPlugins')}
-                    plugins={nativeTranslatorPlugins}
-                    isCollapsed={isNativeTranslatorsCollapsed}
-                    onToggleCollapse={() => setIsNativeTranslatorsCollapsed((prev) => !prev)}
-                    onReload={handleReloadNativePlugins}
-                    isReloading={isReloadingNative}
-                    reloadMsg={nativeReloadMsg}
-                    kind="translator"
-                    isSelected={isTranslatorPluginSelected}
-                    onSelect={handleSelectTranslatorPlugin}
-                  />
-
-                  <NativePluginsCard
-                    title="Silniki Mowy STT (.DLL)"
-                    tooltipText={t('tooltips.nativeSpeechPlugins')}
-                    plugins={nativeSpeechPlugins}
-                    isCollapsed={isNativeSpeechCollapsed}
-                    onToggleCollapse={() => setIsNativeSpeechCollapsed((prev) => !prev)}
-                    onReload={handleReloadNativePlugins}
-                    isReloading={isReloadingNative}
-                    reloadMsg={nativeReloadMsg}
-                    kind="speech"
-                    isSelected={isSpeechPluginSelected}
-                    onSelect={handleSelectSpeechPlugin}
-                  />
+              {/* Reload message alert */}
+              {(nativeReloadMsg || pluginReloadMsg || ocrReloadMsg) && (
+                <div className="text-xs p-2.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/30 text-[var(--fg-heading)] flex items-center justify-between">
+                  <span>{nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
                 </div>
-              </SettingSection>
+              )}
 
-              <SettingSection title="Dynamiczne Rozszerzenia JavaScript (QuickJS)" noCard={true}>
-                <div className="space-y-4 pt-1">
-                  <DynamicPluginsCard
-                    title="Dynamiczni Tłumacze (32 Web Scrapery)"
-                    tooltipText={t('tooltips.dynamicTranslatorsHelp')}
-                    plugins={dynamicTranslators}
-                    isCollapsed={isDynamicTranslatorsCollapsed}
-                    onToggleCollapse={() => setIsDynamicTranslatorsCollapsed((prev) => !prev)}
-                    onReload={handleReloadPlugins}
-                    isReloading={isReloadingPlugins}
-                    reloadMsg={pluginReloadMsg}
-                    emptyMessage="Brak dynamicznych wtyczek tłumaczy w extensions/translators/."
-                    isSelected={(plugin) =>
-                      formData.translation.active_provider === `dynamic:${plugin.id}` ||
-                      formData.translation.active_provider === plugin.id
-                    }
-                    renderAction={(plugin) => (
+              {/* Filter Tabs & Search Bar */}
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                {/* Category Pills */}
+                <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--control-bg)]/40 border border-[var(--border)] text-xs select-none overflow-x-auto">
+                  {[
+                    { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
+                    { id: 'native' as const, label: 'Natywne .DLL', count: pluginCounts.native },
+                    { id: 'dynamic' as const, label: 'Dynamiczne JS', count: pluginCounts.dynamic },
+                    { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
+                    { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
+                    { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
+                  ].map((tab) => {
+                    const isActive = pluginCategoryFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setPluginCategoryFilter(tab.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                          isActive
+                            ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
+                            : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                            isActive
+                              ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Search Box */}
+                <div className="relative w-64">
+                  <input
+                    type="text"
+                    placeholder="Szukaj wtyczek..."
+                    value={pluginSearchQuery}
+                    onChange={(e) => setPluginSearchQuery(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/60 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
+                  />
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
+                  {pluginSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setPluginSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Codex-Style List Card */}
+              <div className="chatgpt-card divide-y divide-[var(--border)]/35">
+                {filteredPluginItems.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
+                    <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
+                    <span className="font-medium">Nie znaleziono wtyczek spełniających kryteria.</span>
+                    {pluginSearchQuery && (
                       <button
                         type="button"
-                        onClick={() => updateSetting('translation', 'active_provider', `dynamic:${plugin.id}`)}
-                        className="btn btn-secondary text-xs !py-0.5 !px-2"
+                        onClick={() => setPluginSearchQuery('')}
+                        className="text-[var(--accent)] hover:underline mt-1"
                       >
-                        Wybierz
+                        Wyczyść filtr wyszukiwania
                       </button>
                     )}
-                  />
+                  </div>
+                ) : (
+                  filteredPluginItems.map((plugin) => (
+                    <div
+                      key={plugin.uniqueKey}
+                      className={`p-3.5 px-4.5 flex items-center justify-between gap-4 transition-colors group cursor-pointer ${
+                        plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
+                      }`}
+                      onClick={() => plugin.onSelectMain && plugin.onSelectMain()}
+                    >
+                      {/* Left: Avatar + Title & Description */}
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div
+                          className={`w-9.5 h-9.5 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
+                            plugin.isActiveMain
+                              ? 'bg-[var(--accent)]/15 border-[var(--accent)]/35 text-[var(--accent)] shadow-xs'
+                              : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] group-hover:text-[var(--fg)]'
+                          }`}
+                        >
+                          {plugin.icon}
+                        </div>
 
-                  <DynamicPluginsCard
-                    title="Dynamiczne Silniki OCR (QuickJS)"
-                    tooltipText={t('tooltips.dynamicOcrHelp')}
-                    plugins={dynamicOcrEngines}
-                    isCollapsed={isDynamicOcrCollapsed}
-                    onToggleCollapse={() => setIsDynamicOcrCollapsed((prev) => !prev)}
-                    onReload={handleReloadOcr}
-                    isReloading={isReloadingOcr}
-                    reloadMsg={ocrReloadMsg}
-                    emptyMessage="Brak dynamicznych wtyczek OCR w extensions/ocr/."
-                    isSelected={(plugin) => formData.ocr.active_engine === `dynamic:${plugin.id}`}
-                    renderAction={(plugin) => (
-                      <button
-                        type="button"
-                        onClick={() => updateSetting('ocr', 'active_engine', `dynamic:${plugin.id}`)}
-                        className="btn btn-secondary text-xs !py-0.5 !px-2"
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[13.5px] font-semibold text-[var(--fg-heading)]">
+                              {plugin.name}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
+                              {plugin.originBadge}
+                            </span>
+                            {plugin.categoryBadge && (
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 text-[var(--fg-dim)]">
+                                {plugin.categoryBadge}
+                              </span>
+                            )}
+                            {plugin.isActiveMain && (
+                              <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
+                                <Check size={11} /> Aktywny główny
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed truncate" title={plugin.description}>
+                            {plugin.description}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: Actions */}
+                      <div
+                        className="flex items-center gap-3 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        Wybierz
-                      </button>
-                    )}
-                  />
-                </div>
-              </SettingSection>
+                        {!plugin.isActiveMain && plugin.onSelectMain && (
+                          <button
+                            type="button"
+                            onClick={plugin.onSelectMain}
+                            className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--fg-dim)] hover:text-[var(--fg)] opacity-75 group-hover:opacity-100 transition-opacity"
+                          >
+                            Ustaw jako główny
+                          </button>
+                        )}
+
+                        {/* Switch Toggle */}
+                        <label
+                          className="switch"
+                          title={
+                            plugin.isActiveMain
+                              ? 'Wtyczka aktywna jako główny silnik'
+                              : 'Kliknij, aby aktywować wtyczkę jako główną'
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            className="switch-input"
+                            checked={plugin.isActiveMain || plugin.enabled}
+                            onChange={(e) => {
+                              if (plugin.onToggle) {
+                                plugin.onToggle(e.target.checked);
+                              } else if (plugin.onSelectMain) {
+                                plugin.onSelectMain();
+                              }
+                            }}
+                          />
+                          <span className="switch-track" />
+                        </label>
+
+                        <ChevronRight size={15} className="text-[var(--fg-dim)]/40 group-hover:text-[var(--fg-dim)] transition-colors shrink-0" />
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           )}
 
