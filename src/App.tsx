@@ -23,8 +23,6 @@ import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import { LogViewerModal } from './components/common/LogViewerModal';
 import { OcrView, type OcrItemHistory } from './components/ocr/OcrView';
-import { QuickTranslatePopup } from './components/ocr/QuickTranslatePopup';
-import { GameHudOverlay } from './components/ocr/GameHudOverlay';
 import { SubtitleView } from './components/subtitles/SubtitleView';
 import { ChatView } from './components/chat/ChatView';
 import { HistoryView } from './components/history/HistoryView';
@@ -39,7 +37,7 @@ import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, typ
 import { getLocaleFlagIcon } from './components/FlagIcons';
 import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
-import { GlobalTooltip } from './components/GlobalTooltip';
+import { GlobalTooltip } from './components/common/GlobalTooltip';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
@@ -76,7 +74,9 @@ export function App() {
       const saved = localStorage.getItem('ocr_sidebar_width');
       if (saved) {
         const num = parseInt(saved, 10);
-        if (!isNaN(num) && num >= 160 && num <= 360) return num;
+        // Clean up legacy wide values (e.g. > 240) so the sidebar stays sleek and compact
+        if (!isNaN(num) && num >= 160 && num <= 240) return num;
+        localStorage.removeItem('ocr_sidebar_width');
       }
     } catch {}
     return null;
@@ -100,6 +100,9 @@ export function App() {
 
   // Initialize central logger and listeners
   useEffect(() => {
+    if (typeof window !== 'undefined' && (window as unknown as { __logStage?: (s: string, d?: string) => void }).__logStage) {
+      (window as unknown as { __logStage: (s: string, d?: string) => void }).__logStage('APP_COMPONENT_MOUNTED', 'App component mounted');
+    }
     logger.init();
 
     const unsub = logger.subscribe(() => {
@@ -147,7 +150,7 @@ export function App() {
   const sidebarRef = useRef<HTMLElement>(null);
   const isPointerDownRef = useRef(false);
   const startXRef = useRef(0);
-  const startWidthRef = useRef(isSidebarCollapsed ? 68 : (customSidebarWidth ?? 220));
+  const startWidthRef = useRef(isSidebarCollapsed ? 68 : (customSidebarWidth ?? 180));
   const hasMovedRef = useRef(false);
   const directedDeltaXRef = useRef(0);
   const currentDragWidthRef = useRef<number | null>(null);
@@ -410,16 +413,6 @@ export function App() {
     };
   }, []);
 
-  const isPopupMode = typeof window !== 'undefined' && window.location.search.includes('window=quick-popup');
-  if (isPopupMode) {
-    return <QuickTranslatePopup settings={settings} />;
-  }
-
-  const isGameHudMode = typeof window !== 'undefined' && window.location.search.includes('window=game-hud');
-  if (isGameHudMode) {
-    return <GameHudOverlay />;
-  }
-
   const showToast = (
     message: string,
     type: 'success' | 'error' | 'info' = 'info',
@@ -462,7 +455,7 @@ export function App() {
     startXRef.current = e.clientX;
     const domWidth = sidebarRef.current
       ? sidebarRef.current.getBoundingClientRect().width
-      : (isSidebarCollapsed ? 68 : (customSidebarWidth ?? 220));
+      : (isSidebarCollapsed ? 68 : (customSidebarWidth ?? 180));
     startWidthRef.current = domWidth;
     hasMovedRef.current = false;
     directedDeltaXRef.current = 0;
@@ -497,7 +490,7 @@ export function App() {
         dragDist,
         startWidthRef.current,
         isSidebarCollapsed,
-        { collapsedWidth: 68, expandedWidth: 360 }
+        { collapsedWidth: 68, expandedWidth: 240 }
       );
       currentDragWidthRef.current = newWidth;
       setDragWidth(newWidth);
@@ -533,7 +526,7 @@ export function App() {
       );
       if (willToggle) {
         handleToggleCollapse();
-      } else if (hasMovedRef.current && !isSidebarCollapsed && finalWidth >= 160 && finalWidth <= 360) {
+      } else if (hasMovedRef.current && !isSidebarCollapsed && finalWidth >= 160 && finalWidth <= 240) {
         setCustomSidebarWidth(finalWidth);
         try {
           localStorage.setItem('ocr_sidebar_width', finalWidth.toString());
@@ -704,8 +697,8 @@ export function App() {
             title={isEffectiveCollapsed ? t('nav.expandSidebar') : `${t('nav.brandTitle')} ${t('nav.brandSubtitle')}`}
           >
             <div className="sidebar-logo">
-              <AppLogo className="sidebar-logo-img" size={26} />
-              {isEffectiveCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={20} />}
+              <AppLogo className="sidebar-logo-img" size={22} />
+              {isEffectiveCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={18} />}
             </div>
             {!isEffectiveCollapsed && (
               <div className="sidebar-brand-text">
@@ -723,7 +716,7 @@ export function App() {
               title={t('nav.collapseSidebar')}
               aria-label={t('nav.collapseSidebar')}
             >
-              <ChevronsLeft size={16} />
+              <ChevronsLeft size={14} />
             </button>
           )}
         </div>
@@ -738,7 +731,7 @@ export function App() {
               title={isEffectiveCollapsed ? t('nav.ocr') : undefined}
             >
               <span className="nav-item-icon">
-                <Camera size={19} />
+                <Camera size={18} />
               </span>
               {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.ocr')}</span>}
             </button>
@@ -750,7 +743,7 @@ export function App() {
               title={isEffectiveCollapsed ? t('nav.subtitles') : undefined}
             >
               <span className="nav-item-icon">
-                <Subtitles size={19} />
+                <Subtitles size={18} />
               </span>
               {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.subtitles')}</span>}
             </button>
@@ -762,7 +755,7 @@ export function App() {
               title={isEffectiveCollapsed ? t('nav.chat') : undefined}
             >
               <span className="nav-item-icon">
-                <Bot size={19} />
+                <Bot size={18} />
               </span>
               {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.chat')}</span>}
             </button>
@@ -774,7 +767,7 @@ export function App() {
               title={isEffectiveCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
             >
               <span className="nav-item-icon">
-                <HistoryIcon size={19} />
+                <HistoryIcon size={18} />
               </span>
               {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.history')}</span>}
               {history.length > 0 && (
@@ -797,10 +790,10 @@ export function App() {
             aria-label={t('nav.switchLanguage', { defaultValue: 'Switch language' })}
           >
             <span className="nav-item-icon nav-item-flag">
-              {getLocaleFlagIcon(currentMeta.code, 19, 'circle')}
+              {getLocaleFlagIcon(currentMeta.code, 18, 'circle')}
             </span>
             {!isEffectiveCollapsed && (
-              <span className="nav-item-label flex items-center justify-between flex-1 pr-1">
+              <span className="nav-item-label flex items-center justify-between flex-1 pr-0.5">
                 <span className="lang-name-text">{currentMeta.nativeName}</span>
                 <span className="lang-code-badge">{currentMeta.code.toUpperCase()}</span>
               </span>
@@ -814,7 +807,7 @@ export function App() {
             title={isEffectiveCollapsed ? t('nav.switchTheme', { mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode') }) : undefined}
           >
             <span className="nav-item-icon">
-              {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </span>
             {!isEffectiveCollapsed && (
               <span className="nav-item-label">
@@ -838,13 +831,13 @@ export function App() {
             }
           >
             <span className="nav-item-icon relative">
-              <ScrollText size={19} />
+              <ScrollText size={18} />
               {errorCount > 0 && isEffectiveCollapsed && (
                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[var(--panel)] animate-pulse" />
               )}
             </span>
             {!isEffectiveCollapsed && (
-              <div className="flex items-center justify-between flex-1 pr-1">
+              <div className="flex items-center justify-between flex-1 pr-0.5">
                 <span className="nav-item-label">Dziennik</span>
                 {errorCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30">
@@ -862,7 +855,7 @@ export function App() {
             title={isEffectiveCollapsed ? t('nav.settings') : undefined}
           >
             <span className="nav-item-icon">
-              <SettingsIcon size={19} />
+              <SettingsIcon size={18} />
             </span>
             {!isEffectiveCollapsed && <span className="nav-item-label">{t('nav.settings')}</span>}
           </button>
