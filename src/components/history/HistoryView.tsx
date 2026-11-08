@@ -34,7 +34,7 @@ import { EngineIcon } from '../common/EngineIcons';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { speakText } from '../../utils/speech';
-import { downloadTextFile } from '../../utils/download';
+import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
 
 interface HistoryViewProps {
   history: HistoryItem[];
@@ -492,18 +492,7 @@ export const HistoryView = ({
 
   const handleExportSelected = () => {
     const selectedItems = history.filter((i) => selectedIds.has(i.id));
-    if (selectedItems.length === 0) return;
-    const txtContent = selectedItems
-      .map(
-        (it, idx) =>
-          `#${idx + 1} [${it.timestamp}] [${it.provider}]\nORIGINAL:\n${it.source_text}\nTRANSLATION:\n${
-            it.translated_text || ''
-          }\n`
-      )
-      .join('\n' + '='.repeat(40) + '\n\n');
-
-    const dateStr = new Date().toISOString().slice(0, 10);
-    downloadTextFile(txtContent, `ocr-selected-${dateStr}.txt`, 'text/plain;charset=utf-8');
+    exportHistoryTxtFile(selectedItems, 'ocr-selected');
   };
 
   const handleDeleteSelected = () => {
@@ -587,18 +576,7 @@ export const HistoryView = ({
 
   // Export as TXT
   const handleExportTxt = () => {
-    if (filtered.length === 0) return;
-    const txtContent = filtered
-      .map(
-        (it, idx) =>
-          `#${idx + 1} [${it.timestamp}] [${it.provider}]\nORIGINAL:\n${it.source_text}\nTRANSLATION:\n${
-            it.translated_text || ''
-          }\n`
-      )
-      .join('\n' + '='.repeat(40) + '\n\n');
-
-    const dateStr = new Date().toISOString().slice(0, 10);
-    downloadTextFile(txtContent, `ocr-history-${dateStr}.txt`, 'text/plain;charset=utf-8');
+    exportHistoryTxtFile(filtered, 'ocr-history');
     setShowExportMenu(false);
   };
 
