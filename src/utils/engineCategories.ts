@@ -122,30 +122,56 @@ export function getTranslatorDisplayName(id: string): string {
 // OCR Engines Categorization
 // ---------------------------------------------------------------------------
 
-export function getOcrDisplayName(id: string): string {
+export function canonicalizeOcrId(id: string): string {
   const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
   switch (cleanId) {
     case 'windows_ocr':
     case 'windows_local':
     case 'windows':
-      return 'Windows OCR';
+      return 'windows_ocr';
     case 'google_free':
     case 'google_vision_free':
-      return 'Google Vision Free';
+      return 'google_free';
     case 'tesseract':
     case 'tesseract_ocr':
-      return 'Tesseract';
+      return 'tesseract';
     case 'rapid_ocr':
     case 'rapid':
-      return 'RapidOCR';
+      return 'rapid_ocr';
     case 'baidu':
     case 'baidu_ocr':
-      return 'Baidu AIP';
+      return 'baidu';
     case 'capture2text':
     case 'capture2text_ocr':
-      return 'Capture2Text';
+      return 'capture2text';
     case 'google_api':
     case 'google_vision':
+    case 'google_vision_ocr':
+      return 'google_vision_ocr';
+    default:
+      return cleanId;
+  }
+}
+
+export function areOcrIdsEquivalent(idA: string, idB: string): boolean {
+  return canonicalizeOcrId(idA) === canonicalizeOcrId(idB);
+}
+
+export function getOcrDisplayName(id: string): string {
+  const canonical = canonicalizeOcrId(id);
+  switch (canonical) {
+    case 'windows_ocr':
+      return 'Windows OCR';
+    case 'google_free':
+      return 'Google Vision Free';
+    case 'tesseract':
+      return 'Tesseract';
+    case 'rapid_ocr':
+      return 'RapidOCR';
+    case 'baidu':
+      return 'Baidu AIP';
+    case 'capture2text':
+      return 'Capture2Text';
     case 'google_vision_ocr':
       return 'Google Cloud Vision';
     case 'ocr_space':

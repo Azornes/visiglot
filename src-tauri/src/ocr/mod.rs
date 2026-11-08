@@ -28,6 +28,7 @@ pub use trait_def::{
 pub use windows_ocr::WindowsOcr;
 
 use crate::config::OcrSettings;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -39,6 +40,34 @@ pub struct MultiOcrResult {
     pub duration_ms: u64,
 }
 
+/// Kanonizuje aliasy identyfikatorów silników OCR do standardowych nazw:
+/// "windows_ocr", "google_free", "tesseract", "rapid_ocr", "baidu", "capture2text", "google_vision_ocr".
+pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
+    let trimmed = id.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let clean = lower
+        .strip_prefix("plugin:")
+        .or_else(|| lower.strip_prefix("dynamic:"))
+        .unwrap_or(&lower);
+
+    match clean {
+        "windows_ocr" | "windows_local" | "windows" => Cow::Borrowed("windows_ocr"),
+        "google_free" | "google_vision_free" => Cow::Borrowed("google_free"),
+        "tesseract" | "tesseract_ocr" => Cow::Borrowed("tesseract"),
+        "rapid_ocr" | "rapid" => Cow::Borrowed("rapid_ocr"),
+        "baidu" | "baidu_ocr" => Cow::Borrowed("baidu"),
+        "capture2text" | "capture2text_ocr" => Cow::Borrowed("capture2text"),
+        "google_api" | "google_vision" | "google_vision_ocr" => Cow::Borrowed("google_vision_ocr"),
+        _ => {
+            if clean == trimmed {
+                Cow::Borrowed(trimmed)
+            } else {
+                Cow::Owned(clean.to_string())
+            }
+        }
+    }
+}
+
 pub struct OcrEngineManager;
 
 impl OcrEngineManager {
@@ -48,18 +77,19 @@ impl OcrEngineManager {
     ) -> Option<(String, Box<dyn OcrProvider>)> {
         let native_mgr = crate::plugins::get_native_plugin_manager();
         let config_json = serde_json::to_string(settings).unwrap_or_default();
+        let canonical = canonicalize_ocr_id(engine_id);
 
-        match engine_id {
-            "windows_ocr" | "windows_local" | "windows" => {
+        match canonical.as_ref() {
+            "windows_ocr" => {
                 Some(("Windows OCR".to_string(), Box::new(WindowsOcr::new())))
             }
-            "google_free" | "google_vision_free" => {
+            "google_free" => {
                 Some((
                     "Google Vision Free".to_string(),
                     Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
                 ))
             }
-            "tesseract" | "tesseract_ocr" => {
+            "tesseract" => {
                 if native_mgr.has_ocr("tesseract_ocr") {
                     Some(("Tesseract (.dll)".to_string(), Box::new(NativePluginOcr::new("tesseract_ocr", &config_json))))
                 } else {
@@ -69,14 +99,14 @@ impl OcrEngineManager {
                     ))
                 }
             }
-            "rapid_ocr" | "rapid" => {
+            "rapid_ocr" => {
                 if native_mgr.has_ocr("rapid_ocr") {
                     Some(("RapidOCR (.dll)".to_string(), Box::new(NativePluginOcr::new("rapid_ocr", &config_json))))
                 } else {
                     Some(("RapidOCR".to_string(), Box::new(RapidOcr::new())))
                 }
             }
-            "baidu" | "baidu_ocr" => {
+            "baidu" => {
                 if native_mgr.has_ocr("baidu_ocr") {
                     Some(("Baidu AIP (.dll)".to_string(), Box::new(NativePluginOcr::new("baidu_ocr", &config_json))))
                 } else {
@@ -90,7 +120,7 @@ impl OcrEngineManager {
                     ))
                 }
             }
-            "capture2text" | "capture2text_ocr" => {
+            "capture2text" => {
                 if native_mgr.has_ocr("capture2text_ocr") {
                     Some(("Capture2Text (.dll)".to_string(), Box::new(NativePluginOcr::new("capture2text_ocr", &config_json))))
                 } else {
@@ -102,7 +132,7 @@ impl OcrEngineManager {
                     ))
                 }
             }
-            "google_api" | "google_vision" | "google_vision_ocr" => {
+            "google_vision_ocr" => {
                 if native_mgr.has_ocr("google_vision_ocr") {
                     Some(("Google Cloud Vision (.dll)".to_string(), Box::new(NativePluginOcr::new("google_vision_ocr", &config_json))))
                 } else {
@@ -295,11 +325,46 @@ mod tests {
     }
 
     #[test]
+    fn test_canonicalize_ocr_id() {
+        assert_eq!(canonicalize_ocr_id("windows_ocr"), "windows_ocr");
+        assert_eq!(canonicalize_ocr_id("windows_local"), "windows_ocr");
+        assert_eq!(canonicalize_ocr_id("windows"), "windows_ocr");
+        assert_eq!(canonicalize_ocr_id("WINDOWS"), "windows_ocr");
+        assert_eq!(canonicalize_ocr_id("plugin:windows_ocr"), "windows_ocr");
+
+        assert_eq!(canonicalize_ocr_id("google_free"), "google_free");
+        assert_eq!(canonicalize_ocr_id("google_vision_free"), "google_free");
+        assert_eq!(canonicalize_ocr_id("dynamic:google_vision_free"), "google_free");
+
+        assert_eq!(canonicalize_ocr_id("tesseract"), "tesseract");
+        assert_eq!(canonicalize_ocr_id("tesseract_ocr"), "tesseract");
+        assert_eq!(canonicalize_ocr_id("plugin:tesseract_ocr"), "tesseract");
+
+        assert_eq!(canonicalize_ocr_id("rapid_ocr"), "rapid_ocr");
+        assert_eq!(canonicalize_ocr_id("rapid"), "rapid_ocr");
+
+        assert_eq!(canonicalize_ocr_id("baidu"), "baidu");
+        assert_eq!(canonicalize_ocr_id("baidu_ocr"), "baidu");
+
+        assert_eq!(canonicalize_ocr_id("capture2text"), "capture2text");
+        assert_eq!(canonicalize_ocr_id("capture2text_ocr"), "capture2text");
+
+        assert_eq!(canonicalize_ocr_id("google_api"), "google_vision_ocr");
+        assert_eq!(canonicalize_ocr_id("google_vision"), "google_vision_ocr");
+        assert_eq!(canonicalize_ocr_id("google_vision_ocr"), "google_vision_ocr");
+
+        assert_eq!(canonicalize_ocr_id("custom_plugin"), "custom_plugin");
+    }
+
+    #[test]
     fn test_build_provider_resolution() {
         let settings = OcrSettings::default();
         assert!(OcrEngineManager::build_provider("windows_ocr", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("windows_local", &settings).is_some());
         assert!(OcrEngineManager::build_provider("google_free", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("google_vision_free", &settings).is_some());
         assert!(OcrEngineManager::build_provider("rapid_ocr", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("rapid", &settings).is_some());
         assert!(OcrEngineManager::build_provider("non_existent_engine_xyz", &settings).is_none());
     }
 

@@ -60,7 +60,7 @@ import {
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup, type SearchableSelectOption } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
-import { groupTranslators } from '../../utils/engineCategories';
+import { groupTranslators, canonicalizeOcrId, areOcrIdsEquivalent } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
 import { soundEffects } from '../../utils/soundEffects';
@@ -1056,13 +1056,7 @@ export const SettingsView = ({
   };
 
   const handleSelectOcrPlugin = (plugin: NativePluginInfo) => {
-    let activeEngine = plugin.id;
-    if (plugin.id === 'windows_ocr') activeEngine = 'windows_ocr';
-    else if (plugin.id === 'tesseract_ocr') activeEngine = 'tesseract';
-    else if (plugin.id === 'rapid_ocr') activeEngine = 'rapid_ocr';
-    else if (plugin.id === 'baidu_ocr') activeEngine = 'baidu';
-    else if (plugin.id === 'capture2text_ocr') activeEngine = 'capture2text';
-    else if (plugin.id === 'google_vision_ocr') activeEngine = 'google_vision_ocr';
+    const activeEngine = canonicalizeOcrId(plugin.id);
 
     setFormData((prev) => ({
       ...prev,
@@ -1110,14 +1104,7 @@ export const SettingsView = ({
 
   const isOcrPluginSelected = (plugin: NativePluginInfo) => {
     const active = formData.ocr.active_engine || 'windows_ocr';
-    if (active === plugin.id) return true;
-    if (plugin.id === 'windows_ocr' && (active === 'windows_ocr' || active === 'windows_local' || active === 'windows')) return true;
-    if (plugin.id === 'tesseract_ocr' && (active === 'tesseract' || active === 'tesseract_ocr')) return true;
-    if (plugin.id === 'rapid_ocr' && (active === 'rapid_ocr' || active === 'rapid')) return true;
-    if (plugin.id === 'baidu_ocr' && (active === 'baidu' || active === 'baidu_ocr')) return true;
-    if (plugin.id === 'capture2text_ocr' && (active === 'capture2text' || active === 'capture2text_ocr')) return true;
-    if (plugin.id === 'google_vision_ocr' && (active === 'google_vision' || active === 'google_vision_ocr' || active === 'google_api')) return true;
-    return active === `plugin:${plugin.id}`;
+    return areOcrIdsEquivalent(active, plugin.id);
   };
 
   const isSpeechPluginSelected = (plugin: NativePluginInfo) => {

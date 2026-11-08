@@ -53,7 +53,7 @@ import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
+import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, groupTranslators, canonicalizeOcrId } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
 import { MultiResultCard } from '../common/MultiResultCard';
@@ -156,7 +156,7 @@ export const OcrView = ({
   const [multiOcrResults, setMultiOcrResults] = useState<MultiOcrResult[]>([]);
   const [lastCapturedImage, setLastCapturedImage] = useState<string | null>(null);
 
-  const activeSingleOcrEngine = settings.ocr.active_engine || 'windows_ocr';
+  const activeSingleOcrEngine = canonicalizeOcrId(settings.ocr.active_engine || 'windows_ocr');
 
   const toggleMultiOcrEngine = (id: string) => {
     setSelectedMultiOcrEngines((prev) => {
@@ -197,17 +197,18 @@ export const OcrView = ({
   };
 
   const setActiveSingleOcrEngine = (engineId: string) => {
+    const canonical = canonicalizeOcrId(engineId);
     onUpdateSettings({
       ...settings,
       ocr: {
         ...settings.ocr,
-        active_engine: engineId,
-        windows_local: engineId === 'windows_ocr',
-        google_free: engineId === 'google_free',
-        tesseract: engineId === 'tesseract',
-        rapid_ocr: engineId === 'rapid_ocr',
-        baidu: engineId === 'baidu',
-        capture2text: engineId === 'capture2text',
+        active_engine: canonical,
+        windows_local: canonical === 'windows_ocr',
+        google_free: canonical === 'google_free',
+        tesseract: canonical === 'tesseract',
+        rapid_ocr: canonical === 'rapid_ocr',
+        baidu: canonical === 'baidu',
+        capture2text: canonical === 'capture2text',
       },
     });
   };
