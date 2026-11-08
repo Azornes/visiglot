@@ -26,11 +26,7 @@ import {
   Zap,
   Sliders,
   Info,
-  RefreshCw,
-  X,
-  Search,
   Unlink,
-  Terminal,
   Cpu,
   ScrollText,
   MessageSquare,
@@ -60,6 +56,9 @@ import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from
 import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
+import { MultiResultCard } from '../common/MultiResultCard';
+import { TextHookerModal } from './TextHookerModal';
+import { AntiCheatWarningModal } from './AntiCheatWarningModal';
 import { useClipboard } from '../../hooks/useClipboard';
 
 interface OcrViewProps {
@@ -545,7 +544,6 @@ export const OcrView = ({
   const [hookStatus, setHookStatus] = useState<HookStatus>({ is_attached: false });
   const [showHookModal, setShowHookModal] = useState(false);
   const [hookableProcesses, setHookableProcesses] = useState<HookProcessInfo[]>([]);
-  const [hookProcessSearch, setHookProcessSearch] = useState('');
   const [isFetchingProcesses, setIsFetchingProcesses] = useState(false);
   const [antiCheatWarningProc, setAntiCheatWarningProc] = useState<HookProcessInfo | null>(null);
 
@@ -2621,92 +2619,31 @@ export const OcrView = ({
                     const isEngineCopied = isCopied(`multi-ocr-${res.engine}`);
                     const isMain = ocrText === res.text;
                     return (
-                      <div
+                      <MultiResultCard
                         key={res.engine}
-                        className={`flex flex-col bg-[var(--bg-card)] border rounded-lg p-3 shadow-xs transition-colors ${
-                          isMain
-                            ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
-                            : 'border-[var(--border)] hover:border-[var(--accent)]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)]">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                              {cleanEngine}
-                            </span>
-                            <span className={`pill ${meta.badgeClass} text-[9px] px-1 py-0`}>
-                              {meta.badgeLabel}
-                            </span>
-                            <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-                                res.success
-                                  ? 'bg-[rgba(16,185,129,0.12)] text-emerald-500'
-                                  : 'bg-[rgba(239,68,68,0.12)] text-red-500'
-                              }`}
-                            >
-                              {res.success ? `${res.duration_ms}ms` : 'Błąd'}
-                            </span>
-                            {isMain && (
-                              <span className="pill active text-[9px] px-1.5 py-0">Główny</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {res.success && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => speakText(res.text)}
-                                  className="icon-btn p-1"
-                                  title="Odsłuchaj wymowę (TTS)"
-                                >
-                                  <Volume2 size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => copyToClipboard(res.text, `multi-ocr-${res.engine}`)}
-                                  className="icon-btn p-1"
-                                  title="Kopiuj ten wynik"
-                                >
-                                  {isEngineCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    setOcrText(res.text);
-                                    setStatusMessage(`Ustawiono ${cleanEngine} jako główny tekst OCR`);
-                                    if (settings.translation.active_provider !== 'Disabled') {
-                                      await runTranslation(res.text);
-                                    }
-                                  }}
-                                  className={`text-[10px] px-1.5 py-0.5 rounded border transition ${
-                                    isMain
-                                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                                      : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                                  }`}
-                                  title="Ustaw ten wynik jako główny i przetłumacz"
-                                >
-                                  {isMain ? 'Główny ✓' : 'Główny'}
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex-1 overflow-auto">
-                          {res.success ? (
-                            <p
-                              className={`text-xs leading-relaxed text-[var(--fg)] ${
-                                isMono ? 'font-mono' : 'font-sans'
-                              } whitespace-pre-wrap select-text`}
-                            >
-                              {res.text || <span className="text-[var(--fg-dim)] italic">(pusty wynik OCR)</span>}
-                            </p>
-                          ) : (
-                            <p className="text-xs text-red-400 italic">
-                              {res.error || 'Wystąpił błąd podczas rozpoznawania tekstu.'}
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                        id={res.engine}
+                        title={cleanEngine}
+                        badgeLabel={meta.badgeLabel}
+                        badgeClass={meta.badgeClass}
+                        success={res.success}
+                        durationMs={res.duration_ms}
+                        text={res.text}
+                        error={res.error}
+                        isMain={isMain}
+                        isMonoFont={isMono}
+                        isCopied={isEngineCopied}
+                        onCopy={() => copyToClipboard(res.text, `multi-ocr-${res.engine}`)}
+                        onSpeak={() => speakText(res.text)}
+                        onSetAsMain={async () => {
+                          setOcrText(res.text);
+                          setStatusMessage(`Ustawiono ${cleanEngine} jako główny tekst OCR`);
+                          if (settings.translation.active_provider !== 'Disabled') {
+                            await runTranslation(res.text);
+                          }
+                        }}
+                        emptyPlaceholder="(pusty wynik OCR)"
+                        defaultErrorMessage="Wystąpił błąd podczas rozpoznawania tekstu."
+                      />
                     );
                   })}
                 </div>
@@ -2945,75 +2882,24 @@ export const OcrView = ({
                     const cleanProvider = res.provider.replace(/^dynamic:/, '');
                     const isProviderCopied = isCopied(`multi-trans-${res.provider}`);
                     return (
-                      <div
+                      <MultiResultCard
                         key={res.provider}
-                        className="flex flex-col bg-[var(--bg-card)] border border-[var(--border)] rounded-lg p-3 shadow-xs hover:border-[var(--accent)] transition-colors"
-                      >
-                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)]">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-xs text-[var(--fg-heading)] capitalize">
-                              {cleanProvider}
-                            </span>
-                            <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-                                res.success
-                                  ? 'bg-[rgba(16,185,129,0.12)] text-emerald-500'
-                                  : 'bg-[rgba(239,68,68,0.12)] text-red-500'
-                              }`}
-                            >
-                              {res.success ? `${res.duration_ms}ms` : 'Błąd'}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {res.success && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => speakText(res.text)}
-                                  className="icon-btn p-1"
-                                  title="Odsłuchaj wymowę (TTS)"
-                                >
-                                  <Volume2 size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => copyToClipboard(res.text, `multi-trans-${res.provider}`)}
-                                  className="icon-btn p-1"
-                                  title="Kopiuj ten wynik"
-                                >
-                                  {isProviderCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTranslatedText(res.text);
-                                    setStatusMessage(`Ustawiono ${cleanProvider} jako główne tłumaczenie`);
-                                  }}
-                                  className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--fg)]"
-                                  title="Ustaw ten wynik jako główny tekst"
-                                >
-                                  Główny
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex-1 overflow-auto">
-                          {res.success ? (
-                            <p
-                              className={`text-xs leading-relaxed text-[var(--fg)] ${
-                                isMono ? 'font-mono' : 'font-sans'
-                              } whitespace-pre-wrap`}
-                            >
-                              {res.text}
-                            </p>
-                          ) : (
-                            <p className="text-xs text-red-400 italic">
-                              {res.error || 'Wystąpił błąd podczas tłumaczenia.'}
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                        id={res.provider}
+                        title={cleanProvider}
+                        success={res.success}
+                        durationMs={res.duration_ms}
+                        text={res.text}
+                        error={res.error}
+                        isMonoFont={isMono}
+                        isCopied={isProviderCopied}
+                        onCopy={() => copyToClipboard(res.text, `multi-trans-${res.provider}`)}
+                        onSpeak={() => speakText(res.text)}
+                        onSetAsMain={() => {
+                          setTranslatedText(res.text);
+                          setStatusMessage(`Ustawiono ${cleanProvider} jako główne tłumaczenie`);
+                        }}
+                        defaultErrorMessage="Wystąpił błąd podczas tłumaczenia."
+                      />
                     );
                   })}
                 </div>
@@ -3069,234 +2955,32 @@ export const OcrView = ({
       </div>
 
       {/* Game Text Hooker Process Selection Modal */}
-      {showHookModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl max-w-lg w-full flex flex-col max-h-[80vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between p-3.5 border-b border-[var(--border)] bg-[var(--bg-card)]">
-              <div className="flex items-center gap-2">
-                <Gamepad2 size={16} color="var(--accent)" />
-                <h3 className="font-semibold text-sm text-[var(--fg-heading)]">
-                  Wybierz proces gry (Text Hooker)
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowHookModal(false)}
-                className="icon-btn p-1 text-[var(--fg-dim)] hover:text-[var(--fg)]"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="p-3 border-b border-[var(--border)] bg-[var(--bg)]/50 flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
-                <input
-                  type="text"
-                  value={hookProcessSearch}
-                  onChange={(e) => setHookProcessSearch(e.target.value)}
-                  placeholder="Filtruj procesy (np. visual_novel, yuzu, unity)..."
-                  className="w-full pl-8 pr-2.5 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={refreshHookableProcesses}
-                disabled={isFetchingProcesses}
-                className="btn-secondary h-[30px] px-2.5 text-xs flex items-center gap-1.5 shrink-0"
-                title={t('tooltips.refreshProcesses')}
-              >
-                <RefreshCw size={12} className={isFetchingProcesses ? 'animate-spin' : ''} />
-                <span>Odśwież</span>
-              </button>
-            </div>
-
-            {/* Named Pipe info tip */}
-            <div className="px-3 py-2 bg-[var(--accent)]/10 border-b border-[var(--accent)]/20 text-[11px] text-[var(--fg-dim)] flex items-center gap-2">
-              <Terminal size={13} color="var(--accent)" className="shrink-0" />
-              <span>
-                Obsługa <strong>Named Pipe</strong>: Działa natywnie z <code>\\.\pipe\ocr_translator_hook</code> oraz <code>\\.\pipe\textractor</code> (Textractor / Luna / Injector DLL).
-              </span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1 min-h-[220px]">
-              {isFetchingProcesses ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-[var(--fg-dim)]">
-                  <RefreshCw size={20} className="animate-spin text-[var(--accent)]" />
-                  <span>Skanowanie aktywnych okien i procesów...</span>
-                </div>
-              ) : (() => {
-                const filtered = hookableProcesses.filter(
-                  (p) =>
-                    p.name.toLowerCase().includes(hookProcessSearch.toLowerCase()) ||
-                    p.title.toLowerCase().includes(hookProcessSearch.toLowerCase()) ||
-                    p.pid.toString().includes(hookProcessSearch)
-                );
-
-                if (filtered.length === 0) {
-                  return (
-                    <div className="py-10 text-center text-xs text-[var(--fg-dim)]">
-                      Nie znaleziono procesów odpowiadających filtrowi. Upewnij się, że gra jest uruchomiona i widoczna w pasku zadań.
-                    </div>
-                  );
-                }
-
-                return filtered.map((proc) => {
-                  const isCurrent = hookStatus.pid === proc.pid;
-                  return (
-                    <div
-                      key={proc.pid}
-                      onClick={() => {
-                        if (proc.is_anticheat_protected) {
-                          setAntiCheatWarningProc(proc);
-                        } else {
-                          handleAttachProcess(proc);
-                        }
-                      }}
-                      className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition-all ${
-                        isCurrent
-                          ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)]'
-                          : 'bg-[var(--bg-input)]/40 border-[var(--border)] hover:bg-[var(--bg-input)] hover:border-[var(--accent)]/60'
-                      }`}
-                    >
-                      <div className="flex-1 min-w-0 mr-2">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-xs text-[var(--fg)] truncate">
-                            {proc.title || proc.name}
-                          </span>
-                          <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                            PID: {proc.pid}
-                          </span>
-                          {proc.is_anticheat_protected && (
-                            <span
-                              className="inline-flex items-center gap-1 text-[9.5px] px-1.5 py-0.2 rounded font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                              title={t('tooltips.antiCheatWarning', { name: proc.anticheat_name || 'Anti-Cheat' })}
-                            >
-                              <AlertTriangle size={10} />
-                              <span>{proc.anticheat_name || 'Anti-Cheat'} (Zalecany OCR)</span>
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10.5px] text-[var(--fg-dim)] block font-mono truncate">
-                          {proc.name}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className={`text-xs font-semibold px-2.5 py-1 rounded transition-colors ${
-                          isCurrent
-                            ? 'bg-emerald-500 text-white'
-                            : proc.is_anticheat_protected
-                            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40'
-                            : 'btn-primary'
-                        }`}
-                      >
-                        {isCurrent ? 'Podłączono' : proc.is_anticheat_protected ? 'Ostrzeżenie' : 'Podłącz'}
-                      </button>
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-
-            <div className="p-2.5 border-t border-[var(--border)] bg-[var(--bg-card)] flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowHookModal(false)}
-                className="btn-secondary text-xs px-3 py-1"
-              >
-                Zamknij
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <TextHookerModal
+        isOpen={showHookModal}
+        onClose={() => setShowHookModal(false)}
+        hookableProcesses={hookableProcesses}
+        hookStatus={hookStatus}
+        isFetchingProcesses={isFetchingProcesses}
+        onRefresh={refreshHookableProcesses}
+        onAttachProcess={handleAttachProcess}
+        onAntiCheatWarning={(proc) => setAntiCheatWarningProc(proc)}
+      />
 
       {/* Anti-Cheat Safety Warning Modal */}
-      {antiCheatWarningProc && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="bg-[var(--bg-card)] border-2 border-amber-500/60 rounded-xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-150">
-            <div className="p-4 bg-amber-500/15 border-b border-amber-500/30 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-                <AlertTriangle size={20} className="text-amber-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-bold text-sm text-[var(--fg-heading)] flex items-center gap-1.5">
-                  Ostrzeżenie: Wykryto system Anti-Cheat!
-                </h3>
-                <span className="text-[11px] font-mono text-amber-400">
-                  {antiCheatWarningProc.anticheat_name || 'Ochrona procesu pamięci'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAntiCheatWarningProc(null)}
-                className="icon-btn p-1 text-[var(--fg-dim)] hover:text-[var(--fg)]"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-3 text-xs leading-relaxed">
-              <p className="text-[var(--fg)]">
-                Gra <strong className="text-[var(--fg-heading)] font-semibold">{antiCheatWarningProc.title || antiCheatWarningProc.name}</strong> korzysta z aktywnego systemu ochrony pamięci (<strong>{antiCheatWarningProc.anticheat_name}</strong>).
-              </p>
-
-              <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-300">
-                ⚠️ <strong>Ryzyko blokady konta (BAN):</strong> Systemy anti-cheat traktują odczyt pamięci RAM oraz wstrzykiwanie bibliotek DLL jako próbę oszustwa (cheat/tampering), nawet jeśli celem jest wyłącznie tłumaczenie dialogów!
-              </div>
-
-              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11.5px] text-emerald-300 flex items-start gap-2">
-                <ShieldCheck size={16} className="text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block text-emerald-300 font-semibold mb-0.5">Zalecane bezpieczne rozwiązanie:</strong>
-                  <span>
-                    Przełącz na tryb <strong>Ekran (OCR)</strong>. OCR wykonuje wyłącznie zrzut pikseli z pulpitu Windows – nie ingeruje w proces gry, nie dotyka pamięci RAM i jest w <strong>100% niewykrywalny</strong> i bezpieczny dla Twojego konta.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3 border-t border-[var(--border)] bg-[var(--bg)]/40 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAntiCheatWarningProc(null);
-                  setShowHookModal(false);
-                  setInputMode('screen');
-                  setStatusMessage(`🛡️ Bezpieczny wybór: Przełączono na tryb Ekran (OCR) dla gry ${antiCheatWarningProc.name}`);
-                }}
-                className="btn-primary w-full py-2 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-md hover:brightness-110 active:scale-98"
-              >
-                <ShieldCheck size={14} />
-                <span>Przełącz na bezpieczny tryb Ekran (OCR) [Zalecane]</span>
-              </button>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setAntiCheatWarningProc(null)}
-                  className="btn-secondary text-xs px-3 py-1.5"
-                >
-                  Anuluj
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const proc = antiCheatWarningProc;
-                    setAntiCheatWarningProc(null);
-                    handleAttachProcess(proc);
-                  }}
-                  className="text-[11px] text-red-400/80 hover:text-red-400 hover:underline px-2 py-1 transition-colors"
-                >
-                  Rozumiem ryzyko, podłącz hookera mimo to
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <AntiCheatWarningModal
+        proc={antiCheatWarningProc}
+        onClose={() => setAntiCheatWarningProc(null)}
+        onSwitchToScreenOcr={(proc) => {
+          setAntiCheatWarningProc(null);
+          setShowHookModal(false);
+          setInputMode('screen');
+          setStatusMessage(`🛡️ Bezpieczny wybór: Przełączono na tryb Ekran (OCR) dla gry ${proc.name}`);
+        }}
+        onProceedAttach={(proc) => {
+          setAntiCheatWarningProc(null);
+          handleAttachProcess(proc);
+        }}
+      />
       {/* Language Presets Management Modal */}
       <LanguagePresetsModal
         isOpen={showPresetModal}
