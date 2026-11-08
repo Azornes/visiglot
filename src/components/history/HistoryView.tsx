@@ -34,6 +34,7 @@ import { EngineIcon } from '../common/EngineIcons';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { speakText } from '../../utils/speech';
+import { downloadTextFile } from '../../utils/download';
 
 interface HistoryViewProps {
   history: HistoryItem[];
@@ -191,19 +192,6 @@ function highlightMatch(text: string, query: string): React.ReactNode {
       part
     )
   );
-}
-
-// Helper: Trigger browser download for text/json blobs
-function downloadBlob(content: string, filename: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 export const HistoryView = ({
@@ -573,7 +561,7 @@ export const HistoryView = ({
       .join('\n' + '='.repeat(40) + '\n\n');
 
     const dateStr = new Date().toISOString().slice(0, 10);
-    downloadBlob(txtContent, `ocr-selected-${dateStr}.txt`, 'text/plain;charset=utf-8');
+    downloadTextFile(txtContent, `ocr-selected-${dateStr}.txt`, 'text/plain;charset=utf-8');
   };
 
   const handleDeleteSelected = () => {
@@ -668,7 +656,7 @@ export const HistoryView = ({
       .join('\n' + '='.repeat(40) + '\n\n');
 
     const dateStr = new Date().toISOString().slice(0, 10);
-    downloadBlob(txtContent, `ocr-history-${dateStr}.txt`, 'text/plain;charset=utf-8');
+    downloadTextFile(txtContent, `ocr-history-${dateStr}.txt`, 'text/plain;charset=utf-8');
     setShowExportMenu(false);
   };
 
@@ -676,7 +664,7 @@ export const HistoryView = ({
   const handleExportJson = () => {
     if (filtered.length === 0) return;
     const dateStr = new Date().toISOString().slice(0, 10);
-    downloadBlob(
+    downloadTextFile(
       JSON.stringify(filtered, null, 2),
       `ocr-history-${dateStr}.json`,
       'application/json;charset=utf-8'

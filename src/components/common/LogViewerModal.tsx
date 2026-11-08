@@ -20,6 +20,7 @@ import { logger, type LogEntry, type LogLevel } from '../../services/logger';
 import { api } from '../../api/tauri';
 import type { SystemDiagnostics } from '../../types';
 import { useClipboard } from '../../hooks/useClipboard';
+import { downloadTextFile } from '../../utils/download';
 
 interface LogViewerModalProps {
   isOpen: boolean;
@@ -168,15 +169,8 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
       filterLevel === 'backend'
         ? filteredBackendLogs.join('\n')
         : logger.exportLogsAsText(filteredLogs);
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `visiglot-logs-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const filename = `visiglot-logs-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+    downloadTextFile(text, filename);
   };
 
   const handleOpenLogFolder = async () => {

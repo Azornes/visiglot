@@ -81,3 +81,27 @@ export function formatAge(seconds: number, locale?: SupportedLocale | string): s
   const remH = h % 24;
   return remH > 0 ? `${d}${units.d} ${remH}${units.h}` : `${d}${units.d}`;
 }
+
+/**
+ * Polish grammatical pluralization rules for nouns with three grammatical forms:
+ * - one (e.g. 1 wtyczka)
+ * - few (e.g. 2, 3, 4, 22, 23, 24 wtyczki)
+ * - many (e.g. 0, 5-21, 25-31 wtyczek)
+ */
+export function pluralizePolish(
+  count: number,
+  one: string,
+  few: string,
+  many: string
+): string {
+  const abs = Math.abs(count);
+  if (abs === 1) {
+    return one;
+  }
+  const rem10 = abs % 10;
+  const rem100 = abs % 100;
+  if (rem10 >= 2 && rem10 <= 4 && (rem100 < 12 || rem100 > 14)) {
+    return few;
+  }
+  return many;
+}

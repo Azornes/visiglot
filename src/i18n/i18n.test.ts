@@ -9,6 +9,7 @@ import i18n, {
   formatNumber,
   formatDate,
   formatAge,
+  pluralizePolish,
   resolveBcp47,
 } from './index.ts';
 
@@ -85,4 +86,22 @@ test('formatAge formats localized durations', () => {
   assert.equal(formatAge(45, 'ar'), '45ث');
   assert.equal(formatAge(120, 'ar'), '2د');
   assert.equal(formatAge(3600, 'ar'), '1س');
+});
+
+test('pluralizePolish returns correct grammatical forms for Polish nouns', () => {
+  const forms = ['wtyczka', 'wtyczki', 'wtyczek'] as const;
+  assert.equal(pluralizePolish(1, ...forms), 'wtyczka');
+  assert.equal(pluralizePolish(2, ...forms), 'wtyczki');
+  assert.equal(pluralizePolish(3, ...forms), 'wtyczki');
+  assert.equal(pluralizePolish(4, ...forms), 'wtyczki');
+  assert.equal(pluralizePolish(0, ...forms), 'wtyczek');
+  assert.equal(pluralizePolish(5, ...forms), 'wtyczek');
+  assert.equal(pluralizePolish(12, ...forms), 'wtyczek');
+  assert.equal(pluralizePolish(14, ...forms), 'wtyczek');
+  assert.equal(pluralizePolish(21, ...forms), 'wtyczek');
+  assert.equal(pluralizePolish(22, ...forms), 'wtyczki');
+  assert.equal(pluralizePolish(24, ...forms), 'wtyczki');
+  assert.equal(pluralizePolish(25, ...forms), 'wtyczek');
+  assert.equal(pluralizePolish(102, ...forms), 'wtyczki');
+  assert.equal(pluralizePolish(112, ...forms), 'wtyczek');
 });
