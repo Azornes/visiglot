@@ -2,6 +2,7 @@ import React from 'react';
 import { Puzzle, RefreshCw, ChevronDown } from 'lucide-react';
 import type { DynamicExtensionInfo } from '../../types';
 import { HelpTip } from '../common/HelpTip';
+import { pluralizePolish } from '../../i18n';
 
 export interface DynamicPluginsCardProps {
   title: string;
@@ -43,7 +44,7 @@ export const DynamicPluginsCard: React.FC<DynamicPluginsCardProps> = ({
           <h3>{title}</h3>
           <HelpTip text={tooltipText} side="bottom" align="left" />
           <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-            {plugins.length} {plugins.length === 1 ? 'wtyczka' : plugins.length < 5 ? 'wtyczki' : 'wtyczek'}
+            {plugins.length} {pluralizePolish(plugins.length, 'wtyczka', 'wtyczki', 'wtyczek')}
           </span>
         </div>
         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
