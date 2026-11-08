@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
 import { api } from '../../api/tauri';
+import { useClipboard } from '../../hooks/useClipboard';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
   getLanguageDisplayName,
@@ -24,8 +25,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const [activeProvider, setActiveProvider] = useState(settings.translation.active_provider || 'GoogleFree');
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copiedSource, setCopiedSource] = useState(false);
+  const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 1500 });
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +54,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       );
       setTranslatedText(res);
       if (settings.translation.results_to_clipboard) {
-        navigator.clipboard.writeText(res).catch(() => {});
+        void copyToClipboard(res, 'auto');
       }
     } catch (err: unknown) {
       setError(String(err));
@@ -100,18 +100,12 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
 
   const copy = () => {
     if (!translatedText.trim()) return;
-    navigator.clipboard.writeText(translatedText).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    void copyToClipboard(translatedText, 'trans');
   };
 
   const copySource = () => {
     if (!sourceText.trim()) return;
-    navigator.clipboard.writeText(sourceText).then(() => {
-      setCopiedSource(true);
-      setTimeout(() => setCopiedSource(false), 1500);
-    });
+    void copyToClipboard(sourceText, 'source');
   };
 
   const close = () => {
@@ -238,7 +232,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
                 title="Kopiuj tekst źródłowy"
               >
-                {copiedSource ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                {isCopied('source') ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
               </button>
               <button
                 type="button"
@@ -355,13 +349,13 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             onClick={copy}
             disabled={!translatedText.trim()}
             className={`flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-md font-semibold shadow-sm transition-all cursor-pointer ${
-              copied
+              isCopied('trans')
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                 : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
             } disabled:opacity-40 active:scale-95`}
           >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
-            <span>{copied ? 'Skopiowano' : 'Kopiuj'}</span>
+            {isCopied('trans') ? <Check size={12} /> : <Copy size={12} />}
+            <span>{isCopied('trans') ? 'Skopiowano' : 'Kopiuj'}</span>
           </button>
         </div>
       </div>

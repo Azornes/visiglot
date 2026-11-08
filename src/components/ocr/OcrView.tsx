@@ -60,6 +60,7 @@ import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from
 import { getOcrDisplayName, getOcrMeta, getTranslatorDisplayName, getTranslatorMeta, groupTranslators } from '../../utils/engineCategories';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
+import { useClipboard } from '../../hooks/useClipboard';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -119,9 +120,7 @@ export const OcrView = ({
     onStatusChange?.(statusMessage || 'Gotowy do pracy');
   }, [statusMessage, onStatusChange]);
 
-  const [copiedOcr, setCopiedOcr] = useState(false);
-  const [copiedTrans, setCopiedTrans] = useState(false);
-  const [copiedMultiProvider, setCopiedMultiProvider] = useState<string | null>(null);
+  const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 2000 });
 
   // Language presets state and real-time synchronization
   const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
@@ -155,7 +154,6 @@ export const OcrView = ({
       : ['windows_ocr', 'google_free', 'rapid_ocr']
   );
   const [multiOcrResults, setMultiOcrResults] = useState<MultiOcrResult[]>([]);
-  const [copiedMultiOcrEngine, setCopiedMultiOcrEngine] = useState<string | null>(null);
   const [lastCapturedImage, setLastCapturedImage] = useState<string | null>(null);
 
   const activeSingleOcrEngine = settings.ocr.active_engine || 'windows_ocr';
@@ -1128,7 +1126,7 @@ export const OcrView = ({
     setOcrText(recognized);
 
     if (settings.translation.results_to_clipboard) {
-      navigator.clipboard.writeText(recognized);
+      void copyToClipboard(recognized, 'ocr');
     }
 
     if (settings.translation.active_provider !== 'Disabled') {
@@ -1437,7 +1435,7 @@ export const OcrView = ({
         if (firstSuccess) {
           setTranslatedText(firstSuccess.text);
           if (settings.translation.results_to_clipboard) {
-            navigator.clipboard.writeText(firstSuccess.text);
+            void copyToClipboard(firstSuccess.text, 'trans');
           }
           if (settings.translation.game_mode) {
             let enrichedLines = linesToUse;
@@ -1521,7 +1519,7 @@ export const OcrView = ({
       soundEffects.playSuccessChime();
 
       if (settings.translation.results_to_clipboard) {
-        navigator.clipboard.writeText(trans);
+        void copyToClipboard(trans, 'trans');
       }
 
       if (settings.translation.game_mode) {
@@ -1612,17 +1610,6 @@ export const OcrView = ({
         target_language: from === 'auto' ? 'en' : from,
       },
     });
-  };
-
-  const copyToClipboard = (text: string, isOcr: boolean) => {
-    navigator.clipboard.writeText(text);
-    if (isOcr) {
-      setCopiedOcr(true);
-      setTimeout(() => setCopiedOcr(false), 2000);
-    } else {
-      setCopiedTrans(true);
-      setTimeout(() => setCopiedTrans(false), 2000);
-    }
   };
 
   const speakText = (text: string) => {
@@ -2546,13 +2533,13 @@ export const OcrView = ({
 
               <button
                 type="button"
-                onClick={() => copyToClipboard(ocrText, true)}
+                onClick={() => copyToClipboard(ocrText, 'ocr')}
                 disabled={!ocrText.trim()}
                 className="icon-btn"
-                style={{ width: 'auto', minWidth: '26px', height: '26px', padding: copiedOcr ? '0 5px' : undefined }}
+                style={{ width: 'auto', minWidth: '26px', height: '26px', padding: isCopied('ocr') ? '0 5px' : undefined }}
                 title={t('tooltips.copyToClipboard')}
               >
-                {copiedOcr ? (
+                {isCopied('ocr') ? (
                   <span className="copied-badge text-[10px]">
                     <Check size={10} /> Skopiowano
                   </span>
@@ -2631,7 +2618,7 @@ export const OcrView = ({
                   {multiOcrResults.map((res) => {
                     const cleanEngine = getOcrDisplayName(res.engine);
                     const meta = getOcrMeta(res.engine);
-                    const isCopied = copiedMultiOcrEngine === res.engine;
+                    const isEngineCopied = isCopied(`multi-ocr-${res.engine}`);
                     const isMain = ocrText === res.text;
                     return (
                       <div
@@ -2676,15 +2663,11 @@ export const OcrView = ({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(res.text);
-                                    setCopiedMultiOcrEngine(res.engine);
-                                    setTimeout(() => setCopiedMultiOcrEngine(null), 1500);
-                                  }}
+                                  onClick={() => copyToClipboard(res.text, `multi-ocr-${res.engine}`)}
                                   className="icon-btn p-1"
                                   title="Kopiuj ten wynik"
                                 >
-                                  {isCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
+                                  {isEngineCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
                                 </button>
                                 <button
                                   type="button"
@@ -2886,13 +2869,13 @@ export const OcrView = ({
 
               <button
                 type="button"
-                onClick={() => copyToClipboard(translatedText, false)}
+                onClick={() => copyToClipboard(translatedText, 'trans')}
                 disabled={!translatedText.trim()}
                 className="icon-btn"
-                style={{ width: 'auto', minWidth: '26px', height: '26px', padding: copiedTrans ? '0 5px' : undefined }}
+                style={{ width: 'auto', minWidth: '26px', height: '26px', padding: isCopied('trans') ? '0 5px' : undefined }}
                 title={t('tooltips.copyToClipboard')}
               >
-                {copiedTrans ? (
+                {isCopied('trans') ? (
                   <span className="copied-badge text-[10px]">
                     <Check size={10} /> Skopiowano
                   </span>
@@ -2960,7 +2943,7 @@ export const OcrView = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full">
                   {multiResults.map((res) => {
                     const cleanProvider = res.provider.replace(/^dynamic:/, '');
-                    const isCopied = copiedMultiProvider === res.provider;
+                    const isProviderCopied = isCopied(`multi-trans-${res.provider}`);
                     return (
                       <div
                         key={res.provider}
@@ -2994,15 +2977,11 @@ export const OcrView = ({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(res.text);
-                                    setCopiedMultiProvider(res.provider);
-                                    setTimeout(() => setCopiedMultiProvider(null), 1500);
-                                  }}
+                                  onClick={() => copyToClipboard(res.text, `multi-trans-${res.provider}`)}
                                   className="icon-btn p-1"
                                   title="Kopiuj ten wynik"
                                 >
-                                  {isCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
+                                  {isProviderCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
                                 </button>
                                 <button
                                   type="button"
