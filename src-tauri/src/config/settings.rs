@@ -206,6 +206,93 @@ impl Default for TranslationSettings {
     }
 }
 
+fn default_llm_api_url() -> String {
+    "https://api.openai.com/v1".to_string()
+}
+
+fn default_llm_model() -> String {
+    "gpt-4o-mini".to_string()
+}
+
+fn default_llm_translation_model() -> String {
+    "gpt-4o-mini".to_string()
+}
+
+fn default_llm_vision_model() -> String {
+    "gpt-4o".to_string()
+}
+
+fn default_llm_audio_model() -> String {
+    "whisper-1".to_string()
+}
+
+fn default_llm_tts_model() -> String {
+    "tts-1".to_string()
+}
+
+fn default_llm_chat_model() -> String {
+    "gpt-4o-mini".to_string()
+}
+
+fn default_llm_temperature() -> f32 {
+    0.3
+}
+
+fn default_llm_max_tokens() -> u32 {
+    2048
+}
+
+fn default_llm_provider_preset() -> String {
+    "openai".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LlmSettings {
+    #[serde(default = "default_llm_api_url")]
+    pub api_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default = "default_llm_model")]
+    pub model: String,
+    #[serde(default = "default_llm_translation_model")]
+    pub translation_model: String,
+    #[serde(default = "default_llm_vision_model")]
+    pub vision_model: String,
+    #[serde(default = "default_llm_audio_model")]
+    pub audio_model: String,
+    #[serde(default = "default_llm_tts_model")]
+    pub tts_model: String,
+    #[serde(default = "default_llm_chat_model")]
+    pub chat_model: String,
+    #[serde(default = "default_llm_temperature")]
+    pub temperature: f32,
+    #[serde(default = "default_llm_max_tokens")]
+    pub max_tokens: u32,
+    #[serde(default)]
+    pub system_prompt: String,
+    #[serde(default = "default_llm_provider_preset")]
+    pub provider_preset: String,
+}
+
+impl Default for LlmSettings {
+    fn default() -> Self {
+        Self {
+            api_url: default_llm_api_url(),
+            api_key: "".to_string(),
+            model: default_llm_model(),
+            translation_model: default_llm_translation_model(),
+            vision_model: default_llm_vision_model(),
+            audio_model: default_llm_audio_model(),
+            tts_model: default_llm_tts_model(),
+            chat_model: default_llm_chat_model(),
+            temperature: default_llm_temperature(),
+            max_tokens: default_llm_max_tokens(),
+            system_prompt: "".to_string(),
+            provider_preset: default_llm_provider_preset(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubtitleSettings {
     pub default_chunk_size: usize,
@@ -319,6 +406,42 @@ pub struct UiSettings {
     pub dictation_hotkey: String,
     #[serde(default = "default_true")]
     pub sound_cues_enabled: bool,
+    #[serde(default = "default_theme_preset")]
+    pub theme_preset: String,
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
+    #[serde(default = "default_bg_color")]
+    pub bg_color: String,
+    #[serde(default = "default_fg_color")]
+    pub fg_color: String,
+    #[serde(default = "default_font_family")]
+    pub font_family: String,
+    #[serde(default = "default_ui_font_size")]
+    pub ui_font_size: u32,
+    #[serde(default = "default_code_font_size")]
+    pub code_font_size: u32,
+    #[serde(default = "default_reduce_motion")]
+    pub reduce_motion: String,
+    #[serde(default = "default_false")]
+    pub separate_light_dark: bool,
+    #[serde(default = "default_font_style")]
+    pub ui_font_style: String,
+    #[serde(default = "default_content_font")]
+    pub content_font: String,
+    #[serde(default = "default_font_style")]
+    pub content_font_style: String,
+    #[serde(default = "default_code_font")]
+    pub code_font: String,
+    #[serde(default = "default_font_style")]
+    pub code_font_style: String,
+    #[serde(default = "default_true")]
+    pub translucent_sidebar: bool,
+    #[serde(default = "default_contrast")]
+    pub contrast: u32,
+    #[serde(default = "default_diff_markers")]
+    pub diff_markers: String,
+    #[serde(default = "default_false")]
+    pub use_pointer_cursors: bool,
 }
 
 fn default_global_hotkey() -> String {
@@ -337,6 +460,58 @@ fn default_dictation_hotkey() -> String {
     "Control+Alt+D".to_string()
 }
 
+fn default_theme_preset() -> String {
+    "chatgpt".to_string()
+}
+
+fn default_accent_color() -> String {
+    "#3b82f6".to_string()
+}
+
+fn default_bg_color() -> String {
+    "#181818".to_string()
+}
+
+fn default_fg_color() -> String {
+    "#ffffff".to_string()
+}
+
+fn default_font_family() -> String {
+    "system".to_string()
+}
+
+fn default_ui_font_size() -> u32 {
+    14
+}
+
+fn default_code_font_size() -> u32 {
+    12
+}
+
+fn default_reduce_motion() -> String {
+    "system".to_string()
+}
+
+fn default_font_style() -> String {
+    "normal".to_string()
+}
+
+fn default_content_font() -> String {
+    "same_as_ui".to_string()
+}
+
+fn default_code_font() -> String {
+    "system".to_string()
+}
+
+fn default_contrast() -> u32 {
+    60
+}
+
+fn default_diff_markers() -> String {
+    "color".to_string()
+}
+
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
@@ -347,6 +522,24 @@ impl Default for UiSettings {
             replace_hotkey: "Control+Alt+R".to_string(),
             dictation_hotkey: "Control+Alt+D".to_string(),
             sound_cues_enabled: true,
+            theme_preset: "chatgpt".to_string(),
+            accent_color: "#3b82f6".to_string(),
+            bg_color: "#181818".to_string(),
+            fg_color: "#ffffff".to_string(),
+            font_family: "system".to_string(),
+            ui_font_size: 14,
+            code_font_size: 12,
+            reduce_motion: "system".to_string(),
+            separate_light_dark: false,
+            ui_font_style: "normal".to_string(),
+            content_font: "same_as_ui".to_string(),
+            content_font_style: "normal".to_string(),
+            code_font: "system".to_string(),
+            code_font_style: "normal".to_string(),
+            translucent_sidebar: true,
+            contrast: 60,
+            diff_markers: "color".to_string(),
+            use_pointer_cursors: false,
         }
     }
 }
@@ -357,6 +550,8 @@ pub struct AppSettings {
     pub ocr: OcrSettings,
     #[serde(default)]
     pub translation: TranslationSettings,
+    #[serde(default)]
+    pub llm: LlmSettings,
     #[serde(default)]
     pub subtitles: SubtitleSettings,
     #[serde(default)]
@@ -433,6 +628,27 @@ impl SettingsManager {
             migrated = true;
         }
 
+        // Automatic sync between legacy translation OpenAI config and new centralized LLM config
+        if settings.llm.api_key.is_empty() && !settings.translation.openai_api_key.is_empty() {
+            settings.llm.api_key = settings.translation.openai_api_key.clone();
+            migrated = true;
+        }
+        if settings.llm.api_url == "https://api.openai.com/v1"
+            && !settings.translation.openai_api_url.is_empty()
+            && settings.translation.openai_api_url != "https://api.openai.com/v1"
+        {
+            settings.llm.api_url = settings.translation.openai_api_url.clone();
+            migrated = true;
+        }
+        if settings.llm.translation_model == "gpt-4o-mini"
+            && !settings.translation.openai_model.is_empty()
+            && settings.translation.openai_model != "gpt-4o-mini"
+        {
+            settings.llm.translation_model = settings.translation.openai_model.clone();
+            settings.llm.model = settings.translation.openai_model.clone();
+            migrated = true;
+        }
+
         if migrated {
             if let Ok(json) = serde_json::to_string_pretty(&settings) {
                 let _ = fs::write(&config_path, json);
@@ -462,6 +678,18 @@ impl SettingsManager {
     {
         let mut settings = self.settings.lock().unwrap();
         update_fn(&mut settings);
+
+        // Keep legacy translation.openai_* fields synchronized with llm.*
+        if !settings.llm.api_url.is_empty() {
+            settings.translation.openai_api_url = settings.llm.api_url.clone();
+        }
+        settings.translation.openai_api_key = settings.llm.api_key.clone();
+        if !settings.llm.translation_model.is_empty() {
+            settings.translation.openai_model = settings.llm.translation_model.clone();
+        } else if !settings.llm.model.is_empty() {
+            settings.translation.openai_model = settings.llm.model.clone();
+        }
+
         let updated = settings.clone();
 
         if let Some(parent) = self.config_path.parent() {
@@ -479,6 +707,19 @@ impl SettingsManager {
 
     pub fn save(&self, new_settings: AppSettings) -> Result<(), String> {
         let mut settings = self.settings.lock().unwrap();
+        let mut new_settings = new_settings;
+
+        // Keep legacy translation.openai_* fields synchronized with llm.*
+        if !new_settings.llm.api_url.is_empty() {
+            new_settings.translation.openai_api_url = new_settings.llm.api_url.clone();
+        }
+        new_settings.translation.openai_api_key = new_settings.llm.api_key.clone();
+        if !new_settings.llm.translation_model.is_empty() {
+            new_settings.translation.openai_model = new_settings.llm.translation_model.clone();
+        } else if !new_settings.llm.model.is_empty() {
+            new_settings.translation.openai_model = new_settings.llm.model.clone();
+        }
+
         *settings = new_settings.clone();
 
         if let Some(parent) = self.config_path.parent() {
@@ -492,5 +733,61 @@ impl SettingsManager {
             },
             Err(e) => Err(format!("Failed to serialize config: {}", e)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_llm_settings_defaults() {
+        let llm = LlmSettings::default();
+        assert_eq!(llm.api_url, "https://api.openai.com/v1");
+        assert_eq!(llm.model, "gpt-4o-mini");
+        assert_eq!(llm.translation_model, "gpt-4o-mini");
+        assert_eq!(llm.vision_model, "gpt-4o");
+        assert_eq!(llm.audio_model, "whisper-1");
+        assert_eq!(llm.tts_model, "tts-1");
+        assert_eq!(llm.chat_model, "gpt-4o-mini");
+        assert_eq!(llm.provider_preset, "openai");
+    }
+
+    #[test]
+    fn test_app_settings_deserialization_with_missing_llm() {
+        // Simulates an older configuration JSON that lacked the "llm" key
+        let mut default_settings = AppSettings::default();
+        default_settings.translation.openai_api_url = "http://localhost:11434/v1".to_string();
+        default_settings.translation.openai_api_key = "test-key-123".to_string();
+
+        let mut json_val = serde_json::to_value(&default_settings).unwrap();
+        json_val.as_object_mut().unwrap().remove("llm");
+        let json_str = serde_json::to_string(&json_val).unwrap();
+
+        let parsed: AppSettings = serde_json::from_str(&json_str).expect("Should deserialize legacy json with default llm");
+        assert_eq!(parsed.llm.api_url, "https://api.openai.com/v1");
+        assert_eq!(parsed.translation.openai_api_url, "http://localhost:11434/v1");
+        assert_eq!(parsed.translation.openai_api_key, "test-key-123");
+    }
+
+    #[test]
+    fn test_settings_manager_syncs_llm_and_translation() {
+        let temp_dir = std::env::temp_dir().join(format!("visiglot_test_cfg_{}", uuid::Uuid::new_v4()));
+        let manager = SettingsManager::new(temp_dir.clone());
+
+        let mut cfg = manager.get();
+        cfg.llm.api_url = "http://127.0.0.1:1234/v1".to_string();
+        cfg.llm.api_key = "lm-studio-key".to_string();
+        cfg.llm.translation_model = "qwen2.5".to_string();
+
+        manager.save(cfg).unwrap();
+
+        let loaded = manager.get();
+        assert_eq!(loaded.llm.api_url, "http://127.0.0.1:1234/v1");
+        assert_eq!(loaded.translation.openai_api_url, "http://127.0.0.1:1234/v1");
+        assert_eq!(loaded.translation.openai_api_key, "lm-studio-key");
+        assert_eq!(loaded.translation.openai_model, "qwen2.5");
+
+        let _ = fs::remove_dir_all(temp_dir);
     }
 }

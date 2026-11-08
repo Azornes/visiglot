@@ -28,8 +28,17 @@ import {
   ChevronRight,
   Puzzle,
   ArrowLeft,
+  Globe,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  MessageSquare,
+  CheckCircle2,
+  XCircle,
+  Download,
+  ChevronDown,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
 import { listen } from '@tauri-apps/api/event';
@@ -52,6 +61,8 @@ import {
   cleanPluginName,
   areOcrIdsEquivalent,
   BUILTIN_TRANSLATOR_IDS,
+  getPluginExecutionMethod,
+  type PluginExecutionMethod,
 } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
 import { getLocaleFlagIcon } from '../FlagIcons';
@@ -60,6 +71,19 @@ import { HelpTip } from '../common/HelpTip';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { setSettingField } from '../../utils/settings';
+import {
+  THEME_PRESETS,
+  ACCENT_PRESETS,
+  BG_PRESETS,
+  FG_PRESETS,
+  UI_FONTS,
+  FONT_STYLES,
+  CONTENT_FONTS,
+  CODE_FONTS,
+  applyThemeToDom,
+  exportThemeConfig,
+  type ThemePresetId,
+} from '../../utils/themeEngine';
 
 export type SettingsTabId =
   | 'general'
@@ -67,10 +91,26 @@ export type SettingsTabId =
   | 'hotkeys'
   | 'ocr'
   | 'translation'
+  | 'llm'
   | 'subtitles'
   | 'speech'
   | 'plugins'
   | 'diagnostics';
+
+const DEFAULT_LLM_SETTINGS: LlmSettings = {
+  api_url: 'https://api.openai.com/v1',
+  api_key: '',
+  model: 'gpt-4o-mini',
+  translation_model: 'gpt-4o-mini',
+  vision_model: 'gpt-4o',
+  audio_model: 'whisper-1',
+  tts_model: 'tts-1',
+  chat_model: 'gpt-4o-mini',
+  temperature: 0.3,
+  max_tokens: 2048,
+  system_prompt: '',
+  provider_preset: 'openai',
+};
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -176,105 +216,223 @@ export const SettingsView = ({
     await changeLanguage(norm);
   };
 
-  const [formData, setFormData] = useState<AppSettings>(settings);
+  const [formData, setFormData] = useState<AppSettings>(() => ({
+    ...settings,
+    llm: {
+      ...DEFAULT_LLM_SETTINGS,
+      ...(settings.llm || {}),
+      api_url: settings.llm?.api_url || settings.translation?.openai_api_url || DEFAULT_LLM_SETTINGS.api_url,
+      api_key: settings.llm?.api_key || settings.translation?.openai_api_key || '',
+      model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
+      translation_model: settings.llm?.translation_model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.translation_model,
+    },
+  }));
   const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  type ThemePresetId = 'visiglot' | 'chatgpt' | 'oled' | 'paper';
-
   const [currentPreset, setCurrentPreset] = useState<ThemePresetId>(() => {
-    return (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || 'visiglot';
+    return (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || (settings.ui?.theme_preset as ThemePresetId) || 'chatgpt';
   });
   const [currentAccent, setCurrentAccent] = useState<string>(() => {
-    return localStorage.getItem('ocr_accent') || '#d97757';
+    return localStorage.getItem('ocr_accent') || settings.ui?.accent_color || '#3b82f6';
   });
   const [currentBg, setCurrentBg] = useState<string>(() => {
-    return localStorage.getItem('ocr_bg') || '#191918';
+    return localStorage.getItem('ocr_bg') || settings.ui?.bg_color || '#181818';
   });
   const [currentFg, setCurrentFg] = useState<string>(() => {
-    return localStorage.getItem('ocr_fg') || '#faf9f5';
+    return localStorage.getItem('ocr_fg') || settings.ui?.fg_color || '#ffffff';
   });
   const [isAdvancedAppearanceOpen, setIsAdvancedAppearanceOpen] = useState(false);
+  const [copiedThemeToast, setCopiedThemeToast] = useState(false);
 
-  type PluginCategoryFilter = 'all' | 'native' | 'dynamic' | 'ocr' | 'translator' | 'speech';
+  const accentPickerRef = useRef<HTMLInputElement>(null);
+  const bgPickerRef = useRef<HTMLInputElement>(null);
+  const fgPickerRef = useRef<HTMLInputElement>(null);
+
+  type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech';
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
+  type PluginFormatFilter = 'all' | 'native' | 'dynamic';
+  const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginFormatFilter>('all');
+  type PluginMethodFilter = 'all' | 'local' | 'api' | 'scraper' | 'llm';
+  const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginMethodFilter>('all');
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
   const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
   const [copiedPluginId, setCopiedPluginId] = useState(false);
 
   useEffect(() => {
-    const savedAccent = localStorage.getItem('ocr_accent');
-    const savedBg = localStorage.getItem('ocr_bg');
-    const savedFg = localStorage.getItem('ocr_fg');
-    if (savedAccent) {
-      document.documentElement.style.setProperty('--accent', savedAccent);
-      document.documentElement.style.setProperty('--accent-hover', savedAccent);
-    }
-    if (savedBg) {
-      document.documentElement.style.setProperty('--bg', savedBg);
-    }
-    if (savedFg) {
-      document.documentElement.style.setProperty('--fg-heading', savedFg);
-    }
+    applyThemeToDom(formData.ui);
   }, []);
 
   const handleModeSelect = useCallback((mode: 'system' | 'light' | 'dark') => {
-    setFormData((prev) => setSettingField(prev, 'ui', 'theme', mode));
-    if (mode === 'light' || mode === 'dark') {
-      document.documentElement.setAttribute('data-theme', mode);
-      document.body.setAttribute('data-theme', mode);
-    } else {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const eff = prefersDark ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', eff);
-      document.body.setAttribute('data-theme', eff);
-    }
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, theme: mode };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
   }, []);
 
   const handleAccentChange = (accent: string) => {
     setCurrentAccent(accent);
-    localStorage.setItem('ocr_accent', accent);
-    document.documentElement.style.setProperty('--accent', accent);
-    document.documentElement.style.setProperty('--accent-hover', accent);
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, accent_color: accent };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
   };
 
   const handleBgChange = (bg: string) => {
     setCurrentBg(bg);
-    localStorage.setItem('ocr_bg', bg);
-    document.documentElement.style.setProperty('--bg', bg);
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, bg_color: bg };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
   };
 
   const handleFgChange = (fg: string) => {
     setCurrentFg(fg);
-    localStorage.setItem('ocr_fg', fg);
-    document.documentElement.style.setProperty('--fg-heading', fg);
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, fg_color: fg };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
   };
 
   const handlePresetChange = (preset: ThemePresetId) => {
     setCurrentPreset(preset);
-    localStorage.setItem('ocr_theme_preset', preset);
-    if (preset === 'visiglot') {
-      handleModeSelect('dark');
-      handleAccentChange('#d97757');
-      handleBgChange('#191918');
-      handleFgChange('#faf9f5');
-    } else if (preset === 'chatgpt') {
-      handleModeSelect('dark');
-      handleAccentChange('#3b82f6');
-      handleBgChange('#181818');
-      handleFgChange('#ffffff');
-    } else if (preset === 'oled') {
-      handleModeSelect('dark');
-      handleAccentChange('#d97757');
-      handleBgChange('#000000');
-      handleFgChange('#ffffff');
-    } else if (preset === 'paper') {
-      handleModeSelect('light');
-      handleAccentChange('#c96442');
-      handleBgChange('#faf9f5');
-      handleFgChange('#1f1e1b');
+    const matched = THEME_PRESETS.find((p) => p.id === preset);
+    if (matched) {
+      setCurrentAccent(matched.accent);
+      setCurrentBg(matched.bg);
+      setCurrentFg(matched.fg);
+      setFormData((prev) => {
+        const nextUi = {
+          ...prev.ui,
+          theme: matched.theme,
+          theme_preset: preset,
+          accent_color: matched.accent,
+          bg_color: matched.bg,
+          fg_color: matched.fg,
+        };
+        applyThemeToDom(nextUi);
+        return { ...prev, ui: nextUi };
+      });
     }
+  };
+
+  const handleFontFamilyChange = (font: string) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, font_family: font };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleUiFontSizeChange = (size: number) => {
+    const validSize = Math.max(10, Math.min(24, size || 14));
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, ui_font_size: validSize };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleCodeFontSizeChange = (size: number) => {
+    const validSize = Math.max(8, Math.min(22, size || 12));
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, code_font_size: validSize };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleMotionChange = (motion: 'system' | 'enabled' | 'disabled') => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, reduce_motion: motion };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleSeparateLightDarkChange = (val: boolean) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, separate_light_dark: val };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleUiFontStyleChange = (style: string) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, ui_font_style: style };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleContentFontChange = (font: string) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, content_font: font };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleContentFontStyleChange = (style: string) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, content_font_style: style };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleCodeFontChange = (font: string) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, code_font: font };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleCodeFontStyleChange = (style: string) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, code_font_style: style };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleTranslucentSidebarChange = (val: boolean) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, translucent_sidebar: val };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleContrastChange = (val: number) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, contrast: val };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handleDiffMarkersChange = (markers: 'color' | 'signs') => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, diff_markers: markers };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
+  };
+
+  const handlePointerCursorsChange = (val: boolean) => {
+    setFormData((prev) => {
+      const nextUi = { ...prev.ui, use_pointer_cursors: val };
+      applyThemeToDom(nextUi);
+      return { ...prev, ui: nextUi };
+    });
   };
 
   const handleCopyThemeConfig = async () => {
@@ -286,16 +444,34 @@ export const SettingsView = ({
           accent: currentAccent,
           bg: currentBg,
           fg: currentFg,
-          scaling: formData.ui.scaling || '100%',
+          font_family: formData.ui.font_family || 'system',
+          ui_font_size: formData.ui.ui_font_size ?? 14,
+          code_font_size: formData.ui.code_font_size ?? 12,
+          reduce_motion: formData.ui.reduce_motion || 'system',
+          separate_light_dark: formData.ui.separate_light_dark ?? false,
+          ui_font_style: formData.ui.ui_font_style || 'normal',
+          content_font: formData.ui.content_font || 'same_as_ui',
+          content_font_style: formData.ui.content_font_style || 'normal',
+          code_font: formData.ui.code_font || 'system',
+          code_font_style: formData.ui.code_font_style || 'normal',
+          translucent_sidebar: formData.ui.translucent_sidebar !== false,
+          contrast: formData.ui.contrast ?? 60,
+          diff_markers: formData.ui.diff_markers || 'color',
+          use_pointer_cursors: formData.ui.use_pointer_cursors ?? false,
         },
         null,
         2
       );
       await navigator.clipboard.writeText(config);
-      alert('Skopiowano styl wyglądu do schowka!');
+      setCopiedThemeToast(true);
+      setTimeout(() => setCopiedThemeToast(false), 2000);
     } catch {
       // fallback
     }
+  };
+
+  const handleExportTheme = () => {
+    exportThemeConfig(formData.ui);
   };
 
   const updateSetting = useCallback(
@@ -558,6 +734,136 @@ export const SettingsView = ({
       setGrokTestResult(`Błąd: ${String(err)}`);
     } finally {
       setGrokTestLoading(false);
+    }
+  };
+
+  // LLM states & handlers
+  const [llmTesting, setLlmTesting] = useState(false);
+  const [llmTestResult, setLlmTestResult] = useState<{
+    success: boolean;
+    latency_ms: number;
+    reply: string;
+    error?: string | null;
+  } | null>(null);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [showApiKey, setShowApiKey] = useState(false);
+
+  const handleTestLlmConnection = async () => {
+    setLlmTesting(true);
+    setLlmTestResult(null);
+    try {
+      const res = await api.testLlmConnection(
+        formData.llm?.api_url || 'https://api.openai.com/v1',
+        formData.llm?.api_key || '',
+        formData.llm?.model || 'gpt-4o-mini'
+      );
+      setLlmTestResult(res);
+    } catch (err: unknown) {
+      setLlmTestResult({
+        success: false,
+        latency_ms: 0,
+        reply: '',
+        error: String(err),
+      });
+    } finally {
+      setLlmTesting(false);
+    }
+  };
+
+  const handleFetchLlmModels = async () => {
+    setFetchingModels(true);
+    try {
+      const res = await api.fetchLlmModels(
+        formData.llm?.api_url || 'https://api.openai.com/v1',
+        formData.llm?.api_key || ''
+      );
+      if (res.success && res.models && res.models.length > 0) {
+        setAvailableModels(res.models);
+      } else if (res.error) {
+        alert(`Błąd pobierania modeli: ${res.error}`);
+      }
+    } catch (err: unknown) {
+      alert(`Błąd zapytania o modele: ${String(err)}`);
+    } finally {
+      setFetchingModels(false);
+    }
+  };
+
+  const applyLlmPreset = (preset: 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek') => {
+    switch (preset) {
+      case 'openai':
+        updateSection('llm', {
+          provider_preset: 'openai',
+          api_url: 'https://api.openai.com/v1',
+          model: 'gpt-4o-mini',
+          translation_model: 'gpt-4o-mini',
+          vision_model: 'gpt-4o',
+          audio_model: 'whisper-1',
+          tts_model: 'tts-1',
+          chat_model: 'gpt-4o-mini',
+        });
+        break;
+      case 'ollama':
+        updateSection('llm', {
+          provider_preset: 'ollama',
+          api_url: 'http://localhost:11434/v1',
+          model: 'llama3.2',
+          translation_model: 'llama3.2',
+          vision_model: 'minicpm-v',
+          audio_model: 'whisper',
+          tts_model: '',
+          chat_model: 'llama3.2',
+        });
+        break;
+      case 'lm_studio':
+        updateSection('llm', {
+          provider_preset: 'lm_studio',
+          api_url: 'http://localhost:1234/v1',
+          model: 'local-model',
+          translation_model: 'local-model',
+          vision_model: 'local-model',
+          audio_model: '',
+          tts_model: '',
+          chat_model: 'local-model',
+        });
+        break;
+      case 'groq':
+        updateSection('llm', {
+          provider_preset: 'groq',
+          api_url: 'https://api.groq.com/openai/v1',
+          model: 'llama-3.3-70b-versatile',
+          translation_model: 'llama-3.3-70b-versatile',
+          vision_model: 'llama-3.2-11b-vision-preview',
+          audio_model: 'whisper-large-v3-turbo',
+          tts_model: '',
+          chat_model: 'llama-3.3-70b-versatile',
+        });
+        break;
+      case 'openrouter':
+        updateSection('llm', {
+          provider_preset: 'openrouter',
+          api_url: 'https://openrouter.ai/api/v1',
+          model: 'google/gemini-2.0-flash-001',
+          translation_model: 'google/gemini-2.0-flash-001',
+          vision_model: 'google/gemini-2.0-flash-001',
+          audio_model: 'openai/whisper-large-v3',
+          tts_model: '',
+          chat_model: 'anthropic/claude-3.5-sonnet',
+        });
+        break;
+      case 'deepseek':
+        updateSection('llm', {
+          provider_preset: 'deepseek',
+          api_url: 'https://api.deepseek.com/v1',
+          model: 'deepseek-chat',
+          translation_model: 'deepseek-chat',
+          vision_model: 'deepseek-chat',
+          audio_model: '',
+          tts_model: '',
+          chat_model: 'deepseek-chat',
+        });
+        break;
     }
   };
 
@@ -950,6 +1256,19 @@ export const SettingsView = ({
     return 'Dynamiczny QuickJS Web Scraper, Automatyczna detekcja języka, Bezkluczowy endpoint';
   };
 
+  const getMethodIcon = (type: PluginExecutionMethod) => {
+    switch (type) {
+      case 'local':
+        return <Cpu size={10.5} className="shrink-0" />;
+      case 'api':
+        return <KeyRound size={10.5} className="shrink-0" />;
+      case 'scraper':
+        return <Globe size={10.5} className="shrink-0" />;
+      case 'llm':
+        return <Bot size={10.5} className="shrink-0" />;
+    }
+  };
+
   interface UnifiedPluginItem {
     uniqueKey: string;
     id: string;
@@ -959,6 +1278,13 @@ export const SettingsView = ({
     category: 'ocr' | 'translator' | 'speech';
     originBadge: string;
     categoryBadge: string;
+    methodBadge: {
+      type: PluginExecutionMethod;
+      label: string;
+      tooltip: string;
+      badgeClass: string;
+      icon: React.ReactNode;
+    };
     enabled: boolean;
     isActiveMain: boolean;
     icon: React.ReactNode;
@@ -993,6 +1319,8 @@ export const SettingsView = ({
           ? 'Lokalny moduł Capture2Text dla gier i komiksów'
           : `Natywny silnik OCR C-ABI (${p.file_name})`;
 
+      const methodMeta = getPluginExecutionMethod(p.id, 'ocr', 'native');
+
       items.push({
         uniqueKey: `native:ocr:${p.id}`,
         id: p.id,
@@ -1002,6 +1330,10 @@ export const SettingsView = ({
         category: 'ocr',
         originBadge: '.DLL (C-ABI)',
         categoryBadge: 'OCR',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
         enabled: isSelected,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
@@ -1029,6 +1361,8 @@ export const SettingsView = ({
           ? 'Oficjalny translator xAI Grok z analizą niuansów językowych'
           : `Natywny moduł tłumacza C-ABI (${p.file_name})`;
 
+      const methodMeta = getPluginExecutionMethod(p.id, 'translator', 'native');
+
       items.push({
         uniqueKey: `native:trans:${p.id}`,
         id: p.id,
@@ -1038,6 +1372,10 @@ export const SettingsView = ({
         category: 'translator',
         originBadge: '.DLL (C-ABI)',
         categoryBadge: 'Tłumacz',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
         enabled: isSelected,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
@@ -1063,6 +1401,8 @@ export const SettingsView = ({
           ? 'Niestandardowy serwer Whisper API do transkrypcji mowy'
           : `Natywny moduł mowy STT C-ABI (${p.file_name})`;
 
+      const methodMeta = getPluginExecutionMethod(p.id, 'speech', 'native');
+
       items.push({
         uniqueKey: `native:speech:${p.id}`,
         id: p.id,
@@ -1072,6 +1412,10 @@ export const SettingsView = ({
         category: 'speech',
         originBadge: '.DLL (C-ABI)',
         categoryBadge: 'Mowa STT',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
         enabled: isSelected,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="speech" size={22} />,
@@ -1091,6 +1435,8 @@ export const SettingsView = ({
         formData.translation.active_provider === `dynamic:${p.id}` ||
         formData.translation.active_provider === p.id;
 
+      const methodMeta = getPluginExecutionMethod(p.id, 'translator', 'dynamic');
+
       items.push({
         uniqueKey: `dynamic:trans:${p.id}`,
         id: p.id,
@@ -1099,7 +1445,11 @@ export const SettingsView = ({
         type: 'dynamic',
         category: 'translator',
         originBadge: `QuickJS v${p.version || '1.0'}`,
-        categoryBadge: 'Web Scraper',
+        categoryBadge: 'Tłumacz',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
         enabled: p.enabled ?? true,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
@@ -1121,6 +1471,7 @@ export const SettingsView = ({
     // 5. Dynamic OCR Engines (QuickJS)
     dynamicOcrEngines.forEach((p) => {
       const isSelected = formData.ocr.active_engine === `dynamic:${p.id}`;
+      const methodMeta = getPluginExecutionMethod(p.id, 'ocr', 'dynamic');
 
       items.push({
         uniqueKey: `dynamic:ocr:${p.id}`,
@@ -1131,6 +1482,10 @@ export const SettingsView = ({
         category: 'ocr',
         originBadge: `QuickJS v${p.version || '1.0'}`,
         categoryBadge: 'OCR',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
         enabled: p.enabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
@@ -1172,33 +1527,72 @@ export const SettingsView = ({
 
   const pluginCounts = useMemo(() => {
     const total = allPluginItems.length;
-    const native = allPluginItems.filter((p) => p.type === 'native').length;
-    const dynamic = allPluginItems.filter((p) => p.type === 'dynamic').length;
     const ocr = allPluginItems.filter((p) => p.category === 'ocr').length;
     const translator = allPluginItems.filter((p) => p.category === 'translator').length;
     const speech = allPluginItems.filter((p) => p.category === 'speech').length;
-    return { total, native, dynamic, ocr, translator, speech };
+    return { total, ocr, translator, speech };
   }, [allPluginItems]);
 
-  const filteredPluginItems = useMemo(() => {
+  const categoryFilteredItems = useMemo(() => {
     return allPluginItems.filter((item) => {
-      if (pluginCategoryFilter === 'native' && item.type !== 'native') return false;
-      if (pluginCategoryFilter === 'dynamic' && item.type !== 'dynamic') return false;
       if (pluginCategoryFilter === 'ocr' && item.category !== 'ocr') return false;
       if (pluginCategoryFilter === 'translator' && item.category !== 'translator') return false;
       if (pluginCategoryFilter === 'speech' && item.category !== 'speech') return false;
+      return true;
+    });
+  }, [allPluginItems, pluginCategoryFilter]);
+
+  const methodCounts = useMemo(() => {
+    const total = categoryFilteredItems.length;
+    const local = categoryFilteredItems.filter((p) => p.methodBadge.type === 'local').length;
+    const api = categoryFilteredItems.filter((p) => p.methodBadge.type === 'api').length;
+    const scraper = categoryFilteredItems.filter((p) => p.methodBadge.type === 'scraper').length;
+    const llm = categoryFilteredItems.filter((p) => p.methodBadge.type === 'llm').length;
+    return { total, local, api, scraper, llm };
+  }, [categoryFilteredItems]);
+
+  const formatCounts = useMemo(() => {
+    const total = categoryFilteredItems.length;
+    const native = categoryFilteredItems.filter((p) => p.type === 'native').length;
+    const dynamic = categoryFilteredItems.filter((p) => p.type === 'dynamic').length;
+    return { total, native, dynamic };
+  }, [categoryFilteredItems]);
+
+  useEffect(() => {
+    if (pluginMethodFilter !== 'all' && methodCounts[pluginMethodFilter] === 0) {
+      setPluginMethodFilter('all');
+    }
+  }, [methodCounts, pluginMethodFilter]);
+
+  useEffect(() => {
+    if (pluginFormatFilter !== 'all' && (pluginFormatFilter === 'native' ? formatCounts.native : formatCounts.dynamic) === 0) {
+      setPluginFormatFilter('all');
+    }
+  }, [formatCounts, pluginFormatFilter]);
+
+  const filteredPluginItems = useMemo(() => {
+    return categoryFilteredItems.filter((item) => {
+      if (pluginFormatFilter === 'native' && item.type !== 'native') return false;
+      if (pluginFormatFilter === 'dynamic' && item.type !== 'dynamic') return false;
+
+      if (pluginMethodFilter !== 'all' && item.methodBadge.type !== pluginMethodFilter) return false;
 
       if (pluginSearchQuery.trim()) {
         const q = pluginSearchQuery.toLowerCase();
         const matchesName = item.name.toLowerCase().includes(q);
         const matchesDesc = item.description.toLowerCase().includes(q);
         const matchesId = item.id.toLowerCase().includes(q);
-        const matchesBadge = item.originBadge.toLowerCase().includes(q);
-        return matchesName || matchesDesc || matchesId || matchesBadge;
+        const matchesOrigin = item.originBadge.toLowerCase().includes(q);
+        const matchesCategory = item.categoryBadge.toLowerCase().includes(q);
+        const matchesMethod =
+          item.methodBadge.label.toLowerCase().includes(q) ||
+          item.methodBadge.tooltip.toLowerCase().includes(q) ||
+          item.methodBadge.type.toLowerCase().includes(q);
+        return matchesName || matchesDesc || matchesId || matchesOrigin || matchesCategory || matchesMethod;
       }
       return true;
     });
-  }, [allPluginItems, pluginCategoryFilter, pluginSearchQuery]);
+  }, [categoryFilteredItems, pluginFormatFilter, pluginMethodFilter, pluginSearchQuery]);
 
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
 
@@ -1209,6 +1603,13 @@ export const SettingsView = ({
         translation: {
           ...formData.translation,
           active_provider: normalizedTranslationProvider,
+          openai_api_url: formData.llm?.api_url || formData.translation.openai_api_url,
+          openai_api_key: formData.llm?.api_key || formData.translation.openai_api_key,
+          openai_model: formData.llm?.translation_model || formData.llm?.model || formData.translation.openai_model,
+        },
+        llm: {
+          ...DEFAULT_LLM_SETTINGS,
+          ...(formData.llm || {}),
         },
         speech: {
           ...formData.speech,
@@ -1225,12 +1626,25 @@ export const SettingsView = ({
   };
 
   const handleReset = () => {
-    setFormData(settings);
+    setFormData({
+      ...settings,
+      llm: {
+        ...DEFAULT_LLM_SETTINGS,
+        ...(settings.llm || {}),
+        api_url: settings.llm?.api_url || settings.translation?.openai_api_url || DEFAULT_LLM_SETTINGS.api_url,
+        api_key: settings.llm?.api_key || settings.translation?.openai_api_key || '',
+        model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
+        translation_model: settings.llm?.translation_model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.translation_model,
+      },
+    });
     const parsed = parseFloat(settings.ui?.scaling || '100%');
     document.documentElement.style.zoom = !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';
-    if (settings.ui?.theme === 'light' || settings.ui?.theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', settings.ui.theme);
-      document.body.setAttribute('data-theme', settings.ui.theme);
+    if (settings.ui) {
+      applyThemeToDom(settings.ui);
+      setCurrentPreset((settings.ui.theme_preset as ThemePresetId) || 'chatgpt');
+      setCurrentAccent(settings.ui.accent_color || '#3b82f6');
+      setCurrentBg(settings.ui.bg_color || '#181818');
+      setCurrentFg(settings.ui.fg_color || '#ffffff');
     }
   };
 
@@ -1300,10 +1714,17 @@ export const SettingsView = ({
           },
           {
             id: 'translation' as const,
-            label: 'Tłumaczenia & LLM',
+            label: 'Tłumaczenia (Translation)',
             icon: Languages,
             badge: dynamicTranslators.length > 0 ? `+${dynamicTranslators.length}` : null,
-            keywords: ['tłumacz', 'deepl', 'openai', 'llm', 'grok', 'schowek', 'język'],
+            keywords: ['tłumacz', 'deepl', 'google', 'schowek', 'język', 'pary', 'presety'],
+          },
+          {
+            id: 'llm' as const,
+            label: 'Modele LLM & AI',
+            icon: Bot,
+            badge: (formData.llm?.provider_preset || 'AI').toUpperCase(),
+            keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'modele', 'prompt'],
           },
           {
             id: 'subtitles' as const,
@@ -1348,6 +1769,7 @@ export const SettingsView = ({
       nativeTranslatorPlugins.length,
       nativeOcrPlugins.length,
       nativeSpeechPlugins.length,
+      formData.llm?.provider_preset,
     ]
   );
 
@@ -1709,21 +2131,35 @@ export const SettingsView = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={handleCopyThemeConfig}
-                        title="Kopiuj konfigurację motywu do schowka"
+                        onClick={handleExportTheme}
+                        title="Pobierz konfigurację motywu jako plik JSON"
                         className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
                       >
+                        <Download size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyThemeConfig}
+                        title="Kopiuj konfigurację motywu do schowka"
+                        className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer relative"
+                      >
                         <Copy size={14} />
+                        {copiedThemeToast && (
+                          <span className="absolute -top-7 left-1/2 -translate-x-1/2 bg-[var(--accent)] text-white text-[10px] font-semibold px-2 py-0.5 rounded shadow-md whitespace-nowrap pointer-events-none">
+                            Skopiowano!
+                          </span>
+                        )}
                       </button>
                       <select
                         value={currentPreset}
                         onChange={(e) => handlePresetChange(e.target.value as ThemePresetId)}
                         className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
                       >
-                        <option value="visiglot">Aa Visiglot (Ciepły koral)</option>
-                        <option value="chatgpt">Aa ChatGPT (Dark Charcoal)</option>
-                        <option value="oled">Aa OLED Pure Black</option>
-                        <option value="paper">Aa Papierowy Jasny</option>
+                        {THEME_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            Aa {preset.name}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -1732,21 +2168,40 @@ export const SettingsView = ({
                   <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
                     <div className="flex items-center gap-2.5">
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/20 shadow-xs"
+                      <input
+                        type="color"
+                        ref={accentPickerRef}
+                        value={currentAccent}
+                        onChange={(e) => handleAccentChange(e.target.value)}
+                        className="sr-only"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => accentPickerRef.current?.click()}
+                        title="Kliknij, aby wybrać dowolny kolor z palety"
+                        className="w-3.5 h-3.5 rounded-full border border-black/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
                         style={{ backgroundColor: currentAccent }}
                       />
                       <select
                         value={currentAccent}
-                        onChange={(e) => handleAccentChange(e.target.value)}
+                        onChange={(e) => {
+                          if (e.target.value === 'custom') {
+                            accentPickerRef.current?.click();
+                          } else {
+                            handleAccentChange(e.target.value);
+                          }
+                        }}
                         className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
                       >
-                        <option value="#d97757">Domyślny (Koral)</option>
-                        <option value="#3b82f6">Błękitny (ChatGPT)</option>
-                        <option value="#10b981">Szmaragdowy</option>
-                        <option value="#8b5cf6">Fioletowy</option>
-                        <option value="#f59e0b">Bursztynowy</option>
-                        <option value="#ef4444">Karminowy</option>
+                        {ACCENT_PRESETS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                        {!ACCENT_PRESETS.some((p) => p.value.toLowerCase() === currentAccent.toLowerCase()) && (
+                          <option value={currentAccent}>Własny ({currentAccent})</option>
+                        )}
+                        <option value="custom">Wybierz z palety...</option>
                       </select>
                     </div>
                   </div>
@@ -1755,19 +2210,40 @@ export const SettingsView = ({
                   <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
                     <div className="flex items-center gap-2.5">
-                      <span
-                        className="w-3 h-3 rounded-full border border-white/20 shadow-xs"
+                      <input
+                        type="color"
+                        ref={bgPickerRef}
+                        value={currentBg}
+                        onChange={(e) => handleBgChange(e.target.value)}
+                        className="sr-only"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => bgPickerRef.current?.click()}
+                        title="Kliknij, aby wybrać własny kolor tła"
+                        className="w-3.5 h-3.5 rounded-full border border-white/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
                         style={{ backgroundColor: currentBg }}
                       />
                       <select
                         value={currentBg}
-                        onChange={(e) => handleBgChange(e.target.value)}
+                        onChange={(e) => {
+                          if (e.target.value === 'custom') {
+                            bgPickerRef.current?.click();
+                          } else {
+                            handleBgChange(e.target.value);
+                          }
+                        }}
                         className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
                       >
-                        <option value="#191918">#181818 (Ciepły grafit)</option>
-                        <option value="#111111">#111111 (Czysty węgiel)</option>
-                        <option value="#000000">#000000 (OLED czerń)</option>
-                        <option value="#0f172a">#0f172a (Nocny granat)</option>
+                        {BG_PRESETS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                        {!BG_PRESETS.some((p) => p.value.toLowerCase() === currentBg.toLowerCase()) && (
+                          <option value={currentBg}>Własny ({currentBg})</option>
+                        )}
+                        <option value="custom">Wybierz z palety...</option>
                       </select>
                     </div>
                   </div>
@@ -1776,118 +2252,413 @@ export const SettingsView = ({
                   <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
                     <div className="flex items-center gap-2.5">
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/20 shadow-xs"
+                      <input
+                        type="color"
+                        ref={fgPickerRef}
+                        value={currentFg}
+                        onChange={(e) => handleFgChange(e.target.value)}
+                        className="sr-only"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fgPickerRef.current?.click()}
+                        title="Kliknij, aby wybrać własny kolor tekstu"
+                        className="w-3.5 h-3.5 rounded-full border border-black/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
                         style={{ backgroundColor: currentFg }}
                       />
                       <select
                         value={currentFg}
-                        onChange={(e) => handleFgChange(e.target.value)}
+                        onChange={(e) => {
+                          if (e.target.value === 'custom') {
+                            fgPickerRef.current?.click();
+                          } else {
+                            handleFgChange(e.target.value);
+                          }
+                        }}
                         className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
                       >
-                        <option value="#faf9f5">#FAF9F5 (Kość słoniowa)</option>
-                        <option value="#ffffff">#FFFFFF (Czysta biel)</option>
-                        <option value="#e2e8f0">#E2E8F0 (Chłodna biel)</option>
+                        {FG_PRESETS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                        {!FG_PRESETS.some((p) => p.value.toLowerCase() === currentFg.toLowerCase()) && (
+                          <option value={currentFg}>Własny ({currentFg})</option>
+                        )}
+                        <option value="custom">Wybierz z palety...</option>
                       </select>
                     </div>
                   </div>
 
-                  {/* Row 5: Czcionka / Skalowanie */}
+                  {/* Row 5: Czcionka */}
                   <div className="chatgpt-setting-row">
-                    <div>
-                      <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka / Skalowanie</div>
-                      <div className="text-xs text-[var(--fg-dim)] mt-0.5">Dopasuj rozmiar elementów interfejsu aplikacji</div>
-                    </div>
+                    <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka</div>
                     <select
-                      value={formData.ui.scaling || '100%'}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        updateSetting('ui', 'scaling', val);
-                        const parsed = parseFloat(val);
-                        if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
-                          document.documentElement.style.zoom = `${parsed / 100}`;
-                        }
-                      }}
+                      value={formData.ui.font_family || 'system'}
+                      onChange={(e) => handleFontFamilyChange(e.target.value)}
                       className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
                     >
-                      <option value="85%">System 85% (Kompaktowy)</option>
-                      <option value="90%">System 90%</option>
-                      <option value="95%">System 95%</option>
-                      <option value="100%">System 100% (Domyślny)</option>
-                      <option value="105%">System 105%</option>
-                      <option value="110%">System 110% (Duży / 2K)</option>
-                      <option value="125%">System 125% (4K High-DPI)</option>
+                      {UI_FONTS.map((f) => (
+                        <option key={f.value} value={f.value}>
+                          {f.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
 
-                {/* Collapsible: Zaawansowane > */}
+                {/* Collapsible: Zaawansowane v */}
                 <div className="pt-2">
                   <button
                     type="button"
                     onClick={() => setIsAdvancedAppearanceOpen(!isAdvancedAppearanceOpen)}
                     className="flex items-center gap-1.5 text-xs font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer transition-colors"
                   >
-                    <ChevronRight
+                    <ChevronDown
                       size={14}
-                      className={`transition-transform duration-200 ${isAdvancedAppearanceOpen ? 'rotate-90' : ''}`}
+                      className={`transition-transform duration-200 ${isAdvancedAppearanceOpen ? 'rotate-180' : ''}`}
                     />
                     <span>Zaawansowane</span>
                   </button>
 
                   {isAdvancedAppearanceOpen && (
-                    <div className="mt-3 chatgpt-card">
-                      <div className="chatgpt-setting-row">
-                        <div>
-                          <div className="text-sm font-medium text-[var(--fg-heading)]">Dźwięki powiadomień (Audio Cues)</div>
-                          <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                            Odtwarzaj sygnały audio przy zrzutach OCR, zakończeniu zadań i dyktowaniu
+                    <div className="mt-3 space-y-3.5">
+                      {/* Card 3: Font sizes */}
+                      <div className="chatgpt-card">
+                        {/* Rozmiar czcionki interfejsu użytkownika */}
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Rozmiar czcionki interfejsu użytkownika
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Dostosuj podstawowy rozmiar tekstu w aplikacji
+                            </div>
+                          </div>
+                          <div className="chatgpt-pix-input">
+                            <input
+                              type="number"
+                              min="10"
+                              max="24"
+                              value={formData.ui.ui_font_size ?? 14}
+                              onChange={(e) => handleUiFontSizeChange(Number(e.target.value))}
+                              className="w-7 bg-transparent text-right font-mono text-xs text-[var(--fg)] outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            <span className="text-xs text-[var(--fg-dim)] select-none">pix</span>
                           </div>
                         </div>
-                        <label className="switch">
-                          <input
-                            type="checkbox"
-                            className="switch-input"
-                            checked={formData.ui.sound_cues_enabled ?? true}
-                            onChange={(e) => updateSetting('ui', 'sound_cues_enabled', e.target.checked)}
-                          />
-                          <span className="switch-track" />
-                        </label>
+
+                        {/* Rozmiar czcionki kodu */}
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Rozmiar czcionki kodu
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Dopasuj podstawowy rozmiar używany dla kodu w czatach i różnicach
+                            </div>
+                          </div>
+                          <div className="chatgpt-pix-input">
+                            <input
+                              type="number"
+                              min="8"
+                              max="22"
+                              value={formData.ui.code_font_size ?? 12}
+                              onChange={(e) => handleCodeFontSizeChange(Number(e.target.value))}
+                              className="w-7 bg-transparent text-right font-mono text-xs text-[var(--fg)] outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            <span className="text-xs text-[var(--fg-dim)] select-none">pix</span>
+                          </div>
+                        </div>
                       </div>
 
-                      {(formData.ui.sound_cues_enabled ?? true) && (
-                        <div className="px-4 py-2.5 flex items-center gap-2 flex-wrap border-t border-[var(--border)]/35 bg-[var(--control-bg)]/20">
-                          <span className="text-[11px] text-[var(--fg-dim)] mr-1">Przetestuj dźwięki:</span>
-                          <button
-                            type="button"
-                            onClick={() => soundEffects.playShutterSound()}
-                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
-                          >
-                            📸 Migawka OCR
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => soundEffects.playSuccessChime()}
-                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
-                          >
-                            🔔 Chime Sukcesu
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => soundEffects.playRecordStart()}
-                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
-                          >
-                            🎤 Start Dyktowania
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => soundEffects.playRecordStop()}
-                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
-                          >
-                            ⏹ Stop Dyktowania
-                          </button>
+                      {/* Card 4: Motion & Modes */}
+                      <div className="chatgpt-card">
+                        {/* Ogranicz ruch */}
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Ogranicz ruch
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Ogranicz animacje lub dostosuj do systemu
+                            </div>
+                          </div>
+                          <div className="chatgpt-segmented-control">
+                            <button
+                              type="button"
+                              onClick={() => handleMotionChange('system')}
+                              className={`chatgpt-segmented-btn ${(formData.ui.reduce_motion || 'system') === 'system' ? 'active' : ''}`}
+                            >
+                              System
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMotionChange('enabled')}
+                              className={`chatgpt-segmented-btn ${formData.ui.reduce_motion === 'enabled' ? 'active' : ''}`}
+                            >
+                              Włączone
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMotionChange('disabled')}
+                              className={`chatgpt-segmented-btn ${formData.ui.reduce_motion === 'disabled' ? 'active' : ''}`}
+                            >
+                              Wył.
+                            </button>
+                          </div>
                         </div>
-                      )}
+
+                        {/* Osobne ustawienia trybu jasnego i ciemnego */}
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Osobne ustawienia trybu jasnego i ciemnego
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Wybierz dla każdego motyw, kolory i czcionkę
+                            </div>
+                          </div>
+                          <label className="switch">
+                            <input
+                              type="checkbox"
+                              className="switch-input"
+                              checked={formData.ui.separate_light_dark ?? false}
+                              onChange={(e) => handleSeparateLightDarkChange(e.target.checked)}
+                            />
+                            <span className="switch-track" />
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Card 5: Typography styles, Translucent sidebar, Contrast */}
+                      <div className="chatgpt-card">
+                        {/* Styl czcionki interfejsu */}
+                        <div className="chatgpt-setting-row">
+                          <div className="text-sm font-medium text-[var(--fg-heading)]">
+                            Styl czcionki interfejsu
+                          </div>
+                          <select
+                            value={formData.ui.ui_font_style || 'normal'}
+                            onChange={(e) => handleUiFontStyleChange(e.target.value)}
+                            className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                          >
+                            {FONT_STYLES.map((s) => (
+                              <option key={s.value} value={s.value}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Czcionka treści */}
+                        <div className="chatgpt-setting-row">
+                          <div className="text-sm font-medium text-[var(--fg-heading)]">
+                            Czcionka treści
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={formData.ui.content_font || 'same_as_ui'}
+                              onChange={(e) => handleContentFontChange(e.target.value)}
+                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                            >
+                              {CONTENT_FONTS.map((cf) => (
+                                <option key={cf.value} value={cf.value}>
+                                  {cf.label}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={formData.ui.content_font_style || 'normal'}
+                              onChange={(e) => handleContentFontStyleChange(e.target.value)}
+                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                            >
+                              {FONT_STYLES.map((s) => (
+                                <option key={s.value} value={s.value}>
+                                  {s.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Czcionka kodu */}
+                        <div className="chatgpt-setting-row">
+                          <div className="text-sm font-medium text-[var(--fg-heading)]">
+                            Czcionka kodu
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={formData.ui.code_font || 'system'}
+                              onChange={(e) => handleCodeFontChange(e.target.value)}
+                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                            >
+                              {CODE_FONTS.map((cf) => (
+                                <option key={cf.value} value={cf.value}>
+                                  {cf.label}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={formData.ui.code_font_style || 'normal'}
+                              onChange={(e) => handleCodeFontStyleChange(e.target.value)}
+                              className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                            >
+                              {FONT_STYLES.slice(1).map((s) => (
+                                <option key={s.value} value={s.value}>
+                                  {s.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Przezroczysty panel boczny */}
+                        <div className="chatgpt-setting-row">
+                          <div className="text-sm font-medium text-[var(--fg-heading)]">
+                            Przezroczysty panel boczny
+                          </div>
+                          <label className="switch">
+                            <input
+                              type="checkbox"
+                              className="switch-input"
+                              checked={formData.ui.translucent_sidebar ?? true}
+                              onChange={(e) => handleTranslucentSidebarChange(e.target.checked)}
+                            />
+                            <span className="switch-track" />
+                          </label>
+                        </div>
+
+                        {/* Kontrast */}
+                        <div className="chatgpt-setting-row">
+                          <div className="text-sm font-medium text-[var(--fg-heading)]">
+                            Kontrast
+                          </div>
+                          <div className="flex items-center gap-3 w-52">
+                            <input
+                              type="range"
+                              min="20"
+                              max="100"
+                              step="5"
+                              value={formData.ui.contrast ?? 60}
+                              onChange={(e) => handleContrastChange(Number(e.target.value))}
+                              className="chatgpt-slider flex-1"
+                            />
+                            <span className="text-xs font-mono text-[var(--fg)] min-w-[24px] text-right">
+                              {formData.ui.contrast ?? 60}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card 6: Diff markers & Pointer cursors */}
+                      <div className="chatgpt-card">
+                        {/* Znaczniki zmian */}
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Znaczniki zmian
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Pokazuj zmiany za pomocą kolorów lub znaczników +/-
+                            </div>
+                          </div>
+                          <div className="chatgpt-segmented-control">
+                            <button
+                              type="button"
+                              onClick={() => handleDiffMarkersChange('color')}
+                              className={`chatgpt-segmented-btn ${(formData.ui.diff_markers || 'color') === 'color' ? 'active' : ''}`}
+                            >
+                              Kolor
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDiffMarkersChange('signs')}
+                              className={`chatgpt-segmented-btn ${formData.ui.diff_markers === 'signs' ? 'active' : ''}`}
+                            >
+                              +/-
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Użyj kursorów wskaźnika */}
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Użyj kursorów wskaźnika
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Zmień kursor na wskaźnik po wskazaniu elementów interaktywnych
+                            </div>
+                          </div>
+                          <label className="switch">
+                            <input
+                              type="checkbox"
+                              className="switch-input"
+                              checked={formData.ui.use_pointer_cursors ?? false}
+                              onChange={(e) => handlePointerCursorsChange(e.target.checked)}
+                            />
+                            <span className="switch-track" />
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Card 7: Audio cues */}
+                      <div className="chatgpt-card">
+                        <div className="chatgpt-setting-row">
+                          <div>
+                            <div className="text-sm font-medium text-[var(--fg-heading)]">
+                              Dźwięki powiadomień (Audio Cues)
+                            </div>
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                              Odtwarzaj sygnały audio przy zrzutach OCR, zakończeniu zadań i dyktowaniu
+                            </div>
+                          </div>
+                          <label className="switch">
+                            <input
+                              type="checkbox"
+                              className="switch-input"
+                              checked={formData.ui.sound_cues_enabled ?? true}
+                              onChange={(e) => updateSetting('ui', 'sound_cues_enabled', e.target.checked)}
+                            />
+                            <span className="switch-track" />
+                          </label>
+                        </div>
+
+                        {(formData.ui.sound_cues_enabled ?? true) && (
+                          <div className="px-4 py-2.5 flex items-center gap-2 flex-wrap border-t border-[var(--border)]/35 bg-[var(--control-bg)]/20">
+                            <span className="text-[11px] text-[var(--fg-dim)] mr-1">Przetestuj dźwięki:</span>
+                            <button
+                              type="button"
+                              onClick={() => soundEffects.playShutterSound()}
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                            >
+                              📸 Migawka OCR
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => soundEffects.playSuccessChime()}
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                            >
+                              🔔 Chime Sukcesu
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => soundEffects.playRecordStart()}
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                            >
+                              🎤 Start Dyktowania
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => soundEffects.playRecordStop()}
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                            >
+                              ⏹ Stop Dyktowania
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2328,10 +3099,10 @@ export const SettingsView = ({
             <div className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Tłumaczenia & Modele LLM
+                  Tłumaczenia tekstu
                 </h2>
                 <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Zarządzaj dostawcami tłumaczeń maszynowych, modelami OpenAI/Custom LLM oraz automatycznym nasłuchem schowka.
+                  Zarządzaj dostawcami tłumaczeń maszynowych, silnikiem DeepL oraz automatycznym nasłuchem schowka systemowego.
                 </p>
               </div>
 
@@ -2440,7 +3211,7 @@ export const SettingsView = ({
                 />
               </SettingSection>
 
-              <SettingSection title="Klucze API i Usługi Tłumaczeniowe">
+              <SettingSection title="Usługi i Klucze Tłumaczeniowe">
                 <div className="p-4 border-b border-[var(--border)]/35 space-y-2.5">
                   <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                     <KeyRound size={14} className="text-[var(--accent)]" />
@@ -2457,51 +3228,445 @@ export const SettingsView = ({
                   </div>
                 </div>
 
-                <div className="p-4 border-b border-[var(--border)]/35 space-y-3">
-                  <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                    <Bot size={14} className="text-[var(--accent)]" />
-                    <span>OpenAI & Custom LLM (Ollama, LM Studio, Groq, OpenRouter)</span>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">API Base URL:</label>
-                      <input
-                        type="text"
-                        value={formData.translation.openai_api_url}
-                        onChange={(e) => updateSetting('translation', 'openai_api_url', e.target.value)}
-                        placeholder="https://api.openai.com/v1"
-                        className="form-input text-xs w-full font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">Model:</label>
-                      <input
-                        type="text"
-                        value={formData.translation.openai_model}
-                        onChange={(e) => updateSetting('translation', 'openai_model', e.target.value)}
-                        placeholder="gpt-4o-mini lub llama3:latest"
-                        className="form-input text-xs w-full font-mono"
-                      />
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">Klucz API:</label>
-                      <input
-                        type="password"
-                        value={formData.translation.openai_api_key}
-                        onChange={(e) => updateSetting('translation', 'openai_api_key', e.target.value)}
-                        placeholder="sk-..."
-                        className="form-input text-xs w-full font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-4 space-y-2.5">
+                <div className="p-4 bg-[var(--control-bg)]/40 rounded-b-xl space-y-2.5">
                   <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Bot size={16} className="text-[var(--accent)]" />
+                      <span className="text-xs font-semibold text-[var(--fg-heading)]">
+                        Modele LLM & Sztuczna Inteligencja
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('llm')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)] hover:text-white"
+                    >
+                      <span>Przejdź do konfiguracji LLM</span>
+                      <ArrowRight size={13} />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
+                    Modele LLM (OpenAI, Ollama, LM Studio, Groq) posiadają własny, dedykowany panel ustawień. Modele te obsługują nie tylko tłumaczenia, ale również rozpoznawanie tekstu z obrazów (Vision OCR), dyktowanie głosem (Whisper) oraz inteligentnego asystenta.
+                  </p>
+                </div>
+              </SettingSection>
+            </div>
+          )}
+
+          {/* TAB: LLM & AI */}
+          {activeTab === 'llm' && (
+            <div className="space-y-6">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                    Modele LLM & Sztuczna Inteligencja
+                  </h2>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
+                    Multimodal AI
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--fg-dim)]">
+                  Centralna konfiguracja modeli językowych i multimodalnych. Jeden spójny ekosystem AI dla tłumaczeń, odczytu tekstu z obrazów (Vision OCR), rozpoznawania mowy (STT), syntezy mowy (TTS) oraz asystenta czatu.
+                </p>
+              </div>
+
+              {/* Multimodal capabilities showcase */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
+                    <Languages size={14} className="text-blue-400" />
+                    <span>Tłumaczenia</span>
+                  </div>
+                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
+                    Kontekstowe tłumaczenie dialogów i napisów filmowych.
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
+                    <Camera size={14} className="text-amber-400" />
+                    <span>Vision OCR</span>
+                  </div>
+                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
+                    Odczyt tekstu ze zrzutów ekranu, klatek wideo i komiksów.
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
+                    <Mic size={14} className="text-purple-400" />
+                    <span>Głos / STT</span>
+                  </div>
+                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
+                    Transkrypcja audio i dyktowanie mikrofonem (Whisper).
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
+                    <Volume2 size={14} className="text-emerald-400" />
+                    <span>Mowa / TTS</span>
+                  </div>
+                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
+                    Synteza mowy i odczytywanie przetłumaczonego tekstu.
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors col-span-2 sm:col-span-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
+                    <MessageSquare size={14} className="text-pink-400" />
+                    <span>Asystent AI</span>
+                  </div>
+                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
+                    Czat i objaśnianie terminologii Donghua / anime.
+                  </p>
+                </div>
+              </div>
+
+              {/* Sekcja: Dostawca i Połączenie */}
+              <SettingSection title="Dostawca i Połączenie z modelem">
+                <SettingRow
+                  label="Gotowe presety dostawców"
+                  description="Błyskawiczne skonfigurowanie adresu bazowego i zalecanych modeli"
+                  control={
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => applyLlmPreset('openai')}
+                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
+                          formData.llm?.provider_preset === 'openai'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
+                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
+                        }`}
+                      >
+                        OpenAI
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyLlmPreset('ollama')}
+                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
+                          formData.llm?.provider_preset === 'ollama'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
+                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
+                        }`}
+                      >
+                        Ollama (Lokalny)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyLlmPreset('lm_studio')}
+                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
+                          formData.llm?.provider_preset === 'lm_studio'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
+                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
+                        }`}
+                      >
+                        LM Studio (Lokalny)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyLlmPreset('groq')}
+                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
+                          formData.llm?.provider_preset === 'groq'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
+                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
+                        }`}
+                      >
+                        Groq (Szybki)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyLlmPreset('openrouter')}
+                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
+                          formData.llm?.provider_preset === 'openrouter'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
+                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
+                        }`}
+                      >
+                        OpenRouter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyLlmPreset('deepseek')}
+                        className={`px-2.5 py-1 rounded text-xs border transition-colors cursor-pointer ${
+                          formData.llm?.provider_preset === 'deepseek'
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] font-medium'
+                            : 'bg-[var(--control-bg)] hover:bg-[var(--border)] text-[var(--fg-heading)] border-[var(--border)]'
+                        }`}
+                      >
+                        DeepSeek
+                      </button>
+                    </div>
+                  }
+                />
+
+                <SettingRow
+                  label="API Base URL"
+                  description="Adres bazowy zgodny ze standardem OpenAI (np. localhost:11434/v1 dla Ollama lub api.openai.com/v1)"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.api_url || ''}
+                      onChange={(e) => updateSetting('llm', 'api_url', e.target.value)}
+                      placeholder="https://api.openai.com/v1"
+                      className="form-input text-xs w-full max-w-md font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Klucz API (API Key)"
+                  description="Klucz autoryzacyjny (dla lokalnych Ollama / LM Studio można pozostawić puste)"
+                  control={
+                    <div className="relative w-full max-w-md">
+                      <input
+                        type={showApiKey ? 'text' : 'password'}
+                        value={formData.llm?.api_key || ''}
+                        onChange={(e) => updateSetting('llm', 'api_key', e.target.value)}
+                        placeholder="sk-... lub opcjonalne dla localhost"
+                        className="form-input text-xs w-full font-mono pr-8"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApiKey(!showApiKey)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] transition-colors p-1 cursor-pointer"
+                        title={showApiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
+                      >
+                        {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    </div>
+                  }
+                />
+
+                <div className="p-4 bg-[var(--control-bg)]/30 border-t border-[var(--border)]/35 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-xs text-[var(--fg-dim)]">
+                      Sprawdź czy serwer odpowiada i pobierz listę dostępnych modeli:
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleFetchLlmModels}
+                        disabled={fetchingModels}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      >
+                        <RefreshCw size={12} className={fetchingModels ? 'animate-spin' : ''} />
+                        <span>{fetchingModels ? 'Pobieranie...' : 'Pobierz listę modeli'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleTestLlmConnection}
+                        disabled={llmTesting}
+                        className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5"
+                      >
+                        <Activity size={12} className={llmTesting ? 'animate-spin' : ''} />
+                        <span>{llmTesting ? 'Testowanie...' : 'Testuj połączenie'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {llmTestResult && (
+                    <div
+                      className={`p-3 rounded-lg border text-xs space-y-1 ${
+                        llmTestResult.success
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-red-500/10 border-red-500/30 text-red-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-semibold">
+                        <div className="flex items-center gap-1.5">
+                          {llmTestResult.success ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                          <span>
+                            {llmTestResult.success
+                              ? `Połączono pomyślnie (${llmTestResult.latency_ms} ms)`
+                              : 'Błąd połączenia z modelem'}
+                          </span>
+                        </div>
+                        <span className="text-[11px] opacity-80 font-mono">
+                          {formData.llm?.model || 'gpt-4o-mini'}
+                        </span>
+                      </div>
+                      {llmTestResult.success && llmTestResult.reply && (
+                        <p className="text-[11px] opacity-90 font-mono">
+                          Odpowiedź serwera: "{llmTestResult.reply}"
+                        </p>
+                      )}
+                      {!llmTestResult.success && llmTestResult.error && (
+                        <p className="text-[11px] opacity-90 break-all font-mono">
+                          {llmTestResult.error}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {availableModels.length > 0 && (
+                    <div className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]/50 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                        <span>Pobrano {availableModels.length} modeli z serwera:</span>
+                        <span className="opacity-70">(Kliknij model, aby ustawić jako domyślny)</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap max-h-32 overflow-y-auto pr-1">
+                        {availableModels.slice(0, 30).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => updateSection('llm', { model: m, translation_model: m })}
+                            className="text-[10px] px-2 py-0.5 rounded bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] font-mono transition-colors"
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </SettingSection>
+
+              {/* Sekcja: Role modeli (Role-based Model Assignment) */}
+              <SettingSection title="Przypisanie modeli do zadań (Specjalizacje)">
+                <SettingRow
+                  label="Domyślny model bazowy"
+                  description="Główny model wykorzystywany jako ogólny fallback"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.model || ''}
+                      onChange={(e) => updateSetting('llm', 'model', e.target.value)}
+                      placeholder="gpt-4o-mini"
+                      className="form-input text-xs w-64 font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Model do tłumaczeń tekstu i napisów"
+                  description="Wykorzystywany do precyzyjnego przekładu z zachowaniem stylu wypowiedzi i paczkowania napisów"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.translation_model || ''}
+                      onChange={(e) => updateSetting('llm', 'translation_model', e.target.value)}
+                      placeholder="gpt-4o-mini lub llama3.1"
+                      className="form-input text-xs w-64 font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Model Vision / OCR (Odczyt ze zdjęć)"
+                  description="Multimodalny model z analizą obrazu do odczytywania tekstu z gier, wideo i trudnych grafik"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.vision_model || ''}
+                      onChange={(e) => updateSetting('llm', 'vision_model', e.target.value)}
+                      placeholder="gpt-4o lub llava:latest"
+                      className="form-input text-xs w-64 font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Model mowy / STT (Transkrypcja audio)"
+                  description="Model do zamiany głosu i nagrań mikrofonowych na tekst"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.audio_model || ''}
+                      onChange={(e) => updateSetting('llm', 'audio_model', e.target.value)}
+                      placeholder="whisper-1 lub whisper-large-v3-turbo"
+                      className="form-input text-xs w-64 font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Model syntezy mowy / TTS"
+                  description="Model generujący naturalny głos lektora do odczytywania tłumaczeń"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.tts_model || ''}
+                      onChange={(e) => updateSetting('llm', 'tts_model', e.target.value)}
+                      placeholder="tts-1 lub kokoro"
+                      className="form-input text-xs w-64 font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Model asystenta i czatu"
+                  description="Dedykowany do okna Czatu AI: pytania o światy anime, kultywację Donghua i niuanse fabularne"
+                  control={
+                    <input
+                      type="text"
+                      value={formData.llm?.chat_model || ''}
+                      onChange={(e) => updateSetting('llm', 'chat_model', e.target.value)}
+                      placeholder="gpt-4o lub claude-3-5-sonnet"
+                      className="form-input text-xs w-64 font-mono"
+                    />
+                  }
+                />
+              </SettingSection>
+
+              {/* Sekcja: Parametry generowania */}
+              <SettingSection title="Parametry generowania (Hiperparametry)">
+                <SettingRow
+                  label="Temperatura (Kreatywność / Ścisłość)"
+                  description={`Wartość: ${(formData.llm?.temperature ?? 0.3).toFixed(2)} (niższe = wierniejsze tłumaczenia, wyższe = większa kreatywność)`}
+                  control={
+                    <div className="flex items-center gap-3 w-64">
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={formData.llm?.temperature ?? 0.3}
+                        onChange={(e) => updateSetting('llm', 'temperature', parseFloat(e.target.value))}
+                        className="range-input flex-1"
+                      />
+                      <span className="text-xs font-mono w-10 text-right">
+                        {(formData.llm?.temperature ?? 0.3).toFixed(2)}
+                      </span>
+                    </div>
+                  }
+                />
+
+                <SettingRow
+                  label="Maksymalna liczba tokenów (Max Tokens)"
+                  description="Limit długości pojedynczej odpowiedzi zwracanej przez model"
+                  control={
+                    <input
+                      type="number"
+                      min={128}
+                      max={32768}
+                      step={128}
+                      value={formData.llm?.max_tokens ?? 2048}
+                      onChange={(e) => updateSetting('llm', 'max_tokens', parseInt(e.target.value, 10) || 2048)}
+                      className="form-input text-xs w-28 text-center font-mono"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Nadrzędny prompt systemowy"
+                  description="Opcjonalna instrukcja bazowa dodawana do każdego zapytania do modelu"
+                  control={
+                    <textarea
+                      rows={2}
+                      value={formData.llm?.system_prompt || ''}
+                      onChange={(e) => updateSetting('llm', 'system_prompt', e.target.value)}
+                      placeholder="np. Zachowaj oryginalne nazewnictwo stopni kultywacji..."
+                      className="form-input text-xs w-full max-w-md font-mono resize-y"
+                    />
+                  }
+                />
+              </SettingSection>
+
+              {/* Sekcja: Grok Web */}
+              <SettingSection title="Grok Web (Automatyzacja sesji przeglądarki)">
+                <div className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2">
                       <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                         <Sparkles size={14} className="text-[var(--accent)]" />
-                        <span>Grok Web (Automatyzacja sesji przeglądarki)</span>
+                        <span>Grok Web CDP (Grok.com bez klucza API)</span>
                       </div>
                       {grokWebStatus && (
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
@@ -2966,12 +4131,20 @@ export const SettingsView = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-[var(--fg-dim)] mt-0.5 flex items-center gap-2">
+                      <div className="text-xs text-[var(--fg-dim)] mt-0.5 flex items-center gap-2 flex-wrap">
                         <span>{activePluginDetail.id}</span>
                         <span>•</span>
                         <span className="font-mono">{activePluginDetail.originBadge}</span>
                         <span>•</span>
                         <span>{activePluginDetail.categoryBadge}</span>
+                        <span>•</span>
+                        <span
+                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
+                          title={activePluginDetail.methodBadge.tooltip}
+                        >
+                          {activePluginDetail.methodBadge.icon}
+                          <span>{activePluginDetail.methodBadge.label}</span>
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -3040,6 +4213,21 @@ export const SettingsView = ({
                     <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
                       <span className="text-[var(--fg-dim)]">Kategoria i rola</span>
                       <span className="font-medium text-[var(--fg)]">{activePluginDetail.categoryBadge}</span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Sposób działania</span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
+                        >
+                          {activePluginDetail.methodBadge.icon}
+                          <span>{activePluginDetail.methodBadge.label}</span>
+                        </span>
+                        <span className="text-[var(--fg-dim)] text-xs">
+                          — {activePluginDetail.methodBadge.tooltip}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
@@ -3219,62 +4407,164 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {/* Filter Tabs & Search Bar */}
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  {/* Category Pills */}
-                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--control-bg)]/40 border border-[var(--border)] text-xs select-none overflow-x-auto">
-                    {[
-                      { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
-                      { id: 'native' as const, label: 'Natywne .DLL', count: pluginCounts.native },
-                      { id: 'dynamic' as const, label: 'Dynamiczne JS', count: pluginCounts.dynamic },
-                      { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
-                      { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
-                      { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
-                    ].map((tab) => {
-                      const isActive = pluginCategoryFilter === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setPluginCategoryFilter(tab.id)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                            isActive
-                              ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
-                              : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
-                          }`}
-                        >
-                          <span>{tab.label}</span>
-                          <span
-                            className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                {/* Unified Toolbar Panel */}
+                <div className="p-2.5 rounded-2xl bg-[var(--control-bg)]/35 border border-[var(--border)]/65 space-y-2.5">
+                  {/* Row 1: Primary Category Tabs & Search Box */}
+                  <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+                    {/* Category Tabs */}
+                    <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--control-bg)]/60 border border-[var(--border)]/60 text-xs select-none overflow-x-auto">
+                      {[
+                        { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
+                        { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
+                        { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
+                        { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
+                      ].map((tab) => {
+                        const isActive = pluginCategoryFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setPluginCategoryFilter(tab.id)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                               isActive
-                                ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                                : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                                ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
+                                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
                             }`}
                           >
-                            {tab.count}
-                          </span>
+                            <span>{tab.label}</span>
+                            <span
+                              className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                                isActive
+                                  ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                              }`}
+                            >
+                              {tab.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Search Box */}
+                    <div className="relative w-full sm:w-64 shrink-0">
+                      <input
+                        type="text"
+                        placeholder="Szukaj wtyczek..."
+                        value={pluginSearchQuery}
+                        onChange={(e) => setPluginSearchQuery(e.target.value)}
+                        className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
+                      />
+                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
+                      {pluginSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setPluginSearchQuery('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
+                        >
+                          ✕
                         </button>
-                      );
-                    })}
+                      )}
+                    </div>
                   </div>
 
-                  {/* Search Box */}
-                  <div className="relative w-64">
-                    <input
-                      type="text"
-                      placeholder="Szukaj wtyczek..."
-                      value={pluginSearchQuery}
-                      onChange={(e) => setPluginSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/60 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
-                    />
-                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
-                    {pluginSearchQuery && (
+                  {/* Row 2: Secondary Sposób & Format Chips */}
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border)]/35 text-xs flex-wrap">
+                    <div className="flex items-center gap-3.5 flex-wrap">
+                      {/* Sposób */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-[var(--fg-dim)] select-none">Sposób:</span>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {[
+                            { id: 'all' as const, label: 'Wszystkie', count: methodCounts.total },
+                            { id: 'local' as const, label: 'Lokalne', count: methodCounts.local, icon: <Cpu size={11} className="text-emerald-400" /> },
+                            { id: 'api' as const, label: 'Klucz API', count: methodCounts.api, icon: <KeyRound size={11} className="text-amber-400" /> },
+                            { id: 'scraper' as const, label: 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={11} className="text-sky-400" /> },
+                            { id: 'llm' as const, label: 'AI / LLM', count: methodCounts.llm, icon: <Bot size={11} className="text-purple-400" /> },
+                          ].filter((tab) => tab.count > 0 || tab.id === 'all').map((tab) => {
+                            const isActive = pluginMethodFilter === tab.id;
+                            return (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setPluginMethodFilter(tab.id)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  isActive
+                                    ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
+                                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
+                                }`}
+                              >
+                                {tab.icon}
+                                <span>{tab.label}</span>
+                                <span
+                                  className={`text-[9.5px] font-mono px-1.5 py-0.1 rounded-full ${
+                                    isActive
+                                      ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                                  }`}
+                                >
+                                  {tab.count}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Separator */}
+                      <div className="h-3.5 w-px bg-[var(--border)]/60 hidden sm:block" />
+
+                      {/* Format */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-[var(--fg-dim)] select-none">Format:</span>
+                        <div className="flex items-center gap-1">
+                          {[
+                            { id: 'all' as const, label: 'Wszystkie', count: formatCounts.total },
+                            { id: 'native' as const, label: '.DLL', count: formatCounts.native },
+                            { id: 'dynamic' as const, label: 'QuickJS', count: formatCounts.dynamic },
+                          ].filter((tab) => tab.count > 0 || tab.id === 'all').map((tab) => {
+                            const isActive = pluginFormatFilter === tab.id;
+                            return (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setPluginFormatFilter(tab.id)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  isActive
+                                    ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
+                                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
+                                }`}
+                              >
+                                <span>{tab.label}</span>
+                                <span
+                                  className={`text-[9.5px] font-mono px-1.5 py-0.1 rounded-full ${
+                                    isActive
+                                      ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                                  }`}
+                                >
+                                  {tab.count}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Active Filters Clear Button */}
+                    {(pluginCategoryFilter !== 'all' || pluginMethodFilter !== 'all' || pluginFormatFilter !== 'all' || pluginSearchQuery) && (
                       <button
                         type="button"
-                        onClick={() => setPluginSearchQuery('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
+                        onClick={() => {
+                          setPluginCategoryFilter('all');
+                          setPluginMethodFilter('all');
+                          setPluginFormatFilter('all');
+                          setPluginSearchQuery('');
+                        }}
+                        className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer ml-auto"
                       >
-                        ✕
+                        ✕ Wyczyść filtry
                       </button>
                     )}
                   </div>
@@ -3286,13 +4576,18 @@ export const SettingsView = ({
                     <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
                       <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
                       <span className="font-medium">Nie znaleziono wtyczek spełniających kryteria.</span>
-                      {pluginSearchQuery && (
+                      {(pluginCategoryFilter !== 'all' || pluginMethodFilter !== 'all' || pluginFormatFilter !== 'all' || pluginSearchQuery) && (
                         <button
                           type="button"
-                          onClick={() => setPluginSearchQuery('')}
-                          className="text-[var(--accent)] hover:underline mt-1"
+                          onClick={() => {
+                            setPluginCategoryFilter('all');
+                            setPluginMethodFilter('all');
+                            setPluginFormatFilter('all');
+                            setPluginSearchQuery('');
+                          }}
+                          className="text-[var(--accent)] hover:underline mt-1 cursor-pointer"
                         >
-                          Wyczyść filtr wyszukiwania
+                          Wyczyść filtry i wyszukiwanie
                         </button>
                       )}
                     </div>
@@ -3328,6 +4623,15 @@ export const SettingsView = ({
                               {plugin.categoryBadge && (
                                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 text-[var(--fg-dim)]">
                                   {plugin.categoryBadge}
+                                </span>
+                              )}
+                              {plugin.methodBadge && (
+                                <span
+                                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${plugin.methodBadge.badgeClass}`}
+                                  title={plugin.methodBadge.tooltip}
+                                >
+                                  {plugin.methodBadge.icon}
+                                  <span>{plugin.methodBadge.label}</span>
                                 </span>
                               )}
                               {plugin.isActiveMain && (

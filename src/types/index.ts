@@ -93,6 +93,34 @@ export interface TranslationSettings {
   edge_gpt_cookies_path: string;
 }
 
+export interface LlmSettings {
+  api_url: string;
+  api_key: string;
+  model: string;
+  translation_model: string;
+  vision_model: string;
+  audio_model: string;
+  tts_model: string;
+  chat_model: string;
+  temperature: number;
+  max_tokens: number;
+  system_prompt: string;
+  provider_preset?: 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek' | 'custom';
+}
+
+export interface LlmTestResult {
+  success: boolean;
+  latency_ms: number;
+  reply: string;
+  error?: string | null;
+}
+
+export interface ModelListResult {
+  success: boolean;
+  models: string[];
+  error?: string | null;
+}
+
 export interface SubtitleSettings {
   default_chunk_size: number;
   auto_save_interval_mins: number;
@@ -136,6 +164,24 @@ export interface UiSettings {
   replace_hotkey?: string;
   dictation_hotkey?: string;
   sound_cues_enabled?: boolean;
+  theme_preset?: string;
+  accent_color?: string;
+  bg_color?: string;
+  fg_color?: string;
+  font_family?: string;
+  ui_font_size?: number;
+  code_font_size?: number;
+  reduce_motion?: 'system' | 'enabled' | 'disabled';
+  separate_light_dark?: boolean;
+  ui_font_style?: string;
+  content_font?: string;
+  content_font_style?: string;
+  code_font?: string;
+  code_font_style?: string;
+  translucent_sidebar?: boolean;
+  contrast?: number;
+  diff_markers?: 'color' | 'signs';
+  use_pointer_cursors?: boolean;
 }
 
 export interface ClipboardCapturedPayload {
@@ -146,6 +192,7 @@ export interface ClipboardCapturedPayload {
 export interface AppSettings {
   ocr: OcrSettings;
   translation: TranslationSettings;
+  llm: LlmSettings;
   subtitles: SubtitleSettings;
   speech: SpeechSettings;
   ui: UiSettings;

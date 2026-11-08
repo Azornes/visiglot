@@ -49,6 +49,7 @@
   --bg-card: var(--topbar-bg); /* #2c2c2a - identical background as the sidebar */
   --bg-card-hover: #353532;
   --topbar-bg: #2c2c2a;
+  --settings-sidebar-bg: #222220;
   --shadow: 0 8px 24px -18px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 16px 40px -10px rgba(0, 0, 0, 0.7);
   --radius-control: 8px;
@@ -92,6 +93,7 @@
   --bg-card: #ffffff;
   --bg-card-hover: #f3f1ea;
   --topbar-bg: #f6f4ed;
+  --settings-sidebar-bg: #eae7dd;
   --shadow: 0 8px 24px -20px rgba(90, 80, 60, 0.25);
   --shadow-lg: 0 16px 36px -12px rgba(90, 80, 60, 0.25);
 
@@ -129,8 +131,9 @@ body,
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  font-size: 13.5px;
+  font-family: var(--ui-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
+  font-size: var(--ui-font-size, 13.5px);
+  font-weight: var(--ui-font-weight, 400);
   line-height: 1.4;
   user-select: none;
 }
@@ -345,6 +348,54 @@ code, pre, input, textarea {
   background: rgba(0, 0, 0, 0.04);
   color: #52525b;
   border-color: rgba(0, 0, 0, 0.1);
+}
+
+.plugin-badge-local {
+  background: rgba(16, 185, 129, 0.08);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.22);
+}
+:root:not([data-theme="light"]) .plugin-badge-local,
+[data-theme="dark"] .plugin-badge-local {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+.plugin-badge-api {
+  background: rgba(245, 158, 11, 0.08);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.22);
+}
+:root:not([data-theme="light"]) .plugin-badge-api,
+[data-theme="dark"] .plugin-badge-api {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+.plugin-badge-scraper {
+  background: rgba(14, 165, 233, 0.08);
+  color: #0369a1;
+  border: 1px solid rgba(14, 165, 233, 0.22);
+}
+:root:not([data-theme="light"]) .plugin-badge-scraper,
+[data-theme="dark"] .plugin-badge-scraper {
+  background: rgba(14, 165, 233, 0.14);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.plugin-badge-llm {
+  background: rgba(168, 85, 247, 0.08);
+  color: #7e22ce;
+  border: 1px solid rgba(168, 85, 247, 0.22);
+}
+:root:not([data-theme="light"]) .plugin-badge-llm,
+[data-theme="dark"] .plugin-badge-llm {
+  background: rgba(168, 85, 247, 0.14);
+  color: #d8b4fe;
+  border-color: rgba(192, 132, 252, 0.28);
 }
 
 .searchable-select-menu-list::-webkit-scrollbar {
@@ -1376,7 +1427,7 @@ body.resizing-sidebar .app-global-tooltip {
   width: 250px;
   min-width: 250px;
   max-width: 250px;
-  background: var(--topbar-bg);
+  background: var(--settings-sidebar-bg);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -1453,6 +1504,138 @@ body.resizing-sidebar .app-global-tooltip {
 
 .chatgpt-setting-row:last-child {
   border-bottom: none;
+}
+
+/* ChatGPT Slider Control */
+.chatgpt-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--border);
+  outline: none;
+  transition: background 0.15s ease;
+}
+
+.chatgpt-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent, #3b82f6);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.chatgpt-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.55);
+}
+
+.chatgpt-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent, #3b82f6);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+/* ChatGPT Segmented Control (Pills) */
+.chatgpt-segmented-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  background: var(--control-bg, #2a2a28);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  gap: 2px;
+}
+
+.chatgpt-segmented-btn {
+  padding: 4.5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  color: var(--fg-dim);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  line-height: 1.2;
+}
+
+.chatgpt-segmented-btn:hover {
+  color: var(--fg-heading);
+}
+
+.chatgpt-segmented-btn.active {
+  background: var(--panel, #383836);
+  color: var(--fg-heading);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="light"] .chatgpt-segmented-btn.active {
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* ChatGPT Pill Number Input */
+.chatgpt-pix-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--control-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.chatgpt-pix-input:focus-within {
+  border-color: var(--accent, #3b82f6);
+}
+
+/* Pointer cursors mode */
+[data-pointer-cursors="true"] button,
+[data-pointer-cursors="true"] [role="button"],
+[data-pointer-cursors="true"] a,
+[data-pointer-cursors="true"] select,
+[data-pointer-cursors="true"] input[type="checkbox"],
+[data-pointer-cursors="true"] input[type="radio"],
+[data-pointer-cursors="true"] input[type="range"],
+[data-pointer-cursors="true"] label,
+[data-pointer-cursors="true"] .cursor-pointer,
+[data-pointer-cursors="true"] .chatgpt-setting-row,
+[data-pointer-cursors="true"] .chatgpt-nav-item {
+  cursor: pointer !important;
+}
+
+/* Reduced motion mode */
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Translucent frosted sidebar */
+[data-translucent-sidebar="true"] .chatgpt-settings-sidebar,
+[data-translucent-sidebar="true"] .app-sidebar {
+  background: color-mix(in srgb, var(--settings-sidebar-bg, #222220) 72%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 
 .settings-card {
@@ -2018,8 +2201,12 @@ body.resizing-sidebar .app-global-tooltip {
    Typography & Keyboard Shortcuts (Agent Monitor Style)
    ========================================================================== */
 
+code, pre, .font-mono {
+  font-family: var(--code-font-family, ui-monospace, 'Cascadia Code', 'Consolas', monospace);
+}
+
 kbd {
-  font-family: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+  font-family: var(--code-font-family, ui-monospace, 'Cascadia Code', 'Consolas', monospace);
   font-size: 11px;
   font-weight: 600;
   padding: 2.5px 6.5px;
