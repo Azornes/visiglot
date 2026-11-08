@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Film, X, Check, Loader2, FileText, AlertCircle } from 'lucide-react';
+import { Film, Check, Loader2, FileText, AlertCircle } from 'lucide-react';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
+import { Modal } from '../common/Modal';
 import type { SubtitleTrackInfo } from '../../types';
 
 interface VideoExtractDialogProps {
@@ -90,126 +91,111 @@ export const VideoExtractDialog = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] bg-[var(--bg-header)]">
-          <div className="flex items-center gap-2">
-            <Film size={15} color="var(--accent)" />
-            <h3 className="text-sm font-semibold text-[var(--fg)]">
-              Wyodrębnij napisy z pliku wideo (FFmpeg)
-            </h3>
-          </div>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Wyodrębnij napisy z pliku wideo (FFmpeg)"
+      icon={<Film size={15} color="var(--accent)" />}
+      maxWidth="512px"
+      footer={
+        <div className="flex items-center justify-end gap-2 w-full">
           <button
             type="button"
             onClick={onClose}
-            className="icon-btn"
-            style={{ width: '26px', height: '26px' }}
+            disabled={isExtracting}
+            className="btn-secondary text-xs py-2 px-3 cursor-pointer"
           >
-            <X size={14} />
+            Anuluj
+          </button>
+          <button
+            type="button"
+            onClick={handleExtract}
+            disabled={tracks.length === 0 || isExtracting}
+            className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold cursor-pointer"
+          >
+            {isExtracting ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                <span>Wyodrębnianie napisów...</span>
+              </>
+            ) : (
+              <>
+                <Check size={14} />
+                <span>Wyodrębnij i Załaduj</span>
+              </>
+            )}
           </button>
         </div>
-
-        {/* Body */}
-        <div className="p-3.5 flex flex-col gap-2.5">
-          <div className="form-group">
-            <label className="form-label text-xs">Ścieżka pliku wideo (MKV, MP4):</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                readOnly
-                value={videoPath}
-                placeholder="Wybierz plik wideo..."
-                className="form-input text-xs font-mono flex-1 truncate"
-              />
-              <button
-                type="button"
-                onClick={handlePickVideo}
-                className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <Film size={13} />
-                <span>Przeglądaj...</span>
-              </button>
-            </div>
-          </div>
-
-          {isLoading ? (
-            <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs text-[var(--fg-dim)]">
-              <Loader2 size={20} className="animate-spin text-[var(--accent)]" />
-              <span>Skanowanie ścieżek napisów w kontenerze FFmpeg...</span>
-            </div>
-          ) : tracks.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <label className="form-label text-xs">
-                Dostępne ścieżki napisów ({tracks.length}):
-              </label>
-              <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-1">
-                {tracks.map((t) => (
-                  <label
-                    key={t.track_index}
-                    className={`flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                      selectedTrackIndex === t.track_index
-                        ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-semibold'
-                        : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 truncate">
-                      <input
-                        type="radio"
-                        name="subtitle_track"
-                        checked={selectedTrackIndex === t.track_index}
-                        onChange={() => setSelectedTrackIndex(t.track_index)}
-                      />
-                      <FileText size={14} color="var(--accent)" />
-                      <span className="truncate">{t.display_name}</span>
-                    </div>
-                    <span className="text-[10.5px] uppercase font-mono px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)]">
-                      {t.codec_name}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {errorMessage && (
-            <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2">
-              <AlertCircle size={15} className="shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Action Footer */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
+      }
+    >
+      <div className="flex flex-col gap-2.5">
+        <div className="form-group">
+          <label className="form-label text-xs">Ścieżka pliku wideo (MKV, MP4):</label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              readOnly
+              value={videoPath}
+              placeholder="Wybierz plik wideo..."
+              className="form-input text-xs font-mono flex-1 truncate"
+            />
             <button
               type="button"
-              onClick={onClose}
-              disabled={isExtracting}
-              className="btn-secondary text-xs py-2 px-3"
+              onClick={handlePickVideo}
+              className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              Anuluj
-            </button>
-            <button
-              type="button"
-              onClick={handleExtract}
-              disabled={tracks.length === 0 || isExtracting}
-              className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>Wyodrębnianie napisów...</span>
-                </>
-              ) : (
-                <>
-                  <Check size={14} />
-                  <span>Wyodrębnij i Załaduj</span>
-                </>
-              )}
+              <Film size={13} />
+              <span>Przeglądaj...</span>
             </button>
           </div>
         </div>
+
+        {isLoading ? (
+          <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs text-[var(--fg-dim)]">
+            <Loader2 size={20} className="animate-spin text-[var(--accent)]" />
+            <span>Skanowanie ścieżek napisów w kontenerze FFmpeg...</span>
+          </div>
+        ) : tracks.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <label className="form-label text-xs">
+              Dostępne ścieżki napisów ({tracks.length}):
+            </label>
+            <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-1">
+              {tracks.map((t) => (
+                <label
+                  key={t.track_index}
+                  className={`flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
+                    selectedTrackIndex === t.track_index
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-semibold'
+                      : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <input
+                      type="radio"
+                      name="subtitle_track"
+                      checked={selectedTrackIndex === t.track_index}
+                      onChange={() => setSelectedTrackIndex(t.track_index)}
+                    />
+                    <FileText size={14} color="var(--accent)" />
+                    <span className="truncate">{t.display_name}</span>
+                  </div>
+                  <span className="text-[10.5px] uppercase font-mono px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)]">
+                    {t.codec_name}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {errorMessage && (
+          <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2">
+            <AlertCircle size={15} className="shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 };
