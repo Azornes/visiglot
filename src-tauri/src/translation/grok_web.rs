@@ -8,6 +8,7 @@ pub struct GrokWebTranslator {
     pub custom_browser_path: String,
     pub port: u16,
     pub target_url: String,
+    pub system_prompt: Option<String>,
 }
 
 impl GrokWebTranslator {
@@ -16,6 +17,16 @@ impl GrokWebTranslator {
         custom_browser_path: String,
         port: u16,
         target_url: String,
+    ) -> Self {
+        Self::new_with_prompt(browser_type, custom_browser_path, port, target_url, None)
+    }
+
+    pub fn new_with_prompt(
+        browser_type: String,
+        custom_browser_path: String,
+        port: u16,
+        target_url: String,
+        system_prompt: Option<String>,
     ) -> Self {
         Self {
             browser_type,
@@ -26,6 +37,7 @@ impl GrokWebTranslator {
             } else {
                 target_url
             },
+            system_prompt,
         }
     }
 }
@@ -46,7 +58,12 @@ impl TranslationProvider for GrokWebTranslator {
         to_lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let prompt = if text.contains("\n1.") || text.starts_with("1.") {
+            let prompt = if let Some(sys) = &self.system_prompt {
+                format!(
+                    "{}\n\nTranslate the following numbered lines into {}. Keep the exact same numbering format (1., 2., 3., etc.). Return ONLY the numbered translations, nothing else:\n\n{}",
+                    sys, to_lang, text
+                )
+            } else if text.contains("\n1.") || text.starts_with("1.") {
                 // Paczka napisów z numeracją linii
                 format!(
                     "Translate the following numbered lines into {}. Keep the exact same numbering format (1., 2., 3., etc.). Return ONLY the numbered translations, nothing else:\n\n{}",
