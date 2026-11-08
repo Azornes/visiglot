@@ -1,7 +1,8 @@
 use crate::dynamic_extensions::{
-    evaluate_module_or_script, execute_quickjs_task, js_error, resolve_possible_promise,
+    call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
+    extract_text_or_fields,
 };
-use rquickjs::{Ctx, Function, Result as QResult, Value};
+use rquickjs::{Ctx, Result as QResult, Value};
 
 #[derive(Clone, Default)]
 pub struct DynamicScriptEngine;
@@ -47,47 +48,18 @@ fn evaluate_translate_script<'js>(
     let translator_val = evaluate_module_or_script(ctx, script, "translate")?;
     let context_obj: Value<'js> = ctx.globals().get("context")?;
 
-    let call_res = if let Some(func) = translator_val.as_function() {
-        func.call::<_, Value<'js>>((text, from_lang, to_lang, context_obj))?
-    } else if let Some(obj) = translator_val.as_object() {
-        if let Ok(translate_func) = obj.get::<_, Function>("translate") {
-            translate_func.call::<_, Value<'js>>((text, from_lang, to_lang, context_obj))?
-        } else {
-            return js_error(ctx, "Eksportowany obiekt wtyczki nie posiada metody 'translate'");
-        }
-    } else {
-        return js_error(
-            ctx,
-            "Skrypt wtyczki nie eksportuje funkcji ani obiektu z metodą 'translate'",
-        );
-    };
-
-    let final_value = resolve_possible_promise(call_res)?;
-
-    if let Some(s) = final_value.as_string() {
-        return s.to_string();
-    }
-
-    if let Some(obj) = final_value.as_object() {
-        if let Ok(t) = obj.get::<_, String>("translatedText") {
-            return Ok(t);
-        }
-        if let Ok(t) = obj.get::<_, String>("translated_text") {
-            return Ok(t);
-        }
-        if let Ok(t) = obj.get::<_, String>("translation") {
-            return Ok(t);
-        }
-        if let Ok(t) = obj.get::<_, String>("result") {
-            return Ok(t);
-        }
-        if let Ok(t) = obj.get::<_, String>("text") {
-            return Ok(t);
-        }
-    }
-
-    js_error(
+    let final_val = call_exported_entrypoint(
         ctx,
+        translator_val,
+        &["translate"],
+        (text, from_lang, to_lang, context_obj),
+    )?;
+
+    extract_text_or_fields(
+        ctx,
+        final_val,
+        &["translatedText", "translated_text", "translation", "result", "text"],
+        None,
         "Metoda 'translate' musi zwrócić string lub obiekt z polem 'translatedText' / 'result'",
     )
 }

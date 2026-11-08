@@ -470,6 +470,70 @@ pub fn resolve_possible_promise<'js>(val: Value<'js>) -> QResult<Value<'js>> {
     }
 }
 
+pub fn call_exported_entrypoint<'js, A: rquickjs::function::IntoArgs<'js>>(
+    ctx: &Ctx<'js>,
+    val: Value<'js>,
+    method_names: &[&str],
+    args: A,
+) -> QResult<Value<'js>> {
+    let call_res = if let Some(func) = val.as_function() {
+        func.call::<_, Value<'js>>(args)?
+    } else if let Some(obj) = val.as_object() {
+        let mut target_func: Option<Function<'js>> = None;
+        for &method in method_names {
+            if let Ok(func) = obj.get::<_, Function<'js>>(method) {
+                target_func = Some(func);
+                break;
+            }
+        }
+        if let Some(func) = target_func {
+            func.call::<_, Value<'js>>(args)?
+        } else {
+            return js_error(
+                ctx,
+                &format!("Eksportowany obiekt wtyczki nie posiada żadnej z metod: {:?}", method_names),
+            );
+        }
+    } else {
+        return js_error(
+            ctx,
+            &format!("Skrypt wtyczki nie eksportuje funkcji ani obiektu z metodami: {:?}", method_names),
+        );
+    };
+
+    resolve_possible_promise(call_res)
+}
+
+pub fn extract_text_or_fields<'js>(
+    ctx: &Ctx<'js>,
+    val: Value<'js>,
+    candidate_fields: &[&str],
+    serialize_if_key: Option<&str>,
+    error_msg: &str,
+) -> QResult<String> {
+    if let Some(s) = val.as_string() {
+        return s.to_string();
+    }
+
+    if let Some(obj) = val.as_object() {
+        if let Some(key) = serialize_if_key {
+            if obj.contains_key(key).unwrap_or(false) {
+                let json_fn: Function = ctx.eval("JSON.stringify")?;
+                let json_str: String = json_fn.call((obj.clone(),))?;
+                return Ok(json_str);
+            }
+        }
+
+        for &field in candidate_fields {
+            if let Ok(text) = obj.get::<_, String>(field) {
+                return Ok(text);
+            }
+        }
+    }
+
+    js_error(ctx, error_msg)
+}
+
 pub async fn execute_quickjs_task<F, R>(
     client: reqwest::Client,
     log_tag: &'static str,
