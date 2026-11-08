@@ -222,7 +222,9 @@ pub async fn simulate_ctrl_c() {}
 #[cfg(not(windows))]
 pub async fn simulate_ctrl_v() {}
 
-pub async fn trigger_selection_translate(app_handle: &AppHandle) {
+/// Przechwytuje bieżące zaznaczenie tekstu użytkownika: zwalnia klawisze modyfikatorów,
+/// symuluje Ctrl+C i oczekuje do 350 ms na zaktualizowanie bufora schowka przez system operacyjny.
+pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
     #[cfg(windows)]
     let initial_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
 
@@ -238,7 +240,6 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
     }
 
     // 2. Wait up to 350ms for clipboard sequence number to change and text to appear
-    let mut captured_text = None;
     let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(350);
 
     while tokio::time::Instant::now() < deadline {
@@ -255,12 +256,41 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
             if let Ok(t) = app_handle.clipboard().read_text() {
                 let trimmed = t.trim();
                 if !trimmed.is_empty() {
-                    captured_text = Some(trimmed.to_string());
-                    break;
+                    return Some(trimmed.to_string());
                 }
             }
         }
     }
+
+    None
+}
+
+/// Zapisuje tekst do schowka systemowego, czeka 50ms na zatwierdzenie bufora przez OS
+/// i symuluje skrót Ctrl+V w aktywnym oknie docelowym.
+pub async fn paste_text_to_focused_window(
+    app_handle: &AppHandle,
+    text: &str,
+) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+
+    app_handle
+        .clipboard()
+        .write_text(text.to_string())
+        .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
+
+    // Short sleep to ensure OS clipboard commitment
+    tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+
+    #[cfg(windows)]
+    simulate_ctrl_v().await;
+
+    Ok(())
+}
+
+pub async fn trigger_selection_translate(app_handle: &AppHandle) {
+    let captured_text = capture_selected_text(app_handle).await;
 
     // 3. Get cursor position
     let (cx, cy) = get_cursor_pos();
@@ -277,8 +307,10 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
         }),
     };
 
-    // 5. If quick-popup window exists, position and show it
-    if let Some(popup) = app_handle.get_webview_window("quick-popup") {
+    // 5. If quick-popup window exists (or can be created), position and show it
+    let popup_opt = app_handle.get_webview_window("quick-popup")
+        .or_else(|| crate::get_or_create_quick_popup(app_handle).ok());
+    if let Some(popup) = popup_opt {
         let _ = popup.set_position(tauri::PhysicalPosition::new(cx + 10, cy + 10));
         let _ = popup.show();
         let _ = popup.set_focus();
@@ -290,46 +322,7 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
 }
 
 pub async fn trigger_selection_replace(app_handle: &AppHandle) {
-    #[cfg(windows)]
-    let initial_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
-
-    // 1. Wait briefly for modifier release and then simulate Ctrl+C
-    #[cfg(windows)]
-    {
-        wait_for_modifiers_release().await;
-        simulate_ctrl_c().await;
-    }
-    #[cfg(not(windows))]
-    {
-        simulate_ctrl_c().await;
-    }
-
-    // 2. Wait up to 350ms for clipboard sequence number to change and text to appear
-    let mut captured_text = None;
-    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(350);
-
-    while tokio::time::Instant::now() < deadline {
-        tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
-
-        #[cfg(windows)]
-        let current_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
-        #[cfg(windows)]
-        let changed = current_seq != initial_seq;
-        #[cfg(not(windows))]
-        let changed = true;
-
-        if changed {
-            if let Ok(t) = app_handle.clipboard().read_text() {
-                let trimmed = t.trim();
-                if !trimmed.is_empty() {
-                    captured_text = Some(trimmed.to_string());
-                    break;
-                }
-            }
-        }
-    }
-
-    let text = match captured_text {
+    let text = match capture_selected_text(app_handle).await {
         Some(t) => t,
         None => {
             log::warn!("[SelectionReplace] No text selection detected or Ctrl+C didn't update clipboard.");
@@ -361,20 +354,12 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
                 text.len()
             );
 
-            // 4. Put translated text into clipboard
-            if let Err(e) = app_handle.clipboard().write_text(translated.clone()) {
-                log::error!("[SelectionReplace] Failed to write translated text to clipboard: {}", e);
+            if let Err(e) = paste_text_to_focused_window(app_handle, &translated).await {
+                log::error!("[SelectionReplace] Failed to paste translated text: {}", e);
                 return;
             }
 
-            // 5. Short sleep to ensure OS clipboard commitment
-            tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
-
-            // 6. Simulate Ctrl+V to paste & replace original selection
-            #[cfg(windows)]
-            simulate_ctrl_v().await;
-
-            // 7. Emit event so UI can play a chime or log history
+            // Emit event so UI can play a chime or log history
             let _ = app_handle.emit(
                 "selection-replaced",
                 serde_json::json!({
@@ -392,5 +377,18 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
         Err(e) => {
             log::error!("[SelectionReplace] Translation failed: {}", e);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_cursor_pos_does_not_panic() {
+        let (x, y) = get_cursor_pos();
+        // Cursor positions on any OS must be within reasonable screen coordinate bounds or default (200, 200)
+        assert!(x >= -100_000 && x <= 100_000);
+        assert!(y >= -100_000 && y <= 100_000);
     }
 }
