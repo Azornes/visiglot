@@ -14,7 +14,7 @@ pub mod windows_ocr;
 pub use baidu::BaiduAipOcr;
 pub use capture2text::Capture2TextOcr;
 pub use cleaner::clean_ocr_text;
-pub use dynamic::{DynamicOcrInfo, DynamicOcrManager, DynamicOcrProvider};
+pub use dynamic::{DynamicExtensionInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use google_vision::GoogleVisionOcr;
 pub use native_plugin::NativePluginOcr;
 pub use rapid_ocr::RapidOcr;

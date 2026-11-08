@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
 import { api } from '../../api/tauri';
-import type { AppSettings, DynamicTranslatorInfo } from '../../types';
+import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
   getLanguageDisplayName,
   normalizeLanguageCode,
@@ -22,7 +22,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const [sourceText, setSourceText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [activeProvider, setActiveProvider] = useState(settings.translation.active_provider || 'GoogleFree');
-  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
+  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedSource, setCopiedSource] = useState(false);
@@ -344,7 +344,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             onClick={replaceInTargetWindow}
             disabled={!translatedText.trim() || isLoading}
             className="flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] hover:text-[var(--accent)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
-            title="Zastąp zaznaczony tekst w oknie docelowym (wkleja przez Ctrl+V)"
+            title="Zastąp zaznaczony tekst w oknie docelowym"
           >
             <ArrowRightLeft size={12} className="text-[var(--accent)]" />
             <span>Zastąp</span>

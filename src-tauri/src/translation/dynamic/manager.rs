@@ -1,19 +1,19 @@
+use crate::dynamic_extensions::{
+    default_extensions_dir as resolve_default_dir,
+    load_single_extension,
+    project_extensions_dir as resolve_project_dir,
+    DynamicExtensionInfo,
+    DynamicExtensionManifest,
+    LoadedDynamicExtension,
+};
 use super::engine::DynamicScriptEngine;
-use super::manifest::{DynamicTranslatorInfo, DynamicTranslatorManifest};
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
 
-#[derive(Clone)]
-pub struct LoadedDynamicTranslator {
-    pub manifest: DynamicTranslatorManifest,
-    pub script_code: String,
-    pub dir_path: PathBuf,
-}
-
 pub struct DynamicTranslatorManager {
-    providers: RwLock<HashMap<String, LoadedDynamicTranslator>>,
+    providers: RwLock<HashMap<String, LoadedDynamicExtension>>,
     engine: DynamicScriptEngine,
     extensions_dir: PathBuf,
     client: reqwest::Client,
@@ -22,40 +22,11 @@ pub struct DynamicTranslatorManager {
 static MANAGER: OnceLock<DynamicTranslatorManager> = OnceLock::new();
 
 pub fn default_extensions_dir() -> PathBuf {
-    let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-    let new_dir = base.join("visiglot").join("extensions").join("translators");
-    let old_dir = base.join("ocr-subtitle-translator").join("extensions").join("translators");
-    if !new_dir.exists() && old_dir.exists() {
-        return old_dir;
-    }
-    new_dir
+    resolve_default_dir("translators")
 }
 
 pub fn project_extensions_dir() -> Option<PathBuf> {
-    // 1. Relatywny katalog roboczy projektu
-    let cwd_ext = PathBuf::from("extensions").join("translators");
-    if cwd_ext.is_dir() {
-        return Some(cwd_ext);
-    }
-    // 2. Relatywnie do src-tauri (gdy testy są odpalane bezpośrednio w src-tauri)
-    let parent_ext = PathBuf::from("..").join("extensions").join("translators");
-    if parent_ext.is_dir() {
-        return Some(parent_ext);
-    }
-    // 3. Obok pliku wykonywalnego / w zasobach bundlera
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(parent) = exe_path.parent() {
-            let next_to_exe = parent.join("extensions").join("translators");
-            if next_to_exe.is_dir() {
-                return Some(next_to_exe);
-            }
-            let resources_ext = parent.join("resources").join("extensions").join("translators");
-            if resources_ext.is_dir() {
-                return Some(resources_ext);
-            }
-        }
-    }
-    None
+    resolve_project_dir("translators")
 }
 
 impl DynamicTranslatorManager {
@@ -85,26 +56,21 @@ impl DynamicTranslatorManager {
                 for entry in entries.flatten() {
                     let path = entry.path();
                     if path.is_dir() {
-                        let manifest_path = path.join("manifest.json");
-                        let script_path = path.join("provider.js");
-
-                        if manifest_path.exists() && script_path.exists() {
-                            if let Ok(provider) = self.load_single_extension(&path, &manifest_path, &script_path) {
-                                log::info!(
-                                    "[DynamicTranslatorManager] Załadowano wtyczkę z projektu '{}' v{} ({})",
-                                    provider.manifest.name,
-                                    provider.manifest.version,
-                                    provider.manifest.id
-                                );
-                                loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                            }
+                        if let Ok(provider) = load_single_extension(&path) {
+                            log::info!(
+                                "[DynamicTranslatorManager] Załadowano wtyczkę z projektu '{}' v{} ({})",
+                                provider.manifest.name,
+                                provider.manifest.version,
+                                provider.manifest.id
+                            );
+                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
                         }
                     }
                 }
             }
         }
 
-        // 2. Załaduj wtyczki z katalogu użytkownika (AppData), które mogą nadpisywać domyślne
+        // 2. Załaduj wtyczki z katalogu użytkownika (AppData)
         if !self.extensions_dir.exists() {
             let _ = fs::create_dir_all(&self.extensions_dir);
         }
@@ -113,27 +79,22 @@ impl DynamicTranslatorManager {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    let manifest_path = path.join("manifest.json");
-                    let script_path = path.join("provider.js");
-
-                    if manifest_path.exists() && script_path.exists() {
-                        match self.load_single_extension(&path, &manifest_path, &script_path) {
-                            Ok(provider) => {
-                                log::info!(
-                                    "[DynamicTranslatorManager] Załadowano wtyczkę z AppData '{}' v{} ({})",
-                                    provider.manifest.name,
-                                    provider.manifest.version,
-                                    provider.manifest.id
-                                );
-                                loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                            }
-                            Err(err) => {
-                                log::error!(
-                                    "[DynamicTranslatorManager] Błąd ładowania wtyczki z {}: {}",
-                                    path.display(),
-                                    err
-                                );
-                            }
+                    match load_single_extension(&path) {
+                        Ok(provider) => {
+                            log::info!(
+                                "[DynamicTranslatorManager] Załadowano wtyczkę z AppData '{}' v{} ({})",
+                                provider.manifest.name,
+                                provider.manifest.version,
+                                provider.manifest.id
+                            );
+                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
+                        }
+                        Err(err) => {
+                            log::error!(
+                                "[DynamicTranslatorManager] Błąd ładowania wtyczki z {}: {}",
+                                path.display(),
+                                err
+                            );
                         }
                     }
                 }
@@ -147,28 +108,7 @@ impl DynamicTranslatorManager {
         Ok(count)
     }
 
-    fn load_single_extension(
-        &self,
-        dir_path: &Path,
-        manifest_path: &Path,
-        script_path: &Path,
-    ) -> Result<LoadedDynamicTranslator, String> {
-        let manifest_content = fs::read_to_string(manifest_path)
-            .map_err(|e| format!("Błąd odczytu manifest.json: {e}"))?;
-        let manifest: DynamicTranslatorManifest = serde_json::from_str(&manifest_content)
-            .map_err(|e| format!("Błąd parsowania manifest.json: {e}"))?;
-
-        let script_code = fs::read_to_string(script_path)
-            .map_err(|e| format!("Błąd odczytu provider.js: {e}"))?;
-
-        Ok(LoadedDynamicTranslator {
-            manifest,
-            script_code,
-            dir_path: dir_path.to_path_buf(),
-        })
-    }
-
-    pub fn get_translator(&self, id: &str) -> Option<LoadedDynamicTranslator> {
+    pub fn get_translator(&self, id: &str) -> Option<LoadedDynamicExtension> {
         let lock = self.providers.read().ok()?;
         let clean_id = id.trim().to_lowercase();
         lock.get(&clean_id).cloned()
@@ -200,25 +140,15 @@ impl DynamicTranslatorManager {
             .await
     }
 
-    pub fn list(&self) -> Vec<DynamicTranslatorInfo> {
+    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
         let lock = match self.providers.read() {
             Ok(guard) => guard,
             Err(_) => return Vec::new(),
         };
 
-        let mut list: Vec<DynamicTranslatorInfo> = lock
+        let mut list: Vec<DynamicExtensionInfo> = lock
             .values()
-            .map(|p| DynamicTranslatorInfo {
-                id: p.manifest.id.clone(),
-                name: p.manifest.name.clone(),
-                version: p.manifest.version.clone(),
-                description: p.manifest.description.clone(),
-                author: p.manifest.author.clone(),
-                enabled: p.manifest.enabled,
-                priority: p.manifest.priority,
-                supported_languages: p.manifest.supported_languages.clone(),
-                path: p.dir_path.to_string_lossy().to_string(),
-            })
+            .map(|p| p.to_info())
             .collect();
 
         list.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.name.cmp(&b.name)));
@@ -229,8 +159,8 @@ impl DynamicTranslatorManager {
         &self,
         manifest_json: &str,
         script_code: &str,
-    ) -> Result<DynamicTranslatorInfo, String> {
-        let manifest: DynamicTranslatorManifest = serde_json::from_str(manifest_json)
+    ) -> Result<DynamicExtensionInfo, String> {
+        let manifest: DynamicExtensionManifest = serde_json::from_str(manifest_json)
             .map_err(|e| format!("Nieprawidłowy format manifest.json: {e}"))?;
 
         if manifest.id.trim().is_empty()
@@ -257,7 +187,7 @@ impl DynamicTranslatorManager {
         fs::write(&script_path, script_code)
             .map_err(|e| format!("Błąd zapisu provider.js: {e}"))?;
 
-        let loaded = LoadedDynamicTranslator {
+        let loaded = LoadedDynamicExtension {
             manifest: manifest.clone(),
             script_code: script_code.to_string(),
             dir_path: provider_dir.clone(),
@@ -266,17 +196,7 @@ impl DynamicTranslatorManager {
         let mut lock = self.providers.write().unwrap();
         lock.insert(manifest.id.to_lowercase(), loaded);
 
-        Ok(DynamicTranslatorInfo {
-            id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            description: manifest.description,
-            author: manifest.author,
-            enabled: manifest.enabled,
-            priority: manifest.priority,
-            supported_languages: manifest.supported_languages,
-            path: provider_dir.to_string_lossy().to_string(),
-        })
+        Ok(DynamicExtensionInfo::from_manifest(&manifest, &provider_dir))
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
@@ -299,7 +219,7 @@ pub fn get_manager() -> &'static DynamicTranslatorManager {
     })
 }
 
-pub fn get_dynamic_translators() -> Vec<DynamicTranslatorInfo> {
+pub fn get_dynamic_translators() -> Vec<DynamicExtensionInfo> {
     get_manager().list()
 }
 
@@ -416,7 +336,6 @@ mod tests {
         let script = r#"
         export default {
             async translate(text, fromLang, toLang, context) {
-                // Test dummy fetch response headers structure
                 const dummyResp = {
                     headers: {
                         get: function(name) {
@@ -583,26 +502,5 @@ mod tests {
         assert!(mgr.get_translator("custom-mock").is_none());
 
         let _ = fs::remove_dir_all(&temp_dir);
-    }
-
-    #[tokio::test]
-    async fn test_live_mymemory_dynamic_translation() {
-        let mgr = get_manager();
-        let res = mgr.translate("mymemory", "hello world", "en", "pl").await;
-        // MyMemory should return translated text
-        if let Ok(translated) = res {
-            println!("MyMemory translated result: {translated}");
-            assert!(!translated.is_empty());
-        }
-    }
-
-    #[tokio::test]
-    async fn test_live_bing_dynamic_translation() {
-        let mgr = get_manager();
-        let res = mgr.translate("bing", "hello world", "en", "pl").await;
-        if let Ok(translated) = res {
-            println!("Bing translated result: {translated}");
-            assert!(!translated.is_empty());
-        }
     }
 }

@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DynamicTranslatorManifest {
+pub struct DynamicExtensionManifest {
     pub id: String,
     pub name: String,
     #[serde(default = "default_version")]
@@ -33,7 +34,7 @@ fn default_priority() -> i32 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DynamicTranslatorInfo {
+pub struct DynamicExtensionInfo {
     pub id: String,
     pub name: String,
     pub version: String,
@@ -43,4 +44,20 @@ pub struct DynamicTranslatorInfo {
     pub priority: i32,
     pub supported_languages: Option<Vec<String>>,
     pub path: String,
+}
+
+impl DynamicExtensionInfo {
+    pub fn from_manifest(manifest: &DynamicExtensionManifest, path: &PathBuf) -> Self {
+        Self {
+            id: manifest.id.clone(),
+            name: manifest.name.clone(),
+            version: manifest.version.clone(),
+            description: manifest.description.clone(),
+            author: manifest.author.clone(),
+            enabled: manifest.enabled,
+            priority: manifest.priority,
+            supported_languages: manifest.supported_languages.clone(),
+            path: path.to_string_lossy().to_string(),
+        }
+    }
 }

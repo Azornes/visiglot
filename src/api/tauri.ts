@@ -2,8 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AppSettings,
   ChunkTranslationResponse,
-  DynamicOcrInfo,
-  DynamicTranslatorInfo,
+  DynamicExtensionInfo,
   FullScreenCaptureResult,
   GrokWebStatus,
   HookProcessInfo,
@@ -95,12 +94,12 @@ export const api = {
     });
   },
 
-  async getDynamicOcrEngines(): Promise<DynamicOcrInfo[]> {
-    return await invoke<DynamicOcrInfo[]>('get_dynamic_ocr_engines');
+  async getDynamicOcrEngines(): Promise<DynamicExtensionInfo[]> {
+    return await invoke<DynamicExtensionInfo[]>('get_dynamic_ocr_engines');
   },
 
-  async reloadDynamicOcrEngines(): Promise<DynamicOcrInfo[]> {
-    return await invoke<DynamicOcrInfo[]>('reload_dynamic_ocr_engines');
+  async reloadDynamicOcrEngines(): Promise<DynamicExtensionInfo[]> {
+    return await invoke<DynamicExtensionInfo[]>('reload_dynamic_ocr_engines');
   },
 
   async toggleDynamicOcrEngine(id: string, enabled: boolean): Promise<boolean> {
@@ -237,12 +236,12 @@ export const api = {
     });
   },
 
-  async getDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
-    return await invoke<DynamicTranslatorInfo[]>('get_dynamic_translators');
+  async getDynamicTranslators(): Promise<DynamicExtensionInfo[]> {
+    return await invoke<DynamicExtensionInfo[]>('get_dynamic_translators');
   },
 
-  async reloadDynamicTranslators(): Promise<DynamicTranslatorInfo[]> {
-    return await invoke<DynamicTranslatorInfo[]>('reload_dynamic_translators');
+  async reloadDynamicTranslators(): Promise<DynamicExtensionInfo[]> {
+    return await invoke<DynamicExtensionInfo[]>('reload_dynamic_translators');
   },
 
   // Native Plugins (.dll via abi_stable) Commands

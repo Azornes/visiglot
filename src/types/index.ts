@@ -309,19 +309,7 @@ export interface QueueItem {
   error?: string;
 }
 
-export interface DynamicTranslatorInfo {
-  id: string;
-  name: string;
-  version: string;
-  description?: string;
-  author?: string;
-  enabled: boolean;
-  priority: number;
-  supportedLanguages?: string[];
-  path: string;
-}
-
-export interface DynamicOcrInfo {
+export interface DynamicExtensionInfo {
   id: string;
   name: string;
   version: string;
@@ -341,6 +329,7 @@ export interface NativePluginInfo {
   has_ocr: boolean;
   has_translator: boolean;
   has_speech?: boolean;
+  has_text_hook?: boolean;
 }
 
 export interface MultiTranslationResult {

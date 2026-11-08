@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -38,8 +39,7 @@ import { logger } from '../../services/logger';
 import type {
   AppSettings,
   ClipboardCapturedPayload,
-  DynamicOcrInfo,
-  DynamicTranslatorInfo,
+  DynamicExtensionInfo,
   FullScreenCaptureResult,
   HookProcessInfo,
   HookStatus,
@@ -91,6 +91,8 @@ export const OcrView = ({
   onShowToast,
   onOpenLogViewer,
 }: OcrViewProps) => {
+  const { t } = useTranslation();
+
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
 
@@ -233,8 +235,8 @@ export const OcrView = ({
 
   // Screen selection state
   const [captureModalData, setCaptureModalData] = useState<FullScreenCaptureResult | null>(null);
-  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicTranslatorInfo[]>([]);
-  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicOcrInfo[]>([]);
+  const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
+  const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicExtensionInfo[]>([]);
 
   const availableOcrEngines = [
     { id: 'windows_ocr', label: 'Windows OCR', tag: 'Offline' },
@@ -1687,7 +1689,7 @@ export const OcrView = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Pojedynczy silnik OCR (szybki, standardowy)"
+                  title={t('tooltips.singleOcrMode')}
                 >
                   <span>Single</span>
                 </button>
@@ -1699,7 +1701,7 @@ export const OcrView = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Porównanie współbieżne wielu silników OCR"
+                  title={t('tooltips.multiOcrMode')}
                 >
                   <span>Multi</span>
                   {isMultiOcr && (
@@ -1767,14 +1769,14 @@ export const OcrView = ({
                           {engine.supportsInPlace ? (
                             <span
                               className="text-[7.5px] font-mono px-1 py-0.2 rounded border bg-purple-500/15 text-purple-300 border-purple-500/30 flex items-center gap-0.5 leading-none shrink-0"
-                              title="Wspiera inteligentne wklejanie w miejsce tekstu (In-Place Gaming HUD) z dopasowaniem tła i fontu"
+                              title={t('tooltips.inPlaceOcrView')}
                             >
                               <Gamepad2 size={7.5} /> In-Place
                             </span>
                           ) : (
                             <span
                               className="text-[7.5px] font-mono px-1 py-0.2 rounded border bg-zinc-500/15 text-zinc-400 border-zinc-500/20 flex items-center gap-0.5 leading-none shrink-0"
-                              title="Działa w trybie pływającego dymka HUD (silnik zwraca płaski tekst bez koordynatów słów)"
+                              title={t('tooltips.floatingHudBubble')}
                             >
                               <MessageSquare size={7.5} /> Dymek
                             </span>
@@ -2094,7 +2096,7 @@ export const OcrView = ({
                     ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
                     : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
-                title="Automatycznie kopiuj przetłumaczony tekst do schowka Windows"
+                title={t('tooltips.autoCopyTranslation')}
               >
                 <Clipboard size={11} className={settings.translation.results_to_clipboard ? 'text-[var(--accent)]' : 'opacity-60'} />
                 <span>Schowek</span>
@@ -2112,7 +2114,7 @@ export const OcrView = ({
                     ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
                     : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
-                title="Pływające okno tłumaczenia HUD z matowym szkłem nad grą"
+                title={t('tooltips.floatingHudOcrView')}
               >
                 <button
                   type="button"
@@ -2144,7 +2146,7 @@ export const OcrView = ({
                   <div className="inline-flex p-0.2 rounded bg-[var(--panel)] border border-[var(--border)] text-[9px] ml-0.5">
                     <button
                       type="button"
-                      title="Wkleja w miejsce tekstu na ekranie (In-Place Gaming HUD - wymaga Windows OCR lub Google Free)"
+                      title={t('tooltips.inPlaceOcrRequires')}
                       onClick={(e) => {
                         e.stopPropagation();
                         onUpdateSettings({
@@ -2166,7 +2168,7 @@ export const OcrView = ({
                     </button>
                     <button
                       type="button"
-                      title="Pływający dymek HUD nad zaznaczonym obszarem (działa z każdym silnikiem)"
+                      title={t('tooltips.floatingHudBubble')}
                       onClick={(e) => {
                         e.stopPropagation();
                         onUpdateSettings({
@@ -2193,7 +2195,7 @@ export const OcrView = ({
                 {settings.translation.game_mode && (settings.translation.game_hud_mode || 'inplace') === 'inplace' && !isCurrentInPlaceSupported && (
                   <span
                     className="inline-flex items-center gap-0.5 text-[8.5px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded cursor-help font-mono"
-                    title="Wybrany silnik OCR zwraca płaski tekst bez koordynatów słów – nakładka wyświetli się w dymku. Aby wklejać bezpośrednio na grafikę, wybierz Windows OCR lub Google Free."
+                    title={t('tooltips.ocrNoCoordsWarning')}
                   >
                     <AlertTriangle size={8.5} className="text-amber-400 shrink-0" />
                     <span>Dymek (brak koord.)</span>
@@ -2279,7 +2281,7 @@ export const OcrView = ({
                         type="button"
                         onClick={swapLanguages}
                         className="w-8 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
-                        title="Zamień języki miejscami"
+                        title={t('tooltips.swapLanguages')}
                       >
                         <ArrowRightLeft size={13} />
                       </button>
@@ -2346,7 +2348,7 @@ export const OcrView = ({
                       type="button"
                       onClick={() => setShowPresetModal(true)}
                       className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-dashed border-[var(--border)] hover:border-[var(--accent)] bg-[var(--control-bg)]/20 hover:bg-[var(--accent)]/10 text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-all cursor-pointer"
-                      title="Zarządzaj presetami językowymi (dodaj bieżącą parę, usuń, edytuj)"
+                      title={t('tooltips.managePresets')}
                     >
                       <Plus size={10} />
                       <span>Dodaj</span>
@@ -2389,7 +2391,7 @@ export const OcrView = ({
                         ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
                         : 'btn-primary hover:brightness-110 active:scale-95'
                     }`}
-                    title="Dyktowanie głosem (Whisper AI)"
+                    title={t('tooltips.voiceDictation')}
                   >
                     {isRecording ? (
                       <>
@@ -2409,7 +2411,7 @@ export const OcrView = ({
                       type="button"
                       onClick={handleDetachProcess}
                       className="h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 bg-red-600/85 hover:bg-red-600 text-white shadow-sm transition-all cursor-pointer"
-                      title="Odłącz od procesu gry"
+                      title={t('tooltips.detachGameHook')}
                     >
                       <Unlink size={11} />
                       <span>Odłącz ({hookStatus.process_name || `PID ${hookStatus.pid}`})</span>
@@ -2422,7 +2424,7 @@ export const OcrView = ({
                         refreshHookableProcesses();
                       }}
                       className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer"
-                      title="Wybierz proces gry do podpięcia hookera tekstu"
+                      title={t('tooltips.selectGameProcess')}
                     >
                       <Gamepad2 size={12} />
                       <span>Podłącz do gry...</span>
@@ -2434,7 +2436,7 @@ export const OcrView = ({
                     onClick={handleStart}
                     disabled={isLoading}
                     className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer"
-                    title="Uruchom rozpoznawanie OCR i tłumaczenie (lub naciśnij Ctrl + Alt + X)"
+                    title={t('tooltips.runOcrTranslate')}
                   >
                     {isLoading ? (
                       <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -2470,7 +2472,7 @@ export const OcrView = ({
                 onClick={() => handleToggleMultiOcr(!isMultiOcr)}
                 className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs ${isMultiOcr ? 'active' : ''}`}
                 style={isMultiOcr ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
-                title="Włącz/wyłącz tryb porównywania wielu silników OCR jednocześnie"
+                title={t('tooltips.toggleMultiEngine')}
               >
                 <Layers size={12} />
                 <span>{isMultiOcr ? 'Multi-Engine' : 'Single'}</span>
@@ -2484,7 +2486,7 @@ export const OcrView = ({
                 onClick={() => setFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
                 disabled={fontSize === 'sm'}
                 className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title="Mniejsza czcionka"
+                title={t('tooltips.decreaseFontSize')}
               >
                 A⁻
               </button>
@@ -2493,7 +2495,7 @@ export const OcrView = ({
                 onClick={() => setFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
                 disabled={fontSize === 'lg'}
                 className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title="Większa czcionka"
+                title={t('tooltips.increaseFontSize')}
               >
                 A⁺
               </button>
@@ -2501,7 +2503,7 @@ export const OcrView = ({
                 type="button"
                 onClick={() => setIsMono((m) => !m)}
                 className={`font-toggle-btn px-1.5 py-0.5 text-xs ${isMono ? 'active' : ''}`}
-                title={isMono ? 'Zmień na font bezszeryfowy' : 'Zmień na font maszynowy (monospace)'}
+                title={isMono ? t('tooltips.fontSans') : t('tooltips.fontMono')}
               >
                 {isMono ? 'Mono' : 'Sans'}
               </button>
@@ -2515,7 +2517,7 @@ export const OcrView = ({
                   onClick={handleSwapTexts}
                   className="icon-btn"
                   style={{ width: '26px', height: '26px' }}
-                  title="Zamień teksty i parę językową miejscami"
+                  title={t('tooltips.swapTexts')}
                 >
                   <ArrowRightLeft size={12} color="var(--accent)" />
                 </button>
@@ -2526,7 +2528,7 @@ export const OcrView = ({
                 onClick={toggleVoiceRecording}
                 className={`icon-btn ${isRecording ? 'text-red-500 bg-red-500/15 border border-red-500/40 animate-pulse' : ''}`}
                 style={{ width: '26px', height: '26px' }}
-                title={isRecording ? 'Zatrzymaj nagrywanie mowy' : 'Dyktuj z mikrofonu (Speech-to-Text)'}
+                title={isRecording ? t('tooltips.stopRecording') : t('tooltips.startRecording')}
               >
                 {isRecording ? <MicOff size={12} color="#ef4444" /> : <Mic size={12} />}
               </button>
@@ -2537,7 +2539,7 @@ export const OcrView = ({
                 disabled={!ocrText.trim()}
                 className="icon-btn"
                 style={{ width: '26px', height: '26px' }}
-                title="Czytaj na głos (TTS)"
+                title={t('tooltips.readAloud')}
               >
                 <Volume2 size={12} />
               </button>
@@ -2548,7 +2550,7 @@ export const OcrView = ({
                 disabled={!ocrText.trim()}
                 className="icon-btn"
                 style={{ width: 'auto', minWidth: '26px', height: '26px', padding: copiedOcr ? '0 5px' : undefined }}
-                title="Kopiuj do schowka"
+                title={t('tooltips.copyToClipboard')}
               >
                 {copiedOcr ? (
                   <span className="copied-badge text-[10px]">
@@ -2574,7 +2576,7 @@ export const OcrView = ({
                 disabled={!ocrText}
                 className="icon-btn"
                 style={{ width: '26px', height: '26px' }}
-                title="Oczyść tekst regułami RegEx i filtrami szumu OCR"
+                title={t('tooltips.cleanTextFilters')}
               >
                 <Sparkles size={12} color="var(--accent)" />
               </button>
@@ -2588,7 +2590,7 @@ export const OcrView = ({
                 disabled={!ocrText && multiOcrResults.length === 0}
                 className="icon-btn"
                 style={{ width: '26px', height: '26px' }}
-                title="Wyczyść tekst OCR"
+                title={t('tooltips.clearOcrText')}
               >
                 <Trash2 size={12} />
               </button>
@@ -2797,7 +2799,7 @@ export const OcrView = ({
                   disabled={isLoading}
                   className="btn-secondary"
                   style={{ padding: '3px 8px', fontSize: '11px' }}
-                  title="Ponów OCR na ostatnio przechwyconym obrazie (bez robienia nowego zrzutu)"
+                  title={t('tooltips.repeatOcrLastImage')}
                 >
                   Ponów OCR
                 </button>
@@ -2833,7 +2835,7 @@ export const OcrView = ({
                 onClick={() => setIsMultiEngine(!isMultiEngine)}
                 className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs ${isMultiEngine ? 'active' : ''}`}
                 style={isMultiEngine ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
-                title="Włącz/wyłącz tryb porównywania wielu silników jednocześnie"
+                title={t('tooltips.toggleMultiEngine')}
               >
                 <Layers size={12} />
                 <span>{isMultiEngine ? 'Multi-Engine' : 'Single'}</span>
@@ -2847,7 +2849,7 @@ export const OcrView = ({
                 onClick={() => setFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
                 disabled={fontSize === 'sm'}
                 className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title="Mniejsza czcionka"
+                title={t('tooltips.decreaseFontSize')}
               >
                 A⁻
               </button>
@@ -2856,7 +2858,7 @@ export const OcrView = ({
                 onClick={() => setFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
                 disabled={fontSize === 'lg'}
                 className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title="Większa czcionka"
+                title={t('tooltips.increaseFontSize')}
               >
                 A⁺
               </button>
@@ -2864,7 +2866,7 @@ export const OcrView = ({
                 type="button"
                 onClick={() => setIsMono((m) => !m)}
                 className={`font-toggle-btn px-1.5 py-0.5 text-xs ${isMono ? 'active' : ''}`}
-                title={isMono ? 'Zmień na font bezszeryfowy' : 'Zmień na font maszynowy (monospace)'}
+                title={isMono ? t('tooltips.fontSans') : t('tooltips.fontMono')}
               >
                 {isMono ? 'Mono' : 'Sans'}
               </button>
@@ -2877,7 +2879,7 @@ export const OcrView = ({
                 disabled={!translatedText.trim()}
                 className="icon-btn"
                 style={{ width: '26px', height: '26px' }}
-                title="Czytaj na głos (TTS)"
+                title={t('tooltips.readAloud')}
               >
                 <Volume2 size={12} />
               </button>
@@ -2888,7 +2890,7 @@ export const OcrView = ({
                 disabled={!translatedText.trim()}
                 className="icon-btn"
                 style={{ width: 'auto', minWidth: '26px', height: '26px', padding: copiedTrans ? '0 5px' : undefined }}
-                title="Kopiuj do schowka"
+                title={t('tooltips.copyToClipboard')}
               >
                 {copiedTrans ? (
                   <span className="copied-badge text-[10px]">
@@ -3123,7 +3125,7 @@ export const OcrView = ({
                 onClick={refreshHookableProcesses}
                 disabled={isFetchingProcesses}
                 className="btn-secondary h-[30px] px-2.5 text-xs flex items-center gap-1.5 shrink-0"
-                title="Odśwież listę procesów"
+                title={t('tooltips.refreshProcesses')}
               >
                 <RefreshCw size={12} className={isFetchingProcesses ? 'animate-spin' : ''} />
                 <span>Odśwież</span>
@@ -3189,7 +3191,7 @@ export const OcrView = ({
                           {proc.is_anticheat_protected && (
                             <span
                               className="inline-flex items-center gap-1 text-[9.5px] px-1.5 py-0.2 rounded font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                              title={`Wykryto system ochrony: ${proc.anticheat_name || 'Anti-Cheat'}. Podpinanie hookera grozi blokadą konta (banem)!`}
+                              title={t('tooltips.antiCheatWarning', { name: proc.anticheat_name || 'Anti-Cheat' })}
                             >
                               <AlertTriangle size={10} />
                               <span>{proc.anticheat_name || 'Anti-Cheat'} (Zalecany OCR)</span>

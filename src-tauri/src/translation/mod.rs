@@ -12,7 +12,7 @@ pub mod trait_def;
 pub use cdp_browser::{CdpBrowserManager, GrokWebStatus};
 pub use custom_llm::CustomLlmTranslator;
 pub use deepl::DeepLTranslator;
-pub use dynamic::{DynamicTranslatorInfo, DynamicTranslatorManager, DynamicTranslatorProvider};
+pub use dynamic::{DynamicExtensionInfo, DynamicTranslatorManager, DynamicTranslatorProvider};
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
 pub use grok_web::GrokWebTranslator;
