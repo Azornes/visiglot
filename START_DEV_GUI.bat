@@ -97,9 +97,11 @@ call :check_running_process "ocr_subtitle_translator.exe"
 echo %C_CYAN%[PORT-CHECK]%C_RESET% Sprawdzanie dostępności portu 5173...
 set "PORT_IN_USE=0"
 set "PORT_PID="
-for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 "') do (
-    set "PORT_PID=%%p"
-    set "PORT_IN_USE=1"
+for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 .*LISTENING"') do (
+    if not "%%p"=="0" (
+        set "PORT_PID=%%p"
+        set "PORT_IN_USE=1"
+    )
 )
 if "!PORT_IN_USE!"=="1" (
     echo %C_YELLOW%[PORT-CHECK] Wykryto aktywność na porcie 5173 [PID: !PORT_PID!].%C_RESET%
@@ -116,6 +118,8 @@ set "DEV_RETRIED=0"
 :launch_dev
 echo.
 echo %C_GREEN%[DEV]%C_RESET% Uruchamianie środowiska deweloperskiego Tauri 2...
+if exist "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" del /f /q "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" >nul 2>&1
+set "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--proxy-server=direct:// --proxy-bypass-list=* --disable-features=WinHttpProxyResolver,msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSmartScreenPua,msEdgeTranslate --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run --no-default-browser-check"
 call npx tauri dev %*
 set "EXIT_CODE=%ERRORLEVEL%"
 

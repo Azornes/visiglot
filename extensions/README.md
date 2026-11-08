@@ -1,18 +1,16 @@
-# 🧩 Dynamiczne Wtyczki (QuickJS Extensions)
+# Dynamiczne wtyczki QuickJS
 
-Architektura rozszerzeń wzorowana na systemie wtyczek **QuickJS** (`rquickjs`), pozwalająca na tworzenie, naprawianie i dodawanie dowolnych serwisów tłumaczeń i OCR bez konieczności rekompilacji aplikacji desktopowej!
+System rozszerzeń oparty na QuickJS (`rquickjs`). Pozwala dodawać i modyfikować serwisy tłumaczeń oraz OCR bez rekompilacji aplikacji desktopowej.
 
----
+## Katalogi wtyczek
 
-## 📁 Katalogi Wtyczek
+Wtyczki dzielą się na dwa typy:
+1. Tłumacze: `extensions/translators/`
+2. Rozpoznawanie tekstu (OCR): `extensions/ocr/`
 
-Wtyczki są podzielone na dwie główne kategorie:
-1. **Tłumacze**: `extensions/translators/`
-2. **Rozpoznawanie tekstu (OCR)**: `extensions/ocr/`
-
-Są one automatycznie skanowane z:
-- **Katalogu aplikacji / projektu**: `extensions/translators/` oraz `extensions/ocr/`
-- **Katalogu danych użytkownika (AppData)**:
+Aplikacja ładuje je z dwóch lokalizacji:
+- Katalog projektu: `extensions/translators/` oraz `extensions/ocr/`
+- Dane użytkownika (AppData):
   - `%LOCALAPPDATA%\visiglot\extensions\translators\`
   - `%LOCALAPPDATA%\visiglot\extensions\ocr\`
 
@@ -37,18 +35,16 @@ extensions/
         └── provider.js
 ```
 
----
-
-## 📄 Struktura Wtyczki
+## Struktura wtyczki
 
 Każda wtyczka składa się z dwóch plików w dedykowanym folderze:
 
 ### 1. `manifest.json`
-Metadane wtyczki konfiguracyjnej:
+Metadane wtyczki:
 ```json
 {
   "id": "moj_serwis",
-  "name": "Mój Nowy Serwis",
+  "name": "Mój nowy serwis",
   "version": "1.0.0",
   "description": "Opis działania wtyczki",
   "author": "Community",
@@ -58,9 +54,9 @@ Metadane wtyczki konfiguracyjnej:
 ```
 
 ### 2. `provider.js`
-Kod JavaScript wykonywany wewnątrz Rusta w mikro-silniku QuickJS.
+Kod JavaScript wykonywany wewnątrz silnika QuickJS.
 
-#### Dla Tłumaczy (`extensions/translators/`):
+Dla tłumaczy (`extensions/translators/`):
 ```javascript
 export default {
     async translate(text, fromLang, toLang, context) {
@@ -75,7 +71,7 @@ export default {
 };
 ```
 
-#### Dla OCR (`extensions/ocr/`):
+Dla OCR (`extensions/ocr/`):
 ```javascript
 export default {
     async recognize(imageBase64, lang, context) {
@@ -90,24 +86,20 @@ export default {
 };
 ```
 
----
+## Obiekty i funkcje w `context`
 
-## 🛠️ Obiekty i funkcje dostępne w `context`
-
-* **`context.fetch(url, options)`** – Asynchroniczne żądanie HTTP przez natywnego klienta `reqwest` w Rust:
+* `context.fetch(url, options)`: asynchroniczne żądanie HTTP przez klienta `reqwest` w Rust:
   * `method`: `"GET"`, `"POST"`, `"PUT"`
-  * `headers`: słownik nagłówków (np. `{ "Content-Type": "..." }`)
-  * `body`: string payload
+  * `headers`: słownik nagłówków (np. `{ "Content-Type": "application/json" }`)
+  * `body`: treść żądania
   * `timeout`: czas oczekiwania w sekundach
-  * Zwraca: `{ status, ok, url, body, text(), json() }`
-* **`context.userAgent`** – Domyślny nagłówek User-Agent przeglądarki Chrome.
-* **`console.log(...)` / `console.warn(...)` / `console.error(...)`** – Logowanie do konsoli Rusta.
-* **`rot13(str)`**, **`atob(str)`**, **`btoa(str)`**, **`URL`**, **`encodeURIComponent`**, **`decodeURIComponent`**.
+  * Zwraca obiekt z polami `status`, `ok`, `url`, `body` oraz metodami `text()` i `json()`.
+* `context.userAgent`: domyślny nagłówek User-Agent przeglądarki Chrome.
+* `console.log(...)`, `console.warn(...)`, `console.error(...)`: logowanie do konsoli Rusta.
+* Funkcje pomocnicze: `rot13(str)`, `atob(str)`, `btoa(str)`, `URL`, `encodeURIComponent`, `decodeURIComponent`.
 
----
-
-## 🚀 Jak edytować i przeładowywać?
+## Edycja i przeładowywanie
 
 1. Zmodyfikuj kod w `provider.js`.
-2. Kliknij **"Przeładuj wtyczki"** w Ustawieniach aplikacji.
-3. Nowa logika działa od razu, bez konieczności ponownego budowania aplikacji (`cargo build`)!
+2. Kliknij "Przeładuj wtyczki" w ustawieniach aplikacji.
+3. Nowa logika działa od razu, bez konieczności ponownego budowania aplikacji (`cargo build`).
