@@ -36,13 +36,16 @@ async fn extract_structured_lines_for_multi(
     bytes: &[u8],
     lang: &str,
 ) -> Option<Vec<crate::ocr::DetectedLine>> {
-    if engines.iter().any(|e| e == "windows_ocr" || e == "windows") {
+    if engines.iter().any(|e| crate::ocr::canonicalize_ocr_id(e) == "windows_ocr") {
         let win_provider = crate::ocr::WindowsOcr::new();
         win_provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
             crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);
             if s.lines.is_empty() { None } else { Some(s.lines) }
         })
-    } else if let Some(struct_eng) = engines.iter().find(|e| *e == "google_free" || *e == "google_vision") {
+    } else if let Some(struct_eng) = engines.iter().find(|e| {
+        let canon = crate::ocr::canonicalize_ocr_id(e);
+        canon == "google_free" || canon == "google_vision_ocr"
+    }) {
         if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
             provider.recognize_structured(bytes, lang).await.ok().and_then(|mut s| {
                 crate::ocr::color_analysis::enrich_lines_with_style(bytes, &mut s.lines);

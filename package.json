@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node scripts/check-i18n.mjs && node --experimental-strip-types --no-warnings src/i18n/i18n.test.ts && node --experimental-strip-types --no-warnings src/utils/clipboard.test.ts",
+    "test": "node scripts/check-i18n.mjs && node --experimental-strip-types --no-warnings src/i18n/i18n.test.ts && node --experimental-strip-types --no-warnings src/utils/clipboard.test.ts && node --experimental-strip-types --no-warnings src/utils/engineCategories.test.ts",
     "test:i18n": "node scripts/check-i18n.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
