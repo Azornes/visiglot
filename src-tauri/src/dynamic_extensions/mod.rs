@@ -1,6 +1,7 @@
 pub mod loader;
 pub mod manifest;
 pub mod runtime;
+pub mod store;
 
 pub use loader::{
     default_extensions_dir, load_single_extension, project_extensions_dir,
@@ -10,6 +11,7 @@ pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
     evaluate_module_or_script, js_error, setup_common_js_globals, DEFAULT_USER_AGENT,
 };
+pub use store::DynamicExtensionStore;
 
 #[cfg(test)]
 mod tests {

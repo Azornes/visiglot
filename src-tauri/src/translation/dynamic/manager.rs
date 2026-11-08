@@ -1,21 +1,15 @@
 use crate::dynamic_extensions::{
     default_extensions_dir as resolve_default_dir,
-    load_single_extension,
     project_extensions_dir as resolve_project_dir,
-    DynamicExtensionInfo,
-    DynamicExtensionManifest,
-    LoadedDynamicExtension,
+    DynamicExtensionInfo, DynamicExtensionStore, LoadedDynamicExtension,
 };
 use super::engine::DynamicScriptEngine;
-use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
-use std::sync::{OnceLock, RwLock};
+use std::sync::OnceLock;
 
 pub struct DynamicTranslatorManager {
-    providers: RwLock<HashMap<String, LoadedDynamicExtension>>,
+    store: DynamicExtensionStore,
     engine: DynamicScriptEngine,
-    extensions_dir: PathBuf,
     client: reqwest::Client,
 }
 
@@ -31,87 +25,46 @@ pub fn project_extensions_dir() -> Option<PathBuf> {
 
 impl DynamicTranslatorManager {
     pub fn init_with_dir(dir: PathBuf) -> Result<Self, String> {
+        let store = DynamicExtensionStore::new("translators", dir);
         let engine = DynamicScriptEngine::new();
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
 
-        let mut manager = Self {
-            providers: RwLock::new(HashMap::new()),
+        Ok(Self {
+            store,
             engine,
-            extensions_dir: dir,
             client,
-        };
-        let _ = manager.load_all();
-        Ok(manager)
-    }
-
-    pub fn load_all(&mut self) -> Result<usize, String> {
-        let mut loaded = HashMap::new();
-
-        // 1. Załaduj wtyczki z katalogu projektu / bundla
-        if let Some(proj_dir) = project_extensions_dir() {
-            if let Ok(entries) = fs::read_dir(&proj_dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        if let Ok(provider) = load_single_extension(&path) {
-                            log::info!(
-                                "[DynamicTranslatorManager] Załadowano wtyczkę z projektu '{}' v{} ({})",
-                                provider.manifest.name,
-                                provider.manifest.version,
-                                provider.manifest.id
-                            );
-                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Załaduj wtyczki z katalogu użytkownika (AppData)
-        if !self.extensions_dir.exists() {
-            let _ = fs::create_dir_all(&self.extensions_dir);
-        }
-
-        if let Ok(entries) = fs::read_dir(&self.extensions_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    match load_single_extension(&path) {
-                        Ok(provider) => {
-                            log::info!(
-                                "[DynamicTranslatorManager] Załadowano wtyczkę z AppData '{}' v{} ({})",
-                                provider.manifest.name,
-                                provider.manifest.version,
-                                provider.manifest.id
-                            );
-                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                        }
-                        Err(err) => {
-                            log::error!(
-                                "[DynamicTranslatorManager] Błąd ładowania wtyczki z {}: {}",
-                                path.display(),
-                                err
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        let count = loaded.len();
-        let mut lock = self.providers.write().unwrap();
-        *lock = loaded;
-
-        Ok(count)
+        })
     }
 
     pub fn get_translator(&self, id: &str) -> Option<LoadedDynamicExtension> {
-        let lock = self.providers.read().ok()?;
-        let clean_id = id.trim().to_lowercase();
-        lock.get(&clean_id).cloned()
+        self.store.get(id)
+    }
+
+    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
+        self.store.list()
+    }
+
+    pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
+        self.store.toggle_enabled(id, enabled)
+    }
+
+    pub fn install(
+        &self,
+        manifest_json: &str,
+        script_code: &str,
+    ) -> Result<DynamicExtensionInfo, String> {
+        self.store.install(manifest_json, script_code)
+    }
+
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        self.store.delete(id)
+    }
+
+    pub fn reload(&self) -> Result<usize, String> {
+        self.store.reload()
     }
 
     pub async fn translate(
@@ -139,76 +92,6 @@ impl DynamicTranslatorManager {
             )
             .await
     }
-
-    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
-        let lock = match self.providers.read() {
-            Ok(guard) => guard,
-            Err(_) => return Vec::new(),
-        };
-
-        let mut list: Vec<DynamicExtensionInfo> = lock
-            .values()
-            .map(|p| p.to_info())
-            .collect();
-
-        list.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.name.cmp(&b.name)));
-        list
-    }
-
-    pub fn install(
-        &self,
-        manifest_json: &str,
-        script_code: &str,
-    ) -> Result<DynamicExtensionInfo, String> {
-        let manifest: DynamicExtensionManifest = serde_json::from_str(manifest_json)
-            .map_err(|e| format!("Nieprawidłowy format manifest.json: {e}"))?;
-
-        if manifest.id.trim().is_empty()
-            || !manifest
-                .id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return Err(
-                "Identyfikator wtyczki musi zawierać tylko znaki alfanumeryczne, myślnik lub podkreślnik"
-                    .to_string(),
-            );
-        }
-
-        let provider_dir = self.extensions_dir.join(&manifest.id);
-        fs::create_dir_all(&provider_dir)
-            .map_err(|e| format!("Nie można utworzyć katalogu wtyczki: {e}"))?;
-
-        let manifest_path = provider_dir.join("manifest.json");
-        let script_path = provider_dir.join("provider.js");
-
-        fs::write(&manifest_path, manifest_json)
-            .map_err(|e| format!("Błąd zapisu manifest.json: {e}"))?;
-        fs::write(&script_path, script_code)
-            .map_err(|e| format!("Błąd zapisu provider.js: {e}"))?;
-
-        let loaded = LoadedDynamicExtension {
-            manifest: manifest.clone(),
-            script_code: script_code.to_string(),
-            dir_path: provider_dir.clone(),
-        };
-
-        let mut lock = self.providers.write().unwrap();
-        lock.insert(manifest.id.to_lowercase(), loaded);
-
-        Ok(DynamicExtensionInfo::from_manifest(&manifest, &provider_dir))
-    }
-
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        let clean_id = id.trim().to_lowercase();
-        let mut lock = self.providers.write().unwrap();
-        if let Some(loaded) = lock.remove(&clean_id) {
-            let _ = fs::remove_dir_all(&loaded.dir_path);
-            Ok(())
-        } else {
-            Err(format!("Wtyczka o ID '{id}' nie istnieje"))
-        }
-    }
 }
 
 pub fn get_manager() -> &'static DynamicTranslatorManager {
@@ -224,13 +107,7 @@ pub fn get_dynamic_translators() -> Vec<DynamicExtensionInfo> {
 }
 
 pub fn reload_dynamic_translators() -> Result<usize, String> {
-    let dir = default_extensions_dir();
-    let mut mgr = DynamicTranslatorManager::init_with_dir(dir)?;
-    let count = mgr.load_all()?;
-    let lock_mgr = get_manager();
-    let mut write_lock = lock_mgr.providers.write().unwrap();
-    *write_lock = mgr.providers.into_inner().unwrap();
-    Ok(count)
+    get_manager().reload()
 }
 
 pub async fn translate_dynamic(
@@ -369,7 +246,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let temp_dir = std::env::temp_dir().join(format!("test_ext_mgr_{nonce}"));
-        let mgr = DynamicTranslatorManager::init_with_dir(temp_dir).unwrap();
+        let mgr = DynamicTranslatorManager::init_with_dir(temp_dir.clone()).unwrap();
 
         assert!(
             mgr.get_translator("bing").is_some(),
@@ -468,6 +345,8 @@ mod tests {
         assert!(list.iter().any(|t| t.id == "fallback"));
         assert!(list.iter().any(|t| t.id == "papago"));
         assert!(list.iter().any(|t| t.id == "transmart"));
+
+        let _ = std::fs::remove_dir_all(temp_dir);
     }
 
     #[test]
@@ -501,6 +380,6 @@ mod tests {
         assert!(deleted.is_ok());
         assert!(mgr.get_translator("custom-mock").is_none());
 
-        let _ = fs::remove_dir_all(&temp_dir);
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
