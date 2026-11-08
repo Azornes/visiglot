@@ -232,16 +232,16 @@ export const SettingsView = ({
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const [currentPreset, setCurrentPreset] = useState<ThemePresetId>(() => {
-    return (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || (settings.ui?.theme_preset as ThemePresetId) || 'chatgpt';
+    return (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || (settings.ui?.theme_preset as ThemePresetId) || 'visiglot';
   });
   const [currentAccent, setCurrentAccent] = useState<string>(() => {
-    return localStorage.getItem('ocr_accent') || settings.ui?.accent_color || '#3b82f6';
+    return localStorage.getItem('ocr_accent') || settings.ui?.accent_color || '#d97757';
   });
   const [currentBg, setCurrentBg] = useState<string>(() => {
-    return localStorage.getItem('ocr_bg') || settings.ui?.bg_color || '#181818';
+    return localStorage.getItem('ocr_bg') || settings.ui?.bg_color || '#191918';
   });
   const [currentFg, setCurrentFg] = useState<string>(() => {
-    return localStorage.getItem('ocr_fg') || settings.ui?.fg_color || '#ffffff';
+    return localStorage.getItem('ocr_fg') || settings.ui?.fg_color || '#faf9f5';
   });
   const [isAdvancedAppearanceOpen, setIsAdvancedAppearanceOpen] = useState(false);
   const [copiedThemeToast, setCopiedThemeToast] = useState(false);
@@ -305,7 +305,7 @@ export const SettingsView = ({
     if (matched) {
       setCurrentAccent(matched.accent);
       setCurrentBg(matched.bg);
-      setCurrentFg(matched.fg);
+      setCurrentFg(matched.fgHeading);
       setFormData((prev) => {
         const nextUi = {
           ...prev.ui,
@@ -313,7 +313,7 @@ export const SettingsView = ({
           theme_preset: preset,
           accent_color: matched.accent,
           bg_color: matched.bg,
-          fg_color: matched.fg,
+          fg_color: matched.fgHeading,
         };
         applyThemeToDom(nextUi);
         return { ...prev, ui: nextUi };

@@ -67,6 +67,32 @@
         if (savedBg) {
           document.documentElement.style.setProperty('--bg', savedBg);
         }
+        const savedPreset = localStorage.getItem('ocr_theme_preset') || 'visiglot';
+        if (savedPreset === 'visiglot') {
+          document.documentElement.style.setProperty('--topbar-bg', '#2c2c2a');
+          document.documentElement.style.setProperty('--settings-sidebar-bg', '#222220');
+          document.documentElement.style.setProperty('--bg-card', '#2c2c2a');
+          document.documentElement.style.setProperty('--control-bg', '#3a3935');
+          document.documentElement.style.setProperty('--panel', '#30302e');
+        } else if (savedPreset === 'chatgpt') {
+          document.documentElement.style.setProperty('--topbar-bg', '#171717');
+          document.documentElement.style.setProperty('--settings-sidebar-bg', '#171717');
+          document.documentElement.style.setProperty('--bg-card', '#262626');
+          document.documentElement.style.setProperty('--control-bg', '#2f2f2f');
+          document.documentElement.style.setProperty('--panel', '#2f2f2f');
+        } else if (savedPreset === 'oled') {
+          document.documentElement.style.setProperty('--topbar-bg', '#0e0e0e');
+          document.documentElement.style.setProperty('--settings-sidebar-bg', '#090909');
+          document.documentElement.style.setProperty('--bg-card', '#0e0e0e');
+          document.documentElement.style.setProperty('--control-bg', '#181818');
+          document.documentElement.style.setProperty('--panel', '#141414');
+        } else if (savedPreset === 'paper') {
+          document.documentElement.style.setProperty('--topbar-bg', '#f6f4ed');
+          document.documentElement.style.setProperty('--settings-sidebar-bg', '#eae7dd');
+          document.documentElement.style.setProperty('--bg-card', '#ffffff');
+          document.documentElement.style.setProperty('--control-bg', '#f0eee6');
+          document.documentElement.style.setProperty('--panel', '#ffffff');
+        }
         const savedFg = localStorage.getItem('ocr_fg');
         if (savedFg) {
           document.documentElement.style.setProperty('--fg-heading', savedFg);
