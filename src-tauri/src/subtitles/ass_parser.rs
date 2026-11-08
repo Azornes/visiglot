@@ -1,5 +1,5 @@
+use super::common::{decode_subtitle_bytes, parse_timestamp_to_ms};
 use super::models::SubtitleEntry;
-use super::srt_parser::SrtParser;
 use regex::Regex;
 use std::fs;
 use std::path::Path;
@@ -11,7 +11,7 @@ impl AssParser {
         path: P,
     ) -> Result<(Vec<String>, Vec<SubtitleEntry>), String> {
         let raw_bytes = fs::read(path).map_err(|e| format!("Cannot read file: {}", e))?;
-        let content = SrtParser::decode_text(&raw_bytes);
+        let content = decode_subtitle_bytes(&raw_bytes);
         Self::parse_str(&content)
     }
 
@@ -74,8 +74,8 @@ impl AssParser {
                         .trim()
                         .to_string();
 
-                    let start_ms = Self::ass_time_to_ms(start_str);
-                    let end_ms = Self::ass_time_to_ms(end_str);
+                    let start_ms = parse_timestamp_to_ms(start_str);
+                    let end_ms = parse_timestamp_to_ms(end_str);
 
                     let mut entry = SubtitleEntry::new(
                         entries.len() + 1,
@@ -149,28 +149,6 @@ impl AssParser {
 
         fs::write(path, out).map_err(|e| format!("Failed to write ASS file: {}", e))
     }
-
-    pub fn ass_time_to_ms(time_str: &str) -> u64 {
-        // Format: H:MM:SS.cc (centiseconds) or HH:MM:SS.mmm
-        let clean = time_str.replace('.', ":");
-        let parts: Vec<&str> = clean.split(':').collect();
-        if parts.len() == 4 {
-            let h: u64 = parts[0].trim().parse().unwrap_or(0);
-            let m: u64 = parts[1].trim().parse().unwrap_or(0);
-            let s: u64 = parts[2].trim().parse().unwrap_or(0);
-            let sub: u64 = parts[3].trim().parse().unwrap_or(0);
-
-            let ms = if parts[3].len() == 2 {
-                sub * 10 // centiseconds to ms
-            } else {
-                sub
-            };
-
-            (h * 3600 + m * 60 + s) * 1000 + ms
-        } else {
-            0
-        }
-    }
 }
 
 #[cfg(test)]
@@ -192,7 +170,7 @@ mod tests {
 
     #[test]
     fn test_ass_time_conversion() {
-        let ms = AssParser::ass_time_to_ms("1:02:03.50");
+        let ms = parse_timestamp_to_ms("1:02:03.50");
         assert_eq!(ms, (1 * 3600 + 2 * 60 + 3) * 1000 + 500);
     }
 }

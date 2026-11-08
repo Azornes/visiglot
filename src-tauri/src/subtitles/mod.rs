@@ -1,5 +1,6 @@
 pub mod ass_parser;
 pub mod chunk_manager;
+pub mod common;
 pub mod ffmpeg;
 pub mod merger;
 pub mod models;
@@ -8,6 +9,7 @@ pub mod srt_parser;
 
 pub use ass_parser::AssParser;
 pub use chunk_manager::ChunkManager;
+pub use common::*;
 pub use ffmpeg::{FfmpegExtractor, SubtitleTrackInfo};
 pub use merger::DualSubMerger;
 pub use models::{SubtitleEntry, SubtitleProject};
