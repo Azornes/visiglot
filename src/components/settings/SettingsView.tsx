@@ -1511,90 +1511,92 @@ export const SettingsView = ({
                 </div>
 
                 {/* Card 1: Tryb with 3 graphical preview thumbnails */}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/40 p-4 flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-medium text-[var(--fg-heading)]">Tryb</div>
-                    <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                      {formData.ui.theme === 'system'
-                        ? 'Automatycznie dopasowany do motywu systemu Windows'
-                        : formData.ui.theme === 'light'
-                        ? 'Tryb jasny (wysoki kontrast i czytelność)'
-                        : 'Tryb ciemny (redukcja zmęczenia wzroku)'}
+                <div className="chatgpt-card">
+                  <div className="chatgpt-setting-row !py-3.5">
+                    <div>
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Tryb</div>
+                      <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                        {formData.ui.theme === 'system'
+                          ? 'Automatycznie dopasowany do motywu systemu Windows'
+                          : formData.ui.theme === 'light'
+                          ? 'Tryb jasny (wysoki kontrast i czytelność)'
+                          : 'Tryb ciemny (redukcja zmęczenia wzroku)'}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2.5">
-                    {/* 1. System Thumbnail */}
-                    <button
-                      type="button"
-                      title="System (Automatyczny)"
-                      onClick={() => handleModeSelect('system')}
-                      className={`w-[66px] h-[44px] rounded-lg overflow-hidden flex border transition-all cursor-pointer relative ${
-                        formData.ui.theme === 'system'
-                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
-                          : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
-                      }`}
-                    >
-                      {/* Left: Light */}
-                      <div className="w-1/2 h-full bg-[#f8f8f6] p-1.5 flex flex-col gap-1 border-r border-black/10">
-                        <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
-                        <div className="w-full h-0.5 rounded-full bg-neutral-300" />
-                        <div className="w-3/4 h-0.5 rounded-full bg-neutral-300" />
-                      </div>
-                      {/* Right: Dark */}
-                      <div className="w-1/2 h-full bg-[#1e1e1e] p-1.5 flex flex-col gap-1">
-                        <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
-                        <div className="w-full h-0.5 rounded-full bg-neutral-600" />
-                        <div className="w-3/4 h-0.5 rounded-full bg-neutral-600" />
-                      </div>
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      {/* 1. System Thumbnail */}
+                      <button
+                        type="button"
+                        title="System (Automatyczny)"
+                        onClick={() => handleModeSelect('system')}
+                        className={`w-[66px] h-[44px] rounded-lg overflow-hidden flex border transition-all cursor-pointer relative ${
+                          formData.ui.theme === 'system'
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
+                            : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        {/* Left: Light */}
+                        <div className="w-1/2 h-full bg-[#f8f8f6] p-1.5 flex flex-col gap-1 border-r border-black/10">
+                          <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
+                          <div className="w-full h-0.5 rounded-full bg-neutral-300" />
+                          <div className="w-3/4 h-0.5 rounded-full bg-neutral-300" />
+                        </div>
+                        {/* Right: Dark */}
+                        <div className="w-1/2 h-full bg-[#1e1e1e] p-1.5 flex flex-col gap-1">
+                          <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
+                          <div className="w-full h-0.5 rounded-full bg-neutral-600" />
+                          <div className="w-3/4 h-0.5 rounded-full bg-neutral-600" />
+                        </div>
+                      </button>
 
-                    {/* 2. Light Thumbnail */}
-                    <button
-                      type="button"
-                      title="Jasny"
-                      onClick={() => handleModeSelect('light')}
-                      className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#ffffff] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
-                        formData.ui.theme === 'light'
-                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
-                          : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="w-3 h-1 rounded-full bg-blue-500" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-neutral-300" />
-                      </div>
-                      <div className="w-full h-0.5 rounded-full bg-neutral-200 mt-0.5" />
-                      <div className="w-4/5 h-0.5 rounded-full bg-neutral-200" />
-                      <div className="w-3/5 h-0.5 rounded-full bg-neutral-200" />
-                    </button>
+                      {/* 2. Light Thumbnail */}
+                      <button
+                        type="button"
+                        title="Jasny"
+                        onClick={() => handleModeSelect('light')}
+                        className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#ffffff] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
+                          formData.ui.theme === 'light'
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
+                            : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="w-3 h-1 rounded-full bg-blue-500" />
+                          <div className="w-1.5 h-1.5 rounded-full bg-neutral-300" />
+                        </div>
+                        <div className="w-full h-0.5 rounded-full bg-neutral-200 mt-0.5" />
+                        <div className="w-4/5 h-0.5 rounded-full bg-neutral-200" />
+                        <div className="w-3/5 h-0.5 rounded-full bg-neutral-200" />
+                      </button>
 
-                    {/* 3. Dark Thumbnail */}
-                    <button
-                      type="button"
-                      title="Ciemny"
-                      onClick={() => handleModeSelect('dark')}
-                      className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#1e1e1e] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
-                        formData.ui.theme === 'dark'
-                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
-                          : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="w-3 h-1 rounded-full bg-blue-400" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
-                      </div>
-                      <div className="w-full h-0.5 rounded-full bg-neutral-700 mt-0.5" />
-                      <div className="w-4/5 h-0.5 rounded-full bg-neutral-700" />
-                      <div className="w-3/5 h-0.5 rounded-full bg-neutral-700" />
-                    </button>
+                      {/* 3. Dark Thumbnail */}
+                      <button
+                        type="button"
+                        title="Ciemny"
+                        onClick={() => handleModeSelect('dark')}
+                        className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#1e1e1e] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
+                          formData.ui.theme === 'dark'
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
+                            : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="w-3 h-1 rounded-full bg-blue-400" />
+                          <div className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
+                        </div>
+                        <div className="w-full h-0.5 rounded-full bg-neutral-700 mt-0.5" />
+                        <div className="w-4/5 h-0.5 rounded-full bg-neutral-700" />
+                        <div className="w-3/5 h-0.5 rounded-full bg-neutral-700" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 {/* Card 2: Visual Style Options */}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/40 divide-y divide-[var(--border)]/35 overflow-hidden">
+                <div className="chatgpt-card">
                   {/* Row 1: Motyw */}
-                  <div className="flex items-center justify-between px-4 py-3">
+                  <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw</div>
                     <div className="flex items-center gap-2">
                       <button
@@ -1619,7 +1621,7 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 2: Akcent */}
-                  <div className="flex items-center justify-between px-4 py-3">
+                  <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
                     <div className="flex items-center gap-2.5">
                       <span
@@ -1642,7 +1644,7 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 3: Tło */}
-                  <div className="flex items-center justify-between px-4 py-3">
+                  <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
                     <div className="flex items-center gap-2.5">
                       <span
@@ -1663,7 +1665,7 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 4: Pierwszy plan */}
-                  <div className="flex items-center justify-between px-4 py-3">
+                  <div className="chatgpt-setting-row">
                     <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
                     <div className="flex items-center gap-2.5">
                       <span
@@ -1683,7 +1685,7 @@ export const SettingsView = ({
                   </div>
 
                   {/* Row 5: Czcionka / Skalowanie */}
-                  <div className="flex items-center justify-between px-4 py-3">
+                  <div className="chatgpt-setting-row">
                     <div>
                       <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka / Skalowanie</div>
                       <div className="text-xs text-[var(--fg-dim)] mt-0.5">Dopasuj rozmiar elementów interfejsu aplikacji</div>
@@ -1726,8 +1728,8 @@ export const SettingsView = ({
                   </button>
 
                   {isAdvancedAppearanceOpen && (
-                    <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/30 divide-y divide-[var(--border)]/35 overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-3">
+                    <div className="mt-3 chatgpt-card">
+                      <div className="chatgpt-setting-row">
                         <div>
                           <div className="text-sm font-medium text-[var(--fg-heading)]">Dźwięki powiadomień (Audio Cues)</div>
                           <div className="text-xs text-[var(--fg-dim)] mt-0.5">
@@ -1746,7 +1748,7 @@ export const SettingsView = ({
                       </div>
 
                       {(formData.ui.sound_cues_enabled ?? true) && (
-                        <div className="px-4 py-2.5 flex items-center gap-2 flex-wrap bg-[var(--control-bg)]/20">
+                        <div className="px-4 py-2.5 flex items-center gap-2 flex-wrap border-t border-[var(--border)]/35 bg-[var(--control-bg)]/20">
                           <span className="text-[11px] text-[var(--fg-dim)] mr-1">Przetestuj dźwięki:</span>
                           <button
                             type="button"
