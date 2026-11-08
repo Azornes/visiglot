@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { X, Search, ChevronUp, ChevronDown } from 'lucide-react';
+import { Search, ChevronUp, ChevronDown } from 'lucide-react';
+import { Modal } from '../common/Modal';
 
 interface FindDialogProps {
   onFind: (query: string, matchCase: boolean, direction: 'forward' | 'backward') => void;
@@ -23,52 +24,13 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" style={{ maxWidth: '440px' }}>
-        <div className="modal-header">
-          <h3>
-            <Search size={17} color="var(--accent)" />
-            Szukaj w napisach (Find)
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="icon-btn"
-            style={{ width: '28px', height: '28px' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="modal-body">
-          <div className="search-box">
-            <Search size={14} color="var(--fg-dim)" />
-            <input
-              type="text"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleNext();
-                if (e.key === 'Escape') onClose();
-              }}
-              placeholder="Wyszukaj frazę w napisach..."
-              autoFocus
-            />
-          </div>
-
-          <label className="checkbox-tile compact">
-            <input
-              type="checkbox"
-              checked={matchCase}
-              onChange={(e) => setMatchCase(e.target.checked)}
-            />
-            <div className="checkbox-tile-content">
-              <span className="tile-title">Rozróżniaj wielkość liter (Aa)</span>
-            </div>
-          </label>
-        </div>
-
-        <div className="modal-footer">
+    <Modal
+      onClose={onClose}
+      title="Szukaj w napisach (Find)"
+      icon={<Search size={17} color="var(--accent)" />}
+      maxWidth="440px"
+      footer={
+        <>
           <button
             type="button"
             onClick={handlePrev}
@@ -87,8 +49,33 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
             <ChevronDown size={14} />
             <span>Znajdź następny</span>
           </button>
-        </div>
+        </>
+      }
+    >
+      <div className="search-box">
+        <Search size={14} color="var(--fg-dim)" />
+        <input
+          type="text"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleNext();
+          }}
+          placeholder="Wyszukaj frazę w napisach..."
+          autoFocus
+        />
       </div>
-    </div>
+
+      <label className="checkbox-tile compact">
+        <input
+          type="checkbox"
+          checked={matchCase}
+          onChange={(e) => setMatchCase(e.target.checked)}
+        />
+        <div className="checkbox-tile-content">
+          <span className="tile-title">Rozróżniaj wielkość liter (Aa)</span>
+        </div>
+      </label>
+    </Modal>
   );
 };

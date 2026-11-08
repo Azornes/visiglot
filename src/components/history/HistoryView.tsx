@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import type { HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale } from '../../i18n';
+import { useClipboard } from '../../hooks/useClipboard';
 import { EngineIcon } from '../common/EngineIcons';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
@@ -260,7 +261,7 @@ export const HistoryView = ({
   const [recentlyDeletedBatch, setRecentlyDeletedBatch] = useState<{ items: HistoryItem[] } | null>(null);
 
   // Interaction State
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { copy: copyToClipboard, copiedId } = useClipboard();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -633,9 +634,7 @@ export const HistoryView = ({
 
   // Copy helper
   const copyText = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    copyToClipboard(text, id);
   };
 
   // Copy paired source + translation

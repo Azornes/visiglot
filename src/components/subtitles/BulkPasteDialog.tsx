@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { X, ClipboardPaste, Check } from 'lucide-react';
+import { ClipboardPaste, Check } from 'lucide-react';
+import { Modal } from '../common/Modal';
 
 interface BulkPasteDialogProps {
   startIndex: number;
@@ -32,48 +33,14 @@ export const BulkPasteDialog = ({
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-card" style={{ maxWidth: '640px' }}>
-        <div className="modal-header">
-          <h3>
-            <ClipboardPaste size={18} color="var(--accent)" />
-            Masowe Wklejanie Tłumaczeń (Bulk Paste)
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="icon-btn"
-            style={{ width: '28px', height: '28px' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="modal-body">
-          <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
-            Wklej blok przetłumaczonego tekstu. Każda linia zostanie przypisana do kolejnego napisu, poczynając od wiersza <strong className="text-[var(--accent)] font-mono">#{startIndex + 1}</strong>.
-          </p>
-
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Wklej przetłumaczone linie tutaj (jedna linia = jeden napis)..."
-            rows={12}
-            className="form-input font-mono text-xs w-full leading-relaxed"
-          />
-
-          <div className="flex items-center justify-between text-xs text-[var(--fg-dim)] pt-1">
-            <span>Rozpoznano linii: <strong className="text-[var(--fg-heading)]">{lines.length}</strong></span>
-            <span>Zostanie zaktualizowanych napisów: <strong className="text-[var(--c-new)]">{countToApply}</strong></span>
-          </div>
-        </div>
-
-        <div className="modal-footer">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-secondary"
-          >
+    <Modal
+      onClose={onClose}
+      title="Masowe Wklejanie Tłumaczeń (Bulk Paste)"
+      icon={<ClipboardPaste size={18} color="var(--accent)" />}
+      maxWidth="640px"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className="btn-secondary">
             Anuluj
           </button>
           <button
@@ -85,8 +52,25 @@ export const BulkPasteDialog = ({
             <Check size={14} />
             <span>Wklej i zaktualizuj</span>
           </button>
-        </div>
+        </>
+      }
+    >
+      <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
+        Wklej blok przetłumaczonego tekstu. Każda linia zostanie przypisana do kolejnego napisu, poczynając od wiersza <strong className="text-[var(--accent)] font-mono">#{startIndex + 1}</strong>.
+      </p>
+
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Wklej przetłumaczone linie tutaj (jedna linia = jeden napis)..."
+        rows={12}
+        className="form-input font-mono text-xs w-full leading-relaxed"
+      />
+
+      <div className="flex items-center justify-between text-xs text-[var(--fg-dim)] pt-1">
+        <span>Rozpoznano linii: <strong className="text-[var(--fg-heading)]">{lines.length}</strong></span>
+        <span>Zostanie zaktualizowanych napisów: <strong className="text-[var(--c-new)]">{countToApply}</strong></span>
       </div>
-    </div>
+    </Modal>
   );
 };

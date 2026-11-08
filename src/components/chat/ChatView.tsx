@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Send, Bot, User, Trash2, Copy, Check, Sparkles, MessageSquare } from 'lucide-react';
 import type { AppSettings, ChatMessage } from '../../types';
 import { api } from '../../api/tauri';
+import { useClipboard } from '../../hooks/useClipboard';
 
 interface ChatViewProps {
   settings: AppSettings;
@@ -82,7 +83,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
   const [activeChannelId, setActiveChannelId] = useState<string>('chatgpt');
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { copy: copyToClipboard, copiedId } = useClipboard();
 
   const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0];
 
@@ -167,9 +168,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
   };
 
   const copyMessage = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    copyToClipboard(text, id);
   };
 
   return (
