@@ -1,5 +1,6 @@
 use rquickjs::{
-    function::Opt, Ctx, Function, Object, Result as QResult, Value,
+    function::Opt, CatchResultExt, Context, Ctx, Function, Object, Result as QResult, Runtime,
+    Value,
 };
 use std::collections::HashMap;
 
@@ -459,4 +460,55 @@ pub fn evaluate_module_or_script<'js>(
             }
         }
     }
+}
+
+pub fn resolve_possible_promise<'js>(val: Value<'js>) -> QResult<Value<'js>> {
+    if let Some(promise) = val.as_promise() {
+        promise.finish::<Value<'js>>()
+    } else {
+        Ok(val)
+    }
+}
+
+pub async fn execute_quickjs_task<F, R>(
+    client: reqwest::Client,
+    log_tag: &'static str,
+    error_label: &'static str,
+    lang_info: Vec<(&'static str, String)>,
+    captcha_token: Option<String>,
+    task: F,
+) -> Result<R, String>
+where
+    F: for<'js> FnOnce(&Ctx<'js>) -> QResult<R> + Send + 'static,
+    R: Send + 'static,
+{
+    tokio::task::spawn_blocking(move || {
+        let rt = Runtime::new().map_err(|e| format!("Błąd tworzenia QuickJS runtime: {e}"))?;
+        let ctx = Context::full(&rt).map_err(|e| format!("Błąd tworzenia kontekstu QuickJS: {e}"))?;
+
+        let lang_info_borrowed: Vec<(&str, &str)> = lang_info
+            .iter()
+            .map(|(k, v)| (*k, v.as_str()))
+            .collect();
+
+        let result = ctx.with(|ctx| {
+            setup_common_js_globals(
+                &ctx,
+                &client,
+                log_tag,
+                &lang_info_borrowed,
+                captcha_token.as_deref(),
+            )
+            .map_err(|e| format!("Błąd konfiguracji globals QuickJS: {e}"))?;
+
+            task(&ctx).catch(&ctx).map_err(|e| e.to_string())
+        });
+
+        drop(ctx);
+        rt.run_gc();
+
+        result.map_err(|e| format!("Błąd wykonania skryptu {error_label}: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Błąd wątku roboczego QuickJS: {e}"))?
 }
