@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   Play,
@@ -62,6 +62,7 @@ import { AntiCheatWarningModal } from './AntiCheatWarningModal';
 import { useClipboard } from '../../hooks/useClipboard';
 import { writeTextToClipboard, readTextFromClipboard } from '../../utils/clipboard';
 import { speakText } from '../../utils/speech';
+import { formatShortcutForDisplay } from '../../utils/shortcutHelper';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -459,7 +460,20 @@ export const OcrView = ({
     [nativePlugins, settings.disabled_plugins]
   );
 
-  const translationGroups = useMemo<SearchableSelectGroup[]>(
+  const [hideUnreadyTranslation, setHideUnreadyTranslation] = useState<boolean>(() => {
+    const stored = localStorage.getItem('translation_hide_unready');
+    return stored === null ? true : stored === 'true';
+  });
+
+  const toggleHideUnreadyTranslation = () => {
+    setHideUnreadyTranslation((prev) => {
+      const next = !prev;
+      localStorage.setItem('translation_hide_unready', String(next));
+      return next;
+    });
+  };
+
+  const allTranslationGroups = useMemo<SearchableSelectGroup[]>(
     () =>
       buildTranslationSelectGroups({
         dynamicTranslators,
@@ -468,7 +482,7 @@ export const OcrView = ({
         deeplApiKey: settings.translation.deepl_api_key,
         openaiApiKey: settings.translation.openai_api_key || settings.llm?.api_key,
         openaiApiUrl: settings.translation.openai_api_url,
-        hideUnready: true,
+        hideUnready: false,
       }),
     [
       dynamicTranslators,
@@ -481,8 +495,41 @@ export const OcrView = ({
     ]
   );
 
+  const translationGroups = useMemo<SearchableSelectGroup[]>(
+    () =>
+      hideUnreadyTranslation
+        ? buildTranslationSelectGroups({
+            dynamicTranslators,
+            nativePlugins: nativeTranslatorPlugins,
+            disabledPlugins: settings.disabled_plugins,
+            deeplApiKey: settings.translation.deepl_api_key,
+            openaiApiKey: settings.translation.openai_api_key || settings.llm?.api_key,
+            openaiApiUrl: settings.translation.openai_api_url,
+            hideUnready: true,
+          })
+        : allTranslationGroups,
+    [
+      hideUnreadyTranslation,
+      allTranslationGroups,
+      dynamicTranslators,
+      nativeTranslatorPlugins,
+      settings.disabled_plugins,
+      settings.translation.deepl_api_key,
+      settings.translation.openai_api_key,
+      settings.translation.openai_api_url,
+      settings.llm?.api_key,
+    ]
+  );
+
+  const hiddenTranslationCount = useMemo(() => {
+    const totalOptions = allTranslationGroups.reduce((acc, g) => acc + g.options.length, 0);
+    const visibleOptions = translationGroups.reduce((acc, g) => acc + g.options.length, 0);
+    return Math.max(0, totalOptions - visibleOptions);
+  }, [allTranslationGroups, translationGroups]);
+
   // Fallback if currently active translation provider is unready / hidden
   useEffect(() => {
+    if (!hideUnreadyTranslation) return;
     const active = settings.translation.active_provider;
     const isDeeplSelected =
       active === 'DeepL' || active === 'deepl_translator' || active === 'plugin:deepl_translator';
@@ -516,6 +563,7 @@ export const OcrView = ({
       });
     }
   }, [
+    hideUnreadyTranslation,
     settings,
     settings.translation.active_provider,
     settings.translation.deepl_api_key,
@@ -525,6 +573,28 @@ export const OcrView = ({
     settings.disabled_plugins,
     onUpdateSettings,
   ]);
+
+  // Ensure multi-translation only contains ready providers when filter is active
+  useEffect(() => {
+    if (isMultiEngine && hideUnreadyTranslation) {
+      const allAvailableValues = new Set<string>();
+      for (const g of translationGroups) {
+        for (const opt of g.options) {
+          allAvailableValues.add(opt.value);
+        }
+      }
+      setSelectedMultiProviders((prev) => {
+        const readyOnly = prev.filter((id) => allAvailableValues.has(id));
+        if (readyOnly.length === 0) {
+          const fallback = allAvailableValues.has('GoogleFree')
+            ? ['GoogleFree']
+            : Array.from(allAvailableValues).slice(0, 2);
+          return fallback.length > 0 ? fallback : ['GoogleFree'];
+        }
+        return readyOnly.length !== prev.length ? readyOnly : prev;
+      });
+    }
+  }, [isMultiEngine, hideUnreadyTranslation, translationGroups]);
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
@@ -1989,10 +2059,70 @@ export const OcrView = ({
                     </span>
                   </div>
                 </div>
-                <span className="pill calm text-[10px] flex items-center gap-1 font-medium" title={transMeta.description}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  <span>{transMeta.badgeLabel}</span>
-                </span>
+
+                <div className="flex items-center gap-1.5">
+                  {/* Filter Button: Only Configured / All */}
+                  <button
+                    type="button"
+                    onClick={toggleHideUnreadyTranslation}
+                    className={`px-1.5 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1 transition-all cursor-pointer ${
+                      hideUnreadyTranslation
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35 shadow-xs'
+                        : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
+                    }`}
+                    title={
+                      hideUnreadyTranslation
+                        ? `Ukryto ${hiddenTranslationCount} nieskonfigurowanych silników tłumaczeń. Kliknij, aby pokazać wszystkie.`
+                        : 'Ukryj silniki tłumaczeń wymagające konfiguracji (brak klucza API)'
+                    }
+                  >
+                    {hideUnreadyTranslation ? <EyeOff size={11} /> : <Eye size={11} />}
+                    <span>{hideUnreadyTranslation ? 'Gotowe' : 'Wszystkie'}</span>
+                    {hideUnreadyTranslation && hiddenTranslationCount > 0 && (
+                      <span className="px-1 py-0 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-bold">
+                        -{hiddenTranslationCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Segmented Mode Switch: Single vs Multi-Engine */}
+                  <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setIsMultiEngine(false)}
+                      className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
+                        !isMultiEngine
+                          ? 'bg-[var(--accent)] text-white shadow-xs'
+                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
+                      title="Tryb pojedynczego tłumacza"
+                    >
+                      <span>Single</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsMultiEngine(true)}
+                      className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
+                        isMultiEngine
+                          ? 'bg-[var(--accent)] text-white shadow-xs'
+                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
+                      title="Tryb Multi-Engine (równoległe tłumaczenie wieloma silnikami)"
+                    >
+                      <span>Multi</span>
+                      {isMultiEngine && (
+                        <span className="px-1 py-0 rounded-full bg-white/20 text-[9px]">
+                          {selectedMultiProviders.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  <span className="pill calm text-[10px] flex items-center gap-1 font-medium" title={transMeta.description}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span>{transMeta.badgeLabel}</span>
+                  </span>
+                </div>
               </div>
 
               <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
@@ -2010,11 +2140,48 @@ export const OcrView = ({
                           },
                         })
                       }
+                      isMulti={isMultiEngine}
+                      selectedValues={selectedMultiProviders}
+                      onMultiChange={(vals) => setSelectedMultiProviders(vals)}
                       groups={translationGroups}
-                      placeholder="Wybierz silnik tłumaczenia..."
+                      placeholder={isMultiEngine ? 'Wybierz silniki do równoległego tłumaczenia...' : 'Wybierz silnik tłumaczenia...'}
                       searchPlaceholder="Szukaj tłumacza (Google, DeepL, Grok, LLM)..."
                       variant="card-tile"
                     />
+
+                    {/* Multi-Engine Selected Quick Pills */}
+                    {isMultiEngine && selectedMultiProviders.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                        <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">Aktywne:</span>
+                        {selectedMultiProviders.map((pid) => {
+                          const allOpts = translationGroups.flatMap((g) => g.options);
+                          const opt = allOpts.find((o) => o.value === pid);
+                          const name = opt?.label || pid.replace(/^dynamic:/, '');
+                          return (
+                            <span
+                              key={pid}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[10.5px] font-medium text-[var(--fg-heading)]"
+                            >
+                              <EngineIcon id={opt?.iconId || pid} size={11} />
+                              <span className="truncate max-w-[120px]">{name}</span>
+                              {selectedMultiProviders.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedMultiProviders((prev) => prev.filter((p) => p !== pid));
+                                  }}
+                                  className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ml-0.5 text-xs leading-none font-bold"
+                                  title="Usuń z puli tłumaczeń"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Language Pair Selectors */}
@@ -2135,11 +2302,14 @@ export const OcrView = ({
                   <Zap size={12} color="var(--accent)" />
                   <span>Szybki skrót:</span>
                   <div className="flex items-center gap-0.5 font-mono text-[10px] text-[var(--fg)]">
-                    <kbd className="px-1 py-0.2 bg-[var(--bg)] rounded border border-[var(--border)] font-semibold shadow-2xs">Ctrl</kbd>
-                    <span className="opacity-60">+</span>
-                    <kbd className="px-1 py-0.2 bg-[var(--bg)] rounded border border-[var(--border)] font-semibold shadow-2xs">Alt</kbd>
-                    <span className="opacity-60">+</span>
-                    <kbd className="px-1 py-0.2 bg-[var(--bg)] rounded border border-[var(--border)] font-semibold shadow-2xs">X</kbd>
+                    {formatShortcutForDisplay(settings.ui?.global_hotkey || 'Control+Alt+Q').map((key, idx, arr) => (
+                      <Fragment key={idx}>
+                        <kbd className="px-1 py-0.2 bg-[var(--bg)] rounded border border-[var(--border)] font-semibold shadow-2xs">
+                          {key}
+                        </kbd>
+                        {idx < arr.length - 1 && <span className="opacity-60">+</span>}
+                      </Fragment>
+                    ))}
                   </div>
                 </div>
 

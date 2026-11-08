@@ -56,6 +56,7 @@ import {
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
+import { HotkeyRecorder } from '../common/HotkeyRecorder';
 import {
   buildTranslationSelectGroups,
   cleanPluginName,
@@ -3095,18 +3096,30 @@ export const SettingsView = ({
                 </p>
               </div>
 
+              {/* Helpful tip explaining interactive key capture */}
+              <div className="p-3 bg-[var(--control-bg)]/40 border border-[var(--border)] rounded-xl flex items-start gap-2.5 text-xs text-[var(--fg-dim)]">
+                <span className="text-base leading-none">💡</span>
+                <div className="space-y-0.5">
+                  <span className="font-semibold text-[var(--fg-heading)]">
+                    Interaktywne nagrywanie skrótu:
+                  </span>
+                  <p>
+                    Kliknij na dowolny skrót poniżej, aby włączyć nasłuchiwanie i wcisnąć pożądaną kombinację na klawiaturze (np. <kbd className="px-1 py-0.2 bg-[var(--bg)] border border-[var(--border)] rounded text-[10px] font-mono font-semibold text-[var(--fg)]">Ctrl+Alt+Q</kbd> lub pojedynczy klawisz funkcyjny <kbd className="px-1 py-0.2 bg-[var(--bg)] border border-[var(--border)] rounded text-[10px] font-mono font-semibold text-[var(--fg)]">F2</kbd>). Klawisz <kbd className="px-1 py-0.2 bg-[var(--bg)] border border-[var(--border)] rounded text-[10px] font-mono font-semibold text-[var(--fg)]">Esc</kbd> anuluje nasłuchiwanie, a <kbd className="px-1 py-0.2 bg-[var(--bg)] border border-[var(--border)] rounded text-[10px] font-mono font-semibold text-[var(--fg)]">Backspace</kbd> czyści skrót.
+                  </p>
+                </div>
+              </div>
+
               <SettingSection title="Globalne skróty Windows Hook">
                 <SettingRow
                   label="Zaznaczenie obszaru ekranu (OCR)"
                   description="Błyskawiczny zrzut wybranego fragmentu ekranu i natychmiastowe rozpoznanie tekstu"
                   tooltipText={t('tooltips.hotkeyOcr')}
                   control={
-                    <input
-                      type="text"
+                    <HotkeyRecorder
                       value={formData.ui.global_hotkey || 'Control+Alt+Q'}
-                      onChange={(e) => updateSetting('ui', 'global_hotkey', e.target.value)}
-                      className="form-input font-mono text-xs w-48 text-center"
-                      placeholder="Control+Alt+Q"
+                      defaultValue="Control+Alt+Q"
+                      label="Zaznaczenie obszaru ekranu (OCR)"
+                      onChange={(val) => updateSetting('ui', 'global_hotkey', val)}
                     />
                   }
                 />
@@ -3116,12 +3129,11 @@ export const SettingsView = ({
                   description="Wyświetla pływające okno HUD z tłumaczeniem zaznaczonego tekstu"
                   tooltipText={t('tooltips.hotkeySelection')}
                   control={
-                    <input
-                      type="text"
+                    <HotkeyRecorder
                       value={formData.ui.selection_hotkey || 'Control+Alt+T'}
-                      onChange={(e) => updateSetting('ui', 'selection_hotkey', e.target.value)}
-                      className="form-input font-mono text-xs w-48 text-center"
-                      placeholder="Control+Alt+T"
+                      defaultValue="Control+Alt+T"
+                      label="Tłumaczenie zaznaczenia (Pop-up Selection)"
+                      onChange={(val) => updateSetting('ui', 'selection_hotkey', val)}
                     />
                   }
                 />
@@ -3131,12 +3143,11 @@ export const SettingsView = ({
                   description="Tłumaczy zaznaczony tekst i natychmiast podmienia go w edytorze"
                   tooltipText={t('tooltips.hotkeyReplace')}
                   control={
-                    <input
-                      type="text"
+                    <HotkeyRecorder
                       value={formData.ui.replace_hotkey || 'Control+Alt+R'}
-                      onChange={(e) => updateSetting('ui', 'replace_hotkey', e.target.value)}
-                      className="form-input font-mono text-xs w-48 text-center"
-                      placeholder="Control+Alt+R"
+                      defaultValue="Control+Alt+R"
+                      label="Tłumacz i zastąp zaznaczenie (Translate & Replace)"
+                      onChange={(val) => updateSetting('ui', 'replace_hotkey', val)}
                     />
                   }
                 />
@@ -3146,15 +3157,32 @@ export const SettingsView = ({
                   description="Włącza mikrofon i automatycznie wkleja transkrybowaną mowę w pozycji kursora"
                   tooltipText={t('tooltips.hotkeyDictation')}
                   control={
-                    <input
-                      type="text"
+                    <HotkeyRecorder
                       value={formData.ui.dictation_hotkey || 'Control+Alt+D'}
-                      onChange={(e) => updateSetting('ui', 'dictation_hotkey', e.target.value)}
-                      className="form-input font-mono text-xs w-48 text-center"
-                      placeholder="Control+Alt+D"
+                      defaultValue="Control+Alt+D"
+                      label="Dyktowanie głosem (Dictate & Paste)"
+                      onChange={(val) => updateSetting('ui', 'dictation_hotkey', val)}
                     />
                   }
                 />
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSection('ui', {
+                        global_hotkey: 'Control+Alt+Q',
+                        selection_hotkey: 'Control+Alt+T',
+                        replace_hotkey: 'Control+Alt+R',
+                        dictation_hotkey: 'Control+Alt+D',
+                      });
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs text-[var(--fg-dim)] hover:text-[var(--accent)] hover:border-[var(--accent)] bg-[var(--control-bg)]/40 hover:bg-[var(--accent)]/10 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw size={13} />
+                    <span>Przywróć wszystkie domyślne skróty</span>
+                  </button>
+                </div>
               </SettingSection>
             </div>
           )}

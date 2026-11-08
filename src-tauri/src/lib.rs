@@ -409,3 +409,30 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
         let _ = global_shortcut.register(fallback);
     }
 }
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn test_shortcut_parsing() {
+        assert!("Control+Alt+Q".parse::<Shortcut>().is_ok());
+        assert!("Ctrl+Alt+Q".parse::<Shortcut>().is_ok());
+        assert!("Control+Shift+T".parse::<Shortcut>().is_ok());
+        assert!("Alt+F2".parse::<Shortcut>().is_ok());
+        assert!("F9".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+1".parse::<Shortcut>().is_ok());
+        assert!("Super+Alt+D".parse::<Shortcut>().is_ok());
+        assert!("Control+Space".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Enter".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Tab".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+ArrowUp".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Up".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Delete".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Numpad1".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Minus".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Equal".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+Home".parse::<Shortcut>().is_ok());
+        assert!("Control+Alt+PageUp".parse::<Shortcut>().is_ok());
+    }
+}
