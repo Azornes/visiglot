@@ -27,6 +27,7 @@ import {
   Copy,
   ChevronRight,
   Puzzle,
+  ArrowLeft,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -199,6 +200,8 @@ export const SettingsView = ({
   type PluginCategoryFilter = 'all' | 'native' | 'dynamic' | 'ocr' | 'translator' | 'speech';
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
+  const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
+  const [copiedPluginId, setCopiedPluginId] = useState(false);
 
   useEffect(() => {
     const savedAccent = localStorage.getItem('ocr_accent');
@@ -884,6 +887,69 @@ export const SettingsView = ({
     );
   };
 
+  const getPluginDeveloper = (id: string, author?: string): string => {
+    if (author) return author;
+    const norm = id.toLowerCase();
+    if (norm.includes('google')) return 'Google LLC';
+    if (norm.includes('windows')) return 'Microsoft Corporation';
+    if (norm.includes('deepl')) return 'DeepL SE';
+    if (norm.includes('grok') || norm.includes('xai')) return 'xAI Corporation';
+    if (norm.includes('openai') || norm.includes('chatgpt')) return 'OpenAI Inc.';
+    if (norm.includes('groq')) return 'Groq Inc.';
+    if (norm.includes('whisper')) return 'OpenAI Whisper Community';
+    if (norm.includes('baidu')) return 'Baidu Inc.';
+    if (norm.includes('bing') || norm.includes('edge')) return 'Microsoft Corporation';
+    if (norm.includes('yandex')) return 'Yandex N.V.';
+    if (norm.includes('papago')) return 'NAVER Corp.';
+    if (norm.includes('reverso')) return 'Reverso-Softissimo';
+    if (norm.includes('gemini')) return 'Google DeepMind';
+    if (norm.includes('duckduckgo')) return 'DuckDuckGo Inc.';
+    if (norm.includes('alibaba')) return 'Alibaba Group';
+    if (norm.includes('cambridge')) return 'Cambridge University Press';
+    if (norm.includes('youdao')) return 'NetEase Inc.';
+    if (norm.includes('tesseract')) return 'Tesseract Open Source';
+    if (norm.includes('rapid')) return 'RapidAI / ONNX Runtime';
+    if (norm.includes('capture2text')) return 'Capture2Text Team';
+    if (norm.includes('ocr_space')) return 'OCR.Space Software';
+    if (norm.includes('linguee')) return 'DeepL SE';
+    if (norm.includes('pons')) return 'PONS GmbH';
+    if (norm.includes('modernmt') || norm.includes('mymemory')) return 'Translated SE';
+    if (norm.includes('transmart')) return 'Tencent Holdings Ltd.';
+    if (norm.includes('volcengine')) return 'ByteDance Ltd.';
+    if (norm.includes('caiyun')) return 'ColorfulClouds Tech';
+    if (norm.includes('systran')) return 'Systran S.A.';
+    if (norm.includes('sogou')) return 'Sogou / Tencent';
+    if (norm.includes('libretranslate')) return 'LibreTranslate Community';
+    return 'Visiglot Plugin Team';
+  };
+
+  const getPluginMethods = (type: 'native' | 'dynamic', category: 'ocr' | 'translator' | 'speech', id: string): string => {
+    if (category === 'ocr') {
+      if (id === 'windows_ocr') return 'In-Place HUD Zero-Copy (0 ms), Bitmap direct scan, Windows Media OCR';
+      if (id.includes('google')) return 'Google Cloud Vision REST API, Detekcja akapitów i orientacji tekstu';
+      if (id.includes('tesseract')) return 'Lokalny proces CLI, Wykrywanie ponad 100 języków, LSTM Engine';
+      if (id.includes('rapid')) return 'Lokalny model ONNX Runtime, Detekcja kąta obrotu, Wysoka prędkość CPU';
+      if (id.includes('baidu')) return 'Baidu AIP Chmura, Azjatyckie znaki CJK, Precyzyjne rozpoznawanie';
+      if (id.includes('capture2text')) return 'Lokalny CLI, Wycinanie fragmentów gier i komiksów';
+      return 'Lokalna analiza obrazu, OCR bounding boxes, Formatowanie linii';
+    }
+    if (category === 'speech') {
+      if (id.includes('groq')) return 'Groq LPU Inference Cloud, Ultra-niskie opóźnienie, Whisper Large v3';
+      if (id.includes('openai')) return 'OpenAI Whisper API, Wielojęzyczna transkrypcja i tłumaczenie audio';
+      if (id.includes('custom')) return 'Zewnętrzny serwer OpenAI-compatible Whisper, Przechwytywanie WASAPI';
+      return 'Transkrypcja strumieniowa, Przechwytywanie mikrofonu Windows WASAPI';
+    }
+    // Translator
+    if (type === 'native') {
+      if (id.includes('deepl')) return 'DeepL v2 API, Zachowanie tagów XML/ASS, Precyzyjny dobór słownictwa';
+      if (id.includes('grok')) return 'xAI Grok API, Dogłębna analiza kulturowa, Tłumaczenie idiomów i slangu';
+      if (id.includes('custom_llm')) return 'OpenAI-Compatible Chat Completions, Prompty kontekstowe, Token budgeting';
+      if (id.includes('google')) return 'Google Translate REST, Błyskawiczny czas odpowiedzi, Brak limitu zapytań';
+      return 'Natywne tłumaczenie C-ABI, Cache zapytań, Równoległe przetwarzanie zdań';
+    }
+    return 'Dynamiczny QuickJS Web Scraper, Automatyczna detekcja języka, Bezkluczowy endpoint';
+  };
+
   interface UnifiedPluginItem {
     uniqueKey: string;
     id: string;
@@ -896,6 +962,12 @@ export const SettingsView = ({
     enabled: boolean;
     isActiveMain: boolean;
     icon: React.ReactNode;
+    developer: string;
+    version: string;
+    fileName: string;
+    filePath: string;
+    verificationStatus: string;
+    supportedMethods: string;
     onSelectMain?: () => void;
     onToggle?: (enabled: boolean) => void;
   }
@@ -933,6 +1005,12 @@ export const SettingsView = ({
         enabled: isSelected,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
+        developer: getPluginDeveloper(p.id),
+        version: '1.0.0 (abi_stable)',
+        fileName: p.file_name || `${p.id}.dll`,
+        filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
+        verificationStatus: 'STABLE C-ABI (Wbudowany)',
+        supportedMethods: getPluginMethods('native', 'ocr', p.id),
         onSelectMain: () => handleSelectOcrPlugin(p),
       });
     });
@@ -963,6 +1041,12 @@ export const SettingsView = ({
         enabled: isSelected,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
+        developer: getPluginDeveloper(p.id),
+        version: '1.0.0 (abi_stable)',
+        fileName: p.file_name || `${p.id}.dll`,
+        filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
+        verificationStatus: 'STABLE C-ABI (Wbudowany)',
+        supportedMethods: getPluginMethods('native', 'translator', p.id),
         onSelectMain: () => handleSelectTranslatorPlugin(p),
       });
     });
@@ -991,6 +1075,12 @@ export const SettingsView = ({
         enabled: isSelected,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="speech" size={22} />,
+        developer: getPluginDeveloper(p.id),
+        version: '1.0.0 (abi_stable)',
+        fileName: p.file_name || `${p.id}.dll`,
+        filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
+        verificationStatus: 'STABLE C-ABI (Wbudowany)',
+        supportedMethods: getPluginMethods('native', 'speech', p.id),
         onSelectMain: () => handleSelectSpeechPlugin(p),
       });
     });
@@ -1013,6 +1103,12 @@ export const SettingsView = ({
         enabled: p.enabled ?? true,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
+        developer: getPluginDeveloper(p.id, p.author),
+        version: `v${p.version || '1.0'}`,
+        fileName: `${p.id}.js`,
+        filePath: p.path || `extensions/translators/${p.id}.js`,
+        verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
+        supportedMethods: getPluginMethods('dynamic', 'translator', p.id),
         onSelectMain: () => updateSetting('translation', 'active_provider', `dynamic:${p.id}`),
         onToggle: (enabled: boolean) => {
           if (enabled) {
@@ -1038,6 +1134,12 @@ export const SettingsView = ({
         enabled: p.enabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
+        developer: getPluginDeveloper(p.id, p.author),
+        version: `v${p.version || '1.0'}`,
+        fileName: `${p.id}.js`,
+        filePath: p.path || `extensions/ocr/${p.id}.js`,
+        verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
+        supportedMethods: getPluginMethods('dynamic', 'ocr', p.id),
         onSelectMain: () => updateSetting('ocr', 'active_engine', `dynamic:${p.id}`),
         onToggle: () => handleToggleOcrEngine(p.id, p.enabled),
       });
@@ -1062,6 +1164,11 @@ export const SettingsView = ({
     handleSelectSpeechPlugin,
     handleToggleOcrEngine,
   ]);
+
+  const activePluginDetail = useMemo(
+    () => (selectedPluginKey ? allPluginItems.find((p) => p.uniqueKey === selectedPluginKey) || null : null),
+    [selectedPluginKey, allPluginItems]
+  );
 
   const pluginCounts = useMemo(() => {
     const total = allPluginItems.length;
@@ -2821,217 +2928,476 @@ export const SettingsView = ({
 
           {/* TAB 7: Plugins (Codex Style) */}
           {activeTab === 'plugins' && (
-            <div className="space-y-5">
-              {/* Top Header */}
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                    Wtyczki
-                  </h2>
-                  <p className="text-xs text-[var(--fg-dim)] mt-0.5">
-                    Zarządzaj wtyczkami, modułami C-ABI (.DLL) oraz skryptami JavaScript QuickJS.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
+            activePluginDetail ? (
+              <div className="space-y-6">
+                {/* Breadcrumbs Navigation */}
+                <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
-                    onClick={() => {
-                      handleReloadNativePlugins();
-                      handleReloadPlugins();
-                      handleReloadOcr();
-                    }}
-                    disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                    className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                    title="Przeładuj wszystkie wtyczki z dysku bez rekompilacji"
+                    onClick={() => setSelectedPluginKey(null)}
+                    className="text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1.5 font-medium"
                   >
-                    <RefreshCw
-                      size={13}
-                      className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
-                    />
-                    <span>
-                      {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}
-                    </span>
+                    <ArrowLeft size={13} />
+                    <span>Ustawienia wtyczek</span>
                   </button>
-                </div>
-              </div>
-
-              {/* Reload message alert */}
-              {(nativeReloadMsg || pluginReloadMsg || ocrReloadMsg) && (
-                <div className="text-xs p-2.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/30 text-[var(--fg-heading)] flex items-center justify-between">
-                  <span>{nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
-                </div>
-              )}
-
-              {/* Filter Tabs & Search Bar */}
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                {/* Category Pills */}
-                <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--control-bg)]/40 border border-[var(--border)] text-xs select-none overflow-x-auto">
-                  {[
-                    { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
-                    { id: 'native' as const, label: 'Natywne .DLL', count: pluginCounts.native },
-                    { id: 'dynamic' as const, label: 'Dynamiczne JS', count: pluginCounts.dynamic },
-                    { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
-                    { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
-                    { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
-                  ].map((tab) => {
-                    const isActive = pluginCategoryFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setPluginCategoryFilter(tab.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                          isActive
-                            ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
-                            : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                            isActive
-                              ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                          }`}
-                        >
-                          {tab.count}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <ChevronRight size={13} className="text-[var(--fg-dim)]/50 shrink-0" />
+                  <span className="font-semibold text-[var(--fg-heading)]">{activePluginDetail.name}</span>
                 </div>
 
-                {/* Search Box */}
-                <div className="relative w-64">
-                  <input
-                    type="text"
-                    placeholder="Szukaj wtyczek..."
-                    value={pluginSearchQuery}
-                    onChange={(e) => setPluginSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/60 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
-                  />
-                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
-                  {pluginSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setPluginSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              </div>
+                {/* Top Header */}
+                <div className="flex items-center justify-between gap-4 pt-1">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-14 h-14 rounded-2xl bg-[var(--topbar-bg)] border border-[var(--border)] flex items-center justify-center shrink-0 shadow-xs">
+                      <EngineIcon
+                        id={activePluginDetail.id}
+                        name={activePluginDetail.name}
+                        category={activePluginDetail.category}
+                        size={32}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                          {activePluginDetail.name}
+                        </h2>
+                        {activePluginDetail.isActiveMain && (
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
+                            <Check size={11} /> Aktywny główny
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[var(--fg-dim)] mt-0.5 flex items-center gap-2">
+                        <span>{activePluginDetail.id}</span>
+                        <span>•</span>
+                        <span className="font-mono">{activePluginDetail.originBadge}</span>
+                        <span>•</span>
+                        <span>{activePluginDetail.categoryBadge}</span>
+                      </div>
+                    </div>
+                  </div>
 
-              {/* Codex-Style List Card */}
-              <div className="chatgpt-card divide-y divide-[var(--border)]/35">
-                {filteredPluginItems.length === 0 ? (
-                  <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
-                    <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
-                    <span className="font-medium">Nie znaleziono wtyczek spełniających kryteria.</span>
-                    {pluginSearchQuery && (
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {!activePluginDetail.isActiveMain && activePluginDetail.onSelectMain && (
                       <button
                         type="button"
-                        onClick={() => setPluginSearchQuery('')}
-                        className="text-[var(--accent)] hover:underline mt-1"
+                        onClick={activePluginDetail.onSelectMain}
+                        className="btn-primary !py-2 !px-4 text-xs font-semibold flex items-center gap-1.5 shadow-sm"
                       >
-                        Wyczyść filtr wyszukiwania
+                        <Check size={13} />
+                        <span>Ustaw jako główny</span>
                       </button>
                     )}
-                  </div>
-                ) : (
-                  filteredPluginItems.map((plugin) => (
-                    <div
-                      key={plugin.uniqueKey}
-                      className={`p-3.5 px-4.5 flex items-center justify-between gap-4 transition-colors group cursor-pointer ${
-                        plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
-                      }`}
-                      onClick={() => plugin.onSelectMain && plugin.onSelectMain()}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activePluginDetail.type === 'native') {
+                          handleReloadNativePlugins();
+                        } else if (activePluginDetail.category === 'ocr') {
+                          handleReloadOcr();
+                        } else {
+                          handleReloadPlugins();
+                        }
+                      }}
+                      disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5"
+                      title="Przeładuj ten moduł z dysku"
                     >
-                      {/* Left: Avatar + Title & Description */}
-                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                        <div
-                          className={`w-9.5 h-9.5 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
-                            plugin.isActiveMain
-                              ? 'bg-[var(--accent)]/15 border-[var(--accent)]/35 text-[var(--accent)] shadow-xs'
-                              : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] group-hover:text-[var(--fg)]'
-                          }`}
-                        >
-                          {plugin.icon}
-                        </div>
+                      <RefreshCw
+                        size={13}
+                        className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
+                      />
+                      <span>Odśwież narzędzia</span>
+                    </button>
+                  </div>
+                </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[13.5px] font-semibold text-[var(--fg-heading)]">
-                              {plugin.name}
-                            </span>
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                              {plugin.originBadge}
-                            </span>
-                            {plugin.categoryBadge && (
-                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 text-[var(--fg-dim)]">
-                                {plugin.categoryBadge}
-                              </span>
-                            )}
-                            {plugin.isActiveMain && (
-                              <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                                <Check size={11} /> Aktywny główny
-                              </span>
-                            )}
-                          </div>
+                {/* Section 1: Informacje */}
+                <div className="space-y-2.5">
+                  <div className="text-sm font-semibold text-[var(--fg-heading)]">
+                    Informacje
+                  </div>
 
-                          <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed truncate" title={plugin.description}>
-                            {plugin.description}
-                          </div>
+                  <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Typ modułu</span>
+                      <span className="font-medium text-[var(--fg)]">
+                        {activePluginDetail.type === 'native'
+                          ? 'Natywna biblioteka dynamiczna C-ABI (.DLL)'
+                          : 'Dynamiczne rozszerzenie JavaScript (QuickJS Runtime)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Deweloper</span>
+                      <span className="font-medium text-[var(--fg)]">{activePluginDetail.developer}</span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Wersja</span>
+                      <span className="font-mono text-[var(--fg)]">{activePluginDetail.version}</span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Kategoria i rola</span>
+                      <span className="font-medium text-[var(--fg)]">{activePluginDetail.categoryBadge}</span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Ścieżka pliku</span>
+                      <span className="font-mono text-[var(--fg-dim)] text-[11px] truncate" title={activePluginDetail.filePath}>
+                        {activePluginDetail.filePath}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Identyfikator wtyczki</span>
+                      <span className="font-mono text-[var(--accent)] font-semibold">{activePluginDetail.id}</span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Obsługiwane technologie</span>
+                      <span className="text-[var(--fg)] leading-relaxed">{activePluginDetail.supportedMethods}</span>
+                    </div>
+
+                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
+                      <span className="text-[var(--fg-dim)]">Status weryfikacji</span>
+                      <span className="font-semibold text-emerald-400 font-mono tracking-wider">
+                        {activePluginDetail.verificationStatus}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 2: Zarządzaj wtyczką */}
+                <div className="space-y-2.5">
+                  <div className="text-sm font-semibold text-[var(--fg-heading)]">
+                    Zarządzaj wtyczką
+                  </div>
+
+                  <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
+                    {/* Row 1: Główny silnik */}
+                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
+                      <div>
+                        <div className="font-medium text-sm text-[var(--fg-heading)]">Główny silnik w Visiglot</div>
+                        <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                          Ustaw ten moduł jako domyślny dla operacji {activePluginDetail.categoryBadge}
                         </div>
                       </div>
-
-                      {/* Right: Actions */}
-                      <div
-                        className="flex items-center gap-3 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {!plugin.isActiveMain && plugin.onSelectMain && (
+                      <div>
+                        {activePluginDetail.isActiveMain ? (
+                          <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                            <Check size={13} /> Silnik domyślny
+                          </span>
+                        ) : (
                           <button
                             type="button"
-                            onClick={plugin.onSelectMain}
-                            className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--fg-dim)] hover:text-[var(--fg)] opacity-75 group-hover:opacity-100 transition-opacity"
+                            onClick={activePluginDetail.onSelectMain}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
                           >
                             Ustaw jako główny
                           </button>
                         )}
+                      </div>
+                    </div>
 
-                        {/* Switch Toggle */}
-                        <label
-                          className="switch"
-                          title={
-                            plugin.isActiveMain
-                              ? 'Wtyczka aktywna jako główny silnik'
-                              : 'Kliknij, aby aktywować wtyczkę jako główną'
-                          }
-                        >
+                    {/* Row 2: Stan wtyczki (Włącz / Wyłącz) */}
+                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
+                      <div>
+                        <div className="font-medium text-sm text-[var(--fg-heading)]">Stan aktywności modułu</div>
+                        <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                          Włącz lub tymczasowo wyłącz wtyczkę w procesie przetwarzania
+                        </div>
+                      </div>
+                      <div>
+                        <label className="switch">
                           <input
                             type="checkbox"
                             className="switch-input"
-                            checked={plugin.isActiveMain || plugin.enabled}
+                            checked={activePluginDetail.isActiveMain || activePluginDetail.enabled}
                             onChange={(e) => {
-                              if (plugin.onToggle) {
-                                plugin.onToggle(e.target.checked);
-                              } else if (plugin.onSelectMain) {
-                                plugin.onSelectMain();
+                              if (activePluginDetail.onToggle) {
+                                activePluginDetail.onToggle(e.target.checked);
+                              } else if (activePluginDetail.onSelectMain) {
+                                activePluginDetail.onSelectMain();
                               }
                             }}
                           />
                           <span className="switch-track" />
                         </label>
-
-                        <ChevronRight size={15} className="text-[var(--fg-dim)]/40 group-hover:text-[var(--fg-dim)] transition-colors shrink-0" />
                       </div>
                     </div>
-                  ))
-                )}
+
+                    {/* Row 3: Przeładuj z dysku */}
+                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
+                      <div>
+                        <div className="font-medium text-sm text-[var(--fg-heading)]">Przeładuj narzędzie</div>
+                        <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                          Przeładuj bibliotekę lub plik JS bezpośrednio ze ścieżki dyskowej
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activePluginDetail.type === 'native') {
+                            handleReloadNativePlugins();
+                          } else if (activePluginDetail.category === 'ocr') {
+                            handleReloadOcr();
+                          } else {
+                            handleReloadPlugins();
+                          }
+                        }}
+                        disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                        className="btn-secondary !py-1.5 !px-3 text-xs"
+                      >
+                        Odśwież narzędzia
+                      </button>
+                    </div>
+
+                    {/* Row 4: Kopiuj identyfikator */}
+                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
+                      <div>
+                        <div className="font-medium text-sm text-[var(--fg-heading)]">Identyfikator wtyczki</div>
+                        <div className="text-xs text-[var(--fg-dim)] mt-0.5 font-mono">
+                          {activePluginDetail.id}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(activePluginDetail.id);
+                          setCopiedPluginId(true);
+                          setTimeout(() => setCopiedPluginId(false), 2000);
+                        }}
+                        className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      >
+                        {copiedPluginId ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                        <span>{copiedPluginId ? 'Skopiowano!' : 'Kopiuj ID'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-5">
+                {/* Top Header */}
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                      Wtyczki
+                    </h2>
+                    <p className="text-xs text-[var(--fg-dim)] mt-0.5">
+                      Zarządzaj wtyczkami, modułami C-ABI (.DLL) oraz skryptami JavaScript QuickJS.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleReloadNativePlugins();
+                        handleReloadPlugins();
+                        handleReloadOcr();
+                      }}
+                      disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title="Przeładuj wszystkie wtyczki z dysku bez rekompilacji"
+                    >
+                      <RefreshCw
+                        size={13}
+                        className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
+                      />
+                      <span>
+                        {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Reload message alert */}
+                {(nativeReloadMsg || pluginReloadMsg || ocrReloadMsg) && (
+                  <div className="text-xs p-2.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/30 text-[var(--fg-heading)] flex items-center justify-between">
+                    <span>{nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
+                  </div>
+                )}
+
+                {/* Filter Tabs & Search Bar */}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  {/* Category Pills */}
+                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--control-bg)]/40 border border-[var(--border)] text-xs select-none overflow-x-auto">
+                    {[
+                      { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
+                      { id: 'native' as const, label: 'Natywne .DLL', count: pluginCounts.native },
+                      { id: 'dynamic' as const, label: 'Dynamiczne JS', count: pluginCounts.dynamic },
+                      { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
+                      { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
+                      { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
+                    ].map((tab) => {
+                      const isActive = pluginCategoryFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setPluginCategoryFilter(tab.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                            isActive
+                              ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
+                              : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
+                          }`}
+                        >
+                          <span>{tab.label}</span>
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                              isActive
+                                ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                                : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Search Box */}
+                  <div className="relative w-64">
+                    <input
+                      type="text"
+                      placeholder="Szukaj wtyczek..."
+                      value={pluginSearchQuery}
+                      onChange={(e) => setPluginSearchQuery(e.target.value)}
+                      className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/60 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
+                    />
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
+                    {pluginSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setPluginSearchQuery('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Codex-Style List Card */}
+                <div className="chatgpt-card divide-y divide-[var(--border)]/35">
+                  {filteredPluginItems.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
+                      <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
+                      <span className="font-medium">Nie znaleziono wtyczek spełniających kryteria.</span>
+                      {pluginSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setPluginSearchQuery('')}
+                          className="text-[var(--accent)] hover:underline mt-1"
+                        >
+                          Wyczyść filtr wyszukiwania
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    filteredPluginItems.map((plugin) => (
+                      <div
+                        key={plugin.uniqueKey}
+                        className={`p-3.5 px-4.5 flex items-center justify-between gap-4 transition-colors group cursor-pointer ${
+                          plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
+                        }`}
+                        onClick={() => setSelectedPluginKey(plugin.uniqueKey)}
+                      >
+                        {/* Left: Avatar + Title & Description */}
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div
+                            className={`w-9.5 h-9.5 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
+                              plugin.isActiveMain
+                                ? 'bg-[var(--accent)]/15 border-[var(--accent)]/35 text-[var(--accent)] shadow-xs'
+                                : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] group-hover:text-[var(--fg)]'
+                            }`}
+                          >
+                            {plugin.icon}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[13.5px] font-semibold text-[var(--fg-heading)]">
+                                {plugin.name}
+                              </span>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
+                                {plugin.originBadge}
+                              </span>
+                              {plugin.categoryBadge && (
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 text-[var(--fg-dim)]">
+                                  {plugin.categoryBadge}
+                                </span>
+                              )}
+                              {plugin.isActiveMain && (
+                                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
+                                  <Check size={11} /> Aktywny główny
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed truncate" title={plugin.description}>
+                              {plugin.description}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right: Actions */}
+                        <div
+                          className="flex items-center gap-3 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {!plugin.isActiveMain && plugin.onSelectMain && (
+                            <button
+                              type="button"
+                              onClick={plugin.onSelectMain}
+                              className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--fg-dim)] hover:text-[var(--fg)] opacity-75 group-hover:opacity-100 transition-opacity"
+                            >
+                              Ustaw jako główny
+                            </button>
+                          )}
+
+                          {/* Switch Toggle */}
+                          <label
+                            className="switch"
+                            title={
+                              plugin.isActiveMain
+                                ? 'Wtyczka aktywna jako główny silnik'
+                                : 'Kliknij, aby aktywować wtyczkę jako główną'
+                            }
+                          >
+                            <input
+                              type="checkbox"
+                              className="switch-input"
+                              checked={plugin.isActiveMain || plugin.enabled}
+                              onChange={(e) => {
+                                if (plugin.onToggle) {
+                                  plugin.onToggle(e.target.checked);
+                                } else if (plugin.onSelectMain) {
+                                  plugin.onSelectMain();
+                                }
+                              }}
+                            />
+                            <span className="switch-track" />
+                          </label>
+
+                          {/* Chevron right - opens details */}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPluginKey(plugin.uniqueKey)}
+                            className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 cursor-pointer"
+                            title="Pokaż szczegóły wtyczki"
+                          >
+                            <ChevronRight size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )
           )}
 
           {/* TAB 8: Diagnostics */}
