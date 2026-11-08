@@ -20,26 +20,6 @@ impl GoogleFreeTranslator {
             client: Client::new(),
         }
     }
-
-    fn to_google_code(lang: &str) -> &str {
-        match lang.to_lowercase().as_str() {
-            "pl" | "pol" | "polish" => "pl",
-            "en" | "eng" | "english" => "en",
-            "de" | "ger" | "german" => "de",
-            "fr" | "fre" | "fra" | "french" => "fr",
-            "es" | "spa" | "spanish" => "es",
-            "it" | "ita" | "italian" => "it",
-            "ja" | "jpn" | "japanese" => "ja",
-            "zh" | "chi" | "zho" | "chinese" | "zh-cn" => "zh-CN",
-            "zh-tw" => "zh-TW",
-            "ko" | "kor" | "korean" => "ko",
-            "ru" | "rus" | "russian" => "ru",
-            "uk" | "ukr" | "ukrainian" => "uk",
-            "cs" | "cze" | "ces" | "czech" => "cs",
-            "sk" | "slo" | "slk" | "slovak" => "sk",
-            _ => "auto",
-        }
-    }
 }
 
 impl TranslatorEngine for GoogleFreeTranslator {
@@ -48,8 +28,8 @@ impl TranslatorEngine for GoogleFreeTranslator {
     }
 
     fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
-        let sl = Self::to_google_code(from.as_str());
-        let tl = Self::to_google_code(to.as_str());
+        let sl = to_google_code(from.as_str());
+        let tl = to_google_code(to.as_str());
 
         let url = "https://clients5.google.com/translate_a/t";
         let mut headers = HeaderMap::new();

@@ -1,7 +1,12 @@
 #![allow(non_camel_case_types)]
 #![allow(non_local_definitions)]
 
+pub mod languages;
 pub mod whisper;
+pub use languages::{
+    normalize_canonical_code, to_baidu_ocr_code, to_bcp47_code, to_deepl_source, to_deepl_target,
+    to_english_name, to_google_code, to_tesseract_code,
+};
 pub use whisper::{audio_mime_type, to_whisper_lang};
 #[cfg(feature = "whisper_client")]
 pub use whisper::execute_whisper_transcription;
