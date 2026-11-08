@@ -5,7 +5,7 @@
   "identifier": "com.azornes.visiglot",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://127.0.0.1:5173",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
   },
@@ -14,44 +14,14 @@
       {
         "label": "main",
         "title": "Visiglot",
+        "visible": false,
         "width": 1280,
         "height": 840,
         "minWidth": 960,
         "minHeight": 640,
         "resizable": true,
         "fullscreen": false,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech"
-      },
-      {
-        "label": "quick-popup",
-        "title": "Quick Translate",
-        "url": "index.html?window=quick-popup",
-        "width": 480,
-        "height": 310,
-        "minWidth": 380,
-        "minHeight": 220,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "visible": false,
-        "skipTaskbar": true,
-        "resizable": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech"
-      },
-      {
-        "label": "game-hud",
-        "title": "Game HUD",
-        "url": "index.html?window=game-hud",
-        "width": 300,
-        "height": 40,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "visible": false,
-        "skipTaskbar": true,
-        "resizable": true,
-        "shadow": false,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=OnDeviceWebSpeech"
+        "additionalBrowserArgs": "--proxy-server=direct:// --proxy-bypass-list=* --disable-features=WinHttpProxyResolver,msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSmartScreenPua,msEdgeTranslate --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run --no-default-browser-check"
       }
     ],
     "security": {

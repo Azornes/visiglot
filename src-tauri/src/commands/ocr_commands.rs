@@ -365,6 +365,7 @@ pub fn check_ocr_engines_availability(
 ) -> Result<std::collections::HashMap<String, bool>, String> {
     let current_settings = settings.get();
     let mut map = std::collections::HashMap::new();
+    let disabled = &current_settings.disabled_plugins;
     let ids = [
         "windows_ocr",
         "google_free",
@@ -372,16 +373,27 @@ pub fn check_ocr_engines_availability(
         "rapid_ocr",
         "baidu",
         "capture2text",
+        "google_vision",
     ];
     for id in ids {
-        if let Some((_, provider)) = OcrEngineManager::build_provider(id, &current_settings.ocr) {
-            map.insert(id.to_string(), provider.is_available());
-        } else {
+        let is_disabled = disabled.iter().any(|d| d == id || d == &format!("{}_ocr", id));
+        if is_disabled {
             map.insert(id.to_string(), false);
+            map.insert(format!("{}_ocr", id), false);
+            continue;
         }
+
+        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider(id, &current_settings.ocr) {
+            provider.is_available()
+        } else {
+            false
+        };
+        map.insert(id.to_string(), is_avail);
+        map.insert(format!("{}_ocr", id), is_avail);
     }
     for dyn_p in list_dyn_ocr() {
-        map.insert(dyn_p.id, dyn_p.enabled);
+        let is_disabled = disabled.contains(&dyn_p.id);
+        map.insert(dyn_p.id, dyn_p.enabled && !is_disabled);
     }
     Ok(map)
 }

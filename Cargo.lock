@@ -1552,7 +1552,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "grok_translator_plugin"
+name = "grok_translator"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
@@ -2730,6 +2730,9 @@ name = "ocr_translator_sdk"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

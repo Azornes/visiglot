@@ -101,7 +101,9 @@ impl TranslationManager {
                 ))
             }
             "Grok" => {
-                if native_mgr.has_translator("grok_translator_plugin") {
+                if native_mgr.has_translator("grok_translator") {
+                    Box::new(NativePluginTranslator::new("grok_translator", config_json))
+                } else if native_mgr.has_translator("grok_translator_plugin") {
                     Box::new(NativePluginTranslator::new("grok_translator_plugin", config_json))
                 } else {
                     Box::new(GrokTranslator::new(

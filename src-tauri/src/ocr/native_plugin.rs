@@ -56,7 +56,65 @@ impl OcrProvider for NativePluginOcr {
     }
 
     fn is_available(&self) -> bool {
-        get_native_plugin_manager().has_ocr(&self.plugin_id)
+        if !get_native_plugin_manager().has_ocr(&self.plugin_id) {
+            return false;
+        }
+
+        match self.plugin_id.as_str() {
+            "tesseract_ocr" | "tesseract" => {
+                #[derive(serde::Deserialize)]
+                struct TessCfg {
+                    #[serde(default)]
+                    tesseract_exe_path: String,
+                }
+                if let Ok(cfg) = serde_json::from_str::<TessCfg>(&self.config_json) {
+                    let p = cfg.tesseract_exe_path.trim();
+                    !p.is_empty() && std::path::Path::new(p).is_file()
+                } else {
+                    false
+                }
+            }
+            "capture2text_ocr" | "capture2text" => {
+                #[derive(serde::Deserialize)]
+                struct C2tCfg {
+                    #[serde(default)]
+                    capture2text_exe_path: String,
+                }
+                if let Ok(cfg) = serde_json::from_str::<C2tCfg>(&self.config_json) {
+                    let p = cfg.capture2text_exe_path.trim();
+                    !p.is_empty() && std::path::Path::new(p).is_file()
+                } else {
+                    false
+                }
+            }
+            "baidu_ocr" | "baidu" => {
+                #[derive(serde::Deserialize)]
+                struct BaiduCfg {
+                    #[serde(default)]
+                    baidu_api_key: String,
+                    #[serde(default)]
+                    baidu_secret_key: String,
+                }
+                if let Ok(cfg) = serde_json::from_str::<BaiduCfg>(&self.config_json) {
+                    !cfg.baidu_api_key.trim().is_empty() && !cfg.baidu_secret_key.trim().is_empty()
+                } else {
+                    false
+                }
+            }
+            "google_vision_ocr" | "google_vision" => {
+                #[derive(serde::Deserialize)]
+                struct GVisCfg {
+                    #[serde(default)]
+                    google_vision_creds_path: String,
+                }
+                if let Ok(cfg) = serde_json::from_str::<GVisCfg>(&self.config_json) {
+                    !cfg.google_vision_creds_path.trim().is_empty()
+                } else {
+                    false
+                }
+            }
+            _ => true,
+        }
     }
 
     fn recognize<'a>(

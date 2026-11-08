@@ -1,4 +1,5 @@
 use crate::config::{AppSettings, SettingsManager};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::State;
 
@@ -38,22 +39,28 @@ pub fn parse_color(color_str: &str) -> Option<(u8, u8, u8)> {
             let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
             return Some((r, g, b));
         }
-    } else if let Some(inner) = s.strip_prefix("rgb(").and_then(|r| r.strip_suffix(')')) {
-        let parts: Vec<&str> = inner.split(',').map(|p| p.trim()).collect();
-        if parts.len() >= 3 {
-            let r = parts[0].parse::<u8>().ok()?;
-            let g = parts[1].parse::<u8>().ok()?;
-            let b = parts[2].parse::<u8>().ok()?;
-            return Some((r, g, b));
-        }
-    } else if let Some(inner) = s.strip_prefix("rgba(").and_then(|r| r.strip_suffix(')')) {
-        let parts: Vec<&str> = inner.split(',').map(|p| p.trim()).collect();
-        if parts.len() >= 3 {
-            let r = parts[0].parse::<u8>().ok()?;
-            let g = parts[1].parse::<u8>().ok()?;
-            let b = parts[2].parse::<u8>().ok()?;
-            return Some((r, g, b));
-        }
+    }
+
+    let inner = if let Some(stripped) = s.strip_prefix("rgba(") {
+        stripped.strip_suffix(')')?
+    } else if let Some(stripped) = s.strip_prefix("rgb(") {
+        stripped.strip_suffix(')')?
+    } else {
+        return None;
+    };
+
+    let clean = inner.replace('/', " ");
+    let parts: Vec<&str> = if clean.contains(',') {
+        clean.split(',').map(|p| p.trim()).collect()
+    } else {
+        clean.split_whitespace().collect()
+    };
+
+    if parts.len() >= 3 {
+        let r = parts[0].trim().parse::<u8>().ok()?;
+        let g = parts[1].trim().parse::<u8>().ok()?;
+        let b = parts[2].trim().parse::<u8>().ok()?;
+        return Some((r, g, b));
     }
     None
 }
@@ -75,7 +82,8 @@ pub fn apply_native_window_theme_hwnd(
 
         let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
 
-        let (r, g, b) = parse_color(bg_color).unwrap_or((44, 44, 42)); // fallback #2c2c2a
+        let default_fallback = if is_dark == Some(false) { (248, 247, 242) } else { (44, 44, 42) };
+        let (r, g, b) = parse_color(bg_color).unwrap_or(default_fallback);
         let bg_colorref = COLORREF(((b as u32) << 16) | ((g as u32) << 8) | (r as u32));
 
         // Determine dark mode (either explicit or by perceived luminance)
@@ -147,124 +155,206 @@ pub fn set_window_theme_color(
     apply_native_window_theme_hwnd(hwnd, &bg_color, text_color.as_deref(), is_dark)
 }
 
-fn clean_font_name(raw: &str) -> String {
-    let s = raw.trim();
-    if s.starts_with('@') || s.is_empty() {
-        return String::new();
-    }
-    // Remove (TrueType), (OpenType), etc.
-    let s = if let Some(idx) = s.rfind('(') {
-        let inside = &s[idx..];
-        if inside.contains("TrueType") || inside.contains("OpenType") || inside.contains("Type") {
-            s[..idx].trim()
-        } else {
-            s
-        }
-    } else {
-        s
-    };
-
-    // Remove style suffixes
-    let suffixes = [
-        " Bold Italic", " Bold", " Italic", " Kursywa",
-        " Pogrubiona kursywa", " Pogrubiona", " Pogrubiony",
-        " Półpogrubiona", " Półpogrubiony", " Cienka", " Cienki",
-        " Light", " Regular", " Semi-Bold", " Semibold",
-        " Medium", " ExtraBold", " Heavy", " Black",
-    ];
-
-    let mut result = s.to_string();
-    for suffix in suffixes {
-        if result.ends_with(suffix) {
-            result = result[..result.len() - suffix.len()].trim().to_string();
-        }
-    }
-
-    result
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SystemFontStyle {
+    pub name: String,
+    pub weight: u32,
+    pub style: String,
 }
 
-fn get_fallback_system_fonts() -> Vec<String> {
-    vec![
-        "Arial".into(),
-        "Calibri".into(),
-        "Cambria".into(),
-        "Consolas".into(),
-        "Courier New".into(),
-        "Georgia".into(),
-        "Impact".into(),
-        "Inter".into(),
-        "Roboto".into(),
-        "Segoe UI".into(),
-        "Tahoma".into(),
-        "Times New Roman".into(),
-        "Trebuchet MS".into(),
-        "Verdana".into(),
-    ]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SystemFontFamily {
+    pub name: String,
+    pub styles: Vec<SystemFontStyle>,
+}
+
+fn get_fallback_system_font_families() -> Vec<SystemFontFamily> {
+    let default_styles = vec![
+        SystemFontStyle { name: "Regular".into(), weight: 400, style: "normal".into() },
+        SystemFontStyle { name: "Italic".into(), weight: 400, style: "italic".into() },
+        SystemFontStyle { name: "Bold".into(), weight: 700, style: "normal".into() },
+        SystemFontStyle { name: "Bold Italic".into(), weight: 700, style: "italic".into() },
+    ];
+    let names = [
+        "Arial", "Calibri", "Cambria", "Consolas", "Courier New",
+        "Georgia", "Impact", "Inter", "Roboto", "Segoe UI",
+        "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana",
+    ];
+    names.iter().map(|&n| SystemFontFamily {
+        name: n.to_string(),
+        styles: default_styles.clone(),
+    }).collect()
+}
+
+#[tauri::command]
+pub fn get_system_font_families() -> Vec<SystemFontFamily> {
+    #[cfg(windows)]
+    {
+        use std::collections::{BTreeMap, HashSet};
+        use windows::core::w;
+        use windows::Win32::Foundation::BOOL;
+        use windows::Win32::Graphics::DirectWrite::{
+            DWriteCreateFactory, IDWriteFactory, DWRITE_FACTORY_TYPE_SHARED,
+            IDWriteFontCollection,
+        };
+
+        let factory_res: Result<IDWriteFactory, _> = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) };
+        if let Ok(factory) = factory_res {
+            let mut collection: Option<IDWriteFontCollection> = None;
+            if unsafe { factory.GetSystemFontCollection(&mut collection, false) }.is_ok() {
+                if let Some(collection) = collection {
+                    let count = unsafe { collection.GetFontFamilyCount() };
+                    let mut family_map: BTreeMap<String, Vec<SystemFontStyle>> = BTreeMap::new();
+
+                    for i in 0..count {
+                        let Ok(family) = (unsafe { collection.GetFontFamily(i) }) else { continue };
+                        let Ok(names) = (unsafe { family.GetFamilyNames() }) else { continue };
+
+                        let mut index = 0u32;
+                        let mut exists = BOOL(0);
+                        let _ = unsafe { names.FindLocaleName(w!("en-us"), &mut index, &mut exists) };
+                        if !exists.as_bool() {
+                            index = 0;
+                        }
+
+                        let len = unsafe { names.GetStringLength(index) }.unwrap_or(0);
+                        if len == 0 {
+                            continue;
+                        }
+                        let mut name_buf = vec![0u16; (len + 1) as usize];
+                        if unsafe { names.GetString(index, &mut name_buf) }.is_err() {
+                            continue;
+                        }
+
+                        let family_name = String::from_utf16_lossy(&name_buf)
+                            .trim_matches('\0')
+                            .trim()
+                            .to_string();
+
+                        if family_name.is_empty() || family_name.starts_with('@') {
+                            continue;
+                        }
+
+                        let font_count = unsafe { family.GetFontCount() };
+                        let mut styles = Vec::new();
+                        let mut seen_names = HashSet::new();
+
+                        // 1. Pass: genuine non-simulated fonts
+                        for f in 0..font_count {
+                            let Ok(font) = (unsafe { family.GetFont(f) }) else { continue };
+                            if unsafe { font.GetSimulations() }.0 != 0 {
+                                continue;
+                            }
+                            let Ok(face_names) = (unsafe { font.GetFaceNames() }) else { continue };
+                            let mut f_index = 0u32;
+                            let mut f_exists = BOOL(0);
+                            let _ = unsafe { face_names.FindLocaleName(w!("en-us"), &mut f_index, &mut f_exists) };
+                            if !f_exists.as_bool() {
+                                f_index = 0;
+                            }
+                            let f_len = unsafe { face_names.GetStringLength(f_index) }.unwrap_or(0);
+                            let mut face_buf = vec![0u16; (f_len + 1) as usize];
+                            if unsafe { face_names.GetString(f_index, &mut face_buf) }.is_ok() {
+                                let face_name = String::from_utf16_lossy(&face_buf)
+                                    .trim_matches('\0')
+                                    .trim()
+                                    .to_string();
+                                if !face_name.is_empty() && seen_names.insert(face_name.clone()) {
+                                    let weight = unsafe { font.GetWeight() }.0 as u32;
+                                    let dwrite_style = unsafe { font.GetStyle() }.0;
+                                    let style_str = match dwrite_style {
+                                        1 => "oblique",
+                                        2 => "italic",
+                                        _ => "normal",
+                                    };
+                                    styles.push(SystemFontStyle {
+                                        name: face_name,
+                                        weight,
+                                        style: style_str.to_string(),
+                                    });
+                                }
+                            }
+                        }
+
+                        // 2. Pass: fallback if all faces were simulated
+                        if styles.is_empty() {
+                            for f in 0..font_count {
+                                let Ok(font) = (unsafe { family.GetFont(f) }) else { continue };
+                                let Ok(face_names) = (unsafe { font.GetFaceNames() }) else { continue };
+                                let mut f_index = 0u32;
+                                let mut f_exists = BOOL(0);
+                                let _ = unsafe { face_names.FindLocaleName(w!("en-us"), &mut f_index, &mut f_exists) };
+                                if !f_exists.as_bool() {
+                                    f_index = 0;
+                                }
+                                let f_len = unsafe { face_names.GetStringLength(f_index) }.unwrap_or(0);
+                                let mut face_buf = vec![0u16; (f_len + 1) as usize];
+                                if unsafe { face_names.GetString(f_index, &mut face_buf) }.is_ok() {
+                                    let face_name = String::from_utf16_lossy(&face_buf)
+                                        .trim_matches('\0')
+                                        .trim()
+                                        .to_string();
+                                    if !face_name.is_empty() && seen_names.insert(face_name.clone()) {
+                                        let weight = unsafe { font.GetWeight() }.0 as u32;
+                                        let dwrite_style = unsafe { font.GetStyle() }.0;
+                                        let style_str = match dwrite_style {
+                                            1 => "oblique",
+                                            2 => "italic",
+                                            _ => "normal",
+                                        };
+                                        styles.push(SystemFontStyle {
+                                            name: face_name,
+                                            weight,
+                                            style: style_str.to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                        }
+
+                        if styles.is_empty() {
+                            styles.push(SystemFontStyle {
+                                name: "Regular".to_string(),
+                                weight: 400,
+                                style: "normal".to_string(),
+                            });
+                        }
+
+                        // Sort styles: Regular first, then by weight and style
+                        styles.sort_by(|a, b| {
+                            let a_reg = a.name.eq_ignore_ascii_case("regular") || a.name.eq_ignore_ascii_case("normal");
+                            let b_reg = b.name.eq_ignore_ascii_case("regular") || b.name.eq_ignore_ascii_case("normal");
+                            match (a_reg, b_reg) {
+                                (true, false) => std::cmp::Ordering::Less,
+                                (false, true) => std::cmp::Ordering::Greater,
+                                _ => a.weight.cmp(&b.weight).then_with(|| a.style.cmp(&b.style)),
+                            }
+                        });
+
+                        family_map.insert(family_name, styles);
+                    }
+
+                    if !family_map.is_empty() {
+                        return family_map
+                            .into_iter()
+                            .map(|(name, styles)| SystemFontFamily { name, styles })
+                            .collect();
+                    }
+                }
+            }
+        }
+
+        get_fallback_system_font_families()
+    }
+    #[cfg(not(windows))]
+    {
+        get_fallback_system_font_families()
+    }
 }
 
 #[tauri::command]
 pub fn get_system_fonts() -> Vec<String> {
-    #[cfg(windows)]
-    {
-        use std::collections::BTreeSet;
-        use windows::core::{w, PWSTR};
-        use windows::Win32::System::Registry::{
-            RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
-        };
-
-        let mut hkey = HKEY::default();
-        let subkey = w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts");
-        let status = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, subkey, 0, KEY_READ, &mut hkey) };
-
-        if status.is_err() {
-            return get_fallback_system_fonts();
-        }
-
-        let mut fonts = BTreeSet::new();
-        let mut index = 0;
-        let mut name_buf = [0u16; 260];
-
-        loop {
-            let mut name_len = name_buf.len() as u32;
-            let res = unsafe {
-                RegEnumValueW(
-                    hkey,
-                    index,
-                    PWSTR(name_buf.as_mut_ptr()),
-                    &mut name_len,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            };
-
-            if res.is_err() {
-                break;
-            }
-
-            let raw_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
-            let cleaned = clean_font_name(&raw_name);
-            if !cleaned.is_empty() {
-                fonts.insert(cleaned);
-            }
-            index += 1;
-        }
-
-        unsafe {
-            let _ = RegCloseKey(hkey);
-        }
-
-        if fonts.is_empty() {
-            get_fallback_system_fonts()
-        } else {
-            fonts.into_iter().collect()
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        get_fallback_system_fonts()
-    }
+    get_system_font_families().into_iter().map(|f| f.name).collect()
 }
 
 #[cfg(test)]
@@ -280,5 +370,28 @@ mod tests {
         assert_eq!(parse_color("rgb(44, 44, 42)"), Some((44, 44, 42)));
         assert_eq!(parse_color("rgba(44, 44, 42, 0.9)"), Some((44, 44, 42)));
         assert_eq!(parse_color("invalid_color"), None);
+    }
+
+    #[test]
+    fn test_get_system_font_families() {
+        let families = get_system_font_families();
+        assert!(!families.is_empty(), "Should return at least one font family");
+        
+        let bell_mt = families.iter().find(|f| f.name == "Bell MT");
+        if let Some(bell) = bell_mt {
+            let style_names: Vec<&str> = bell.styles.iter().map(|s| s.name.as_str()).collect();
+            println!("Bell MT styles: {:?}", style_names);
+            assert!(style_names.contains(&"Regular"), "Bell MT should have Regular style");
+            assert!(style_names.contains(&"Italic"), "Bell MT should have Italic style");
+            assert!(style_names.contains(&"Bold"), "Bell MT should have Bold style");
+        }
+
+        let arial = families.iter().find(|f| f.name == "Arial");
+        if let Some(ar) = arial {
+            let style_names: Vec<&str> = ar.styles.iter().map(|s| s.name.as_str()).collect();
+            println!("Arial styles: {:?}", style_names);
+            assert!(style_names.contains(&"Regular"), "Arial should have Regular style");
+            assert!(style_names.contains(&"Bold"), "Arial should have Bold style");
+        }
     }
 }

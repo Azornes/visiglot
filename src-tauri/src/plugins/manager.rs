@@ -115,7 +115,7 @@ impl NativePluginManager {
             }
         }
 
-        let mut loaded = HashMap::new();
+        let mut loaded: HashMap<String, LoadedPlugin> = HashMap::new();
         let search_dirs = Self::get_plugin_directories();
 
         for dir in search_dirs {
@@ -158,6 +158,15 @@ impl NativePluginManager {
                                 .map(|f| f().is_some())
                                 .unwrap_or(false);
 
+                            // Sprawdź, czy wtyczka o identycznej nazwie lub ID nie została już załadowana z katalogu o wyższym priorytecie
+                            if let Some((existing_id, existing_plugin)) = loaded.iter().find(|(k, p)| *k == &id || p.info.name.eq_ignore_ascii_case(&name)) {
+                                log::warn!(
+                                    "Pominięto duplikat wtyczki natywnej '{}' [{}] z pliku {} (wtyczka jest już załadowana jako [{}] z {})",
+                                    name, id, path.display(), existing_id, existing_plugin.info.path
+                                );
+                                continue;
+                            }
+
                             log::info!(
                                 "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}) z {}",
                                 id, name, has_ocr, has_translator, has_speech, has_text_hook, path.display()
@@ -190,13 +199,17 @@ impl NativePluginManager {
         let mut lock = self.plugins.write().unwrap();
         *lock = loaded;
 
-        lock.values().map(|p| p.info.clone()).collect()
+        let mut list: Vec<NativePluginInfo> = lock.values().map(|p| p.info.clone()).collect();
+        list.sort_by_key(|a| a.name.to_lowercase());
+        list
     }
 
-    /// Zwraca listę informacji o załadowanych wtyczkach
+    /// Zwraca listę informacji o załadowanych wtyczkach posortowaną alfabetycznie
     pub fn list_plugins(&self) -> Vec<NativePluginInfo> {
         let lock = self.plugins.read().unwrap();
-        lock.values().map(|p| p.info.clone()).collect()
+        let mut list: Vec<NativePluginInfo> = lock.values().map(|p| p.info.clone()).collect();
+        list.sort_by_key(|a| a.name.to_lowercase());
+        list
     }
 
     /// Tworzy nową instancję silnika tłumacza z danej wtyczki
@@ -326,7 +339,7 @@ mod tests {
             "google_free_translator",
             "deepl_translator",
             "custom_llm_translator",
-            "grok_translator_plugin",
+            "grok_translator",
         ];
 
         for id in expected_translators {

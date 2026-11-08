@@ -2,6 +2,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Aktualizuje czas modyfikacji pliku na bieżący czas systemowy, zapobiegając fałszywym rekompilacjom
+pub fn touch_file(path: &Path) {
+    if let Ok(file) = fs::OpenOptions::new().write(true).open(path) {
+        let times = std::fs::FileTimes::new().set_modified(std::time::SystemTime::now());
+        let _ = file.set_times(times);
+    }
+}
+
 /// Sprawdza, czy kompilator cargo jest zainstalowany i dostępny w zmiennej PATH
 pub fn is_cargo_available() -> bool {
     Command::new("cargo")
@@ -164,6 +172,7 @@ pub fn auto_compile_plugins(src_dir: &Path, bin_dir: &Path, cache_dir: &Path) {
                                 if let Err(e) = fs::copy(&compiled_dll, &target_dll) {
                                     log::error!("Błąd kopiowania pliku {}: {}", dll_name, e);
                                 } else {
+                                    touch_file(&target_dll);
                                     log::info!("Wtyczka '{}' skompilowana pomyślnie!", folder_name);
                                 }
                             }
@@ -259,6 +268,7 @@ serde_json = "1.0"
     };
     if source_dll.exists() {
         fs::copy(&source_dll, target_dll).map_err(|e| e.to_string())?;
+        touch_file(target_dll);
         log::info!("Wtyczka pojedynczego pliku '{}.rs' skompilowana pomyślnie!", plugin_name);
         Ok(())
     } else {
