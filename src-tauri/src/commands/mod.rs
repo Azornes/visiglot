@@ -17,3 +17,55 @@ pub use settings_commands::*;
 pub use speech_commands::*;
 pub use subtitle_commands::*;
 pub use translate_commands::*;
+
+use base64::Engine;
+
+/// Decodes a Base64-encoded string, stripping optional Data URL schemes (e.g. `data:image/png;base64,` or `data:audio/wav;base64,`)
+/// and trimming any leading/trailing whitespace.
+pub fn decode_base64_payload(raw: &str) -> Result<Vec<u8>, String> {
+    let clean = match raw.find(',') {
+        Some(idx) => &raw[idx + 1..],
+        None => raw,
+    };
+    base64::engine::general_purpose::STANDARD
+        .decode(clean.trim())
+        .map_err(|e| format!("Błąd dekodowania danych Base64: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_decode_base64_payload_plain() {
+        let decoded = decode_base64_payload("SGVsbG8gVmlzaWdsb3Q=").unwrap();
+        assert_eq!(String::from_utf8_lossy(&decoded), "Hello Visiglot");
+    }
+
+    #[test]
+    fn test_decode_base64_payload_data_url_image() {
+        let input = "data:image/png;base64,SGVsbG8gVmlzaWdsb3Q=";
+        let decoded = decode_base64_payload(input).unwrap();
+        assert_eq!(String::from_utf8_lossy(&decoded), "Hello Visiglot");
+    }
+
+    #[test]
+    fn test_decode_base64_payload_data_url_audio() {
+        let input = "data:audio/wav;base64,SGVsbG8gVmlzaWdsb3Q=";
+        let decoded = decode_base64_payload(input).unwrap();
+        assert_eq!(String::from_utf8_lossy(&decoded), "Hello Visiglot");
+    }
+
+    #[test]
+    fn test_decode_base64_payload_whitespace_and_newlines() {
+        let input = "  \r\n data:image/png;base64,\n SGVsbG8gVmlzaWdsb3Q= \r\n  ";
+        let decoded = decode_base64_payload(input).unwrap();
+        assert_eq!(String::from_utf8_lossy(&decoded), "Hello Visiglot");
+    }
+
+    #[test]
+    fn test_decode_base64_payload_invalid() {
+        let err = decode_base64_payload("!!!not-a-valid-base64!!!");
+        assert!(err.is_err());
+    }
+}

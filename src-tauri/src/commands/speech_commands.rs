@@ -1,6 +1,5 @@
 use crate::config::SettingsManager;
 use crate::speech::{ChromeSpeechService, SpeechManager};
-use base64::Engine;
 use std::sync::Arc;
 use tauri::State;
 
@@ -37,15 +36,7 @@ pub async fn transcribe_audio(
     provider: Option<String>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
-    let clean_b64 = if let Some(idx) = audio_base64.find(',') {
-        &audio_base64[idx + 1..]
-    } else {
-        &audio_base64
-    };
-
-    let audio_bytes = base64::engine::general_purpose::STANDARD
-        .decode(clean_b64.trim())
-        .map_err(|e| format!("Błąd dekodowania Base64 audio: {}", e))?;
+    let audio_bytes = super::decode_base64_payload(&audio_base64)?;
 
     if audio_bytes.is_empty() {
         return Err("Przesłane dane audio są puste".to_string());
