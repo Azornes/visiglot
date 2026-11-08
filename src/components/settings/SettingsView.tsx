@@ -45,6 +45,7 @@ import {
 } from '../../utils/audioRecorder';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect } from '../common/SearchableSelect';
+import { EngineIcon } from '../common/EngineIcons';
 import {
   buildTranslationSelectGroups,
   cleanPluginName,
@@ -931,7 +932,7 @@ export const SettingsView = ({
         categoryBadge: 'OCR',
         enabled: isSelected,
         isActiveMain: isSelected,
-        icon: <Camera size={18} />,
+        icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
         onSelectMain: () => handleSelectOcrPlugin(p),
       });
     });
@@ -961,7 +962,7 @@ export const SettingsView = ({
         categoryBadge: 'Tłumacz',
         enabled: isSelected,
         isActiveMain: isSelected,
-        icon: <Languages size={18} />,
+        icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
         onSelectMain: () => handleSelectTranslatorPlugin(p),
       });
     });
@@ -989,7 +990,7 @@ export const SettingsView = ({
         categoryBadge: 'Mowa STT',
         enabled: isSelected,
         isActiveMain: isSelected,
-        icon: <Mic size={18} />,
+        icon: <EngineIcon id={p.id} name={p.name} category="speech" size={22} />,
         onSelectMain: () => handleSelectSpeechPlugin(p),
       });
     });
@@ -1011,7 +1012,7 @@ export const SettingsView = ({
         categoryBadge: 'Web Scraper',
         enabled: p.enabled ?? true,
         isActiveMain: isSelected,
-        icon: <Languages size={18} />,
+        icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
         onSelectMain: () => updateSetting('translation', 'active_provider', `dynamic:${p.id}`),
         onToggle: (enabled: boolean) => {
           if (enabled) {
@@ -1036,7 +1037,7 @@ export const SettingsView = ({
         categoryBadge: 'OCR',
         enabled: p.enabled,
         isActiveMain: isSelected,
-        icon: <Camera size={18} />,
+        icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
         onSelectMain: () => updateSetting('ocr', 'active_engine', `dynamic:${p.id}`),
         onToggle: () => handleToggleOcrEngine(p.id, p.enabled),
       });
