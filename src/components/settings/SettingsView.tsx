@@ -4,7 +4,6 @@ import {
   Camera,
   Languages,
   Subtitles,
-  Monitor,
   Check,
   RotateCcw,
   Sparkles,
@@ -20,14 +19,13 @@ import {
   Trash2,
   ScrollText,
   FolderOpen,
-  Moon,
   Sun,
-  Maximize2,
-  ZoomIn,
-  ZoomOut,
   Search,
   Play,
   Square,
+  Settings,
+  Copy,
+  ChevronRight,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -63,6 +61,7 @@ import { setSettingField } from '../../utils/settings';
 
 export type SettingsTabId =
   | 'general'
+  | 'appearance'
   | 'hotkeys'
   | 'ocr'
   | 'translation'
@@ -168,9 +167,120 @@ export const SettingsView = ({
   };
 
   const [formData, setFormData] = useState<AppSettings>(settings);
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  type ThemePresetId = 'visiglot' | 'chatgpt' | 'oled' | 'paper';
+
+  const [currentPreset, setCurrentPreset] = useState<ThemePresetId>(() => {
+    return (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || 'visiglot';
+  });
+  const [currentAccent, setCurrentAccent] = useState<string>(() => {
+    return localStorage.getItem('ocr_accent') || '#d97757';
+  });
+  const [currentBg, setCurrentBg] = useState<string>(() => {
+    return localStorage.getItem('ocr_bg') || '#191918';
+  });
+  const [currentFg, setCurrentFg] = useState<string>(() => {
+    return localStorage.getItem('ocr_fg') || '#faf9f5';
+  });
+  const [isAdvancedAppearanceOpen, setIsAdvancedAppearanceOpen] = useState(false);
+
+  useEffect(() => {
+    const savedAccent = localStorage.getItem('ocr_accent');
+    const savedBg = localStorage.getItem('ocr_bg');
+    const savedFg = localStorage.getItem('ocr_fg');
+    if (savedAccent) {
+      document.documentElement.style.setProperty('--accent', savedAccent);
+      document.documentElement.style.setProperty('--accent-hover', savedAccent);
+    }
+    if (savedBg) {
+      document.documentElement.style.setProperty('--bg', savedBg);
+    }
+    if (savedFg) {
+      document.documentElement.style.setProperty('--fg-heading', savedFg);
+    }
+  }, []);
+
+  const handleModeSelect = useCallback((mode: 'system' | 'light' | 'dark') => {
+    setFormData((prev) => setSettingField(prev, 'ui', 'theme', mode));
+    if (mode === 'light' || mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', mode);
+      document.body.setAttribute('data-theme', mode);
+    } else {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const eff = prefersDark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', eff);
+      document.body.setAttribute('data-theme', eff);
+    }
+  }, []);
+
+  const handleAccentChange = (accent: string) => {
+    setCurrentAccent(accent);
+    localStorage.setItem('ocr_accent', accent);
+    document.documentElement.style.setProperty('--accent', accent);
+    document.documentElement.style.setProperty('--accent-hover', accent);
+  };
+
+  const handleBgChange = (bg: string) => {
+    setCurrentBg(bg);
+    localStorage.setItem('ocr_bg', bg);
+    document.documentElement.style.setProperty('--bg', bg);
+  };
+
+  const handleFgChange = (fg: string) => {
+    setCurrentFg(fg);
+    localStorage.setItem('ocr_fg', fg);
+    document.documentElement.style.setProperty('--fg-heading', fg);
+  };
+
+  const handlePresetChange = (preset: ThemePresetId) => {
+    setCurrentPreset(preset);
+    localStorage.setItem('ocr_theme_preset', preset);
+    if (preset === 'visiglot') {
+      handleModeSelect('dark');
+      handleAccentChange('#d97757');
+      handleBgChange('#191918');
+      handleFgChange('#faf9f5');
+    } else if (preset === 'chatgpt') {
+      handleModeSelect('dark');
+      handleAccentChange('#3b82f6');
+      handleBgChange('#181818');
+      handleFgChange('#ffffff');
+    } else if (preset === 'oled') {
+      handleModeSelect('dark');
+      handleAccentChange('#d97757');
+      handleBgChange('#000000');
+      handleFgChange('#ffffff');
+    } else if (preset === 'paper') {
+      handleModeSelect('light');
+      handleAccentChange('#c96442');
+      handleBgChange('#faf9f5');
+      handleFgChange('#1f1e1b');
+    }
+  };
+
+  const handleCopyThemeConfig = async () => {
+    try {
+      const config = JSON.stringify(
+        {
+          preset: currentPreset,
+          theme: formData.ui.theme,
+          accent: currentAccent,
+          bg: currentBg,
+          fg: currentFg,
+          scaling: formData.ui.scaling || '100%',
+        },
+        null,
+        2
+      );
+      await navigator.clipboard.writeText(config);
+      alert('Skopiowano styl wyglądu do schowka!');
+    } catch {
+      // fallback
+    }
+  };
 
   const updateSetting = useCallback(
     <S extends keyof AppSettings, K extends keyof AppSettings[S]>(
@@ -825,14 +935,21 @@ export const SettingsView = ({
   const navGroups = useMemo(
     () => [
       {
-        group: 'Osobiste i Wygląd',
+        group: 'Osobiste',
         items: [
           {
             id: 'general' as const,
-            label: 'Wygląd i Ogólne',
-            icon: Monitor,
+            label: 'Ogólne',
+            icon: Settings,
             badge: null,
-            keywords: ['wygląd', 'motyw', 'skalowanie', 'język', 'dźwięk', 'zoom', 'start'],
+            keywords: ['ogólne', 'język', 'start', 'autostart', 'tray', 'zamknięcie'],
+          },
+          {
+            id: 'appearance' as const,
+            label: 'Wygląd',
+            icon: Sun,
+            badge: null,
+            keywords: ['wygląd', 'motyw', 'kolor', 'akcent', 'tło', 'skalowanie', 'czcionka', 'styl', 'ciemny', 'jasny', 'tryb'],
           },
           {
             id: 'hotkeys' as const,
@@ -1042,108 +1159,19 @@ export const SettingsView = ({
           ==================================================================== */}
       <div className="flex-1 h-full overflow-y-auto px-8 py-7 bg-[var(--bg)]">
         <div className="max-w-3xl mx-auto space-y-7">
-          {/* TAB 1: General & UI */}
+          {/* TAB 1: General (Ogólne) */}
           {activeTab === 'general' && (
             <div className="space-y-6">
               <div>
                 <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Wygląd i Ogólne
+                  Ogólne
                 </h2>
                 <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Dostosuj motyw graficzny, język interfejsu, skalowanie kontrolek oraz powiadomienia dźwiękowe.
+                  Podstawowe ustawienia języka interfejsu, uruchamiania i zachowania aplikacji.
                 </p>
               </div>
 
-              <SettingSection title="Wygląd i Interfejs">
-                <SettingRow
-                  label={t('settings.themeLabel')}
-                  description="Wybierz styl ciemny, jasny lub automatycznie dostosowany do motywu systemu Windows"
-                  tooltipText={t('tooltips.themeHelp')}
-                  control={
-                    <SearchableSelect
-                      id="app-ui-theme"
-                      value={formData.ui.theme}
-                      onChange={(val) => {
-                        const nextTheme = val as 'dark' | 'light' | 'system';
-                        updateSetting('ui', 'theme', nextTheme);
-                        if (nextTheme === 'light' || nextTheme === 'dark') {
-                          document.documentElement.setAttribute('data-theme', nextTheme);
-                          document.body.setAttribute('data-theme', nextTheme);
-                        } else {
-                          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                          const eff = prefersDark ? 'dark' : 'light';
-                          document.documentElement.setAttribute('data-theme', eff);
-                          document.body.setAttribute('data-theme', eff);
-                        }
-                      }}
-                      options={[
-                        {
-                          value: 'dark',
-                          label: t('settings.themeDark'),
-                          description: 'Ciepły grafit, głęboki kontrast i redukcja zmęczenia wzroku',
-                          badge: 'DARK',
-                          badgeType: 'default',
-                          icon: <Moon size={15} className="text-amber-400" />,
-                          keywords: ['ciemny', 'dark', 'charcoal', 'noc'],
-                        },
-                        {
-                          value: 'light',
-                          label: t('settings.themeLight'),
-                          description: 'Ciepła biel papierowa o wysokim kontraście i czytelności',
-                          badge: 'LIGHT',
-                          badgeType: 'default',
-                          icon: <Sun size={15} className="text-amber-500" />,
-                          keywords: ['jasny', 'light', 'papier', 'dzień'],
-                        },
-                        {
-                          value: 'system',
-                          label: t('settings.themeSystem'),
-                          description: 'Automatycznie przełącza motyw zgodnie z ustawieniami Windows',
-                          badge: 'AUTO',
-                          badgeType: 'default',
-                          icon: <Monitor size={15} className="text-blue-400" />,
-                          keywords: ['system', 'auto', 'windows'],
-                        },
-                      ]}
-                      hideSearch={true}
-                      placeholder="Wybierz motyw..."
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label={t('settings.scalingLabel')}
-                  description="Dopasuj rozmiar elementów interfejsu (np. Full HD, 2K / 1440p, 4K High-DPI)"
-                  tooltipText={t('tooltips.scalingHelp')}
-                  control={
-                    <SearchableSelect
-                      id="app-ui-scaling"
-                      value={formData.ui.scaling || '100%'}
-                      onChange={(val) => {
-                        updateSetting('ui', 'scaling', val);
-                        const parsed = parseFloat(val);
-                        if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
-                          document.documentElement.style.zoom = `${parsed / 100}`;
-                        }
-                      }}
-                      options={[
-                        { value: '80%', label: '80%', badge: '0.80x', icon: <ZoomOut size={15} className="text-[var(--accent)]" />, description: 'Bardzo mały interfejs dla małych ekranów' },
-                        { value: '85%', label: '85%', badge: '0.85x', icon: <ZoomOut size={15} className="text-[var(--accent)]" />, description: 'Zmniejszony widok' },
-                        { value: '90%', label: '90%', badge: '0.90x', icon: <ZoomOut size={15} className="text-[var(--accent)]" />, description: 'Kompaktowe elementy i czcionki' },
-                        { value: '95%', label: '95%', badge: '0.95x', icon: <ZoomOut size={15} className="text-[var(--accent)]" />, description: 'Lekko pomniejszony widok' },
-                        { value: '100%', label: '100% (Domyślne)', badge: '1.00x', icon: <Maximize2 size={15} className="text-[var(--accent)]" />, description: 'Optymalne dla standardowych monitorów Full HD' },
-                        { value: '105%', label: '105%', badge: '1.05x', icon: <ZoomIn size={15} className="text-[var(--accent)]" />, description: 'Lekko powiększony widok' },
-                        { value: '110%', label: '110%', badge: '1.10x', icon: <ZoomIn size={15} className="text-[var(--accent)]" />, description: 'Wygodna czytelność dla monitorów 2K / 1440p' },
-                        { value: '115%', label: '115%', badge: '1.15x', icon: <ZoomIn size={15} className="text-[var(--accent)]" />, description: 'Powiększone czcionki i kontrolki' },
-                        { value: '120%', label: '120%', badge: '1.20x', icon: <ZoomIn size={15} className="text-[var(--accent)]" />, description: 'Wyraźny widok dla wyższych rozdzielczości' },
-                        { value: '125%', label: '125%', badge: '1.25x', icon: <ZoomIn size={15} className="text-[var(--accent)]" />, description: 'Duży widok zoptymalizowany pod 4K / High-DPI' },
-                      ]}
-                      hideSearch={true}
-                      placeholder="Wybierz skalowanie..."
-                    />
-                  }
-                />
-
+              <SettingSection title="Język i Formatowanie">
                 <SettingRow
                   label={t('settings.languageTitle')}
                   description="Wybierz język wyświetlania całego interfejsu aplikacji"
@@ -1185,58 +1213,355 @@ export const SettingsView = ({
                 />
               </SettingSection>
 
-              <SettingSection title="Dźwięki powiadomień (Audio Cues)">
+              <SettingSection title="Uruchamianie i Działanie">
                 <SettingRow
-                  label="Dźwięki zdarzeń"
-                  description="Odtwarzaj sygnały dźwiękowe przy zrzutach OCR, ukończeniu zadań i dyktowaniu"
-                  tooltipText={t('tooltips.soundCues')}
+                  label="Uruchom przy logowaniu"
+                  description="Uruchamiaj Visiglot automatycznie wraz ze startem systemu Windows"
+                  control={
+                    <span className="text-xs text-[var(--fg-dim)] py-1 px-2.5 bg-[var(--control-bg)] border border-[var(--border)] rounded-md font-medium">
+                      Otwórz ustawienia aplikacji startowych
+                    </span>
+                  }
+                />
+
+                <SettingRow
+                  label="Domyślny pełny widok"
+                  description="Otwieraj aplikację w pełnym oknie przy uruchomieniu"
                   control={
                     <label className="switch">
                       <input
                         type="checkbox"
                         className="switch-input"
-                        checked={formData.ui.sound_cues_enabled ?? true}
-                        onChange={(e) => updateSetting('ui', 'sound_cues_enabled', e.target.checked)}
+                        defaultChecked={false}
+                        onChange={() => {}}
                       />
                       <span className="switch-track" />
                     </label>
                   }
                 />
 
-                {(formData.ui.sound_cues_enabled ?? true) && (
-                  <div className="pt-2 pb-1 flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] text-[var(--fg-dim)] mr-1">Przetestuj dźwięki:</span>
+                <SettingRow
+                  label="Zasobnik systemowy (Tray)"
+                  description="Minimalizuj aplikację do zasobnika systemowego po kliknięciu przycisku zamknięcia"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        defaultChecked={true}
+                        onChange={() => {}}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+
+                <SettingRow
+                  label="Pytaj o potwierdzenie przed wyjściem"
+                  description="Ostrzegaj, gdy zamknięcie okna przerwałoby trwający proces OCR lub tłumaczenie napisów"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        defaultChecked={true}
+                        onChange={() => {}}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+              </SettingSection>
+            </div>
+          )}
+
+          {/* TAB 2: Appearance (Wygląd - wzorowany na ChatGPT) */}
+          {activeTab === 'appearance' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                  Wygląd
+                </h2>
+              </div>
+
+              {/* Section: Styl wizualny */}
+              <div className="space-y-3">
+                <div className="text-xs font-semibold text-[var(--fg-dim)] uppercase tracking-wider">
+                  Styl wizualny
+                </div>
+
+                {/* Card 1: Tryb with 3 graphical preview thumbnails */}
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/40 p-4 flex items-center justify-between">
+                  <div>
+                    <div className="text-sm font-medium text-[var(--fg-heading)]">Tryb</div>
+                    <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                      {formData.ui.theme === 'system'
+                        ? 'Automatycznie dopasowany do motywu systemu Windows'
+                        : formData.ui.theme === 'light'
+                        ? 'Tryb jasny (wysoki kontrast i czytelność)'
+                        : 'Tryb ciemny (redukcja zmęczenia wzroku)'}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    {/* 1. System Thumbnail */}
                     <button
                       type="button"
-                      onClick={() => soundEffects.playShutterSound()}
-                      className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                      title="System (Automatyczny)"
+                      onClick={() => handleModeSelect('system')}
+                      className={`w-[66px] h-[44px] rounded-lg overflow-hidden flex border transition-all cursor-pointer relative ${
+                        formData.ui.theme === 'system'
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
+                          : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
+                      }`}
                     >
-                      📸 Migawka OCR
+                      {/* Left: Light */}
+                      <div className="w-1/2 h-full bg-[#f8f8f6] p-1.5 flex flex-col gap-1 border-r border-black/10">
+                        <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
+                        <div className="w-full h-0.5 rounded-full bg-neutral-300" />
+                        <div className="w-3/4 h-0.5 rounded-full bg-neutral-300" />
+                      </div>
+                      {/* Right: Dark */}
+                      <div className="w-1/2 h-full bg-[#1e1e1e] p-1.5 flex flex-col gap-1">
+                        <div className="w-2.5 h-1 rounded-full bg-[var(--accent)]" />
+                        <div className="w-full h-0.5 rounded-full bg-neutral-600" />
+                        <div className="w-3/4 h-0.5 rounded-full bg-neutral-600" />
+                      </div>
                     </button>
+
+                    {/* 2. Light Thumbnail */}
                     <button
                       type="button"
-                      onClick={() => soundEffects.playSuccessChime()}
-                      className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                      title="Jasny"
+                      onClick={() => handleModeSelect('light')}
+                      className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#ffffff] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
+                        formData.ui.theme === 'light'
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
+                          : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
+                      }`}
                     >
-                      🔔 Chime Sukcesu
+                      <div className="flex items-center justify-between">
+                        <div className="w-3 h-1 rounded-full bg-blue-500" />
+                        <div className="w-1.5 h-1.5 rounded-full bg-neutral-300" />
+                      </div>
+                      <div className="w-full h-0.5 rounded-full bg-neutral-200 mt-0.5" />
+                      <div className="w-4/5 h-0.5 rounded-full bg-neutral-200" />
+                      <div className="w-3/5 h-0.5 rounded-full bg-neutral-200" />
                     </button>
+
+                    {/* 3. Dark Thumbnail */}
                     <button
                       type="button"
-                      onClick={() => soundEffects.playRecordStart()}
-                      className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                      title="Ciemny"
+                      onClick={() => handleModeSelect('dark')}
+                      className={`w-[66px] h-[44px] rounded-lg overflow-hidden bg-[#1e1e1e] p-1.5 flex flex-col gap-1 border transition-all cursor-pointer relative ${
+                        formData.ui.theme === 'dark'
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)] shadow-md'
+                          : 'border-[var(--border)] hover:border-[var(--border-strong)] opacity-70 hover:opacity-100'
+                      }`}
                     >
-                      🎤 Start Dyktowania
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => soundEffects.playRecordStop()}
-                      className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
-                    >
-                      ⏹ Stop Dyktowania
+                      <div className="flex items-center justify-between">
+                        <div className="w-3 h-1 rounded-full bg-blue-400" />
+                        <div className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
+                      </div>
+                      <div className="w-full h-0.5 rounded-full bg-neutral-700 mt-0.5" />
+                      <div className="w-4/5 h-0.5 rounded-full bg-neutral-700" />
+                      <div className="w-3/5 h-0.5 rounded-full bg-neutral-700" />
                     </button>
                   </div>
-                )}
-              </SettingSection>
+                </div>
+
+                {/* Card 2: Visual Style Options */}
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/40 divide-y divide-[var(--border)]/35 overflow-hidden">
+                  {/* Row 1: Motyw */}
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw</div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyThemeConfig}
+                        title="Kopiuj konfigurację motywu do schowka"
+                        className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                      >
+                        <Copy size={14} />
+                      </button>
+                      <select
+                        value={currentPreset}
+                        onChange={(e) => handlePresetChange(e.target.value as ThemePresetId)}
+                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                      >
+                        <option value="visiglot">Aa Visiglot (Ciepły koral)</option>
+                        <option value="chatgpt">Aa ChatGPT (Dark Charcoal)</option>
+                        <option value="oled">Aa OLED Pure Black</option>
+                        <option value="paper">Aa Papierowy Jasny</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Akcent */}
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-3 h-3 rounded-full border border-black/20 shadow-xs"
+                        style={{ backgroundColor: currentAccent }}
+                      />
+                      <select
+                        value={currentAccent}
+                        onChange={(e) => handleAccentChange(e.target.value)}
+                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                      >
+                        <option value="#d97757">Domyślny (Koral)</option>
+                        <option value="#3b82f6">Błękitny (ChatGPT)</option>
+                        <option value="#10b981">Szmaragdowy</option>
+                        <option value="#8b5cf6">Fioletowy</option>
+                        <option value="#f59e0b">Bursztynowy</option>
+                        <option value="#ef4444">Karminowy</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Tło */}
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-3 h-3 rounded-full border border-white/20 shadow-xs"
+                        style={{ backgroundColor: currentBg }}
+                      />
+                      <select
+                        value={currentBg}
+                        onChange={(e) => handleBgChange(e.target.value)}
+                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                      >
+                        <option value="#191918">#181818 (Ciepły grafit)</option>
+                        <option value="#111111">#111111 (Czysty węgiel)</option>
+                        <option value="#000000">#000000 (OLED czerń)</option>
+                        <option value="#0f172a">#0f172a (Nocny granat)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 4: Pierwszy plan */}
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-3 h-3 rounded-full border border-black/20 shadow-xs"
+                        style={{ backgroundColor: currentFg }}
+                      />
+                      <select
+                        value={currentFg}
+                        onChange={(e) => handleFgChange(e.target.value)}
+                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                      >
+                        <option value="#faf9f5">#FAF9F5 (Kość słoniowa)</option>
+                        <option value="#ffffff">#FFFFFF (Czysta biel)</option>
+                        <option value="#e2e8f0">#E2E8F0 (Chłodna biel)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 5: Czcionka / Skalowanie */}
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <div>
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka / Skalowanie</div>
+                      <div className="text-xs text-[var(--fg-dim)] mt-0.5">Dopasuj rozmiar elementów interfejsu aplikacji</div>
+                    </div>
+                    <select
+                      value={formData.ui.scaling || '100%'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateSetting('ui', 'scaling', val);
+                        const parsed = parseFloat(val);
+                        if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
+                          document.documentElement.style.zoom = `${parsed / 100}`;
+                        }
+                      }}
+                      className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
+                    >
+                      <option value="85%">System 85% (Kompaktowy)</option>
+                      <option value="90%">System 90%</option>
+                      <option value="95%">System 95%</option>
+                      <option value="100%">System 100% (Domyślny)</option>
+                      <option value="105%">System 105%</option>
+                      <option value="110%">System 110% (Duży / 2K)</option>
+                      <option value="125%">System 125% (4K High-DPI)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Collapsible: Zaawansowane > */}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsAdvancedAppearanceOpen(!isAdvancedAppearanceOpen)}
+                    className="flex items-center gap-1.5 text-xs font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer transition-colors"
+                  >
+                    <ChevronRight
+                      size={14}
+                      className={`transition-transform duration-200 ${isAdvancedAppearanceOpen ? 'rotate-90' : ''}`}
+                    />
+                    <span>Zaawansowane</span>
+                  </button>
+
+                  {isAdvancedAppearanceOpen && (
+                    <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/30 divide-y divide-[var(--border)]/35 overflow-hidden">
+                      <div className="flex items-center justify-between px-4 py-3">
+                        <div>
+                          <div className="text-sm font-medium text-[var(--fg-heading)]">Dźwięki powiadomień (Audio Cues)</div>
+                          <div className="text-xs text-[var(--fg-dim)] mt-0.5">
+                            Odtwarzaj sygnały audio przy zrzutach OCR, zakończeniu zadań i dyktowaniu
+                          </div>
+                        </div>
+                        <label className="switch">
+                          <input
+                            type="checkbox"
+                            className="switch-input"
+                            checked={formData.ui.sound_cues_enabled ?? true}
+                            onChange={(e) => updateSetting('ui', 'sound_cues_enabled', e.target.checked)}
+                          />
+                          <span className="switch-track" />
+                        </label>
+                      </div>
+
+                      {(formData.ui.sound_cues_enabled ?? true) && (
+                        <div className="px-4 py-2.5 flex items-center gap-2 flex-wrap bg-[var(--control-bg)]/20">
+                          <span className="text-[11px] text-[var(--fg-dim)] mr-1">Przetestuj dźwięki:</span>
+                          <button
+                            type="button"
+                            onClick={() => soundEffects.playShutterSound()}
+                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          >
+                            📸 Migawka OCR
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => soundEffects.playSuccessChime()}
+                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          >
+                            🔔 Chime Sukcesu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => soundEffects.playRecordStart()}
+                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          >
+                            🎤 Start Dyktowania
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => soundEffects.playRecordStop()}
+                            className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          >
+                            ⏹ Stop Dyktowania
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 
