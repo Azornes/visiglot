@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Darmowe webowe rozpoznawanie znaków OCR.space z obsługą ponad 25 języków",
   "author": "a9t9",
-  "enabled": false,
+  "enabled": true,
   "priority": 90,
   "supportedLanguages": null
 }
