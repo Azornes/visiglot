@@ -9,7 +9,8 @@ pub use loader::{
 };
 pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
-    evaluate_module_or_script, js_error, setup_common_js_globals, DEFAULT_USER_AGENT,
+    evaluate_module_or_script, execute_quickjs_task, js_error, resolve_possible_promise,
+    setup_common_js_globals, DEFAULT_USER_AGENT,
 };
 pub use store::DynamicExtensionStore;
 
@@ -92,5 +93,24 @@ mod tests {
             let result: String = func.call(("Visiglot",)).unwrap();
             assert_eq!(result, "Hello, Visiglot!");
         });
+    }
+
+    #[tokio::test]
+    async fn test_execute_quickjs_task_lifecycle() {
+        let client = reqwest::Client::new();
+        let result = execute_quickjs_task(
+            client,
+            "TestLifecycleJS",
+            "testu",
+            vec![("lang", "en".to_string())],
+            None,
+            |ctx| {
+                let val: String = ctx.eval("'QuickJS task executed successfully'")?;
+                Ok(val)
+            },
+        )
+        .await;
+
+        assert_eq!(result.unwrap(), "QuickJS task executed successfully");
     }
 }

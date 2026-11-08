@@ -1,7 +1,7 @@
 use crate::dynamic_extensions::{
-    evaluate_module_or_script, js_error, setup_common_js_globals,
+    evaluate_module_or_script, execute_quickjs_task, js_error, resolve_possible_promise,
 };
-use rquickjs::{CatchResultExt, Context, Ctx, Function, Result as QResult, Runtime, Value};
+use rquickjs::{Ctx, Function, Result as QResult, Value};
 
 #[derive(Clone, Default)]
 pub struct DynamicOcrScriptEngine;
@@ -18,33 +18,17 @@ impl DynamicOcrScriptEngine {
         lang: String,
         client: reqwest::Client,
     ) -> Result<String, String> {
-        tokio::task::spawn_blocking(move || {
-            let rt = Runtime::new().map_err(|e| format!("Błąd tworzenia QuickJS runtime: {e}"))?;
-            let ctx = Context::full(&rt).map_err(|e| format!("Błąd tworzenia kontekstu QuickJS: {e}"))?;
-
-            let result = ctx.with(|ctx| {
-                let captcha_token = super::get_captcha_token();
-                setup_common_js_globals(
-                    &ctx,
-                    &client,
-                    "DynamicOcrJS",
-                    &[("lang", &lang)],
-                    captcha_token.as_deref(),
-                )
-                .map_err(|e| format!("Błąd konfiguracji globals QuickJS OCR: {e}"))?;
-
-                evaluate_ocr_script(&ctx, &script_code, &image_base64, &lang)
-                    .catch(&ctx)
-                    .map_err(|e| e.to_string())
-            });
-
-            drop(ctx);
-            rt.run_gc();
-
-            result.map_err(|e| format!("Błąd wykonania skryptu OCR: {e}"))
-        })
+        let captcha_token = super::get_captcha_token();
+        let lang_clone = lang.clone();
+        execute_quickjs_task(
+            client,
+            "DynamicOcrJS",
+            "OCR",
+            vec![("lang", lang_clone)],
+            captcha_token,
+            move |ctx| evaluate_ocr_script(ctx, &script_code, &image_base64, &lang),
+        )
         .await
-        .map_err(|e| format!("Błąd wątku roboczego QuickJS: {e}"))?
     }
 }
 
@@ -74,11 +58,7 @@ fn evaluate_ocr_script<'js>(
         );
     };
 
-    let final_value = if let Some(promise) = call_res.as_promise() {
-        promise.finish::<Value<'js>>()?
-    } else {
-        call_res
-    };
+    let final_value = resolve_possible_promise(call_res)?;
 
     if let Some(obj) = final_value.as_object() {
         if obj.contains_key("lines").unwrap_or(false) {

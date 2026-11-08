@@ -1,7 +1,7 @@
 use crate::dynamic_extensions::{
-    evaluate_module_or_script, js_error, setup_common_js_globals,
+    evaluate_module_or_script, execute_quickjs_task, js_error, resolve_possible_promise,
 };
-use rquickjs::{CatchResultExt, Context, Ctx, Function, Result as QResult, Runtime, Value};
+use rquickjs::{Ctx, Function, Result as QResult, Value};
 
 #[derive(Clone, Default)]
 pub struct DynamicScriptEngine;
@@ -19,36 +19,21 @@ impl DynamicScriptEngine {
         to_lang: String,
         client: reqwest::Client,
     ) -> Result<String, String> {
-        tokio::task::spawn_blocking(move || {
-            let rt = Runtime::new().map_err(|e| format!("Błąd tworzenia QuickJS runtime: {e}"))?;
-            let ctx = Context::full(&rt).map_err(|e| format!("Błąd tworzenia kontekstu QuickJS: {e}"))?;
-
-            let result = ctx.with(|ctx| {
-                setup_common_js_globals(
-                    &ctx,
-                    &client,
-                    "DynamicTranslatorJS",
-                    &[
-                        ("fromLang", &from_lang),
-                        ("toLang", &to_lang),
-                        ("lang", &to_lang),
-                    ],
-                    None,
-                )
-                .map_err(|e| format!("Błąd konfiguracji globals QuickJS: {e}"))?;
-
-                evaluate_translate_script(&ctx, &script_code, &text, &from_lang, &to_lang)
-                    .catch(&ctx)
-                    .map_err(|e| e.to_string())
-            });
-
-            drop(ctx);
-            rt.run_gc();
-
-            result.map_err(|e| format!("Błąd wykonania skryptu tłumacza: {e}"))
-        })
+        let from_lang_clone = from_lang.clone();
+        let to_lang_clone = to_lang.clone();
+        execute_quickjs_task(
+            client,
+            "DynamicTranslatorJS",
+            "tłumacza",
+            vec![
+                ("fromLang", from_lang_clone),
+                ("toLang", to_lang_clone.clone()),
+                ("lang", to_lang_clone),
+            ],
+            None,
+            move |ctx| evaluate_translate_script(ctx, &script_code, &text, &from_lang, &to_lang),
+        )
         .await
-        .map_err(|e| format!("Błąd wątku roboczego QuickJS: {e}"))?
     }
 }
 
@@ -77,11 +62,7 @@ fn evaluate_translate_script<'js>(
         );
     };
 
-    let final_value = if let Some(promise) = call_res.as_promise() {
-        promise.finish::<Value<'js>>()?
-    } else {
-        call_res
-    };
+    let final_value = resolve_possible_promise(call_res)?;
 
     if let Some(s) = final_value.as_string() {
         return s.to_string();
