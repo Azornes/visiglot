@@ -26,6 +26,13 @@ pub struct TranslationManager;
 
 impl TranslationManager {
     pub fn get_provider(settings: &TranslationSettings) -> Box<dyn TranslationProvider> {
+        Self::get_provider_with_prompt(settings, None)
+    }
+
+    pub fn get_provider_with_prompt(
+        settings: &TranslationSettings,
+        system_prompt: Option<String>,
+    ) -> Box<dyn TranslationProvider> {
         let active = settings.active_provider.as_str();
 
         // 0. Sprawdź, czy to wtyczka natywna .dll (np. "plugin:grok_translator_plugin" lub po nazwie/ID)
@@ -80,16 +87,17 @@ impl TranslationManager {
                         settings.openai_api_url.clone(),
                         settings.openai_api_key.clone(),
                         settings.openai_model.clone(),
-                        None,
+                        system_prompt,
                     ))
                 }
             }
             "GrokWeb" => {
-                Box::new(GrokWebTranslator::new(
+                Box::new(GrokWebTranslator::new_with_prompt(
                     settings.grok_browser_type.clone(),
                     settings.grok_chrome_path.clone(),
                     settings.grok_port,
                     settings.grok_web_url.clone(),
+                    system_prompt,
                 ))
             }
             "Grok" => {
@@ -143,11 +151,80 @@ impl TranslationManager {
         from_lang: &str,
         to_lang: &str,
     ) -> Result<String, String> {
+        Self::translate_with_prompt(settings, text, from_lang, to_lang, None).await
+    }
+
+    pub async fn translate_with_prompt(
+        settings: &TranslationSettings,
+        text: &str,
+        from_lang: &str,
+        to_lang: &str,
+        system_prompt: Option<String>,
+    ) -> Result<String, String> {
         if settings.active_provider == "Disabled" {
             return Ok(text.to_string());
         }
 
-        let provider = Self::get_provider(settings);
+        let provider = Self::get_provider_with_prompt(settings, system_prompt);
         provider.translate(text, from_lang, to_lang).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_translate_disabled_provider_returns_original_text() {
+        let mut settings = TranslationSettings::default();
+        settings.active_provider = "Disabled".to_string();
+
+        let original = "Hello Visiglot Subtitles";
+        let res = TranslationManager::translate(&settings, original, "en", "pl")
+            .await
+            .expect("Disabled translation should return Ok");
+        assert_eq!(res, original);
+
+        let res_prompt = TranslationManager::translate_with_prompt(
+            &settings,
+            original,
+            "en",
+            "pl",
+            Some("You are an assistant".to_string()),
+        )
+        .await
+        .expect("Disabled with prompt should return Ok");
+        assert_eq!(res_prompt, original);
+    }
+
+    #[test]
+    fn test_get_provider_with_prompt_custom_llm() {
+        let mut settings = TranslationSettings::default();
+        settings.active_provider = "CustomLLM".to_string();
+        settings.openai_api_url = "http://localhost:11434/v1".to_string();
+
+        let provider = TranslationManager::get_provider_with_prompt(
+            &settings,
+            Some("Specialized prompt".to_string()),
+        );
+        let name = provider.name();
+        assert!(
+            name == "OpenAI / Custom LLM" || name == "custom_llm_translator",
+            "Expected CustomLLM or native plugin, got: {}",
+            name
+        );
+        assert!(provider.is_available());
+    }
+
+    #[test]
+    fn test_get_provider_with_prompt_grok_web() {
+        let mut settings = TranslationSettings::default();
+        settings.active_provider = "GrokWeb".to_string();
+
+        let provider = TranslationManager::get_provider_with_prompt(
+            &settings,
+            Some("Specialized grok subtitle prompt".to_string()),
+        );
+        assert_eq!(provider.name(), "GrokWeb");
     }
 }

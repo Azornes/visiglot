@@ -2,7 +2,6 @@ use crate::config::SettingsManager;
 use crate::subtitles::{
     ChunkManager, SubtitleEntry, SubtitleProject, SubtitlePrompts, SubtitleService,
 };
-use crate::translation::custom_llm::CustomLlmTranslator;
 use crate::translation::TranslationManager;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -101,53 +100,15 @@ pub async fn translate_subtitle_chunk(
         SubtitlePrompts::get_prompt(&prompt_profile, &to_lang)
     };
 
-    // If using OpenAI / Custom LLM, pass the specialized subtitle prompt
-    let raw_response = if settings.translation.active_provider == "OpenAI"
-        || settings.translation.active_provider == "ChatGPT"
-        || settings.translation.active_provider == "CustomLLM"
-    {
-        let llm = CustomLlmTranslator::new(
-            settings.translation.openai_api_url.clone(),
-            settings.translation.openai_api_key.clone(),
-            settings.translation.openai_model.clone(),
-            Some(sys_prompt),
-        );
-        use crate::translation::TranslationProvider;
-        llm.translate(&numbered_input, &from_lang, &to_lang).await?
-    } else if settings.translation.active_provider == "GrokWeb" {
-        let custom_numbered_prompt = format!(
-            "{}\n\nTranslate the following numbered lines into {}. Keep the exact same numbering format (1., 2., 3., etc.). Return ONLY the numbered translations, nothing else:\n\n{}",
-            sys_prompt, to_lang, numbered_input
-        );
-        let port = if settings.translation.grok_port == 0 {
-            9222
-        } else {
-            settings.translation.grok_port
-        };
-        let target_url = if settings.translation.grok_web_url.trim().is_empty() {
-            "https://grok.com"
-        } else {
-            &settings.translation.grok_web_url
-        };
-        crate::translation::cdp_browser::CdpBrowserManager::send_prompt_and_wait(
-            &settings.translation.grok_browser_type,
-            &settings.translation.grok_chrome_path,
-            port,
-            target_url,
-            &custom_numbered_prompt,
-            180,
-        )
-        .await?
-    } else {
-        // Fallback or other providers
-        TranslationManager::translate(
-            &settings.translation,
-            &numbered_input,
-            &from_lang,
-            &to_lang,
-        )
-        .await?
-    };
+    // Delegate to unified TranslationManager with specialized subtitle prompt
+    let raw_response = TranslationManager::translate_with_prompt(
+        &settings.translation,
+        &numbered_input,
+        &from_lang,
+        &to_lang,
+        Some(sys_prompt),
+    )
+    .await?;
 
     let (success, translations, error_message) =
         chunk_manager.parse_translation_response(&raw_response, expected_count);
