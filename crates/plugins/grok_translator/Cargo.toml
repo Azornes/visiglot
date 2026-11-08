@@ -1,5 +1,5 @@
 [package]
-name = "grok_translator_plugin"
+name = "grok_translator"
 version = "0.1.0"
 edition = "2024"
 authors = ["Azornes"]

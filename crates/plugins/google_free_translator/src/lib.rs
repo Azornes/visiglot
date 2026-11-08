@@ -28,24 +28,15 @@ impl TranslatorEngine for GoogleFreeTranslator {
     }
 
     fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
-        let sl = to_google_code(from.as_str());
-        let tl = to_google_code(to.as_str());
+        let params = google_translate_query_params(text.as_str(), from.as_str(), to.as_str());
 
-        let url = "https://clients5.google.com/translate_a/t";
         let mut headers = HeaderMap::new();
         headers.insert(
             USER_AGENT,
-            HeaderValue::from_static("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
+            HeaderValue::from_static(GOOGLE_TRANSLATE_USER_AGENT),
         );
 
-        let params = [
-            ("client", "dict-chrome-ex"),
-            ("sl", sl),
-            ("tl", tl),
-            ("q", text.as_str()),
-        ];
-
-        let res = match self.client.get(url).headers(headers).query(&params).send() {
+        let res = match self.client.get(GOOGLE_TRANSLATE_URL).headers(headers).query(&params).send() {
             Ok(r) => r,
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
         };
@@ -62,31 +53,8 @@ impl TranslatorEngine for GoogleFreeTranslator {
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
         };
 
-        if let Some(arr) = json.as_array() {
-            if let Some(first) = arr.first() {
-                if let Some(inner_arr) = first.as_array() {
-                    if let Some(str_val) = inner_arr.first().and_then(|s| s.as_str()) {
-                        return ROk(RString::from(str_val));
-                    }
-                } else if let Some(str_val) = first.as_str() {
-                    return ROk(RString::from(str_val));
-                }
-            }
-        }
-
-        if let Some(sentences) = json.get("sentences").and_then(|s| s.as_array()) {
-            let mut full = String::new();
-            for s in sentences {
-                if let Some(t) = s.get("trans").and_then(|t| t.as_str()) {
-                    full.push_str(t);
-                }
-            }
-            if !full.is_empty() {
-                return ROk(RString::from(full));
-            }
-        }
-
-        ROk(RString::from(text.as_str()))
+        let result = parse_google_translate_response(&json, text.as_str());
+        ROk(RString::from(result))
     }
 }
 

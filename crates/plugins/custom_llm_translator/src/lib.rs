@@ -9,7 +9,6 @@ use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use serde::Deserialize;
-use serde_json::{json, Value};
 
 #[derive(Default, Deserialize)]
 struct LlmConfig {
@@ -21,22 +20,6 @@ struct LlmConfig {
     openai_model: String,
     #[serde(default)]
     custom_prompt: String,
-}
-
-#[derive(Deserialize)]
-struct ChatChoice {
-    message: ChatMessage,
-}
-
-#[derive(Deserialize)]
-struct ChatMessage {
-    content: String,
-}
-
-#[derive(Deserialize)]
-struct ChatCompletionResponse {
-    choices: Option<Vec<ChatChoice>>,
-    error: Option<Value>,
 }
 
 pub struct CustomLlmTranslator {
@@ -63,52 +46,20 @@ impl TranslatorEngine for CustomLlmTranslator {
         ROk(())
     }
 
-    fn translate(&self, text: RStr<'_>, _from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
-        let base_url = if self.config.openai_api_url.trim().is_empty() {
-            "https://api.openai.com/v1"
-        } else {
-            self.config.openai_api_url.trim().trim_end_matches('/')
-        };
-
-        let endpoint = format!("{}/chat/completions", base_url);
-
-        let model = if self.config.openai_model.trim().is_empty() {
-            "gpt-4o-mini"
-        } else {
-            self.config.openai_model.trim()
-        };
-
-        let sys_prompt = if !self.config.custom_prompt.trim().is_empty() {
-            self.config.custom_prompt.clone()
-        } else {
-            format!(
-                "You are a professional translator. Translate accurately into {}. Maintain line breaks, formatting, and numbering exactly. Output only the translated text.",
-                to.as_str()
-            )
-        };
+    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
+        let endpoint = custom_llm_endpoint(&self.config.openai_api_url);
+        let model = custom_llm_model(&self.config.openai_model);
+        let sys_prompt = build_custom_llm_prompt(to.as_str(), from.as_str(), Some(&self.config.custom_prompt));
 
         let mut headers = HeaderMap::new();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        if !self.config.openai_api_key.trim().is_empty() {
-            if let Ok(auth) = HeaderValue::from_str(&format!("Bearer {}", self.config.openai_api_key.trim())) {
-                headers.insert(AUTHORIZATION, auth);
+        if let Some(auth) = custom_llm_auth_header(&self.config.openai_api_key) {
+            if let Ok(hv) = HeaderValue::from_str(&auth) {
+                headers.insert(AUTHORIZATION, hv);
             }
         }
 
-        let payload = json!({
-            "model": model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": sys_prompt
-                },
-                {
-                    "role": "user",
-                    "content": text.as_str()
-                }
-            ],
-            "temperature": 0.3
-        });
+        let payload = build_chat_completion_payload(model, &sys_prompt, text.as_str(), 0.3);
 
         let res = match self.client.post(&endpoint).headers(headers).json(&payload).send() {
             Ok(r) => r,
@@ -128,20 +79,10 @@ impl TranslatorEngine for CustomLlmTranslator {
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
         };
 
-        if let Some(choices) = resp.choices {
-            if let Some(first) = choices.first() {
-                return ROk(RString::from(first.message.content.trim()));
-            }
+        match parse_chat_completion_response(&resp) {
+            Ok(trans) => ROk(RString::from(trans)),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err))),
         }
-
-        if let Some(err) = resp.error {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                err.to_string(),
-            )));
-        }
-
-        ROk(RString::from(text.as_str()))
     }
 }
 

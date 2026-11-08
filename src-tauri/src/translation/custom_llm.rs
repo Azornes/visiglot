@@ -1,26 +1,12 @@
 use super::trait_def::TranslationProvider;
+use ocr_translator_sdk::{
+    build_chat_completion_payload, build_custom_llm_prompt, custom_llm_auth_header,
+    custom_llm_endpoint, custom_llm_model, parse_chat_completion_response, ChatCompletionResponse,
+};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::Client;
-use serde::Deserialize;
-use serde_json::{json, Value};
 use std::future::Future;
 use std::pin::Pin;
-
-#[derive(Deserialize)]
-struct ChatChoice {
-    message: ChatMessage,
-}
-
-#[derive(Deserialize)]
-struct ChatMessage {
-    content: String,
-}
-
-#[derive(Deserialize)]
-struct ChatCompletionResponse {
-    choices: Option<Vec<ChatChoice>>,
-    error: Option<Value>,
-}
 
 pub struct CustomLlmTranslator {
     client: Client,
@@ -37,23 +23,18 @@ impl CustomLlmTranslator {
         model: String,
         system_prompt: Option<String>,
     ) -> Self {
-        let url = if api_url.trim().is_empty() {
+        let trimmed_url = api_url.trim();
+        let url = if trimmed_url.is_empty() {
             "https://api.openai.com/v1".to_string()
         } else {
-            api_url.trim().trim_end_matches('/').to_string()
-        };
-
-        let mod_name = if model.trim().is_empty() {
-            "gpt-4o-mini".to_string()
-        } else {
-            model
+            trimmed_url.trim_end_matches('/').to_string()
         };
 
         Self {
             client: Client::new(),
             api_url: url,
             api_key,
-            model: mod_name,
+            model: custom_llm_model(&model).to_string(),
             system_prompt,
         }
     }
@@ -74,40 +55,22 @@ impl TranslationProvider for CustomLlmTranslator {
     fn translate<'a>(
         &'a self,
         text: &'a str,
-        _from_lang: &'a str,
+        from_lang: &'a str,
         to_lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let endpoint = format!("{}/chat/completions", self.api_url);
-
-            let target_name = crate::translation::languages::to_english_name(to_lang);
-            let sys_prompt = self.system_prompt.clone().unwrap_or_else(|| {
-                if _from_lang == "chat" {
-                    "Jesteś profesjonalnym asystentem AI ds. tłumaczeń, terminologii Donghua (chińskie animacje, xianxia/wuxia, poziomy kultywacji, techniki) oraz stylistyki napisów. Odpowiadaj rzeczowo, pomocnie i po polsku.".to_string()
-                } else {
-                    format!(
-                        "You are a professional translator. Translate the given text accurately into {}. Maintain the original formatting, line breaks, and numbering exactly. Output only the translated text, without commentary, greetings, or extra explanations.",
-                        target_name
-                    )
-                }
-            });
+            let endpoint = custom_llm_endpoint(&self.api_url);
+            let sys_prompt = build_custom_llm_prompt(to_lang, from_lang, self.system_prompt.as_deref());
 
             let mut headers = HeaderMap::new();
             headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-            if !self.api_key.trim().is_empty() {
-                if let Ok(auth_val) = HeaderValue::from_str(&format!("Bearer {}", self.api_key.trim())) {
-                    headers.insert(AUTHORIZATION, auth_val);
+            if let Some(auth_val) = custom_llm_auth_header(&self.api_key) {
+                if let Ok(hv) = HeaderValue::from_str(&auth_val) {
+                    headers.insert(AUTHORIZATION, hv);
                 }
             }
 
-            let payload = json!({
-                "model": self.model,
-                "messages": [
-                    { "role": "system", "content": sys_prompt },
-                    { "role": "user", "content": text }
-                ],
-                "temperature": 0.3
-            });
+            let payload = build_chat_completion_payload(&self.model, &sys_prompt, text, 0.3);
 
             let res = self
                 .client
@@ -129,17 +92,7 @@ impl TranslationProvider for CustomLlmTranslator {
                 .await
                 .map_err(|e| format!("Failed to parse LLM response: {}", e))?;
 
-            if let Some(choices) = resp.choices {
-                if let Some(first) = choices.first() {
-                    return Ok(first.message.content.trim().to_string());
-                }
-            }
-
-            if let Some(err) = resp.error {
-                return Err(format!("LLM error response: {}", err));
-            }
-
-            Err("Empty response from LLM".to_string())
+            parse_chat_completion_response(&resp)
         })
     }
 }

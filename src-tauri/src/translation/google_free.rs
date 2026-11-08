@@ -1,4 +1,8 @@
 use super::trait_def::TranslationProvider;
+use ocr_translator_sdk::{
+    google_translate_query_params, parse_google_translate_response, GOOGLE_TRANSLATE_URL,
+    GOOGLE_TRANSLATE_USER_AGENT,
+};
 use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
 use reqwest::Client;
 use serde_json::Value;
@@ -33,26 +37,17 @@ impl TranslationProvider for GoogleFreeTranslator {
         to_lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let sl = crate::translation::languages::to_google_code(from_lang);
-            let tl = crate::translation::languages::to_google_code(to_lang);
+            let params = google_translate_query_params(text, from_lang, to_lang);
 
-            let url = "https://clients5.google.com/translate_a/t";
             let mut headers = HeaderMap::new();
             headers.insert(
                 USER_AGENT,
-                HeaderValue::from_static("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
+                HeaderValue::from_static(GOOGLE_TRANSLATE_USER_AGENT),
             );
-
-            let params = [
-                ("client", "dict-chrome-ex"),
-                ("sl", sl),
-                ("tl", tl),
-                ("q", text),
-            ];
 
             let res = self
                 .client
-                .get(url)
+                .get(GOOGLE_TRANSLATE_URL)
                 .headers(headers)
                 .query(&params)
                 .send()
@@ -68,33 +63,7 @@ impl TranslationProvider for GoogleFreeTranslator {
                 .await
                 .map_err(|e| format!("Failed to parse Google response: {}", e))?;
 
-            // If response is [[ "translated string", ... ]]
-            if let Some(arr) = json.as_array() {
-                if let Some(first) = arr.first() {
-                    if let Some(inner_arr) = first.as_array() {
-                        if let Some(str_val) = inner_arr.first().and_then(|s| s.as_str()) {
-                            return Ok(str_val.to_string());
-                        }
-                    } else if let Some(str_val) = first.as_str() {
-                        return Ok(str_val.to_string());
-                    }
-                }
-            }
-
-            // Fallback: check sentences structure
-            if let Some(sentences) = json.get("sentences").and_then(|s| s.as_array()) {
-                let mut full_trans = String::new();
-                for sentence in sentences {
-                    if let Some(trans) = sentence.get("trans").and_then(|t| t.as_str()) {
-                        full_trans.push_str(trans);
-                    }
-                }
-                if !full_trans.is_empty() {
-                    return Ok(full_trans);
-                }
-            }
-
-            Ok(text.to_string())
+            Ok(parse_google_translate_response(&json, text))
         })
     }
 }
