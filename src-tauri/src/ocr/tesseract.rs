@@ -1,4 +1,4 @@
-use super::cli_runner::{format_cli_ocr_result, run_cli_command, TempImageFile};
+use super::cli_runner::execute_image_cli_ocr;
 use super::trait_def::OcrProvider;
 use std::future::Future;
 use std::path::PathBuf;
@@ -42,32 +42,18 @@ impl OcrProvider for TesseractOcr {
                 ));
             }
 
-            let temp_file = TempImageFile::create("ocr_tess", "png", image_bytes).await?;
-            let temp_path = temp_file.path().to_path_buf();
             let exe = self.exe_path.clone();
             let tesseract_lang = crate::translation::languages::to_tesseract_code(lang).to_string();
 
-            let output = run_cli_command(
-                move || {
-                    Command::new(&exe)
-                        .arg(&temp_path)
-                        .arg("stdout")
-                        .arg("-l")
-                        .arg(&tesseract_lang)
-                        .output()
-                },
-                "Tesseract",
-            )
-            .await?;
-
-            drop(temp_file);
-
-            if !output.status.success() {
-                let err = String::from_utf8_lossy(&output.stderr);
-                return Err(format!("Tesseract failed: {}", err.trim()));
-            }
-
-            Ok(format_cli_ocr_result(&output.stdout))
+            execute_image_cli_ocr("Tesseract", "ocr_tess", "png", image_bytes, move |temp_path| {
+                Command::new(&exe)
+                    .arg(temp_path)
+                    .arg("stdout")
+                    .arg("-l")
+                    .arg(&tesseract_lang)
+                    .output()
+            })
+            .await
         })
     }
 }

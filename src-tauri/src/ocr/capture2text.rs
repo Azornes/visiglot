@@ -1,4 +1,4 @@
-use super::cli_runner::{format_cli_ocr_result, run_cli_command, TempImageFile};
+use super::cli_runner::execute_image_cli_ocr;
 use super::trait_def::OcrProvider;
 use std::future::Future;
 use std::path::PathBuf;
@@ -36,33 +36,19 @@ impl OcrProvider for Capture2TextOcr {
                 return Err("Capture2Text CLI executable path is not configured or does not exist".to_string());
             }
 
-            let temp_file = TempImageFile::create("ocr_c2t", "bmp", image_bytes).await?;
-            let temp_path = temp_file.path().to_path_buf();
             let exe = self.exe_path.clone();
 
-            let output = run_cli_command(
-                move || {
-                    Command::new(&exe)
-                        .args([
-                            "--image",
-                            &temp_path.to_string_lossy(),
-                            "--output-format",
-                            "${capture}",
-                        ])
-                        .output()
-                },
-                "Capture2Text",
-            )
-            .await?;
-
-            drop(temp_file);
-
-            if !output.status.success() {
-                let err = String::from_utf8_lossy(&output.stderr);
-                return Err(format!("Capture2Text error: {}", err));
-            }
-
-            Ok(format_cli_ocr_result(&output.stdout))
+            execute_image_cli_ocr("Capture2Text", "ocr_c2t", "bmp", image_bytes, move |temp_path| {
+                Command::new(&exe)
+                    .args([
+                        "--image",
+                        &temp_path.to_string_lossy(),
+                        "--output-format",
+                        "${capture}",
+                    ])
+                    .output()
+            })
+            .await
         })
     }
 }

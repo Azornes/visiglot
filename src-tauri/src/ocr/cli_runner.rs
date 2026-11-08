@@ -51,9 +51,48 @@ where
         .map_err(|e| format!("{engine} execution failed: {e}"))
 }
 
+/// Helper executing a CLI OCR workflow:
+/// 1. Creates a temporary image file with the given prefix and extension.
+/// 2. Spawns the CLI command built by `build_cmd(&temp_path)` on a background worker thread.
+/// 3. Ensures the temporary image file is dropped and deleted via RAII.
+/// 4. Handles process status, stderr errors, and stdout normalization.
+pub async fn execute_image_cli_ocr<F>(
+    engine_name: &str,
+    prefix: &str,
+    extension: &str,
+    image_bytes: &[u8],
+    build_cmd: F,
+) -> Result<String, String>
+where
+    F: FnOnce(&Path) -> std::io::Result<Output> + Send + 'static,
+{
+    let temp_file = TempImageFile::create(prefix, extension, image_bytes).await?;
+    let temp_path = temp_file.path().to_path_buf();
+    let name_owned = engine_name.to_string();
+
+    let output = run_cli_command(move || build_cmd(&temp_path), &name_owned).await?;
+    drop(temp_file);
+
+    let stdout_text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+
+    // If stdout has recognized text, prioritize returning it (some engines emit OpenVINO/deprecation warnings to stderr)
+    if !stdout_text.is_empty() {
+        return Ok(stdout_text);
+    }
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let prefix = if engine_name == "Tesseract" { "failed" } else { "error" };
+        return Err(format!("{engine_name} {prefix}: {err}"));
+    }
+
+    Ok("Nie znaleziono tekstu.".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[tokio::test]
     async fn test_temp_image_file_creation_and_raii_cleanup() {
@@ -87,5 +126,42 @@ mod tests {
             format_cli_ocr_result(b"  Detected Text From Screen \n"),
             "Detected Text From Screen"
         );
+    }
+
+    #[tokio::test]
+    async fn test_execute_image_cli_ocr_success() {
+        let dummy = b"test image payload";
+        let res = execute_image_cli_ocr("MockEngine", "mock_prefix", "txt", dummy, |path| {
+            assert!(path.exists());
+            #[cfg(windows)]
+            {
+                Command::new("cmd").args(["/C", "echo Detected Text"]).output()
+            }
+            #[cfg(not(windows))]
+            {
+                Command::new("echo").arg("Detected Text").output()
+            }
+        })
+        .await;
+
+        assert_eq!(res.unwrap(), "Detected Text");
+    }
+
+    #[tokio::test]
+    async fn test_execute_image_cli_ocr_empty_fallback() {
+        let dummy = b"test image payload";
+        let res = execute_image_cli_ocr("MockEngine", "mock_prefix", "txt", dummy, |_path| {
+            #[cfg(windows)]
+            {
+                Command::new("cmd").args(["/C", "echo."]).output()
+            }
+            #[cfg(not(windows))]
+            {
+                Command::new("echo").arg("").output()
+            }
+        })
+        .await;
+
+        assert_eq!(res.unwrap(), "Nie znaleziono tekstu.");
     }
 }
