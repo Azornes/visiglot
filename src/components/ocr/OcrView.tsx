@@ -1295,6 +1295,52 @@ export const OcrView = ({
     }
   };
 
+  const dispatchGameHudUpdate = async (
+    translatedText: string,
+    coords: ScreenBounds,
+    linesToUse?: DetectedLine[],
+    colorProfileToUse?: TextColorProfile
+  ) => {
+    if (!settings.translation.game_mode) return;
+
+    let enrichedLines = linesToUse;
+    if (linesToUse && linesToUse.length > 1) {
+      try {
+        enrichedLines = await Promise.all(
+          linesToUse.map(async (l) => {
+            const trimmed = l.text.trim();
+            if (!trimmed) return l;
+            try {
+              const lTrans = await translateLineSmart(
+                trimmed,
+                settings.translation.source_language,
+                settings.translation.target_language
+              );
+              return { ...l, translated_text: lTrans.trim() || l.text };
+            } catch {
+              return { ...l, translated_text: l.text };
+            }
+          })
+        );
+      } catch {
+        enrichedLines = linesToUse;
+      }
+    } else if (linesToUse && linesToUse.length === 1) {
+      enrichedLines = [{ ...linesToUse[0], translated_text: translatedText }];
+    }
+
+    api.showGameHud(
+      translatedText,
+      coords.x,
+      coords.y,
+      coords.width,
+      coords.height,
+      settings.translation.game_hud_mode || 'inplace',
+      enrichedLines,
+      colorProfileToUse
+    ).catch(console.error);
+  };
+
   async function runTranslation(
     text: string,
     overrideBounds?: ScreenBounds,
@@ -1331,44 +1377,7 @@ export const OcrView = ({
           if (settings.translation.results_to_clipboard) {
             void copyToClipboard(firstSuccess.text, 'trans');
           }
-          if (settings.translation.game_mode) {
-            let enrichedLines = linesToUse;
-            if (linesToUse && linesToUse.length > 1) {
-              try {
-                enrichedLines = await Promise.all(
-                  linesToUse.map(async (l) => {
-                    const trimmed = l.text.trim();
-                    if (!trimmed) return l;
-                    try {
-                      const lTrans = await translateLineSmart(
-                        trimmed,
-                        settings.translation.source_language,
-                        settings.translation.target_language
-                      );
-                      return { ...l, translated_text: lTrans.trim() || l.text };
-                    } catch {
-                      return { ...l, translated_text: l.text };
-                    }
-                  })
-                );
-              } catch {
-                enrichedLines = linesToUse;
-              }
-            } else if (linesToUse && linesToUse.length === 1) {
-              enrichedLines = [{ ...linesToUse[0], translated_text: firstSuccess.text }];
-            }
-
-            api.showGameHud(
-              firstSuccess.text,
-              coords.x,
-              coords.y,
-              coords.width,
-              coords.height,
-              settings.translation.game_hud_mode || 'inplace',
-              enrichedLines,
-              colorProfileToUse
-            ).catch(console.error);
-          }
+          await dispatchGameHudUpdate(firstSuccess.text, coords, linesToUse, colorProfileToUse);
         }
 
         setPerfMetrics((prev) => {
@@ -1416,44 +1425,7 @@ export const OcrView = ({
         void copyToClipboard(trans, 'trans');
       }
 
-      if (settings.translation.game_mode) {
-        let enrichedLines = linesToUse;
-        if (linesToUse && linesToUse.length > 1) {
-          try {
-            enrichedLines = await Promise.all(
-              linesToUse.map(async (l) => {
-                const trimmed = l.text.trim();
-                if (!trimmed) return l;
-                try {
-                  const lTrans = await translateLineSmart(
-                    trimmed,
-                    settings.translation.source_language,
-                    settings.translation.target_language
-                  );
-                  return { ...l, translated_text: lTrans.trim() || l.text };
-                } catch {
-                  return { ...l, translated_text: l.text };
-                }
-              })
-            );
-          } catch {
-            enrichedLines = linesToUse;
-          }
-        } else if (linesToUse && linesToUse.length === 1) {
-          enrichedLines = [{ ...linesToUse[0], translated_text: trans }];
-        }
-
-        api.showGameHud(
-          trans,
-          coords.x,
-          coords.y,
-          coords.width,
-          coords.height,
-          settings.translation.game_hud_mode || 'inplace',
-          enrichedLines,
-          colorProfileToUse
-        ).catch(console.error);
-      }
+      await dispatchGameHudUpdate(trans, coords, linesToUse, colorProfileToUse);
 
       onAddHistory({
         type: 'ocr',
