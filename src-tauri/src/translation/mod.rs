@@ -16,7 +16,7 @@ pub use dynamic::{DynamicExtensionInfo, DynamicTranslatorManager, DynamicTransla
 pub use google_free::GoogleFreeTranslator;
 pub use grok::GrokTranslator;
 pub use grok_web::GrokWebTranslator;
-pub use languages::{get_available_languages, normalize_language_code};
+pub use languages::{get_available_languages, normalize_canonical_code};
 pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
 

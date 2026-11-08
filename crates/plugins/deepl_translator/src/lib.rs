@@ -40,46 +40,6 @@ impl DeepLTranslator {
             config: DeepLConfig::default(),
         }
     }
-
-    fn to_deepl_target(code: &str) -> &str {
-        match code.to_uppercase().as_str() {
-            "PL" | "POL" => "PL",
-            "EN" | "ENG" | "EN-US" => "EN-US",
-            "EN-GB" => "EN-GB",
-            "DE" | "GER" => "DE",
-            "FR" | "FRE" | "FRA" => "FR",
-            "ES" | "SPA" => "ES",
-            "IT" | "ITA" => "IT",
-            "JA" | "JPN" => "JA",
-            "ZH" | "ZH-CN" | "CHI" => "ZH",
-            "RU" | "RUS" => "RU",
-            "UK" | "UKR" => "UK",
-            "CS" | "CZE" => "CS",
-            "NL" | "DUT" => "NL",
-            "PT" | "PT-PT" => "PT-PT",
-            "PT-BR" => "PT-BR",
-            _ => "PL",
-        }
-    }
-
-    fn to_deepl_source(code: &str) -> Option<&str> {
-        let u = code.to_uppercase();
-        match u.as_str() {
-            "AUTO" | "" => None,
-            "PL" | "POL" => Some("PL"),
-            "EN" | "ENG" => Some("EN"),
-            "DE" | "GER" => Some("DE"),
-            "FR" | "FRE" => Some("FR"),
-            "ES" | "SPA" => Some("ES"),
-            "IT" | "ITA" => Some("IT"),
-            "JA" | "JPN" => Some("JA"),
-            "ZH" | "ZH-CN" => Some("ZH"),
-            "RU" | "RUS" => Some("RU"),
-            "UK" | "UKR" => Some("UK"),
-            "CS" | "CZE" => Some("CS"),
-            _ => None,
-        }
-    }
 }
 
 impl TranslatorEngine for DeepLTranslator {
@@ -107,8 +67,8 @@ impl TranslatorEngine for DeepLTranslator {
             "https://api.deepl.com/v2/translate"
         };
 
-        let target_lang = Self::to_deepl_target(to.as_str());
-        let source_lang = Self::to_deepl_source(from.as_str());
+        let target_lang = to_deepl_target(to.as_str());
+        let source_lang = to_deepl_source(from.as_str());
 
         let mut headers = HeaderMap::new();
         if let Ok(hv) = HeaderValue::from_str(&format!("DeepL-Auth-Key {}", key)) {
