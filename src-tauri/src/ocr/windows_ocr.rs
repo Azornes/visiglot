@@ -1,9 +1,8 @@
 use super::trait_def::{OcrProvider, OcrStructuredResult};
+use ocr_translator_sdk::WIN_OCR_PS1;
 use std::future::Future;
 use std::pin::Pin;
 use std::process::Command;
-
-const WIN_OCR_PS1: &str = include_str!("win_ocr.ps1");
 
 pub struct WindowsOcr;
 

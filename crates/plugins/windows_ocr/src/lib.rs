@@ -9,8 +9,6 @@ use ocr_translator_sdk::*;
 use serde::Deserialize;
 use std::process::Command;
 
-const WIN_OCR_PS1: &str = include_str!("win_ocr.ps1");
-
 #[derive(Default, Deserialize)]
 struct WindowsOcrConfig {
     #[serde(default)]

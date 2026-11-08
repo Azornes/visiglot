@@ -11,6 +11,9 @@ pub use whisper::{audio_mime_type, to_whisper_lang};
 #[cfg(feature = "whisper_client")]
 pub use whisper::execute_whisper_transcription;
 
+/// Canonical PowerShell script for Windows Media OCR (extracts text, lines and bounding boxes).
+pub const WIN_OCR_PS1: &str = include_str!("win_ocr.ps1");
+
 use abi_stable::{
     declare_root_module_statics,
     library::RootModule,
@@ -109,4 +112,17 @@ impl RootModule for PluginModule_Ref {
     const BASE_NAME: &'static str = "ocr_translator_plugin";
     const NAME: &'static str = "ocr_translator_plugin";
     const VERSION_STRINGS: VersionStrings = package_version_strings!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_win_ocr_ps1_contains_structured_lines_and_engine() {
+        assert!(WIN_OCR_PS1.contains("[Windows.Media.Ocr.OcrEngine]"));
+        assert!(WIN_OCR_PS1.contains("$linesData"));
+        assert!(WIN_OCR_PS1.contains("$wordsData"));
+        assert!(WIN_OCR_PS1.contains("ConvertTo-Json"));
+    }
 }
