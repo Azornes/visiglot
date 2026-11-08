@@ -33,6 +33,7 @@ import { writeTextToClipboard } from '../../utils/clipboard';
 import { EngineIcon } from '../common/EngineIcons';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
+import { speakText } from '../../utils/speech';
 
 interface HistoryViewProps {
   history: HistoryItem[];
@@ -203,33 +204,6 @@ function downloadBlob(content: string, filename: string, mime: string) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-}
-
-// Helper: Speak text via browser speech synthesis
-function speakText(text: string, langCode?: string) {
-  if (!('speechSynthesis' in window) || !text.trim()) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  if (langCode) {
-    const norm = normalizeLanguageCode(langCode);
-    const langMap: Record<string, string> = {
-      pl: 'pl-PL',
-      en: 'en-US',
-      de: 'de-DE',
-      fr: 'fr-FR',
-      es: 'es-ES',
-      it: 'it-IT',
-      ja: 'ja-JP',
-      zh: 'zh-CN',
-      ko: 'ko-KR',
-      ru: 'ru-RU',
-      uk: 'uk-UA',
-    };
-    if (langMap[norm]) {
-      utterance.lang = langMap[norm];
-    }
-  }
-  window.speechSynthesis.speak(utterance);
 }
 
 export const HistoryView = ({

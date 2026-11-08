@@ -4,6 +4,7 @@ import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft } from 'luc
 import { AppLogo } from '../common/AppLogo';
 import { api } from '../../api/tauri';
 import { useClipboard } from '../../hooks/useClipboard';
+import { speakText } from '../../utils/speech';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
   getLanguageDisplayName,
@@ -88,15 +89,6 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [activeProvider, settings]);
-
-  const speak = (text: string) => {
-    if (!text.trim()) return;
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      window.speechSynthesis.speak(utterance);
-    }
-  };
 
   const copy = () => {
     if (!translatedText.trim()) return;
@@ -236,7 +228,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               </button>
               <button
                 type="button"
-                onClick={() => speak(sourceText)}
+                onClick={() => speakText(sourceText, settings.translation.source_language)}
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
                 title="Odsłuchaj oryginał (TTS)"
               >
@@ -324,7 +316,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
 
           <button
             type="button"
-            onClick={() => speak(translatedText)}
+            onClick={() => speakText(translatedText, settings.translation.target_language)}
             disabled={!translatedText.trim() || isLoading}
             className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
             title="Odsłuchaj tłumaczenie (TTS)"
