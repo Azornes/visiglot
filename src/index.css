@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@source not "../target";
+@source not "../src-tauri";
+@source not "../crates";
+@source not "../plugins_cache";
+@source not "../plugins";
 
 /* ==========================================================================
    Offline Roboto Condensed Font Definition
@@ -41,8 +46,8 @@
   --active-bg: #3d3c38;
   --chip-bg: #2d2d2b;
   --control-bg: #3a3935;
-  --bg-card: #222220;
-  --bg-card-hover: #2b2b28;
+  --bg-card: var(--topbar-bg); /* #2c2c2a - identical background as the sidebar */
+  --bg-card-hover: #353532;
   --topbar-bg: #2c2c2a;
   --shadow: 0 8px 24px -18px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 16px 40px -10px rgba(0, 0, 0, 0.7);
@@ -61,8 +66,11 @@
   --c-errored: #e0483a;
   --c-history: #8b8fa3;
 
-  --menu-bg: #30302e;
-  --menu-fg: #e8e6dd;
+  --menu-bg: #1c1c1a;
+  --menu-fg: #faf9f5;
+  --surface: #222220;
+  --surface-hover: #2b2b28;
+  --bg-input: #3a3935;
 }
 
 :root[data-theme="light"],
@@ -100,6 +108,9 @@
 
   --menu-bg: #ffffff;
   --menu-fg: #3d3d3a;
+  --surface: #ffffff;
+  --surface-hover: #f3f1ea;
+  --bg-input: #f0eee6;
 }
 
 * {
@@ -262,63 +273,92 @@ code, pre, input, textarea {
 }
 
 /* ==========================================================================
-   SearchableSelect / Engine Badges (Theme-aware for Light & Dark)
+   SearchableSelect / Engine Badges (Theme-aware, calm & refined)
    ========================================================================== */
 
 .select-badge-dll {
-  background: rgba(14, 165, 233, 0.15);
-  color: #0284c7;
-  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.08);
+  color: #0369a1;
+  border: 1px solid rgba(14, 165, 233, 0.22);
 }
 :root:not([data-theme="light"]) .select-badge-dll,
 [data-theme="dark"] .select-badge-dll {
-  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.12);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.25);
 }
 
 .select-badge-free {
-  background: rgba(16, 185, 129, 0.15);
-  color: #059669;
-  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.22);
 }
 :root:not([data-theme="light"]) .select-badge-free,
 [data-theme="dark"] .select-badge-free {
-  color: #34d399;
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.25);
 }
 
 .select-badge-api {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
-  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.22);
 }
 :root:not([data-theme="light"]) .select-badge-api,
 [data-theme="dark"] .select-badge-api {
+  background: rgba(245, 158, 11, 0.12);
   color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.25);
 }
 
 .select-badge-offline {
-  background: rgba(168, 85, 247, 0.15);
-  color: #9333ea;
-  border-color: rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.08);
+  color: #7e22ce;
+  border: 1px solid rgba(168, 85, 247, 0.22);
 }
 :root:not([data-theme="light"]) .select-badge-offline,
 [data-theme="dark"] .select-badge-offline {
+  background: rgba(168, 85, 247, 0.12);
   color: #d8b4fe;
+  border-color: rgba(192, 132, 252, 0.25);
 }
 
 .select-badge-dynamic {
-  background: rgba(234, 179, 8, 0.15);
-  color: #ca8a04;
-  border-color: rgba(234, 179, 8, 0.35);
+  background: rgba(234, 179, 8, 0.08);
+  color: #a16207;
+  border: 1px solid rgba(234, 179, 8, 0.22);
 }
 :root:not([data-theme="light"]) .select-badge-dynamic,
 [data-theme="dark"] .select-badge-dynamic {
+  background: rgba(234, 179, 8, 0.12);
   color: #fde047;
+  border-color: rgba(250, 204, 21, 0.25);
 }
 
 .select-badge-default {
-  background: var(--chip-bg);
-  color: var(--fg);
-  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: #d4d4d8;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+:root[data-theme="light"] .select-badge-default {
+  background: rgba(0, 0, 0, 0.04);
+  color: #52525b;
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+.searchable-select-menu-list::-webkit-scrollbar {
+  width: 6px;
+}
+.searchable-select-menu-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.searchable-select-menu-list::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+.searchable-select-menu-list::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-dim);
 }
 
 /* ==========================================================================
@@ -326,8 +366,9 @@ code, pre, input, textarea {
    ========================================================================== */
 
 .app-sidebar {
-  width: 220px;
-  min-width: 220px;
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
   height: 100%;
   max-height: 100%;
   background: var(--topbar-bg);
@@ -354,6 +395,17 @@ body.resizing-sidebar {
 body.resizing-sidebar * {
   cursor: col-resize !important;
   user-select: none !important;
+}
+
+/* Suppress all tooltips while resizing row limits or dragging sidebar */
+body.resizing-row-limit .help-tooltip-portal,
+body.resizing-row-limit .app-global-tooltip,
+body.resizing-sidebar .help-tooltip-portal,
+body.resizing-sidebar .app-global-tooltip {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 /* Sidebar Edge Resize / Collapse Handle */
@@ -436,6 +488,7 @@ body.resizing-sidebar * {
 .app-sidebar.collapsed {
   width: 68px;
   min-width: 68px;
+  max-width: 68px;
 }
 
 .app-sidebar.collapsed .sidebar-nav-item,
@@ -445,28 +498,30 @@ body.resizing-sidebar * {
 }
 
 .sidebar-header {
-  height: 64px;
-  padding: 12px 16px;
+  height: 58px;
+  padding: 10px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--border);
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
   cursor: pointer;
   min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .sidebar-logo {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -474,13 +529,13 @@ body.resizing-sidebar * {
   border-radius: 8px;
   background: rgba(217, 119, 87, 0.12);
   border: 1px solid rgba(217, 119, 87, 0.28);
-  padding: 3px;
+  padding: 2px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar-logo-img {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   transition: opacity 0.15s ease, transform 0.15s ease;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
 }
@@ -518,12 +573,13 @@ body.resizing-sidebar * {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.25;
+  line-height: 1.2;
+  overflow: hidden;
 }
 
 .sidebar-title {
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--fg-heading);
   white-space: nowrap;
@@ -531,14 +587,16 @@ body.resizing-sidebar * {
 }
 
 .sidebar-subtitle {
-  font-size: 10.5px;
+  font-size: 9.5px;
   color: var(--fg-dim);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-toggle-btn {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -559,12 +617,21 @@ body.resizing-sidebar * {
 
 .app-sidebar.collapsed .sidebar-header {
   justify-content: flex-start;
-  padding: 12px 16px;
+  padding: 10px 16px;
   position: relative;
+}
+
+.app-sidebar.collapsed .sidebar-logo {
+  width: 36px;
+  height: 36px;
 }
 
 .app-sidebar.collapsed .sidebar-toggle-btn {
   display: none !important;
+}
+
+.app-sidebar.collapsed .sidebar-nav {
+  padding: 10px 12px;
 }
 
 .app-sidebar.collapsed .sidebar-nav-item {
@@ -583,7 +650,7 @@ body.resizing-sidebar * {
 .sidebar-nav {
   flex: 1;
   min-height: 0;
-  padding: 12px;
+  padding: 10px 8px;
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
@@ -593,26 +660,26 @@ body.resizing-sidebar * {
 .sidebar-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .sidebar-nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 11px;
-  border-radius: 10px;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--fg-dim);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   width: 100%;
-  height: 44px;
-  min-height: 44px;
-  max-height: 44px;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
   text-align: left;
   position: relative;
   overflow: hidden;
@@ -637,8 +704,8 @@ body.resizing-sidebar * {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   color: var(--fg-dim);
   transition: color 0.15s ease;
 }
@@ -656,6 +723,7 @@ body.resizing-sidebar * {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 13px;
 }
 
 .nav-item-badge {
@@ -688,12 +756,16 @@ body.resizing-sidebar * {
 .sidebar-footer {
   flex-shrink: 0;
   margin-top: auto;
-  padding: 12px;
+  padding: 10px 8px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   background: var(--topbar-bg);
+}
+
+.app-sidebar.collapsed .sidebar-footer {
+  padding: 10px 12px;
 }
 
 .lang-item .nav-item-flag svg {
@@ -833,14 +905,32 @@ body.resizing-sidebar * {
 
 .switch-control {
   position: relative;
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
   cursor: pointer;
   user-select: none;
 }
 
-.switch-input {
+.switch-control.inline {
+  display: inline-flex;
+  width: auto;
+}
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.switch-input,
+.switch input[type="checkbox"],
+.switch-control input[type="checkbox"] {
   position: absolute;
   opacity: 0;
   width: 0;
@@ -860,7 +950,9 @@ body.resizing-sidebar * {
   border: 1px solid var(--border);
 }
 
-.switch-input:checked + .switch-track {
+.switch-input:checked + .switch-track,
+.switch input[type="checkbox"]:checked + .switch-track,
+.switch-control input[type="checkbox"]:checked + .switch-track {
   background-color: var(--accent);
   border-color: var(--accent);
 }
@@ -878,7 +970,9 @@ body.resizing-sidebar * {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-.switch-input:checked + .switch-track::after {
+.switch-input:checked + .switch-track::after,
+.switch input[type="checkbox"]:checked + .switch-track::after,
+.switch-control input[type="checkbox"]:checked + .switch-track::after {
   transform: translateX(16px);
 }
 
@@ -1245,9 +1339,16 @@ body.resizing-sidebar * {
 }
 
 .settings-badge.active {
-  background: rgba(34, 197, 94, 0.15);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.settings-badge.success,
+.settings-badge.online {
+  background: rgba(34, 197, 94, 0.12);
   color: #22c55e;
-  border-color: rgba(34, 197, 94, 0.35);
+  border-color: rgba(34, 197, 94, 0.3);
 }
 
 .settings-badge.disabled {
@@ -1267,11 +1368,156 @@ body.resizing-sidebar * {
   gap: 10px;
 }
 
-.settings-card,
+/* ==========================================================================
+   ChatGPT-Style Settings Layout
+   ========================================================================== */
+
+.chatgpt-settings-sidebar {
+  width: 250px;
+  min-width: 250px;
+  max-width: 250px;
+  background: var(--topbar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.chatgpt-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-dim);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.chatgpt-nav-item:hover {
+  color: var(--fg);
+  background: var(--panel-hover);
+}
+
+.chatgpt-nav-item.active {
+  color: var(--fg-heading);
+  background: var(--control-bg);
+  border-color: color-mix(in srgb, var(--border) 60%, transparent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme='light'] .chatgpt-nav-item.active {
+  background: #ffffff;
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.chatgpt-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 35%, transparent);
+  gap: 16px;
+}
+
+.chatgpt-setting-row:last-child {
+  border-bottom: none;
+}
+
+.settings-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  position: relative;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.settings-card:hover {
+  border-color: var(--border-strong);
+}
+
+.settings-card.full-width,
+.settings-grid-full,
+.col-span-full {
+  grid-column: 1 / -1;
+}
+
+.settings-grid-2col {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .settings-grid-2col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.settings-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  min-height: 38px;
+  transition: background 0.12s ease;
+}
+
+.settings-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-card-title h3 {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg-heading);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.settings-card-body {
+  padding: 11px 14px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: transparent;
+}
+
+.settings-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  min-height: 36px;
+}
+
 .panel,
 .card,
 .app-card {
-  background: var(--bg);
+  background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
@@ -1282,18 +1528,12 @@ body.resizing-sidebar * {
   transition: border-color 0.15s ease;
 }
 
-.settings-card:hover,
 .panel:hover,
 .card:hover,
 .app-card:hover {
   border-color: var(--border-strong);
 }
 
-.settings-card.full-width {
-  grid-column: 1 / -1;
-}
-
-.settings-card-header,
 .panel-head,
 .panel-header,
 .card-head,
@@ -1309,7 +1549,6 @@ body.resizing-sidebar * {
   transition: background 0.12s ease;
 }
 
-.settings-card-title,
 .panel-title,
 .card-title {
   display: flex;
@@ -1317,7 +1556,6 @@ body.resizing-sidebar * {
   gap: 8px;
 }
 
-.settings-card-title h3,
 .panel-title h3,
 .card-title h3 {
   font-size: 13.5px;
@@ -1326,7 +1564,6 @@ body.resizing-sidebar * {
   margin: 0;
 }
 
-.settings-card-body,
 .panel-body,
 .card-body {
   padding: 11px 14px;
@@ -1334,10 +1571,9 @@ body.resizing-sidebar * {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: var(--bg);
+  background: var(--bg-card);
 }
 
-.settings-card-footer,
 .panel-footer,
 .card-footer {
   display: flex;
@@ -1838,3 +2074,148 @@ kbd {
   text-align: center;
   padding: 20px;
 }
+
+/* ==========================================================================
+   Tooltips System (Ported from Agent Monitor)
+   Global Tooltip, Inline Help Tooltip, Portals, and Animations
+   ========================================================================== */
+
+/* Inline Help Tooltip Component */
+.help-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  vertical-align: middle;
+  cursor: help;
+  color: var(--fg-dim);
+  line-height: 1;
+  user-select: none;
+}
+
+.help-tooltip-wrap:hover {
+  color: var(--accent);
+}
+
+.help-tooltip-icon {
+  display: block;
+  transition: transform 0.15s ease, color 0.15s ease;
+  opacity: 0.8;
+}
+
+.help-tooltip-wrap:hover .help-tooltip-icon {
+  transform: scale(1.15);
+  opacity: 1;
+}
+
+/* Portal Tooltip Bubble */
+.help-tooltip-portal {
+  position: fixed;
+  z-index: 999999;
+  max-width: 280px;
+  background: #18191d;
+  color: var(--fg, #e2e8f0);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.15));
+  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.42;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 1px 1px rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+  animation: tooltipPortalFadeIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  letter-spacing: normal;
+  text-align: left;
+}
+
+@keyframes tooltipPortalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.help-tooltip-portal.place-below {
+  animation: tooltipPortalFadeInBelow 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tooltipPortalFadeInBelow {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.help-tooltip-portal-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  pointer-events: none;
+}
+
+.help-tooltip-portal.place-above .help-tooltip-portal-arrow {
+  top: 100%;
+  border-top: 5px solid #18191d;
+  transform: translateX(-50%);
+}
+
+.help-tooltip-portal.place-below .help-tooltip-portal-arrow {
+  bottom: 100%;
+  border-bottom: 5px solid #18191d;
+  transform: translateX(-50%);
+}
+
+/* Light mode for tooltip portal */
+[data-theme='light'] .help-tooltip-portal,
+:root[data-theme='light'] .help-tooltip-portal {
+  background: #ffffff;
+  color: #1e293b;
+  border-color: rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme='light'] .help-tooltip-portal.place-above .help-tooltip-portal-arrow,
+:root[data-theme='light'] .help-tooltip-portal.place-above .help-tooltip-portal-arrow {
+  border-top-color: #ffffff;
+}
+
+[data-theme='light'] .help-tooltip-portal.place-below .help-tooltip-portal-arrow,
+:root[data-theme='light'] .help-tooltip-portal.place-below .help-tooltip-portal-arrow {
+  border-bottom-color: #ffffff;
+}
+
+/* Global Interactive Elements Tooltip */
+.help-tooltip-portal.app-global-tooltip {
+  width: max-content;
+  max-width: 380px;
+}
+
+.help-tooltip-portal.app-global-tooltip .help-tooltip-portal-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.help-tooltip-portal.has-rich-content {
+  padding: 0;
+  max-width: 320px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.help-tooltip-portal.app-global-tooltip .help-tooltip-portal-content.is-rich-html {
+  white-space: normal !important;
+  word-break: normal;
+}
+
