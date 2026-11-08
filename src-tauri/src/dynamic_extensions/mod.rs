@@ -9,8 +9,9 @@ pub use loader::{
 };
 pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
-    evaluate_module_or_script, execute_quickjs_task, js_error, resolve_possible_promise,
-    setup_common_js_globals, DEFAULT_USER_AGENT,
+    call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
+    extract_text_or_fields, js_error, resolve_possible_promise, setup_common_js_globals,
+    DEFAULT_USER_AGENT,
 };
 pub use store::DynamicExtensionStore;
 
@@ -112,5 +113,50 @@ mod tests {
         .await;
 
         assert_eq!(result.unwrap(), "QuickJS task executed successfully");
+    }
+
+    #[test]
+    fn test_call_exported_entrypoint_and_extract_text() {
+        let rt = Runtime::new().unwrap();
+        let ctx = Context::full(&rt).unwrap();
+        let client = reqwest::Client::new();
+
+        ctx.with(|ctx| {
+            setup_common_js_globals(&ctx, &client, "TestJS", &[], None).unwrap();
+
+            // 1. Test direct function returning string
+            let script_fn = "export default function(t) { return 'Echo: ' + t; }";
+            let val = evaluate_module_or_script(&ctx, script_fn, "translate").unwrap();
+            let called = call_exported_entrypoint(&ctx, val, &["translate"], ("World",)).unwrap();
+            let text = extract_text_or_fields(&ctx, called, &["text"], None, "Error").unwrap();
+            assert_eq!(text, "Echo: World");
+
+            // 2. Test object with method returning object
+            let script_obj = "export default { translate(t) { return { translatedText: 'Result: ' + t }; } };";
+            let val = evaluate_module_or_script(&ctx, script_obj, "translate").unwrap();
+            let called = call_exported_entrypoint(&ctx, val, &["translate"], ("Foo",)).unwrap();
+            let text = extract_text_or_fields(
+                &ctx,
+                called,
+                &["translatedText", "text"],
+                None,
+                "Error",
+            ).unwrap();
+            assert_eq!(text, "Result: Foo");
+
+            // 3. Test object with method returning lines structure (JSON)
+            let script_structured = "export default { recognize(b) { return { lines: [{ text: 'Bar' }] }; } };";
+            let val = evaluate_module_or_script(&ctx, script_structured, "recognize").unwrap();
+            let called = call_exported_entrypoint(&ctx, val, &["recognize", "ocr"], ("img_bytes",)).unwrap();
+            let json_text = extract_text_or_fields(
+                &ctx,
+                called,
+                &["text"],
+                Some("lines"),
+                "Error",
+            ).unwrap();
+            assert!(json_text.contains(r#"lines"#));
+            assert!(json_text.contains(r#"Bar"#));
+        });
     }
 }
