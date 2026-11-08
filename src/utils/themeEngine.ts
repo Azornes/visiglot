@@ -1,29 +1,148 @@
 import type { UiSettings } from '../types';
 
-export type ThemePresetId = 'chatgpt' | 'visiglot' | 'oled' | 'paper' | 'midnight' | 'nord';
+export type ThemePresetId = 'visiglot' | 'chatgpt' | 'oled' | 'paper' | 'midnight' | 'nord';
 
 export interface ThemePreset {
   id: ThemePresetId;
   name: string;
   theme: 'dark' | 'light';
   accent: string;
+  accentHover: string;
   bg: string;
+  topbarBg: string;
+  settingsSidebarBg: string;
+  panel: string;
+  panelHover: string;
+  controlBg: string;
+  cardBg: string;
+  border: string;
+  borderStrong: string;
   fg: string;
+  fgDim: string;
+  fgHeading: string;
   fontFamily?: string;
 }
 
 export const THEME_PRESETS: ThemePreset[] = [
-  { id: 'chatgpt', name: 'ChatGPT', theme: 'dark', accent: '#3b82f6', bg: '#181818', fg: '#ffffff' },
-  { id: 'visiglot', name: 'Visiglot', theme: 'dark', accent: '#d97757', bg: '#191918', fg: '#faf9f5' },
-  { id: 'oled', name: 'OLED Pure Black', theme: 'dark', accent: '#3b82f6', bg: '#000000', fg: '#ffffff' },
-  { id: 'paper', name: 'Papierowy Jasny', theme: 'light', accent: '#c96442', bg: '#faf9f5', fg: '#1f1e1b' },
-  { id: 'midnight', name: 'Nocny Granat', theme: 'dark', accent: '#60a5fa', bg: '#0f172a', fg: '#f8fafc' },
-  { id: 'nord', name: 'Nord Arktyczny', theme: 'dark', accent: '#88c0d0', bg: '#2e3440', fg: '#eceff4' },
+  {
+    id: 'visiglot',
+    name: 'Visiglot (Ciepły koral)',
+    theme: 'dark',
+    accent: '#d97757',
+    accentHover: '#e28a6d',
+    bg: '#191918',
+    topbarBg: '#2c2c2a',
+    settingsSidebarBg: '#222220',
+    panel: '#30302e',
+    panelHover: '#383836',
+    controlBg: '#3a3935',
+    cardBg: '#2c2c2a',
+    border: '#3f3e3a',
+    borderStrong: '#52504a',
+    fg: '#e8e6dd',
+    fgDim: '#a3a094',
+    fgHeading: '#faf9f5',
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT (Dark Charcoal)',
+    theme: 'dark',
+    accent: '#3b82f6',
+    accentHover: '#60a5fa',
+    bg: '#212121',
+    topbarBg: '#171717',
+    settingsSidebarBg: '#171717',
+    panel: '#2f2f2f',
+    panelHover: '#383838',
+    controlBg: '#2f2f2f',
+    cardBg: '#262626',
+    border: '#383838',
+    borderStrong: '#4f4f4f',
+    fg: '#ececec',
+    fgDim: '#b4b4b4',
+    fgHeading: '#ffffff',
+  },
+  {
+    id: 'oled',
+    name: 'OLED Pure Black',
+    theme: 'dark',
+    accent: '#3b82f6',
+    accentHover: '#60a5fa',
+    bg: '#000000',
+    topbarBg: '#0e0e0e',
+    settingsSidebarBg: '#090909',
+    panel: '#141414',
+    panelHover: '#1f1f1f',
+    controlBg: '#181818',
+    cardBg: '#0e0e0e',
+    border: '#242424',
+    borderStrong: '#383838',
+    fg: '#e5e5e5',
+    fgDim: '#888888',
+    fgHeading: '#ffffff',
+  },
+  {
+    id: 'paper',
+    name: 'Papierowy Jasny',
+    theme: 'light',
+    accent: '#c96442',
+    accentHover: '#d87553',
+    bg: '#faf9f5',
+    topbarBg: '#f6f4ed',
+    settingsSidebarBg: '#eae7dd',
+    panel: '#ffffff',
+    panelHover: '#f3f1ea',
+    controlBg: '#f0eee6',
+    cardBg: '#ffffff',
+    border: '#e0ddd2',
+    borderStrong: '#c9c5b8',
+    fg: '#3d3d3a',
+    fgDim: '#75726a',
+    fgHeading: '#1f1e1b',
+  },
+  {
+    id: 'midnight',
+    name: 'Nocny Granat',
+    theme: 'dark',
+    accent: '#60a5fa',
+    accentHover: '#93c5fd',
+    bg: '#0b1120',
+    topbarBg: '#0f172a',
+    settingsSidebarBg: '#0c1322',
+    panel: '#1e293b',
+    panelHover: '#334155',
+    controlBg: '#1e293b',
+    cardBg: '#151e2e',
+    border: '#1e293b',
+    borderStrong: '#334155',
+    fg: '#e2e8f0',
+    fgDim: '#94a3b8',
+    fgHeading: '#f8fafc',
+  },
+  {
+    id: 'nord',
+    name: 'Nord Arktyczny',
+    theme: 'dark',
+    accent: '#88c0d0',
+    accentHover: '#81a1c1',
+    bg: '#242933',
+    topbarBg: '#2e3440',
+    settingsSidebarBg: '#292e39',
+    panel: '#3b4252',
+    panelHover: '#434c5e',
+    controlBg: '#3b4252',
+    cardBg: '#2e3440',
+    border: '#3b4252',
+    borderStrong: '#4c566a',
+    fg: '#e5e9f0',
+    fgDim: '#d8dee9',
+    fgHeading: '#eceff4',
+  },
 ];
 
 export const ACCENT_PRESETS = [
-  { label: 'Domyślny (Błękitny)', value: '#3b82f6' },
   { label: 'Koralowy (Visiglot)', value: '#d97757' },
+  { label: 'Błękitny (ChatGPT)', value: '#3b82f6' },
   { label: 'Szmaragdowy', value: '#10b981' },
   { label: 'Fioletowy', value: '#8b5cf6' },
   { label: 'Bursztynowy', value: '#f59e0b' },
@@ -33,19 +152,20 @@ export const ACCENT_PRESETS = [
 ];
 
 export const BG_PRESETS = [
+  { label: '#191918 (Ciepły węgiel Visiglot)', value: '#191918' },
   { label: '#181818 (Ciemny grafit)', value: '#181818' },
-  { label: '#191918 (Ciepły węgiel)', value: '#191918' },
+  { label: '#212121 (Węgiel ChatGPT)', value: '#212121' },
   { label: '#111111 (Czysty węgiel)', value: '#111111' },
   { label: '#000000 (OLED Czerń)', value: '#000000' },
-  { label: '#0f172a (Nocny granat)', value: '#0f172a' },
-  { label: '#2e3440 (Nord)', value: '#2e3440' },
+  { label: '#0b1120 (Nocny granat)', value: '#0b1120' },
+  { label: '#242933 (Nord)', value: '#242933' },
   { label: '#faf9f5 (Papier jasny)', value: '#faf9f5' },
   { label: '#ffffff (Czysta biel)', value: '#ffffff' },
 ];
 
 export const FG_PRESETS = [
+  { label: '#FAF9F5 (Kość słoniowa Visiglot)', value: '#faf9f5' },
   { label: '#FFFFFF (Czysta biel)', value: '#ffffff' },
-  { label: '#FAF9F5 (Kość słoniowa)', value: '#faf9f5' },
   { label: '#E2E8F0 (Chłodna biel)', value: '#e2e8f0' },
   { label: '#1F1E1B (Ciemny grafit)', value: '#1f1e1b' },
 ];
@@ -121,8 +241,8 @@ export const FONT_WEIGHT_MAP: Record<string, number> = {
 };
 
 /**
- * Applies all ChatGPT-style visual appearance settings directly to the DOM and CSS variables,
- * ensuring instant live updates across the whole application.
+ * Applies all appearance settings directly to the DOM and CSS variables,
+ * preserving distinct visual layers and contrasts across sidebar, cards, and page background.
  */
 export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   if (typeof document === 'undefined') return;
@@ -130,14 +250,17 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   const root = document.documentElement;
   const body = document.body;
 
+  // Determine preset (defaults to Visiglot)
+  const presetId = (ui.theme_preset as ThemePresetId) || 'visiglot';
+  const preset = THEME_PRESETS.find((p) => p.id === presetId) || THEME_PRESETS[0];
+
   // 1. Theme mode (dark, light, or system)
-  let effectiveTheme: 'dark' | 'light' = 'dark';
+  let effectiveTheme: 'dark' | 'light' = preset.theme;
   if (ui.theme === 'light') {
     effectiveTheme = 'light';
   } else if (ui.theme === 'dark') {
     effectiveTheme = 'dark';
-  } else {
-    // system
+  } else if (ui.theme === 'system') {
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     effectiveTheme = prefersDark ? 'dark' : 'light';
   }
@@ -145,31 +268,57 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   root.setAttribute('data-theme', effectiveTheme);
   body.setAttribute('data-theme', effectiveTheme);
 
-  // 2. Colors: Accent, Bg, Fg
-  const defaultAccent = effectiveTheme === 'dark' ? '#3b82f6' : '#2563eb';
-  const defaultBg = effectiveTheme === 'dark' ? '#181818' : '#faf9f5';
-  const defaultFg = effectiveTheme === 'dark' ? '#ffffff' : '#1f1e1b';
-
-  const accent = ui.accent_color || defaultAccent;
-  const bg = ui.bg_color || defaultBg;
-  const fg = ui.fg_color || defaultFg;
-
+  // 2. Accent color
+  const accent = ui.accent_color || preset.accent;
+  const accentHover = preset.accentHover || accent;
   root.style.setProperty('--accent', accent);
-  root.style.setProperty('--accent-hover', accent);
-  root.style.setProperty('--bg', bg);
-  root.style.setProperty('--fg-heading', fg);
+  root.style.setProperty('--accent-hover', accentHover);
 
-  // Adjust card and sidebar backgrounds in line with custom background
-  if (effectiveTheme === 'dark') {
-    // For custom dark backgrounds, make sidebar/card slightly elevated
-    root.style.setProperty('--settings-sidebar-bg', bg);
-    root.style.setProperty('--topbar-bg', bg);
+  // 3. Foreground / Text colors
+  const fg = ui.fg_color || preset.fgHeading;
+  root.style.setProperty('--fg-heading', fg);
+  root.style.setProperty('--fg', preset.fg);
+  root.style.setProperty('--fg-dim', preset.fgDim);
+
+  // 4. Background & Layer Depth (Sidebars, Cards, Panels)
+  const bg = ui.bg_color || preset.bg;
+  root.style.setProperty('--bg', bg);
+
+  const isPresetBg = !ui.bg_color || ui.bg_color.toLowerCase() === preset.bg.toLowerCase();
+  if (isPresetBg) {
+    // Preserve the carefully tuned, distinct layered contrast of the preset
+    root.style.setProperty('--topbar-bg', preset.topbarBg);
+    root.style.setProperty('--settings-sidebar-bg', preset.settingsSidebarBg);
+    root.style.setProperty('--bg-card', preset.cardBg);
+    root.style.setProperty('--control-bg', preset.controlBg);
+    root.style.setProperty('--panel', preset.panel);
+    root.style.setProperty('--panel-hover', preset.panelHover);
+    root.style.setProperty('--border', preset.border);
+    root.style.setProperty('--border-strong', preset.borderStrong);
   } else {
-    root.style.setProperty('--settings-sidebar-bg', bg);
-    root.style.setProperty('--topbar-bg', bg);
+    // For custom backgrounds, derive proportional elevated layers
+    if (effectiveTheme === 'dark') {
+      root.style.setProperty('--topbar-bg', `color-mix(in srgb, ${bg} 82%, white)`);
+      root.style.setProperty('--settings-sidebar-bg', `color-mix(in srgb, ${bg} 92%, black)`);
+      root.style.setProperty('--bg-card', `color-mix(in srgb, ${bg} 84%, white)`);
+      root.style.setProperty('--control-bg', `color-mix(in srgb, ${bg} 74%, white)`);
+      root.style.setProperty('--panel', `color-mix(in srgb, ${bg} 78%, white)`);
+      root.style.setProperty('--panel-hover', `color-mix(in srgb, ${bg} 70%, white)`);
+      root.style.setProperty('--border', `color-mix(in srgb, ${bg} 68%, white)`);
+      root.style.setProperty('--border-strong', `color-mix(in srgb, ${bg} 58%, white)`);
+    } else {
+      root.style.setProperty('--topbar-bg', `color-mix(in srgb, ${bg} 94%, black)`);
+      root.style.setProperty('--settings-sidebar-bg', `color-mix(in srgb, ${bg} 91%, black)`);
+      root.style.setProperty('--bg-card', '#ffffff');
+      root.style.setProperty('--control-bg', `color-mix(in srgb, ${bg} 88%, black)`);
+      root.style.setProperty('--panel', '#ffffff');
+      root.style.setProperty('--panel-hover', `color-mix(in srgb, ${bg} 92%, black)`);
+      root.style.setProperty('--border', `color-mix(in srgb, ${bg} 82%, black)`);
+      root.style.setProperty('--border-strong', `color-mix(in srgb, ${bg} 72%, black)`);
+    }
   }
 
-  // 3. UI Font & Sizes
+  // 5. UI Font & Sizes
   const uiFontSize = ui.ui_font_size ?? 14;
   const codeFontSize = ui.code_font_size ?? 12;
 
@@ -203,7 +352,7 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   const codeWeight = FONT_WEIGHT_MAP[codeWeightKey] || 400;
   root.style.setProperty('--code-font-weight', `${codeWeight}`);
 
-  // 4. Motion (Reduce motion: system | enabled | disabled)
+  // 6. Motion (Reduce motion: system | enabled | disabled)
   const motion = ui.reduce_motion || 'system';
   let shouldReduceMotion = false;
   if (motion === 'enabled') {
@@ -219,20 +368,20 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
     root.removeAttribute('data-reduce-motion');
   }
 
-  // 5. Translucent sidebar
-  if (ui.translucent_sidebar !== false) {
+  // 7. Translucent sidebar (only active when explicitly enabled)
+  if (ui.translucent_sidebar === true) {
     root.setAttribute('data-translucent-sidebar', 'true');
   } else {
     root.removeAttribute('data-translucent-sidebar');
   }
 
-  // 6. Contrast (0 - 100, default: 60)
+  // 8. Contrast (0 - 100, default: 60)
   const contrast = ui.contrast ?? 60;
   root.style.setProperty('--contrast-level', `${contrast}`);
   const contrastRatio = contrast / 60;
   root.style.setProperty('--contrast-ratio', `${contrastRatio.toFixed(2)}`);
 
-  // 7. Pointer Cursors
+  // 9. Pointer Cursors
   if (ui.use_pointer_cursors) {
     root.setAttribute('data-pointer-cursors', 'true');
     body.setAttribute('data-pointer-cursors', 'true');
@@ -241,14 +390,14 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
     body.removeAttribute('data-pointer-cursors');
   }
 
-  // 8. Diff markers
+  // 10. Diff markers
   const diffMarkers = ui.diff_markers || 'color';
   root.setAttribute('data-diff-markers', diffMarkers);
 
-  // Sync essential attributes to localStorage for instant hydration on page refresh
+  // Sync to localStorage
   try {
-    localStorage.setItem('ocr_theme', ui.theme || 'dark');
-    if (ui.theme_preset) localStorage.setItem('ocr_theme_preset', ui.theme_preset);
+    localStorage.setItem('ocr_theme', effectiveTheme);
+    localStorage.setItem('ocr_theme_preset', presetId);
     if (accent) localStorage.setItem('ocr_accent', accent);
     if (bg) localStorage.setItem('ocr_bg', bg);
     if (fg) localStorage.setItem('ocr_fg', fg);
@@ -256,7 +405,7 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
     localStorage.setItem('ocr_ui_font_size', `${uiFontSize}`);
     localStorage.setItem('ocr_code_font_size', `${codeFontSize}`);
     localStorage.setItem('ocr_reduce_motion', motion);
-    localStorage.setItem('ocr_translucent_sidebar', ui.translucent_sidebar !== false ? 'true' : 'false');
+    localStorage.setItem('ocr_translucent_sidebar', ui.translucent_sidebar === true ? 'true' : 'false');
     localStorage.setItem('ocr_contrast', `${contrast}`);
     localStorage.setItem('ocr_use_pointer_cursors', ui.use_pointer_cursors ? 'true' : 'false');
     localStorage.setItem('ocr_diff_markers', diffMarkers);
@@ -269,10 +418,10 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
 export function exportThemeConfig(ui: Partial<UiSettings>) {
   const exportData = {
     theme: ui.theme || 'dark',
-    theme_preset: ui.theme_preset || 'chatgpt',
-    accent_color: ui.accent_color || '#3b82f6',
-    bg_color: ui.bg_color || '#181818',
-    fg_color: ui.fg_color || '#ffffff',
+    theme_preset: ui.theme_preset || 'visiglot',
+    accent_color: ui.accent_color || '#d97757',
+    bg_color: ui.bg_color || '#191918',
+    fg_color: ui.fg_color || '#faf9f5',
     font_family: ui.font_family || 'system',
     ui_font_size: ui.ui_font_size ?? 14,
     code_font_size: ui.code_font_size ?? 12,
@@ -283,7 +432,7 @@ export function exportThemeConfig(ui: Partial<UiSettings>) {
     content_font_style: ui.content_font_style || 'normal',
     code_font: ui.code_font || 'system',
     code_font_style: ui.code_font_style || 'normal',
-    translucent_sidebar: ui.translucent_sidebar !== false,
+    translucent_sidebar: ui.translucent_sidebar === true,
     contrast: ui.contrast ?? 60,
     diff_markers: ui.diff_markers || 'color',
     use_pointer_cursors: ui.use_pointer_cursors ?? false,

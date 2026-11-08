@@ -461,19 +461,19 @@ fn default_dictation_hotkey() -> String {
 }
 
 fn default_theme_preset() -> String {
-    "chatgpt".to_string()
+    "visiglot".to_string()
 }
 
 fn default_accent_color() -> String {
-    "#3b82f6".to_string()
+    "#d97757".to_string()
 }
 
 fn default_bg_color() -> String {
-    "#181818".to_string()
+    "#191918".to_string()
 }
 
 fn default_fg_color() -> String {
-    "#ffffff".to_string()
+    "#faf9f5".to_string()
 }
 
 fn default_font_family() -> String {
@@ -522,10 +522,10 @@ impl Default for UiSettings {
             replace_hotkey: "Control+Alt+R".to_string(),
             dictation_hotkey: "Control+Alt+D".to_string(),
             sound_cues_enabled: true,
-            theme_preset: "chatgpt".to_string(),
-            accent_color: "#3b82f6".to_string(),
-            bg_color: "#181818".to_string(),
-            fg_color: "#ffffff".to_string(),
+            theme_preset: "visiglot".to_string(),
+            accent_color: "#d97757".to_string(),
+            bg_color: "#191918".to_string(),
+            fg_color: "#faf9f5".to_string(),
             font_family: "system".to_string(),
             ui_font_size: 14,
             code_font_size: 12,
@@ -536,7 +536,7 @@ impl Default for UiSettings {
             content_font_style: "normal".to_string(),
             code_font: "system".to_string(),
             code_font_style: "normal".to_string(),
-            translucent_sidebar: true,
+            translucent_sidebar: false,
             contrast: 60,
             diff_markers: "color".to_string(),
             use_pointer_cursors: false,

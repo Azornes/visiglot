@@ -25,11 +25,18 @@ test('THEME_PRESETS contains all ChatGPT and Visiglot presets', () => {
   assert.ok(ids.includes('midnight'));
   assert.ok(ids.includes('nord'));
 
+  const visiglot = THEME_PRESETS.find((p) => p.id === 'visiglot');
+  assert.equal(visiglot?.theme, 'dark');
+  assert.equal(visiglot?.bg, '#191918');
+  assert.equal(visiglot?.topbarBg, '#2c2c2a');
+  assert.equal(visiglot?.settingsSidebarBg, '#222220');
+  assert.equal(visiglot?.accent, '#d97757');
+  assert.equal(visiglot?.fgHeading, '#faf9f5');
+
   const chatgpt = THEME_PRESETS.find((p) => p.id === 'chatgpt');
   assert.equal(chatgpt?.theme, 'dark');
-  assert.equal(chatgpt?.bg, '#181818');
   assert.equal(chatgpt?.accent, '#3b82f6');
-  assert.equal(chatgpt?.fg, '#ffffff');
+  assert.equal(chatgpt?.fgHeading, '#ffffff');
 });
 
 test('ACCENT_PRESETS and color presets are properly structured', () => {
