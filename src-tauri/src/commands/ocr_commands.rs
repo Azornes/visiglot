@@ -3,7 +3,7 @@ use crate::ocr::dynamic::{
     get_dynamic_ocr_engines as list_dyn_ocr, reload_dynamic_ocr_engines as reload_dyn_ocr,
     toggle_dynamic_ocr_engine as toggle_dyn_ocr, DynamicExtensionInfo,
 };
-use crate::ocr::{OcrEngineManager, OcrProvider};
+use crate::ocr::OcrEngineManager;
 use crate::screen::{capture_full_screen as screen_cap_full, capture_region, ScreenBounds};
 use base64::Engine;
 use serde::Serialize;
@@ -37,10 +37,13 @@ async fn extract_structured_lines_for_multi(
     lang: &str,
 ) -> Option<Vec<crate::ocr::DetectedLine>> {
     if engines.iter().any(|e| crate::ocr::canonicalize_ocr_id(e) == "windows_ocr") {
-        let win_provider = crate::ocr::WindowsOcr::new();
-        win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
-            if s.lines.is_empty() { None } else { Some(s.lines) }
-        })
+        if let Some((_, win_provider)) = OcrEngineManager::build_provider("windows_ocr", settings) {
+            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+                if s.lines.is_empty() { None } else { Some(s.lines) }
+            })
+        } else {
+            None
+        }
     } else if let Some(struct_eng) = engines.iter().find(|e| {
         let canon = crate::ocr::canonicalize_ocr_id(e);
         canon == "google_free" || canon == "google_vision_ocr"
