@@ -407,6 +407,7 @@ export interface NativePluginInfo {
   has_translator: boolean;
   has_speech?: boolean;
   has_text_hook?: boolean;
+  has_tts?: boolean;
 }
 
 export interface MultiTranslationResult {

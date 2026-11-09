@@ -1,6 +1,6 @@
 use crate::plugins::auto_build::auto_compile_plugins;
 use abi_stable::std_types::ROption;
-use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TextHookEngineBox, TranslatorEngineBox};
+use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TextHookEngineBox, TranslatorEngineBox, TtsEngineBox};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -18,6 +18,8 @@ pub struct NativePluginInfo {
     pub has_speech: bool,
     #[serde(default)]
     pub has_text_hook: bool,
+    #[serde(default)]
+    pub has_tts: bool,
 }
 
 #[derive(Clone)]
@@ -157,6 +159,10 @@ impl NativePluginManager {
                                 .create_text_hook()
                                 .map(|f| f().is_some())
                                 .unwrap_or(false);
+                            let has_tts = module_ref
+                                .create_tts()
+                                .map(|f| f().is_some())
+                                .unwrap_or(false);
 
                             // Sprawdź, czy wtyczka o identycznej nazwie lub ID nie została już załadowana z katalogu o wyższym priorytecie
                             if let Some((existing_id, existing_plugin)) = loaded.iter().find(|(k, p)| *k == &id || p.info.name.eq_ignore_ascii_case(&name)) {
@@ -181,6 +187,7 @@ impl NativePluginManager {
                                 has_translator,
                                 has_speech,
                                 has_text_hook,
+                                has_tts,
                             };
 
                             loaded.insert(id, LoadedPlugin {
@@ -270,6 +277,31 @@ impl NativePluginManager {
             ROption::RSome(engine) => Some(engine),
             ROption::RNone => None,
         }
+    }
+
+    /// Tworzy nową instancję silnika syntezy mowy (TTS) z danej wtyczki
+    pub fn create_tts(&self, plugin_id: &str) -> Option<TtsEngineBox> {
+        let lock = self.plugins.read().unwrap();
+        let plugin = lock.get(plugin_id)?;
+        let create_fn = plugin.module_ref.create_tts()?;
+        match create_fn() {
+            ROption::RSome(engine) => Some(engine),
+            ROption::RNone => None,
+        }
+    }
+
+    /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera syntezę mowy TTS
+    pub fn has_tts(&self, plugin_id: &str) -> bool {
+        let lock = self.plugins.read().unwrap();
+        lock.get(plugin_id).map(|p| p.info.has_tts).unwrap_or(false)
+    }
+
+    /// Zwraca ID pierwszej dostępnej wtyczki z obsługą TTS
+    pub fn find_first_tts(&self) -> Option<String> {
+        let lock = self.plugins.read().unwrap();
+        lock.values()
+            .find(|p| p.info.has_tts)
+            .map(|p| p.info.id.clone())
     }
 
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera Text Hookera

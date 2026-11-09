@@ -63,11 +63,24 @@ pub trait TextHookEngine: Send + Sync {
     fn is_attached(&self) -> bool;
 }
 
+// 5. Interfejs silnika syntezy mowy (Text-to-Speech / TTS)
+#[sabi_trait]
+pub trait TtsEngine: Send + Sync {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
+    fn synthesize(
+        &self,
+        text: RStr<'_>,
+        lang: RStr<'_>,
+        voice: RStr<'_>,
+    ) -> RResult<RString, RBoxError>;
+}
+
 // Typy opakowujące wskaźniki na wtyczki (Box<dyn Trait> bezpieczne dla .dll)
 pub type OcrEngineBox = OcrEngine_TO<'static, RBox<()>>;
 pub type TranslatorEngineBox = TranslatorEngine_TO<'static, RBox<()>>;
 pub type SpeechEngineBox = SpeechEngine_TO<'static, RBox<()>>;
 pub type TextHookEngineBox = TextHookEngine_TO<'static, RBox<()>>;
+pub type TtsEngineBox = TtsEngine_TO<'static, RBox<()>>;
 
 // Pomocnicze funkcje domyślne dla wtyczek
 pub extern "C" fn default_create_ocr() -> ROption<OcrEngineBox> {
@@ -86,7 +99,11 @@ pub extern "C" fn default_create_text_hook() -> ROption<TextHookEngineBox> {
     ROption::RNone
 }
 
-// 5. Główny nagłówek pliku .dll (RootModule)
+pub extern "C" fn default_create_tts() -> ROption<TtsEngineBox> {
+    ROption::RNone
+}
+
+// 6. Główny nagłówek pliku .dll (RootModule)
 // Atrybut #[sabi(kind(Prefix))] pozwala w przyszłości dodawać nowe pola na końcu
 // bez psucia kompatybilności ze starymi wtyczkami!
 #[repr(C)]
@@ -107,6 +124,9 @@ pub struct PluginModule {
 
     // Jeśli wtyczka to Game Text Hooker, zwraca RSome(TextHookEngineBox), inaczej RNone
     pub create_text_hook: extern "C" fn() -> ROption<TextHookEngineBox>,
+
+    // Jeśli wtyczka to Text-to-Speech (TTS), zwraca RSome(TtsEngineBox), inaczej RNone
+    pub create_tts: extern "C" fn() -> ROption<TtsEngineBox>,
 }
 
 impl RootModule for PluginModule_Ref {
