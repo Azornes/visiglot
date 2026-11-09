@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 
 export interface FontOption {
   label: string;
@@ -13,6 +13,7 @@ interface FontPickerDropdownProps {
   systemFonts?: string[];
   topOptions?: FontOption[];
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
@@ -21,6 +22,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
   systemFonts = [],
   topOptions = [{ label: 'System', value: 'system' }],
   ariaLabel = 'Wybierz czcionkę',
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -50,6 +52,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
   }, []);
 
   const handleToggle = () => {
+    if (disabled) return;
     if (!isOpen) {
       updatePosition();
       setIsOpen(true);
@@ -58,6 +61,13 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
       setSearch('');
     }
   };
+
+  useEffect(() => {
+    if (disabled && isOpen) {
+      setIsOpen(false);
+      setSearch('');
+    }
+  }, [disabled, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -122,23 +132,32 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
       {/* Trigger Button - ChatGPT Style with generous width so text is not cut off */}
       <button
         type="button"
+        disabled={disabled}
         onClick={handleToggle}
-        className="flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--fg)] outline-none cursor-pointer transition-all shadow-2xs hover:bg-[var(--panel-hover)] text-xs font-medium min-w-[120px] max-w-[340px]"
+        className={`flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg border text-xs font-medium min-w-[120px] max-w-[340px] outline-none transition-all shadow-2xs ${
+          disabled
+            ? 'bg-[var(--control-bg)]/40 border-[var(--border)]/50 text-[var(--fg-dim)] opacity-50 cursor-not-allowed select-none'
+            : 'bg-[var(--control-bg)] border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--fg)] cursor-pointer hover:bg-[var(--panel-hover)]'
+        }`}
         title={ariaLabel}
         aria-haspopup="true"
         aria-expanded={isOpen}
+        aria-disabled={disabled}
       >
         <span className="truncate max-w-[300px]">{currentLabel}</span>
         <ChevronDown
           size={13}
-          className={`text-[var(--fg-dim)] transition-transform duration-150 shrink-0 ${
-            isOpen ? 'rotate-180' : ''
+          className={`shrink-0 transition-transform duration-150 ${
+            disabled
+              ? 'text-[var(--fg-dim)]/40'
+              : `text-[var(--fg-dim)] ${isOpen ? 'rotate-180' : ''}`
           }`}
         />
       </button>
 
       {/* Floating Dropdown Menu via React Portal - never clipped by cards or overflow */}
       {isOpen &&
+        !disabled &&
         coords &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -190,7 +209,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                 {/* Optional Search if long list */}
                 {systemFonts.length > 15 && (
                   <div className="px-1.5 pb-1 shrink-0">
-                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[var(--bg)] border border-[var(--border)] text-[var(--fg)] text-xs">
+                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs focus-within:border-[var(--accent)] transition-colors">
                       <Search size={12} className="text-[var(--fg-dim)] shrink-0" />
                       <input
                         type="text"
@@ -200,6 +219,16 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                         className="w-full bg-transparent border-none outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)]"
                         autoFocus
                       />
+                      {search && (
+                        <button
+                          type="button"
+                          onClick={() => setSearch('')}
+                          className="text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer shrink-0"
+                          title="Wyczyść wyszukiwanie"
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -260,6 +289,7 @@ interface FontStylePickerDropdownProps {
   options: FontStyleOption[];
   fontFamily?: string;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = ({
@@ -268,6 +298,7 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
   options,
   fontFamily,
   ariaLabel = 'Wybierz styl czcionki',
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<{
@@ -279,6 +310,8 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
 
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const isDisabled = disabled || options.length <= 1;
 
   const updatePosition = useCallback(() => {
     if (!containerRef.current) return;
@@ -296,6 +329,7 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
   }, []);
 
   const handleToggle = () => {
+    if (isDisabled) return;
     if (!isOpen) {
       updatePosition();
       setIsOpen(true);
@@ -303,6 +337,12 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
       setIsOpen(false);
     }
   };
+
+  useEffect(() => {
+    if (isDisabled && isOpen) {
+      setIsOpen(false);
+    }
+  }, [isDisabled, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -353,31 +393,45 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
   const effectiveFontFamily =
     fontFamily && fontFamily !== 'system' ? `"${fontFamily}", sans-serif` : undefined;
 
+  const tooltipText =
+    isDisabled && options.length <= 1
+      ? `${ariaLabel} (dostępny tylko jeden styl dla tej czcionki)`
+      : ariaLabel;
+
   return (
     <div ref={containerRef} className="relative inline-block text-left">
       <button
         type="button"
+        disabled={isDisabled}
         onClick={handleToggle}
-        className="flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--fg)] outline-none cursor-pointer transition-all shadow-2xs hover:bg-[var(--panel-hover)] text-xs font-medium min-w-[95px]"
+        className={`flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg border text-xs font-medium min-w-[95px] outline-none transition-all shadow-2xs ${
+          isDisabled
+            ? 'bg-[var(--control-bg)]/40 border-[var(--border)]/50 text-[var(--fg-dim)] opacity-50 cursor-not-allowed select-none'
+            : 'bg-[var(--control-bg)] border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--fg)] cursor-pointer hover:bg-[var(--panel-hover)]'
+        }`}
         style={{
           fontFamily: effectiveFontFamily,
           fontWeight: currentOption?.weight,
           fontStyle: currentOption?.style as any,
         }}
-        title={ariaLabel}
+        title={tooltipText}
         aria-haspopup="true"
         aria-expanded={isOpen}
+        aria-disabled={isDisabled}
       >
         <span className="truncate">{currentOption?.label || value || 'Regular'}</span>
         <ChevronDown
           size={13}
-          className={`text-[var(--fg-dim)] transition-transform duration-150 shrink-0 ${
-            isOpen ? 'rotate-180' : ''
+          className={`shrink-0 transition-transform duration-150 ${
+            isDisabled
+              ? 'text-[var(--fg-dim)]/40'
+              : `text-[var(--fg-dim)] ${isOpen ? 'rotate-180' : ''}`
           }`}
         />
       </button>
 
       {isOpen &&
+        !isDisabled &&
         coords &&
         typeof document !== 'undefined' &&
         createPortal(

@@ -218,6 +218,18 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     }
   }, [isOpen, updateMenuPosition]);
 
+  // Helper to test if an option value matches the currently selected value (with case/alias tolerance)
+  const isValueMatch = useCallback(
+    (optValue: string, targetValue?: string): boolean => {
+      if (!targetValue) return false;
+      if (optValue === targetValue) return true;
+      const cleanOpt = optValue.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const cleanTarget = targetValue.toLowerCase().replace(/[^a-z0-9]/g, '');
+      return cleanOpt.length > 0 && cleanOpt === cleanTarget;
+    },
+    []
+  );
+
   // Flatten all options for lookups
   const allOptions = useMemo<SearchableSelectOption[]>(() => {
     if (groups && groups.length > 0) {
@@ -228,14 +240,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
   // Find currently selected option (Single mode)
   const selectedOption = useMemo<SearchableSelectOption | null>(() => {
-    return allOptions.find((opt) => opt.value === value) || null;
-  }, [allOptions, value]);
+    if (!value) return null;
+    return allOptions.find((opt) => isValueMatch(opt.value, value)) || null;
+  }, [allOptions, value, isValueMatch]);
 
   // Find all selected options (Multi mode)
   const selectedOptions = useMemo<SearchableSelectOption[]>(() => {
     if (!isMulti || !selectedValues) return [];
-    return allOptions.filter((opt) => selectedValues.includes(opt.value));
-  }, [allOptions, isMulti, selectedValues]);
+    return allOptions.filter((opt) => selectedValues.some((sv) => isValueMatch(opt.value, sv)));
+  }, [allOptions, isMulti, selectedValues, isValueMatch]);
 
   // Filter groups/options based on search query
   const filteredGroups = useMemo<SearchableSelectGroup[]>(() => {
@@ -284,7 +297,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   useEffect(() => {
     if (isOpen) {
       setSearchQuery('');
-      const currentIdx = visibleOptions.findIndex((o) => o.value === value);
+      const currentIdx = visibleOptions.findIndex((o) => isValueMatch(o.value, value));
       setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
       const timer = setTimeout(() => {
         if (!hideSearch) {
@@ -641,7 +654,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     }}
                     onKeyDown={handleKeyDown}
                     placeholder={searchPlaceholder}
-                    className="w-full h-9 bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-9 pr-9 text-xs text-[var(--fg-heading)] placeholder:text-[var(--fg-dim)]/70 focus:outline-none focus:border-[var(--accent)]/70 focus:ring-1 focus:ring-[var(--accent)]/20 transition-all"
+                    className="w-full h-9 bg-[var(--control-bg)] border border-[var(--border)] rounded-lg pl-9 pr-9 text-xs text-[var(--fg-heading)] placeholder:text-[var(--fg-dim)]/70 focus:outline-none focus:border-[var(--accent)]/70 focus:ring-1 focus:ring-[var(--accent)]/20 transition-all"
                   />
                   {searchQuery ? (
                     <button
@@ -700,8 +713,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     <div className="flex flex-col gap-0.5">
                       {group.options.map((option) => {
                         const isSelected = isMulti
-                          ? Boolean(selectedValues?.includes(option.value))
-                          : option.value === value;
+                          ? Boolean(selectedValues?.some((sv) => isValueMatch(option.value, sv)))
+                          : isValueMatch(option.value, value);
                         const flatIdx = visibleOptions.findIndex((o) => o.value === option.value);
                         const isHighlighted = flatIdx === highlightedIndex;
 
