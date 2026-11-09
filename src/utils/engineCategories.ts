@@ -412,6 +412,8 @@ export function getOcrDisplayName(id: string): string {
       return 'RapidOCR';
     case 'pp_ocrv6':
       return 'PP-OCRv6 (PaddlePaddle 2026)';
+    case 'pp_doclayout':
+      return 'PP-DocLayout-S (Analiza Układu)';
     case 'baidu':
       return 'Baidu AIP';
     case 'capture2text':
@@ -436,6 +438,7 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
     cleanId.includes('rapid') ||
     cleanId.includes('pp_ocr') ||
     cleanId.includes('ppocr') ||
+    cleanId.includes('doclayout') ||
     cleanId.includes('capture2text') ||
     cleanId.includes('mirage') ||
     cleanId.includes('cactus')
