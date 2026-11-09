@@ -1,8 +1,6 @@
-pub mod chrome_speech;
 pub mod native_plugin;
 pub mod trait_def;
 
-pub use chrome_speech::ChromeSpeechService;
 pub use native_plugin::NativePluginSpeech;
 pub use trait_def::SpeechProvider;
 
@@ -30,11 +28,7 @@ impl SpeechManager {
             "GroqWhisper" | "groq_whisper" => "groq_whisper",
             "OpenAIWhisper" | "openai_whisper" => "openai_whisper",
             "CustomWhisper" | "custom_whisper" => "custom_whisper",
-            "EdgeSpeech" | "WebSpeech" => {
-                return Err(
-                    "Dostawca EdgeSpeech / WebSpeech działa bezpośrednio w oknie aplikacji przez przeglądarkowe SpeechRecognition API (on-device / web).".to_string(),
-                );
-            }
+            "EdgeSpeech" | "WebSpeech" | "chrome_speech" => "chrome_speech",
             other => other.strip_prefix("plugin:").unwrap_or(other),
         };
 

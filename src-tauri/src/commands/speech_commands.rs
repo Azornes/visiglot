@@ -1,31 +1,116 @@
 use crate::config::SettingsManager;
-use crate::speech::{ChromeSpeechService, SpeechManager};
+use crate::plugins::get_native_plugin_manager;
+use crate::speech::SpeechManager;
+use abi_stable::std_types::{RResult, RSlice, RStr};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
+
+static CHROME_LISTENING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChromeSpeechEvent {
+    pub r#type: String,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
 
 #[tauri::command]
 pub async fn start_chrome_speech(
     lang: String,
-    chrome_service: State<'_, Arc<ChromeSpeechService>>,
+    app_handle: AppHandle,
 ) -> Result<(), String> {
-    chrome_service.start_listening(lang)
+    tokio::task::spawn_blocking(move || {
+        let mgr = get_native_plugin_manager();
+        let mut engine = mgr
+            .create_speech("chrome_speech")
+            .ok_or_else(|| "Wtyczka 'chrome_speech.dll' nie została znaleziona w folderze plugins/".to_string())?;
+
+        let _ = engine.init(RStr::from("{}"));
+        match engine.transcribe(
+            RSlice::from_slice(lang.as_bytes()),
+            RStr::from("__CMD__"),
+            RStr::from("start"),
+        ) {
+            RResult::ROk(_) => {
+                CHROME_LISTENING.store(true, Ordering::SeqCst);
+
+                let app = app_handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    while CHROME_LISTENING.load(Ordering::SeqCst) {
+                        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                        let mgr = get_native_plugin_manager();
+                        if let Some(engine) = mgr.create_speech("chrome_speech") {
+                            if let RResult::ROk(evt_str) = engine.transcribe(
+                                RSlice::from_slice(&[]),
+                                RStr::from("__CMD__"),
+                                RStr::from("poll"),
+                            ) {
+                                let s = evt_str.as_str().trim();
+                                if !s.is_empty() {
+                                    if let Ok(event) = serde_json::from_str::<ChromeSpeechEvent>(s) {
+                                        if event.r#type == "ended" || event.r#type == "error" {
+                                            CHROME_LISTENING.store(false, Ordering::SeqCst);
+                                        }
+                                        let _ = app.emit("chrome-speech-event", event);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                Ok(())
+            }
+            RResult::RErr(err) => Err(err.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn stop_chrome_speech(
-    chrome_service: State<'_, Arc<ChromeSpeechService>>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
+    CHROME_LISTENING.store(false, Ordering::SeqCst);
     let settings = settings_manager.get();
-    let mode = settings.speech.chrome_process_mode.as_str();
-    chrome_service.stop_listening_with_mode(mode)
+    let mode = settings.speech.chrome_process_mode.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let mgr = get_native_plugin_manager();
+        if let Some(engine) = mgr.create_speech("chrome_speech") {
+            let cmd = if mode == "close_on_stop" { "terminate" } else { "stop" };
+            let _ = engine.transcribe(
+                RSlice::from_slice(&[]),
+                RStr::from("__CMD__"),
+                RStr::from(cmd),
+            );
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn is_chrome_speech_available(
-    chrome_service: State<'_, Arc<ChromeSpeechService>>,
-) -> Result<bool, String> {
-    Ok(chrome_service.is_available())
+pub async fn is_chrome_speech_available() -> Result<bool, String> {
+    let mgr = get_native_plugin_manager();
+    if !mgr.has_speech("chrome_speech") {
+        return Ok(false);
+    }
+    if let Some(engine) = mgr.create_speech("chrome_speech") {
+        if let RResult::ROk(avail) = engine.transcribe(
+            RSlice::from_slice(&[]),
+            RStr::from("__CMD__"),
+            RStr::from("is_available"),
+        ) {
+            return Ok(avail.as_str() == "true");
+        }
+    }
+    Ok(false)
 }
 
 #[tauri::command]
