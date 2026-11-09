@@ -37,6 +37,9 @@ import {
   XCircle,
   Download,
   ChevronDown,
+  X,
+  Bell,
+  Lightbulb,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -298,6 +301,37 @@ export const SettingsView = ({
     return getPresetPalette(currentPresetObj, effectiveMode);
   }, [currentPresetObj, formData.ui.theme]);
 
+  // Derived values for separate Light and Dark modes
+  const lightPreset: ThemePresetId = useMemo(() => {
+    return (formData.ui.light_theme_preset as ThemePresetId) || (formData.ui.theme_preset as ThemePresetId) || 'visiglot';
+  }, [formData.ui.light_theme_preset, formData.ui.theme_preset]);
+
+  const darkPreset: ThemePresetId = useMemo(() => {
+    return (formData.ui.dark_theme_preset as ThemePresetId) || (formData.ui.theme_preset as ThemePresetId) || 'visiglot';
+  }, [formData.ui.dark_theme_preset, formData.ui.theme_preset]);
+
+  const lightPresetObj = useMemo(
+    () => THEME_PRESETS.find((p) => p.id === lightPreset) || THEME_PRESETS[0],
+    [lightPreset]
+  );
+  const darkPresetObj = useMemo(
+    () => THEME_PRESETS.find((p) => p.id === darkPreset) || THEME_PRESETS[0],
+    [darkPreset]
+  );
+
+  const lightPresetPalette = useMemo(() => getPresetPalette(lightPresetObj, 'light'), [lightPresetObj]);
+  const darkPresetPalette = useMemo(() => getPresetPalette(darkPresetObj, 'dark'), [darkPresetObj]);
+
+  const lightAccent = formData.ui.light_accent_color || lightPresetPalette.accent;
+  const lightBg = formData.ui.light_bg_color || lightPresetPalette.bg;
+  const lightFg = formData.ui.light_fg_color || lightPresetPalette.fgHeading;
+  const lightFont = formData.ui.light_font_family || formData.ui.font_family || 'system';
+
+  const darkAccent = formData.ui.dark_accent_color || darkPresetPalette.accent;
+  const darkBg = formData.ui.dark_bg_color || darkPresetPalette.bg;
+  const darkFg = formData.ui.dark_fg_color || darkPresetPalette.fgHeading;
+  const darkFont = formData.ui.dark_font_family || formData.ui.font_family || 'system';
+
   const prevSettingsUiRef = useRef<AppSettings['ui'] | undefined>(settings.ui);
 
   // Synchronize internal appearance state when settings.ui changes externally (e.g. sidebar theme toggle)
@@ -309,10 +343,20 @@ export const SettingsView = ({
 
     const themeChanged = settings.ui.theme !== prevUi.theme;
     const presetChanged = settings.ui.theme_preset !== prevUi.theme_preset;
+    const lightPresetChanged = settings.ui.light_theme_preset !== prevUi.light_theme_preset;
+    const darkPresetChanged = settings.ui.dark_theme_preset !== prevUi.dark_theme_preset;
     const accentChanged = settings.ui.accent_color !== prevUi.accent_color;
+    const lightAccentChanged = settings.ui.light_accent_color !== prevUi.light_accent_color;
+    const darkAccentChanged = settings.ui.dark_accent_color !== prevUi.dark_accent_color;
     const bgChanged = settings.ui.bg_color !== prevUi.bg_color;
+    const lightBgChanged = settings.ui.light_bg_color !== prevUi.light_bg_color;
+    const darkBgChanged = settings.ui.dark_bg_color !== prevUi.dark_bg_color;
     const fgChanged = settings.ui.fg_color !== prevUi.fg_color;
+    const lightFgChanged = settings.ui.light_fg_color !== prevUi.light_fg_color;
+    const darkFgChanged = settings.ui.dark_fg_color !== prevUi.dark_fg_color;
     const fontChanged = settings.ui.font_family !== prevUi.font_family;
+    const lightFontChanged = settings.ui.light_font_family !== prevUi.light_font_family;
+    const darkFontChanged = settings.ui.dark_font_family !== prevUi.dark_font_family;
     const styleChanged = settings.ui.ui_font_style !== prevUi.ui_font_style;
     const sizeChanged = settings.ui.ui_font_size !== prevUi.ui_font_size;
     const codeSizeChanged = settings.ui.code_font_size !== prevUi.code_font_size;
@@ -322,10 +366,20 @@ export const SettingsView = ({
     if (
       themeChanged ||
       presetChanged ||
+      lightPresetChanged ||
+      darkPresetChanged ||
       accentChanged ||
+      lightAccentChanged ||
+      darkAccentChanged ||
       bgChanged ||
+      lightBgChanged ||
+      darkBgChanged ||
       fgChanged ||
+      lightFgChanged ||
+      darkFgChanged ||
       fontChanged ||
+      lightFontChanged ||
+      darkFontChanged ||
       styleChanged ||
       sizeChanged ||
       codeSizeChanged ||
@@ -444,7 +498,7 @@ export const SettingsView = ({
   }, [isResizingSidebar]);
 
   const [themeFeedback, setThemeFeedback] = useState<{
-    type: 'copy' | 'export';
+    type: 'copy' | 'export' | 'copy-light' | 'copy-dark' | 'export-light' | 'export-dark';
     message: string;
   } | null>(null);
   const themeFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -468,7 +522,7 @@ export const SettingsView = ({
   }, []);
 
   const getStylesForFamily = (familyName: string): FontStyleOption[] => {
-    const clean = (familyName || 'system').trim();
+    const clean = (familyName || 'system').replace(/['"]/g, '').split(',')[0].trim();
     if (clean === 'system') {
       const segoe = systemFontFamilies.find((f) => f.name.toLowerCase() === 'segoe ui');
       if (segoe && segoe.styles.length > 0) {
@@ -497,6 +551,12 @@ export const SettingsView = ({
       }));
     }
 
+    if (systemFontFamilies.length > 0) {
+      return [
+        { label: 'Regular', value: 'Regular', weight: 400, style: 'normal' },
+      ];
+    }
+
     return [
       { label: 'Regular', value: 'Regular', weight: 400, style: 'normal' },
       { label: 'Italic', value: 'Italic', weight: 400, style: 'italic' },
@@ -504,7 +564,10 @@ export const SettingsView = ({
     ];
   };
 
-  const showThemeFeedback = (type: 'copy' | 'export', message: string) => {
+  const showThemeFeedback = (
+    type: 'copy' | 'export' | 'copy-light' | 'copy-dark' | 'export-light' | 'export-dark',
+    message: string
+  ) => {
     if (themeFeedbackTimerRef.current) {
       clearTimeout(themeFeedbackTimerRef.current);
     }
@@ -525,6 +588,31 @@ export const SettingsView = ({
   const accentPickerRef = useRef<HTMLInputElement>(null);
   const bgPickerRef = useRef<HTMLInputElement>(null);
   const fgPickerRef = useRef<HTMLInputElement>(null);
+
+  const lightAccentPickerRef = useRef<HTMLInputElement>(null);
+  const lightBgPickerRef = useRef<HTMLInputElement>(null);
+  const lightFgPickerRef = useRef<HTMLInputElement>(null);
+
+  const darkAccentPickerRef = useRef<HTMLInputElement>(null);
+  const darkBgPickerRef = useRef<HTMLInputElement>(null);
+  const darkFgPickerRef = useRef<HTMLInputElement>(null);
+
+  const openColorPicker = (ref: React.RefObject<HTMLInputElement | null>, initialColor?: string) => {
+    if (ref.current) {
+      if (initialColor && /^#[0-9a-fA-F]{6}$/i.test(initialColor)) {
+        ref.current.value = initialColor;
+      }
+      if (typeof (ref.current as any).showPicker === 'function') {
+        try {
+          (ref.current as any).showPicker();
+        } catch {
+          ref.current.click();
+        }
+      } else {
+        ref.current.click();
+      }
+    }
+  };
 
   type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech' | 'tts';
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
@@ -557,6 +645,21 @@ export const SettingsView = ({
                 window.matchMedia('(prefers-color-scheme: dark)').matches
               ? 'dark'
               : 'light';
+
+      if (formData.ui.separate_light_dark) {
+        const nextUi = {
+          ...formData.ui,
+          theme: mode,
+        };
+        applyThemeToDom(nextUi);
+        prevSettingsUiRef.current = nextUi;
+        setFormData((prev) => {
+          const next = { ...prev, ui: nextUi };
+          onUpdateSettings(next);
+          return next;
+        });
+        return;
+      }
 
       const activePresetId = (formData.ui.theme_preset as ThemePresetId) || currentPreset || 'visiglot';
       const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
@@ -662,6 +765,134 @@ export const SettingsView = ({
     }
   };
 
+  const handleLightPresetChange = (preset: ThemePresetId) => {
+    const matched = THEME_PRESETS.find((p) => p.id === preset);
+    if (!matched) return;
+    const pal = getPresetPalette(matched, 'light');
+    const nextUi: AppSettings['ui'] = {
+      ...formData.ui,
+      light_theme_preset: preset,
+      light_accent_color: pal.accent,
+      light_bg_color: pal.bg,
+      light_fg_color: pal.fgHeading,
+    };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleLightAccentChange = (accent: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, light_accent_color: accent };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleLightBgChange = (bg: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, light_bg_color: bg };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleLightFgChange = (fg: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, light_fg_color: fg };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleLightFontChange = (font: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, light_font_family: font };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleDarkPresetChange = (preset: ThemePresetId) => {
+    const matched = THEME_PRESETS.find((p) => p.id === preset);
+    if (!matched) return;
+    const pal = getPresetPalette(matched, 'dark');
+    const nextUi: AppSettings['ui'] = {
+      ...formData.ui,
+      dark_theme_preset: preset,
+      dark_accent_color: pal.accent,
+      dark_bg_color: pal.bg,
+      dark_fg_color: pal.fgHeading,
+    };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleDarkAccentChange = (accent: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, dark_accent_color: accent };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleDarkBgChange = (bg: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, dark_bg_color: bg };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleDarkFgChange = (fg: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, dark_fg_color: fg };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
+  const handleDarkFontChange = (font: string) => {
+    const nextUi: AppSettings['ui'] = { ...formData.ui, dark_font_family: font };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
+    setFormData((prev) => {
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
+    });
+  };
+
   const handleFontFamilyChange = (font: string) => {
     const familyStyles = getStylesForFamily(font);
     const currentStyle = formData.ui.ui_font_style || '';
@@ -671,7 +902,25 @@ export const SettingsView = ({
         s.label.toLowerCase() === currentStyle.toLowerCase()
     );
     const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
-    const nextUi = { ...formData.ui, font_family: font, ui_font_style: nextStyle };
+
+    let nextContentStyle = formData.ui.content_font_style;
+    if (formData.ui.content_font === 'same_as_ui') {
+      const hasContentStyle = familyStyles.some(
+        (s) =>
+          s.value.toLowerCase() === (formData.ui.content_font_style || '').toLowerCase() ||
+          s.label.toLowerCase() === (formData.ui.content_font_style || '').toLowerCase()
+      );
+      if (!hasContentStyle) {
+        nextContentStyle = familyStyles[0]?.value || 'Regular';
+      }
+    }
+
+    const nextUi = {
+      ...formData.ui,
+      font_family: font,
+      ui_font_style: nextStyle,
+      ...(nextContentStyle ? { content_font_style: nextContentStyle } : {}),
+    };
     applyThemeToDom(nextUi);
     prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
@@ -717,7 +966,39 @@ export const SettingsView = ({
   };
 
   const handleSeparateLightDarkChange = (val: boolean) => {
-    const nextUi = { ...formData.ui, separate_light_dark: val };
+    let nextUi: AppSettings['ui'] = {
+      ...formData.ui,
+      separate_light_dark: val,
+    };
+
+    if (val) {
+      const currentMode = formData.ui.theme || 'dark';
+      const isCurrentlyLight = currentMode === 'light';
+
+      const lp = (formData.ui.light_theme_preset as ThemePresetId) || (formData.ui.theme_preset as ThemePresetId) || 'visiglot';
+      const dp = (formData.ui.dark_theme_preset as ThemePresetId) || (formData.ui.theme_preset as ThemePresetId) || 'visiglot';
+
+      const lpObj = THEME_PRESETS.find((p) => p.id === lp) || THEME_PRESETS[0];
+      const dpObj = THEME_PRESETS.find((p) => p.id === dp) || THEME_PRESETS[0];
+
+      const lpPal = getPresetPalette(lpObj, 'light');
+      const dpPal = getPresetPalette(dpObj, 'dark');
+
+      nextUi = {
+        ...nextUi,
+        light_theme_preset: lp,
+        dark_theme_preset: dp,
+        light_accent_color: formData.ui.light_accent_color || (isCurrentlyLight ? formData.ui.accent_color : lpPal.accent) || lpPal.accent,
+        light_bg_color: formData.ui.light_bg_color || (isCurrentlyLight ? formData.ui.bg_color : lpPal.bg) || lpPal.bg,
+        light_fg_color: formData.ui.light_fg_color || (isCurrentlyLight ? formData.ui.fg_color : lpPal.fgHeading) || lpPal.fgHeading,
+        light_font_family: formData.ui.light_font_family || formData.ui.font_family || 'system',
+        dark_accent_color: formData.ui.dark_accent_color || (!isCurrentlyLight ? formData.ui.accent_color : dpPal.accent) || dpPal.accent,
+        dark_bg_color: formData.ui.dark_bg_color || (!isCurrentlyLight ? formData.ui.bg_color : dpPal.bg) || dpPal.bg,
+        dark_fg_color: formData.ui.dark_fg_color || (!isCurrentlyLight ? formData.ui.fg_color : dpPal.fgHeading) || dpPal.fgHeading,
+        dark_font_family: formData.ui.dark_font_family || formData.ui.font_family || 'system',
+      };
+    }
+
     applyThemeToDom(nextUi);
     prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
@@ -821,28 +1102,6 @@ export const SettingsView = ({
     });
   };
 
-  const handleDiffMarkersChange = (markers: 'color' | 'signs') => {
-    const nextUi = { ...formData.ui, diff_markers: markers };
-    applyThemeToDom(nextUi);
-    prevSettingsUiRef.current = nextUi;
-    setFormData((prev) => {
-      const next = { ...prev, ui: nextUi };
-      onUpdateSettings(next);
-      return next;
-    });
-  };
-
-  const handlePointerCursorsChange = (val: boolean) => {
-    const nextUi = { ...formData.ui, use_pointer_cursors: val };
-    applyThemeToDom(nextUi);
-    prevSettingsUiRef.current = nextUi;
-    setFormData((prev) => {
-      const next = { ...prev, ui: nextUi };
-      onUpdateSettings(next);
-      return next;
-    });
-  };
-
   const isAdvancedCustomized = useMemo(() => {
     return isAdvancedUiCustomized(formData.ui);
   }, [formData.ui]);
@@ -861,10 +1120,35 @@ export const SettingsView = ({
     });
   };
 
-  const handleCopyThemeConfig = async () => {
+  const handleCopyThemeConfig = async (mode?: 'light' | 'dark') => {
     try {
-      const config = JSON.stringify(
-        {
+      let configObj: Record<string, unknown>;
+      if (mode === 'light') {
+        configObj = {
+          mode: 'light',
+          preset: lightPreset,
+          accent: lightAccent,
+          bg: lightBg,
+          fg: lightFg,
+          font_family: lightFont,
+          ui_font_size: formData.ui.ui_font_size ?? 14,
+          code_font_size: formData.ui.code_font_size ?? 12,
+          reduce_motion: formData.ui.reduce_motion || 'system',
+        };
+      } else if (mode === 'dark') {
+        configObj = {
+          mode: 'dark',
+          preset: darkPreset,
+          accent: darkAccent,
+          bg: darkBg,
+          fg: darkFg,
+          font_family: darkFont,
+          ui_font_size: formData.ui.ui_font_size ?? 14,
+          code_font_size: formData.ui.code_font_size ?? 12,
+          reduce_motion: formData.ui.reduce_motion || 'system',
+        };
+      } else {
+        configObj = {
           preset: currentPreset,
           theme: formData.ui.theme,
           accent: currentAccent,
@@ -882,22 +1166,24 @@ export const SettingsView = ({
           code_font_style: formData.ui.code_font_style || 'normal',
           translucent_sidebar: formData.ui.translucent_sidebar !== false,
           contrast: formData.ui.contrast ?? 60,
-          diff_markers: formData.ui.diff_markers || 'color',
-          use_pointer_cursors: formData.ui.use_pointer_cursors ?? false,
-        },
-        null,
-        2
+        };
+      }
+      await navigator.clipboard.writeText(JSON.stringify(configObj, null, 2));
+      showThemeFeedback(
+        mode === 'light' ? 'copy-light' : mode === 'dark' ? 'copy-dark' : 'copy',
+        mode === 'light' ? 'Skopiowano motyw jasny!' : mode === 'dark' ? 'Skopiowano motyw ciemny!' : 'Skopiowano motyw!'
       );
-      await navigator.clipboard.writeText(config);
-      showThemeFeedback('copy', 'Skopiowano motyw!');
     } catch {
       // fallback
     }
   };
 
-  const handleExportTheme = () => {
-    exportThemeConfig(formData.ui);
-    showThemeFeedback('export', 'Zapisano motyw!');
+  const handleExportTheme = (mode?: 'light' | 'dark') => {
+    exportThemeConfig(formData.ui, mode);
+    showThemeFeedback(
+      mode === 'light' ? 'export-light' : mode === 'dark' ? 'export-dark' : 'export',
+      mode === 'light' ? 'Zapisano motyw jasny!' : mode === 'dark' ? 'Zapisano motyw ciemny!' : 'Zapisano motyw!'
+    );
   };
 
   const updateSetting = useCallback(
@@ -2555,9 +2841,10 @@ export const SettingsView = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
+                title="Wyczyść wyszukiwanie"
               >
-                ✕
+                <X size={12} />
               </button>
             )}
           </div>
@@ -2880,180 +3167,464 @@ export const SettingsView = ({
                   </div>
                 </div>
 
-                {/* Card 2: Visual Style Options */}
-                <div className="chatgpt-card !overflow-visible relative z-30">
-                  {/* Row 1: Motyw */}
-                  <div className="chatgpt-setting-row is-compact">
-                    <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw</div>
-                    <div className="flex items-center gap-2">
-                      {themeFeedback && (
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-[var(--accent)] px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap animate-in fade-in zoom-in-95 duration-150">
-                          <Check size={11} strokeWidth={2.5} />
-                          {themeFeedback.message}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleExportTheme}
-                        title="Pobierz konfigurację motywu jako plik JSON"
-                        className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
-                      >
-                        {themeFeedback?.type === 'export' ? (
-                          <Check size={14} className="text-emerald-400" />
-                        ) : (
-                          <Download size={14} />
+                {/* Card 2: Visual Style Options (Separate Light & Dark OR Single Unified) */}
+                {formData.ui.separate_light_dark ? (
+                  <>
+                    {/* Card 2A: Motyw jasny */}
+                    <div className="chatgpt-card !overflow-visible relative z-30">
+                      {/* Row 1: Motyw jasny */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw jasny</div>
+                        <div className="flex items-center gap-2">
+                          {themeFeedback &&
+                            (themeFeedback.type === 'copy-light' || themeFeedback.type === 'export-light') && (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-[var(--accent)] px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap animate-in fade-in zoom-in-95 duration-150">
+                                <Check size={11} strokeWidth={2.5} />
+                                {themeFeedback.message}
+                              </span>
+                            )}
+                          <button
+                            type="button"
+                            onClick={() => handleExportTheme('light')}
+                            title="Pobierz konfigurację motywu jasnego jako plik JSON"
+                            className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                          >
+                            {themeFeedback?.type === 'export-light' ? (
+                              <Check size={14} className="text-emerald-400" />
+                            ) : (
+                              <Download size={14} />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyThemeConfig('light')}
+                            title="Kopiuj konfigurację motywu jasnego do schowka"
+                            className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                          >
+                            {themeFeedback?.type === 'copy-light' ? (
+                              <Check size={14} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={14} />
+                            )}
+                          </button>
+                          <ThemePickerDropdown
+                            currentPresetId={lightPreset}
+                            onSelectPreset={handleLightPresetChange}
+                            currentMode="light"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 2: Akcent (Jasny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            ref={lightAccentPickerRef}
+                            value={lightAccent}
+                            onChange={(e) => handleLightAccentChange(e.target.value)}
+                            className="sr-only"
+                          />
+                          <ColorPresetDropdown
+                            value={lightAccent}
+                            onChange={handleLightAccentChange}
+                            presets={ACCENT_PRESETS}
+                            onCustomClick={(c) => openColorPicker(lightAccentPickerRef, c)}
+                            customOptionLabel={
+                              !ACCENT_PRESETS.some(
+                                (p) => p.value.toLowerCase() === lightAccent.toLowerCase()
+                              )
+                                ? lightPresetPalette &&
+                                  lightPresetPalette.accent.toLowerCase() === lightAccent.toLowerCase()
+                                  ? `Domyślny motywu (${lightPresetObj.name.split(' (')[0]})`
+                                  : 'Niestandardowy'
+                                : undefined
+                            }
+                            title="Wybierz kolor akcentu dla motywu jasnego"
+                            ariaLabel="Akcent (motyw jasny)"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 3: Tło (Jasny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            ref={lightBgPickerRef}
+                            value={lightBg}
+                            onChange={(e) => handleLightBgChange(e.target.value)}
+                            className="sr-only"
+                          />
+                          <ColorPresetDropdown
+                            value={lightBg}
+                            onChange={handleLightBgChange}
+                            presets={BG_PRESETS}
+                            onCustomClick={(c) => openColorPicker(lightBgPickerRef, c)}
+                            customOptionLabel={
+                              !BG_PRESETS.some((p) => p.value.toLowerCase() === lightBg.toLowerCase())
+                                ? lightPresetPalette &&
+                                  lightPresetPalette.bg.toLowerCase() === lightBg.toLowerCase()
+                                  ? `Domyślny motywu (${lightPresetObj.name.split(' (')[0]})`
+                                  : 'Własny'
+                                : undefined
+                            }
+                            title="Wybierz kolor tła dla motywu jasnego"
+                            ariaLabel="Tło (motyw jasny)"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 4: Pierwszy plan (Jasny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            ref={lightFgPickerRef}
+                            value={lightFg}
+                            onChange={(e) => handleLightFgChange(e.target.value)}
+                            className="sr-only"
+                          />
+                          <ColorPresetDropdown
+                            value={lightFg}
+                            onChange={handleLightFgChange}
+                            presets={FG_PRESETS}
+                            onCustomClick={(c) => openColorPicker(lightFgPickerRef, c)}
+                            customOptionLabel={
+                              !FG_PRESETS.some((p) => p.value.toLowerCase() === lightFg.toLowerCase())
+                                ? lightPresetPalette &&
+                                  lightPresetPalette.fgHeading.toLowerCase() === lightFg.toLowerCase()
+                                  ? `Domyślny motywu (${lightPresetObj.name.split(' (')[0]})`
+                                  : 'Własny'
+                                : undefined
+                            }
+                            title="Wybierz kolor pierwszego planu dla motywu jasnego"
+                            ariaLabel="Pierwszy plan (motyw jasny)"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 5: Czcionka (Jasny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka</div>
+                        <FontPickerDropdown
+                          value={lightFont}
+                          onChange={(val) => handleLightFontChange(val)}
+                          systemFonts={systemFonts}
+                          topOptions={[{ label: 'System', value: 'system' }]}
+                          ariaLabel="Wybierz czcionkę dla motywu jasnego"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Card 2B: Motyw ciemny */}
+                    <div className="chatgpt-card !overflow-visible relative z-20">
+                      {/* Row 1: Motyw ciemny */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw ciemny</div>
+                        <div className="flex items-center gap-2">
+                          {themeFeedback &&
+                            (themeFeedback.type === 'copy-dark' || themeFeedback.type === 'export-dark') && (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-[var(--accent)] px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap animate-in fade-in zoom-in-95 duration-150">
+                                <Check size={11} strokeWidth={2.5} />
+                                {themeFeedback.message}
+                              </span>
+                            )}
+                          <button
+                            type="button"
+                            onClick={() => handleExportTheme('dark')}
+                            title="Pobierz konfigurację motywu ciemnego jako plik JSON"
+                            className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                          >
+                            {themeFeedback?.type === 'export-dark' ? (
+                              <Check size={14} className="text-emerald-400" />
+                            ) : (
+                              <Download size={14} />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyThemeConfig('dark')}
+                            title="Kopiuj konfigurację motywu ciemnego do schowka"
+                            className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                          >
+                            {themeFeedback?.type === 'copy-dark' ? (
+                              <Check size={14} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={14} />
+                            )}
+                          </button>
+                          <ThemePickerDropdown
+                            currentPresetId={darkPreset}
+                            onSelectPreset={handleDarkPresetChange}
+                            currentMode="dark"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 2: Akcent (Ciemny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            ref={darkAccentPickerRef}
+                            value={darkAccent}
+                            onChange={(e) => handleDarkAccentChange(e.target.value)}
+                            className="sr-only"
+                          />
+                          <ColorPresetDropdown
+                            value={darkAccent}
+                            onChange={handleDarkAccentChange}
+                            presets={ACCENT_PRESETS}
+                            onCustomClick={(c) => openColorPicker(darkAccentPickerRef, c)}
+                            customOptionLabel={
+                              !ACCENT_PRESETS.some(
+                                (p) => p.value.toLowerCase() === darkAccent.toLowerCase()
+                              )
+                                ? darkPresetPalette &&
+                                  darkPresetPalette.accent.toLowerCase() === darkAccent.toLowerCase()
+                                  ? `Domyślny motywu (${darkPresetObj.name.split(' (')[0]})`
+                                  : 'Niestandardowy'
+                                : undefined
+                            }
+                            title="Wybierz kolor akcentu dla motywu ciemnego"
+                            ariaLabel="Akcent (motyw ciemny)"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 3: Tło (Ciemny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            ref={darkBgPickerRef}
+                            value={darkBg}
+                            onChange={(e) => handleDarkBgChange(e.target.value)}
+                            className="sr-only"
+                          />
+                          <ColorPresetDropdown
+                            value={darkBg}
+                            onChange={handleDarkBgChange}
+                            presets={BG_PRESETS}
+                            onCustomClick={(c) => openColorPicker(darkBgPickerRef, c)}
+                            customOptionLabel={
+                              !BG_PRESETS.some((p) => p.value.toLowerCase() === darkBg.toLowerCase())
+                                ? darkPresetPalette &&
+                                  darkPresetPalette.bg.toLowerCase() === darkBg.toLowerCase()
+                                  ? `Domyślny motywu (${darkPresetObj.name.split(' (')[0]})`
+                                  : 'Własny'
+                                : undefined
+                            }
+                            title="Wybierz kolor tła dla motywu ciemnego"
+                            ariaLabel="Tło (motyw ciemny)"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 4: Pierwszy plan (Ciemny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            ref={darkFgPickerRef}
+                            value={darkFg}
+                            onChange={(e) => handleDarkFgChange(e.target.value)}
+                            className="sr-only"
+                          />
+                          <ColorPresetDropdown
+                            value={darkFg}
+                            onChange={handleDarkFgChange}
+                            presets={FG_PRESETS}
+                            onCustomClick={(c) => openColorPicker(darkFgPickerRef, c)}
+                            customOptionLabel={
+                              !FG_PRESETS.some((p) => p.value.toLowerCase() === darkFg.toLowerCase())
+                                ? darkPresetPalette &&
+                                  darkPresetPalette.fgHeading.toLowerCase() === darkFg.toLowerCase()
+                                  ? `Domyślny motywu (${darkPresetObj.name.split(' (')[0]})`
+                                  : 'Własny'
+                                : undefined
+                            }
+                            title="Wybierz kolor pierwszego planu dla motywu ciemnego"
+                            ariaLabel="Pierwszy plan (motyw ciemny)"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 5: Czcionka (Ciemny) */}
+                      <div className="chatgpt-setting-row is-compact">
+                        <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka</div>
+                        <FontPickerDropdown
+                          value={darkFont}
+                          onChange={(val) => handleDarkFontChange(val)}
+                          systemFonts={systemFonts}
+                          topOptions={[{ label: 'System', value: 'system' }]}
+                          ariaLabel="Wybierz czcionkę dla motywu ciemnego"
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* Single Unified Card: Motyw */
+                  <div className="chatgpt-card !overflow-visible relative z-30">
+                    {/* Row 1: Motyw */}
+                    <div className="chatgpt-setting-row is-compact">
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Motyw</div>
+                      <div className="flex items-center gap-2">
+                        {themeFeedback && !themeFeedback.type.includes('-') && (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-[var(--accent)] px-2.5 py-0.5 rounded-full shadow-xs whitespace-nowrap animate-in fade-in zoom-in-95 duration-150">
+                            <Check size={11} strokeWidth={2.5} />
+                            {themeFeedback.message}
+                          </span>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCopyThemeConfig}
-                        title="Kopiuj konfigurację motywu do schowka"
-                        className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
-                      >
-                        {themeFeedback?.type === 'copy' ? (
-                          <Check size={14} className="text-emerald-400" />
-                        ) : (
-                          <Copy size={14} />
-                        )}
-                      </button>
-                      <ThemePickerDropdown
-                        currentPresetId={currentPreset}
-                        onSelectPreset={handlePresetChange}
-                        currentMode={
-                          formData.ui.theme === 'light'
-                            ? 'light'
-                            : formData.ui.theme === 'dark'
-                              ? 'dark'
-                              : typeof window !== 'undefined' &&
-                                  window.matchMedia &&
-                                  window.matchMedia('(prefers-color-scheme: dark)').matches
+                        <button
+                          type="button"
+                          onClick={() => handleExportTheme()}
+                          title="Pobierz konfigurację motywu jako plik JSON"
+                          className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                        >
+                          {themeFeedback?.type === 'export' ? (
+                            <Check size={14} className="text-emerald-400" />
+                          ) : (
+                            <Download size={14} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyThemeConfig()}
+                          title="Kopiuj konfigurację motywu do schowka"
+                          className="p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)] rounded-md transition-colors cursor-pointer"
+                        >
+                          {themeFeedback?.type === 'copy' ? (
+                            <Check size={14} className="text-emerald-400" />
+                          ) : (
+                            <Copy size={14} />
+                          )}
+                        </button>
+                        <ThemePickerDropdown
+                          currentPresetId={currentPreset}
+                          onSelectPreset={handlePresetChange}
+                          currentMode={
+                            formData.ui.theme === 'light'
+                              ? 'light'
+                              : formData.ui.theme === 'dark'
                                 ? 'dark'
-                                : 'light'
-                        }
+                                : typeof window !== 'undefined' &&
+                                    window.matchMedia &&
+                                    window.matchMedia('(prefers-color-scheme: dark)').matches
+                                  ? 'dark'
+                                  : 'light'
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 2: Akcent */}
+                    <div className="chatgpt-setting-row is-compact">
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="color"
+                          ref={accentPickerRef}
+                          value={currentAccent}
+                          onChange={(e) => handleAccentChange(e.target.value)}
+                          className="sr-only"
+                        />
+                        <ColorPresetDropdown
+                          value={currentAccent}
+                          onChange={handleAccentChange}
+                          presets={ACCENT_PRESETS}
+                          onCustomClick={(c) => openColorPicker(accentPickerRef, c)}
+                          customOptionLabel={
+                            !ACCENT_PRESETS.some((p) => p.value.toLowerCase() === currentAccent.toLowerCase())
+                              ? currentPresetPalette && currentPresetPalette.accent.toLowerCase() === currentAccent.toLowerCase()
+                                ? `Domyślny motywu (${currentPresetObj.name.split(' (')[0]})`
+                                : 'Własny'
+                              : undefined
+                          }
+                          title="Wybierz kolor akcentu"
+                          ariaLabel="Akcent"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 3: Tło */}
+                    <div className="chatgpt-setting-row is-compact">
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="color"
+                          ref={bgPickerRef}
+                          value={currentBg}
+                          onChange={(e) => handleBgChange(e.target.value)}
+                          className="sr-only"
+                        />
+                        <ColorPresetDropdown
+                          value={currentBg}
+                          onChange={handleBgChange}
+                          presets={BG_PRESETS}
+                          onCustomClick={(c) => openColorPicker(bgPickerRef, c)}
+                          customOptionLabel={
+                            !BG_PRESETS.some((p) => p.value.toLowerCase() === currentBg.toLowerCase())
+                              ? currentPresetPalette && currentPresetPalette.bg.toLowerCase() === currentBg.toLowerCase()
+                                ? `Domyślny motywu (${currentPresetObj.name.split(' (')[0]})`
+                                : 'Własny'
+                              : undefined
+                          }
+                          title="Wybierz kolor tła"
+                          ariaLabel="Tło"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 4: Pierwszy plan */}
+                    <div className="chatgpt-setting-row is-compact">
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="color"
+                          ref={fgPickerRef}
+                          value={currentFg}
+                          onChange={(e) => handleFgChange(e.target.value)}
+                          className="sr-only"
+                        />
+                        <ColorPresetDropdown
+                          value={currentFg}
+                          onChange={handleFgChange}
+                          presets={FG_PRESETS}
+                          onCustomClick={(c) => openColorPicker(fgPickerRef, c)}
+                          customOptionLabel={
+                            !FG_PRESETS.some((p) => p.value.toLowerCase() === currentFg.toLowerCase())
+                              ? currentPresetPalette && currentPresetPalette.fgHeading.toLowerCase() === currentFg.toLowerCase()
+                                ? `Domyślny motywu (${currentPresetObj.name.split(' (')[0]})`
+                                : 'Własny'
+                              : undefined
+                          }
+                          title="Wybierz kolor pierwszego planu"
+                          ariaLabel="Pierwszy plan"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 5: Czcionka */}
+                    <div className="chatgpt-setting-row is-compact">
+                      <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka</div>
+                      <FontPickerDropdown
+                        value={formData.ui.font_family || 'system'}
+                        onChange={(val) => handleFontFamilyChange(val)}
+                        systemFonts={systemFonts}
+                        topOptions={[{ label: 'System', value: 'system' }]}
+                        ariaLabel="Wybierz czcionkę interfejsu"
                       />
                     </div>
                   </div>
-
-                  {/* Row 2: Akcent */}
-                  <div className="chatgpt-setting-row is-compact">
-                    <div className="text-sm font-medium text-[var(--fg-heading)]">Akcent</div>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="color"
-                        ref={accentPickerRef}
-                        value={currentAccent}
-                        onChange={(e) => handleAccentChange(e.target.value)}
-                        className="sr-only"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => accentPickerRef.current?.click()}
-                        title="Kliknij, aby wybrać dowolny kolor z palety"
-                        className="w-3.5 h-3.5 rounded-full border border-black/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
-                        style={{ backgroundColor: currentAccent }}
-                      />
-                      <ColorPresetDropdown
-                        value={currentAccent}
-                        onChange={handleAccentChange}
-                        presets={ACCENT_PRESETS}
-                        onCustomClick={() => accentPickerRef.current?.click()}
-                        customOptionLabel={
-                          !ACCENT_PRESETS.some((p) => p.value.toLowerCase() === currentAccent.toLowerCase())
-                            ? currentPresetPalette && currentPresetPalette.accent.toLowerCase() === currentAccent.toLowerCase()
-                              ? `Domyślny motywu (${currentPresetObj.name} - ${currentAccent})`
-                              : `Własny (${currentAccent})`
-                            : undefined
-                        }
-                        title="Wybierz kolor akcentu"
-                        ariaLabel="Akcent"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 3: Tło */}
-                  <div className="chatgpt-setting-row is-compact">
-                    <div className="text-sm font-medium text-[var(--fg-heading)]">Tło</div>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="color"
-                        ref={bgPickerRef}
-                        value={currentBg}
-                        onChange={(e) => handleBgChange(e.target.value)}
-                        className="sr-only"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => bgPickerRef.current?.click()}
-                        title="Kliknij, aby wybrać własny kolor tła"
-                        className="w-3.5 h-3.5 rounded-full border border-white/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
-                        style={{ backgroundColor: currentBg }}
-                      />
-                      <ColorPresetDropdown
-                        value={currentBg}
-                        onChange={handleBgChange}
-                        presets={BG_PRESETS}
-                        onCustomClick={() => bgPickerRef.current?.click()}
-                        customOptionLabel={
-                          !BG_PRESETS.some((p) => p.value.toLowerCase() === currentBg.toLowerCase())
-                            ? currentPresetPalette && currentPresetPalette.bg.toLowerCase() === currentBg.toLowerCase()
-                              ? `Domyślny motywu (${currentPresetObj.name} - ${currentBg})`
-                              : `Własny (${currentBg})`
-                            : undefined
-                        }
-                        title="Wybierz kolor tła"
-                        ariaLabel="Tło"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 4: Pierwszy plan */}
-                  <div className="chatgpt-setting-row is-compact">
-                    <div className="text-sm font-medium text-[var(--fg-heading)]">Pierwszy plan</div>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="color"
-                        ref={fgPickerRef}
-                        value={currentFg}
-                        onChange={(e) => handleFgChange(e.target.value)}
-                        className="sr-only"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => fgPickerRef.current?.click()}
-                        title="Kliknij, aby wybrać własny kolor tekstu"
-                        className="w-3.5 h-3.5 rounded-full border border-black/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
-                        style={{ backgroundColor: currentFg }}
-                      />
-                      <ColorPresetDropdown
-                        value={currentFg}
-                        onChange={handleFgChange}
-                        presets={FG_PRESETS}
-                        onCustomClick={() => fgPickerRef.current?.click()}
-                        customOptionLabel={
-                          !FG_PRESETS.some((p) => p.value.toLowerCase() === currentFg.toLowerCase())
-                            ? currentPresetPalette && currentPresetPalette.fgHeading.toLowerCase() === currentFg.toLowerCase()
-                              ? `Domyślny motywu (${currentPresetObj.name} - ${currentFg})`
-                              : `Własny (${currentFg})`
-                            : undefined
-                        }
-                        title="Wybierz kolor pierwszego planu"
-                        ariaLabel="Pierwszy plan"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 5: Czcionka */}
-                  <div className="chatgpt-setting-row is-compact">
-                    <div className="text-sm font-medium text-[var(--fg-heading)]">Czcionka</div>
-                    <FontPickerDropdown
-                      value={formData.ui.font_family || 'system'}
-                      onChange={(val) => handleFontFamilyChange(val)}
-                      systemFonts={systemFonts}
-                      topOptions={[{ label: 'System', value: 'system' }]}
-                      ariaLabel="Wybierz czcionkę interfejsu"
-                    />
-                  </div>
-                </div>
+                )}
 
                 {/* Collapsible: Zaawansowane v */}
                 <div className="pt-2">
@@ -3317,59 +3888,7 @@ export const SettingsView = ({
                         </div>
                       </div>
 
-                      {/* Card 6: Diff markers & Pointer cursors */}
-                      <div className="chatgpt-card !overflow-visible relative z-10">
-                        {/* Znaczniki zmian */}
-                        <div className="chatgpt-setting-row">
-                          <div>
-                            <div className="text-sm font-medium text-[var(--fg-heading)]">
-                              Znaczniki zmian
-                            </div>
-                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                              Pokazuj zmiany za pomocą kolorów lub znaczników +/-
-                            </div>
-                          </div>
-                          <div className="chatgpt-segmented-control">
-                            <button
-                              type="button"
-                              onClick={() => handleDiffMarkersChange('color')}
-                              className={`chatgpt-segmented-btn ${(formData.ui.diff_markers || 'color') === 'color' ? 'active' : ''}`}
-                            >
-                              Kolor
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDiffMarkersChange('signs')}
-                              className={`chatgpt-segmented-btn ${formData.ui.diff_markers === 'signs' ? 'active' : ''}`}
-                            >
-                              +/-
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Użyj kursorów wskaźnika */}
-                        <div className="chatgpt-setting-row">
-                          <div>
-                            <div className="text-sm font-medium text-[var(--fg-heading)]">
-                              Użyj kursorów wskaźnika
-                            </div>
-                            <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                              Zmień kursor na wskaźnik po wskazaniu elementów interaktywnych
-                            </div>
-                          </div>
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={formData.ui.use_pointer_cursors ?? false}
-                              onChange={(e) => handlePointerCursorsChange(e.target.checked)}
-                            />
-                            <span className="switch-track" />
-                          </label>
-                        </div>
-                      </div>
-
-                      {/* Card 7: Audio cues */}
+                      {/* Card 6: Audio cues */}
                       <div className="chatgpt-card">
                         <div className="chatgpt-setting-row">
                           <div>
@@ -3397,30 +3916,34 @@ export const SettingsView = ({
                             <button
                               type="button"
                               onClick={() => soundEffects.playShutterSound()}
-                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                             >
-                              📸 Migawka OCR
+                              <Camera size={13} className="shrink-0" />
+                              <span>Migawka OCR</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => soundEffects.playSuccessChime()}
-                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                             >
-                              🔔 Chime Sukcesu
+                              <Bell size={13} className="shrink-0" />
+                              <span>Chime Sukcesu</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => soundEffects.playRecordStart()}
-                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                             >
-                              🎤 Start Dyktowania
+                              <Mic size={13} className="shrink-0" />
+                              <span>Start Dyktowania</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => soundEffects.playRecordStop()}
-                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                              className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                             >
-                              ⏹ Stop Dyktowania
+                              <Square size={13} className="shrink-0" />
+                              <span>Stop Dyktowania</span>
                             </button>
                           </div>
                         )}
@@ -3446,7 +3969,7 @@ export const SettingsView = ({
 
               {/* Helpful tip explaining interactive key capture */}
               <div className="p-3 bg-[var(--control-bg)]/40 border border-[var(--border)] rounded-xl flex items-start gap-2.5 text-xs text-[var(--fg-dim)]">
-                <span className="text-base leading-none">💡</span>
+                <Lightbulb size={16} className="text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <span className="font-semibold text-[var(--fg-heading)]">
                     Interaktywne nagrywanie skrótu:
@@ -4031,7 +4554,7 @@ export const SettingsView = ({
                         onChange={(lang) => updateSetting('translation', 'source_language', lang)}
                         className="w-28"
                       />
-                      <span className="text-[var(--fg-dim)]">➔</span>
+                      <ArrowRight size={13} className="text-[var(--fg-dim)] shrink-0" />
                       <LanguageSelect
                         value={formData.translation.target_language}
                         onChange={(lang) => updateSetting('translation', 'target_language', lang)}
@@ -4064,9 +4587,11 @@ export const SettingsView = ({
                               target_language: preset.to,
                             })
                           }
-                          className="px-2 py-0.5 rounded text-[11px] bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer"
+                          className="px-2 py-0.5 rounded text-[11px] bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1"
                         >
-                          {preset.from.toUpperCase()} ➔ {preset.to.toUpperCase()}
+                          <span>{preset.from.toUpperCase()}</span>
+                          <ArrowRight size={10} className="shrink-0" />
+                          <span>{preset.to.toUpperCase()}</span>
                         </button>
                       ))}
                     </div>
@@ -4538,18 +5063,27 @@ export const SettingsView = ({
                         <span>Grok Web CDP (Grok.com bez klucza API)</span>
                       </div>
                       {grokWebStatus && (
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
                           grokWebStatus.is_running && grokWebStatus.is_logged_in
                             ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                             : grokWebStatus.is_running
                             ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
                             : 'bg-red-500/15 text-red-400 border-red-500/30'
                         }`}>
-                          {grokWebStatus.is_running && grokWebStatus.is_logged_in
-                            ? '🟢 Połączono (Gotowy)'
-                            : grokWebStatus.is_running
-                            ? '🟡 Otwarta (Wymagane logowanie)'
-                            : '🔴 Rozłączony'}
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            grokWebStatus.is_running && grokWebStatus.is_logged_in
+                              ? 'bg-emerald-400 animate-pulse'
+                              : grokWebStatus.is_running
+                              ? 'bg-amber-400'
+                              : 'bg-red-400'
+                          }`} />
+                          <span>
+                            {grokWebStatus.is_running && grokWebStatus.is_logged_in
+                              ? 'Połączono (Gotowy)'
+                              : grokWebStatus.is_running
+                              ? 'Otwarta (Wymagane logowanie)'
+                              : 'Rozłączony'}
+                          </span>
                         </span>
                       )}
                     </div>
@@ -6099,9 +6633,10 @@ export const SettingsView = ({
                         <button
                           type="button"
                           onClick={() => setPluginSearchQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
+                          title="Wyczyść wyszukiwanie"
                         >
-                          ✕
+                          <X size={12} />
                         </button>
                       )}
                     </div>
@@ -6203,7 +6738,8 @@ export const SettingsView = ({
                         }}
                         className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer ml-auto"
                       >
-                        ✕ Wyczyść filtry
+                        <X size={12} className="shrink-0" />
+                        <span>Wyczyść filtry</span>
                       </button>
                     )}
                   </div>

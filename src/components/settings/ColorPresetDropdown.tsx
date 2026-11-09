@@ -10,7 +10,7 @@ interface ColorPresetDropdownProps {
   value: string;
   onChange: (val: string) => void;
   presets: ColorPresetOption[];
-  onCustomClick?: () => void;
+  onCustomClick?: (initialColor?: string) => void;
   customOptionLabel?: string;
   ariaLabel?: string;
   title?: string;
@@ -73,7 +73,7 @@ export const ColorPresetDropdown: React.FC<ColorPresetDropdownProps> = ({
 
   const displayLabel = matchedPreset
     ? matchedPreset.label
-    : customOptionLabel || `Własny (${value})`;
+    : customOptionLabel || 'Własny';
 
   return (
     <div
@@ -91,7 +91,14 @@ export const ColorPresetDropdown: React.FC<ColorPresetDropdownProps> = ({
       >
         {/* Round Color Circle Dot */}
         <span
-          className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/25 shadow-xs"
+          onClick={(e) => {
+            if (onCustomClick) {
+              e.stopPropagation();
+              onCustomClick(value);
+            }
+          }}
+          title="Kliknij, aby otworzyć paletę kolorów"
+          className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/25 dark:border-white/25 shadow-xs transition-transform hover:scale-125 cursor-pointer"
           style={{ backgroundColor: value }}
         />
 
@@ -139,7 +146,16 @@ export const ColorPresetDropdown: React.FC<ColorPresetDropdownProps> = ({
                 <div className="flex items-center gap-2.5 min-w-0">
                   {/* Round Color Circle Dot on Left */}
                   <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/25 shadow-xs"
+                    onClick={(e) => {
+                      if (onCustomClick) {
+                        e.stopPropagation();
+                        onChange(preset.value);
+                        setIsOpen(false);
+                        onCustomClick(preset.value);
+                      }
+                    }}
+                    title="Kliknij, aby otworzyć paletę kolorów dla tego koloru"
+                    className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/25 dark:border-white/25 shadow-xs transition-transform hover:scale-125 cursor-pointer"
                     style={{ backgroundColor: preset.value }}
                   />
                   <span className="truncate">{preset.label}</span>
@@ -162,7 +178,15 @@ export const ColorPresetDropdown: React.FC<ColorPresetDropdownProps> = ({
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/25 shadow-xs"
+                  onClick={(e) => {
+                    if (onCustomClick) {
+                      e.stopPropagation();
+                      setIsOpen(false);
+                      onCustomClick(value);
+                    }
+                  }}
+                  title="Kliknij, aby otworzyć paletę kolorów"
+                  className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/25 dark:border-white/25 shadow-xs transition-transform hover:scale-125 cursor-pointer"
                   style={{ backgroundColor: value }}
                 />
                 <span className="truncate">{displayLabel}</span>
@@ -179,7 +203,7 @@ export const ColorPresetDropdown: React.FC<ColorPresetDropdownProps> = ({
             type="button"
             onClick={() => {
               setIsOpen(false);
-              onCustomClick?.();
+              onCustomClick?.(value);
             }}
             className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer text-left"
           >

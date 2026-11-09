@@ -282,15 +282,45 @@ export function App() {
       vad_threshold: 0.015,
       auto_paste_active_window: false,
     },
+    tts: {
+      active_provider: 'web_speech',
+      voice: '',
+      speed: 1.0,
+      pitch: 1.0,
+      volume: 1.0,
+      auto_read_ocr: false,
+      auto_read_translation: false,
+      auto_read_clipboard: false,
+      openai_api_key: '',
+      openai_model: 'tts-1',
+      openai_voice: 'alloy',
+      custom_endpoint: '',
+      custom_model: '',
+      piper_voice: 'pl_PL-darkman-medium',
+      piper_models_dir: '',
+      pocket_tier: 'base_18.2m',
+    },
     ui: {
-      theme: 'dark',
+      theme: (() => {
+        try {
+          const saved = localStorage.getItem('ocr_theme');
+          if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+        } catch {}
+        return 'dark';
+      })(),
       scaling: '100%',
       global_hotkey: 'Control+Alt+Q',
       selection_hotkey: 'Control+Alt+T',
       replace_hotkey: 'Control+Alt+R',
       dictation_hotkey: 'Control+Alt+D',
       sound_cues_enabled: true,
-      theme_preset: 'visiglot',
+      theme_preset: (() => {
+        try {
+          const savedPreset = localStorage.getItem('ocr_theme_preset') as ThemePresetId;
+          if (savedPreset) return (savedPreset as string) === 'paper' ? 'visiglot' : savedPreset;
+        } catch {}
+        return 'visiglot';
+      })(),
       accent_color: '#d97757',
       bg_color: '#191918',
       fg_color: '#faf9f5',
@@ -306,8 +336,6 @@ export function App() {
       code_font_style: 'normal',
       translucent_sidebar: false,
       contrast: 60,
-      diff_markers: 'color',
-      use_pointer_cursors: false,
     },
   });
 
@@ -334,6 +362,7 @@ export function App() {
           ...prev,
           ...s,
           llm: s.llm || prev.llm,
+          tts: s.tts ? { ...prev.tts, ...s.tts } : prev.tts,
         }));
         if (s.ui?.theme === 'light' || s.ui?.theme === 'dark') {
           setTheme(s.ui.theme);
