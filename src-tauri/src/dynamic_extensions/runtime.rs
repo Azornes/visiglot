@@ -319,7 +319,7 @@ pub fn setup_common_js_globals<'js>(
             let mut method = reqwest::Method::GET;
             let mut headers_map: HashMap<String, String> = HashMap::new();
             let mut body_str: Option<String> = None;
-            let mut timeout_secs: u64 = 25;
+            let mut timeout_secs: u64 = 60;
 
             if let Some(opts) = options.0 {
                 if let Ok(m) = opts.get::<_, String>("method") {

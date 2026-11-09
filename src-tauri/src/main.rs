@@ -6,19 +6,6 @@ const WEBVIEW2_FAST_ARGS: &str = "--proxy-server=direct:// --proxy-bypass-list=*
 fn main() {
     println!("[Visiglot::Main] Process started (+0ms)");
 
-    // Heartbeat thread logging every 2 seconds to trace UI thread or network stalls
-    std::thread::spawn(|| {
-        let start = std::time::Instant::now();
-        loop {
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            let elapsed = start.elapsed().as_secs();
-            log::info!("[StartupHeartbeat] +{}s elapsed since main()", elapsed);
-            if elapsed >= 120 {
-                break;
-            }
-        }
-    });
-
     #[cfg(target_os = "windows")]
     unsafe {
         // Crucial flags to eliminate all Windows WPAD (60s), Edge component update (20s) and background network delays

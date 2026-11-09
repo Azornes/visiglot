@@ -74,7 +74,7 @@ impl DynamicOcrManager {
             return Err(format!("Wtyczka OCR '{}' jest wyłączona", provider.manifest.name));
         }
 
-        let base64_image = base64::engine::general_purpose::STANDARD.encode(image_bytes);
+        let base64_image = prepare_image_for_ocr(image_bytes);
 
         self.engine
             .execute_recognize(
@@ -85,6 +85,32 @@ impl DynamicOcrManager {
             )
             .await
     }
+}
+
+pub fn prepare_image_for_ocr(image_bytes: &[u8]) -> String {
+    // Jeśli obrazek jest mniejszy niż 1.5MB, nie ma potrzeby rekompresji
+    if image_bytes.len() <= 1_500_000 {
+        return base64::engine::general_purpose::STANDARD.encode(image_bytes);
+    }
+
+    // Dla bardzo dużych zrzutów ekranu (np. 4K, 5120x1440 Ultrawide),
+    // rekompresja do formatu JPEG (jakość 85) zmniejsza rozmiar z 20MB do kilkuset KB,
+    // zachowując oryginalne wymiary pikseli (1:1 współrzędne ramki) i dramatycznie
+    // przyspieszając wysyłkę do chmury (z 30s do 0.2s), zapobiegając timeoutom HTTP.
+    if let Ok(img) = image::load_from_memory(image_bytes) {
+        let mut jpeg_bytes = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, 85);
+        if encoder.encode_image(&img).is_ok() && !jpeg_bytes.is_empty() {
+            log::info!(
+                "[DynamicOcrManager] Zoptymalizowano obraz OCR z {} KB do {} KB (JPEG 85%)",
+                image_bytes.len() / 1024,
+                jpeg_bytes.len() / 1024
+            );
+            return base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
+        }
+    }
+
+    base64::engine::general_purpose::STANDARD.encode(image_bytes)
 }
 
 pub fn get_manager() -> &'static DynamicOcrManager {
