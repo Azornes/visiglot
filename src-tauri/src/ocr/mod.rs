@@ -1,4 +1,3 @@
-pub mod captcha_resolver;
 pub mod cleaner;
 pub mod color_analysis;
 pub mod dynamic;
@@ -6,7 +5,6 @@ pub mod layout_engine;
 pub mod native_plugin;
 pub mod trait_def;
 
-pub use captcha_resolver::CaptchaResolverService;
 pub use cleaner::clean_ocr_text;
 pub use dynamic::{DynamicExtensionInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use native_plugin::NativePluginOcr;

@@ -17,6 +17,7 @@ members = [
     "crates/plugins/openai_whisper",
     "crates/plugins/custom_whisper",
     "crates/plugins/chrome_speech",
+    "crates/plugins/captcha_resolver",
     "crates/plugins/text_hooker",
 ]
 exclude = [
