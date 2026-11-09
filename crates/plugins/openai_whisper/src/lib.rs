@@ -103,7 +103,8 @@ pub fn get_library() -> PluginModule_Ref {
         create_translator: default_create_translator,
         create_speech,
         create_text_hook: default_create_text_hook,
-    }
+        create_tts: default_create_tts,
+}
     .leak_into_prefix()
 }
 

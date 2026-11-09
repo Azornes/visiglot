@@ -3,12 +3,11 @@ use abi_stable::{
     prefix_type::PrefixTypeTrait,
     sabi_extern_fn,
     sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
+    std_types::{RBoxError, ROk, ROption, RResult, RSlice, RStr, RString},
 };
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct DetectedWord {
@@ -36,6 +35,7 @@ pub struct OcrStructuredResult {
 }
 
 #[derive(Default, Deserialize, Clone)]
+#[allow(dead_code)]
 struct PpOcrConfig {
     #[serde(default)]
     pp_ocrv6_models_dir: String,
@@ -58,8 +58,6 @@ impl Default for PpOcrV6Plugin {
         Self::new()
     }
 }
-
-static DICT_CACHE: OnceLock<Vec<String>> = OnceLock::new();
 
 impl PpOcrV6Plugin {
     pub fn new() -> Self {
@@ -319,7 +317,8 @@ pub fn get_library() -> PluginModule_Ref {
         create_translator: default_create_translator,
         create_speech: default_create_speech,
         create_text_hook: default_create_text_hook,
-    }
+        create_tts: default_create_tts,
+}
     .leak_into_prefix()
 }
 
