@@ -1436,7 +1436,8 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ocr::trait_def::{DetectedLine, DetectedWord};
+    use crate::ocr::trait_def::{DetectedLine, DetectedWord, OcrProvider};
+    use crate::ocr::NativePluginOcr;
     use std::path::PathBuf;
 
     fn get_debug_image_path(filename: &str) -> Option<PathBuf> {
@@ -1467,8 +1468,8 @@ mod tests {
             }
         };
 
-        let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-        let result = win_ocr.recognize_full(&bytes, "en").await;
+        let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+        let result = win_ocr.recognize_structured(&bytes, "en").await;
         let structured = match result {
             Ok(s) => s,
             Err(e) => {
@@ -1512,8 +1513,8 @@ mod tests {
             }
         };
 
-        let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-        let result = win_ocr.recognize_full(&bytes, "en").await;
+        let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+        let result = win_ocr.recognize_structured(&bytes, "en").await;
         let structured = match result {
             Ok(s) => s,
             Err(e) => {
@@ -2063,8 +2064,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
                 println!("\n=== CLEAN REDDIT RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[REDDIT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
@@ -2081,8 +2082,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
                 println!("\n=== WIKIPEDIA RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[WIKI {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
@@ -2099,8 +2100,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
                 println!("\n=== SHAREX RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[SHAREX {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
@@ -2117,8 +2118,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
                 println!("\n=== GOOGLE SEARCH RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[SERP {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
@@ -2135,8 +2136,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
                 println!("\n=== GITHUB REPO RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[GH {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
@@ -2153,8 +2154,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "pl").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "pl").await {
                 println!("\n=== TORRENT RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[TORRENT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
@@ -2171,8 +2172,8 @@ mod tests {
             return;
         };
         if let Ok(bytes) = std::fs::read(path) {
-            let win_ocr = super::super::windows_ocr::WindowsOcr::new();
-            if let Ok(res) = win_ocr.recognize_full(&bytes, "en").await {
+            let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
+            if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
                 println!("\n=== CODE EDITOR RESULT ({} blocks) ===", res.lines.len());
                 for (i, l) in res.lines.iter().enumerate() {
                     println!("[CODE {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
