@@ -138,18 +138,6 @@ pub fn run() {
             app.manage(settings_manager.clone());
             log::info!("[Startup::Setup] SettingsManager initialized (+{:?})", t_setup.elapsed());
 
-            let chrome_path_cfg = {
-                let s = settings_manager.get();
-                s.translation.grok_chrome_path.clone()
-            };
-            let chrome_service = speech::ChromeSpeechService::new(
-                app.handle().clone(),
-                app_data_dir.clone(),
-                if chrome_path_cfg.trim().is_empty() { None } else { Some(&chrome_path_cfg) },
-            );
-            app.manage(chrome_service);
-            log::info!("[Startup::Setup] ChromeSpeechService initialized (+{:?})", t_setup.elapsed());
-
             // Restore saved window state (position, size, maximized)
             if let Some(window) = app.get_webview_window("main") {
                 log::info!("[Startup::Setup] Main window handle obtained (+{:?})", t_setup.elapsed());
@@ -313,8 +301,13 @@ pub fn run() {
                     log::info!("[Startup::Window] Window '{}' close requested / destroyed", window.label());
                     if window.label() == "main" {
                         // Always terminate the dedicated Chrome speech process on main application close
-                        if let Some(chrome_service) = window.try_state::<Arc<speech::ChromeSpeechService>>() {
-                            chrome_service.terminate();
+                        let mgr = plugins::get_native_plugin_manager();
+                        if let Some(engine) = mgr.create_speech("chrome_speech") {
+                            let _ = engine.transcribe(
+                                abi_stable::std_types::RSlice::from_slice(&[]),
+                                abi_stable::std_types::RStr::from("__CMD__"),
+                                abi_stable::std_types::RStr::from("terminate"),
+                            );
                         }
 
                         let is_minimized = window.is_minimized().unwrap_or(false);

@@ -98,35 +98,20 @@
               if (recognition) {
                 recognition.lang = targetLang;
                 if (!isListening) {
-                  try {
-                    recognition.start();
-                  } catch(e) {
-                    console.warn('Start error:', e);
-                  }
+                  try { recognition.start(); } catch(e) { console.warn('Start failed:', e); }
                 }
               }
             } else if (data && data.action === 'stop') {
               desiredState = 'idle';
               if (recognition && isListening) {
-                try {
-                  recognition.stop();
-                } catch(e) {
-                  console.warn('Stop error:', e);
-                }
+                try { recognition.stop(); } catch(e) {}
               }
             } else if (data && data.action === 'exit') {
-              desiredState = 'idle';
-              if (recognition) {
-                try {
-                  recognition.stop();
-                } catch(e) {}
-              }
-              try {
-                window.close();
-              } catch(e) {}
+              window.close();
             }
           }
-        } catch (err) {
+        } catch(e) {
+          // Retry delay on server connection error
           await new Promise(r => setTimeout(r, 1000));
         }
       }
