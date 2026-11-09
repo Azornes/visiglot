@@ -276,7 +276,13 @@ impl CdpBrowserManager {
                                     if let Some(exc) = res.get("exceptionDetails") {
                                         return Err(format!("Wyjątek JS: {}", exc));
                                     }
-                                    return Ok(res.get("value").cloned().unwrap_or(Value::Null));
+                                    let val = res
+                                        .get("result")
+                                        .and_then(|r| r.get("value"))
+                                        .or_else(|| res.get("value"))
+                                        .cloned()
+                                        .unwrap_or(Value::Null);
+                                    return Ok(val);
                                 }
                                 return Ok(Value::Null);
                             }
@@ -289,5 +295,64 @@ impl CdpBrowserManager {
         }
 
         Err("Timeout odpowiedzi CDP evaluate_js".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cdp_response_parsing_nested_result() {
+        let json_str = r#"{
+            "id": 1,
+            "result": {
+                "result": {
+                    "type": "object",
+                    "value": {
+                        "status": "solved",
+                        "token": "test_token_12345678901234567890"
+                    }
+                }
+            }
+        }"#;
+
+        let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
+        assert_eq!(resp.id, 1);
+        let res = resp.result.unwrap();
+        let val = res
+            .get("result")
+            .and_then(|r| r.get("value"))
+            .or_else(|| res.get("value"))
+            .cloned()
+            .unwrap_or(Value::Null);
+
+        assert_eq!(val.get("status").unwrap(), "solved");
+        assert_eq!(val.get("token").unwrap(), "test_token_12345678901234567890");
+    }
+
+    #[test]
+    fn test_cdp_response_parsing_primitive_string() {
+        let json_str = r#"{
+            "id": 2,
+            "result": {
+                "result": {
+                    "type": "string",
+                    "value": "VISIGLOT_SOLVED:tok_abc"
+                }
+            }
+        }"#;
+
+        let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
+        assert_eq!(resp.id, 2);
+        let res = resp.result.unwrap();
+        let val = res
+            .get("result")
+            .and_then(|r| r.get("value"))
+            .or_else(|| res.get("value"))
+            .cloned()
+            .unwrap_or(Value::Null);
+
+        assert_eq!(val.as_str().unwrap(), "VISIGLOT_SOLVED:tok_abc");
     }
 }

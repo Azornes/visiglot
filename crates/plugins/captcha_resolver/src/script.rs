@@ -57,10 +57,12 @@ pub fn get_init_script() -> &'static str {
 
         let isSolved = false;
         function notifySolved(token) {
+            const tok = (token || '').trim();
+            if (!tok || tok.length < 20) return;
             if (isSolved) return;
             isSolved = true;
-            const tok = token || '';
-            console.log('[Visiglot reCAPTCHA] Rozwiązano reCAPTCHA! Token:', tok ? (tok.substring(0, 15) + '...') : '(pusty)');
+            window.__visiglotToken = tok;
+            console.log('[Visiglot reCAPTCHA] Rozwiązano reCAPTCHA! Długość tokenu:', tok.length);
             
             // 1. Bezpośrednia zmiana tytułu i hasha URL - backend natychmiast odczytuje to przez CDP
             try {
@@ -77,6 +79,11 @@ pub fn get_init_script() -> &'static str {
                 statusEl.textContent = 'Sukces! Zamykanie okna...';
                 statusEl.style.color = '#4ade80';
             }
+
+            // Próba zamknięcia okna przeglądarki
+            setTimeout(() => {
+                try { window.close(); } catch(e) {}
+            }, 600);
         }
 
         function safeAddStyle(id, css) {
@@ -283,33 +290,49 @@ pub fn get_init_script() -> &'static str {
             }
 
             window.addEventListener('cloud-demo-captcha-solved', (ev) => {
-                notifySolved(ev && ev.detail ? ev.detail.token : '');
+                const t = (ev && ev.detail && (ev.detail.token || ev.detail.response))
+                    || (typeof ev.detail === 'string' ? ev.detail : '');
+                if (t && t.length > 20) {
+                    notifySolved(t);
+                }
             }, true);
 
             setInterval(() => {
                 if (isSolved) return;
                 try {
                     const vsApp = document.querySelector('vs-app');
+                    if (vsApp) {
+                        if (!captchaFound) checkCaptchaVisible(vsApp);
+                        if (vsApp.captchaToken && vsApp.captchaToken.length > 20) {
+                            notifySolved(vsApp.captchaToken);
+                            return;
+                        }
+                    }
+
                     const root = vsApp && vsApp.shadowRoot ? vsApp.shadowRoot : document;
                     const captcha = root.querySelector('cloud-demo-captcha');
-                    const cRoot = captcha && captcha.shadowRoot ? captcha.shadowRoot : root;
+                    if (captcha && captcha.captchaToken && captcha.captchaToken.length > 20) {
+                        notifySolved(captcha.captchaToken);
+                        return;
+                    }
 
+                    const cRoot = captcha && captcha.shadowRoot ? captcha.shadowRoot : root;
                     const tokenEl = cRoot.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response')
                         || document.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response');
-                    if (tokenEl && tokenEl.value && tokenEl.value.length > 20) {
-                        notifySolved(tokenEl.value);
+                    if (tokenEl && tokenEl.value && tokenEl.value.trim().length > 20) {
+                        notifySolved(tokenEl.value.trim());
                         return;
                     }
 
                     if (typeof grecaptcha !== 'undefined' && grecaptcha.getResponse) {
                         const resp = grecaptcha.getResponse();
-                        if (resp && resp.length > 20) {
-                            notifySolved(resp);
+                        if (resp && resp.trim().length > 20) {
+                            notifySolved(resp.trim());
                             return;
                         }
                     }
                 } catch(e) {}
-            }, 300);
+            }, 250);
         }
 
         // =========================================================================

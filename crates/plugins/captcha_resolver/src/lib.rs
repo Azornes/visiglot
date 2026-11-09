@@ -77,6 +77,10 @@ impl CaptchaResolverPlugin {
                 let custom_path = cfg_guard.custom_chrome_path.clone();
                 drop(cfg_guard);
 
+                if let Ok(mut lock) = SOLVED_TOKEN.write() {
+                    *lock = None;
+                }
+
                 let rt = get_runtime();
                 let res = rt.block_on(async move {
                     // Zamknij ewentualną poprzednią instancję
@@ -112,22 +116,53 @@ impl CaptchaResolverPlugin {
                     let ws_clone = ws_url.clone();
                     tokio::spawn(async move {
                         let init_script = script::get_init_script();
+                        let mut consecutive_errors = 0;
                         for i in 0..600 {
                             tokio::time::sleep(Duration::from_millis(300)).await;
 
                             let check_expr = r#"
                                 (function() {
-                                    if (document.title && document.title.startsWith('VISIGLOT_SOLVED:')) {
-                                        return { status: 'solved', token: document.title.substring('VISIGLOT_SOLVED:'.length) };
+                                    // 1. Sprawdź jawnie ustawiony token w obiekcie window
+                                    if (window.__visiglotToken && window.__visiglotToken.length > 20) {
+                                        return { status: 'solved', token: window.__visiglotToken };
                                     }
+                                    // 2. Tytuł okna (VISIGLOT_SOLVED:...)
+                                    if (document.title && document.title.startsWith('VISIGLOT_SOLVED:')) {
+                                        const t = document.title.substring('VISIGLOT_SOLVED:'.length).trim();
+                                        if (t.length > 20) return { status: 'solved', token: t };
+                                    }
+                                    // 3. Hash w URL (#visiglot_solved=...)
                                     if (window.location.hash && window.location.hash.includes('visiglot_solved=')) {
                                         const match = window.location.hash.match(/visiglot_solved=([^&]+)/);
-                                        if (match) return { status: 'solved', token: decodeURIComponent(match[1]) };
+                                        if (match) {
+                                            const t = decodeURIComponent(match[1]).trim();
+                                            if (t.length > 20) return { status: 'solved', token: t };
+                                        }
                                     }
+                                    // 4. Pole odpowiedzi reCAPTCHA
                                     const el = document.querySelector('input[name="g-recaptcha-response"], textarea[name="g-recaptcha-response"], #g-recaptcha-response');
-                                    if (el && el.value && el.value.length > 20) {
-                                        return { status: 'solved', token: el.value };
+                                    if (el && el.value && el.value.trim().length > 20) {
+                                        return { status: 'solved', token: el.value.trim() };
                                     }
+                                    // 5. Własność captchaToken na vs-app
+                                    const vsApp = document.querySelector('vs-app');
+                                    if (vsApp && vsApp.captchaToken && vsApp.captchaToken.length > 20) {
+                                        return { status: 'solved', token: vsApp.captchaToken };
+                                    }
+                                    // 6. Własność captchaToken na cloud-demo-captcha
+                                    const root = vsApp && vsApp.shadowRoot ? vsApp.shadowRoot : document;
+                                    const captcha = root.querySelector('cloud-demo-captcha');
+                                    if (captcha && captcha.captchaToken && captcha.captchaToken.length > 20) {
+                                        return { status: 'solved', token: captcha.captchaToken };
+                                    }
+                                    // 7. Globalna instancja grecaptcha
+                                    if (typeof grecaptcha !== 'undefined' && grecaptcha.getResponse) {
+                                        try {
+                                            const r = grecaptcha.getResponse();
+                                            if (r && r.trim().length > 20) return { status: 'solved', token: r.trim() };
+                                        } catch(e) {}
+                                    }
+
                                     return { 
                                         status: 'waiting', 
                                         injected: !!window.__visiglotInjected 
@@ -136,32 +171,43 @@ impl CaptchaResolverPlugin {
                             "#;
 
                             if let Ok(val) = CdpBrowserManager::evaluate_js(&ws_clone, check_expr).await {
+                                consecutive_errors = 0;
                                 if let Some(status) = val.get("status").and_then(|s| s.as_str()) {
                                     if status == "solved" {
                                         if let Some(tok_val) = val.get("token").and_then(|t| t.as_str()) {
                                             let tok = tok_val.trim();
-                                            if !tok.is_empty() {
-                                                log::info!("[CaptchaResolver] Wykryto rozwiązanie reCAPTCHA przez CDP! Długość: {}", tok.len());
+                                            if tok.len() > 20 {
+                                                log::info!("[CaptchaResolver] Wykryto rozwiązanie reCAPTCHA przez CDP! Długość tokenu: {}", tok.len());
                                                 if let Ok(mut lock) = SOLVED_TOKEN.write() {
                                                     *lock = Some(tok.to_string());
                                                 }
-                                                tokio::time::sleep(Duration::from_millis(400)).await;
+                                                // Próba zamknięcia okna przeglądarki
+                                                let _ = CdpBrowserManager::evaluate_js(&ws_clone, "window.close()").await;
+                                                tokio::time::sleep(Duration::from_millis(300)).await;
                                                 Self::close_active();
                                                 break;
                                             }
                                         }
                                     } else if status == "waiting" {
                                         let injected = val.get("injected").and_then(|b| b.as_bool()).unwrap_or(false);
-                                        // Jeśli skrypt nie jest jeszcze wstrzyknięty (np. świeżo załadowana strona po nawigacji), wstrzyknij go ponownie
+                                        // Jeśli skrypt nie jest jeszcze wstrzyknięty, wstrzyknij ponownie
                                         if !injected && (i % 3 == 0) {
                                             log::debug!("[CaptchaResolver] Ponowna iniekcja skryptu (krok {})...", i);
                                             let _ = CdpBrowserManager::evaluate_js(&ws_clone, init_script).await;
                                         }
                                     }
                                 }
-                            } else if i % 4 == 0 {
-                                // Strona mogła być w trakcie nawigacji lub przeładowania
-                                let _ = CdpBrowserManager::evaluate_js(&ws_clone, init_script).await;
+                            } else {
+                                consecutive_errors += 1;
+                                if consecutive_errors > 20 {
+                                    // Przeglądarka została zamknięta przez użytkownika
+                                    log::info!("[CaptchaResolver] Okno przeglądarki zostało zamknięte (brak połączenia CDP).");
+                                    Self::close_active();
+                                    break;
+                                }
+                                if i % 4 == 0 {
+                                    let _ = CdpBrowserManager::evaluate_js(&ws_clone, init_script).await;
+                                }
                             }
                         }
                     });
@@ -175,7 +221,7 @@ impl CaptchaResolverPlugin {
                 }
             }
             "poll" => {
-                let token_opt = SOLVED_TOKEN.write().ok().and_then(|mut lock| lock.take());
+                let token_opt = SOLVED_TOKEN.read().ok().and_then(|lock| lock.clone());
                 let result = token_opt.unwrap_or_default();
                 ROk(RString::from(result))
             }
