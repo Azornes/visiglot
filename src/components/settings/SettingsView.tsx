@@ -38,8 +38,10 @@ import {
   Download,
   ChevronDown,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings } from '../../types';
 import { api } from '../../api/tauri';
+import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
+import { NativePluginsCard } from './NativePluginsCard';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -59,6 +61,7 @@ import { EngineIcon } from '../common/EngineIcons';
 import { HotkeyRecorder } from '../common/HotkeyRecorder';
 import {
   buildTranslationSelectGroups,
+  buildSpeechSelectGroups,
   cleanPluginName,
   areOcrIdsEquivalent,
   getPluginExecutionMethod,
@@ -73,6 +76,7 @@ import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages'
 import { setSettingField } from '../../utils/settings';
 import { ThemePickerDropdown } from './ThemePickerDropdown';
 import { FontPickerDropdown, FontStylePickerDropdown, type FontStyleOption } from './FontPickerDropdown';
+import { ColorPresetDropdown } from './ColorPresetDropdown';
 import type { SystemFontFamily } from '../../types';
 import {
   THEME_PRESETS,
@@ -96,8 +100,28 @@ export type SettingsTabId =
   | 'llm'
   | 'subtitles'
   | 'speech'
+  | 'tts'
   | 'plugins'
   | 'diagnostics';
+
+const DEFAULT_TTS_SETTINGS: TtsSettings = {
+  active_provider: 'web_speech',
+  voice: 'default',
+  speed: 1.0,
+  pitch: 1.0,
+  volume: 1.0,
+  auto_read_ocr: false,
+  auto_read_translation: false,
+  auto_read_clipboard: false,
+  openai_api_key: '',
+  openai_model: 'tts-1',
+  openai_voice: 'alloy',
+  custom_endpoint: '',
+  custom_model: '',
+  piper_voice: 'pl_PL-gosia-medium',
+  piper_models_dir: '',
+  pocket_tier: '18.2m',
+};
 
 const DEFAULT_LLM_SETTINGS: LlmSettings = {
   api_url: 'https://api.openai.com/v1',
@@ -224,23 +248,35 @@ export const SettingsView = ({
       model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
       translation_model: settings.llm?.translation_model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.translation_model,
     },
+    tts: {
+      ...DEFAULT_TTS_SETTINGS,
+      ...(settings.tts || {}),
+    },
   }));
   const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const [currentPreset, setCurrentPreset] = useState<ThemePresetId>(() => {
-    const raw = (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || (settings.ui?.theme_preset as ThemePresetId) || 'visiglot';
+    const raw = (settings.ui?.theme_preset as ThemePresetId) || (localStorage.getItem('ocr_theme_preset') as ThemePresetId) || 'visiglot';
     return (raw as string) === 'paper' ? 'visiglot' : raw;
   });
   const [currentAccent, setCurrentAccent] = useState<string>(() => {
-    return localStorage.getItem('ocr_accent') || settings.ui?.accent_color || '#d97757';
+    return settings.ui?.accent_color || localStorage.getItem('ocr_accent') || '#d97757';
   });
   const [currentBg, setCurrentBg] = useState<string>(() => {
-    return localStorage.getItem('ocr_bg') || settings.ui?.bg_color || '#191918';
+    if (settings.ui?.bg_color) return settings.ui.bg_color;
+    const stored = localStorage.getItem('ocr_bg');
+    if (stored) return stored;
+    const isLight = settings.ui?.theme === 'light';
+    return isLight ? '#faf9f5' : '#191918';
   });
   const [currentFg, setCurrentFg] = useState<string>(() => {
-    return localStorage.getItem('ocr_fg') || settings.ui?.fg_color || '#faf9f5';
+    if (settings.ui?.fg_color) return settings.ui.fg_color;
+    const stored = localStorage.getItem('ocr_fg');
+    if (stored) return stored;
+    const isLight = settings.ui?.theme === 'light';
+    return isLight ? '#1f1e1b' : '#faf9f5';
   });
   const [isAdvancedAppearanceOpen, setIsAdvancedAppearanceOpen] = useState(false);
 
@@ -262,14 +298,43 @@ export const SettingsView = ({
     return getPresetPalette(currentPresetObj, effectiveMode);
   }, [currentPresetObj, formData.ui.theme]);
 
+  const prevSettingsUiRef = useRef<AppSettings['ui'] | undefined>(settings.ui);
+
   // Synchronize internal appearance state when settings.ui changes externally (e.g. sidebar theme toggle)
   useEffect(() => {
-    if (!settings.ui) return;
-    const incomingTheme = settings.ui.theme;
-    if (incomingTheme && incomingTheme !== formData.ui.theme) {
+    const prevUi = prevSettingsUiRef.current;
+    prevSettingsUiRef.current = settings.ui;
+
+    if (!settings.ui || !prevUi) return;
+
+    const themeChanged = settings.ui.theme !== prevUi.theme;
+    const presetChanged = settings.ui.theme_preset !== prevUi.theme_preset;
+    const accentChanged = settings.ui.accent_color !== prevUi.accent_color;
+    const bgChanged = settings.ui.bg_color !== prevUi.bg_color;
+    const fgChanged = settings.ui.fg_color !== prevUi.fg_color;
+    const fontChanged = settings.ui.font_family !== prevUi.font_family;
+    const styleChanged = settings.ui.ui_font_style !== prevUi.ui_font_style;
+    const sizeChanged = settings.ui.ui_font_size !== prevUi.ui_font_size;
+    const codeSizeChanged = settings.ui.code_font_size !== prevUi.code_font_size;
+    const contrastChanged = settings.ui.contrast !== prevUi.contrast;
+    const separateChanged = settings.ui.separate_light_dark !== prevUi.separate_light_dark;
+
+    if (
+      themeChanged ||
+      presetChanged ||
+      accentChanged ||
+      bgChanged ||
+      fgChanged ||
+      fontChanged ||
+      styleChanged ||
+      sizeChanged ||
+      codeSizeChanged ||
+      contrastChanged ||
+      separateChanged
+    ) {
+      const incomingTheme = settings.ui.theme || 'dark';
       const activePresetId =
         (settings.ui.theme_preset as ThemePresetId) ||
-        (formData.ui.theme_preset as ThemePresetId) ||
         currentPreset ||
         'visiglot';
       const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
@@ -303,17 +368,7 @@ export const SettingsView = ({
         },
       }));
     }
-  }, [
-    settings.ui,
-    settings.ui?.theme,
-    settings.ui?.theme_preset,
-    settings.ui?.accent_color,
-    settings.ui?.bg_color,
-    settings.ui?.fg_color,
-    currentPreset,
-    formData.ui.theme,
-    formData.ui.theme_preset,
-  ]);
+  }, [settings.ui, currentPreset]);
 
   // Persistent Settings Sidebar Width with clamp and localStorage
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
@@ -471,7 +526,7 @@ export const SettingsView = ({
   const bgPickerRef = useRef<HTMLInputElement>(null);
   const fgPickerRef = useRef<HTMLInputElement>(null);
 
-  type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech';
+  type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech' | 'tts';
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
   type PluginFormatFilter = 'all' | 'native' | 'dynamic';
   const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginFormatFilter>('all');
@@ -490,8 +545,8 @@ export const SettingsView = ({
     applyThemeToDom(formData.ui);
   }, []);
 
-  const handleModeSelect = useCallback((mode: 'system' | 'light' | 'dark') => {
-    setFormData((prev) => {
+  const handleModeSelect = useCallback(
+    (mode: 'system' | 'light' | 'dark') => {
       const effectiveMode: 'dark' | 'light' =
         mode === 'light'
           ? 'light'
@@ -503,7 +558,7 @@ export const SettingsView = ({
               ? 'dark'
               : 'light';
 
-      const activePresetId = (prev.ui.theme_preset as ThemePresetId) || currentPreset || 'visiglot';
+      const activePresetId = (formData.ui.theme_preset as ThemePresetId) || currentPreset || 'visiglot';
       const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
       const palette = getPresetPalette(preset, effectiveMode);
 
@@ -512,7 +567,7 @@ export const SettingsView = ({
       setCurrentFg(palette.fgHeading);
 
       const nextUi = {
-        ...prev.ui,
+        ...formData.ui,
         theme: mode,
         theme_preset: activePresetId,
         accent_color: palette.accent,
@@ -520,34 +575,50 @@ export const SettingsView = ({
         fg_color: palette.fgHeading,
       };
       applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
-    });
-  }, [currentPreset]);
+      prevSettingsUiRef.current = nextUi;
+
+      setFormData((prev) => {
+        const next = { ...prev, ui: nextUi };
+        onUpdateSettings(next);
+        return next;
+      });
+    },
+    [formData.ui, currentPreset, onUpdateSettings]
+  );
 
   const handleAccentChange = (accent: string) => {
     setCurrentAccent(accent);
+    const nextUi = { ...formData.ui, accent_color: accent };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, accent_color: accent };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleBgChange = (bg: string) => {
     setCurrentBg(bg);
+    const nextUi = { ...formData.ui, bg_color: bg };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, bg_color: bg };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleFgChange = (fg: string) => {
     setCurrentFg(fg);
+    const nextUi = { ...formData.ui, fg_color: fg };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, fg_color: fg };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
@@ -555,175 +626,220 @@ export const SettingsView = ({
     setCurrentPreset(preset);
     const matched = THEME_PRESETS.find((p) => p.id === preset);
     if (matched) {
-      setFormData((prev) => {
-        const currentMode = prev.ui.theme || 'dark';
-        const effectiveMode: 'dark' | 'light' =
-          currentMode === 'light'
-            ? 'light'
-            : currentMode === 'dark'
+      const currentMode = formData.ui.theme || 'dark';
+      const effectiveMode: 'dark' | 'light' =
+        currentMode === 'light'
+          ? 'light'
+          : currentMode === 'dark'
+            ? 'dark'
+            : typeof window !== 'undefined' &&
+                window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
               ? 'dark'
-              : typeof window !== 'undefined' &&
-                  window.matchMedia &&
-                  window.matchMedia('(prefers-color-scheme: dark)').matches
-                ? 'dark'
-                : 'light';
+              : 'light';
 
-        const palette = getPresetPalette(matched, effectiveMode);
+      const palette = getPresetPalette(matched, effectiveMode);
 
-        setCurrentAccent(palette.accent);
-        setCurrentBg(palette.bg);
-        setCurrentFg(palette.fgHeading);
+      setCurrentAccent(palette.accent);
+      setCurrentBg(palette.bg);
+      setCurrentFg(palette.fgHeading);
 
-        const nextUi = {
-          ...prev.ui,
-          theme: currentMode, // Preserves active mode, does NOT force matched.theme!
-          theme_preset: preset,
-          accent_color: palette.accent,
-          bg_color: palette.bg,
-          fg_color: palette.fgHeading,
-        };
-        applyThemeToDom(nextUi);
-        return { ...prev, ui: nextUi };
+      const nextUi = {
+        ...formData.ui,
+        theme: currentMode,
+        theme_preset: preset,
+        accent_color: palette.accent,
+        bg_color: palette.bg,
+        fg_color: palette.fgHeading,
+      };
+      applyThemeToDom(nextUi);
+      prevSettingsUiRef.current = nextUi;
+      setFormData((prev) => {
+        const next = { ...prev, ui: nextUi };
+        onUpdateSettings(next);
+        return next;
       });
     }
   };
 
   const handleFontFamilyChange = (font: string) => {
+    const familyStyles = getStylesForFamily(font);
+    const currentStyle = formData.ui.ui_font_style || '';
+    const hasCurrent = familyStyles.some(
+      (s) =>
+        s.value.toLowerCase() === currentStyle.toLowerCase() ||
+        s.label.toLowerCase() === currentStyle.toLowerCase()
+    );
+    const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
+    const nextUi = { ...formData.ui, font_family: font, ui_font_style: nextStyle };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const familyStyles = getStylesForFamily(font);
-      const currentStyle = prev.ui.ui_font_style || '';
-      const hasCurrent = familyStyles.some(
-        (s) =>
-          s.value.toLowerCase() === currentStyle.toLowerCase() ||
-          s.label.toLowerCase() === currentStyle.toLowerCase()
-      );
-      const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
-      const nextUi = { ...prev.ui, font_family: font, ui_font_style: nextStyle };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleUiFontSizeChange = (size: number) => {
     const validSize = Math.max(10, Math.min(24, size || 14));
+    const nextUi = { ...formData.ui, ui_font_size: validSize };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, ui_font_size: validSize };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleCodeFontSizeChange = (size: number) => {
     const validSize = Math.max(8, Math.min(22, size || 12));
+    const nextUi = { ...formData.ui, code_font_size: validSize };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, code_font_size: validSize };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleMotionChange = (motion: 'system' | 'enabled' | 'disabled') => {
+    const nextUi = { ...formData.ui, reduce_motion: motion };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, reduce_motion: motion };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleSeparateLightDarkChange = (val: boolean) => {
+    const nextUi = { ...formData.ui, separate_light_dark: val };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, separate_light_dark: val };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleUiFontStyleChange = (style: string) => {
+    const nextUi = { ...formData.ui, ui_font_style: style };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, ui_font_style: style };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleContentFontChange = (font: string) => {
+    const resolvedFamily = font === 'same_as_ui' ? (formData.ui.font_family || 'system') : font;
+    const familyStyles = getStylesForFamily(resolvedFamily);
+    const currentStyle = formData.ui.content_font_style || '';
+    const hasCurrent = familyStyles.some(
+      (s) =>
+        s.value.toLowerCase() === currentStyle.toLowerCase() ||
+        s.label.toLowerCase() === currentStyle.toLowerCase()
+    );
+    const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
+    const nextUi = { ...formData.ui, content_font: font, content_font_style: nextStyle };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const resolvedFamily = font === 'same_as_ui' ? (prev.ui.font_family || 'system') : font;
-      const familyStyles = getStylesForFamily(resolvedFamily);
-      const currentStyle = prev.ui.content_font_style || '';
-      const hasCurrent = familyStyles.some(
-        (s) =>
-          s.value.toLowerCase() === currentStyle.toLowerCase() ||
-          s.label.toLowerCase() === currentStyle.toLowerCase()
-      );
-      const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
-      const nextUi = { ...prev.ui, content_font: font, content_font_style: nextStyle };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleContentFontStyleChange = (style: string) => {
+    const nextUi = { ...formData.ui, content_font_style: style };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, content_font_style: style };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleCodeFontChange = (font: string) => {
+    const familyStyles = getStylesForFamily(font);
+    const currentStyle = formData.ui.code_font_style || '';
+    const hasCurrent = familyStyles.some(
+      (s) =>
+        s.value.toLowerCase() === currentStyle.toLowerCase() ||
+        s.label.toLowerCase() === currentStyle.toLowerCase()
+    );
+    const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
+    const nextUi = { ...formData.ui, code_font: font, code_font_style: nextStyle };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const familyStyles = getStylesForFamily(font);
-      const currentStyle = prev.ui.code_font_style || '';
-      const hasCurrent = familyStyles.some(
-        (s) =>
-          s.value.toLowerCase() === currentStyle.toLowerCase() ||
-          s.label.toLowerCase() === currentStyle.toLowerCase()
-      );
-      const nextStyle = hasCurrent ? currentStyle : (familyStyles[0]?.value || 'Regular');
-      const nextUi = { ...prev.ui, code_font: font, code_font_style: nextStyle };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleCodeFontStyleChange = (style: string) => {
+    const nextUi = { ...formData.ui, code_font_style: style };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, code_font_style: style };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleTranslucentSidebarChange = (val: boolean) => {
+    const nextUi = { ...formData.ui, translucent_sidebar: val };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, translucent_sidebar: val };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleContrastChange = (val: number) => {
+    const nextUi = { ...formData.ui, contrast: val };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, contrast: val };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handleDiffMarkersChange = (markers: 'color' | 'signs') => {
+    const nextUi = { ...formData.ui, diff_markers: markers };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, diff_markers: markers };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
   const handlePointerCursorsChange = (val: boolean) => {
+    const nextUi = { ...formData.ui, use_pointer_cursors: val };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = { ...prev.ui, use_pointer_cursors: val };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
@@ -732,13 +848,16 @@ export const SettingsView = ({
   }, [formData.ui]);
 
   const handleResetAdvancedAppearance = () => {
+    const nextUi = {
+      ...formData.ui,
+      ...DEFAULT_ADVANCED_UI_SETTINGS,
+    };
+    applyThemeToDom(nextUi);
+    prevSettingsUiRef.current = nextUi;
     setFormData((prev) => {
-      const nextUi = {
-        ...prev.ui,
-        ...DEFAULT_ADVANCED_UI_SETTINGS,
-      };
-      applyThemeToDom(nextUi);
-      return { ...prev, ui: nextUi };
+      const next = { ...prev, ui: nextUi };
+      onUpdateSettings(next);
+      return next;
     });
   };
 
@@ -825,6 +944,16 @@ export const SettingsView = ({
       .trim();
     return clean ? clean : 'STT';
   }, [normalizedSpeechProvider]);
+
+  const ttsBadge = useMemo(() => {
+    const p = (formData.tts?.active_provider || 'web_speech').toLowerCase();
+    if (p === 'web_speech' || p === 'system') return 'System';
+    if (p.includes('piper')) return 'Piper';
+    if (p.includes('pocket')) return 'Pocket';
+    if (p.includes('openai')) return 'OpenAI';
+    if (p.includes('custom')) return 'HTTP';
+    return cleanPluginName(formData.tts.active_provider);
+  }, [formData.tts?.active_provider]);
 
   const normalizedTranslationProvider = (() => {
     const p = formData.translation.active_provider;
@@ -921,6 +1050,28 @@ export const SettingsView = ({
   const nativeSpeechPlugins = useMemo(
     () => nativePlugins.filter((p) => p.has_speech),
     [nativePlugins]
+  );
+
+  const nativeTtsPlugins = useMemo(
+    () => nativePlugins.filter((p) => p.has_tts),
+    [nativePlugins]
+  );
+
+  const speechSelectGroups = useMemo(
+    () =>
+      buildSpeechSelectGroups({
+        nativePlugins: nativeSpeechPlugins,
+        disabledPlugins: formData.disabled_plugins,
+        groqApiKey: formData.speech.groq_api_key,
+        openaiApiKey: formData.speech.openai_api_key,
+        hideUnready: false,
+      }),
+    [
+      nativeSpeechPlugins,
+      formData.disabled_plugins,
+      formData.speech.groq_api_key,
+      formData.speech.openai_api_key,
+    ]
   );
 
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
@@ -1488,12 +1639,152 @@ export const SettingsView = ({
     return () => {
       stopMicTest();
       stopSttTest();
+      cancelSpeech();
     };
   }, [stopMicTest, stopSttTest]);
 
+  // TTS Test State
+  const [isTestingTts, setIsTestingTts] = useState(false);
+  const [ttsTestText, setTtsTestText] = useState(
+    'Witaj! To jest próbka syntezy mowy w programie Visiglot.'
+  );
+  const [ttsFeedback, setTtsFeedback] = useState<{
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+    action?: {
+      label: string;
+      onClick: () => void;
+    };
+  } | null>(null);
+  const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
 
+  useEffect(() => {
+    const loadVoices = () => {
+      const v = getWebSpeechVoices();
+      if (v && v.length > 0) {
+        setSystemVoices(v);
+      }
+    };
+    loadVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  }, []);
 
-  const isTranslatorPluginSelected = (plugin: NativePluginInfo) => {
+  const handleToggleTtsTest = async () => {
+    if (isTestingTts) {
+      cancelSpeech();
+      setIsTestingTts(false);
+      return;
+    }
+
+    setIsTestingTts(true);
+    setTtsFeedback(null);
+
+    const provider = formData.tts.active_provider || 'web_speech';
+    const lang = formData.speech.language || 'pl';
+
+    try {
+      if (provider === 'web_speech' || provider === 'WebSpeech' || provider === 'system') {
+        const started = speakText(ttsTestText, {
+          langCode: lang,
+          speed: formData.tts.speed,
+          pitch: formData.tts.pitch,
+          volume: formData.tts.volume,
+          voice: formData.tts.voice,
+          onEnd: () => {
+            setIsTestingTts(false);
+            setTtsFeedback({
+              type: 'success',
+              title: 'Odtworzono pomyślnie',
+              message: 'Web Speech API zakończyło odczytywanie tekstu testowego.',
+            });
+          },
+          onError: (err: unknown) => {
+            setIsTestingTts(false);
+            setTtsFeedback({
+              type: 'error',
+              title: 'Błąd Web Speech',
+              message: String(err),
+            });
+          },
+        });
+
+        if (!started) {
+          setIsTestingTts(false);
+          setTtsFeedback({
+            type: 'error',
+            title: 'Nie można uruchomić syntezy',
+            message: 'Silnik Web Speech API nie jest dostępny w bieżącym środowisku.',
+          });
+        }
+      } else {
+        const t0 = performance.now();
+        const res = await api.synthesizeSpeech(
+          ttsTestText,
+          lang,
+          provider,
+          formData.tts.voice,
+          formData.tts.speed
+        );
+        const elapsed = Math.round(performance.now() - t0);
+
+        if (!res.audio_base64) {
+          setIsTestingTts(false);
+          setTtsFeedback({
+            type: 'error',
+            title: 'Brak strumienia audio',
+            message:
+              res.message ||
+              'Silnik nie zwrócił danych dźwiękowych. Upewnij się, że wymagane pliki modeli lub klucze API są skonfigurowane.',
+          });
+          return;
+        }
+
+        const mime = res.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+        const audio = new Audio(`data:${mime};base64,${res.audio_base64}`);
+        audio.volume = Math.max(0, Math.min(1, formData.tts.volume));
+        audio.playbackRate = Math.max(0.25, Math.min(4.0, formData.tts.speed));
+
+        audio.onended = () => {
+          setIsTestingTts(false);
+          setTtsFeedback({
+            type: 'success',
+            title: 'Synteza udana',
+            message: `Wygenerowano próbkę audio w ${elapsed} ms (${res.format.toUpperCase()}, ${res.sample_rate} Hz).`,
+          });
+        };
+
+        audio.onerror = (e) => {
+          setIsTestingTts(false);
+          setTtsFeedback({
+            type: 'error',
+            title: 'Błąd odtwarzacza audio',
+            message: `Nie udało się odtworzyć wygenerowanego dźwięku: ${String(e)}`,
+          });
+        };
+
+        await audio.play();
+      }
+    } catch (err) {
+      setIsTestingTts(false);
+      setTtsFeedback({
+        type: 'error',
+        title: 'Błąd syntezy mowy',
+        message: String(err),
+      });
+    }
+  };
+
+  const isTtsPluginSelected = useCallback((plugin: NativePluginInfo) => {
+    return (
+      formData.tts.active_provider === plugin.id ||
+      formData.tts.active_provider === `plugin:${plugin.id}`
+    );
+  }, [formData.tts.active_provider]);
+
+  const isTranslatorPluginSelected = useCallback((plugin: NativePluginInfo) => {
     return (
       formData.translation.active_provider === `plugin:${plugin.id}` ||
       formData.translation.active_provider === plugin.id ||
@@ -1502,14 +1793,14 @@ export const SettingsView = ({
       (plugin.id === 'custom_llm_translator' && normalizedTranslationProvider === 'CustomLLM') ||
       ((plugin.id === 'grok_translator' || plugin.id === 'grok_translator_plugin') && normalizedTranslationProvider === 'Grok')
     );
-  };
+  }, [formData.translation.active_provider, normalizedTranslationProvider]);
 
-  const isOcrPluginSelected = (plugin: NativePluginInfo) => {
+  const isOcrPluginSelected = useCallback((plugin: NativePluginInfo) => {
     const active = formData.ocr.active_engine || 'windows_ocr';
     return areOcrIdsEquivalent(active, plugin.id);
-  };
+  }, [formData.ocr.active_engine]);
 
-  const isSpeechPluginSelected = (plugin: NativePluginInfo) => {
+  const isSpeechPluginSelected = useCallback((plugin: NativePluginInfo) => {
     return (
       (plugin.id === 'groq_whisper' && normalizedSpeechProvider === 'GroqWhisper') ||
       (plugin.id === 'openai_whisper' && normalizedSpeechProvider === 'OpenAIWhisper') ||
@@ -1517,7 +1808,7 @@ export const SettingsView = ({
       formData.speech.active_provider === `plugin:${plugin.id}` ||
       formData.speech.active_provider === plugin.id
     );
-  };
+  }, [formData.speech.active_provider, normalizedSpeechProvider]);
 
   const getPluginDeveloper = (id: string, author?: string): string => {
     if (author) return author;
@@ -1555,7 +1846,13 @@ export const SettingsView = ({
     return 'Visiglot Plugin Team';
   };
 
-  const getPluginMethods = (type: 'native' | 'dynamic', category: 'ocr' | 'translator' | 'speech', id: string): string => {
+  const getPluginMethods = (type: 'native' | 'dynamic', category: 'ocr' | 'translator' | 'speech' | 'tts', id: string): string => {
+    if (category === 'tts') {
+      if (id.includes('piper')) return 'Neuronowy lektor VITS ONNX, Lokalne generowanie próbek PCM WAV, 0 ms do sieci';
+      if (id.includes('pocket')) return 'Ultralekki model Kyutai Labs (1.9M-18.2M), Niskie zużycie RAM, Lokalne audio';
+      if (id.includes('openai')) return 'OpenAI Audio Speech API, tts-1 / tts-1-hd, Studyjna jakość głosu';
+      return 'Natywna synteza mowy C-ABI, Buforowanie audio RIFF WAVE';
+    }
     if (category === 'ocr') {
       if (id === 'windows_ocr') return 'In-Place HUD Zero-Copy (0 ms), Bitmap direct scan, Windows Media OCR';
       if (id.includes('google')) return 'Google Cloud Vision REST API, Detekcja akapitów i orientacji tekstu';
@@ -1601,7 +1898,7 @@ export const SettingsView = ({
     name: string;
     description: string;
     type: 'native' | 'dynamic';
-    category: 'ocr' | 'translator' | 'speech';
+    category: 'ocr' | 'translator' | 'speech' | 'tts';
     originBadge: string;
     categoryBadge: string;
     methodBadge: {
@@ -1776,6 +2073,51 @@ export const SettingsView = ({
       });
     });
 
+    // 3b. Native TTS plugins
+    const seenTts = new Set<string>();
+    nativeTtsPlugins.forEach((p) => {
+      const cleanName = cleanPluginName(p.name).toLowerCase();
+      if (seenTts.has(cleanName) || seenTts.has(p.id.toLowerCase())) return;
+      seenTts.add(cleanName);
+      seenTts.add(p.id.toLowerCase());
+
+      const isSelected = isTtsPluginSelected(p);
+      const isPluginDisabled = (formData.disabled_plugins || []).includes(p.id);
+      const friendlyDesc =
+        p.id === 'piper_tts'
+          ? 'Neuronowy lektor offline Piper VITS ONNX dla języka polskiego i innych'
+          : p.id === 'pocket_tts'
+          ? 'Ultralekka neuronowa synteza mowy Pocket TTS od Kyutai Labs (1.9M-18.2M)'
+          : `Natywny moduł syntezy mowy TTS C-ABI (${p.file_name})`;
+
+      const methodMeta = getPluginExecutionMethod(p.id, 'tts', 'native');
+
+      items.push({
+        uniqueKey: `native:tts:${p.id}`,
+        id: p.id,
+        name: cleanPluginName(p.name),
+        description: friendlyDesc,
+        type: 'native',
+        category: 'tts',
+        originBadge: '.DLL (C-ABI)',
+        categoryBadge: 'Synteza TTS',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
+        enabled: !isPluginDisabled,
+        isActiveMain: isSelected,
+        icon: <EngineIcon id={p.id} name={p.name} category="tts" size={22} />,
+        developer: getPluginDeveloper(p.id),
+        version: '1.0.0 (abi_stable)',
+        fileName: p.file_name || `${p.id}.dll`,
+        filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
+        verificationStatus: 'STABLE C-ABI (Wbudowany)',
+        supportedMethods: getPluginMethods('native', 'tts', p.id),
+        onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
+      });
+    });
+
     // 4. Dynamic Translators (QuickJS)
     dynamicTranslators.forEach((p) => {
       const isSelected =
@@ -1846,18 +2188,20 @@ export const SettingsView = ({
     nativeOcrPlugins,
     nativeTranslatorPlugins,
     nativeSpeechPlugins,
+    nativeTtsPlugins,
     dynamicTranslators,
     dynamicOcrEngines,
     formData.ocr.active_engine,
     formData.translation.active_provider,
     formData.speech.active_provider,
+    formData.tts.active_provider,
     formData.disabled_plugins,
     isOcrPluginSelected,
     isTranslatorPluginSelected,
     isSpeechPluginSelected,
+    isTtsPluginSelected,
     handleToggleNativePlugin,
     handleToggleTranslatorEngine,
-    handleToggleOcrEngine,
     handleToggleOcrEngine,
   ]);
 
@@ -1871,7 +2215,8 @@ export const SettingsView = ({
     const ocr = allPluginItems.filter((p) => p.category === 'ocr').length;
     const translator = allPluginItems.filter((p) => p.category === 'translator').length;
     const speech = allPluginItems.filter((p) => p.category === 'speech').length;
-    return { total, ocr, translator, speech };
+    const tts = allPluginItems.filter((p) => p.category === 'tts').length;
+    return { total, ocr, translator, speech, tts };
   }, [allPluginItems]);
 
   const categoryFilteredItems = useMemo(() => {
@@ -1879,6 +2224,7 @@ export const SettingsView = ({
       if (pluginCategoryFilter === 'ocr' && item.category !== 'ocr') return false;
       if (pluginCategoryFilter === 'translator' && item.category !== 'translator') return false;
       if (pluginCategoryFilter === 'speech' && item.category !== 'speech') return false;
+      if (pluginCategoryFilter === 'tts' && item.category !== 'tts') return false;
       return true;
     });
   }, [allPluginItems, pluginCategoryFilter]);
@@ -1956,6 +2302,10 @@ export const SettingsView = ({
           ...formData.speech,
           active_provider: normalizedSpeechProvider as AppSettings['speech']['active_provider'],
         },
+        tts: {
+          ...DEFAULT_TTS_SETTINGS,
+          ...(formData.tts || {}),
+        },
       };
       await api.saveSettings(sanitizedData);
       onUpdateSettings(sanitizedData);
@@ -1977,15 +2327,34 @@ export const SettingsView = ({
         model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
         translation_model: settings.llm?.translation_model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.translation_model,
       },
+      tts: {
+        ...DEFAULT_TTS_SETTINGS,
+        ...(settings.tts || {}),
+      },
     });
     const parsed = parseFloat(settings.ui?.scaling || '100%');
     document.documentElement.style.zoom = !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';
     if (settings.ui) {
       applyThemeToDom(settings.ui);
-      setCurrentPreset((settings.ui.theme_preset as ThemePresetId) || 'chatgpt');
-      setCurrentAccent(settings.ui.accent_color || '#3b82f6');
-      setCurrentBg(settings.ui.bg_color || '#181818');
-      setCurrentFg(settings.ui.fg_color || '#ffffff');
+      const activePresetId = (settings.ui.theme_preset as ThemePresetId) || 'visiglot';
+      const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
+      const incomingTheme = settings.ui.theme || 'dark';
+      const effectiveMode: 'dark' | 'light' =
+        incomingTheme === 'light'
+          ? 'light'
+          : incomingTheme === 'dark'
+            ? 'dark'
+            : typeof window !== 'undefined' &&
+                window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      const palette = getPresetPalette(preset, effectiveMode);
+      setCurrentPreset(activePresetId);
+      setCurrentAccent(settings.ui.accent_color || palette.accent);
+      setCurrentBg(settings.ui.bg_color || palette.bg);
+      setCurrentFg(settings.ui.fg_color || palette.fgHeading);
+      prevSettingsUiRef.current = settings.ui;
     }
   };
 
@@ -2081,6 +2450,13 @@ export const SettingsView = ({
             badge: speechBadge,
             keywords: ['mowa', 'stt', 'transkrypcja', 'speech', 'mikrofon', 'whisper', 'groq', 'audio', 'edge'],
           },
+          {
+            id: 'tts' as const,
+            label: 'Synteza mowy (TTS)',
+            icon: Volume2,
+            badge: ttsBadge,
+            keywords: ['tts', 'synteza', 'mowa', 'lektor', 'głos', 'czytanie', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
+          },
         ],
       },
       {
@@ -2090,7 +2466,7 @@ export const SettingsView = ({
             id: 'plugins' as const,
             label: 'Wtyczki i Rozszerzenia',
             icon: Cpu,
-            badge: (nativeTranslatorPlugins.length + nativeOcrPlugins.length + nativeSpeechPlugins.length) || null,
+            badge: (nativeTranslatorPlugins.length + nativeOcrPlugins.length + nativeSpeechPlugins.length + nativeTtsPlugins.length) || null,
             keywords: ['wtyczki', 'plugins', 'dll', 'rozszerzenia', 'skrypty', 'quickjs'],
           },
           {
@@ -2107,9 +2483,11 @@ export const SettingsView = ({
       enabledOcrCount,
       dynamicTranslators.length,
       speechBadge,
+      ttsBadge,
       nativeTranslatorPlugins.length,
       nativeOcrPlugins.length,
       nativeSpeechPlugins.length,
+      nativeTtsPlugins.length,
       formData.llm?.provider_preset,
     ]
   );
@@ -2574,31 +2952,21 @@ export const SettingsView = ({
                         className="w-3.5 h-3.5 rounded-full border border-black/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
                         style={{ backgroundColor: currentAccent }}
                       />
-                      <select
+                      <ColorPresetDropdown
                         value={currentAccent}
-                        onChange={(e) => {
-                          if (e.target.value === 'custom') {
-                            accentPickerRef.current?.click();
-                          } else {
-                            handleAccentChange(e.target.value);
-                          }
-                        }}
-                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                      >
-                        {ACCENT_PRESETS.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                        {!ACCENT_PRESETS.some((p) => p.value.toLowerCase() === currentAccent.toLowerCase()) && (
-                          <option value={currentAccent}>
-                            {currentPresetPalette && currentPresetPalette.accent.toLowerCase() === currentAccent.toLowerCase()
+                        onChange={handleAccentChange}
+                        presets={ACCENT_PRESETS}
+                        onCustomClick={() => accentPickerRef.current?.click()}
+                        customOptionLabel={
+                          !ACCENT_PRESETS.some((p) => p.value.toLowerCase() === currentAccent.toLowerCase())
+                            ? currentPresetPalette && currentPresetPalette.accent.toLowerCase() === currentAccent.toLowerCase()
                               ? `Domyślny motywu (${currentPresetObj.name} - ${currentAccent})`
-                              : `Własny (${currentAccent})`}
-                          </option>
-                        )}
-                        <option value="custom">Wybierz z palety...</option>
-                      </select>
+                              : `Własny (${currentAccent})`
+                            : undefined
+                        }
+                        title="Wybierz kolor akcentu"
+                        ariaLabel="Akcent"
+                      />
                     </div>
                   </div>
 
@@ -2620,31 +2988,21 @@ export const SettingsView = ({
                         className="w-3.5 h-3.5 rounded-full border border-white/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
                         style={{ backgroundColor: currentBg }}
                       />
-                      <select
+                      <ColorPresetDropdown
                         value={currentBg}
-                        onChange={(e) => {
-                          if (e.target.value === 'custom') {
-                            bgPickerRef.current?.click();
-                          } else {
-                            handleBgChange(e.target.value);
-                          }
-                        }}
-                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                      >
-                        {BG_PRESETS.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                        {!BG_PRESETS.some((p) => p.value.toLowerCase() === currentBg.toLowerCase()) && (
-                          <option value={currentBg}>
-                            {currentPresetPalette && currentPresetPalette.bg.toLowerCase() === currentBg.toLowerCase()
+                        onChange={handleBgChange}
+                        presets={BG_PRESETS}
+                        onCustomClick={() => bgPickerRef.current?.click()}
+                        customOptionLabel={
+                          !BG_PRESETS.some((p) => p.value.toLowerCase() === currentBg.toLowerCase())
+                            ? currentPresetPalette && currentPresetPalette.bg.toLowerCase() === currentBg.toLowerCase()
                               ? `Domyślny motywu (${currentPresetObj.name} - ${currentBg})`
-                              : `Własny (${currentBg})`}
-                          </option>
-                        )}
-                        <option value="custom">Wybierz z palety...</option>
-                      </select>
+                              : `Własny (${currentBg})`
+                            : undefined
+                        }
+                        title="Wybierz kolor tła"
+                        ariaLabel="Tło"
+                      />
                     </div>
                   </div>
 
@@ -2666,31 +3024,21 @@ export const SettingsView = ({
                         className="w-3.5 h-3.5 rounded-full border border-black/20 shadow-xs cursor-pointer hover:scale-110 transition-transform"
                         style={{ backgroundColor: currentFg }}
                       />
-                      <select
+                      <ColorPresetDropdown
                         value={currentFg}
-                        onChange={(e) => {
-                          if (e.target.value === 'custom') {
-                            fgPickerRef.current?.click();
-                          } else {
-                            handleFgChange(e.target.value);
-                          }
-                        }}
-                        className="form-select text-xs py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none cursor-pointer"
-                      >
-                        {FG_PRESETS.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                        {!FG_PRESETS.some((p) => p.value.toLowerCase() === currentFg.toLowerCase()) && (
-                          <option value={currentFg}>
-                            {currentPresetPalette && currentPresetPalette.fgHeading.toLowerCase() === currentFg.toLowerCase()
+                        onChange={handleFgChange}
+                        presets={FG_PRESETS}
+                        onCustomClick={() => fgPickerRef.current?.click()}
+                        customOptionLabel={
+                          !FG_PRESETS.some((p) => p.value.toLowerCase() === currentFg.toLowerCase())
+                            ? currentPresetPalette && currentPresetPalette.fgHeading.toLowerCase() === currentFg.toLowerCase()
                               ? `Domyślny motywu (${currentPresetObj.name} - ${currentFg})`
-                              : `Własny (${currentFg})`}
-                          </option>
-                        )}
-                        <option value="custom">Wybierz z palety...</option>
-                      </select>
+                              : `Własny (${currentFg})`
+                            : undefined
+                        }
+                        title="Wybierz kolor pierwszego planu"
+                        ariaLabel="Pierwszy plan"
+                      />
                     </div>
                   </div>
 
@@ -4420,17 +4768,15 @@ export const SettingsView = ({
                   description="Wybierz dostawcę transkrypcji mowy"
                   tooltipText={t('tooltips.speechTranscriptionConfig')}
                   control={
-                    <select
+                    <SearchableSelect
+                      id="active-speech-provider"
                       value={formData.speech.active_provider}
-                      onChange={(e) => updateSetting('speech', 'active_provider', e.target.value)}
-                      className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
-                    >
-                      <option value="groq_whisper">Groq Whisper Cloud (Super szybki)</option>
-                      <option value="openai_whisper">OpenAI Whisper Cloud</option>
-                      <option value="ChromeSpeech">Chrome Speech (Lokalny Chromium)</option>
-                      <option value="WebSpeech">Web Speech API (WebView2)</option>
-                      <option value="Edge">Microsoft Edge On-Device (Lokalny)</option>
-                    </select>
+                      onChange={(val) => updateSetting('speech', 'active_provider', val)}
+                      groups={speechSelectGroups}
+                      placeholder="Wybierz silnik STT..."
+                      searchPlaceholder="Szukaj silnika mowy (Groq, Whisper, Chrome, Edge)..."
+                      className="w-72 sm:w-80"
+                    />
                   }
                 />
 
@@ -4619,6 +4965,414 @@ export const SettingsView = ({
                   </div>
                 </div>
               </SettingSection>
+            </div>
+          )}
+
+          {/* TAB 6b: TTS (Text-to-Speech) */}
+          {activeTab === 'tts' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                  Synteza mowy (Text-to-Speech)
+                </h2>
+                <p className="text-xs text-[var(--fg-dim)] mt-1">
+                  Wybór silnika syntezy głosu, naturalność mowy lektora, parametry modulacji oraz automatyczne odczytywanie tłumaczeń.
+                </p>
+              </div>
+
+              <SettingSection title="Główny silnik mowy">
+                <SettingRow
+                  label="Aktywny silnik TTS"
+                  description="Wybierz silnik odpowiedzialny za odczytywanie tekstu na głos"
+                  control={
+                    <select
+                      value={formData.tts.active_provider}
+                      onChange={(e) => updateSetting('tts', 'active_provider', e.target.value)}
+                      className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer max-w-sm"
+                    >
+                      <option value="web_speech">Web Speech API (Wbudowany silnik systemowy - bez pobierania)</option>
+                      <option value="piper_tts">Piper Neural TTS (Wtyczka .DLL - Offline VITS ONNX)</option>
+                      <option value="pocket_tts">Pocket TTS (Wtyczka .DLL - Ultralekki Kyutai Labs)</option>
+                      <option value="openai">OpenAI TTS Cloud (Model tts-1 / tts-1-hd)</option>
+                      <option value="custom_http">Własny endpoint HTTP (Kokoro / Ollama / Serwer)</option>
+                      {nativeTtsPlugins
+                        .filter((p) => p.id !== 'piper_tts' && p.id !== 'pocket_tts')
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {cleanPluginName(p.name)} (.DLL)
+                          </option>
+                        ))}
+                    </select>
+                  }
+                />
+
+                {/* Voice selection depending on chosen provider */}
+                {(formData.tts.active_provider === 'web_speech' || !formData.tts.active_provider) && (
+                  <SettingRow
+                    label="Głos systemowy"
+                    description="Zainstalowane głosy syntezatora Windows / Chromium"
+                    control={
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={formData.tts.voice || 'default'}
+                          onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
+                          className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                        >
+                          <option value="default">Domyślny głos systemowy (Automatyczny)</option>
+                          {systemVoices.map((v) => (
+                            <option key={v.voiceURI || v.name} value={v.name}>
+                              {v.name} ({v.lang})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const v = getWebSpeechVoices();
+                            if (v && v.length > 0) setSystemVoices(v);
+                          }}
+                          className="btn-secondary !p-1.5"
+                          title="Odśwież listę głosów systemowych"
+                        >
+                          <RefreshCw size={13} />
+                        </button>
+                      </div>
+                    }
+                  />
+                )}
+
+                {formData.tts.active_provider === 'piper_tts' && (
+                  <SettingRow
+                    label="Głos Piper VITS"
+                    description="Wybierz model lektora języka polskiego lub angielskiego"
+                    control={
+                      <select
+                        value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
+                        onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Kobiecy - Polski, Naturalny)</option>
+                        <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Męski - Polski, Głęboki)</option>
+                        <option value="en_US-lessac-medium">en_US-lessac-medium (Kobiecy - Angielski)</option>
+                        <option value="en_US-libritts-high">en_US-libritts-high (Studyjny - Angielski)</option>
+                      </select>
+                    }
+                  />
+                )}
+
+                {formData.tts.active_provider === 'pocket_tts' && (
+                  <SettingRow
+                    label="Wariant wag Pocket TTS"
+                    description="Wybierz rozmiar modelu Kyutai Labs (MIT)"
+                    control={
+                      <select
+                        value={formData.tts.pocket_tier || '18.2m'}
+                        onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="18.2m">18.2M (Najwyższa wierność wymowy, ~38 MB)</option>
+                        <option value="6.9m">6.9M (Zbalansowany, ~14 MB)</option>
+                        <option value="1.9m">1.9M (Ultralekki / Ultra-szybki, ~4 MB)</option>
+                      </select>
+                    }
+                  />
+                )}
+
+                {formData.tts.active_provider === 'openai' && (
+                  <SettingRow
+                    label="Głos AI OpenAI"
+                    description="Predefiniowany charakter głosu syntetycznego OpenAI"
+                    control={
+                      <select
+                        value={formData.tts.openai_voice || 'alloy'}
+                        onChange={(e) => updateSetting('tts', 'openai_voice', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="alloy">Alloy (Neutralny, zrównoważony)</option>
+                        <option value="echo">Echo (Męski, ciepły)</option>
+                        <option value="fable">Fable (Brytyjski, ekspresyjny)</option>
+                        <option value="onyx">Onyx (Męski, głęboki)</option>
+                        <option value="nova">Nova (Kobiecy, energiczny)</option>
+                        <option value="shimmer">Shimmer (Kobiecy, czysty)</option>
+                      </select>
+                    }
+                  />
+                )}
+
+                {/* Speed Slider */}
+                <SettingRow
+                  label="Tempo mowy (Szybkość)"
+                  description="Dostosuj prędkość odtwarzania lektora"
+                  control={
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.0}
+                        step={0.05}
+                        value={formData.tts.speed ?? 1.0}
+                        onChange={(e) => updateSetting('tts', 'speed', parseFloat(e.target.value))}
+                        className="w-32 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span className="font-mono text-xs w-12 text-right">
+                        {(formData.tts.speed ?? 1.0).toFixed(2)}x
+                      </span>
+                      {formData.tts.speed !== 1.0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('tts', 'speed', 1.0)}
+                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
+                          title="Zresetuj do domyślnego 1.0x"
+                        >
+                          <RotateCcw size={10} /> 1.0x
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+
+                {/* Pitch Slider */}
+                <SettingRow
+                  label="Wysokość tonu (Pitch)"
+                  description="Dostosuj barwę i wysokość głosu syntezy"
+                  control={
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={1.5}
+                        step={0.05}
+                        value={formData.tts.pitch ?? 1.0}
+                        onChange={(e) => updateSetting('tts', 'pitch', parseFloat(e.target.value))}
+                        className="w-32 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span className="font-mono text-xs w-12 text-right">
+                        {(formData.tts.pitch ?? 1.0).toFixed(2)}
+                      </span>
+                      {formData.tts.pitch !== 1.0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('tts', 'pitch', 1.0)}
+                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
+                          title="Zresetuj do 1.0"
+                        >
+                          <RotateCcw size={10} /> 1.0
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+
+                {/* Volume Slider */}
+                <SettingRow
+                  label="Głośność syntezy"
+                  description="Poziom głośności odtwarzanego głosu"
+                  control={
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={0.0}
+                        max={1.0}
+                        step={0.05}
+                        value={formData.tts.volume ?? 1.0}
+                        onChange={(e) => updateSetting('tts', 'volume', parseFloat(e.target.value))}
+                        className="w-32 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span className="font-mono text-xs w-12 text-right">
+                        {Math.round((formData.tts.volume ?? 1.0) * 100)}%
+                      </span>
+                    </div>
+                  }
+                />
+              </SettingSection>
+
+              <SettingSection title="Automatyzacja i Odsłuch">
+                <SettingRow
+                  label="Czytaj przetłumaczony tekst OCR"
+                  description="Automatycznie odczytuj tłumaczenie na głos zaraz po rozpoznaniu tekstu i przetłumaczeniu"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        checked={Boolean(formData.tts.auto_read_translation)}
+                        onChange={(e) => updateSetting('tts', 'auto_read_translation', e.target.checked)}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+
+                <SettingRow
+                  label="Czytaj oryginalny tekst OCR"
+                  description="Odczytuj rozpoznany tekst w języku źródłowym (idealne do nauki wymowy języków obcych)"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        checked={Boolean(formData.tts.auto_read_ocr)}
+                        onChange={(e) => updateSetting('tts', 'auto_read_ocr', e.target.checked)}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+
+                <SettingRow
+                  label="Czytaj tekst ze schowka"
+                  description="Automatycznie odczytuj nowy tekst przechwycony ze schowka systemowego"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        checked={Boolean(formData.tts.auto_read_clipboard)}
+                        onChange={(e) => updateSetting('tts', 'auto_read_clipboard', e.target.checked)}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+              </SettingSection>
+
+              <SettingSection title="Test lektora & Odsłuch próbki">
+                <SettingRow
+                  label="Próbka tekstu do testu"
+                  description="Wpisz dowolne zdanie, aby sprawdzić wymowę i modulację"
+                  control={
+                    <input
+                      type="text"
+                      value={ttsTestText}
+                      onChange={(e) => setTtsTestText(e.target.value)}
+                      placeholder="Wpisz tekst próbny..."
+                      className="form-input text-xs w-full max-w-md"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Odsłuch na żywo"
+                  description="Przetestuj skonfigurowany silnik mowy, tempo i barwę"
+                  control={
+                    <button
+                      type="button"
+                      onClick={handleToggleTtsTest}
+                      className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+                        isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
+                      }`}
+                    >
+                      {isTestingTts ? <Square size={13} /> : <Play size={13} />}
+                      <span>{isTestingTts ? 'Zatrzymaj odsłuch' : 'Przetestuj lektora'}</span>
+                    </button>
+                  }
+                />
+
+                {ttsFeedback && (
+                  <div
+                    className={`p-3 rounded-md border text-xs mt-2 ${
+                      ttsFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/30 text-red-300'
+                    }`}
+                  >
+                    <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
+                    <div>{ttsFeedback.message}</div>
+                    {ttsFeedback.action && (
+                      <button
+                        type="button"
+                        onClick={ttsFeedback.action.onClick}
+                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
+                      >
+                        {ttsFeedback.action.label}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </SettingSection>
+
+              <SettingSection title="Klucze i Modele Zaawansowane">
+                <div className="p-4 space-y-3">
+                  <div>
+                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                      OpenAI API Key (dla OpenAI Cloud TTS):
+                    </label>
+                    <input
+                      type="password"
+                      value={formData.tts.openai_api_key || ''}
+                      onChange={(e) => updateSetting('tts', 'openai_api_key', e.target.value)}
+                      placeholder="sk-... (pozostaw puste, aby użyć klucza z zakładki Modele LLM & AI)"
+                      className="form-input text-xs w-full font-mono"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                        Model OpenAI TTS:
+                      </label>
+                      <select
+                        value={formData.tts.openai_model || 'tts-1'}
+                        onChange={(e) => updateSetting('tts', 'openai_model', e.target.value)}
+                        className="form-select text-xs w-full"
+                      >
+                        <option value="tts-1">tts-1 (Standardowy - niska latencja)</option>
+                        <option value="tts-1-hd">tts-1-hd (Wysoka Rozdzielczość HD - studyjny)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                        Katalog modeli Piper ONNX:
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.tts.piper_models_dir || ''}
+                        onChange={(e) => updateSetting('tts', 'piper_models_dir', e.target.value)}
+                        placeholder="models/piper (domyślny katalog)"
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
+                      Własny endpoint HTTP (np. Kokoro TTS / LocalAI / Ollama):
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={formData.tts.custom_endpoint || ''}
+                        onChange={(e) => updateSetting('tts', 'custom_endpoint', e.target.value)}
+                        placeholder="http://localhost:8880/v1/audio/speech"
+                        className="form-input text-xs flex-1 font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={formData.tts.custom_model || ''}
+                        onChange={(e) => updateSetting('tts', 'custom_model', e.target.value)}
+                        placeholder="Model (np. kokoro)"
+                        className="form-input text-xs w-36 font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </SettingSection>
+
+              {/* Native TTS Plugins Card */}
+              <NativePluginsCard
+                title="Wtyczki syntezy mowy TTS (.dll)"
+                tooltipText="Natywne moduły C-ABI syntezy mowy offline z folderu plugins/"
+                plugins={nativeTtsPlugins}
+                isCollapsed={false}
+                onToggleCollapse={() => {}}
+                onReload={handleReloadNativePlugins}
+                isReloading={isReloadingNative}
+                reloadMsg={nativeReloadMsg}
+                kind="tts"
+                isSelected={isTtsPluginSelected}
+                onSelect={(plugin: NativePluginInfo) => updateSetting('tts', 'active_provider', plugin.id)}
+              />
             </div>
           )}
 
@@ -5302,6 +6056,7 @@ export const SettingsView = ({
                         { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
                         { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
                         { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
+                        { id: 'tts' as const, label: 'Synteza TTS', count: pluginCounts.tts },
                       ].map((tab) => {
                         const isActive = pluginCategoryFilter === tab.id;
                         return (
