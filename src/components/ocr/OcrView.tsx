@@ -179,6 +179,7 @@ export const OcrView = ({
           google_free: updated.includes('google_free'),
           tesseract: updated.includes('tesseract'),
           rapid_ocr: updated.includes('rapid_ocr'),
+          mirage_ocr: updated.includes('mirage_ocr'),
           baidu: updated.includes('baidu'),
           capture2text: updated.includes('capture2text'),
         },
@@ -209,6 +210,7 @@ export const OcrView = ({
         google_free: canonical === 'google_free',
         tesseract: canonical === 'tesseract',
         rapid_ocr: canonical === 'rapid_ocr',
+        mirage_ocr: canonical === 'mirage_ocr',
         baidu: canonical === 'baidu',
         capture2text: canonical === 'capture2text',
       },
@@ -274,12 +276,22 @@ export const OcrView = ({
     {
       id: 'rapid_ocr',
       label: 'RapidOCR',
-      desc: t('ocr.engineDesc.rapidOcr'),
-      unreadyReason: t('ocr.unreadyReason.rapidOcrPythonMissing'),
+      desc: 'Natywny silnik ONNX (PP-OCRv6, 100% Rust), szybki lokalny OCR z detekcją bounding boxów',
+      unreadyReason: 'Wymaga modeli ONNX w folderze models/rapid_ocr',
       tag: t('ocr.tags.local'),
       badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
       hasCaptcha: false,
-      supportsInPlace: false,
+      supportsInPlace: true,
+    },
+    {
+      id: 'mirage_ocr',
+      label: 'Mirage OCR',
+      desc: 'Kompaktowy model VLM Cactus (~22 MB), 100% lokalny, szybki OCR z detekcją bounding boxów',
+      unreadyReason: 'Wymaga pliku mirage.cact w folderze models/mirage lub plugins',
+      tag: t('ocr.tags.local'),
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+      supportsInPlace: true,
     },
     {
       id: 'baidu',
@@ -322,12 +334,11 @@ export const OcrView = ({
   ], [dynamicOcrEngines, t]);
 
   const isCurrentInPlaceSupported = useMemo(() => {
+    const supported = ['windows_ocr', 'google_free', 'google_vision_ocr', 'mirage_ocr', 'rapid_ocr'];
     if (isMultiOcr) {
-      return selectedMultiOcrEngines.some(
-        (id) => id === 'windows_ocr' || id === 'google_free' || id === 'google_vision'
-      );
+      return selectedMultiOcrEngines.some((id) => supported.includes(canonicalizeOcrId(id)));
     }
-    return ['windows_ocr', 'google_free', 'google_vision'].includes(activeSingleOcrEngine);
+    return supported.includes(canonicalizeOcrId(activeSingleOcrEngine));
   }, [isMultiOcr, selectedMultiOcrEngines, activeSingleOcrEngine]);
 
   // OCR Engines Availability State (checks actual EXE presence and API credentials)
@@ -342,6 +353,7 @@ export const OcrView = ({
       windows_ocr: !disabledList.includes('windows_ocr'),
       google_free: !disabledList.includes('google_free') && !disabledList.includes('google_vision_free'),
       rapid_ocr: !disabledList.includes('rapid_ocr'),
+      mirage_ocr: !disabledList.includes('mirage_ocr'),
       tesseract: !disabledList.includes('tesseract_ocr') && isTessPathValid,
       capture2text: !disabledList.includes('capture2text_ocr') && isC2TPathValid,
       baidu: !disabledList.includes('baidu_ocr') && isBaiduKeyValid,
@@ -1311,28 +1323,37 @@ export const OcrView = ({
   ) => {
     if (!settings.translation.game_mode) return;
 
+    const transLines = translatedText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     let enrichedLines = linesToUse;
     if (linesToUse && linesToUse.length > 1) {
-      try {
-        enrichedLines = await Promise.all(
-          linesToUse.map(async (l) => {
-            const trimmed = l.text.trim();
-            if (!trimmed) return l;
-            try {
-              const lTrans = await translateLineSmart(
-                trimmed,
-                settings.translation.source_language,
-                settings.translation.target_language,
-                api.translateText
-              );
-              return { ...l, translated_text: lTrans.trim() || l.text };
-            } catch {
-              return { ...l, translated_text: l.text };
-            }
-          })
-        );
-      } catch {
-        enrichedLines = linesToUse;
+      if (transLines.length === linesToUse.length) {
+        // Direct 1:1 mapping from the already translated text - 0 extra network calls!
+        enrichedLines = linesToUse.map((l, idx) => ({
+          ...l,
+          translated_text: transLines[idx] || l.text,
+        }));
+      } else {
+        try {
+          enrichedLines = await Promise.all(
+            linesToUse.map(async (l, idx) => {
+              const trimmed = l.text.trim();
+              if (!trimmed) return l;
+              try {
+                const lTrans = await translateLineSmart(
+                  trimmed,
+                  settings.translation.source_language,
+                  settings.translation.target_language,
+                  api.translateText
+                );
+                return { ...l, translated_text: lTrans.trim() || transLines[idx] || l.text };
+              } catch {
+                return { ...l, translated_text: transLines[idx] || l.text };
+              }
+            })
+          );
+        } catch {
+          enrichedLines = linesToUse;
+        }
       }
     } else if (linesToUse && linesToUse.length === 1) {
       enrichedLines = [{ ...linesToUse[0], translated_text: translatedText }];

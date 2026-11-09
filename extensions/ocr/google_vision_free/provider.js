@@ -92,26 +92,60 @@ function parseGoogleVisionResponse(data) {
         }
     } else if (first.textAnnotations && first.textAnnotations.length > 0) {
         fullText = (first.textAnnotations[0].description || "").trim();
+        const rawWords = [];
         for (let i = 1; i < first.textAnnotations.length; i++) {
             const ann = first.textAnnotations[i];
             const wText = (ann.description || "").trim();
             if (!wText) continue;
             const box = extractBox(ann.boundingPoly ? ann.boundingPoly.vertices : []);
-            lines.push({
-                text: wText,
-                x: box.x,
-                y: box.y,
-                width: box.width,
-                height: box.height,
-                words: [{
-                    text: wText,
-                    x: box.x,
-                    y: box.y,
-                    width: box.width,
-                    height: box.height
-                }]
-            });
+            rawWords.push({ text: wText, ...box });
         }
+        rawWords.sort((a, b) => {
+            if (Math.abs(a.y - b.y) <= 8) return a.x - b.x;
+            return a.y - b.y;
+        });
+
+        let curLine = null;
+        for (const w of rawWords) {
+            if (!curLine) {
+                curLine = {
+                    text: w.text,
+                    x: w.x,
+                    y: w.y,
+                    width: w.width,
+                    height: w.height,
+                    words: [{ text: w.text, x: w.x, y: w.y, width: w.width, height: w.height }]
+                };
+            } else {
+                const rowOverlap = Math.min(curLine.y + curLine.height, w.y + w.height) - Math.max(curLine.y, w.y);
+                const isSameRow = rowOverlap > 0 || Math.abs(curLine.y - w.y) <= 8;
+                if (isSameRow) {
+                    curLine.text += " " + w.text;
+                    const right = Math.max(curLine.x + curLine.width, w.x + w.width);
+                    const bottom = Math.max(curLine.y + curLine.height, w.y + w.height);
+                    curLine.x = Math.min(curLine.x, w.x);
+                    curLine.y = Math.min(curLine.y, w.y);
+                    curLine.width = right - curLine.x;
+                    curLine.height = bottom - curLine.y;
+                    curLine.words.push({ text: w.text, x: w.x, y: w.y, width: w.width, height: w.height });
+                } else {
+                    lines.push(curLine);
+                    curLine = {
+                        text: w.text,
+                        x: w.x,
+                        y: w.y,
+                        width: w.width,
+                        height: w.height,
+                        words: [{ text: w.text, x: w.x, y: w.y, width: w.width, height: w.height }]
+                    };
+                }
+            }
+        }
+        if (curLine) lines.push(curLine);
+    }
+
+    if (!fullText && lines.length > 0) {
+        fullText = lines.map(l => l.text).join("\n");
     }
 
     return {

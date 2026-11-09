@@ -219,6 +219,10 @@ export const api = {
     return await invoke<void>('hide_game_hud');
   },
 
+  async getGameHudState(): Promise<import('../types').GameHudPayload | null> {
+    return await invoke<import('../types').GameHudPayload | null>('get_game_hud_state');
+  },
+
   async dragGameHud(): Promise<void> {
     return await invoke<void>('drag_game_hud');
   },

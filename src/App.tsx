@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -508,6 +508,13 @@ export function App() {
     api.saveSettings(updated).catch(() => {});
   };
 
+  const handleUpdateSettings = useCallback((newSettings: AppSettings) => {
+    setSettings(newSettings);
+    api.saveSettings(newSettings).catch((err) => {
+      console.error('Błąd zapisu ustawień:', err);
+    });
+  }, []);
+
   const handleToggleCollapse = () => {
     setIsSidebarCollapsed((prev) => !prev);
   };
@@ -950,7 +957,7 @@ export function App() {
           {activeTab === 'ocr' && (
             <OcrView
               settings={settings}
-              onUpdateSettings={setSettings}
+              onUpdateSettings={handleUpdateSettings}
               onAddHistory={handleAddHistory}
               onStatusChange={setOcrStatus}
               initialOcrText={ocrPreloadedText}
@@ -966,7 +973,7 @@ export function App() {
           {activeTab === 'subtitles' && (
             <SubtitleView
               settings={settings}
-              onUpdateSettings={setSettings}
+              onUpdateSettings={handleUpdateSettings}
             />
           )}
 
@@ -990,7 +997,7 @@ export function App() {
           {activeTab === 'settings' && (
             <SettingsView
               settings={settings}
-              onUpdateSettings={setSettings}
+              onUpdateSettings={handleUpdateSettings}
               onOpenLogViewer={() => {
                 setIsLogViewerOpen(true);
                 setLogViewerFilter('all');
