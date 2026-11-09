@@ -471,6 +471,16 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
 export function getSpeechMeta(id: string): EngineCategoryMeta {
   const cleanId = id.trim().toLowerCase();
 
+  if (cleanId.includes('whistle')) {
+    return {
+      category: 'offline',
+      categoryLabel: '💻 Model On-Device (100% Offline / Whistle 16.9 MB)',
+      badgeLabel: '100% Offline',
+      badgeClass: 'new',
+      description: 'Lokalny model Whistle (16.9 MB, Cactus Compute), 4.31% WER, word timestamps, bez wysyłania audio do chmury',
+    };
+  }
+
   if (cleanId.includes('edge')) {
     return {
       category: 'offline',
@@ -663,6 +673,7 @@ export function getPluginExecutionMethod(
   // 4. Speech STT category
   if (category === 'speech') {
     if (
+      cleanId.includes('whistle') ||
       cleanId.includes('edge') ||
       cleanId.includes('local') ||
       cleanId.includes('offline') ||
@@ -671,7 +682,7 @@ export function getPluginExecutionMethod(
       return {
         type: 'local',
         label: 'Lokalny',
-        tooltip: 'Model rozpoznawania mowy na Twoim urządzeniu (100% offline na dysku)',
+        tooltip: 'Model rozpoznawania mowy na Twoim urządzeniu (100% offline, Whistle STT 16.9 MB)',
         badgeClass: 'plugin-badge-local',
       };
     }
