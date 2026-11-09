@@ -3,6 +3,11 @@ target/
 plugins_cache/
 plugins_bin/*.dll
 plugins/*.dll
+plugins/*.old
+*.old
+*.old.*
+models/
+*.cact
 
 # Logs
 logs
