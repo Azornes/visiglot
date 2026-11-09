@@ -16,6 +16,8 @@ export default defineConfig({
         '**/crates/**',
         '**/plugins_cache/**',
         '**/plugins/**',
+        '**/models/**',
+        '**/*.cact',
         '**/*.log',
         '**/*.progress.json',
       ],

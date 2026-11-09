@@ -3210,7 +3210,8 @@ export const SettingsView = ({
                       className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer hover:border-[var(--border-strong)]"
                     >
                       <option value="windows_ocr">Windows Media OCR (Wbudowany)</option>
-                      <option value="rapid_ocr">RapidOCR (Lokalny ONNX)</option>
+                      <option value="mirage_ocr">Mirage OCR (Cactus VLM, Lokalny 22 MB)</option>
+                      <option value="rapid_ocr">RapidOCR (Natywny ONNX, 100% Rust)</option>
                       <option value="tesseract">Tesseract OCR (Plik EXE)</option>
                       <option value="capture2text">Capture2Text CLI (Plik EXE)</option>
                       <option value="baidu">Baidu AIP OCR (Chmura)</option>
@@ -3261,6 +3262,37 @@ export const SettingsView = ({
                       }
                     />
                   )}
+                </SettingSection>
+              )}
+
+              {!formData.disabled_plugins?.includes('mirage_ocr') && (
+                <SettingSection title="Mirage OCR (Cactus Compute VLM)">
+                  <SettingRow
+                    label="Ścieżka do wag mirage.cact (opcjonalnie)"
+                    description="Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/"
+                    control={
+                      <input
+                        type="text"
+                        value={formData.ocr.mirage_model_path || ''}
+                        onChange={(e) => updateSetting('ocr', 'mirage_model_path', e.target.value)}
+                        className="form-input text-xs w-72 font-mono"
+                        placeholder="Automatycznie: models/mirage/mirage.cact"
+                      />
+                    }
+                  />
+                  <SettingRow
+                    label="Ścieżka do libcactus.dll (opcjonalnie)"
+                    description="Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/"
+                    control={
+                      <input
+                        type="text"
+                        value={formData.ocr.mirage_dll_path || ''}
+                        onChange={(e) => updateSetting('ocr', 'mirage_dll_path', e.target.value)}
+                        className="form-input text-xs w-72 font-mono"
+                        placeholder="Automatycznie: models/mirage/libcactus.dll"
+                      />
+                    }
+                  />
                 </SettingSection>
               )}
 

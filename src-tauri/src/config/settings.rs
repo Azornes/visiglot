@@ -91,6 +91,8 @@ pub struct OcrSettings {
     pub baidu: bool,
     pub capture2text: bool,
     pub google_api: bool,
+    #[serde(default)]
+    pub mirage_ocr: bool,
     pub last_ocr_area_mode: String, // "off", "on", "saved"
     pub last_ocr_x: i32,
     pub last_ocr_y: i32,
@@ -102,6 +104,10 @@ pub struct OcrSettings {
     pub baidu_api_key: String,
     pub baidu_secret_key: String,
     pub google_vision_creds_path: String,
+    #[serde(default)]
+    pub mirage_model_path: String,
+    #[serde(default)]
+    pub mirage_dll_path: String,
     #[serde(default)]
     pub text_clean: TextCleanSettings,
 }
@@ -119,6 +125,7 @@ impl Default for OcrSettings {
             baidu: false,
             capture2text: false,
             google_api: false,
+            mirage_ocr: true,
             last_ocr_area_mode: "off".to_string(),
             last_ocr_x: 0,
             last_ocr_y: 0,
@@ -130,6 +137,8 @@ impl Default for OcrSettings {
             baidu_api_key: "".to_string(),
             baidu_secret_key: "".to_string(),
             google_vision_creds_path: "".to_string(),
+            mirage_model_path: "".to_string(),
+            mirage_dll_path: "".to_string(),
             text_clean: TextCleanSettings::default(),
         }
     }

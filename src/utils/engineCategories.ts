@@ -385,6 +385,11 @@ export function canonicalizeOcrId(id: string): string {
     case 'google_vision':
     case 'google_vision_ocr':
       return 'google_vision_ocr';
+    case 'mirage':
+    case 'mirage_ocr':
+    case 'cactus':
+    case 'cactus_mirage':
+      return 'mirage_ocr';
     default:
       return cleanId;
   }
@@ -411,6 +416,8 @@ export function getOcrDisplayName(id: string): string {
       return 'Capture2Text';
     case 'google_vision_ocr':
       return 'Google Cloud Vision';
+    case 'mirage_ocr':
+      return 'Mirage OCR (Cactus)';
     case 'ocr_space':
       return 'OCR.space';
     default:
@@ -425,7 +432,9 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
     cleanId.includes('windows') ||
     cleanId.includes('tesseract') ||
     cleanId.includes('rapid') ||
-    cleanId.includes('capture2text')
+    cleanId.includes('capture2text') ||
+    cleanId.includes('mirage') ||
+    cleanId.includes('cactus')
   ) {
     return {
       category: 'offline',

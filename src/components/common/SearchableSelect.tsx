@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, ChevronDown, Check, Info } from 'lucide-react';
+import { Search, X, ChevronDown, Check, Info, Layers } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
 import { HelpTip } from './HelpTip';
 import { TranslatorInfoCard } from './TranslatorInfoCard';
@@ -27,8 +27,11 @@ export interface SearchableSelectGroup {
 }
 
 export interface SearchableSelectProps {
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  onChange?: (value: string) => void;
+  isMulti?: boolean;
+  selectedValues?: string[];
+  onMultiChange?: (values: string[]) => void;
   groups?: SearchableSelectGroup[];
   options?: SearchableSelectOption[];
   placeholder?: string;
@@ -48,6 +51,9 @@ export interface SearchableSelectProps {
 export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   value,
   onChange,
+  isMulti = false,
+  selectedValues,
+  onMultiChange,
   groups,
   options,
   placeholder = 'Wybierz pozycję...',
@@ -220,10 +226,16 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     return options || [];
   }, [groups, options]);
 
-  // Find currently selected option
+  // Find currently selected option (Single mode)
   const selectedOption = useMemo<SearchableSelectOption | null>(() => {
     return allOptions.find((opt) => opt.value === value) || null;
   }, [allOptions, value]);
+
+  // Find all selected options (Multi mode)
+  const selectedOptions = useMemo<SearchableSelectOption[]>(() => {
+    if (!isMulti || !selectedValues) return [];
+    return allOptions.filter((opt) => selectedValues.includes(opt.value));
+  }, [allOptions, isMulti, selectedValues]);
 
   // Filter groups/options based on search query
   const filteredGroups = useMemo<SearchableSelectGroup[]>(() => {
@@ -346,8 +358,21 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       case 'Enter':
         e.preventDefault();
         if (visibleOptions[highlightedIndex]) {
-          onChange(visibleOptions[highlightedIndex].value);
-          setIsOpen(false);
+          const opt = visibleOptions[highlightedIndex];
+          if (isMulti) {
+            if (opt.disabled) return;
+            const current = selectedValues || [];
+            const isAlready = current.includes(opt.value);
+            const updated = isAlready
+              ? current.length > 1
+                ? current.filter((v) => v !== opt.value)
+                : current
+              : [...current, opt.value];
+            onMultiChange?.(updated);
+          } else {
+            onChange?.(opt.value);
+            setIsOpen(false);
+          }
         }
         break;
       case 'Escape':
@@ -410,7 +435,28 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
         >
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            {selectedOption ? (
+            {isMulti ? (
+              <>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] shadow-xs">
+                  <Layers size={16} />
+                </div>
+                <div className="flex flex-col min-w-0 flex-1 leading-tight">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-[12.5px] text-[var(--fg-heading)] truncate">
+                      Multi-Engine ({selectedValues?.length || 0} {selectedValues?.length === 1 ? 'silnik' : 'silniki'})
+                    </span>
+                    <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 bg-[var(--accent)]/20 text-[var(--accent)] border-[var(--accent)]/35">
+                      MULTI
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-[var(--fg-dim)] truncate block mt-0.5 opacity-90 leading-normal">
+                    {selectedOptions.length > 0
+                      ? selectedOptions.map((o) => o.label).join(', ')
+                      : placeholder}
+                  </span>
+                </div>
+              </>
+            ) : selectedOption ? (
               <>
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)] shadow-xs">
                   {selectedOption.icon ? (
@@ -506,7 +552,21 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
         >
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            {selectedOption ? (
+            {isMulti ? (
+              <>
+                <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] shadow-xs overflow-hidden">
+                  <Layers size={14} />
+                </div>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="text-[13px] font-semibold text-[var(--fg-heading)] truncate">
+                    Multi ({selectedValues?.length || 0})
+                  </span>
+                  <span className="text-xs text-[var(--fg-dim)] truncate">
+                    {selectedOptions.length > 0 ? selectedOptions.map((o) => o.label).join(', ') : placeholder}
+                  </span>
+                </div>
+              </>
+            ) : selectedOption ? (
               <>
                 <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)] shadow-xs overflow-hidden">
                   {selectedOption.icon ? (
@@ -639,7 +699,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
                     <div className="flex flex-col gap-0.5">
                       {group.options.map((option) => {
-                        const isSelected = option.value === value;
+                        const isSelected = isMulti
+                          ? Boolean(selectedValues?.includes(option.value))
+                          : option.value === value;
                         const flatIdx = visibleOptions.findIndex((o) => o.value === option.value);
                         const isHighlighted = flatIdx === highlightedIndex;
 
@@ -651,8 +713,20 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                             data-selected={isSelected}
                             title={`${option.label}${option.badge ? ` [${option.badge}]` : ''}${option.description ? `\n${option.description}` : ''}`}
                             onClick={() => {
-                              onChange(option.value);
-                              setIsOpen(false);
+                              if (isMulti) {
+                                if (option.disabled) return;
+                                const current = selectedValues || [];
+                                const isAlready = current.includes(option.value);
+                                const updated = isAlready
+                                  ? current.length > 1
+                                    ? current.filter((v) => v !== option.value)
+                                    : current
+                                  : [...current, option.value];
+                                onMultiChange?.(updated);
+                              } else {
+                                onChange?.(option.value);
+                                setIsOpen(false);
+                              }
                             }}
                             className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition-all ${
                               isSelected
@@ -750,6 +824,22 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                 ))
               )}
             </div>
+
+            {/* Multi-Engine Selection Footer Bar */}
+            {isMulti && (
+              <div className="p-2 border-t border-[var(--border)] bg-[var(--menu-bg)] flex items-center justify-between text-xs shrink-0 select-none">
+                <span className="text-[11px] text-[var(--fg-dim)]">
+                  Aktywne silniki: <strong className="text-[var(--fg-heading)]">{selectedValues?.length || 0}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="px-3 py-1 rounded-md bg-[var(--accent)] text-white text-[11px] font-semibold hover:opacity-90 transition-all cursor-pointer shadow-xs"
+                >
+                  Zatwierdź
+                </button>
+              </div>
+            )}
           </div>,
           document.body
         )}
