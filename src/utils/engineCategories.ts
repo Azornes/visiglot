@@ -281,6 +281,16 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
     };
   }
 
+  if (cleanId.includes('opus') || cleanId.includes('marian')) {
+    return {
+      category: 'offline',
+      categoryLabel: '💻 Model On-Device (100% Offline / OPUS-MT)',
+      badgeLabel: '100% Offline',
+      badgeClass: 'new',
+      description: 'Neuronowy tłumacz offline Helsinki-NLP (Marian Transformer), zero ruchu sieciowego',
+    };
+  }
+
   if (LLM_TRANSLATORS.has(cleanId)) {
     if (cleanId === 'multi') {
       return {
@@ -339,6 +349,10 @@ export function getTranslatorDisplayName(id: string): string {
       return 'Google Translate';
     case 'deepl':
       return 'DeepL';
+    case 'opus_mt':
+    case 'opus_mt_translator':
+    case 'opus':
+      return 'OPUS-MT (Marian Offline)';
     case 'custom_llm':
     case 'customllm':
       return 'OpenAI & Custom LLM';
@@ -653,8 +667,11 @@ export function getPluginExecutionMethod(
       };
     }
 
-    // Local templates or echo translators
+    // Local templates, offline neural translation or echo translators
     if (
+      cleanId.includes('opus') ||
+      cleanId.includes('marian') ||
+      cleanId.includes('bergamot') ||
       cleanId === 'echo_translator' ||
       cleanId === 'example-template' ||
       cleanId.includes('template') ||
@@ -663,7 +680,7 @@ export function getPluginExecutionMethod(
       return {
         type: 'local',
         label: 'Lokalny',
-        tooltip: 'Moduł lokalny / szablon deweloperski (100% offline)',
+        tooltip: 'Neuronowy tłumacz offline na Twoim komputerze (100% offline, Helsinki-NLP Marian)',
         badgeClass: 'plugin-badge-local',
       };
     }

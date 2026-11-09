@@ -5,6 +5,7 @@ members = [
     "crates/plugins/google_free_translator",
     "crates/plugins/deepl_translator",
     "crates/plugins/custom_llm_translator",
+    "crates/plugins/opus_mt_translator",
     "crates/plugins/grok_translator",
     "crates/plugins/grok_web_translator",
     "crates/plugins/windows_ocr",
