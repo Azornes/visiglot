@@ -101,28 +101,42 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       }, 60000);
     };
 
+    const applyPayload = (p: GameHudPayload) => {
+      if (p.text !== undefined) {
+        setText(p.text);
+      }
+      if (p.mode) {
+        setHudMode(p.mode);
+      }
+      if (p.lines) {
+        setLines(p.lines);
+      }
+      if (p.colorProfile) {
+        setColorProfile(p.colorProfile);
+      }
+      if (p.width && p.height) {
+        setHudSize({ width: p.width, height: p.height });
+      }
+      hudCoordsRef.current = {
+        originX: p.originX,
+        originY: p.originY,
+        selW: p.selW,
+        selH: p.selH,
+      };
+      resetTimer();
+    };
+
+    // 1. Initial cached state from backend in case event fired before mount
+    api.getGameHudState().then((cached) => {
+      if (cached && (cached.text || (cached.lines && cached.lines.length > 0))) {
+        applyPayload(cached);
+      }
+    }).catch(() => {});
+
+    // 2. Real-time update listener
     listen<GameHudPayload>('game-hud-update', (event) => {
-      if (event.payload && event.payload.text) {
-        setText(event.payload.text);
-        if (event.payload.mode) {
-          setHudMode(event.payload.mode);
-        }
-        if (event.payload.lines) {
-          setLines(event.payload.lines);
-        }
-        if (event.payload.colorProfile) {
-          setColorProfile(event.payload.colorProfile);
-        }
-        if (event.payload.width && event.payload.height) {
-          setHudSize({ width: event.payload.width, height: event.payload.height });
-        }
-        hudCoordsRef.current = {
-          originX: event.payload.originX,
-          originY: event.payload.originY,
-          selW: event.payload.selW,
-          selH: event.payload.selH,
-        };
-        resetTimer();
+      if (event.payload && (event.payload.text || (event.payload.lines && event.payload.lines.length > 0))) {
+        applyPayload(event.payload);
       }
     }).then((un) => {
       unlisten = un;
@@ -393,9 +407,15 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               if (!lineText) return null;
 
               // If translated text is identical to source text (e.g. unchanged native UI or language bypass),
-              // skip drawing an overlay box so the native, pristine OS graphics remain visible!
+              // only skip drawing if there are multiple lines and at least one line was translated.
+              // If all lines are unchanged, or if there's only 1 line, or if translation is disabled/identical,
+              // we must show the overlay so the user sees the recognized text on screen!
               const isUnchanged = lineText.trim().toLowerCase() === line.text.trim().toLowerCase();
-              if (isUnchanged) {
+              const hasAnyTranslatedLine = lines.some((l, i) => {
+                const lt = l.translated_text || (lines.length === 1 ? text : (transLines[i] || l.text));
+                return lt && lt.trim().toLowerCase() !== l.text.trim().toLowerCase();
+              });
+              if (isUnchanged && hasAnyTranslatedLine) {
                 return null;
               }
 

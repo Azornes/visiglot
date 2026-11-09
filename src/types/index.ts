@@ -47,6 +47,7 @@ export interface OcrSettings {
   baidu: boolean;
   capture2text: boolean;
   google_api: boolean;
+  mirage_ocr?: boolean;
   last_ocr_area_mode: 'off' | 'on' | 'saved';
   last_ocr_x: number;
   last_ocr_y: number;
@@ -58,6 +59,8 @@ export interface OcrSettings {
   baidu_api_key: string;
   baidu_secret_key: string;
   google_vision_creds_path: string;
+  mirage_model_path?: string;
+  mirage_dll_path?: string;
   text_clean?: TextCleanSettings;
 }
 
@@ -328,6 +331,19 @@ export interface TextColorProfile {
   bg_color: string;
   stroke_color: string;
   is_dark_bg: boolean;
+}
+
+export interface GameHudPayload {
+  text: string;
+  mode?: 'floating' | 'inplace';
+  width?: number;
+  height?: number;
+  originX?: number;
+  originY?: number;
+  selW?: number;
+  selH?: number;
+  lines?: DetectedLine[];
+  colorProfile?: TextColorProfile;
 }
 
 export interface OcrResultPayload {

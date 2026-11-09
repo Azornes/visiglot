@@ -119,6 +119,13 @@ pub fn hide_quick_popup(app_handle: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+static LAST_GAME_HUD_PAYLOAD: std::sync::RwLock<Option<serde_json::Value>> = std::sync::RwLock::new(None);
+
+#[tauri::command]
+pub fn get_game_hud_state() -> Option<serde_json::Value> {
+    LAST_GAME_HUD_PAYLOAD.read().ok().and_then(|guard| guard.clone())
+}
+
 #[tauri::command]
 pub fn show_game_hud(
     app_handle: tauri::AppHandle,
@@ -136,16 +143,20 @@ pub fn show_game_hud(
         .get_webview_window("game-hud")
         .or_else(|| crate::get_or_create_game_hud(&app_handle).ok());
     if let Some(hud) = hud_opt {
+        let sel_w = width.unwrap_or(240).max(40);
+        let sel_h = height.unwrap_or(36).max(20);
+        let is_inplace = mode.as_deref().unwrap_or("inplace") == "inplace";
+
         #[cfg(target_os = "windows")]
         {
             let _ = hud.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             let _ = window_vibrancy::clear_acrylic(&hud);
-            let _ = window_vibrancy::clear_blur(&hud);
+            if is_inplace {
+                let _ = window_vibrancy::clear_blur(&hud);
+            } else {
+                let _ = window_vibrancy::apply_blur(&hud, Some((16, 20, 28, 80)));
+            }
         }
-
-        let sel_w = width.unwrap_or(240).max(40);
-        let sel_h = height.unwrap_or(36).max(20);
-        let is_inplace = mode.as_deref().unwrap_or("inplace") == "inplace";
 
         let (target_w, target_h, target_x, target_y) = if is_inplace {
             // In-place mode: window covers the exact bounding box of the recognized text
@@ -182,26 +193,29 @@ pub fn show_game_hud(
             (w, h, px, py)
         };
 
+        let payload = serde_json::json!({
+            "text": text,
+            "mode": if is_inplace { "inplace" } else { "floating" },
+            "width": target_w,
+            "height": target_h,
+            "originX": x,
+            "originY": y,
+            "selW": sel_w,
+            "selH": sel_h,
+            "lines": lines,
+            "colorProfile": color_profile,
+        });
+
+        if let Ok(mut guard) = LAST_GAME_HUD_PAYLOAD.write() {
+            *guard = Some(payload.clone());
+        }
+
         let _ = hud.set_size(tauri::PhysicalSize::new(target_w, target_h));
         let _ = hud.set_position(tauri::PhysicalPosition::new(target_x, target_y));
 
-        let _ = hud.set_always_on_top(true);
         let _ = hud.show();
-        let _ = hud.emit(
-            "game-hud-update",
-            serde_json::json!({
-                "text": text,
-                "mode": if is_inplace { "inplace" } else { "floating" },
-                "width": target_w,
-                "height": target_h,
-                "originX": x,
-                "originY": y,
-                "selW": sel_w,
-                "selH": sel_h,
-                "lines": lines,
-                "colorProfile": color_profile,
-            }),
-        );
+        let _ = hud.set_always_on_top(true);
+        let _ = hud.emit("game-hud-update", payload);
     }
     Ok(())
 }

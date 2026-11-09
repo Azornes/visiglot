@@ -213,6 +213,10 @@ pub fn run() {
             let hooker_service = Arc::new(commands::hooker_commands::TextHookerService::new());
             app.manage(hooker_service);
 
+            // Pre-warm overlay windows in background so WebView2 and event listeners are fully ready
+            let _ = get_or_create_game_hud(app.handle());
+            let _ = get_or_create_quick_popup(app.handle());
+
             log::info!("[Startup::Setup] All backend setup completed in +{:?}. Main UI loop starting...", t_setup.elapsed());
             Ok(())
         })
@@ -247,6 +251,7 @@ pub fn run() {
             commands::hide_quick_popup,
             commands::show_game_hud,
             commands::hide_game_hud,
+            commands::get_game_hud_state,
             commands::drag_game_hud,
             commands::set_game_hud_position,
             commands::resize_game_hud,
@@ -300,6 +305,11 @@ pub fn run() {
                 tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
                     log::info!("[Startup::Window] Window '{}' close requested / destroyed", window.label());
                     if window.label() == "main" {
+                        // Stop background clipboard listener thread cleanly
+                        if let Some(watcher) = window.try_state::<Arc<clipboard_watcher::ClipboardWatcher>>() {
+                            watcher.stop();
+                        }
+
                         // Always terminate the dedicated Chrome speech process on main application close
                         let mgr = plugins::get_native_plugin_manager();
                         if let Some(engine) = mgr.create_speech("chrome_speech") {
