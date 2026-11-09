@@ -211,6 +211,8 @@ export const OcrView = ({
         tesseract: canonical === 'tesseract',
         rapid_ocr: canonical === 'rapid_ocr',
         mirage_ocr: canonical === 'mirage_ocr',
+        pp_ocrv6: canonical === 'pp_ocrv6',
+        pp_doclayout: canonical === 'pp_doclayout',
         baidu: canonical === 'baidu',
         capture2text: canonical === 'capture2text',
       },
@@ -284,6 +286,26 @@ export const OcrView = ({
       supportsInPlace: true,
     },
     {
+      id: 'pp_ocrv6',
+      label: 'PP-OCRv6',
+      desc: 'PaddlePaddle 2026 (PPLCNetV4, 50 języków z PL), 100% lokalny z detekcją ramek',
+      unreadyReason: 'Wymaga wag w models/pp_ocrv6',
+      tag: t('ocr.tags.local'),
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+      supportsInPlace: true,
+    },
+    {
+      id: 'pp_doclayout',
+      label: 'PP-DocLayout-S',
+      desc: 'Analiza układu 4.8 MB (23 klasy struktury: akapity, dymki dialogowe, tabele)',
+      unreadyReason: 'Wymaga modelu w models/pp_doclayout',
+      tag: t('ocr.tags.local'),
+      badgeStyle: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+      hasCaptcha: false,
+      supportsInPlace: true,
+    },
+    {
       id: 'mirage_ocr',
       label: 'Mirage OCR',
       desc: 'Kompaktowy model VLM Cactus (~22 MB), 100% lokalny, szybki OCR z detekcją bounding boxów',
@@ -331,10 +353,35 @@ export const OcrView = ({
         hasCaptcha: false,
         supportsInPlace: d.id === 'google_vision_free',
       })),
-  ], [dynamicOcrEngines, t]);
+    ...nativePlugins
+      .filter(
+        (p) =>
+          p.has_ocr &&
+          !['windows_ocr', 'google_free', 'tesseract', 'tesseract_ocr', 'rapid_ocr', 'mirage_ocr', 'baidu', 'baidu_ocr', 'capture2text', 'capture2text_ocr', 'google_vision_ocr', 'pp_ocrv6', 'pp_doclayout'].includes(p.id) &&
+          !(settings.disabled_plugins || []).includes(p.id)
+      )
+      .map((p) => ({
+        id: p.id,
+        label: p.name,
+        desc: `Natywna wtyczka .DLL: ${p.file_name}`,
+        unreadyReason: 'Wtyczka wyłączona',
+        tag: 'Lokalny (.DLL)',
+        badgeStyle: 'bg-blue-500/15 text-blue-400 border-blue-500/25',
+        hasCaptcha: false,
+        supportsInPlace: true,
+      })),
+  ], [dynamicOcrEngines, nativePlugins, settings.disabled_plugins, t]);
 
   const isCurrentInPlaceSupported = useMemo(() => {
-    const supported = ['windows_ocr', 'google_free', 'google_vision_ocr', 'mirage_ocr', 'rapid_ocr'];
+    const supported = [
+      'windows_ocr',
+      'google_free',
+      'google_vision_ocr',
+      'mirage_ocr',
+      'rapid_ocr',
+      'pp_ocrv6',
+      'pp_doclayout',
+    ];
     if (isMultiOcr) {
       return selectedMultiOcrEngines.some((id) => supported.includes(canonicalizeOcrId(id)));
     }

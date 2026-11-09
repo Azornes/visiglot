@@ -93,6 +93,10 @@ pub struct OcrSettings {
     pub google_api: bool,
     #[serde(default)]
     pub mirage_ocr: bool,
+    #[serde(default = "default_true")]
+    pub pp_ocrv6: bool,
+    #[serde(default = "default_true")]
+    pub pp_doclayout: bool,
     pub last_ocr_area_mode: String, // "off", "on", "saved"
     pub last_ocr_x: i32,
     pub last_ocr_y: i32,
@@ -109,7 +113,17 @@ pub struct OcrSettings {
     #[serde(default)]
     pub mirage_dll_path: String,
     #[serde(default)]
+    pub pp_ocrv6_models_dir: String,
+    #[serde(default = "default_ppocr_tier")]
+    pub pp_ocrv6_tier: String,
+    #[serde(default)]
+    pub pp_doclayout_model_path: String,
+    #[serde(default)]
     pub text_clean: TextCleanSettings,
+}
+
+fn default_ppocr_tier() -> String {
+    "small".to_string()
 }
 
 impl Default for OcrSettings {
@@ -126,6 +140,8 @@ impl Default for OcrSettings {
             capture2text: false,
             google_api: false,
             mirage_ocr: true,
+            pp_ocrv6: true,
+            pp_doclayout: true,
             last_ocr_area_mode: "off".to_string(),
             last_ocr_x: 0,
             last_ocr_y: 0,
@@ -139,6 +155,9 @@ impl Default for OcrSettings {
             google_vision_creds_path: "".to_string(),
             mirage_model_path: "".to_string(),
             mirage_dll_path: "".to_string(),
+            pp_ocrv6_models_dir: "".to_string(),
+            pp_ocrv6_tier: "small".to_string(),
+            pp_doclayout_model_path: "".to_string(),
             text_clean: TextCleanSettings::default(),
         }
     }

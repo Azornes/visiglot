@@ -562,6 +562,59 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <RapidOcrIcon size={size} className={className} />;
   }
 
+  // PP-OCRv6 / PaddleOCR
+  if (norm.includes('pp_ocr') || norm.includes('ppocr') || norm.includes('paddle')) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+        <rect width="24" height="24" rx="5" fill="#2962FF" />
+        <path d="M6 7h6a4 4 0 0 1 0 8H6V7zm3 2.5v3h3a1.5 1.5 0 0 0 0-3H9z" fill="#FFFFFF" />
+        <path d="M14 11h4a3 3 0 0 1 0 6h-4v-6zm2.5 2v2h1.5a1 1 0 0 0 0-2h-1.5z" fill="#00E5FF" />
+      </svg>
+    );
+  }
+
+  // PP-DocLayout-S
+  if (norm.includes('doclayout') || norm.includes('layout')) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+        <rect width="24" height="24" rx="5" fill="#10B981" />
+        <rect x="5" y="5" width="14" height="3" rx="1" fill="#FFFFFF" />
+        <rect x="5" y="10" width="8" height="9" rx="1" fill="#FFFFFF" />
+        <rect x="15" y="10" width="4" height="9" rx="1" fill="#A7F3D0" />
+      </svg>
+    );
+  }
+
+  // Whistle STT / Cactus
+  if (norm.includes('whistle') || norm.includes('cactus')) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+        <rect width="24" height="24" rx="5" fill="#059669" />
+        <path d="M12 5v14M8 8v8M16 8v8M4 11v2M20 11v2" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // OPUS-MT
+  if (norm.includes('opus') || norm.includes('marian')) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+        <rect width="24" height="24" rx="5" fill="#7C3AED" />
+        <path d="M7 8h10M7 12h7M7 16h4" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // Piper / Pocket TTS
+  if (norm.includes('piper') || norm.includes('pocket')) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+        <rect width="24" height="24" rx="5" fill="#EC4899" />
+        <path d="M6 10v4h3l4 4V6l-4 4H6zm11-2a5 5 0 0 1 0 8" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
   // 20. Capture2Text
   if (norm.includes('capture2text')) {
     return <Capture2TextIcon size={size} className={className} />;

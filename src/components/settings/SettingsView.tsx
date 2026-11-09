@@ -3210,6 +3210,8 @@ export const SettingsView = ({
                       className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer hover:border-[var(--border-strong)]"
                     >
                       <option value="windows_ocr">Windows Media OCR (Wbudowany)</option>
+                      <option value="pp_ocrv6">PP-OCRv6 (PaddlePaddle 2026, Czysty Rust / ONNX)</option>
+                      <option value="pp_doclayout">PP-DocLayout-S (Analiza Układu 4.8 MB)</option>
                       <option value="mirage_ocr">Mirage OCR (Cactus VLM, Lokalny 22 MB)</option>
                       <option value="rapid_ocr">RapidOCR (Natywny ONNX, 100% Rust)</option>
                       <option value="tesseract">Tesseract OCR (Plik EXE)</option>
@@ -3290,6 +3292,57 @@ export const SettingsView = ({
                         onChange={(e) => updateSetting('ocr', 'mirage_dll_path', e.target.value)}
                         className="form-input text-xs w-72 font-mono"
                         placeholder="Automatycznie: models/mirage/libcactus.dll"
+                      />
+                    }
+                  />
+                </SettingSection>
+              )}
+
+              {!formData.disabled_plugins?.includes('pp_ocrv6') && (
+                <SettingSection title="PP-OCRv6 (PaddlePaddle 2026, 100% Rust / ONNX)">
+                  <SettingRow
+                    label="Wariant modelu PP-OCRv6"
+                    description="Wybierz rozmiar modelu dopasowany do wydajności Twojego komputera"
+                    control={
+                      <select
+                        value={formData.ocr.pp_ocrv6_tier || 'small'}
+                        onChange={(e) => updateSetting('ocr', 'pp_ocrv6_tier', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer hover:border-[var(--border-strong)]"
+                      >
+                        <option value="small">Small (~30-32 MB, zalecany, wysoka jakość)</option>
+                        <option value="tiny">Tiny (~6.3 MB, ultra-szybki dla gier i słabszych CPU)</option>
+                        <option value="medium">Medium (~135 MB, maksymalna precyzja)</option>
+                      </select>
+                    }
+                  />
+                  <SettingRow
+                    label="Katalog modeli PP-OCRv6 (opcjonalnie)"
+                    description="Domyślnie przeszukuje folder models/pp_ocrv6/ lub plugins/"
+                    control={
+                      <input
+                        type="text"
+                        value={formData.ocr.pp_ocrv6_models_dir || ''}
+                        onChange={(e) => updateSetting('ocr', 'pp_ocrv6_models_dir', e.target.value)}
+                        className="form-input text-xs w-72 font-mono"
+                        placeholder="Automatycznie: models/pp_ocrv6/"
+                      />
+                    }
+                  />
+                </SettingSection>
+              )}
+
+              {!formData.disabled_plugins?.includes('pp_doclayout') && (
+                <SettingSection title="PP-DocLayout-S (Analiza Układu i Dymków)">
+                  <SettingRow
+                    label="Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie)"
+                    description="Domyślnie automatycznie wykrywane w folderze models/pp_doclayout/ (waga 4.8 MB)"
+                    control={
+                      <input
+                        type="text"
+                        value={formData.ocr.pp_doclayout_model_path || ''}
+                        onChange={(e) => updateSetting('ocr', 'pp_doclayout_model_path', e.target.value)}
+                        className="form-input text-xs w-72 font-mono"
+                        placeholder="Automatycznie: models/pp_doclayout/pp_doclayout_s.onnx"
                       />
                     }
                   />

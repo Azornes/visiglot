@@ -48,6 +48,8 @@ export interface OcrSettings {
   capture2text: boolean;
   google_api: boolean;
   mirage_ocr?: boolean;
+  pp_ocrv6?: boolean;
+  pp_doclayout?: boolean;
   last_ocr_area_mode: 'off' | 'on' | 'saved';
   last_ocr_x: number;
   last_ocr_y: number;
@@ -61,6 +63,9 @@ export interface OcrSettings {
   google_vision_creds_path: string;
   mirage_model_path?: string;
   mirage_dll_path?: string;
+  pp_ocrv6_models_dir?: string;
+  pp_ocrv6_tier?: string;
+  pp_doclayout_model_path?: string;
   text_clean?: TextCleanSettings;
 }
 
