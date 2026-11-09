@@ -41,6 +41,8 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
         "google_free" | "google_vision_free" => Cow::Borrowed("google_free"),
         "tesseract" | "tesseract_ocr" => Cow::Borrowed("tesseract"),
         "rapid_ocr" | "rapid" => Cow::Borrowed("rapid_ocr"),
+        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => Cow::Borrowed("pp_ocrv6"),
+        "pp_doclayout" | "ppdoclayout" | "doclayout" => Cow::Borrowed("pp_doclayout"),
         "baidu" | "baidu_ocr" => Cow::Borrowed("baidu"),
         "capture2text" | "capture2text_ocr" => Cow::Borrowed("capture2text"),
         "google_api" | "google_vision" | "google_vision_ocr" => Cow::Borrowed("google_vision_ocr"),
@@ -93,6 +95,12 @@ impl OcrEngineManager {
             }
             "mirage_ocr" => {
                 Some(("Mirage OCR".to_string(), Box::new(NativePluginOcr::new("mirage_ocr", &config_json))))
+            }
+            "pp_ocrv6" => {
+                Some(("PP-OCRv6".to_string(), Box::new(NativePluginOcr::new("pp_ocrv6", &config_json))))
+            }
+            "pp_doclayout" => {
+                Some(("PP-DocLayout-S".to_string(), Box::new(NativePluginOcr::new("pp_doclayout", &config_json))))
             }
             other => {
                 let clean_id = other.strip_prefix("dynamic:").unwrap_or(other);

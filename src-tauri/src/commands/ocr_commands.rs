@@ -426,6 +426,9 @@ pub fn check_ocr_engines_availability(
         "google_free",
         "tesseract",
         "rapid_ocr",
+        "pp_ocrv6",
+        "pp_doclayout",
+        "mirage_ocr",
         "baidu",
         "capture2text",
         "google_vision",
@@ -445,6 +448,14 @@ pub fn check_ocr_engines_availability(
         };
         map.insert(id.to_string(), is_avail);
         map.insert(format!("{}_ocr", id), is_avail);
+    }
+    let native_mgr = crate::plugins::get_native_plugin_manager();
+    for plugin in native_mgr.list_plugins() {
+        if plugin.has_ocr {
+            let is_disabled = disabled.contains(&plugin.id) || disabled.contains(&format!("{}_ocr", plugin.id));
+            map.insert(plugin.id.clone(), !is_disabled);
+            map.insert(format!("{}_ocr", plugin.id), !is_disabled);
+        }
     }
     for dyn_p in list_dyn_ocr() {
         let is_disabled = disabled.contains(&dyn_p.id);
