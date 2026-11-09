@@ -6,8 +6,7 @@ use abi_stable::{
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
 use ocr_translator_sdk::*;
-use serde::Deserialize;
-use std::process::Command;
+use serde::{Deserialize, Serialize};
 
 #[derive(Default, Deserialize)]
 struct WindowsOcrConfig {
@@ -15,8 +14,39 @@ struct WindowsOcrConfig {
     language: String,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct DetectedWord {
+    text: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct DetectedLine {
+    text: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    words: Vec<DetectedWord>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct OcrStructuredResult {
+    text: String,
+    lines: Vec<DetectedLine>,
+}
+
 pub struct WindowsOcrPlugin {
     config: WindowsOcrConfig,
+}
+
+impl Default for WindowsOcrPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl WindowsOcrPlugin {
@@ -24,6 +54,176 @@ impl WindowsOcrPlugin {
         Self {
             config: WindowsOcrConfig::default(),
         }
+    }
+
+    #[cfg(windows)]
+    fn get_engine(&self) -> Result<windows::Media::Ocr::OcrEngine, String> {
+        use windows::core::HSTRING;
+        use windows::Globalization::Language;
+        use windows::Media::Ocr::OcrEngine;
+
+        unsafe {
+            let _ = windows::Win32::System::WinRT::RoInitialize(
+                windows::Win32::System::WinRT::RO_INIT_MULTITHREADED,
+            );
+        }
+
+        let requested_lang = self.config.language.trim();
+        if !requested_lang.is_empty() && !requested_lang.eq_ignore_ascii_case("auto") {
+            let hstr = HSTRING::from(requested_lang);
+            if let Ok(lang_obj) = Language::CreateLanguage(&hstr) {
+                if let Ok(true) = OcrEngine::IsLanguageSupported(&lang_obj) {
+                    if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&lang_obj) {
+                        return Ok(engine);
+                    }
+                }
+            }
+        }
+
+        if let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() {
+            return Ok(engine);
+        }
+
+        if let Ok(en_lang) = Language::CreateLanguage(&HSTRING::from("en-US")) {
+            if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&en_lang) {
+                return Ok(engine);
+            }
+        }
+
+        Err("Nie udało się zainicjalizować silnika Windows OCR dla zainstalowanych pakietów językowych".to_string())
+    }
+
+    #[cfg(windows)]
+    fn run_ocr(&self, rgba_ptr: &[u8], width: u32, height: u32) -> Result<String, String> {
+        use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
+        use windows::Storage::Streams::DataWriter;
+
+        let engine = self.get_engine()?;
+
+        // Konwersja RGBA -> BGRA w pamięci RAM (WinRT OcrEngine preferuje Bgra8)
+        let pixel_count = (width as usize) * (height as usize);
+        let mut bgra = Vec::with_capacity(pixel_count * 4);
+        for chunk in rgba_ptr.chunks_exact(4) {
+            bgra.push(chunk[2]); // B
+            bgra.push(chunk[1]); // G
+            bgra.push(chunk[0]); // R
+            bgra.push(chunk[3]); // A
+        }
+
+        let writer = DataWriter::new().map_err(|e| format!("Błąd DataWriter::new: {}", e))?;
+        writer
+            .WriteBytes(&bgra)
+            .map_err(|e| format!("Błąd DataWriter::WriteBytes: {}", e))?;
+        let buffer = writer
+            .DetachBuffer()
+            .map_err(|e| format!("Błąd DetachBuffer: {}", e))?;
+
+        let software_bitmap = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(
+            &buffer,
+            BitmapPixelFormat::Bgra8,
+            width as i32,
+            height as i32,
+            BitmapAlphaMode::Premultiplied,
+        )
+        .map_err(|e| format!("Błąd SoftwareBitmap::CreateCopyWithAlphaFromBuffer: {}", e))?;
+
+        let async_op = engine
+            .RecognizeAsync(&software_bitmap)
+            .map_err(|e| format!("Błąd RecognizeAsync: {}", e))?;
+        let ocr_result = async_op
+            .get()
+            .map_err(|e| format!("Błąd oczekiwania na wynik Windows OCR: {}", e))?;
+
+        let winrt_lines = ocr_result
+            .Lines()
+            .map_err(|e| format!("Błąd pobierania linii OCR: {}", e))?;
+
+        let mut lines_data = Vec::new();
+        for line in winrt_lines {
+            let line_text = line
+                .Text()
+                .map(|h| h.to_string())
+                .unwrap_or_default();
+
+            let words = line.Words().ok();
+            let mut words_data = Vec::new();
+            let mut min_x = f32::MAX;
+            let mut min_y = f32::MAX;
+            let mut max_x = 0.0f32;
+            let mut max_y = 0.0f32;
+
+            if let Some(words) = words {
+                for word in words {
+                    let w_text = word
+                        .Text()
+                        .map(|h| h.to_string())
+                        .unwrap_or_default();
+                    if let Ok(rect) = word.BoundingRect() {
+                        let wx = rect.X;
+                        let wy = rect.Y;
+                        let ww = rect.Width;
+                        let wh = rect.Height;
+
+                        min_x = min_x.min(wx);
+                        min_y = min_y.min(wy);
+                        max_x = max_x.max(wx + ww);
+                        max_y = max_y.max(wy + wh);
+
+                        words_data.push(DetectedWord {
+                            text: w_text,
+                            x: wx.round() as i32,
+                            y: wy.round() as i32,
+                            width: ww.max(1.0).round() as u32,
+                            height: wh.max(1.0).round() as u32,
+                        });
+                    }
+                }
+            }
+
+            let (lx, ly, lw, lh) = if min_x < f32::MAX {
+                (
+                    min_x.round() as i32,
+                    min_y.round() as i32,
+                    (max_x - min_x).max(1.0).round() as u32,
+                    (max_y - min_y).max(1.0).round() as u32,
+                )
+            } else {
+                (0, 0, width, 20)
+            };
+
+            lines_data.push(DetectedLine {
+                text: line_text,
+                x: lx,
+                y: ly,
+                width: lw,
+                height: lh,
+                words: words_data,
+            });
+        }
+
+        let full_text = ocr_result
+            .Text()
+            .map(|h| h.to_string())
+            .unwrap_or_else(|_| {
+                lines_data
+                    .iter()
+                    .map(|l| l.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            });
+
+        let structured = OcrStructuredResult {
+            text: full_text,
+            lines: lines_data,
+        };
+
+        serde_json::to_string(&structured)
+            .map_err(|e| format!("Błąd serializacji wyniku OCR: {}", e))
+    }
+
+    #[cfg(not(windows))]
+    fn run_ocr(&self, _rgba_ptr: &[u8], _width: u32, _height: u32) -> Result<String, String> {
+        Err("Windows OCR jest dostępny tylko na platformie Windows".to_string())
     }
 }
 
@@ -42,66 +242,12 @@ impl OcrEngine for WindowsOcrPlugin {
             return ROk(RString::from(""));
         }
 
-        // Zapisujemy skrypt PowerShell do folderu temp
-        let temp_dir = std::env::temp_dir();
-        let script_file = temp_dir.join("ocr_win_runner_v1.ps1");
-        if !script_file.exists() {
-            let _ = std::fs::write(&script_file, WIN_OCR_PS1.as_bytes());
-        }
-
-        let temp_img = temp_dir.join(format!("win_ocr_{}.png", uuid::Uuid::new_v4()));
-
-        // Kodowanie surowych bajtów RGBA do formatu PNG
-        let img_buffer = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
-            Some(buf) => buf,
-            None => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "Niepoprawny bufor obrazu RGBA",
-                )));
-            }
-        };
-
-        if let Err(e) = img_buffer.save(&temp_img) {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
+        match self.run_ocr(rgba_ptr.as_slice(), width, height) {
+            Ok(json_or_text) => ROk(RString::from(json_or_text)),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(
                 std::io::ErrorKind::Other,
-                format!("Błąd zapisu tymczasowego pliku PNG: {}", e),
-            )));
-        }
-
-        let lang = if self.config.language.is_empty() {
-            "auto"
-        } else {
-            &self.config.language
-        };
-
-        let output = Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                &script_file.to_string_lossy(),
-                "-Path",
-                &temp_img.to_string_lossy(),
-                "-Language",
-                lang,
-            ])
-            .output();
-
-        let _ = std::fs::remove_file(&temp_img);
-
-        match output {
-            Ok(out) if out.status.success() => {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                ROk(RString::from(text))
-            }
-            Ok(out) => {
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err)))
-            }
-            Err(e) => RResult::RErr(RBoxError::new(e)),
+                err,
+            ))),
         }
     }
 }
@@ -131,4 +277,32 @@ pub fn create_ocr() -> ROption<OcrEngineBox> {
 #[sabi_extern_fn]
 pub fn create_translator() -> ROption<TranslatorEngineBox> {
     RNone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_windows_ocr_plugin_init() {
+        let mut plugin = WindowsOcrPlugin::new();
+        let res = plugin.init(RStr::from("{}"));
+        assert!(matches!(res, ROk(())));
+    }
+
+    #[test]
+    fn test_windows_ocr_recognize_empty() {
+        let plugin = WindowsOcrPlugin::new();
+        let res = plugin.recognize(RSlice::from_slice(&[]), 0, 0);
+        assert!(matches!(res, ROk(_)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_windows_ocr_recognize_blank_image() {
+        let plugin = WindowsOcrPlugin::new();
+        let pixels = vec![255u8; 100 * 50 * 4];
+        let res = plugin.recognize(RSlice::from_slice(&pixels), 100, 50);
+        assert!(matches!(res, ROk(_)));
+    }
 }
