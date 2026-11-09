@@ -8,7 +8,7 @@ use crate::screen::{capture_full_screen as screen_cap_full, capture_region, Scre
 use base64::Engine;
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Emitter, State};
 
 #[derive(Serialize)]
 pub struct FullScreenCaptureResult {
@@ -354,12 +354,64 @@ pub async fn open_google_captcha_resolver(
     app: tauri::AppHandle,
     mode: Option<String>,
 ) -> Result<(), String> {
-    crate::ocr::CaptchaResolverService::open(&app, mode.as_deref()).await
+    let mgr = crate::plugins::get_native_plugin_manager();
+    let engine = mgr
+        .create_ocr("captcha_resolver")
+        .ok_or_else(|| "Wtyczka 'captcha_resolver.dll' nie została znaleziona w folderze plugins/".to_string())?;
+
+    let mode_str = mode.unwrap_or_else(|| "docs".to_string());
+    let cmd = serde_json::json!({
+        "action": "open",
+        "mode": mode_str,
+    })
+    .to_string();
+
+    match engine.recognize(abi_stable::std_types::RSlice::from_slice(cmd.as_bytes()), 0, 0) {
+        abi_stable::std_types::RResult::ROk(_) => {
+            let app_handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                for _ in 0..600 {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    let mgr = crate::plugins::get_native_plugin_manager();
+                    if let Some(engine) = mgr.create_ocr("captcha_resolver") {
+                        let poll_cmd = serde_json::json!({"action": "poll"}).to_string();
+                        if let abi_stable::std_types::RResult::ROk(token_res) = engine.recognize(
+                            abi_stable::std_types::RSlice::from_slice(poll_cmd.as_bytes()),
+                            0,
+                            0,
+                        ) {
+                            let s = token_res.as_str().trim();
+                            if !s.is_empty() {
+                                crate::ocr::dynamic::set_captcha_token(s);
+                                let _ = app_handle.emit(
+                                    "google-captcha-solved",
+                                    serde_json::json!({
+                                        "solved": true,
+                                        "token": s
+                                    }),
+                                );
+                                break;
+                            }
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            });
+            Ok(())
+        }
+        abi_stable::std_types::RResult::RErr(err) => Err(err.to_string()),
+    }
 }
 
 #[tauri::command]
-pub async fn close_google_captcha_resolver(app: tauri::AppHandle) -> Result<(), String> {
-    crate::ocr::CaptchaResolverService::close(&app).await
+pub async fn close_google_captcha_resolver(_app: tauri::AppHandle) -> Result<(), String> {
+    let mgr = crate::plugins::get_native_plugin_manager();
+    if let Some(engine) = mgr.create_ocr("captcha_resolver") {
+        let cmd = serde_json::json!({"action": "close"}).to_string();
+        let _ = engine.recognize(abi_stable::std_types::RSlice::from_slice(cmd.as_bytes()), 0, 0);
+    }
+    Ok(())
 }
 
 #[tauri::command]
