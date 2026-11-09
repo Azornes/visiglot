@@ -1194,22 +1194,22 @@ export const ACCENT_PRESETS = [
 ];
 
 export const BG_PRESETS = [
-  { label: '#191918 (Ciepły węgiel Visiglot)', value: '#191918' },
-  { label: '#181818 (Ciemny grafit)', value: '#181818' },
-  { label: '#212121 (Węgiel ChatGPT)', value: '#212121' },
-  { label: '#111111 (Czysty węgiel)', value: '#111111' },
-  { label: '#000000 (OLED Czerń)', value: '#000000' },
-  { label: '#0b1120 (Nocny granat)', value: '#0b1120' },
-  { label: '#242933 (Nord)', value: '#242933' },
-  { label: '#faf9f5 (Papier jasny)', value: '#faf9f5' },
-  { label: '#ffffff (Czysta biel)', value: '#ffffff' },
+  { label: 'Ciepły węgiel (Visiglot)', value: '#191918' },
+  { label: 'Ciemny grafit', value: '#181818' },
+  { label: 'Węgiel (ChatGPT)', value: '#212121' },
+  { label: 'Czysty węgiel', value: '#111111' },
+  { label: 'OLED Czerń', value: '#000000' },
+  { label: 'Nocny granat', value: '#0b1120' },
+  { label: 'Nord', value: '#242933' },
+  { label: 'Papier jasny', value: '#faf9f5' },
+  { label: 'Czysta biel', value: '#ffffff' },
 ];
 
 export const FG_PRESETS = [
-  { label: '#FAF9F5 (Kość słoniowa Visiglot)', value: '#faf9f5' },
-  { label: '#FFFFFF (Czysta biel)', value: '#ffffff' },
-  { label: '#E2E8F0 (Chłodna biel)', value: '#e2e8f0' },
-  { label: '#1F1E1B (Ciemny grafit)', value: '#1f1e1b' },
+  { label: 'Kość słoniowa (Visiglot)', value: '#faf9f5' },
+  { label: 'Czysta biel', value: '#ffffff' },
+  { label: 'Chłodna biel', value: '#e2e8f0' },
+  { label: 'Ciemny grafit', value: '#1f1e1b' },
 ];
 
 export const UI_FONTS = [
@@ -1358,12 +1358,29 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
     effectiveTheme = prefersDark ? 'dark' : 'light';
   }
 
-  // Handle separate light & dark presets if enabled
+  // Handle separate light & dark presets and colors if enabled
+  let effectiveAccent = ui.accent_color;
+  let effectiveBg = ui.bg_color;
+  let effectiveFg = ui.fg_color;
+  let effectiveFontFamily = ui.font_family;
+
   if (ui.separate_light_dark) {
-    if (effectiveTheme === 'light' && ui.light_theme_preset) {
-      presetId = ui.light_theme_preset as ThemePresetId;
-    } else if (effectiveTheme === 'dark' && ui.dark_theme_preset) {
-      presetId = ui.dark_theme_preset as ThemePresetId;
+    if (effectiveTheme === 'light') {
+      if (ui.light_theme_preset) {
+        presetId = ui.light_theme_preset as ThemePresetId;
+      }
+      if (ui.light_accent_color) effectiveAccent = ui.light_accent_color;
+      if (ui.light_bg_color) effectiveBg = ui.light_bg_color;
+      if (ui.light_fg_color) effectiveFg = ui.light_fg_color;
+      if (ui.light_font_family) effectiveFontFamily = ui.light_font_family;
+    } else {
+      if (ui.dark_theme_preset) {
+        presetId = ui.dark_theme_preset as ThemePresetId;
+      }
+      if (ui.dark_accent_color) effectiveAccent = ui.dark_accent_color;
+      if (ui.dark_bg_color) effectiveBg = ui.dark_bg_color;
+      if (ui.dark_fg_color) effectiveFg = ui.dark_fg_color;
+      if (ui.dark_font_family) effectiveFontFamily = ui.dark_font_family;
     }
   }
 
@@ -1388,11 +1405,12 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
 
   // 2. Accent color
   const isPresetAccent =
-    !ui.accent_color ||
-    ui.accent_color.toLowerCase() === preset.accent.toLowerCase() ||
-    Boolean(preset.light && ui.accent_color.toLowerCase() === preset.light.accent.toLowerCase());
+    !effectiveAccent ||
+    effectiveAccent.toLowerCase() === preset.accent.toLowerCase() ||
+    Boolean(preset.light && effectiveAccent.toLowerCase() === preset.light.accent.toLowerCase()) ||
+    effectiveAccent.toLowerCase() === palette.accent.toLowerCase();
 
-  const accent = isPresetAccent ? palette.accent : (ui.accent_color || palette.accent);
+  const accent = isPresetAccent ? palette.accent : (effectiveAccent || palette.accent);
   const accentHover = isPresetAccent
     ? (palette.accentHover || palette.accent)
     : (palette.accentHover || accent);
@@ -1410,12 +1428,12 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
 
   // Contrast adjustment helper for borders, dim text, and layer depth
   const isPresetBg =
-    !ui.bg_color ||
-    ui.bg_color.toLowerCase() === preset.bg.toLowerCase() ||
-    Boolean(preset.light && ui.bg_color.toLowerCase() === preset.light.bg.toLowerCase()) ||
-    ui.bg_color.toLowerCase() === palette.bg.toLowerCase();
+    !effectiveBg ||
+    effectiveBg.toLowerCase() === preset.bg.toLowerCase() ||
+    Boolean(preset.light && effectiveBg.toLowerCase() === preset.light.bg.toLowerCase()) ||
+    effectiveBg.toLowerCase() === palette.bg.toLowerCase();
 
-  const bg = isPresetBg ? palette.bg : (ui.bg_color || palette.bg);
+  const bg = isPresetBg ? palette.bg : (effectiveBg || palette.bg);
   const adjustContrast = (baseColor: string, targetType: 'border' | 'dim' | 'card' | 'panel') => {
     if (contrastDelta === 0) return baseColor;
 
@@ -1468,11 +1486,12 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
 
   // 3. Foreground / Text colors
   const isPresetFg =
-    !ui.fg_color ||
-    ui.fg_color.toLowerCase() === preset.fgHeading.toLowerCase() ||
-    Boolean(preset.light && ui.fg_color.toLowerCase() === preset.light.fgHeading.toLowerCase());
+    !effectiveFg ||
+    effectiveFg.toLowerCase() === preset.fgHeading.toLowerCase() ||
+    Boolean(preset.light && effectiveFg.toLowerCase() === preset.light.fgHeading.toLowerCase()) ||
+    effectiveFg.toLowerCase() === palette.fgHeading.toLowerCase();
 
-  const fg = isPresetFg ? palette.fgHeading : (ui.fg_color || palette.fgHeading);
+  const fg = isPresetFg ? palette.fgHeading : (effectiveFg || palette.fgHeading);
   setBoth('--fg-heading', fg);
   setBoth('--fg', palette.fg);
   setBoth('--fg-dim', adjustContrast(palette.fgDim, 'dim'));
@@ -1544,7 +1563,7 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   setBoth('--code-font-size', `${codeFontSize}px`);
 
   // UI Font family and style
-  const uiFontKey = ui.font_family || 'system';
+  const uiFontKey = effectiveFontFamily || 'system';
   const uiFontFamily =
     FONT_FAMILY_MAP[uiFontKey] ||
     (uiFontKey !== 'system' ? `"${uiFontKey}", sans-serif` : FONT_FAMILY_MAP.system);
@@ -1604,18 +1623,10 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
     root.removeAttribute('data-translucent-sidebar');
   }
 
-  // 9. Pointer Cursors
-  if (ui.use_pointer_cursors) {
-    root.setAttribute('data-pointer-cursors', 'true');
-    body.setAttribute('data-pointer-cursors', 'true');
-  } else {
-    root.removeAttribute('data-pointer-cursors');
-    body.removeAttribute('data-pointer-cursors');
-  }
-
-  // 10. Diff markers
-  const diffMarkers = ui.diff_markers || 'color';
-  root.setAttribute('data-diff-markers', diffMarkers);
+  // Clean up legacy experimental attributes
+  root.removeAttribute('data-pointer-cursors');
+  body.removeAttribute('data-pointer-cursors');
+  root.removeAttribute('data-diff-markers');
 
   // Sync to localStorage
   try {
@@ -1630,8 +1641,8 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
     localStorage.setItem('ocr_reduce_motion', motion);
     localStorage.setItem('ocr_translucent_sidebar', ui.translucent_sidebar === true ? 'true' : 'false');
     localStorage.setItem('ocr_contrast', `${contrast}`);
-    localStorage.setItem('ocr_use_pointer_cursors', ui.use_pointer_cursors ? 'true' : 'false');
-    localStorage.setItem('ocr_diff_markers', diffMarkers);
+    localStorage.removeItem('ocr_use_pointer_cursors');
+    localStorage.removeItem('ocr_diff_markers');
   } catch {}
 
   // 11. Synchronize native window titlebar (minimize, maximize, close buttons bar) with sidebar background
@@ -1705,34 +1716,78 @@ export function syncWindowThemeColor(bgColor: string, textColor?: string, isDark
 /**
  * Export theme configuration as a downloadable JSON file
  */
-export function exportThemeConfig(ui: Partial<UiSettings>) {
-  const exportData = {
-    theme: ui.theme || 'dark',
-    theme_preset: ui.theme_preset || 'visiglot',
-    accent_color: ui.accent_color || '#d97757',
-    bg_color: ui.bg_color || '#191918',
-    fg_color: ui.fg_color || '#faf9f5',
-    font_family: ui.font_family || 'system',
-    ui_font_size: ui.ui_font_size ?? 14,
-    code_font_size: ui.code_font_size ?? 12,
-    reduce_motion: ui.reduce_motion || 'system',
-    separate_light_dark: ui.separate_light_dark ?? false,
-    ui_font_style: ui.ui_font_style || 'normal',
-    content_font: ui.content_font || 'same_as_ui',
-    content_font_style: ui.content_font_style || 'normal',
-    code_font: ui.code_font || 'system',
-    code_font_style: ui.code_font_style || 'normal',
-    translucent_sidebar: ui.translucent_sidebar === true,
-    contrast: ui.contrast ?? 60,
-    diff_markers: ui.diff_markers || 'color',
-    use_pointer_cursors: ui.use_pointer_cursors ?? false,
-  };
+export function exportThemeConfig(ui: Partial<UiSettings>, targetMode?: 'light' | 'dark') {
+  let themeName = ui.theme_preset || 'visiglot';
+  let exportData: Record<string, unknown>;
+
+  if (targetMode === 'light') {
+    themeName = ui.light_theme_preset || ui.theme_preset || 'visiglot';
+    const preset = THEME_PRESETS.find((p) => p.id === themeName) || THEME_PRESETS[0];
+    const pal = getPresetPalette(preset, 'light');
+    exportData = {
+      mode: 'light',
+      theme_preset: themeName,
+      accent_color: ui.light_accent_color || pal.accent,
+      bg_color: ui.light_bg_color || pal.bg,
+      fg_color: ui.light_fg_color || pal.fgHeading,
+      font_family: ui.light_font_family || ui.font_family || 'system',
+      ui_font_size: ui.ui_font_size ?? 14,
+      code_font_size: ui.code_font_size ?? 12,
+      reduce_motion: ui.reduce_motion || 'system',
+    };
+  } else if (targetMode === 'dark') {
+    themeName = ui.dark_theme_preset || ui.theme_preset || 'visiglot';
+    const preset = THEME_PRESETS.find((p) => p.id === themeName) || THEME_PRESETS[0];
+    const pal = getPresetPalette(preset, 'dark');
+    exportData = {
+      mode: 'dark',
+      theme_preset: themeName,
+      accent_color: ui.dark_accent_color || pal.accent,
+      bg_color: ui.dark_bg_color || pal.bg,
+      fg_color: ui.dark_fg_color || pal.fgHeading,
+      font_family: ui.dark_font_family || ui.font_family || 'system',
+      ui_font_size: ui.ui_font_size ?? 14,
+      code_font_size: ui.code_font_size ?? 12,
+      reduce_motion: ui.reduce_motion || 'system',
+    };
+  } else {
+    exportData = {
+      theme: ui.theme || 'dark',
+      theme_preset: ui.theme_preset || 'visiglot',
+      light_theme_preset: ui.light_theme_preset,
+      dark_theme_preset: ui.dark_theme_preset,
+      accent_color: ui.accent_color || '#d97757',
+      bg_color: ui.bg_color || '#191918',
+      fg_color: ui.fg_color || '#faf9f5',
+      light_accent_color: ui.light_accent_color,
+      dark_accent_color: ui.dark_accent_color,
+      light_bg_color: ui.light_bg_color,
+      dark_bg_color: ui.dark_bg_color,
+      light_fg_color: ui.light_fg_color,
+      dark_fg_color: ui.dark_fg_color,
+      font_family: ui.font_family || 'system',
+      light_font_family: ui.light_font_family,
+      dark_font_family: ui.dark_font_family,
+      ui_font_size: ui.ui_font_size ?? 14,
+      code_font_size: ui.code_font_size ?? 12,
+      reduce_motion: ui.reduce_motion || 'system',
+      separate_light_dark: ui.separate_light_dark ?? false,
+      ui_font_style: ui.ui_font_style || 'normal',
+      content_font: ui.content_font || 'same_as_ui',
+      content_font_style: ui.content_font_style || 'normal',
+      code_font: ui.code_font || 'system',
+      code_font_style: ui.code_font_style || 'normal',
+      translucent_sidebar: ui.translucent_sidebar === true,
+      contrast: ui.contrast ?? 60,
+    };
+  }
 
   const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `visiglot-theme-${ui.theme_preset || 'custom'}.json`;
+  const suffix = targetMode ? `-${targetMode}` : '';
+  a.download = `visiglot-theme-${themeName}${suffix}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1754,8 +1809,6 @@ export const DEFAULT_ADVANCED_UI_SETTINGS: Record<string, unknown> = {
   code_font_style: 'normal',
   translucent_sidebar: false,
   contrast: 60,
-  diff_markers: 'color',
-  use_pointer_cursors: false,
 };
 
 /**
@@ -1774,8 +1827,6 @@ export function isAdvancedUiCustomized(ui?: Partial<UiSettings>): boolean {
     (ui.code_font != null && ui.code_font !== 'system') ||
     (ui.code_font_style != null && ui.code_font_style !== 'normal') ||
     ui.translucent_sidebar === true ||
-    (ui.contrast != null && ui.contrast !== 60) ||
-    (ui.diff_markers != null && ui.diff_markers !== 'color') ||
-    ui.use_pointer_cursors === true
+    (ui.contrast != null && ui.contrast !== 60)
   );
 }
