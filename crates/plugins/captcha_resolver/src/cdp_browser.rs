@@ -186,33 +186,51 @@ impl CdpBrowserManager {
     /// Pobiera websocket debugger URL dla aktywnej karty
     pub async fn get_tab_ws(port: u16) -> Result<String, String> {
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(3))
+            .timeout(Duration::from_secs(2))
             .build()
             .map_err(|e| e.to_string())?;
 
         let list_url = format!("http://127.0.0.1:{}/json/list", port);
-        let resp = client
-            .get(&list_url)
-            .send()
-            .await
-            .map_err(|e| format!("Błąd odczytu listy kart z portu {}: {}", port, e))?;
+        let start = Instant::now();
+        let timeout = Duration::from_secs(8);
 
-        let targets: Vec<CdpTarget> = resp
-            .json()
-            .await
-            .map_err(|e| format!("Błąd parsowania JSON kart CDP: {}", e))?;
+        while start.elapsed() < timeout {
+            if let Ok(resp) = client.get(&list_url).send().await {
+                if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
+                    // 1. Priorytet: karta z docelowym adresem Vision / Cloud
+                    for target in &targets {
+                        if target.target_type == "page" {
+                            if target.url.contains("vision") || target.url.contains("cloud.google") {
+                                if let Some(ws) = &target.websocket_debugger_url {
+                                    return Ok(ws.clone());
+                                }
+                            }
+                        }
+                    }
 
-        for target in &targets {
-            if target.target_type == "page" {
-                if let Some(ws) = &target.websocket_debugger_url {
-                    return Ok(ws.clone());
+                    // 2. Karta HTTP/HTTPS (o ile nie jest stroną rozszerzenia ani pustą)
+                    for target in &targets {
+                        if target.target_type == "page" && target.url.starts_with("http") {
+                            if let Some(ws) = &target.websocket_debugger_url {
+                                return Ok(ws.clone());
+                            }
+                        }
+                    }
                 }
             }
+            tokio::time::sleep(Duration::from_millis(200)).await;
         }
 
-        if let Some(first) = targets.into_iter().next() {
-            if let Some(ws) = first.websocket_debugger_url {
-                return Ok(ws);
+        // Fallback: jakakolwiek strona z debuggerem
+        if let Ok(resp) = client.get(&list_url).send().await {
+            if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
+                for target in targets {
+                    if target.target_type == "page" {
+                        if let Some(ws) = target.websocket_debugger_url {
+                            return Ok(ws);
+                        }
+                    }
+                }
             }
         }
 

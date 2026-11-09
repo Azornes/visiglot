@@ -1,4 +1,5 @@
-pub const POINT_JPG_BASE64: &str = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9k=";
+pub const POINT_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+pub const POINT_JPG_BASE64: &str = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 
 pub fn resolve_url(mode: Option<&str>) -> String {
     match mode {
@@ -27,20 +28,30 @@ pub fn get_init_script() -> &'static str {
 
         console.log('[Visiglot reCAPTCHA] Inicjalizacja skryptu w oknie głównym:', window.location.href);
 
-        // Poprawny, zweryfikowany plik JPEG 32x32 z pełnymi nagłówkami SOI i EOI
-        const POINT_JPG_BASE64 = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAURLAF+9FFFAH/9k=";
+        // Zweryfikowane dane obrazków w formatach PNG i JPEG
+        const POINT_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+        const POINT_JPG_BASE64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 
         function createPointFile() {
             try {
-                const bin = atob(POINT_JPG_BASE64);
+                const bin = atob(POINT_PNG_BASE64);
                 const u8 = new Uint8Array(bin.length);
                 for (let i = 0; i < bin.length; i++) {
                     u8[i] = bin.charCodeAt(i);
                 }
-                return new File([u8], "point.jpg", { type: "image/jpeg" });
+                return new File([u8], "point.png", { type: "image/png" });
             } catch(e) {
-                console.error('[Visiglot reCAPTCHA] Błąd tworzenia pliku:', e);
-                return null;
+                try {
+                    const bin = atob(POINT_JPG_BASE64);
+                    const u8 = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) {
+                        u8[i] = bin.charCodeAt(i);
+                    }
+                    return new File([u8], "point.jpg", { type: "image/jpeg" });
+                } catch(e2) {
+                    console.error('[Visiglot reCAPTCHA] Błąd tworzenia pliku obrazka:', e2);
+                    return null;
+                }
             }
         }
 
@@ -213,6 +224,7 @@ pub fn get_init_script() -> &'static str {
                 if (typeof vsApp.readFile_ === 'function' && file) {
                     try {
                         vsApp.readFile_([file]);
+                        window.__visiglotInjected = true;
                     } catch(e) {
                         console.warn('[Visiglot reCAPTCHA] vsApp.readFile_ error:', e);
                     }
@@ -222,11 +234,17 @@ pub fn get_init_script() -> &'static str {
                     if (typeof vsApp.set === 'function') {
                         vsApp.set('showCaptcha', true);
                         vsApp.set('showPreview', true);
-                        if (file) vsApp.set('currentFile', file);
+                        if (file) {
+                            vsApp.set('currentFile', file);
+                            window.__visiglotInjected = true;
+                        }
                     } else {
                         vsApp.showCaptcha = true;
                         vsApp.showPreview = true;
-                        if (file) vsApp.currentFile = file;
+                        if (file) {
+                            vsApp.currentFile = file;
+                            window.__visiglotInjected = true;
+                        }
                     }
                 } catch(e) {}
 
@@ -422,11 +440,19 @@ mod tests {
     fn test_point_jpg_base64_structure() {
         assert!(!POINT_JPG_BASE64.is_empty());
         assert!(POINT_JPG_BASE64.starts_with("/9j/"));
+        assert_eq!(POINT_JPG_BASE64.len() % 4, 0);
+    }
+
+    #[test]
+    fn test_point_png_base64_structure() {
+        assert!(!POINT_PNG_BASE64.is_empty());
+        assert_eq!(POINT_PNG_BASE64.len() % 4, 0);
     }
 
     #[test]
     fn test_init_script_contains_point_and_handlers() {
         let script = get_init_script();
+        assert!(script.contains("POINT_PNG_BASE64"));
         assert!(script.contains("POINT_JPG_BASE64"));
         assert!(script.contains("notifySolved"));
         assert!(script.contains("setupStandaloneDemo"));
