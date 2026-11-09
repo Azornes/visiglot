@@ -3685,6 +3685,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
 
 [[package]]
+name = "pp_ocrv6"
+version = "0.1.0"
+dependencies = [
+ "abi_stable",
+ "dirs 6.0.0",
+ "image",
+ "ocr_translator_sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ppv-lite86"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"

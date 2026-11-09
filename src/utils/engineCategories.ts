@@ -410,6 +410,8 @@ export function getOcrDisplayName(id: string): string {
       return 'Tesseract';
     case 'rapid_ocr':
       return 'RapidOCR';
+    case 'pp_ocrv6':
+      return 'PP-OCRv6 (PaddlePaddle 2026)';
     case 'baidu':
       return 'Baidu AIP';
     case 'capture2text':
@@ -432,6 +434,8 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
     cleanId.includes('windows') ||
     cleanId.includes('tesseract') ||
     cleanId.includes('rapid') ||
+    cleanId.includes('pp_ocr') ||
+    cleanId.includes('ppocr') ||
     cleanId.includes('capture2text') ||
     cleanId.includes('mirage') ||
     cleanId.includes('cactus')
