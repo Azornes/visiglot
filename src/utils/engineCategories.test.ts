@@ -39,6 +39,9 @@ test('canonicalizeOcrId normalizes other known engines', () => {
   assert.equal(canonicalizeOcrId('google_api'), 'google_vision_ocr');
   assert.equal(canonicalizeOcrId('google_vision'), 'google_vision_ocr');
   assert.equal(canonicalizeOcrId('google_vision_ocr'), 'google_vision_ocr');
+  assert.equal(canonicalizeOcrId('mirage'), 'mirage_ocr');
+  assert.equal(canonicalizeOcrId('mirage_ocr'), 'mirage_ocr');
+  assert.equal(canonicalizeOcrId('cactus_mirage'), 'mirage_ocr');
 });
 
 test('areOcrIdsEquivalent matches different alias pairs', () => {
@@ -46,6 +49,7 @@ test('areOcrIdsEquivalent matches different alias pairs', () => {
   assert.equal(areOcrIdsEquivalent('windows', 'plugin:windows_ocr'), true);
   assert.equal(areOcrIdsEquivalent('tesseract', 'tesseract_ocr'), true);
   assert.equal(areOcrIdsEquivalent('rapid', 'rapid_ocr'), true);
+  assert.equal(areOcrIdsEquivalent('mirage', 'plugin:mirage_ocr'), true);
   assert.equal(areOcrIdsEquivalent('windows_ocr', 'tesseract'), false);
 });
 
@@ -54,6 +58,7 @@ test('getOcrDisplayName returns unified display name for aliases', () => {
   assert.equal(getOcrDisplayName('windows_ocr'), 'Windows OCR');
   assert.equal(getOcrDisplayName('tesseract_ocr'), 'Tesseract');
   assert.equal(getOcrDisplayName('rapid'), 'RapidOCR');
+  assert.equal(getOcrDisplayName('mirage_ocr'), 'Mirage OCR (Cactus)');
 });
 
 test('cleanPluginName strips .dll and .rs suffixes', () => {

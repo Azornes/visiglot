@@ -10,6 +10,7 @@ members = [
     "crates/plugins/windows_ocr",
     "crates/plugins/tesseract_ocr",
     "crates/plugins/rapid_ocr",
+    "crates/plugins/mirage_ocr",
     "crates/plugins/baidu_ocr",
     "crates/plugins/capture2text_ocr",
     "crates/plugins/google_vision_ocr",

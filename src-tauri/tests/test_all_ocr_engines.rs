@@ -39,9 +39,6 @@ async fn test_rapid_ocr_engine() {
                     text
                 );
             }
-            Err(e) if e.contains("rapidocr_onnxruntime") => {
-                println!("rapidocr_onnxruntime module not installed in Python, skipping: {}", e);
-            }
             Err(e) => {
                 panic!("RapidOCR failed with unexpected error: {}", e);
             }

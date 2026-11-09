@@ -366,6 +366,7 @@ mod tests {
             "baidu_ocr",
             "capture2text_ocr",
             "google_vision_ocr",
+            "mirage_ocr",
         ];
 
         for id in expected_ocr {

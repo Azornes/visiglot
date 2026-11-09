@@ -44,6 +44,7 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
         "baidu" | "baidu_ocr" => Cow::Borrowed("baidu"),
         "capture2text" | "capture2text_ocr" => Cow::Borrowed("capture2text"),
         "google_api" | "google_vision" | "google_vision_ocr" => Cow::Borrowed("google_vision_ocr"),
+        "mirage" | "mirage_ocr" | "cactus" | "cactus_mirage" => Cow::Borrowed("mirage_ocr"),
         _ => {
             if clean == trimmed {
                 Cow::Borrowed(trimmed)
@@ -89,6 +90,9 @@ impl OcrEngineManager {
             }
             "google_vision_ocr" => {
                 Some(("Google Cloud Vision".to_string(), Box::new(NativePluginOcr::new("google_vision_ocr", &config_json))))
+            }
+            "mirage_ocr" => {
+                Some(("Mirage OCR".to_string(), Box::new(NativePluginOcr::new("mirage_ocr", &config_json))))
             }
             other => {
                 let clean_id = other.strip_prefix("dynamic:").unwrap_or(other);
