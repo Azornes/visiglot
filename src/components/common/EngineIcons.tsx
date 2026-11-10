@@ -7,6 +7,8 @@ import {
   Languages,
   Camera,
   Puzzle,
+  Wrench,
+  Crosshair,
 } from 'lucide-react';
 
 interface EngineIconProps {
@@ -107,6 +109,56 @@ export const GroqIcon: React.FC<{ size?: number; className?: string }> = ({ size
         fill="#FFFFFF"
       />
     </g>
+  </svg>
+);
+
+export const DeepSeekIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#1D75F0" />
+    <path
+      d="M17.8 8.6c-1.4-.7-3.4-.9-5.3-.6-3.8.6-6.5 3.3-6.5 6.2 0 1.6.8 2.7 2.2 3.1 3 .9 7.4-.2 9.5-2.5.9-1 1.2-2.3 1.2-3.4-.1-1.3-.5-2.2-1.1-2.8zm-1.9 2.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"
+      fill="#FFFFFF"
+    />
+    <path
+      d="M5.5 15.5c-1.2-.6-1.8-1.5-1.5-2.3.3-.7 1.3-.9 2.5-.5.2.7.5 1.4 1 2-.7.6-1.5 1-2 .8z"
+      fill="#FFFFFF"
+      opacity="0.9"
+    />
+  </svg>
+);
+
+export const OpenRouterIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#6366F1" />
+    <circle cx="7" cy="9" r="2.2" fill="#FFFFFF" />
+    <circle cx="17" cy="9" r="2.2" fill="#FFFFFF" />
+    <circle cx="12" cy="16" r="2.2" fill="#FFFFFF" />
+    <path
+      d="M8.8 9.8L10.8 14.5M15.2 9.8L13.2 14.5M9.2 9h5.6"
+      stroke="#FFFFFF"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const LmStudioIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#6C35DE" />
+    <rect x="5.5" y="6" width="13" height="10" rx="2.5" stroke="#FFFFFF" strokeWidth="1.6" fill="none" />
+    <circle cx="9.5" cy="11" r="1.3" fill="#FFFFFF" />
+    <circle cx="14.5" cy="11" r="1.3" fill="#FFFFFF" />
+    <path d="M12 3.5v2.5M9 19h6" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+export const ClaudeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#D97757" />
+    <path
+      d="M12 5.5l1.5 4.3 4.5.3-3.5 2.8 1.2 4.4-3.7-2.6-3.7 2.6 1.2-4.4-3.5-2.8 4.5-.3L12 5.5z"
+      fill="#FFFFFF"
+    />
   </svg>
 );
 
@@ -661,6 +713,26 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <GroqIcon size={size} className={className} />;
   }
 
+  // 6a. DeepSeek
+  if (norm.includes('deepseek')) {
+    return <DeepSeekIcon size={size} className={className} />;
+  }
+
+  // 6b. OpenRouter
+  if (norm.includes('openrouter')) {
+    return <OpenRouterIcon size={size} className={className} />;
+  }
+
+  // 6c. LM Studio
+  if (norm.includes('lm_studio') || norm.includes('lmstudio')) {
+    return <LmStudioIcon size={size} className={className} />;
+  }
+
+  // 6d. Claude / Anthropic
+  if (norm.includes('claude') || norm.includes('anthropic')) {
+    return <ClaudeIcon size={size} className={className} />;
+  }
+
   // 7. Whisper / Audio STT
   if (norm.includes('whisper')) {
     return <WhisperIcon size={size} className={className} />;
@@ -840,10 +912,9 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <VolcengineIcon size={size} className={className} />;
   }
 
-  // 32. Ollama / LM Studio / Local LLM
+  // 32. Ollama / Local LLM
   if (
     norm.includes('ollama') ||
-    norm.includes('lmstudio') ||
     norm.includes('custom_llm') ||
     norm.includes('customllm')
   ) {
@@ -868,12 +939,23 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <QuickJsIcon size={size} className={className} />;
   }
 
+  // Tools / Utilities
+  if (norm.includes('captcha')) {
+    return <ShieldCheck size={size} className={`text-amber-400 ${className}`} />;
+  }
+  if (norm.includes('text_hook') || norm.includes('texthook') || norm.includes('hooker')) {
+    return <Crosshair size={size} className={`text-emerald-400 ${className}`} />;
+  }
+
   // Multi Pool
   if (norm === 'multi' || norm.includes('pool') || norm.includes('fallback')) {
     return <Layers size={size} className={`text-purple-400 ${className}`} />;
   }
 
   // Category based fallback if specified
+  if (category === 'tools') {
+    return <Wrench size={size} className={`text-amber-400 ${className}`} />;
+  }
   if (category === 'ocr') {
     return <Camera size={size} className={`text-sky-400 ${className}`} />;
   }

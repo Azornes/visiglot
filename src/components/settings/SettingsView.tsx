@@ -32,7 +32,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  MessageSquare,
   CheckCircle2,
   XCircle,
   Download,
@@ -41,11 +40,12 @@ import {
   Bell,
   Lightbulb,
   ShieldCheck,
+  Server,
+  Layers,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
-import { NativePluginsCard } from './NativePluginsCard';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -68,6 +68,7 @@ import {
   buildSpeechSelectGroups,
   buildOcrSelectGroups,
   buildTtsSelectGroups,
+  buildLlmPresetSelectGroups,
   canonicalizeOcrId,
   cleanPluginName,
   areOcrIdsEquivalent,
@@ -106,9 +107,9 @@ export type SettingsTabId =
   | 'ocr'
   | 'translation'
   | 'llm'
-  | 'subtitles'
   | 'speech'
   | 'tts'
+  | 'subtitles'
   | 'plugins'
   | 'diagnostics';
 
@@ -1466,6 +1467,11 @@ export const SettingsView = ({
     ]
   );
 
+  const llmPresetSelectGroups = useMemo(
+    () => buildLlmPresetSelectGroups(),
+    []
+  );
+
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
 
@@ -1673,7 +1679,7 @@ export const SettingsView = ({
     }
   };
 
-  const applyLlmPreset = (preset: 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek') => {
+  const applyLlmPreset = (preset: 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek' | 'custom' | string) => {
     switch (preset) {
       case 'openai':
         updateSection('llm', {
@@ -1745,6 +1751,11 @@ export const SettingsView = ({
           audio_model: '',
           tts_model: '',
           chat_model: 'deepseek-chat',
+        });
+        break;
+      case 'custom':
+        updateSection('llm', {
+          provider_preset: 'custom',
         });
         break;
     }
@@ -2961,6 +2972,25 @@ export const SettingsView = ({
     [selectedPluginKey, allPluginItems]
   );
 
+  const navigateToPluginSettings = useCallback(
+    (pluginIdOrQuery: string) => {
+      const q = pluginIdOrQuery.toLowerCase().trim();
+      const target = allPluginItems.find(
+        (p) =>
+          p.id.toLowerCase() === q ||
+          p.id.toLowerCase().replace(/_/g, '') === q.replace(/_/g, '') ||
+          p.uniqueKey.toLowerCase().includes(q) ||
+          p.name.toLowerCase() === q ||
+          p.name.toLowerCase().includes(q)
+      );
+      if (target) {
+        setSelectedPluginKey(target.uniqueKey);
+      }
+      setActiveTab('plugins');
+    },
+    [allPluginItems]
+  );
+
   const pluginCounts = useMemo(() => {
     const total = allPluginItems.length;
     const ocr = allPluginItems.filter((p) => p.category === 'ocr').length;
@@ -3230,13 +3260,6 @@ export const SettingsView = ({
             keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'modele', 'prompt'],
           },
           {
-            id: 'subtitles' as const,
-            label: 'Napisy filmowe',
-            icon: Subtitles,
-            badge: null,
-            keywords: ['napisy', 'srt', 'ass', 'chunking', 'prompt', 'dual', 'dwujęzyczne'],
-          },
-          {
             id: 'speech' as const,
             label: 'Rozpoznawanie mowy (STT)',
             icon: Mic,
@@ -3249,6 +3272,13 @@ export const SettingsView = ({
             icon: Volume2,
             badge: ttsBadge,
             keywords: ['tts', 'synteza', 'mowa', 'lektor', 'głos', 'czytanie', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
+          },
+          {
+            id: 'subtitles' as const,
+            label: 'Napisy filmowe',
+            icon: Subtitles,
+            badge: null,
+            keywords: ['napisy', 'srt', 'ass', 'chunking', 'prompt', 'dual', 'dwujęzyczne'],
           },
         ],
       },
@@ -4660,193 +4690,284 @@ export const SettingsView = ({
                     />
                   }
                 />
-              </SettingSection>
 
-              {(!formData.disabled_plugins?.includes('tesseract_ocr') ||
-                !formData.disabled_plugins?.includes('capture2text_ocr')) && (
-                <SettingSection title="Lokalne silniki OCR (Pliki EXE)">
-                  {!formData.disabled_plugins?.includes('tesseract_ocr') && (
-                    <SettingRow
-                      label="Ścieżka tesseract.exe"
-                      description="Lokalna instalacja silnika open-source Tesseract OCR"
-                      tooltipText={t('tooltips.tesseractPath')}
-                      control={
-                        <input
-                          type="text"
-                          value={formData.ocr.tesseract_exe_path}
-                          onChange={(e) => updateSetting('ocr', 'tesseract_exe_path', e.target.value)}
-                          className="form-input text-xs w-72 font-mono"
-                          placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
-                        />
-                      }
-                    />
-                  )}
+                {/* Contextual OCR status & configuration card */}
+                {(() => {
+                  const activeOcrId = canonicalizeOcrId(formData.ocr.active_engine || 'windows_ocr');
 
-                  {!formData.disabled_plugins?.includes('capture2text_ocr') && (
-                    <SettingRow
-                      label="Ścieżka Capture2Text_CLI.exe"
-                      description="Lokalny silnik konsolowy Capture2Text"
-                      tooltipText={t('tooltips.capture2textPath')}
-                      control={
-                        <input
-                          type="text"
-                          value={formData.ocr.capture2text_exe_path}
-                          onChange={(e) => updateSetting('ocr', 'capture2text_exe_path', e.target.value)}
-                          className="form-input text-xs w-72 font-mono"
-                          placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
-                        />
-                      }
-                    />
-                  )}
-                </SettingSection>
-              )}
+                  if (activeOcrId === 'windows_ocr') {
+                    return (
+                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center gap-2">
+                        <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
+                        <span>
+                          Windows Media OCR — <strong>wbudowany w system Windows 10/11</strong>. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms). Nie wymaga konfiguracji ani instalacji plików.
+                        </span>
+                      </div>
+                    );
+                  }
 
-              {!formData.disabled_plugins?.includes('mirage_ocr') && (
-                <SettingSection title="Mirage OCR (Cactus Compute VLM)">
-                  <SettingRow
-                    label="Ścieżka do wag mirage.cact (opcjonalnie)"
-                    description="Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/"
-                    control={
-                      <input
-                        type="text"
-                        value={formData.ocr.mirage_model_path || ''}
-                        onChange={(e) => updateSetting('ocr', 'mirage_model_path', e.target.value)}
-                        className="form-input text-xs w-72 font-mono"
-                        placeholder="Automatycznie: models/mirage/mirage.cact"
-                      />
-                    }
-                  />
-                  <SettingRow
-                    label="Ścieżka do libcactus.dll (opcjonalnie)"
-                    description="Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/"
-                    control={
-                      <input
-                        type="text"
-                        value={formData.ocr.mirage_dll_path || ''}
-                        onChange={(e) => updateSetting('ocr', 'mirage_dll_path', e.target.value)}
-                        className="form-input text-xs w-72 font-mono"
-                        placeholder="Automatycznie: models/mirage/libcactus.dll"
-                      />
-                    }
-                  />
-                </SettingSection>
-              )}
+                  if (activeOcrId === 'tesseract') {
+                    const hasPath = Boolean(formData.ocr.tesseract_exe_path);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasPath ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasPath ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasPath ? <CheckCircle2 size={16} /> : <FolderOpen size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasPath ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                Tesseract OCR (Lokalny silnik open-source)
+                              </span>
+                              {hasPath ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Ścieżka skonfigurowana
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagana ścieżka do tesseract.exe
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasPath
+                                ? `Skonfigurowana ścieżka: ${formData.ocr.tesseract_exe_path}`
+                                : 'Wymaga zainstalowanego pakietu Tesseract-OCR w systemie Windows i wskazania ścieżki do pliku tesseract.exe.'}
+                            </p>
+                          </div>
+                        </div>
 
-              {!formData.disabled_plugins?.includes('pp_ocrv6') && (
-                <SettingSection title="PP-OCRv6 (PaddlePaddle 2026, 100% Rust / ONNX)">
-                  <SettingRow
-                    label="Wariant modelu PP-OCRv6"
-                    description="Wybierz rozmiar modelu dopasowany do wydajności Twojego komputera"
-                    control={
-                      <select
-                        value={formData.ocr.pp_ocrv6_tier || 'small'}
-                        onChange={(e) => updateSetting('ocr', 'pp_ocrv6_tier', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer hover:border-[var(--border-strong)]"
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('tesseract_ocr')}
+                            className={`${hasPath ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasPath ? 'Zarządzaj wtyczką Tesseract OCR' : 'Skonfiguruj wtyczkę Tesseract OCR (Wskaż plik)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('ocr', 'active_engine', 'windows_ocr')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Windows Media OCR (Wbudowany)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (activeOcrId === 'capture2text') {
+                    const hasPath = Boolean(formData.ocr.capture2text_exe_path);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasPath ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasPath ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasPath ? <CheckCircle2 size={16} /> : <FolderOpen size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasPath ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                Capture2Text CLI
+                              </span>
+                              {hasPath ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Ścieżka skonfigurowana
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagana ścieżka do Capture2Text_CLI.exe
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasPath
+                                ? `Skonfigurowana ścieżka: ${formData.ocr.capture2text_exe_path}`
+                                : 'Wymaga pobrania pakietu Capture2Text i wskazania ścieżki do pliku wykonywalnego CLI.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('capture2text_ocr')}
+                            className={`${hasPath ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasPath ? 'Zarządzaj wtyczką Capture2Text' : 'Skonfiguruj wtyczkę Capture2Text (Wskaż plik)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('ocr', 'active_engine', 'windows_ocr')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Windows Media OCR (Wbudowany)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (activeOcrId === 'pp_ocrv6' || activeOcrId === 'rapid_ocr') {
+                    return (
+                      <div className="px-4 py-3 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <Cpu size={15} className="text-[var(--accent)] shrink-0" />
+                          <span>
+                            Neuronowy model <strong>PaddlePaddle / RapidOCR (ONNX)</strong> — 100% lokalny, ultra-dokładny dla języków azjatyckich i łacińskich.
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('rapid_ocr')}
+                            className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                          >
+                            <Settings size={12} />
+                            <span>Ustawienia wtyczki RapidOCR</span>
+                            <ArrowRight size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (activeOcrId === 'baidu') {
+                    const hasKey = Boolean(formData.ocr.baidu_api_key && formData.ocr.baidu_secret_key);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                Baidu AIP OCR (Chmura Baidu Cloud)
+                              </span>
+                              {hasKey ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Klucze skonfigurowane
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagane klucze API Baidu
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              Chmurowy silnik OCR Baidu o wysokiej precyzji dla języków azjatyckich. Wymaga konta na ai.baidu.com.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('baidu_ocr')}
+                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasKey ? 'Zarządzaj wtyczką Baidu AIP' : 'Skonfiguruj wtyczkę Baidu AIP (Wpisz klucze)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('ocr', 'active_engine', 'windows_ocr')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Windows Media OCR (Darmowy)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (activeOcrId === 'google_vision_ocr') {
+                    const hasCreds = Boolean(formData.ocr.google_vision_creds_path);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasCreds ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasCreds ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasCreds ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasCreds ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                Google Cloud Vision API
+                              </span>
+                              {hasCreds ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Poświadczenia skonfigurowane
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagany plik JSON GCP
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              Oficjalna usługa OCR Google Cloud Platform. Wymaga pliku klucza Service Account pobranego z konsoli GCP.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('google_vision_ocr')}
+                            className={`${hasCreds ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasCreds ? 'Zarządzaj wtyczką Google Cloud Vision' : 'Skonfiguruj wtyczkę Google Cloud Vision (Wskaż JSON)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('ocr', 'active_engine', 'google_free')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Google Vision Free (Darmowy)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (activeOcrId === 'google_free') {
+                    return (
+                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center gap-2">
+                        <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
+                        <span>
+                          Google Vision Free Proxy — <strong>darmowy odczyt tekstu bez kluczy API</strong>. Działa przez zapytania webowe z obsługą inpaintingu i ramek słownych.
+                        </span>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
+                        <span>Natywna wtyczka OCR: <strong>{activeOcrId}</strong></span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings(activeOcrId)}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
                       >
-                        <option value="small">Small (~30-32 MB, zalecany, wysoka jakość)</option>
-                        <option value="tiny">Tiny (~6.3 MB, ultra-szybki dla gier i słabszych CPU)</option>
-                        <option value="medium">Medium (~135 MB, maksymalna precyzja)</option>
-                      </select>
-                    }
-                  />
-                  <SettingRow
-                    label="Katalog modeli PP-OCRv6 (opcjonalnie)"
-                    description="Domyślnie przeszukuje folder models/pp_ocrv6/ lub plugins/"
-                    control={
-                      <input
-                        type="text"
-                        value={formData.ocr.pp_ocrv6_models_dir || ''}
-                        onChange={(e) => updateSetting('ocr', 'pp_ocrv6_models_dir', e.target.value)}
-                        className="form-input text-xs w-72 font-mono"
-                        placeholder="Automatycznie: models/pp_ocrv6/"
-                      />
-                    }
-                  />
-                </SettingSection>
-              )}
-
-              {!formData.disabled_plugins?.includes('pp_doclayout') && (
-                <SettingSection title="PP-DocLayout-S (Analiza Układu i Dymków)">
-                  <SettingRow
-                    label="Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie)"
-                    description="Domyślnie automatycznie wykrywane w folderze models/pp_doclayout/ (waga 4.8 MB)"
-                    control={
-                      <input
-                        type="text"
-                        value={formData.ocr.pp_doclayout_model_path || ''}
-                        onChange={(e) => updateSetting('ocr', 'pp_doclayout_model_path', e.target.value)}
-                        className="form-input text-xs w-72 font-mono"
-                        placeholder="Automatycznie: models/pp_doclayout/pp_doclayout_s.onnx"
-                      />
-                    }
-                  />
-                </SettingSection>
-              )}
-
-              {(!formData.disabled_plugins?.includes('baidu_ocr') ||
-                !formData.disabled_plugins?.includes('google_vision_ocr')) && (
-                <SettingSection title="Usługi chmurowe OCR (API)">
-                  {!formData.disabled_plugins?.includes('baidu_ocr') && (
-                    <div className="p-4 border-b border-[var(--border)]/35 space-y-3">
-                      <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                        <KeyRound size={14} className="text-[var(--accent)]" />
-                        <span>Baidu AIP OCR (Klucze API)</span>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                        <div>
-                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">App ID:</label>
-                          <input
-                            type="text"
-                            value={formData.ocr.baidu_app_id}
-                            onChange={(e) => updateSetting('ocr', 'baidu_app_id', e.target.value)}
-                            className="form-input text-xs w-full"
-                            placeholder="np. 12345678"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">API Key:</label>
-                          <input
-                            type="password"
-                            value={formData.ocr.baidu_api_key}
-                            onChange={(e) => updateSetting('ocr', 'baidu_api_key', e.target.value)}
-                            className="form-input text-xs w-full"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">Secret Key:</label>
-                          <input
-                            type="password"
-                            value={formData.ocr.baidu_secret_key}
-                            onChange={(e) => updateSetting('ocr', 'baidu_secret_key', e.target.value)}
-                            className="form-input text-xs w-full"
-                          />
-                        </div>
-                      </div>
+                        <Settings size={12} />
+                        <span>Otwórz ustawienia wtyczki</span>
+                        <ArrowRight size={12} />
+                      </button>
                     </div>
-                  )}
-
-                  {!formData.disabled_plugins?.includes('google_vision_ocr') && (
-                    <div className="p-4 space-y-2.5">
-                      <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                        <KeyRound size={14} className="text-[var(--accent)]" />
-                        <span>Google Cloud Vision API</span>
-                      </div>
-                      <div>
-                        <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                          Plik poświadczeń JSON (Service Account):
-                        </label>
-                        <input
-                          type="text"
-                          value={formData.ocr.google_vision_creds_path}
-                          onChange={(e) => updateSetting('ocr', 'google_vision_creds_path', e.target.value)}
-                          className="form-input text-xs w-full font-mono"
-                          placeholder="C:\Users\User\credentials.json"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </SettingSection>
-              )}
+                  );
+                })()}
+              </SettingSection>
 
               <SettingSection title="Filtry tekstu & Czyszczenie śmieci">
                 {(() => {
@@ -5069,6 +5190,200 @@ export const SettingsView = ({
                   );
                 })()}
               </SettingSection>
+
+              <SettingSection title="Dedykowane wtyczki OCR">
+                {!formData.disabled_plugins?.includes('tesseract_ocr') && (
+                  <SettingRow
+                    label="Tesseract OCR"
+                    description="Lokalna instalacja silnika open-source Tesseract OCR dla ponad 100 języków"
+                    badge={
+                      formData.ocr.tesseract_exe_path ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                          Skonfigurowany
+                        </span>
+                      ) : (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                          Wymaga ścieżki
+                        </span>
+                      )
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('tesseract_ocr')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki Tesseract OCR"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+
+                {!formData.disabled_plugins?.includes('capture2text_ocr') && (
+                  <SettingRow
+                    label="Capture2Text CLI"
+                    description="Lokalny silnik konsolowy Capture2Text dla gier i komiksów"
+                    badge={
+                      formData.ocr.capture2text_exe_path ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                          Skonfigurowany
+                        </span>
+                      ) : (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                          Wymaga ścieżki
+                        </span>
+                      )
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('capture2text_ocr')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki Capture2Text"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+
+                {!formData.disabled_plugins?.includes('pp_ocrv6') && (
+                  <SettingRow
+                    label="PP-OCRv6 (PaddlePaddle ONNX)"
+                    description="Wysokowydajny silnik lokalny 100% Rust / ONNX dla gier i komiksów"
+                    badge={
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        {formData.ocr.pp_ocrv6_tier?.toUpperCase() || 'SMALL'}
+                      </span>
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('pp_ocrv6')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki PP-OCRv6"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+
+                {!formData.disabled_plugins?.includes('pp_doclayout') && (
+                  <SettingRow
+                    label="PP-DocLayout-S (Układ i Dymki)"
+                    description="Segmentacja dymków manga/anime, układu kolumnowego i paneli graficznych"
+                    badge={
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
+                        DocLayout ONNX
+                      </span>
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('pp_doclayout')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki PP-DocLayout"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+
+                {!formData.disabled_plugins?.includes('mirage_ocr') && (
+                  <SettingRow
+                    label="Mirage OCR (Cactus Compute VLM)"
+                    description="Multimodalny model wizyjny Cactus VLM dla złożonych zrzutów ekranu"
+                    badge={
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        VLM Model
+                      </span>
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('mirage_ocr')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki Mirage OCR"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+
+                {!formData.disabled_plugins?.includes('baidu_ocr') && (
+                  <SettingRow
+                    label="Baidu AIP OCR"
+                    description="Chmurowy silnik rozpoznawania znaków azjatyckich (CJD / Baidu AI Cloud)"
+                    badge={
+                      formData.ocr.baidu_api_key ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                          Skonfigurowany
+                        </span>
+                      ) : (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                          Wymaga klucza API
+                        </span>
+                      )
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('baidu_ocr')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki Baidu OCR"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+
+                {!formData.disabled_plugins?.includes('google_vision_ocr') && (
+                  <SettingRow
+                    label="Google Cloud Vision OCR"
+                    description="Oficjalny silnik Google Vision API dla ponad 100 języków"
+                    badge={
+                      formData.ocr.google_vision_creds_path ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                          Skonfigurowany
+                        </span>
+                      ) : (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                          Wymaga poświadczeń
+                        </span>
+                      )
+                    }
+                    control={
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings('google_vision_ocr')}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        title="Otwórz pełne ustawienia wtyczki Google Cloud Vision"
+                      >
+                        <Settings size={12} />
+                        <span>Konfiguruj wtyczkę</span>
+                        <ArrowRight size={11} />
+                      </button>
+                    }
+                  />
+                )}
+              </SettingSection>
             </div>
           )}
 
@@ -5160,6 +5475,231 @@ export const SettingsView = ({
                     </div>
                   }
                 />
+
+                {/* Contextual Translation Provider Status & Configuration Panel */}
+                {(() => {
+                  const p = formData.translation.active_provider || 'GoogleFree';
+                  const isGoogleFree = p === 'GoogleFree' || p === 'google_free';
+                  const isDeepL = p === 'deepl_translator' || p === 'DeepL' || p === 'deepl';
+                  const isCustomLlm = p === 'CustomLLM' || p === 'custom_llm';
+                  const isGrok = p === 'grok_translator' || p === 'GrokWeb' || p === 'grok';
+
+                  if (isGoogleFree) {
+                    return (
+                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
+                          <span>
+                            Google Translate (Web Scraper) — <strong>w 100% bezpłatny i nielimitowany</strong>. Działa natychmiast bez konieczności podawania kluczy API i bez rejestracji.
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isDeepL) {
+                    const hasKey = Boolean(formData.translation.deepl_api_key);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                DeepL Translator (Neuronowy tłumacz Pro / Free)
+                              </span>
+                              {hasKey ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Klucz API skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagany klucz API DeepL
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasKey
+                                ? 'Wtyczka DeepL jest skonfigurowana i zapewnia najwyższą jakość tłumaczenia literackiego oraz dialogów.'
+                                : 'Silnik DeepL wymaga ważnego klucza API (darmowego DeepL API Free lub płatnego Pro). Przejdź do konfiguracji wtyczki, aby wpisać klucz.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('deepl_translator')}
+                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasKey ? 'Zarządzaj wtyczką DeepL' : 'Skonfiguruj wtyczkę DeepL (Wpisz klucz)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          {!hasKey && (
+                            <button
+                              type="button"
+                              onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs"
+                              title="Przełącz na bezpłatny Google Translate"
+                            >
+                              Przełącz na Google Translate (Darmowy)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isCustomLlm) {
+                    const hasLlmKey = Boolean(formData.llm?.api_key || formData.translation.openai_api_key);
+                    const providerPreset = formData.llm?.provider_preset || 'openai';
+                    const isLocalLlm = providerPreset === 'ollama' || providerPreset === 'lm_studio';
+                    const isReady = hasLlmKey || isLocalLlm;
+
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${isReady ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-purple-500/10 border-purple-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${isReady ? 'bg-emerald-500/15 text-emerald-400' : 'bg-purple-500/20 text-purple-300'}`}>
+                            {isReady ? <CheckCircle2 size={16} /> : <Bot size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={isReady ? 'text-[var(--fg-heading)]' : 'text-purple-200'}>
+                                Modele Językowe LLM & AI ({formData.llm?.model || 'gpt-4o-mini'})
+                              </span>
+                              {isReady ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Centrum LLM skonfigurowane
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
+                                  Wymaga konfiguracji LLM
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {isReady
+                                ? `Tłumaczenia kontekstowe obsługiwane przez model ${formData.llm?.model || 'domyślny'} (${providerPreset.toUpperCase()}). Zachowuje niuanse, slang i terminologię.`
+                                : 'Tłumaczenie za pomocą modeli LLM (OpenAI, Ollama, LM Studio, Groq, DeepSeek) wymaga konfiguracji w dedykowanej zakładce Modele LLM & AI.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('llm')}
+                            className={`${isReady ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Bot size={13} />
+                            <span>Przejdź do konfiguracji modeli LLM & AI</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          {!isReady && (
+                            <button
+                              type="button"
+                              onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs"
+                              title="Przełącz na bezpłatny Google Translate"
+                            >
+                              Przełącz na Google Translate (Darmowy)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isGrok) {
+                    return (
+                      <div className="px-4 py-3.5 border-t text-xs space-y-2.5 bg-[var(--control-bg)]/25 border-[var(--border)]/35">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-blue-500/15 text-blue-400">
+                            <Bot size={16} />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className="text-[var(--fg-heading)]">Grok Web Translator (xAI)</span>
+                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30 font-medium">
+                                Wtyczka DLL
+                              </span>
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              Tłumacz Grok Web wykorzystuje sesję w przeglądarce xAI. Wymaga aktywnej sesji logowania w oknie przeglądarki Grok.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('grok_translator')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
+                          >
+                            <Settings size={13} />
+                            <span>Zarządzaj wtyczką Grok Translator</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Google Translate (Darmowy)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // External or dynamic translator plugins
+                  const targetPlugin = allPluginItems.find(
+                    (item) => item.id.toLowerCase() === p.toLowerCase() || item.uniqueKey.toLowerCase().includes(p.toLowerCase())
+                  );
+
+                  return (
+                    <div className="px-4 py-3.5 border-t text-xs space-y-2.5 bg-[var(--control-bg)]/25 border-[var(--border)]/35">
+                      <div className="flex items-start gap-2.5">
+                        <div className="p-1.5 rounded shrink-0 mt-0.5 bg-[var(--accent)]/15 text-[var(--accent)]">
+                          <Languages size={16} />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="font-semibold flex items-center gap-2 flex-wrap">
+                            <span className="text-[var(--fg-heading)]">{targetPlugin?.name || p}</span>
+                            <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                              Wtyczka tłumaczeniowa
+                            </span>
+                          </div>
+                          <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                            {targetPlugin?.description || 'Wtyczka zewnętrzna lub dynamiczny skrypt tłumacza.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                        <button
+                          type="button"
+                          onClick={() => navigateToPluginSettings(p)}
+                          className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
+                        >
+                          <Settings size={13} />
+                          <span>Zarządzaj wtyczką {targetPlugin?.name || p}</span>
+                          <ArrowRight size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
+                          className="btn-secondary !py-1.5 !px-3 text-xs"
+                        >
+                          Przełącz na Google Translate (Darmowy)
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </SettingSection>
 
               <SettingSection title="Nasłuch schowka (Clipboard Watcher)">
@@ -5196,49 +5736,106 @@ export const SettingsView = ({
                 />
               </SettingSection>
 
-              <SettingSection title="Usługi i Klucze Tłumaczeniowe">
-                {!formData.disabled_plugins?.includes('deepl_translator') && (
-                  <div className="p-4 border-b border-[var(--border)]/35 space-y-2.5">
-                    <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <KeyRound size={14} className="text-[var(--accent)]" />
-                        <span>DeepL Translator</span>
-                      </div>
-                      <span className="text-[10px] text-[var(--fg-dim)] font-mono">deepl_translator.dll</span>
-                    </div>
-                    <div>
-                      <input
-                        type="password"
-                        value={formData.translation.deepl_api_key}
-                        onChange={(e) => updateSetting('translation', 'deepl_api_key', e.target.value)}
-                        placeholder="Wklej klucz API DeepL..."
-                        className="form-input text-xs w-full"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="p-4 bg-[var(--control-bg)]/40 rounded-b-xl space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Bot size={16} className="text-[var(--accent)]" />
-                      <span className="text-xs font-semibold text-[var(--fg-heading)]">
-                        Modele LLM & Sztuczna Inteligencja
+              <SettingSection title="Dedykowane wtyczki tłumaczeń">
+                <SettingRow
+                  label="DeepL Translator"
+                  description="Oficjalny silnik tłumaczeń neuronowych DeepL (Free / Pro API)"
+                  badge={
+                    formData.translation.deepl_api_key ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        Skonfigurowany
                       </span>
-                    </div>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga klucza API
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('deepl_translator')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki DeepL"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="Modele LLM & Sztuczna Inteligencja"
+                  description="Tłumaczenia kontekstowe oparte na modelach OpenAI, Groq, Gemini, Ollama, Claude, DeepSeek"
+                  badge={
+                    (formData.llm?.api_key || formData.translation.openai_api_key || formData.llm?.provider_preset === 'ollama' || formData.llm?.provider_preset === 'lm_studio') ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
+                        Centrum LLM
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga konfiguracji
+                      </span>
+                    )
+                  }
+                  control={
                     <button
                       type="button"
                       onClick={() => setActiveTab('llm')}
                       className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)] hover:text-white"
+                      title="Przejdź do konfiguracji modeli LLM & AI"
                     >
-                      <span>Przejdź do konfiguracji LLM</span>
-                      <ArrowRight size={13} />
+                      <Bot size={12} />
+                      <span>Konfiguruj modele LLM</span>
+                      <ArrowRight size={11} />
                     </button>
-                  </div>
-                  <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
-                    Modele LLM (OpenAI, Ollama, LM Studio, Groq) posiadają własny, dedykowany panel ustawień. Modele te obsługują nie tylko tłumaczenia, ale również rozpoznawanie tekstu z obrazów (Vision OCR), dyktowanie głosem (Whisper) oraz inteligentnego asystenta.
-                  </p>
-                </div>
+                  }
+                />
+
+                <SettingRow
+                  label="Grok Web Translator"
+                  description="Tłumaczenie oparte o silnik xAI Grok z automatyczną sesją przeglądarki"
+                  badge={
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
+                      Wtyczka DLL
+                    </span>
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('grok_translator')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki Grok"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="Dynamiczne wtyczki tłumaczeń"
+                  description="Zarządzaj ponad 30 wtyczkami internetowymi (Lingva, Papago, LibreTranslate, Yandex, Reverso)"
+                  badge={
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium border border-[var(--accent)]/30">
+                      {dynamicTranslators.length} wtyczek JS
+                    </span>
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('plugins')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Przejdź do zakładki Wtyczki"
+                    >
+                      <Layers size={12} />
+                      <span>Przeglądaj wtyczki</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
               </SettingSection>
             </div>
           )}
@@ -5260,89 +5857,29 @@ export const SettingsView = ({
                 </p>
               </div>
 
-              {/* Multimodal capabilities showcase */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
-                    <Languages size={14} className="text-blue-400" />
-                    <span>Tłumaczenia</span>
-                  </div>
-                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
-                    Kontekstowe tłumaczenie dialogów i napisów filmowych.
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
-                    <Camera size={14} className="text-amber-400" />
-                    <span>Vision OCR</span>
-                  </div>
-                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
-                    Odczyt tekstu ze zrzutów ekranu, klatek wideo i komiksów.
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
-                    <Mic size={14} className="text-purple-400" />
-                    <span>Głos / STT</span>
-                  </div>
-                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
-                    Transkrypcja audio i dyktowanie mikrofonem (Whisper).
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
-                    <Volume2 size={14} className="text-emerald-400" />
-                    <span>Mowa / TTS</span>
-                  </div>
-                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
-                    Synteza mowy i odczytywanie przetłumaczonego tekstu.
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)]/40 hover:border-[var(--accent)]/40 transition-colors col-span-2 sm:col-span-1">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)] mb-1">
-                    <MessageSquare size={14} className="text-pink-400" />
-                    <span>Asystent AI</span>
-                  </div>
-                  <p className="text-[10.5px] text-[var(--fg-dim)] leading-snug">
-                    Czat i objaśnianie terminologii Donghua / anime.
-                  </p>
-                </div>
-              </div>
-
               {/* Sekcja: Dostawca i Połączenie */}
               <SettingSection title="Dostawca i Połączenie z modelem">
                 <SettingRow
-                  label="Gotowe presety dostawców"
-                  description="Błyskawiczne skonfigurowanie adresu bazowego i zalecanych modeli"
+                  label="Dostawca i preset silnika LLM"
+                  description="Błyskawiczne skonfigurowanie adresu bazowego, parametrów połączenia i zalecanych modeli"
                   control={
                     <div className="flex items-center gap-2">
-                      <select
+                      <SearchableSelect
+                        id="llm-provider-preset"
                         value={formData.llm?.provider_preset || 'openai'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val !== 'custom') {
-                            applyLlmPreset(val as 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek');
-                          }
+                        onChange={(val) => {
+                          applyLlmPreset(val);
                         }}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg-heading)] outline-none cursor-pointer hover:border-[var(--border-strong)] min-w-[210px]"
-                      >
-                        {formData.llm?.provider_preset === 'custom' && (
-                          <option value="custom" disabled>Własna konfiguracja (Custom)</option>
-                        )}
-                        <option value="openai">OpenAI (Oficjalny API)</option>
-                        <option value="ollama">Ollama (Lokalny :11434)</option>
-                        <option value="lm_studio">LM Studio (Lokalny :1234)</option>
-                        <option value="groq">Groq (Szybki chmurowy)</option>
-                        <option value="openrouter">OpenRouter (Agregator modeli)</option>
-                        <option value="deepseek">DeepSeek (Ekonomiczny)</option>
-                      </select>
+                        groups={llmPresetSelectGroups}
+                        placeholder="Wybierz dostawcę LLM..."
+                        searchPlaceholder="Szukaj dostawcy (OpenAI, Ollama, Groq, DeepSeek, LM Studio)..."
+                        className="w-72 sm:w-80"
+                      />
                       <button
                         type="button"
                         onClick={() => {
                           const current = formData.llm?.provider_preset || 'openai';
-                          if (current !== 'custom') {
-                            applyLlmPreset(current as 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek');
-                          }
+                          applyLlmPreset(current);
                         }}
                         title="Zastosuj domyślne parametry dla wybranego presetu"
                         className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)]"
@@ -5352,6 +5889,192 @@ export const SettingsView = ({
                     </div>
                   }
                 />
+
+                {/* Contextual LLM Provider Requirements Card */}
+                {(() => {
+                  const preset = formData.llm?.provider_preset || 'openai';
+
+                  if (preset === 'ollama') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/10 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-amber-500/20 text-amber-300 shrink-0 mt-0.5">
+                            <Server size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-amber-200">
+                              Ollama — Wymaga uruchomionej aplikacji w tle (:11434)
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              Ollama zapewnia w 100% lokalną, prywatną sztuczną inteligencję (bez wysyłania danych do chmury). Upewnij się, że usługa Ollama jest włączona. Aby pobrać przykładowy model w terminalu, wpisz:
+                            </p>
+                            <code className="block bg-[var(--panel)] px-2 py-1 rounded text-[11px] font-mono text-amber-200 select-all">
+                              ollama run llama3.2
+                            </code>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (preset === 'lm_studio') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-cyan-500/20 text-cyan-300 shrink-0 mt-0.5">
+                            <Server size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-cyan-200">
+                              LM Studio — Wymaga włączenia serwera lokalnego (:1234)
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              W aplikacji LM Studio wybierz i załaduj model, a następnie przejdź do zakładki <strong>Developer</strong> (ikona <code className="text-cyan-200">&lt;/&gt;</code>) i kliknij przycisk <strong>Start Server</strong>.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (preset === 'openai') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] shrink-0 mt-0.5">
+                            <KeyRound size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-[var(--fg-heading)] flex items-center justify-between">
+                              <span>OpenAI Cloud API</span>
+                              {formData.llm?.api_key ? (
+                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
+                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-400 font-normal">
+                                  ⚠ Wymagany klucz OpenAI API Key
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              Oficjalna chmura OpenAI (modele GPT-4o, GPT-4o-mini). Wymaga ważnego klucza API z <span className="text-[var(--accent)]">platform.openai.com</span> wklejonego w polu poniżej.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (preset === 'groq') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-indigo-500/20 text-indigo-300 shrink-0 mt-0.5">
+                            <Sparkles size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-indigo-200 flex items-center justify-between">
+                              <span>Groq Cloud LPU (Ultra-szybka inferencja)</span>
+                              {formData.llm?.api_key ? (
+                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
+                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-300 font-normal">
+                                  ⚠ Wymagany darmowy klucz Groq API Key
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              Błyskawiczne odpowiedzi dzięki procesorom LPU. Pobierz darmowy klucz na <span className="text-indigo-300">console.groq.com</span> i wklej w polu poniżej.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (preset === 'deepseek') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-blue-500/30 bg-blue-500/10 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-blue-500/20 text-blue-300 shrink-0 mt-0.5">
+                            <KeyRound size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-blue-200 flex items-center justify-between">
+                              <span>DeepSeek API (DeepSeek-V3 / DeepSeek-R1)</span>
+                              {formData.llm?.api_key ? (
+                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
+                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-300 font-normal">
+                                  ⚠ Wymagany klucz DeepSeek API Key
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              Ekonomiczne modele DeepSeek. Klucz API możesz wygenerować w panelu <span className="text-blue-300">platform.deepseek.com</span>.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (preset === 'openrouter') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-violet-500/30 bg-violet-500/10 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-violet-500/20 text-violet-300 shrink-0 mt-0.5">
+                            <KeyRound size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-violet-200 flex items-center justify-between">
+                              <span>OpenRouter (Agregator setek modeli AI)</span>
+                              {formData.llm?.api_key ? (
+                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
+                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-300 font-normal">
+                                  ⚠ Wymagany klucz OpenRouter API Key
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              Dostęp do modeli Claude, Gemini, Llama i Mistral za pomocą jednego klucza z serwisu <span className="text-violet-300">openrouter.ai</span>.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (preset === 'custom') {
+                    return (
+                      <div className="p-3.5 rounded-lg border border-purple-500/30 bg-purple-500/10 space-y-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded bg-purple-500/20 text-purple-300 shrink-0 mt-0.5">
+                            <Server size={16} />
+                          </div>
+                          <div className="text-xs space-y-1">
+                            <div className="font-semibold text-purple-200">
+                              Własna konfiguracja (Custom Endpoint OpenAI-compatible)
+                            </div>
+                            <p className="text-[var(--fg-dim)] leading-relaxed">
+                              Ręcznie skonfigurowany punkt końcowy API (np. vLLM, LiteLLM, LocalAI, Jan lub własne proxy firmowe) oraz nazwy modeli roboczych.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return null;
+                })()}
 
                 <SettingRow
                   label="API Base URL"
@@ -5687,7 +6410,1398 @@ export const SettingsView = ({
             </div>
           )}
 
-          {/* TAB 5: Subtitles */}
+          {/* TAB 5: Speech */}
+          {activeTab === 'speech' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                  Rozpoznawanie mowy (Speech-to-Text)
+                </h2>
+                <p className="text-xs text-[var(--fg-dim)] mt-1">
+                  Transkrypcja mowy na żywo z mikrofonu, modele Whisper oraz synteza audio.
+                </p>
+              </div>
+
+              <SettingSection title="Główny silnik mowy">
+                <SettingRow
+                  label="Aktywny silnik STT"
+                  description="Wybierz dostawcę transkrypcji mowy"
+                  tooltipText={t('tooltips.speechTranscriptionConfig')}
+                  control={
+                    <SearchableSelect
+                      id="active-speech-provider"
+                      value={formData.speech.active_provider}
+                      onChange={(val) => updateSetting('speech', 'active_provider', val)}
+                      groups={speechSelectGroups}
+                      placeholder="Wybierz silnik STT..."
+                      searchPlaceholder="Szukaj silnika mowy (Groq, Whisper, Chrome, Edge)..."
+                      className="w-72 sm:w-80"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Mikrofon wejściowy"
+                  description="Urządzenie audio do przechwytywania głosu"
+                  control={
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={formData.speech.microphone_device_id || 'default'}
+                        onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="default">Domyślne urządzenie systemowe</option>
+                        {audioDevices.map((dev) => (
+                          <option key={dev.deviceId} value={dev.deviceId}>
+                            {dev.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setIsLoadingDevices(true);
+                          const devs = await getAudioInputDevices();
+                          setAudioDevices(devs);
+                          setIsLoadingDevices(false);
+                        }}
+                        className="btn-secondary !p-1.5"
+                        title="Odśwież listę mikrofonów"
+                      >
+                        <RefreshCw size={13} className={isLoadingDevices ? 'animate-spin' : ''} />
+                      </button>
+                    </div>
+                  }
+                />
+
+                <SettingRow
+                  label="Język mowy"
+                  description="Język, w którym wypowiadane są słowa"
+                  control={
+                    <LanguageSelect
+                      value={formData.speech.language || 'pl'}
+                      onChange={(lang) => updateSetting('speech', 'language', lang)}
+                      className="w-36"
+                    />
+                  }
+                />
+
+                {/* Contextual Speech-to-Text Status & Configuration Panel */}
+                {(() => {
+                  const p = formData.speech.active_provider;
+                  const isBuiltin = p === 'ChromeSpeech' || p === 'WebSpeech' || !p;
+                  const isGroq = p === 'groq_whisper';
+                  const isOpenAi = p === 'openai_whisper';
+                  const isCustom = p === 'custom_whisper';
+                  const isEdge = p === 'Edge';
+
+                  if (isBuiltin) {
+                    return (
+                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
+                          <span>
+                            Rozpoznawanie mowy Chromium / WebView2 — <strong>gotowe do pracy od zaraz</strong>. Działa lokalnie i bezpłatnie, bez limitów i bez kluczy API.
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isOpenAi) {
+                    const hasKey = Boolean(formData.speech.openai_api_key || formData.llm?.api_key);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                OpenAI Whisper Cloud (Model whisper-1)
+                              </span>
+                              {hasKey ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Klucz API skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagany klucz API
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasKey
+                                ? 'Silnik jest w pełni skonfigurowany i gotowy do transkrypcji audio w chmurze OpenAI.'
+                                : 'Silnik OpenAI Whisper wymaga ważnego klucza API (sk-...). Kliknij poniższy przycisk, aby przejść do ustawień wtyczki i wpisać klucz.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('openai_whisper')}
+                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasKey ? 'Zarządzaj wtyczką OpenAI Whisper' : 'Skonfiguruj wtyczkę OpenAI Whisper (Wpisz klucz)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          {!hasKey && (
+                            <button
+                              type="button"
+                              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs"
+                              title="Przełącz na wbudowane rozpoznawanie mowy, które nie wymaga klucza"
+                            >
+                              Przełącz na Chrome Speech (Darmowy)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isGroq) {
+                    const hasKey = Boolean(formData.speech.groq_api_key);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-indigo-500/10 border-indigo-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-indigo-500/20 text-indigo-300'}`}>
+                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-indigo-200'}>
+                                Groq Whisper Cloud (LPU Inferencja, ~0.3s)
+                              </span>
+                              {hasKey ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Klucz API skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
+                                  Wymagany klucz API
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasKey
+                                ? 'Błyskawiczna transkrypcja mowy na układach LPU Groq jest aktywna i gotowa do pracy.'
+                                : 'Wymaga darmowego klucza API z console.groq.com. Kliknij poniższy przycisk, aby przejść do karty wtyczki i wprowadzić klucz.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('groq_whisper')}
+                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasKey ? 'Zarządzaj wtyczką Groq Whisper' : 'Skonfiguruj wtyczkę Groq Whisper (Wpisz klucz)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          {!hasKey && (
+                            <button
+                              type="button"
+                              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs"
+                              title="Przełącz na wbudowane rozpoznawanie mowy, które nie wymaga klucza"
+                            >
+                              Przełącz na Chrome Speech (Darmowy)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isCustom) {
+                    const hasEndpoint = Boolean(formData.speech.custom_endpoint);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasEndpoint ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasEndpoint ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasEndpoint ? <CheckCircle2 size={16} /> : <Server size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasEndpoint ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                Własny serwer Whisper API
+                              </span>
+                              {hasEndpoint ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Endpoint skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagany adres serwera
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasEndpoint
+                                ? `Zapytania transkrypcji kierowane są pod adres: ${formData.speech.custom_endpoint}`
+                                : 'Wymaga działającego lokalnego lub sieciowego serwera Whisper zgodnego ze standardem OpenAI Audio Transcriptions.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('custom_whisper')}
+                            className={`${hasEndpoint ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasEndpoint ? 'Zarządzaj wtyczką Custom Whisper' : 'Skonfiguruj wtyczkę Custom Whisper (Adres URL)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          {!hasEndpoint && (
+                            <button
+                              type="button"
+                              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs"
+                            >
+                              Przełącz na Chrome Speech (Darmowy)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isEdge) {
+                    return (
+                      <div className="px-4 py-3 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs space-y-2">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2">
+                            <Cpu size={14} className="text-[var(--accent)] shrink-0" />
+                            <span>Modele Edge On-Device dla języka {formData.speech.language || 'en-US'}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCheckEdgeModel()}
+                              disabled={isCheckingEdgeModel}
+                              className="btn-secondary !py-1 !px-2.5 text-xs"
+                            >
+                              {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź model'}
+                            </button>
+                            {edgeModelStatus === 'downloadable' && (
+                              <button
+                                type="button"
+                                onClick={() => handleInstallEdgeModel()}
+                                disabled={isInstallingEdgeModel}
+                                className="btn-primary !py-1 !px-2.5 text-xs flex items-center gap-1"
+                              >
+                                <Download size={12} />
+                                <span>{isInstallingEdgeModel ? 'Instalacja...' : 'Pobierz model'}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
+                        <span>Natywna wtyczka transkrypcji: <strong>{p}</strong></span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings(p)}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      >
+                        <Settings size={12} />
+                        <span>Otwórz ustawienia wtyczki</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    </div>
+                  );
+                })()}
+              </SettingSection>
+
+              <SettingSection title="Diagnostyka mikrofonu & Test mowy">
+                <SettingRow
+                  label="Test poziomu mikrofonu"
+                  description="Sprawdź czułość i głośność podłączonego mikrofonu"
+                  control={
+                    <div className="flex items-center gap-3">
+                      {isTestingMic && (
+                        <div className="w-28 bg-[var(--bg)] h-3 rounded-full overflow-hidden border border-[var(--border)]">
+                          <div
+                            className="bg-emerald-500 h-full transition-all duration-75"
+                            style={{ width: `${Math.min(100, micVolume)}%` }}
+                          />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleToggleMicTest}
+                        className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
+                          isTestingMic ? 'border-amber-400 text-amber-400' : ''
+                        }`}
+                      >
+                        <Volume2 size={13} />
+                        <span>{isTestingMic ? 'Zatrzymaj test' : 'Testuj poziom'}</span>
+                      </button>
+                    </div>
+                  }
+                />
+
+                <SettingRow
+                  label="Próbna transkrypcja mowy"
+                  description="Nagraj próbkę i sprawdź dokładność transkrypcji"
+                  control={
+                    <button
+                      type="button"
+                      onClick={handleToggleSttTest}
+                      className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
+                        isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
+                      }`}
+                    >
+                      {isTestingStt ? <Square size={13} /> : <Play size={13} />}
+                      <span>{isTestingStt ? `Nagrywanie (${sttTestSeconds}s) - zakończ` : 'Nagraj i przetestuj'}</span>
+                    </button>
+                  }
+                />
+
+                {sttFeedback && (
+                  <div
+                    className={`p-3 rounded-md border text-xs mt-2 ${
+                      sttFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/30 text-red-300'
+                    }`}
+                  >
+                    <div className="font-semibold mb-0.5">{sttFeedback.title}</div>
+                    <div>{sttFeedback.message}</div>
+                    {sttFeedback.action && (
+                      <button
+                        type="button"
+                        onClick={sttFeedback.action.onClick}
+                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
+                      >
+                        {sttFeedback.action.label}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </SettingSection>
+
+              <SettingSection title="Dedykowane wtyczki mowy (STT)">
+                <SettingRow
+                  label="OpenAI Whisper Cloud"
+                  description="Oficjalny model rozpoznawania mowy Whisper od OpenAI (whisper-1)"
+                  badge={
+                    (formData.speech.openai_api_key || formData.llm?.api_key) ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        Skonfigurowany
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga klucza API
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('openai_whisper')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki OpenAI Whisper"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="Groq Whisper Cloud"
+                  description="Superszybka transkrypcja mowy na procesorach LPU Groq (~0.3s)"
+                  badge={
+                    formData.speech.groq_api_key ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        Skonfigurowany
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/30">
+                        Wymaga klucza API
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('groq_whisper')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki Groq Whisper"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="Własny serwer Whisper"
+                  description="Zewnętrzny lub lokalny endpoint zgodny ze standardem OpenAI Audio"
+                  badge={
+                    formData.speech.custom_endpoint ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono text-[10px] max-w-[120px] truncate">
+                        Skonfigurowany
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga serwera
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('custom_whisper')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki Custom Whisper"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <div className="p-4 border-t border-[var(--border)]/35 space-y-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] text-[var(--fg-dim)]">
+                        Modele Edge On-Device ({formData.speech.language || 'en-US'}):
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCheckEdgeModel()}
+                          disabled={isCheckingEdgeModel}
+                          className="btn-secondary !py-0.5 !px-2 text-[11px]"
+                        >
+                          {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź model'}
+                        </button>
+                        {edgeModelStatus === 'downloadable' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInstallEdgeModel()}
+                            disabled={isInstallingEdgeModel}
+                            className="btn-primary !py-0.5 !px-2 text-[11px]"
+                          >
+                            {isInstallingEdgeModel ? 'Instalacja...' : 'Pobierz model'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {edgeModelFeedback && (
+                      <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
+                        {edgeModelFeedback}
+                      </div>
+                    )}
+                  </div>
+              </SettingSection>
+            </div>
+          )}
+
+          {/* TAB 6: TTS (Text-to-Speech) */}
+          {activeTab === 'tts' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+                  Synteza mowy (Text-to-Speech)
+                </h2>
+                <p className="text-xs text-[var(--fg-dim)] mt-1">
+                  Wybór silnika syntezy głosu, naturalność mowy lektora, parametry modulacji oraz automatyczne odczytywanie tłumaczeń.
+                </p>
+              </div>
+
+              <SettingSection title="Główny silnik mowy">
+                <SettingRow
+                  label="Aktywny silnik TTS"
+                  description="Wybierz silnik odpowiedzialny za odczytywanie tekstu na głos"
+                  control={
+                    <SearchableSelect
+                      id="active-tts-provider"
+                      value={formData.tts.active_provider || 'web_speech'}
+                      onChange={(val) => updateSetting('tts', 'active_provider', val)}
+                      groups={ttsSelectGroups}
+                      placeholder="Wybierz silnik TTS..."
+                      searchPlaceholder="Szukaj silnika mowy (Web Speech, Piper, Pocket, OpenAI)..."
+                      className="w-72 sm:w-80"
+                    />
+                  }
+                />
+
+                {/* Voice selection depending on chosen provider */}
+                {(formData.tts.active_provider === 'web_speech' || !formData.tts.active_provider) && (
+                  <SettingRow
+                    label="Głos systemowy"
+                    description="Zainstalowane głosy syntezatora Windows / Chromium"
+                    control={
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={formData.tts.voice || 'default'}
+                          onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
+                          className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                        >
+                          <option value="default">Domyślny głos systemowy (Automatyczny)</option>
+                          {systemVoices.map((v) => (
+                            <option key={v.voiceURI || v.name} value={v.name}>
+                              {v.name} ({v.lang})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const v = getWebSpeechVoices();
+                            if (v && v.length > 0) setSystemVoices(v);
+                          }}
+                          className="btn-secondary !p-1.5"
+                          title="Odśwież listę głosów systemowych"
+                        >
+                          <RefreshCw size={13} />
+                        </button>
+                      </div>
+                    }
+                  />
+                )}
+
+                {formData.tts.active_provider === 'piper_tts' && (
+                  <SettingRow
+                    label="Głos Piper VITS"
+                    description="Wybierz model lektora języka polskiego lub angielskiego"
+                    control={
+                      <select
+                        value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
+                        onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Kobiecy - Polski, Naturalny)</option>
+                        <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Męski - Polski, Głęboki)</option>
+                        <option value="pl_PL-mc_speech-medium">pl_PL-mc_speech-medium (Męski - Polski, Lektorski)</option>
+                        <option value="en_US-lessac-medium">en_US-lessac-medium (Kobiecy - Angielski)</option>
+                        <option value="en_US-libritts-high">en_US-libritts-high (Studyjny - Angielski)</option>
+                        <option value="de_DE-thorsten-medium">de_DE-thorsten-medium (Męski - Niemiecki)</option>
+                      </select>
+                    }
+                  />
+                )}
+
+                {formData.tts.active_provider === 'pocket_tts' && (
+                  <SettingRow
+                    label="Wariant wag Pocket TTS"
+                    description="Wybierz rozmiar modelu Kyutai Labs (MIT)"
+                    control={
+                      <select
+                        value={formData.tts.pocket_tier || '18.2m'}
+                        onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="18.2m">18.2M (Najwyższa wierność wymowy, ~38 MB)</option>
+                        <option value="6.9m">6.9M (Zbalansowany, ~14 MB)</option>
+                        <option value="1.9m">1.9M (Ultralekki / Ultra-szybki, ~4 MB)</option>
+                      </select>
+                    }
+                  />
+                )}
+
+                {formData.tts.active_provider === 'openai' && (
+                  <SettingRow
+                    label="Głos AI OpenAI"
+                    description="Predefiniowany charakter głosu syntetycznego OpenAI"
+                    control={
+                      <select
+                        value={formData.tts.openai_voice || 'alloy'}
+                        onChange={(e) => updateSetting('tts', 'openai_voice', e.target.value)}
+                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                      >
+                        <option value="alloy">Alloy (Neutralny, zrównoważony)</option>
+                        <option value="echo">Echo (Męski, ciepły)</option>
+                        <option value="fable">Fable (Brytyjski, ekspresyjny)</option>
+                        <option value="onyx">Onyx (Męski, głęboki)</option>
+                        <option value="nova">Nova (Kobiecy, energiczny)</option>
+                        <option value="shimmer">Shimmer (Kobiecy, czysty)</option>
+                      </select>
+                    }
+                  />
+                )}
+
+                {/* Speed Slider */}
+                <SettingRow
+                  label="Tempo mowy (Szybkość)"
+                  description="Dostosuj prędkość odtwarzania lektora"
+                  control={
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.0}
+                        step={0.05}
+                        value={formData.tts.speed ?? 1.0}
+                        onChange={(e) => updateSetting('tts', 'speed', parseFloat(e.target.value))}
+                        className="w-32 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span className="font-mono text-xs w-12 text-right">
+                        {(formData.tts.speed ?? 1.0).toFixed(2)}x
+                      </span>
+                      {formData.tts.speed !== 1.0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('tts', 'speed', 1.0)}
+                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
+                          title="Zresetuj do domyślnego 1.0x"
+                        >
+                          <RotateCcw size={10} /> 1.0x
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+
+                {/* Pitch Slider */}
+                <SettingRow
+                  label="Wysokość tonu (Pitch)"
+                  description="Dostosuj barwę i wysokość głosu syntezy"
+                  control={
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={1.5}
+                        step={0.05}
+                        value={formData.tts.pitch ?? 1.0}
+                        onChange={(e) => updateSetting('tts', 'pitch', parseFloat(e.target.value))}
+                        className="w-32 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span className="font-mono text-xs w-12 text-right">
+                        {(formData.tts.pitch ?? 1.0).toFixed(2)}
+                      </span>
+                      {formData.tts.pitch !== 1.0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('tts', 'pitch', 1.0)}
+                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
+                          title="Zresetuj do 1.0"
+                        >
+                          <RotateCcw size={10} /> 1.0
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+
+                {/* Volume Slider */}
+                <SettingRow
+                  label="Głośność syntezy"
+                  description="Poziom głośności odtwarzanego głosu"
+                  control={
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={0.0}
+                        max={1.0}
+                        step={0.05}
+                        value={formData.tts.volume ?? 1.0}
+                        onChange={(e) => updateSetting('tts', 'volume', parseFloat(e.target.value))}
+                        className="w-32 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span className="font-mono text-xs w-12 text-right">
+                        {Math.round((formData.tts.volume ?? 1.0) * 100)}%
+                      </span>
+                    </div>
+                  }
+                />
+
+                {/* Contextual Text-to-Speech Status & Configuration Panel */}
+                {(() => {
+                  const p = formData.tts.active_provider || 'web_speech';
+                  const isWebSpeech = p === 'web_speech' || !p;
+                  const isPiper = p === 'piper_tts';
+                  const isPocket = p === 'pocket_tts';
+                  const isCustomHttp = p === 'custom_http' || p === 'custom_http_tts';
+                  const isOpenAi = p === 'openai' || p === 'openai_tts';
+
+                  if (isWebSpeech) {
+                    return (
+                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
+                          <span>
+                            Web Speech API — <strong>wbudowany syntezator systemu Windows / Chromium</strong>. Działa w 100% lokalnie i bezpłatnie, bez instalacji modeli, bez serwerów i bez kluczy API (0 ms).
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isPiper) {
+                    const currentVoice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
+                    const statusKey = `piper_tts:${currentVoice}`;
+                    const status = modelStatuses[statusKey];
+                    const isDownloading = modelDownloading[statusKey] || false;
+                    const progress = modelProgresses[statusKey];
+
+                    if (isDownloading) {
+                      return (
+                        <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)] text-xs space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <RefreshCw size={14} className="animate-spin text-[var(--accent)]" />
+                              <span className="font-medium text-[var(--fg-heading)]">
+                                Pobieranie modelu Piper ({currentVoice}) z Hugging Face...
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs text-[var(--fg-dim)]">
+                              {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
+                            <div
+                              className="h-full bg-[var(--accent)] transition-all duration-200"
+                              style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                            <span className="truncate max-w-[280px]">{progress?.file_name || 'Przygotowywanie...'}</span>
+                            {progress && progress.total_bytes > 0 && (
+                              <span>
+                                {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (status?.installed) {
+                      return (
+                        <div className="px-4 py-3.5 border-t border-[var(--border)]/35 text-xs space-y-2.5 bg-emerald-500/5">
+                          <div className="flex items-start gap-2.5">
+                            <div className="p-1.5 rounded shrink-0 mt-0.5 bg-emerald-500/15 text-emerald-400">
+                              <CheckCircle2 size={16} />
+                            </div>
+                            <div className="space-y-1">
+                              <div className="font-semibold flex items-center gap-2 flex-wrap">
+                                <span className="text-[var(--fg-heading)]">Piper Neural TTS ({currentVoice})</span>
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Model zainstalowany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB)
+                                </span>
+                              </div>
+                              <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                                Lokalny lektor neuronowy VITS jest gotowy do syntezy mowy w 100% offline z naturalną intonacją.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                            <button
+                              type="button"
+                              onClick={() => api.openModelsFolder('piper_tts')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                            >
+                              <FolderOpen size={13} />
+                              <span>Folder modeli</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadModel('piper_tts', currentVoice)}
+                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                              title="Pobierz ponownie model z Hugging Face"
+                            >
+                              <Download size={13} />
+                              <span>Pobierz ponownie</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigateToPluginSettings('piper_tts')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
+                            >
+                              <Settings size={13} />
+                              <span>Zarządzaj wtyczką Piper</span>
+                              <ArrowRight size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="px-4 py-3.5 border-t border-amber-500/25 text-xs space-y-2.5 bg-amber-500/10">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-amber-500/20 text-amber-300">
+                            <Download size={16} />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className="text-amber-200">Piper Neural TTS ({currentVoice})</span>
+                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                Wymagane pobranie modelu (~63 MB)
+                              </span>
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              Wybrany głos Piper nie został jeszcze pobrany na dysk. Kliknij przycisk poniżej, aby pobrać go automatycznie lub przełącz na wbudowany syntezator systemowy Web Speech.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadModel('piper_tts', currentVoice)}
+                            className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 font-medium shadow-sm"
+                          >
+                            <Download size={13} />
+                            <span>Pobierz model (1 kliknięcie, ~63 MB)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Web Speech (Darmowy)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('piper_tts')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                          >
+                            <Settings size={13} />
+                            <span>Ustawienia wtyczki Piper</span>
+                            <ArrowRight size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isPocket) {
+                    const currentTier = formData.tts.pocket_tier || '18.2m';
+                    const statusKey = `pocket_tts:${currentTier}`;
+                    const status = modelStatuses[statusKey];
+                    const isDownloading = modelDownloading[statusKey] || false;
+                    const progress = modelProgresses[statusKey];
+
+                    if (isDownloading) {
+                      return (
+                        <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)] text-xs space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <RefreshCw size={14} className="animate-spin text-[var(--accent)]" />
+                              <span className="font-medium text-[var(--fg-heading)]">
+                                Pobieranie wag Pocket TTS ({currentTier})...
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs text-[var(--fg-dim)]">
+                              {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
+                            <div
+                              className="h-full bg-[var(--accent)] transition-all duration-200"
+                              style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                            <span className="truncate max-w-[280px]">{progress?.file_name || 'Przygotowywanie...'}</span>
+                            {progress && progress.total_bytes > 0 && (
+                              <span>
+                                {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (status?.installed) {
+                      return (
+                        <div className="px-4 py-3.5 border-t border-[var(--border)]/35 text-xs space-y-2.5 bg-emerald-500/5">
+                          <div className="flex items-start gap-2.5">
+                            <div className="p-1.5 rounded shrink-0 mt-0.5 bg-emerald-500/15 text-emerald-400">
+                              <CheckCircle2 size={16} />
+                            </div>
+                            <div className="space-y-1">
+                              <div className="font-semibold flex items-center gap-2 flex-wrap">
+                                <span className="text-[var(--fg-heading)]">Pocket TTS ({currentTier})</span>
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Model zainstalowany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB)
+                                </span>
+                              </div>
+                              <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                                Ultralekki model Kyutai Labs jest gotowy do syntezy mowy na urządzeniu.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                            <button
+                              type="button"
+                              onClick={() => api.openModelsFolder('pocket_tts')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                            >
+                              <FolderOpen size={13} />
+                              <span>Folder modeli</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigateToPluginSettings('pocket_tts')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
+                            >
+                              <Settings size={13} />
+                              <span>Zarządzaj wtyczką Pocket TTS</span>
+                              <ArrowRight size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="px-4 py-3.5 border-t border-amber-500/25 text-xs space-y-2.5 bg-amber-500/10">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-amber-500/20 text-amber-300">
+                            <Download size={16} />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className="text-amber-200">Pocket TTS ({currentTier})</span>
+                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                Wymagane pobranie wag
+                              </span>
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              Wagi modelu Pocket TTS nie zostały jeszcze pobrane. Pobierz wagi lektora lub skorzystaj z systemowego Web Speech.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadModel('pocket_tts', currentTier)}
+                            className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 font-medium shadow-sm"
+                          >
+                            <Download size={13} />
+                            <span>Pobierz wagi ({currentTier})</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                          >
+                            Przełącz na Web Speech (Darmowy)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('pocket_tts')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                          >
+                            <Settings size={13} />
+                            <span>Ustawienia wtyczki Pocket TTS</span>
+                            <ArrowRight size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isCustomHttp) {
+                    return (
+                      <div className="px-4 py-3.5 border-t border-[var(--border)]/35 text-xs space-y-2.5 bg-[var(--control-bg)]/25">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-blue-500/15 text-blue-400">
+                            <Server size={16} />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className="text-[var(--fg-heading)]">Własny endpoint HTTP / Kokoro AI TTS</span>
+                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 font-medium">
+                                Standard OpenAI Audio
+                              </span>
+                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">
+                                Wymaga lokalnego serwera
+                              </span>
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              Wtyczka łączy się z zewnętrznym lub lokalnym serwerem TTS (np. kontenerem Kokoro FastAPI na porcie 8880 lub Ollama). Aby synteza działała, serwer musi być uruchomiony.
+                            </p>
+                            <div className="text-[11px] font-mono text-[var(--fg-dim)] bg-[var(--panel)] px-2.5 py-1 rounded border border-[var(--border)]/40 inline-block">
+                              Endpoint: {formData.tts.custom_endpoint || 'http://localhost:8880/v1/audio/speech'} | Model: {formData.tts.custom_model || 'kokoro'}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('custom_http_tts')}
+                            className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 font-medium"
+                          >
+                            <Settings size={13} />
+                            <span>Skonfiguruj wtyczkę Kokoro / HTTP (Zmień URL i Model)</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                            title="Przełącz na bezpłatny wbudowany syntezator"
+                          >
+                            Przełącz na Web Speech (Wbudowany / Gotowy)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('tts', 'active_provider', 'piper_tts')}
+                            className="btn-secondary !py-1.5 !px-3 text-xs"
+                            title="Przełącz na lokalnego lektora Piper"
+                          >
+                            Przełącz na Piper (Lokalny offline)
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isOpenAi) {
+                    const hasKey = Boolean(formData.tts.openai_api_key || formData.llm?.api_key);
+                    return (
+                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-semibold flex items-center gap-2 flex-wrap">
+                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
+                                OpenAI Cloud TTS (Model {formData.tts.openai_model || 'tts-1'})
+                              </span>
+                              {hasKey ? (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                                  Klucz API skonfigurowany
+                                </span>
+                              ) : (
+                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                  Wymagany klucz OpenAI API
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                              {hasKey
+                                ? 'Silnik syntezy głosu OpenAI jest w pełni skonfigurowany i gotowy do generowania audio w chmurze.'
+                                : 'Silnik OpenAI Cloud TTS wymaga ważnego klucza API (sk-...). Kliknij poniższy przycisk, aby przejść do ustawień wtyczki i wpisać klucz.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings('openai_tts')}
+                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
+                          >
+                            <Settings size={13} />
+                            <span>{hasKey ? 'Zarządzaj wtyczką OpenAI TTS' : 'Skonfiguruj wtyczkę OpenAI TTS (Wpisz klucz)'}</span>
+                            <ArrowRight size={12} />
+                          </button>
+                          {!hasKey && (
+                            <button
+                              type="button"
+                              onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                              className="btn-secondary !py-1.5 !px-3 text-xs"
+                            >
+                              Przełącz na Web Speech (Darmowy)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // External or dynamic TTS plugins
+                  const targetPlugin = allPluginItems.find(
+                    (item) => item.id.toLowerCase() === p.toLowerCase() || item.uniqueKey.toLowerCase().includes(p.toLowerCase())
+                  );
+
+                  return (
+                    <div className="px-4 py-3.5 border-t text-xs space-y-2.5 bg-[var(--control-bg)]/25 border-[var(--border)]/35">
+                      <div className="flex items-start gap-2.5">
+                        <div className="p-1.5 rounded shrink-0 mt-0.5 bg-[var(--accent)]/15 text-[var(--accent)]">
+                          <Volume2 size={16} />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="font-semibold flex items-center gap-2 flex-wrap">
+                            <span className="text-[var(--fg-heading)]">{targetPlugin?.name || p}</span>
+                            <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+                              Wtyczka TTS
+                            </span>
+                          </div>
+                          <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
+                            {targetPlugin?.description || 'Wtyczka zewnętrzna syntezy mowy.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
+                        <button
+                          type="button"
+                          onClick={() => navigateToPluginSettings(p)}
+                          className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
+                        >
+                          <Settings size={13} />
+                          <span>Zarządzaj wtyczką {targetPlugin?.name || p}</span>
+                          <ArrowRight size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                          className="btn-secondary !py-1.5 !px-3 text-xs"
+                        >
+                          Przełącz na Web Speech (Darmowy)
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </SettingSection>
+
+              <SettingSection title="Automatyzacja i Odsłuch">
+                <SettingRow
+                  label="Czytaj przetłumaczony tekst OCR"
+                  description="Automatycznie odczytuj tłumaczenie na głos zaraz po rozpoznaniu tekstu i przetłumaczeniu"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        checked={Boolean(formData.tts.auto_read_translation)}
+                        onChange={(e) => updateSetting('tts', 'auto_read_translation', e.target.checked)}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+
+                <SettingRow
+                  label="Czytaj oryginalny tekst OCR"
+                  description="Odczytuj rozpoznany tekst w języku źródłowym (idealne do nauki wymowy języków obcych)"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        checked={Boolean(formData.tts.auto_read_ocr)}
+                        onChange={(e) => updateSetting('tts', 'auto_read_ocr', e.target.checked)}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+
+                <SettingRow
+                  label="Czytaj tekst ze schowka"
+                  description="Automatycznie odczytuj nowy tekst przechwycony ze schowka systemowego"
+                  control={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        className="switch-input"
+                        checked={Boolean(formData.tts.auto_read_clipboard)}
+                        onChange={(e) => updateSetting('tts', 'auto_read_clipboard', e.target.checked)}
+                      />
+                      <span className="switch-track" />
+                    </label>
+                  }
+                />
+              </SettingSection>
+
+              <SettingSection title="Test lektora & Odsłuch próbki">
+                <SettingRow
+                  label="Próbka tekstu do testu"
+                  description="Wpisz dowolne zdanie, aby sprawdzić wymowę i modulację"
+                  control={
+                    <input
+                      type="text"
+                      value={ttsTestText}
+                      onChange={(e) => setTtsTestText(e.target.value)}
+                      placeholder="Wpisz tekst próbny..."
+                      className="form-input text-xs w-full max-w-md"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Odsłuch na żywo"
+                  description="Przetestuj skonfigurowany silnik mowy, tempo i barwę"
+                  control={
+                    <button
+                      type="button"
+                      onClick={handleToggleTtsTest}
+                      className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+                        isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
+                      }`}
+                    >
+                      {isTestingTts ? <Square size={13} /> : <Play size={13} />}
+                      <span>{isTestingTts ? 'Zatrzymaj odsłuch' : 'Przetestuj lektora'}</span>
+                    </button>
+                  }
+                />
+
+                {ttsFeedback && (
+                  <div
+                    className={`p-3 rounded-md border text-xs mt-2 ${
+                      ttsFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/30 text-red-300'
+                    }`}
+                  >
+                    <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
+                    <div>{ttsFeedback.message}</div>
+                    {ttsFeedback.action && (
+                      <button
+                        type="button"
+                        onClick={ttsFeedback.action.onClick}
+                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
+                      >
+                        {ttsFeedback.action.label}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </SettingSection>
+
+              <SettingSection title="Dedykowane wtyczki syntezy mowy (TTS)">
+                <SettingRow
+                  label="Piper Neural TTS"
+                  description="Lokalny syntezator głosu VITS offline (pl_PL-gosia, darkman, mc_speech)"
+                  badge={
+                    modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]?.installed ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        Zainstalowany
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga modelu
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('piper_tts')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki Piper"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="Pocket TTS"
+                  description="Ultralekki model syntezy głosu Kyutai Labs (1.9M / 6.9M / 18.2M)"
+                  badge={
+                    modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        Zainstalowany
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga wag
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('pocket_tts')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki Pocket TTS"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="Własny endpoint HTTP / Kokoro TTS"
+                  description="Zewnętrzny lub lokalny serwer TTS zgodny ze standardem OpenAI Audio"
+                  badge={
+                    formData.tts.custom_endpoint ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono text-[10px] max-w-[120px] truncate">
+                        {formData.tts.custom_endpoint}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
+                        Port 8880
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('custom_http_tts')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki Kokoro / HTTP"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+
+                <SettingRow
+                  label="OpenAI Cloud TTS"
+                  description="Chmurowa synteza głosu lektora neuronowego OpenAI (tts-1, tts-1-hd)"
+                  badge={
+                    (formData.tts.openai_api_key || formData.llm?.api_key) ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                        Skonfigurowany
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                        Wymaga klucza API
+                      </span>
+                    )
+                  }
+                  control={
+                    <button
+                      type="button"
+                      onClick={() => navigateToPluginSettings('openai_tts')}
+                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                      title="Otwórz pełne ustawienia wtyczki OpenAI TTS"
+                    >
+                      <Settings size={12} />
+                      <span>Konfiguruj wtyczkę</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  }
+                />
+              </SettingSection>
+            </div>
+          )}
+
+          {/* TAB 7: Subtitles */}
           {activeTab === 'subtitles' && (
             <div className="space-y-6">
               <div>
@@ -5847,802 +7961,7 @@ export const SettingsView = ({
             </div>
           )}
 
-          {/* TAB 6: Speech */}
-          {activeTab === 'speech' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Rozpoznawanie mowy (Speech-to-Text)
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Transkrypcja mowy na żywo z mikrofonu, modele Whisper oraz synteza audio.
-                </p>
-              </div>
-
-              <SettingSection title="Główny silnik mowy">
-                <SettingRow
-                  label="Aktywny silnik STT"
-                  description="Wybierz dostawcę transkrypcji mowy"
-                  tooltipText={t('tooltips.speechTranscriptionConfig')}
-                  control={
-                    <SearchableSelect
-                      id="active-speech-provider"
-                      value={formData.speech.active_provider}
-                      onChange={(val) => updateSetting('speech', 'active_provider', val)}
-                      groups={speechSelectGroups}
-                      placeholder="Wybierz silnik STT..."
-                      searchPlaceholder="Szukaj silnika mowy (Groq, Whisper, Chrome, Edge)..."
-                      className="w-72 sm:w-80"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Mikrofon wejściowy"
-                  description="Urządzenie audio do przechwytywania głosu"
-                  control={
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={formData.speech.microphone_device_id || 'default'}
-                        onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="default">Domyślne urządzenie systemowe</option>
-                        {audioDevices.map((dev) => (
-                          <option key={dev.deviceId} value={dev.deviceId}>
-                            {dev.label}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setIsLoadingDevices(true);
-                          const devs = await getAudioInputDevices();
-                          setAudioDevices(devs);
-                          setIsLoadingDevices(false);
-                        }}
-                        className="btn-secondary !p-1.5"
-                        title="Odśwież listę mikrofonów"
-                      >
-                        <RefreshCw size={13} className={isLoadingDevices ? 'animate-spin' : ''} />
-                      </button>
-                    </div>
-                  }
-                />
-
-                <SettingRow
-                  label="Język mowy"
-                  description="Język, w którym wypowiadane są słowa"
-                  control={
-                    <LanguageSelect
-                      value={formData.speech.language || 'pl'}
-                      onChange={(lang) => updateSetting('speech', 'language', lang)}
-                      className="w-36"
-                    />
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Diagnostyka mikrofonu & Test mowy">
-                <SettingRow
-                  label="Test poziomu mikrofonu"
-                  description="Sprawdź czułość i głośność podłączonego mikrofonu"
-                  control={
-                    <div className="flex items-center gap-3">
-                      {isTestingMic && (
-                        <div className="w-28 bg-[var(--bg)] h-3 rounded-full overflow-hidden border border-[var(--border)]">
-                          <div
-                            className="bg-emerald-500 h-full transition-all duration-75"
-                            style={{ width: `${Math.min(100, micVolume)}%` }}
-                          />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleToggleMicTest}
-                        className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
-                          isTestingMic ? 'border-amber-400 text-amber-400' : ''
-                        }`}
-                      >
-                        <Volume2 size={13} />
-                        <span>{isTestingMic ? 'Zatrzymaj test' : 'Testuj poziom'}</span>
-                      </button>
-                    </div>
-                  }
-                />
-
-                <SettingRow
-                  label="Próbna transkrypcja mowy"
-                  description="Nagraj próbkę i sprawdź dokładność transkrypcji"
-                  control={
-                    <button
-                      type="button"
-                      onClick={handleToggleSttTest}
-                      className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
-                        isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
-                      }`}
-                    >
-                      {isTestingStt ? <Square size={13} /> : <Play size={13} />}
-                      <span>{isTestingStt ? `Nagrywanie (${sttTestSeconds}s) - zakończ` : 'Nagraj i przetestuj'}</span>
-                    </button>
-                  }
-                />
-
-                {sttFeedback && (
-                  <div
-                    className={`p-3 rounded-md border text-xs mt-2 ${
-                      sttFeedback.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-red-500/10 border-red-500/30 text-red-300'
-                    }`}
-                  >
-                    <div className="font-semibold mb-0.5">{sttFeedback.title}</div>
-                    <div>{sttFeedback.message}</div>
-                    {sttFeedback.action && (
-                      <button
-                        type="button"
-                        onClick={sttFeedback.action.onClick}
-                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-                      >
-                        {sttFeedback.action.label}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </SettingSection>
-
-              <SettingSection title="Klucze i Modele STT">
-                <div className="p-4 space-y-3">
-                  {!formData.disabled_plugins?.includes('groq_whisper') && (
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                        Groq API Key (dla silnika Groq Whisper):
-                      </label>
-                      <input
-                        type="password"
-                        value={formData.speech.groq_api_key || ''}
-                        onChange={(e) => updateSetting('speech', 'groq_api_key', e.target.value)}
-                        placeholder="gsk_..."
-                        className="form-input text-xs w-full font-mono"
-                      />
-                    </div>
-                  )}
-                  {!formData.disabled_plugins?.includes('openai_whisper') && (
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                        OpenAI API Key (dla silnika OpenAI Whisper):
-                      </label>
-                      <input
-                        type="password"
-                        value={formData.speech.openai_api_key || ''}
-                        onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
-                        placeholder="sk-..."
-                        className="form-input text-xs w-full font-mono"
-                      />
-                    </div>
-                  )}
-                  {formData.disabled_plugins?.includes('groq_whisper') &&
-                    formData.disabled_plugins?.includes('openai_whisper') && (
-                      <div className="text-[11.5px] text-[var(--fg-dim)] italic">
-                        Wtyczki Groq Whisper i OpenAI Whisper są wyłączone w zakładce Wtyczki.
-                      </div>
-                    )}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-[11px] text-[var(--fg-dim)]">
-                        Modele Edge On-Device ({formData.speech.language || 'en-US'}):
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleCheckEdgeModel()}
-                          disabled={isCheckingEdgeModel}
-                          className="btn-secondary !py-0.5 !px-2 text-[11px]"
-                        >
-                          {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź model'}
-                        </button>
-                        {edgeModelStatus === 'downloadable' && (
-                          <button
-                            type="button"
-                            onClick={() => handleInstallEdgeModel()}
-                            disabled={isInstallingEdgeModel}
-                            className="btn-primary !py-0.5 !px-2 text-[11px]"
-                          >
-                            {isInstallingEdgeModel ? 'Instalacja...' : 'Pobierz model'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {edgeModelFeedback && (
-                      <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
-                        {edgeModelFeedback}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </SettingSection>
-            </div>
-          )}
-
-          {/* TAB 6b: TTS (Text-to-Speech) */}
-          {activeTab === 'tts' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Synteza mowy (Text-to-Speech)
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Wybór silnika syntezy głosu, naturalność mowy lektora, parametry modulacji oraz automatyczne odczytywanie tłumaczeń.
-                </p>
-              </div>
-
-              <SettingSection title="Główny silnik mowy">
-                <SettingRow
-                  label="Aktywny silnik TTS"
-                  description="Wybierz silnik odpowiedzialny za odczytywanie tekstu na głos"
-                  control={
-                    <SearchableSelect
-                      id="active-tts-provider"
-                      value={formData.tts.active_provider || 'web_speech'}
-                      onChange={(val) => updateSetting('tts', 'active_provider', val)}
-                      groups={ttsSelectGroups}
-                      placeholder="Wybierz silnik TTS..."
-                      searchPlaceholder="Szukaj silnika mowy (Web Speech, Piper, Pocket, OpenAI)..."
-                      className="w-72 sm:w-80"
-                    />
-                  }
-                />
-
-                {/* Voice selection depending on chosen provider */}
-                {(formData.tts.active_provider === 'web_speech' || !formData.tts.active_provider) && (
-                  <SettingRow
-                    label="Głos systemowy"
-                    description="Zainstalowane głosy syntezatora Windows / Chromium"
-                    control={
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={formData.tts.voice || 'default'}
-                          onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
-                          className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                        >
-                          <option value="default">Domyślny głos systemowy (Automatyczny)</option>
-                          {systemVoices.map((v) => (
-                            <option key={v.voiceURI || v.name} value={v.name}>
-                              {v.name} ({v.lang})
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const v = getWebSpeechVoices();
-                            if (v && v.length > 0) setSystemVoices(v);
-                          }}
-                          className="btn-secondary !p-1.5"
-                          title="Odśwież listę głosów systemowych"
-                        >
-                          <RefreshCw size={13} />
-                        </button>
-                      </div>
-                    }
-                  />
-                )}
-
-                {formData.tts.active_provider === 'piper_tts' && (() => {
-                  const currentVoice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
-                  const statusKey = `piper_tts:${currentVoice}`;
-                  const status = modelStatuses[statusKey];
-                  const isDownloading = modelDownloading[statusKey] || false;
-                  const progress = modelProgresses[statusKey];
-
-                  return (
-                    <SettingRow
-                      label="Głos Piper VITS"
-                      description="Wybierz model lektora języka polskiego lub angielskiego"
-                      control={
-                        <div className="flex flex-col gap-2 w-full max-w-md">
-                          <select
-                            value={currentVoice}
-                            onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
-                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-full"
-                          >
-                            <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Kobiecy - Polski, Naturalny)</option>
-                            <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Męski - Polski, Głęboki)</option>
-                            <option value="pl_PL-mc_speech-medium">pl_PL-mc_speech-medium (Męski - Polski, Lektorski)</option>
-                            <option value="en_US-lessac-medium">en_US-lessac-medium (Kobiecy - Angielski)</option>
-                            <option value="en_US-libritts-high">en_US-libritts-high (Studyjny - Angielski)</option>
-                            <option value="de_DE-thorsten-medium">de_DE-thorsten-medium (Męski - Niemiecki)</option>
-                          </select>
-
-                          {isDownloading && (
-                            <div className="p-2.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-xs">
-                              <div className="flex items-center justify-between mb-1.5">
-                                <div className="flex items-center gap-2">
-                                  <RefreshCw size={13} className="animate-spin text-[var(--accent)]" />
-                                  <span className="font-medium text-[var(--fg-heading)]">
-                                    Pobieranie modelu z Hugging Face...
-                                  </span>
-                                </div>
-                                <span className="font-mono text-[11px] text-[var(--fg-dim)]">
-                                  {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
-                                </span>
-                              </div>
-                              <div className="w-full h-1.5 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
-                                <div
-                                  className="h-full bg-[var(--accent)] transition-all duration-200"
-                                  style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] mt-1.5">
-                                <span className="truncate max-w-[220px]">{progress?.file_name || 'Przygotowywanie...'}</span>
-                                {progress && progress.total_bytes > 0 && (
-                                  <span>
-                                    {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {!isDownloading && status?.installed && (
-                            <div className="flex items-center justify-between p-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-400">
-                              <div className="flex items-center gap-1.5">
-                                <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                                <span>
-                                  Model pobrany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB) - Gotowy do syntezy
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => api.openModelsFolder('piper_tts')}
-                                  className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center gap-1 hover:underline"
-                                  title="Otwórz folder models/piper"
-                                >
-                                  <FolderOpen size={12} />
-                                  <span>Folder</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDownloadModel('piper_tts', currentVoice)}
-                                  className="text-[11px] text-[var(--fg-dim)] hover:text-amber-400 flex items-center gap-1"
-                                  title="Pobierz ponownie"
-                                >
-                                  <Download size={12} />
-                                  <span>Pobierz ponownie</span>
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {!isDownloading && status && !status.installed && (
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-xs">
-                              <div className="flex items-center gap-2 text-amber-300">
-                                <span className="shrink-0 font-bold">⚠</span>
-                                <span>Model niepobrany na dysk (~63 MB)</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadModel('piper_tts', currentVoice)}
-                                className="btn-primary !py-1 !px-2.5 flex items-center gap-1.5 text-xs font-medium shrink-0 self-start sm:self-auto"
-                              >
-                                <Download size={13} />
-                                <span>Pobierz model (1 kliknięcie)</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      }
-                    />
-                  );
-                })()}
-
-                {formData.tts.active_provider === 'pocket_tts' && (() => {
-                  const currentTier = formData.tts.pocket_tier || '18.2m';
-                  const statusKey = `pocket_tts:${currentTier}`;
-                  const status = modelStatuses[statusKey];
-                  const isDownloading = modelDownloading[statusKey] || false;
-                  const progress = modelProgresses[statusKey];
-
-                  return (
-                    <SettingRow
-                      label="Wariant wag Pocket TTS"
-                      description="Wybierz rozmiar modelu Kyutai Labs (MIT)"
-                      control={
-                        <div className="flex flex-col gap-2 w-full max-w-md">
-                          <select
-                            value={currentTier}
-                            onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
-                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-full"
-                          >
-                            <option value="18.2m">18.2M (Najwyższa wierność wymowy, ~38 MB)</option>
-                            <option value="6.9m">6.9M (Zbalansowany, ~14 MB)</option>
-                            <option value="1.9m">1.9M (Ultralekki / Ultra-szybki, ~4 MB)</option>
-                          </select>
-
-                          {isDownloading && (
-                            <div className="p-2.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-xs">
-                              <div className="flex items-center justify-between mb-1.5">
-                                <div className="flex items-center gap-2">
-                                  <RefreshCw size={13} className="animate-spin text-[var(--accent)]" />
-                                  <span className="font-medium text-[var(--fg-heading)]">
-                                    Pobieranie wag Pocket TTS...
-                                  </span>
-                                </div>
-                                <span className="font-mono text-[11px] text-[var(--fg-dim)]">
-                                  {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
-                                </span>
-                              </div>
-                              <div className="w-full h-1.5 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
-                                <div
-                                  className="h-full bg-[var(--accent)] transition-all duration-200"
-                                  style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] mt-1.5">
-                                <span className="truncate max-w-[220px]">{progress?.file_name || 'Przygotowywanie...'}</span>
-                                {progress && progress.total_bytes > 0 && (
-                                  <span>
-                                    {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {!isDownloading && status?.installed && (
-                            <div className="flex items-center justify-between p-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-400">
-                              <div className="flex items-center gap-1.5">
-                                <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                                <span>
-                                  Model pobrany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB) - Gotowy
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => api.openModelsFolder('pocket_tts')}
-                                className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center gap-1 hover:underline"
-                                title="Otwórz folder models/pocket_tts"
-                              >
-                                <FolderOpen size={12} />
-                                <span>Folder</span>
-                              </button>
-                            </div>
-                          )}
-
-                          {!isDownloading && status && !status.installed && (
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-xs">
-                              <div className="flex items-center gap-2 text-amber-300">
-                                <span className="shrink-0 font-bold">⚠</span>
-                                <span>Model niepobrany na dysk</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadModel('pocket_tts', currentTier)}
-                                className="btn-primary !py-1 !px-2.5 flex items-center gap-1.5 text-xs font-medium shrink-0 self-start sm:self-auto"
-                              >
-                                <Download size={13} />
-                                <span>Pobierz wagi ({currentTier})</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      }
-                    />
-                  );
-                })()}
-
-                {formData.tts.active_provider === 'openai' && (
-                  <SettingRow
-                    label="Głos AI OpenAI"
-                    description="Predefiniowany charakter głosu syntetycznego OpenAI"
-                    control={
-                      <select
-                        value={formData.tts.openai_voice || 'alloy'}
-                        onChange={(e) => updateSetting('tts', 'openai_voice', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="alloy">Alloy (Neutralny, zrównoważony)</option>
-                        <option value="echo">Echo (Męski, ciepły)</option>
-                        <option value="fable">Fable (Brytyjski, ekspresyjny)</option>
-                        <option value="onyx">Onyx (Męski, głęboki)</option>
-                        <option value="nova">Nova (Kobiecy, energiczny)</option>
-                        <option value="shimmer">Shimmer (Kobiecy, czysty)</option>
-                      </select>
-                    }
-                  />
-                )}
-
-                {/* Speed Slider */}
-                <SettingRow
-                  label="Tempo mowy (Szybkość)"
-                  description="Dostosuj prędkość odtwarzania lektora"
-                  control={
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={2.0}
-                        step={0.05}
-                        value={formData.tts.speed ?? 1.0}
-                        onChange={(e) => updateSetting('tts', 'speed', parseFloat(e.target.value))}
-                        className="w-32 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span className="font-mono text-xs w-12 text-right">
-                        {(formData.tts.speed ?? 1.0).toFixed(2)}x
-                      </span>
-                      {formData.tts.speed !== 1.0 && (
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('tts', 'speed', 1.0)}
-                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
-                          title="Zresetuj do domyślnego 1.0x"
-                        >
-                          <RotateCcw size={10} /> 1.0x
-                        </button>
-                      )}
-                    </div>
-                  }
-                />
-
-                {/* Pitch Slider */}
-                <SettingRow
-                  label="Wysokość tonu (Pitch)"
-                  description="Dostosuj barwę i wysokość głosu syntezy"
-                  control={
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={1.5}
-                        step={0.05}
-                        value={formData.tts.pitch ?? 1.0}
-                        onChange={(e) => updateSetting('tts', 'pitch', parseFloat(e.target.value))}
-                        className="w-32 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span className="font-mono text-xs w-12 text-right">
-                        {(formData.tts.pitch ?? 1.0).toFixed(2)}
-                      </span>
-                      {formData.tts.pitch !== 1.0 && (
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('tts', 'pitch', 1.0)}
-                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
-                          title="Zresetuj do 1.0"
-                        >
-                          <RotateCcw size={10} /> 1.0
-                        </button>
-                      )}
-                    </div>
-                  }
-                />
-
-                {/* Volume Slider */}
-                <SettingRow
-                  label="Głośność syntezy"
-                  description="Poziom głośności odtwarzanego głosu"
-                  control={
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0.0}
-                        max={1.0}
-                        step={0.05}
-                        value={formData.tts.volume ?? 1.0}
-                        onChange={(e) => updateSetting('tts', 'volume', parseFloat(e.target.value))}
-                        className="w-32 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span className="font-mono text-xs w-12 text-right">
-                        {Math.round((formData.tts.volume ?? 1.0) * 100)}%
-                      </span>
-                    </div>
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Automatyzacja i Odsłuch">
-                <SettingRow
-                  label="Czytaj przetłumaczony tekst OCR"
-                  description="Automatycznie odczytuj tłumaczenie na głos zaraz po rozpoznaniu tekstu i przetłumaczeniu"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={Boolean(formData.tts.auto_read_translation)}
-                        onChange={(e) => updateSetting('tts', 'auto_read_translation', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Czytaj oryginalny tekst OCR"
-                  description="Odczytuj rozpoznany tekst w języku źródłowym (idealne do nauki wymowy języków obcych)"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={Boolean(formData.tts.auto_read_ocr)}
-                        onChange={(e) => updateSetting('tts', 'auto_read_ocr', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Czytaj tekst ze schowka"
-                  description="Automatycznie odczytuj nowy tekst przechwycony ze schowka systemowego"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={Boolean(formData.tts.auto_read_clipboard)}
-                        onChange={(e) => updateSetting('tts', 'auto_read_clipboard', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Test lektora & Odsłuch próbki">
-                <SettingRow
-                  label="Próbka tekstu do testu"
-                  description="Wpisz dowolne zdanie, aby sprawdzić wymowę i modulację"
-                  control={
-                    <input
-                      type="text"
-                      value={ttsTestText}
-                      onChange={(e) => setTtsTestText(e.target.value)}
-                      placeholder="Wpisz tekst próbny..."
-                      className="form-input text-xs w-full max-w-md"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Odsłuch na żywo"
-                  description="Przetestuj skonfigurowany silnik mowy, tempo i barwę"
-                  control={
-                    <button
-                      type="button"
-                      onClick={handleToggleTtsTest}
-                      className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
-                        isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
-                      }`}
-                    >
-                      {isTestingTts ? <Square size={13} /> : <Play size={13} />}
-                      <span>{isTestingTts ? 'Zatrzymaj odsłuch' : 'Przetestuj lektora'}</span>
-                    </button>
-                  }
-                />
-
-                {ttsFeedback && (
-                  <div
-                    className={`p-3 rounded-md border text-xs mt-2 ${
-                      ttsFeedback.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-red-500/10 border-red-500/30 text-red-300'
-                    }`}
-                  >
-                    <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
-                    <div>{ttsFeedback.message}</div>
-                    {ttsFeedback.action && (
-                      <button
-                        type="button"
-                        onClick={ttsFeedback.action.onClick}
-                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-                      >
-                        {ttsFeedback.action.label}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </SettingSection>
-
-              <SettingSection title="Klucze i Modele Zaawansowane">
-                <div className="p-4 space-y-3">
-                  <div>
-                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                      OpenAI API Key (dla OpenAI Cloud TTS):
-                    </label>
-                    <input
-                      type="password"
-                      value={formData.tts.openai_api_key || ''}
-                      onChange={(e) => updateSetting('tts', 'openai_api_key', e.target.value)}
-                      placeholder="sk-... (pozostaw puste, aby użyć klucza z zakładki Modele LLM & AI)"
-                      className="form-input text-xs w-full font-mono"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                        Model OpenAI TTS:
-                      </label>
-                      <select
-                        value={formData.tts.openai_model || 'tts-1'}
-                        onChange={(e) => updateSetting('tts', 'openai_model', e.target.value)}
-                        className="form-select text-xs w-full"
-                      >
-                        <option value="tts-1">tts-1 (Standardowy - niska latencja)</option>
-                        <option value="tts-1-hd">tts-1-hd (Wysoka Rozdzielczość HD - studyjny)</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] text-[var(--fg-dim)] block">
-                          Katalog modeli Piper ONNX:
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => api.openModelsFolder('piper_tts')}
-                          className="text-[10px] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1"
-                          title="Otwórz katalog w eksploratorze plików"
-                        >
-                          <FolderOpen size={11} />
-                          <span>Otwórz folder</span>
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        value={formData.tts.piper_models_dir || ''}
-                        onChange={(e) => updateSetting('tts', 'piper_models_dir', e.target.value)}
-                        placeholder="models/piper (domyślny katalog)"
-                        className="form-input text-xs w-full font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                      Własny endpoint HTTP (np. Kokoro TTS / LocalAI / Ollama):
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={formData.tts.custom_endpoint || ''}
-                        onChange={(e) => updateSetting('tts', 'custom_endpoint', e.target.value)}
-                        placeholder="http://localhost:8880/v1/audio/speech"
-                        className="form-input text-xs flex-1 font-mono"
-                      />
-                      <input
-                        type="text"
-                        value={formData.tts.custom_model || ''}
-                        onChange={(e) => updateSetting('tts', 'custom_model', e.target.value)}
-                        placeholder="Model (np. kokoro)"
-                        className="form-input text-xs w-36 font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </SettingSection>
-
-              {/* Native TTS Plugins Card */}
-              <NativePluginsCard
-                title="Wtyczki syntezy mowy TTS (.dll)"
-                tooltipText="Natywne moduły C-ABI syntezy mowy offline z folderu plugins/"
-                plugins={nativeTtsPlugins}
-                isCollapsed={false}
-                onToggleCollapse={() => {}}
-                onReload={handleReloadNativePlugins}
-                isReloading={isReloadingNative}
-                reloadMsg={nativeReloadMsg}
-                kind="tts"
-                isSelected={isTtsPluginSelected}
-                onSelect={(plugin: NativePluginInfo) => updateSetting('tts', 'active_provider', plugin.id)}
-              />
-            </div>
-          )}
-
-          {/* TAB 7: Plugins (Codex Style) */}
+          {/* TAB 8: Plugins (Codex Style) */}
           {activeTab === 'plugins' && (
             activePluginDetail ? (
               <div className="space-y-6">
@@ -7165,6 +8484,96 @@ export const SettingsView = ({
                       </div>
                     )}
 
+                    {/* Mirage OCR (Cactus VLM) */}
+                    {activePluginDetail.id === 'mirage_ocr' && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                            Ścieżka do wag mirage.cact (opcjonalnie):
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.ocr.mirage_model_path || ''}
+                            onChange={(e) => updateSetting('ocr', 'mirage_model_path', e.target.value)}
+                            className="form-input text-xs w-full font-mono"
+                            placeholder="Automatycznie: models/mirage/mirage.cact"
+                          />
+                          <p className="text-[11px] text-[var(--fg-dim)] mt-1">
+                            Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/.
+                          </p>
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                            Ścieżka do libcactus.dll (opcjonalnie):
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.ocr.mirage_dll_path || ''}
+                            onChange={(e) => updateSetting('ocr', 'mirage_dll_path', e.target.value)}
+                            className="form-input text-xs w-full font-mono"
+                            placeholder="Automatycznie: models/mirage/libcactus.dll"
+                          />
+                          <p className="text-[11px] text-[var(--fg-dim)] mt-1">
+                            Biblioteka wykonawcza Cactus Compute VLM.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* PP-OCRv6 / Rapid OCR */}
+                    {(activePluginDetail.id === 'pp_ocrv6' || activePluginDetail.id === 'rapid_ocr') && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                            Wariant modelu PP-OCRv6:
+                          </label>
+                          <select
+                            value={formData.ocr.pp_ocrv6_tier || 'small'}
+                            onChange={(e) => updateSetting('ocr', 'pp_ocrv6_tier', e.target.value)}
+                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none w-full"
+                          >
+                            <option value="small">Small (~30-32 MB, zalecany, wysoka jakość)</option>
+                            <option value="tiny">Tiny (~6.3 MB, ultra-szybki dla gier i słabszych CPU)</option>
+                            <option value="medium">Medium (~135 MB, maksymalna precyzja)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                            Katalog modeli PP-OCRv6 (opcjonalnie):
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.ocr.pp_ocrv6_models_dir || ''}
+                            onChange={(e) => updateSetting('ocr', 'pp_ocrv6_models_dir', e.target.value)}
+                            className="form-input text-xs w-full font-mono"
+                            placeholder="Automatycznie: models/pp_ocrv6/"
+                          />
+                          <p className="text-[11px] text-[var(--fg-dim)] mt-1">
+                            Domyślnie przeszukuje folder models/pp_ocrv6/ lub plugins/.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* PP-DocLayout-S */}
+                    {activePluginDetail.id === 'pp_doclayout' && (
+                      <div className="p-4 space-y-2.5">
+                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
+                          Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie):
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.ocr.pp_doclayout_model_path || ''}
+                          onChange={(e) => updateSetting('ocr', 'pp_doclayout_model_path', e.target.value)}
+                          className="form-input text-xs w-full font-mono"
+                          placeholder="Automatycznie: models/pp_doclayout/pp_doclayout_s.onnx"
+                        />
+                        <p className="text-[11px] text-[var(--fg-dim)] mt-1">
+                          Model segmentacji dymków komiksowych i układu wielokolumnowego (waga 4.8 MB).
+                        </p>
+                      </div>
+                    )}
+
                     {/* Groq Whisper STT */}
                     {activePluginDetail.id === 'groq_whisper' && (
                       <div className="p-4 space-y-2.5">
@@ -7406,6 +8815,10 @@ export const SettingsView = ({
                       'google_vision_ocr',
                       'tesseract_ocr',
                       'capture2text_ocr',
+                      'mirage_ocr',
+                      'pp_ocrv6',
+                      'rapid_ocr',
+                      'pp_doclayout',
                       'groq_whisper',
                       'openai_whisper',
                       'custom_whisper',
@@ -7917,7 +9330,7 @@ export const SettingsView = ({
             )
           )}
 
-          {/* TAB 8: Diagnostics */}
+          {/* TAB 9: Diagnostics */}
           {activeTab === 'diagnostics' && (
             <div className="space-y-6">
               <div>

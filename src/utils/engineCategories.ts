@@ -77,12 +77,12 @@ export function buildTranslationSelectGroups(
               {
                 value: 'GoogleFree',
                 label: 'Google Translate',
-                description: 'Darmowy endpoint webowy, ultra-szybki',
+                description: 'Darmowy endpoint webowy, ultra-szybki • Działa od razu bez klucza',
                 badge: isGoogleDll ? '.DLL' : 'DARMOWY',
                 badgeType: isGoogleDll ? ('dll' as const) : ('free' as const),
                 badges: [
                   { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
-                  { text: 'BEZ KLUCZA', type: 'default' },
+                  { text: 'DZIAŁA OD RAZU', type: 'free' },
                 ],
                 iconId: 'google',
                 keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
@@ -115,12 +115,12 @@ export function buildTranslationSelectGroups(
               {
                 value: 'DeepL',
                 label: 'DeepL API',
-                description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
+                description: 'Najwyższa jakość tłumaczeń (Free / Pro) • Wymaga klucza API',
                 badge: isDeeplDll ? '.DLL' : 'API KEY',
                 badgeType: isDeeplDll ? ('dll' as const) : ('api' as const),
                 badges: [
                   { text: isDeeplDll ? '.DLL' : 'API KEY', type: isDeeplDll ? 'dll' : 'api' },
-                  { text: 'NEURAL MT', type: 'neural' },
+                  { text: 'WYMAGA API KEY', type: 'api' },
                 ],
                 iconId: 'deepl',
                 keywords: ['deepl', 'api', 'tlumacz', 'pro'],
@@ -195,7 +195,7 @@ export function buildTranslationSelectGroups(
                 badgeType: isCustomLlmDll ? ('dll' as const) : ('offline' as const),
                 badges: [
                   { text: isCustomLlmDll ? '.DLL' : 'LOKALNY / API', type: isCustomLlmDll ? 'dll' : 'offline' },
-                  { text: 'AI / LLM', type: 'ai' },
+                  { text: 'WYMAGA MODELU', type: 'ai' },
                 ],
                 iconId: 'custom_llm',
                 keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio', 'ai'],
@@ -591,12 +591,12 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'windows_ocr',
         label: 'Windows Media OCR',
-        description: 'Wbudowany silnik WinRT (Windows 10/11), 100% offline, 0 ms opóźnienia • In-Place',
+        description: 'Wbudowany silnik WinRT (Windows 10/11) • 100% offline, 0 ms opóźnienia, działa od zaraz',
         badge: isWindowsDll ? '.DLL' : 'WBUDOWANY',
         badgeType: isWindowsDll ? 'dll' : 'offline',
         badges: [
           { text: isWindowsDll ? '.DLL' : 'WBUDOWANY', type: isWindowsDll ? 'dll' : 'offline' },
-          { text: 'WINRT', type: 'default' },
+          { text: 'DZIAŁA OD RAZU', type: 'free' },
         ],
         iconId: 'windows_ocr',
         keywords: ['windows', 'winrt', 'offline', 'lokalny', 'systemowy', 'wbudowany', 'inplace'],
@@ -737,12 +737,12 @@ export function buildOcrSelectGroups(
       webFreeOptions.push({
         value: 'google_free',
         label: 'Google Vision Free Proxy',
-        description: 'Szybki endpoint API web bez klucza, detekcja ramek • In-Place',
+        description: 'Szybki endpoint API web bez klucza, detekcja ramek • Działa od razu',
         badge: isGoogleDll ? '.DLL' : 'WEB FREE',
         badgeType: isGoogleDll ? 'dll' : 'free',
         badges: [
           { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
-          { text: 'BEZ KLUCZA', type: 'default' },
+          { text: 'DZIAŁA OD RAZU', type: 'free' },
         ],
         iconId: 'google_free',
         keywords: ['google', 'vision', 'free', 'darmowy', 'web', 'inplace', 'captcha', 'proxy'],
@@ -952,12 +952,12 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'groq_whisper',
       label: 'Groq Whisper Cloud (Super szybki)',
-      description: 'Ultra-szybka transkrypcja w chmurze LPU Groq (~0.3s)',
+      description: 'Ultra-szybka transkrypcja w chmurze LPU Groq (~0.3s) • Wymaga klucza Groq API Key',
       badge: isGroqDll ? '.DLL' : 'SUPER SZYBKI',
       badgeType: isGroqDll ? ('dll' as const) : ('api' as const),
       badges: [
         { text: isGroqDll ? '.DLL' : 'CHMURA API', type: isGroqDll ? 'dll' : 'api' },
-        { text: 'AI WHISPER', type: 'ai' },
+        { text: 'WYMAGA API KEY', type: 'api' },
       ],
       iconId: 'groq_whisper',
       keywords: ['groq', 'whisper', 'cloud', 'stt', 'szybki', 'chmura', 'lpu', 'ai'],
@@ -968,12 +968,12 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'openai_whisper',
       label: 'OpenAI Whisper Cloud',
-      description: 'Oficjalny model Whisper-large w chmurze OpenAI',
+      description: 'Oficjalny model Whisper-large w chmurze OpenAI • Wymaga klucza OpenAI API Key',
       badge: isOpenAiDll ? '.DLL' : 'CLOUD API',
       badgeType: isOpenAiDll ? ('dll' as const) : ('api' as const),
       badges: [
         { text: isOpenAiDll ? '.DLL' : 'CHMURA API', type: isOpenAiDll ? 'dll' : 'api' },
-        { text: 'AI WHISPER', type: 'ai' },
+        { text: 'WYMAGA API KEY', type: 'api' },
       ],
       iconId: 'openai_whisper',
       keywords: ['openai', 'whisper', 'cloud', 'large', 'stt', 'chmura', 'chatgpt', 'ai'],
@@ -984,12 +984,12 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'custom_whisper',
       label: 'Custom Whisper API (Własny Serwer)',
-      description: 'Własny serwer OpenAI Whisper (LocalAI, vLLM, Ollama, LAN)',
+      description: 'Własny serwer OpenAI Whisper • Wymaga serwera HTTP (Faster-Whisper, Ollama)',
       badge: isCustomWhisperDll ? '.DLL' : 'SERWER',
       badgeType: isCustomWhisperDll ? ('dll' as const) : ('api' as const),
       badges: [
         { text: isCustomWhisperDll ? '.DLL' : 'SERWER API', type: isCustomWhisperDll ? 'dll' : 'api' },
-        { text: 'AI WHISPER', type: 'ai' },
+        { text: 'WYMAGA SERWERA', type: 'neural' },
       ],
       iconId: 'custom_whisper',
       keywords: ['custom', 'whisper', 'serwer', 'local', 'ollama', 'api', 'endpoint', 'ai'],
@@ -1000,12 +1000,12 @@ export function buildSpeechSelectGroups(
     {
       value: 'ChromeSpeech',
       label: 'Chrome Speech (Lokalny Chromium)',
-      description: 'Wbudowany lokalny silnik mowy Chromium w tle (szerokie wsparcie)',
+      description: 'Wbudowany silnik mowy Chromium w tle • Działa od razu bez kluczy i pobierania',
       badge: 'LOKALNY',
       badgeType: 'free' as const,
       badges: [
-        { text: 'LOKALNY', type: 'offline' },
-        { text: 'CHROMIUM', type: 'default' },
+        { text: 'WBUDOWANY', type: 'offline' },
+        { text: 'DZIAŁA OD RAZU', type: 'free' },
       ],
       iconId: 'ChromeSpeech',
       keywords: ['chrome', 'chromium', 'google', 'speech', 'lokalny', 'darmowy'],
@@ -1013,12 +1013,12 @@ export function buildSpeechSelectGroups(
     {
       value: 'Edge',
       label: 'Microsoft Edge On-Device (Lokalny)',
-      description: 'Lokalny model Microsoft Edge na dysku, transkrypcja 100% offline',
+      description: 'Lokalny model Microsoft Edge na dysku • 100% offline (wymaga pobrania pakietu)',
       badge: '100% OFFLINE',
       badgeType: 'offline' as const,
       badges: [
         { text: '100% OFFLINE', type: 'offline' },
-        { text: 'AI ON-DEVICE', type: 'ai' },
+        { text: 'WYMAGA PAKIETU', type: 'ai' },
       ],
       iconId: 'Edge',
       keywords: ['edge', 'microsoft', 'offline', 'ondevice', 'lokalny', 'bez sieci', 'ai'],
@@ -1026,12 +1026,12 @@ export function buildSpeechSelectGroups(
     {
       value: 'WebSpeech',
       label: 'Web Speech API (WebView2)',
-      description: 'Wbudowane rozpoznawanie mowy w kontrolce systemowej WebView2',
+      description: 'Wbudowane rozpoznawanie mowy w kontrolce systemowej • Działa od razu',
       badge: 'WEBVIEW2',
       badgeType: 'free' as const,
       badges: [
         { text: 'WBUDOWANY', type: 'offline' },
-        { text: 'WEBVIEW2', type: 'default' },
+        { text: 'DZIAŁA OD RAZU', type: 'free' },
       ],
       iconId: 'WebSpeech',
       keywords: ['webspeech', 'webview2', 'microsoft', 'w3c', 'browser', 'systemowy'],
@@ -1123,15 +1123,15 @@ export function buildTtsSelectGroups(
     localOptions.push({
       value: 'web_speech',
       label: 'Web Speech API (Wbudowany)',
-      description: 'Wbudowany silnik systemowy Windows / Chromium (0 ms, bez pobierania)',
+      description: 'Wbudowany silnik systemowy Windows / Chromium • Działa od razu bez pobierania i bez serwerów',
       badge: 'WBUDOWANY',
       badgeType: 'offline',
       badges: [
         { text: 'WBUDOWANY', type: 'offline' },
-        { text: 'SYSTEM', type: 'default' },
+        { text: 'DZIAŁA OD RAZU', type: 'free' },
       ],
       iconId: 'web_speech_tts',
-      keywords: ['web_speech', 'webspeech', 'systemowy', 'windows', 'chromium', 'offline', 'lektor'],
+      keywords: ['web_speech', 'webspeech', 'systemowy', 'windows', 'chromium', 'offline', 'lektor', 'wbudowany'],
     });
   }
 
@@ -1140,12 +1140,12 @@ export function buildTtsSelectGroups(
     localOptions.push({
       value: 'piper_tts',
       label: 'Piper Neural TTS',
-      description: 'Wysokiej jakości neuronowa synteza mowy VITS ONNX (100% offline)',
+      description: 'Wysokiej jakości neuronowa synteza mowy VITS ONNX (100% offline, wymaga pobrania modelu)',
       badge: isPiperDll ? '.DLL' : 'LOKALNY',
       badgeType: isPiperDll ? 'dll' : 'offline',
       badges: [
         { text: isPiperDll ? '.DLL' : 'LOKALNY', type: isPiperDll ? 'dll' : 'offline' },
-        { text: 'NEURAL VITS', type: 'neural' },
+        { text: 'NEURAL OFFLINE', type: 'neural' },
       ],
       iconId: 'piper_tts',
       keywords: ['piper', 'piper_tts', 'vits', 'onnx', 'neural', 'offline', 'dll', 'ai', 'lektor'],
@@ -1157,7 +1157,7 @@ export function buildTtsSelectGroups(
     localOptions.push({
       value: 'pocket_tts',
       label: 'Pocket TTS (Kyutai Labs)',
-      description: 'Ultralekki neuronowy model Kyutai Labs (18.2 MB / 6.9 MB, 100% offline)',
+      description: 'Ultralekki neuronowy model Kyutai Labs (18.2 MB / 6.9 MB, 100% offline, wymaga pobrania wag)',
       badge: isPocketDll ? '.DLL' : 'LOKALNY',
       badgeType: isPocketDll ? 'dll' : 'offline',
       badges: [
@@ -1177,12 +1177,12 @@ export function buildTtsSelectGroups(
     cloudOptions.push({
       value: 'openai',
       label: 'OpenAI TTS Cloud',
-      description: 'Oficjalne modele tts-1 i tts-1-hd w chmurze OpenAI',
+      description: 'Oficjalne modele tts-1 i tts-1-hd w chmurze OpenAI • Wymaga klucza API',
       badge: isOpenAiDll ? '.DLL' : 'CHMURA API',
       badgeType: isOpenAiDll ? 'dll' : 'api',
       badges: [
         { text: isOpenAiDll ? '.DLL' : 'CHMURA API', type: isOpenAiDll ? 'dll' : 'api' },
-        { text: 'AI / LLM', type: 'ai' },
+        { text: 'WYMAGA API KEY', type: 'api' },
       ],
       iconId: 'openai',
       keywords: ['openai', 'openai_tts', 'chatgpt', 'cloud', 'tts-1', 'chmura', 'api', 'ai', 'lektor'],
@@ -1194,12 +1194,12 @@ export function buildTtsSelectGroups(
     cloudOptions.push({
       value: 'custom_http',
       label: 'Własny endpoint HTTP (Kokoro / Ollama)',
-      description: 'Zewnętrzny lub lokalny serwer HTTP syntezy mowy (Kokoro TTS, Ollama, LAN)',
+      description: 'Wymaga uruchomionego serwera HTTP (np. Kokoro TTS na porcie 8880 lub Ollama)',
       badge: isCustomHttpDll ? '.DLL' : 'SERWER HTTP',
       badgeType: isCustomHttpDll ? 'dll' : 'api',
       badges: [
         { text: isCustomHttpDll ? '.DLL' : 'SERWER HTTP', type: isCustomHttpDll ? 'dll' : 'api' },
-        { text: 'KOKORO / AI', type: 'neural' },
+        { text: 'WYMAGA SERWERA', type: 'neural' },
       ],
       iconId: 'custom_http',
       keywords: ['custom', 'custom_http_tts', 'http', 'kokoro', 'ollama', 'serwer', 'local', 'api', 'ai', 'lektor'],
@@ -1304,10 +1304,45 @@ export interface PluginMethodMeta {
 
 export function getPluginExecutionMethod(
   id: string,
-  category: 'ocr' | 'translator' | 'speech' | 'tts',
+  category: 'ocr' | 'translator' | 'speech' | 'tts' | 'tools',
   _type?: 'native' | 'dynamic'
 ): PluginMethodMeta {
   const cleanId = id.trim().toLowerCase().replace(/^plugin:/, '').replace(/^dynamic:/, '');
+
+  // 0. Tools / Utilities (Captcha Resolver, Text Hooker)
+  if (cleanId === 'captcha_resolver' || cleanId.includes('captcha')) {
+    return {
+      type: 'local',
+      label: 'Lokalny (CDP)',
+      tooltip: 'Automatyzacja Chrome DevTools Protocol na lokalnym porcie dla Google reCAPTCHA',
+      badgeClass: 'plugin-badge-local',
+      isLocal: true,
+      isAi: false,
+      isCloudApi: false,
+      isScraper: false,
+      badges: [
+        { text: 'Lokalny', type: 'local', tooltip: 'Lokalny proces Chromium CDP' },
+        { text: 'Narzędzie', type: 'local', tooltip: 'Resolver Google reCAPTCHA' },
+      ],
+    };
+  }
+
+  if (cleanId === 'text_hooker' || cleanId.includes('texthook') || cleanId.includes('hooker')) {
+    return {
+      type: 'local',
+      label: 'Lokalny (Win32 Hook)',
+      tooltip: 'Bezpośredni odczyt pamięci procesów gier Win32 (Unity, Unreal, VN)',
+      badgeClass: 'plugin-badge-local',
+      isLocal: true,
+      isAi: false,
+      isCloudApi: false,
+      isScraper: false,
+      badges: [
+        { text: 'Lokalny', type: 'local', tooltip: 'Lokalny hook Win32' },
+        { text: 'Narzędzie', type: 'local', tooltip: 'Przechwytywanie tekstu z gier' },
+      ],
+    };
+  }
 
   // 1. Mirage OCR / Cactus VLM (Vision-Language Model)
   if (cleanId.includes('mirage') || cleanId.includes('cactus')) {
@@ -1714,4 +1749,131 @@ export function getPluginExecutionMethod(
     isScraper: false,
     badges: [{ text: 'Lokalny', type: 'local' }],
   };
+}
+
+export interface BuildLlmPresetGroupsOptions {
+  includeCustom?: boolean;
+}
+
+export function buildLlmPresetSelectGroups(
+  options: BuildLlmPresetGroupsOptions = {}
+): SearchableSelectGroup[] {
+  const { includeCustom = true } = options;
+
+  const groups: SearchableSelectGroup[] = [
+    {
+      label: 'Dostawcy Chmurowi (Oficjalne API)',
+      iconId: 'openai',
+      options: [
+        {
+          value: 'openai',
+          label: 'OpenAI (Oficjalny API)',
+          description: 'Oficjalna chmura OpenAI (modele GPT-4o, GPT-4o-mini, o1) • Wymaga klucza API',
+          badge: 'CLOUD API',
+          badgeType: 'api',
+          badges: [
+            { text: 'API KEY', type: 'api' },
+            { text: 'GPT-4o', type: 'ai' },
+          ],
+          iconId: 'openai',
+          keywords: ['openai', 'chatgpt', 'gpt', 'gpt-4o', 'gpt-4o-mini', 'cloud', 'chmura', 'api'],
+        },
+        {
+          value: 'groq',
+          label: 'Groq Cloud LPU (Ultra-szybki)',
+          description: 'Błyskawiczne odpowiedzi dzięki procesorom LPU (Llama 3.3 70B, Whisper) • Darmowy klucz',
+          badge: 'ULTRA FAST',
+          badgeType: 'neural',
+          badges: [
+            { text: 'ULTRA FAST', type: 'neural' },
+            { text: 'LPU CHIP', type: 'api' },
+          ],
+          iconId: 'groq',
+          keywords: ['groq', 'lpu', 'fast', 'szybki', 'llama', 'whisper', 'chmura', 'api'],
+        },
+        {
+          value: 'deepseek',
+          label: 'DeepSeek API (Ekonomiczny)',
+          description: 'Znakomity stosunek jakości do ceny • Modele DeepSeek-V3 oraz DeepSeek-R1 (Reasoning)',
+          badge: 'EKONOMICZNY',
+          badgeType: 'free',
+          badges: [
+            { text: 'EKONOMICZNY', type: 'free' },
+            { text: 'R1 / V3', type: 'ai' },
+          ],
+          iconId: 'deepseek',
+          keywords: ['deepseek', 'r1', 'v3', 'tani', 'ekonomiczny', 'reasoning', 'chmura', 'api'],
+        },
+        {
+          value: 'openrouter',
+          label: 'OpenRouter (Agregator modeli)',
+          description: 'Setki modeli w jednym miejscu: Claude 3.5 Sonnet, Gemini 2.0, DeepSeek, Mistral',
+          badge: 'AGREGATOR',
+          badgeType: 'api',
+          badges: [
+            { text: 'AGREGATOR', type: 'api' },
+            { text: 'CLAUDE / GEMINI', type: 'ai' },
+          ],
+          iconId: 'openrouter',
+          keywords: ['openrouter', 'agregator', 'claude', 'gemini', 'anthropic', 'mistral', 'chmura', 'api'],
+        },
+      ],
+    },
+    {
+      label: 'Lokalne Silniki AI (100% Prywatności Offline)',
+      iconId: 'ollama',
+      options: [
+        {
+          value: 'ollama',
+          label: 'Ollama (Lokalny serwer :11434)',
+          description: 'W 100% lokalna, prywatna sztuczna inteligencja • Llama 3.2, Qwen, DeepSeek-R1',
+          badge: 'OFFLINE',
+          badgeType: 'offline',
+          badges: [
+            { text: 'OFFLINE', type: 'offline' },
+            { text: '100% PRYWATNOŚCI', type: 'free' },
+          ],
+          iconId: 'ollama',
+          keywords: ['ollama', 'lokalny', 'offline', 'llama', 'qwen', 'localhost', '11434', 'prywatny'],
+        },
+        {
+          value: 'lm_studio',
+          label: 'LM Studio (Lokalny serwer :1234)',
+          description: 'Lokalny serwer deweloperski z akceleracją GPU • Dowolne pobrane modele GGUF',
+          badge: 'OFFLINE',
+          badgeType: 'offline',
+          badges: [
+            { text: 'OFFLINE', type: 'offline' },
+            { text: 'GGUF / GPU', type: 'default' },
+          ],
+          iconId: 'lm_studio',
+          keywords: ['lm_studio', 'lmstudio', 'lokalny', 'offline', 'gguf', 'gpu', 'localhost', '1234'],
+        },
+      ],
+    },
+  ];
+
+  if (includeCustom) {
+    groups.push({
+      label: 'Niestandardowe / Własny Endpoint',
+      iconId: 'tools',
+      options: [
+        {
+          value: 'custom',
+          label: 'Własna konfiguracja (Custom Endpoint)',
+          description: 'Ręcznie skonfigurowany serwer OpenAI-compatible (vLLM, LocalAI, Jan, LiteLLM, proxy)',
+          badge: 'CUSTOM',
+          badgeType: 'default',
+          badges: [
+            { text: 'CUSTOM', type: 'default' },
+            { text: 'OPENAI COMPAT', type: 'neural' },
+          ],
+          iconId: 'tools',
+          keywords: ['custom', 'wlasny', 'reczna', 'endpoint', 'vllm', 'localai', 'litellm', 'proxy'],
+        },
+      ],
+    });
+  }
+
+  return groups;
 }
