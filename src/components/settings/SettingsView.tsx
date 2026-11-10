@@ -45,7 +45,7 @@ import {
   Zap,
   Star,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult, PluginConfigField } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
@@ -83,6 +83,13 @@ import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
 import { ModelStatusCard } from '../common/ModelStatusCard';
 import { PathInput } from '../common/PathInput';
+import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
+import {
+  getPluginDescriptor,
+  getPluginFieldValue,
+  setPluginFieldValue,
+  normalizePluginId,
+} from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
@@ -274,6 +281,7 @@ export const SettingsView = ({
       ...DEFAULT_TTS_SETTINGS,
       ...(settings.tts || {}),
     },
+    plugin_configs: settings.plugin_configs || {},
   }));
   const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance');
   const [searchQuery, setSearchQuery] = useState('');
@@ -652,7 +660,6 @@ export const SettingsView = ({
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
   const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
   const [copiedPluginId, setCopiedPluginId] = useState(false);
-  const [showPluginConfigSecret, setShowPluginConfigSecret] = useState(false);
   const [testingPluginId, setTestingPluginId] = useState<string | null>(null);
   const [pluginTestResults, setPluginTestResults] = useState<Record<string, PluginTestResult>>({});
 
@@ -712,10 +719,6 @@ export const SettingsView = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
-
-  useEffect(() => {
-    setShowPluginConfigSecret(false);
-  }, [selectedPluginKey]);
 
   useEffect(() => {
     applyThemeToDom(formData.ui);
@@ -2527,6 +2530,7 @@ export const SettingsView = ({
     filePath: string;
     verificationStatus: string;
     supportedMethods: string;
+    configSchema?: PluginConfigField[];
     onSelectMain?: () => void;
     onToggle?: (enabled: boolean) => void;
   }
@@ -2535,7 +2539,8 @@ export const SettingsView = ({
     (
       pluginId: string,
       _category: 'ocr' | 'translator' | 'speech' | 'tts',
-      enabled: boolean
+      enabled: boolean,
+      configSchema?: PluginConfigField[]
     ): {
       status: 'ready' | 'needs_config' | 'needs_model' | 'disabled';
       label: string;
@@ -2553,154 +2558,52 @@ export const SettingsView = ({
         };
       }
 
-      const cleanId = pluginId.replace(/^(plugin|dynamic|builtin):/, '');
+      const cleanId = normalizePluginId(pluginId);
+      const desc = getPluginDescriptor(cleanId, configSchema);
 
       // 1. Sprawdzanie modeli dla silników lokalnych offline
-      if (cleanId === 'pp_ocrv6') {
-        const tier = formData.ocr.pp_ocrv6_tier || 'small';
-        const isInst = modelStatuses[`pp_ocrv6:${tier}`]?.installed;
-        if (isInst === false) {
-          return {
-            status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
-            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-            dotColor: 'bg-sky-400',
-            hint: 'Wymaga pobrania wag PP-OCRv6',
-          };
+      if (desc.capabilities?.modelRequirement) {
+        const req = desc.capabilities.modelRequirement;
+        let resolvedModelId = req.modelId;
+        if (req.modelId === 'dynamic_tier') {
+          resolvedModelId = String(getPluginFieldValue(cleanId, 'tier', formData) || 'small');
+        } else if (req.modelId === 'dynamic_voice') {
+          resolvedModelId = String(getPluginFieldValue(cleanId, 'voice', formData) || 'pl_PL-gosia-medium');
         }
-      } else if (cleanId === 'rapid_ocr') {
-        const isInst = modelStatuses['rapid_ocr:ppocrv6-small']?.installed;
-        if (isInst === false) {
+        const isInst = modelStatuses[`${req.engine}:${resolvedModelId}`]?.installed;
+        const customModelPath = getPluginFieldValue(cleanId, 'model_path', formData);
+        if (isInst === false && !customModelPath) {
           return {
             status: 'needs_model',
             label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
             badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
             dotColor: 'bg-sky-400',
-            hint: 'Wymaga pobrania wag RapidOCR',
-          };
-        }
-      } else if (cleanId === 'mirage_ocr') {
-        const isInst = modelStatuses['mirage_ocr:mirage']?.installed;
-        if (isInst === false && !formData.ocr.mirage_model_path) {
-          return {
-            status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
-            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-            dotColor: 'bg-sky-400',
-            hint: 'Wymaga pliku wag mirage.cact',
-          };
-        }
-      } else if (cleanId === 'piper_tts') {
-        const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
-        const isInst = modelStatuses[`piper_tts:${voice}`]?.installed;
-        if (isInst === false) {
-          return {
-            status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
-            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-            dotColor: 'bg-sky-400',
-            hint: `Wymaga pobrania głosu ${voice}`,
-          };
-        }
-      } else if (cleanId === 'pocket_tts') {
-        const tier = formData.tts.pocket_tier || '18.2m';
-        const isInst = modelStatuses[`pocket_tts:${tier}`]?.installed;
-        if (isInst === false) {
-          return {
-            status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
-            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-            dotColor: 'bg-sky-400',
-            hint: 'Wymaga pobrania modelu Kyutai Pocket TTS',
-          };
-        }
-      } else if (cleanId === 'opus_mt_translator') {
-        const isInst = modelStatuses['opus_mt_translator:opus-mt']?.installed;
-        if (isInst === false) {
-          return {
-            status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
-            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-            dotColor: 'bg-sky-400',
-            hint: 'Wymaga pobrania modeli Opus-MT',
-          };
-        }
-      } else if (cleanId === 'whistle_speech' || cleanId === 'whistle_stt') {
-        const isInst = modelStatuses['whistle_stt:whistle']?.installed;
-        if (isInst === false && !formData.speech.whistle_model_path) {
-          return {
-            status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
-            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-            dotColor: 'bg-sky-400',
-            hint: 'Wymaga wag Whistle STT',
+            hint: `Wymaga modelu: ${req.title || resolvedModelId}`,
           };
         }
       }
 
       // 2. Sprawdzanie wymaganej konfiguracji (Klucze API / Ścieżki)
-      if (cleanId === 'deepl_translator' && !formData.translation.deepl_api_key?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wymaga wprowadzenia klucza DeepL API',
-        };
-      }
-      if (cleanId === 'tesseract_ocr' && !formData.ocr.tesseract_exe_path?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wskaż ścieżkę do tesseract.exe',
-        };
-      }
-      if (cleanId === 'capture2text_ocr' && !formData.ocr.capture2text_exe_path?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wskaż ścieżkę do Capture2Text_CLI.exe',
-        };
-      }
-      if (cleanId === 'groq_whisper' && !formData.speech.groq_api_key?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wymaga klucza Groq Cloud API',
-        };
-      }
-      if (cleanId === 'openai_whisper' && !formData.speech.openai_api_key?.trim() && !formData.llm?.api_key?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wymaga klucza OpenAI API',
-        };
-      }
-      if (cleanId === 'openai_tts' && !formData.tts.openai_api_key?.trim() && !formData.llm?.api_key?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wymaga klucza OpenAI API',
-        };
-      }
-      if (cleanId === 'baidu_ocr' && !formData.ocr.baidu_api_key?.trim()) {
-        return {
-          status: 'needs_config',
-          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
-          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-          dotColor: 'bg-amber-400',
-          hint: 'Wymaga klucza Baidu API',
-        };
+      for (const field of desc.schema) {
+        if (field.required) {
+          const val = getPluginFieldValue(cleanId, field.id, formData);
+          // Obejście dla OpenAI Whisper i TTS: mogą współdzielić api_key z ustawień ogólnych LLM
+          if (
+            (cleanId === 'openai_whisper' || cleanId === 'openai_tts' || cleanId === 'openai') &&
+            formData.llm?.api_key?.trim()
+          ) {
+            continue;
+          }
+          if (val === undefined || val === null || (typeof val === 'string' && !val.trim())) {
+            return {
+              status: 'needs_config',
+              label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+              badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+              dotColor: 'bg-amber-400',
+              hint: `Wymaga: ${field.label}`,
+            };
+          }
+        }
       }
 
       return {
@@ -2711,24 +2614,7 @@ export const SettingsView = ({
         hint: 'Wtyczka jest w pełni skonfigurowana i gotowa do pracy',
       };
     },
-    [
-      formData.disabled_plugins,
-      formData.translation.deepl_api_key,
-      formData.ocr.tesseract_exe_path,
-      formData.ocr.capture2text_exe_path,
-      formData.ocr.baidu_api_key,
-      formData.ocr.mirage_model_path,
-      formData.ocr.pp_ocrv6_tier,
-      formData.speech.groq_api_key,
-      formData.speech.openai_api_key,
-      formData.speech.whistle_model_path,
-      formData.tts.openai_api_key,
-      formData.tts.piper_voice,
-      formData.tts.pocket_tier,
-      formData.llm?.api_key,
-      modelStatuses,
-      t,
-    ]
+    [formData, modelStatuses, t]
   );
 
   const allPluginItems = useMemo<UnifiedPluginItem[]>(() => {
@@ -3175,6 +3061,7 @@ export const SettingsView = ({
         filePath: p.path || `extensions/translators/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
         supportedMethods: getPluginMethods('dynamic', 'translator', p.id),
+        configSchema: p.configSchema,
         onSelectMain: () => {
           updateSetting('translation', 'active_provider', `dynamic:${p.id}`);
         },
@@ -3218,6 +3105,7 @@ export const SettingsView = ({
         filePath: p.path || `extensions/ocr/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
         supportedMethods: getPluginMethods('dynamic', 'ocr', p.id),
+        configSchema: p.configSchema,
         onSelectMain: () => {
           updateSetting('ocr', 'active_engine', `dynamic:${p.id}`);
         },
@@ -8085,7 +7973,7 @@ export const SettingsView = ({
                           {activePluginDetail.name}
                         </h2>
                         {(() => {
-                          const readiness = getPluginReadiness(activePluginDetail.id, activePluginDetail.category, activePluginDetail.enabled);
+                          const readiness = getPluginReadiness(activePluginDetail.id, activePluginDetail.category, activePluginDetail.enabled, activePluginDetail.configSchema);
                           return (
                             <span
                               className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}
@@ -8438,691 +8326,51 @@ export const SettingsView = ({
                     )}
                   </div>
 
-                  <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
-                    {/* DeepL Translator */}
-                    {activePluginDetail.id === 'deepl_translator' && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="font-medium text-[var(--fg-heading)]">Klucz DeepL API (Auth Key):</label>
-                            <span className="text-[10px] text-[var(--fg-dim)] font-mono">Darmowe (:fx) lub Pro</span>
-                          </div>
-                          <div className="relative">
-                            <input
-                              type={showPluginConfigSecret ? 'text' : 'password'}
-                              value={formData.translation.deepl_api_key}
-                              onChange={(e) => updateSetting('translation', 'deepl_api_key', e.target.value)}
-                              placeholder="Wklej klucz API DeepL..."
-                              className="form-input text-xs w-full pr-8 font-mono"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
-                            >
-                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                            </button>
-                          </div>
-                          <p className="text-[11px] text-[var(--fg-dim)] mt-1.5 leading-relaxed">
-                            Wprowadzony klucz jest natychmiast zapisywany i synchronizowany. Gdy wyłączysz tę wtyczkę, pole z kluczem zostanie ukryte w głównej zakładce &quot;Tłumaczenie&quot;.
-                          </p>
-                        </div>
-                      </div>
-                    )}
+                  <div className="chatgpt-card">
+                    {(() => {
+                      const cleanDetailId = normalizePluginId(activePluginDetail.id);
+                      const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
+                      const req = desc.capabilities?.modelRequirement;
+                      let resolvedModelId = req?.modelId || '';
+                      if (req?.modelId === 'dynamic_tier') {
+                        resolvedModelId = String(getPluginFieldValue(cleanDetailId, 'tier', formData) || 'small');
+                      } else if (req?.modelId === 'dynamic_voice') {
+                        resolvedModelId = String(getPluginFieldValue(cleanDetailId, 'voice', formData) || 'pl_PL-gosia-medium');
+                      }
+                      const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
 
-                    {/* Custom LLM Translator */}
-                    {activePluginDetail.id === 'custom_llm_translator' && (
-                      <div className="p-4 space-y-3.5">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres URL API (Endpoint):</label>
-                          <input
-                            type="text"
-                            value={formData.translation.openai_api_url}
-                            onChange={(e) => updateSetting('translation', 'openai_api_url', e.target.value)}
-                            placeholder="https://api.openai.com/v1"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Model LLM:</label>
-                          <input
-                            type="text"
-                            value={formData.translation.openai_model}
-                            onChange={(e) => updateSetting('translation', 'openai_model', e.target.value)}
-                            placeholder="gpt-4o-mini"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="font-medium text-[var(--fg-heading)]">Klucz API:</label>
-                            <span className="text-[10px] text-[var(--fg-dim)]">OpenAI, Groq, OpenRouter lub lokalny</span>
-                          </div>
-                          <div className="relative">
-                            <input
-                              type={showPluginConfigSecret ? 'text' : 'password'}
-                              value={formData.translation.openai_api_key}
-                              onChange={(e) => {
-                                updateSetting('translation', 'openai_api_key', e.target.value);
-                                if (!formData.llm?.api_key) {
-                                  updateSetting('llm', 'api_key', e.target.value);
-                                }
-                              }}
-                              placeholder="sk-..."
-                              className="form-input text-xs w-full pr-8 font-mono"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
-                            >
-                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="pt-2 border-t border-[var(--border)]/40 flex items-center justify-between">
-                          <span className="text-[11px] text-[var(--fg-dim)]">Zaawansowane profile modeli i promptów:</span>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('llm')}
-                            className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)]"
-                          >
-                            <span>Przejdź do zakładki LLM &amp; AI</span>
-                            <ArrowRight size={12} />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Grok Translator */}
-                    {(activePluginDetail.id === 'grok_translator' || activePluginDetail.id === 'grok_translator_plugin') && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Ścieżka do przeglądarki Chrome (CDP):</label>
-                          <PathInput
-                            value={formData.translation.grok_chrome_path}
-                            onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
-                            mode="file"
-                            filters={[{ name: 'Chrome Executable', extensions: ['exe'] }]}
-                            placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
-                            dialogTitle="Wskaż plik wykonywalny Google Chrome"
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Port debugera CDP:</label>
-                            <input
-                              type="number"
-                              value={formData.translation.grok_port || 9222}
-                              onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
-                              className="form-input text-xs w-full font-mono"
-                            />
-                          </div>
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres URL Grok:</label>
-                            <input
-                              type="text"
-                              value={formData.translation.grok_web_url || 'https://grok.com'}
-                              onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
-                              className="form-input text-xs w-full font-mono"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Baidu AIP OCR */}
-                    {activePluginDetail.id === 'baidu_ocr' && (
-                      <div className="p-4 space-y-3">
-                        <p className="text-[11.5px] text-[var(--fg-dim)]">
-                          Poświadczenia z konsoli Baidu AI Cloud (Baidu AIP OCR):
-                        </p>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">App ID:</label>
-                            <input
-                              type="text"
-                              value={formData.ocr.baidu_app_id}
-                              onChange={(e) => updateSetting('ocr', 'baidu_app_id', e.target.value)}
-                              className="form-input text-xs w-full"
-                              placeholder="np. 12345678"
-                            />
-                          </div>
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">API Key:</label>
-                            <input
-                              type={showPluginConfigSecret ? 'text' : 'password'}
-                              value={formData.ocr.baidu_api_key}
-                              onChange={(e) => updateSetting('ocr', 'baidu_api_key', e.target.value)}
-                              className="form-input text-xs w-full font-mono"
-                            />
-                          </div>
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Secret Key:</label>
-                            <input
-                              type={showPluginConfigSecret ? 'text' : 'password'}
-                              value={formData.ocr.baidu_secret_key}
-                              onChange={(e) => updateSetting('ocr', 'baidu_secret_key', e.target.value)}
-                              className="form-input text-xs w-full font-mono"
-                            />
-                          </div>
-                        </div>
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                            className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer"
-                          >
-                            {showPluginConfigSecret ? <EyeOff size={12} /> : <Eye size={12} />}
-                            <span>{showPluginConfigSecret ? 'Ukryj klucze' : 'Pokaż klucze'}</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Google Cloud Vision OCR */}
-                    {activePluginDetail.id === 'google_vision_ocr' && (
-                      <div className="p-4 space-y-2.5">
-                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                          Klucz API Google Cloud Vision / Ścieżka JSON (Service Account):
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={showPluginConfigSecret ? 'text' : 'password'}
-                            value={formData.ocr.google_vision_creds_path}
-                            onChange={(e) => updateSetting('ocr', 'google_vision_creds_path', e.target.value)}
-                            className="form-input text-xs w-full pr-8 font-mono"
-                            placeholder="AIzaSy... lub C:\credentials.json"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                            title={showPluginConfigSecret ? 'Ukryj' : 'Pokaż'}
-                          >
-                            {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Tesseract OCR */}
-                    {activePluginDetail.id === 'tesseract_ocr' && (
-                      <div className="p-4 space-y-2.5">
-                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                          Ścieżka do pliku tesseract.exe:
-                        </label>
-                        <PathInput
-                          value={formData.ocr.tesseract_exe_path}
-                          onChange={(val) => updateSetting('ocr', 'tesseract_exe_path', val)}
-                          mode="file"
-                          filters={[{ name: 'Tesseract OCR', extensions: ['exe'] }]}
-                          placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
-                          dialogTitle="Wskaż plik tesseract.exe"
+                      return (
+                        <PluginConfigRenderer
+                          pluginId={activePluginDetail.id}
+                          descriptor={desc}
+                          formData={formData}
+                          onUpdateField={(fieldId, val) => {
+                            const updated = setPluginFieldValue(activePluginDetail.id, fieldId, val, formData);
+                            setFormData(updated);
+                            onUpdateSettings(updated);
+                          }}
+                          modelStatus={req ? modelStatuses[statusKey] : undefined}
+                          modelProgress={req ? modelProgresses[statusKey] : undefined}
+                          onDownloadModel={handleDownloadModel}
+                          onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
+                          footer={
+                            cleanDetailId === 'custom_llm_translator' ? (
+                              <div className="p-4 pt-2 border-t border-[var(--border)]/40 flex items-center justify-between">
+                                <span className="text-[11px] text-[var(--fg-dim)]">Zaawansowane profile modeli i promptów:</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('llm')}
+                                  className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)]"
+                                >
+                                  <span>Przejdź do zakładki LLM &amp; AI</span>
+                                  <ArrowRight size={12} />
+                                </button>
+                              </div>
+                            ) : undefined
+                          }
                         />
-                      </div>
-                    )}
-
-                    {/* Capture2Text OCR */}
-                    {activePluginDetail.id === 'capture2text_ocr' && (
-                      <div className="p-4 space-y-2.5">
-                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                          Ścieżka do Capture2Text_CLI.exe:
-                        </label>
-                        <PathInput
-                          value={formData.ocr.capture2text_exe_path}
-                          onChange={(val) => updateSetting('ocr', 'capture2text_exe_path', val)}
-                          mode="file"
-                          filters={[{ name: 'Capture2Text CLI', extensions: ['exe'] }]}
-                          placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
-                          dialogTitle="Wskaż plik Capture2Text_CLI.exe"
-                        />
-                      </div>
-                    )}
-
-                    {/* Mirage OCR (Cactus VLM) */}
-                    {activePluginDetail.id === 'mirage_ocr' && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                            Ścieżka do wag mirage.cact (opcjonalnie):
-                          </label>
-                          <PathInput
-                            value={formData.ocr.mirage_model_path || ''}
-                            onChange={(val) => updateSetting('ocr', 'mirage_model_path', val)}
-                            mode="file"
-                            filters={[{ name: 'Cactus Model Weights', extensions: ['cact', 'bin', 'onnx'] }]}
-                            placeholder="Automatycznie: models/mirage/mirage.cact"
-                            dialogTitle="Wskaż plik mirage.cact"
-                          />
-                          <p className="text-[11px] text-[var(--fg-dim)] mt-1">
-                            Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/.
-                          </p>
-                        </div>
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                            Ścieżka do libcactus.dll (opcjonalnie):
-                          </label>
-                          <PathInput
-                            value={formData.ocr.mirage_dll_path || ''}
-                            onChange={(val) => updateSetting('ocr', 'mirage_dll_path', val)}
-                            mode="file"
-                            filters={[{ name: 'Biblioteka DLL', extensions: ['dll'] }]}
-                            placeholder="Automatycznie: models/mirage/libcactus.dll"
-                            dialogTitle="Wskaż bibliotekę libcactus.dll"
-                          />
-                          <p className="text-[11px] text-[var(--fg-dim)] mt-1">
-                            Biblioteka wykonawcza Cactus Compute VLM.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* PP-OCRv6 */}
-                    {activePluginDetail.id === 'pp_ocrv6' && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                            Wariant modelu PP-OCRv6:
-                          </label>
-                          <select
-                            value={formData.ocr.pp_ocrv6_tier || 'small'}
-                            onChange={(e) => updateSetting('ocr', 'pp_ocrv6_tier', e.target.value)}
-                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none w-full"
-                          >
-                            <option value="small">Small (~30-32 MB, zalecany, wysoka jakość)</option>
-                            <option value="tiny">Tiny (~6.3 MB, ultra-szybki dla gier i słabszych CPU)</option>
-                            <option value="medium">Medium (~135 MB, maksymalna precyzja)</option>
-                          </select>
-                        </div>
-                        <ModelStatusCard
-                          engine="pp_ocrv6"
-                          modelId={formData.ocr.pp_ocrv6_tier || 'small'}
-                          title={`PP-OCRv6 (${formData.ocr.pp_ocrv6_tier || 'small'})`}
-                          description="Natywna biblioteka ONNX Runtime wykonująca detekcję i rozpoznawanie tekstu."
-                          status={modelStatuses[`pp_ocrv6:${formData.ocr.pp_ocrv6_tier || 'small'}`]}
-                          isDownloading={modelDownloading[`pp_ocrv6:${formData.ocr.pp_ocrv6_tier || 'small'}`]}
-                          progress={modelProgresses[`pp_ocrv6:${formData.ocr.pp_ocrv6_tier || 'small'}`]}
-                          onDownload={() => handleDownloadModel('pp_ocrv6', formData.ocr.pp_ocrv6_tier || 'small')}
-                          onOpenFolder={() => api.openModelsFolder('pp_ocrv6')}
-                          modelsDir={formData.ocr.pp_ocrv6_models_dir}
-                          onModelsDirChange={(val) => updateSetting('ocr', 'pp_ocrv6_models_dir', val)}
-                          dirLabel="Katalog modeli PP-OCRv6 (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/pp_ocrv6/ lub AppData"
-                        />
-                      </div>
-                    )}
-
-                    {/* Rapid OCR */}
-                    {activePluginDetail.id === 'rapid_ocr' && (
-                      <div className="p-4 space-y-3">
-                        <ModelStatusCard
-                          engine="rapid_ocr"
-                          modelId="ppocrv6-small"
-                          title="RapidOCR (PP-OCRv6 Small)"
-                          description="Szybki lokalny silnik OCR wykorzystujący zoptymalizowany potok ONNX Runtime do detekcji i wielojęzycznego rozpoznawania tekstu."
-                          status={modelStatuses['rapid_ocr:ppocrv6-small']}
-                          isDownloading={modelDownloading['rapid_ocr:ppocrv6-small']}
-                          progress={modelProgresses['rapid_ocr:ppocrv6-small']}
-                          onDownload={() => handleDownloadModel('rapid_ocr', 'ppocrv6-small')}
-                          onOpenFolder={() => api.openModelsFolder('rapid_ocr')}
-                          modelsDir={formData.ocr.rapid_ocr_models_dir}
-                          onModelsDirChange={(val) => updateSetting('ocr', 'rapid_ocr_models_dir', val)}
-                          dirLabel="Katalog modeli RapidOCR (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/rapid_ocr/ lub AppData"
-                        />
-                      </div>
-                    )}
-
-                    {/* PP-DocLayout-S */}
-                    {activePluginDetail.id === 'pp_doclayout' && (
-                      <div className="p-4 space-y-2.5">
-                        <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                          Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie):
-                        </label>
-                        <PathInput
-                          value={formData.ocr.pp_doclayout_model_path || ''}
-                          onChange={(val) => updateSetting('ocr', 'pp_doclayout_model_path', val)}
-                          mode="file"
-                          filters={[{ name: 'Model ONNX', extensions: ['onnx'] }]}
-                          placeholder="Automatycznie: models/pp_doclayout/pp_doclayout_s.onnx"
-                          dialogTitle="Wskaż model pp_doclayout_s.onnx"
-                        />
-                        <p className="text-[11px] text-[var(--fg-dim)] mt-1">
-                          Model segmentacji dymków komiksowych i układu wielokolumnowego (waga 4.8 MB).
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Groq Whisper STT */}
-                    {activePluginDetail.id === 'groq_whisper' && (
-                      <div className="p-4 space-y-2.5">
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="font-medium text-[var(--fg-heading)]">Groq Cloud API Key (Whisper LPU):</label>
-                          <span className="text-[10px] text-[var(--fg-dim)] font-mono">gsk_...</span>
-                        </div>
-                        <div className="relative">
-                          <input
-                            type={showPluginConfigSecret ? 'text' : 'password'}
-                            value={formData.speech.groq_api_key || ''}
-                            onChange={(e) => updateSetting('speech', 'groq_api_key', e.target.value)}
-                            placeholder="gsk_..."
-                            className="form-input text-xs w-full pr-8 font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                            title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
-                          >
-                            {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                          </button>
-                        </div>
-                        <p className="text-[11px] text-[var(--fg-dim)] mt-1.5 leading-relaxed">
-                          Umożliwia błyskawiczną transkrypcję mowy Whisper Turbo na procesorach LPU Groq.
-                        </p>
-                      </div>
-                    )}
-
-                    {/* OpenAI Whisper STT */}
-                    {activePluginDetail.id === 'openai_whisper' && (
-                      <div className="p-4 space-y-2.5">
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="font-medium text-[var(--fg-heading)]">OpenAI API Key (Whisper-1):</label>
-                          <span className="text-[10px] text-[var(--fg-dim)] font-mono">sk-...</span>
-                        </div>
-                        <div className="relative">
-                          <input
-                            type={showPluginConfigSecret ? 'text' : 'password'}
-                            value={formData.speech.openai_api_key || ''}
-                            onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
-                            placeholder="sk-..."
-                            className="form-input text-xs w-full pr-8 font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                            title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
-                          >
-                            {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Custom Whisper STT */}
-                    {activePluginDetail.id === 'custom_whisper' && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres endpointu Whisper:</label>
-                          <input
-                            type="text"
-                            value={formData.speech.custom_endpoint}
-                            onChange={(e) => updateSetting('speech', 'custom_endpoint', e.target.value)}
-                            placeholder="https://api.groq.com/openai/v1/audio/transcriptions"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Nazwa modelu:</label>
-                          <input
-                            type="text"
-                            value={formData.speech.custom_model}
-                            onChange={(e) => updateSetting('speech', 'custom_model', e.target.value)}
-                            placeholder="whisper-large-v3-turbo"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Klucz API (opcjonalny):</label>
-                          <div className="relative">
-                            <input
-                              type={showPluginConfigSecret ? 'text' : 'password'}
-                              value={formData.speech.openai_api_key || ''}
-                              onChange={(e) => updateSetting('speech', 'openai_api_key', e.target.value)}
-                              placeholder="Opcjonalny token autoryzacyjny..."
-                              className="form-input text-xs w-full pr-8 font-mono"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
-                            >
-                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* OpenAI TTS Cloud */}
-                    {(activePluginDetail.id === 'openai' || activePluginDetail.id === 'openai_tts') && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="font-medium text-[var(--fg-heading)]">Klucz OpenAI API (Audio Speech):</label>
-                            <span className="text-[10px] text-[var(--fg-dim)] font-mono">Model tts-1 / tts-1-hd</span>
-                          </div>
-                          <div className="relative">
-                            <input
-                              type={showPluginConfigSecret ? 'text' : 'password'}
-                              value={formData.tts.openai_api_key || ''}
-                              onChange={(e) => updateSetting('tts', 'openai_api_key', e.target.value)}
-                              placeholder="sk-... (pozostaw puste, aby użyć klucza z zakładki Modele LLM)"
-                              className="form-input text-xs w-full pr-8 font-mono"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
-                            >
-                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Model OpenAI TTS:</label>
-                            <select
-                              value={formData.tts.openai_model || 'tts-1'}
-                              onChange={(e) => updateSetting('tts', 'openai_model', e.target.value)}
-                              className="form-select text-xs w-full"
-                            >
-                              <option value="tts-1">tts-1 (Standardowy)</option>
-                              <option value="tts-1-hd">tts-1-hd (Wysoka Rozdzielczość HD)</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Głos OpenAI:</label>
-                            <select
-                              value={formData.tts.openai_voice || 'alloy'}
-                              onChange={(e) => updateSetting('tts', 'openai_voice', e.target.value)}
-                              className="form-select text-xs w-full"
-                            >
-                              {['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map((v) => (
-                                <option key={v} value={v}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Custom HTTP TTS (Kokoro / Ollama) */}
-                    {(activePluginDetail.id === 'custom_http' || activePluginDetail.id === 'custom_http_tts') && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres URL endpointu HTTP:</label>
-                          <input
-                            type="text"
-                            value={formData.tts.custom_endpoint || ''}
-                            onChange={(e) => updateSetting('tts', 'custom_endpoint', e.target.value)}
-                            placeholder="http://localhost:8880/v1/audio/speech"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Nazwa modelu (np. kokoro):</label>
-                          <input
-                            type="text"
-                            value={formData.tts.custom_model || ''}
-                            onChange={(e) => updateSetting('tts', 'custom_model', e.target.value)}
-                            placeholder="kokoro"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Piper Neural TTS */}
-                    {activePluginDetail.id === 'piper_tts' && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Domyślny głos Piper:</label>
-                          <select
-                            value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
-                            onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
-                            className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-1.5"
-                          >
-                            <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Polski, Kobieta)</option>
-                            <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Polski, Mężczyzna)</option>
-                            <option value="en_US-lessac-medium">en_US-lessac-medium (Angielski, Kobieta)</option>
-                          </select>
-                        </div>
-                        <ModelStatusCard
-                          engine="piper_tts"
-                          modelId={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
-                          title={`Piper Neural TTS (${formData.tts.piper_voice || 'pl_PL-gosia-medium'})`}
-                          description="Lokalny lektor neuronowy VITS w 100% offline z naturalną intonacją oraz automatyczną binarką piper.exe."
-                          status={modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]}
-                          isDownloading={modelDownloading[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]}
-                          progress={modelProgresses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]}
-                          onDownload={() => handleDownloadModel('piper_tts', formData.tts.piper_voice || 'pl_PL-gosia-medium')}
-                          onOpenFolder={() => api.openModelsFolder('piper_tts')}
-                          modelsDir={formData.tts.piper_models_dir}
-                          onModelsDirChange={(val) => updateSetting('tts', 'piper_models_dir', val)}
-                          dirLabel="Katalog modeli Piper ONNX (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/piper/ lub AppData"
-                        />
-                      </div>
-                    )}
-
-                    {/* Pocket TTS */}
-                    {activePluginDetail.id === 'pocket_tts' && (
-                      <div className="p-4 space-y-3">
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Wariant modelu Pocket (Tier):</label>
-                          <select
-                            value={formData.tts.pocket_tier || '18.2m'}
-                            onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
-                            className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-1.5"
-                          >
-                            <option value="18.2m">Pocket 18.2M (Najwyższa jakość, ~18 MB)</option>
-                            <option value="7.2m">Pocket 7.2M (Zbalansowany, ~7 MB)</option>
-                            <option value="1.9m">Pocket 1.9M (Ultralekki, ~2 MB)</option>
-                          </select>
-                        </div>
-                        <ModelStatusCard
-                          engine="pocket_tts"
-                          modelId={formData.tts.pocket_tier || '18.2m'}
-                          title={`Pocket TTS (${formData.tts.pocket_tier || '18.2m'})`}
-                          description="Ultralekki model Kyutai Labs w formacie Safetensors do syntezy mowy bezpośrednio na urządzeniu."
-                          status={modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]}
-                          isDownloading={modelDownloading[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]}
-                          progress={modelProgresses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]}
-                          onDownload={() => handleDownloadModel('pocket_tts', formData.tts.pocket_tier || '18.2m')}
-                          onOpenFolder={() => api.openModelsFolder('pocket_tts')}
-                          modelsDir={formData.tts.pocket_models_dir}
-                          onModelsDirChange={(val) => updateSetting('tts', 'pocket_models_dir', val)}
-                          dirLabel="Katalog modeli Pocket TTS (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/pocket_tts/ lub AppData"
-                        />
-                      </div>
-                    )}
-
-                    {/* Opus-MT Translator */}
-                    {activePluginDetail.id === 'opus_mt_translator' && (
-                      <div className="p-4 space-y-3">
-                        <ModelStatusCard
-                          engine="opus_mt_translator"
-                          modelId="opus-mt"
-                          title="Opus-MT (Helsinki-NLP ONNX)"
-                          description="Lokalne tłumaczenie maszynowe offline oparte na modelach ONNX MarianMT / Helsinki-NLP."
-                          canDownload={false}
-                          status={modelStatuses['opus_mt_translator:opus-mt']}
-                          onOpenFolder={() => api.openModelsFolder('opus_mt')}
-                          modelsDir={formData.translation.opus_models_dir}
-                          onModelsDirChange={(val) => updateSetting('translation', 'opus_models_dir', val)}
-                          dirLabel="Katalog modeli Opus-MT (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/opus_mt/ lub AppData"
-                        />
-                      </div>
-                    )}
-
-                    {/* Whistle STT Speech */}
-                    {(activePluginDetail.id === 'whistle_speech' || activePluginDetail.id === 'whistle_stt') && (
-                      <div className="p-4 space-y-3">
-                        <ModelStatusCard
-                          engine="whistle_stt"
-                          modelId="whistle"
-                          title="Whistle Whisper STT (Cactus Compute)"
-                          description="Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus."
-                          canDownload={false}
-                          status={modelStatuses['whistle_stt:whistle']}
-                          onOpenFolder={() => api.openModelsFolder('whistle')}
-                          modelsDir={formData.speech.whistle_models_dir}
-                          onModelsDirChange={(val) => updateSetting('speech', 'whistle_models_dir', val)}
-                          dirLabel="Katalog modeli Whistle STT (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/whistle/ lub AppData"
-                        />
-                      </div>
-                    )}
-
-                    {/* Zero-Config Plugins */}
-                    {![
-                      'deepl_translator',
-                      'custom_llm_translator',
-                      'grok_translator',
-                      'grok_translator_plugin',
-                      'baidu_ocr',
-                      'google_vision_ocr',
-                      'tesseract_ocr',
-                      'capture2text_ocr',
-                      'mirage_ocr',
-                      'pp_ocrv6',
-                      'rapid_ocr',
-                      'pp_doclayout',
-                      'groq_whisper',
-                      'openai_whisper',
-                      'custom_whisper',
-                      'openai',
-                      'openai_tts',
-                      'custom_http',
-                      'custom_http_tts',
-                      'piper_tts',
-                      'pocket_tts',
-                      'opus_mt_translator',
-                      'whistle_speech',
-                      'whistle_stt',
-                      'opus_mt_translator',
-                    ].includes(activePluginDetail.id) && (
-                      <div className="p-4 flex items-center gap-3">
-                        <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
-                        <div>
-                          <div className="font-medium text-[var(--fg-heading)]">Wtyczka bezkluczowa (Zero-Config)</div>
-                          <p className="text-[11.5px] text-[var(--fg-dim)] mt-0.5 leading-relaxed">
-                            Ten moduł nie wymaga wprowadzania klucza API, zewnętrznego konta ani dodatkowych ścieżek. Działa w pełni autonomicznie, lokalnie lub za pośrednictwem bezpłatnego silnika.
-                          </p>
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -9537,7 +8785,7 @@ export const SettingsView = ({
                                 </span>
                               )}
                               {(() => {
-                                const readiness = getPluginReadiness(plugin.id, plugin.category, plugin.enabled);
+                                const readiness = getPluginReadiness(plugin.id, plugin.category, plugin.enabled, plugin.configSchema);
                                 return (
                                   <span
                                     className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}

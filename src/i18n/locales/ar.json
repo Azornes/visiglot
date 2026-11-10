@@ -31,7 +31,8 @@
     "actions": "الإجراءات",
     "edit": "تعديل",
     "preview": "معاينة",
-    "auto": "تلقائي"
+    "auto": "تلقائي",
+    "required": "مطلوب"
   },
   "nav": {
     "ocr": "مترجم OCR",
@@ -358,6 +359,8 @@
     "statusNeedsModel": "يتطلب النموذج",
     "statusDisabled": "معطل",
     "statusError": "خطأ",
-    "safeFallbackNotice": "تم التبديل إلى المحرك الافتراضي الآمن ({{newEngine}})"
+    "safeFallbackNotice": "تم التبديل إلى المحرك الافتراضي الآمن ({{newEngine}})",
+    "zeroConfigTitle": "إضافة لا تتطلب تكويناً",
+    "zeroConfigDesc": "لا تتطلب هذه الإضافة مفتاح API أو حساباً خارجياً أو مسارات إضافية. تعمل بشكل مستقل تماماً، محلياً أو عبر محرك مجاني."
   }
 }
