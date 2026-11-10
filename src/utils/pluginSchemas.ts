@@ -854,3 +854,48 @@ export function validatePluginField(
 
   return null;
 }
+
+/**
+ * Exports all plugin configs as a downloadable JSON file.
+ */
+export function exportPluginConfigs(settings: AppSettings): void {
+  const exportData = {
+    visiglot_plugin_backup: true,
+    version: 1,
+    exported_at: new Date().toISOString(),
+    plugin_configs: settings.plugin_configs || {},
+  };
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const dateStr = new Date().toISOString().slice(0, 10);
+  a.download = `visiglot-plugin-configs-${dateStr}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Validates and extracts plugin configs from an imported JSON string.
+ */
+export function parsePluginConfigsBackup(
+  rawJson: string
+): Record<string, Record<string, string | number | boolean>> | null {
+  try {
+    const data = JSON.parse(rawJson);
+    if (!data || typeof data !== 'object') return null;
+
+    if (data.plugin_configs && typeof data.plugin_configs === 'object') {
+      return data.plugin_configs;
+    }
+    // If it's a direct dictionary of configs
+    if (Object.values(data).every((v) => typeof v === 'object' && v !== null && !Array.isArray(v))) {
+      return data as Record<string, Record<string, string | number | boolean>>;
+    }
+  } catch (err) {
+    console.error('Failed to parse plugin configs backup:', err);
+  }
+  return null;
+}

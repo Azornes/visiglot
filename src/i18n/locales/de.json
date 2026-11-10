@@ -383,6 +383,18 @@
     "pluginAuthor": "Autor (optional)",
     "createPlugin": "Plugin erstellen",
     "creatingPlugin": "Wird erstellt...",
-    "pluginCreatedSuccess": "Plugin erfolgreich erstellt! Im Explorer geöffnet."
+    "pluginCreatedSuccess": "Plugin erfolgreich erstellt! Im Explorer geöffnet.",
+    "dropzoneTitle": "Drag & Drop Plugin-Installation & Backup",
+    "dropzoneSubtitle": "Plugin-Dateien (.dll, .js) oder Konfigurations-Backup (.json) hierher ziehen",
+    "dropzoneBrowse": "oder klicken, um Dateien vom Datenträger auszuwählen",
+    "dropzoneActive": "Dateien hier ablegen zum Installieren...",
+    "exportConfigs": "Konfigurationen exportieren (JSON)",
+    "importConfigs": "Konfigurationen importieren (JSON)",
+    "exportSuccess": "Plugin-Konfigurationen erfolgreich exportiert",
+    "importSuccess": "Konfigurationen für {{count}} Plugin(s) importiert",
+    "importError": "Ungültige JSON-Konfigurations-Backup-Datei",
+    "installSuccess": "Erfolgreich installiert: {{files}}",
+    "installError": "Installationsfehler: {{error}}",
+    "installing": "Installieren..."
   }
 }

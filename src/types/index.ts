@@ -147,6 +147,13 @@ export interface PluginTestResult {
   details?: string | null;
 }
 
+export interface InstallPluginResponse {
+  kind: string;
+  file_name: string;
+  destination_path: string;
+  message: string;
+}
+
 export interface ModelListResult {
   success: boolean;
   models: string[];
