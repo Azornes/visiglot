@@ -395,6 +395,15 @@
     "importError": "ملف النسخ الاحتياطي بتنسيق JSON غير صالح",
     "installSuccess": "تم التثبيت بنجاح: {{files}}",
     "installError": "خطأ أثناء التثبيت: {{error}}",
-    "installing": "جارٍ التثبيت..."
+    "installing": "جارٍ التثبيت...",
+    "installFromUrl": "تثبيت من عنوان URL",
+    "installUrlPlaceholder": "الصق الرابط المباشر (مثل raw.githubusercontent.com/.../plugin.js)",
+    "installUrlBtn": "تنزيل وتثبيت",
+    "testAllPlugins": "اختبار جميع الإضافات",
+    "testingAllPlugins": "جارٍ الاختبار...",
+    "testAuditComplete": "اكتمل التدقيق: {{ok}} من {{total}} إضافات تعمل بشكل سليم",
+    "badgeOffline": "محلي / غير متصل",
+    "badgeCloud": "واجهة سحابية",
+    "badgeScraper": "أداة تجريف الويب"
   }
 }

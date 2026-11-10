@@ -8,6 +8,7 @@ import {
   AlertCircle,
   Loader2,
   PackagePlus,
+  Globe,
 } from 'lucide-react';
 import type { AppSettings } from '../../types';
 import { useTranslation } from '../../i18n';
@@ -30,6 +31,9 @@ export const PluginDropzoneCard: React.FC<PluginDropzoneCardProps> = ({
   const { t } = useTranslation();
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [isInstallingUrl, setIsInstallingUrl] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -180,6 +184,35 @@ export const PluginDropzoneCard: React.FC<PluginDropzoneCardProps> = ({
     }
   };
 
+  const handleInstallFromUrl = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+
+    setIsInstallingUrl(true);
+    setStatusMessage(null);
+    try {
+      const res = await api.installPluginFromUrl(trimmed);
+      soundEffects.playSuccessChime();
+      setStatusMessage({
+        type: 'success',
+        text: t('plugin.installSuccess', { files: res.file_name }),
+      });
+      setUrlInput('');
+      setShowUrlInput(false);
+      onPluginsInstalled();
+    } catch (err: unknown) {
+      soundEffects.playErrorTone();
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatusMessage({
+        type: 'error',
+        text: msg,
+      });
+    } finally {
+      setIsInstallingUrl(false);
+    }
+  };
+
   return (
     <div className="settings-card !p-0 overflow-hidden border border-[var(--border)] bg-[var(--card-bg)] rounded-xl shadow-xs transition-colors duration-150">
       <div className="p-4 sm:p-5 flex flex-col gap-4">
@@ -199,7 +232,19 @@ export const PluginDropzoneCard: React.FC<PluginDropzoneCardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowUrlInput((prev) => !prev)}
+              className={`btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 transition-colors ${
+                showUrlInput ? '!border-[var(--accent)] !text-[var(--accent)]' : ''
+              }`}
+              title={t('plugin.installFromUrl')}
+            >
+              <Globe size={13} />
+              <span>{t('plugin.installFromUrl')}</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExportConfigs}
@@ -221,6 +266,32 @@ export const PluginDropzoneCard: React.FC<PluginDropzoneCardProps> = ({
             </button>
           </div>
         </div>
+
+        {/* URL Install Input Bar (Collapsible) */}
+        {showUrlInput && (
+          <form
+            onSubmit={handleInstallFromUrl}
+            className="flex items-center gap-2 p-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] animate-fadeIn"
+          >
+            <Globe size={15} className="text-[var(--accent)] shrink-0" />
+            <input
+              type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder={t('plugin.installUrlPlaceholder') || 'https://raw.githubusercontent.com/.../plugin.js'}
+              className="form-input text-xs flex-1 bg-transparent border-0 focus:outline-none font-mono text-[var(--fg)] placeholder:text-[var(--fg-dim)]/50"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={!urlInput.trim() || isInstallingUrl}
+              className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5 shrink-0"
+            >
+              {isInstallingUrl ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              <span>{t('plugin.installUrlBtn')}</span>
+            </button>
+          </form>
+        )}
 
         {/* Dropzone Area */}
         <div

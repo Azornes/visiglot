@@ -395,6 +395,15 @@
     "importError": "Ungültige JSON-Konfigurations-Backup-Datei",
     "installSuccess": "Erfolgreich installiert: {{files}}",
     "installError": "Installationsfehler: {{error}}",
-    "installing": "Installieren..."
+    "installing": "Installieren...",
+    "installFromUrl": "Von URL installieren",
+    "installUrlPlaceholder": "Direktlink einfügen (z. B. raw.githubusercontent.com/.../plugin.js)",
+    "installUrlBtn": "Laden & Installieren",
+    "testAllPlugins": "Alle Plugins testen",
+    "testingAllPlugins": "Wird getestet...",
+    "testAuditComplete": "Audit abgeschlossen: {{ok}} von {{total}} Plugins funktionsfähig",
+    "badgeOffline": "Lokal / Offline",
+    "badgeCloud": "Cloud-API",
+    "badgeScraper": "Web-Scraper"
   }
 }

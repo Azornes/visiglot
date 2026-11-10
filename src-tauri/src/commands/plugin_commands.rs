@@ -47,7 +47,14 @@ pub async fn test_plugin_health(
     match norm_kind.as_str() {
         "translator" | "translation" => {
             let mut trans_settings = settings_state.get().translation;
-            trans_settings.active_provider = norm_id.to_string();
+            let active_id = if !norm_id.starts_with("dynamic:")
+                && crate::translation::dynamic::get_manager().get_translator(norm_id).is_some()
+            {
+                format!("dynamic:{}", norm_id)
+            } else {
+                norm_id.to_string()
+            };
+            trans_settings.active_provider = active_id;
 
             match TranslationManager::translate(&trans_settings, "Hello, world!", "en", "pl").await {
                 Ok(res) => {
@@ -447,4 +454,56 @@ pub async fn install_plugin_file(
     } else {
         Err("Obsługiwane są wyłącznie pliki wtyczek .dll lub .js".to_string())
     }
+}
+
+#[tauri::command]
+pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginResponse, String> {
+    let raw_url = url.trim();
+    if !raw_url.starts_with("http://") && !raw_url.starts_with("https://") {
+        return Err("Adres URL musi zaczynać się od http:// lub https://".to_string());
+    }
+
+    let final_url = if raw_url.contains("github.com") && raw_url.contains("/blob/") {
+        raw_url.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
+    } else {
+        raw_url.to_string()
+    };
+
+    let client = reqwest::Client::builder()
+        .user_agent("Visiglot-Plugin-Manager/1.0")
+        .build()
+        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+
+    let response = client
+        .get(&final_url)
+        .send()
+        .await
+        .map_err(|e| format!("Błąd pobierania wtyczki z adresu URL: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("Serwer zwrócił błąd HTTP: {}", response.status()));
+    }
+
+    let url_parsed = reqwest::Url::parse(&final_url)
+        .map_err(|e| format!("Nieprawidłowy adres URL: {}", e))?;
+
+    let default_name = "downloaded_plugin.js";
+    let mut file_name = url_parsed
+        .path_segments()
+        .and_then(|segments| segments.last())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(default_name)
+        .to_string();
+
+    if !file_name.ends_with(".js") && !file_name.ends_with(".dll") && !file_name.ends_with(".json") {
+        file_name = format!("{}.js", file_name);
+    }
+
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("Błąd odczytu danych odpowiedzi: {}", e))?
+        .to_vec();
+
+    install_plugin_file(file_name, Some(bytes), None).await
 }

@@ -126,16 +126,14 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
             onOpenFolder={
               onOpenModelsFolder ? () => onOpenModelsFolder(req.engine) : undefined
             }
-            modelsDir={
-              descriptor.schema.some((f) => f.id === 'models_dir')
-                ? String(getPluginFieldValue(pluginId, 'models_dir', formData) || '')
-                : undefined
-            }
-            onModelsDirChange={
-              descriptor.schema.some((f) => f.id === 'models_dir')
-                ? (val) => onUpdateField('models_dir', val)
-                : undefined
-            }
+            modelsDir={(() => {
+              const fId = descriptor.schema.find((f) => f.id === 'models_dir' || f.id === 'model_path' || f.id === 'models_path' || f.id === 'model_dir')?.id;
+              return fId ? String(getPluginFieldValue(pluginId, fId, formData) || '') : undefined;
+            })()}
+            onModelsDirChange={(() => {
+              const fId = descriptor.schema.find((f) => f.id === 'models_dir' || f.id === 'model_path' || f.id === 'models_path' || f.id === 'model_dir')?.id;
+              return fId ? (val) => onUpdateField(fId, val) : undefined;
+            })()}
           />
         </div>
       )}
