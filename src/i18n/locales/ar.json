@@ -411,6 +411,11 @@
     "checkUpdates": "التحقق من التحديثات",
     "checkingUpdates": "جارٍ التحقق...",
     "noUpdatesFound": "جميع الإضافات محدثة",
-    "updatesAvailable": "تتوفر تحديثات لـ {{count}} من الإضافات"
+    "updatesAvailable": "تتوفر تحديثات لـ {{count}} من الإضافات",
+    "exportBundle": "تصدير كحزمة JSON",
+    "exportBundleSuccess": "تم تصدير حزمة الملحق بنجاح",
+    "exportBundleError": "فشل تصدير حزمة الملحق: {{error}}",
+    "embeddedConfigTitle": "تكوين المحرك النشط ({{name}})",
+    "openCard": "بطاقة الملحق"
   }
 }

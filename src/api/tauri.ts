@@ -360,6 +360,13 @@ export const api = {
     return await invoke<InstallPluginResponse>('update_plugin_from_manifest', { manifestUri });
   },
 
+  async exportPluginBundle(pluginId: string, category?: string): Promise<string> {
+    return await invoke<string>('export_plugin_bundle', {
+      pluginId,
+      category: category || null,
+    });
+  },
+
   async fetchMarketplacePlugins(customUrl?: string): Promise<MarketplaceIndexResponse> {
     return await invoke<MarketplaceIndexResponse>('fetch_marketplace_plugins', { customUrl: customUrl || null });
   },

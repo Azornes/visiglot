@@ -411,6 +411,11 @@
     "checkUpdates": "Check Updates",
     "checkingUpdates": "Checking...",
     "noUpdatesFound": "All plugins are up to date",
-    "updatesAvailable": "{{count}} update(s) available"
+    "updatesAvailable": "{{count}} update(s) available",
+    "exportBundle": "Export Bundle (JSON)",
+    "exportBundleSuccess": "Plugin bundle exported successfully",
+    "exportBundleError": "Failed to export plugin bundle: {{error}}",
+    "embeddedConfigTitle": "Active Engine Configuration ({{name}})",
+    "openCard": "Plugin Card"
   }
 }

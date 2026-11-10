@@ -411,6 +411,11 @@
     "checkUpdates": "Sprawdź aktualizacje",
     "checkingUpdates": "Sprawdzanie...",
     "noUpdatesFound": "Wszystkie wtyczki są aktualne",
-    "updatesAvailable": "Dostępne aktualizacje dla {{count}} wtyczek"
+    "updatesAvailable": "Dostępne aktualizacje dla {{count}} wtyczek",
+    "exportBundle": "Eksportuj jako pakiet JSON",
+    "exportBundleSuccess": "Pomyślnie wyeksportowano pakiet wtyczki",
+    "exportBundleError": "Nie udało się wyeksportować pakietu wtyczki: {{error}}",
+    "embeddedConfigTitle": "Konfiguracja aktywnego silnika ({{name}})",
+    "openCard": "Karta wtyczki"
   }
 }
