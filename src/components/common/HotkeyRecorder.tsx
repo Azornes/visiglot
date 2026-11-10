@@ -43,6 +43,7 @@ export const HotkeyRecorder: React.FC<HotkeyRecorderProps> = ({
   const { t } = useTranslation();
   const [isListening, setIsListening] = useState(false);
   const [isManualEdit, setIsManualEdit] = useState(false);
+  const [prevValue, setPrevValue] = useState(value);
   const [manualText, setManualText] = useState(value);
   const [heldModifiers, setHeldModifiers] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -52,9 +53,10 @@ export const HotkeyRecorder: React.FC<HotkeyRecorderProps> = ({
   const manualInputRef = useRef<HTMLInputElement>(null);
 
   // Sync manual text if external value changes
-  useEffect(() => {
+  if (value !== prevValue) {
+    setPrevValue(value);
     setManualText(value);
-  }, [value]);
+  }
 
   // Handle focus when entering manual edit
   useEffect(() => {

@@ -62,12 +62,10 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (disabled && isOpen) {
-      setIsOpen(false);
-      setSearch('');
-    }
-  }, [disabled, isOpen]);
+  if (disabled && isOpen) {
+    setIsOpen(false);
+    setSearch('');
+  }
 
   useEffect(() => {
     if (!isOpen) return;

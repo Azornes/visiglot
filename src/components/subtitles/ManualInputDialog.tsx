@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { Check, AlertCircle, RefreshCw } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import type { SubtitleEntry } from '../../types';
@@ -12,6 +12,15 @@ interface ManualInputDialogProps {
   onCancel: () => void;
 }
 
+const cleanRawResponseText = (raw: string) => {
+  const lines = raw.split('\n');
+  const cleaned = lines
+    .map((l) => l.replace(/^\d+\.\s*/, '').trim())
+    .filter((l) => l.length > 0)
+    .join('\n');
+  return cleaned || raw;
+};
+
 export const ManualInputDialog = ({
   chunk,
   rawResponse,
@@ -20,19 +29,15 @@ export const ManualInputDialog = ({
   onSkip,
   onCancel,
 }: ManualInputDialogProps) => {
-  const [editedText, setEditedText] = useState('');
+  const [prevRawResponse, setPrevRawResponse] = useState(rawResponse);
+  const [editedText, setEditedText] = useState(() => cleanRawResponseText(rawResponse));
   const leftScrollRef = useRef<HTMLDivElement | null>(null);
   const rightScrollRef = useRef<HTMLTextAreaElement | null>(null);
 
-  useEffect(() => {
-    const lines = rawResponse.split('\n');
-    const cleaned = lines
-      .map((l) => l.replace(/^\d+\.\s*/, '').trim())
-      .filter((l) => l.length > 0)
-      .join('\n');
-
-    setEditedText(cleaned || rawResponse);
-  }, [rawResponse]);
+  if (prevRawResponse !== rawResponse) {
+    setPrevRawResponse(rawResponse);
+    setEditedText(cleanRawResponseText(rawResponse));
+  }
 
   const parsedLines = editedText
     .split('\n')
