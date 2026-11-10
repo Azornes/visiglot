@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setSettingField } from './settings.ts';
+import {
+  setSettingField,
+  switchLlmProvider,
+  resetLlmProviderToDefault,
+  extractLlmProfile,
+  DEFAULT_LLM_PROVIDER_PROFILES,
+} from './settings.ts';
 import type { AppSettings } from '../types/index.ts';
 
 const mockSettings: AppSettings = {
@@ -141,8 +147,89 @@ test('setSettingField immutably updates tts field', () => {
   assert.equal(mockSettings.tts.active_provider, 'web_speech');
 });
 
+test('extractLlmProfile returns clean profile object', () => {
+  const profile = extractLlmProfile(mockSettings.llm);
+  assert.equal(profile.api_url, 'https://api.openai.com/v1');
+  assert.equal(profile.model, 'gpt-4o-mini');
+  assert.equal(profile.temperature, 0.3);
+});
+
 test('setSettingField immutably updates llm field', () => {
   const updated = setSettingField(mockSettings, 'llm', 'api_url', 'http://localhost:11434/v1');
   assert.equal(updated.llm.api_url, 'http://localhost:11434/v1');
   assert.equal(mockSettings.llm.api_url, 'https://api.openai.com/v1');
+  // Also check that active provider profile was synced
+  assert.equal(updated.llm.providers?.openai?.api_url, 'http://localhost:11434/v1');
+});
+
+test('switchLlmProvider preserves customizations across provider switches', () => {
+  // Start with default OpenAI settings, customize API key and model
+  let llm = { ...mockSettings.llm, api_key: 'sk-my-secret-key', model: 'gpt-4o' };
+
+  // Switch to Ollama
+  llm = switchLlmProvider(llm, 'ollama');
+  assert.equal(llm.provider_preset, 'ollama');
+  assert.equal(llm.api_url, 'http://localhost:11434/v1');
+  assert.equal(llm.model, 'llama3.2');
+  assert.equal(llm.api_key, '');
+
+  // Verify OpenAI profile was saved in providers map
+  assert.equal(llm.providers?.openai?.api_key, 'sk-my-secret-key');
+  assert.equal(llm.providers?.openai?.model, 'gpt-4o');
+
+  // Customize Ollama settings
+  llm = { ...llm, model: 'mistral:latest', temperature: 0.7 };
+
+  // Switch to Groq
+  llm = switchLlmProvider(llm, 'groq');
+  assert.equal(llm.provider_preset, 'groq');
+  assert.equal(llm.api_url, 'https://api.groq.com/openai/v1');
+  assert.equal(llm.model, 'llama-3.3-70b-versatile');
+
+  // Verify Ollama profile was saved with custom model and temperature
+  assert.equal(llm.providers?.ollama?.model, 'mistral:latest');
+  assert.equal(llm.providers?.ollama?.temperature, 0.7);
+
+  // Switch back to OpenAI - should restore 'sk-my-secret-key' and 'gpt-4o'
+  llm = switchLlmProvider(llm, 'openai');
+  assert.equal(llm.provider_preset, 'openai');
+  assert.equal(llm.api_key, 'sk-my-secret-key');
+  assert.equal(llm.model, 'gpt-4o');
+
+  // Switch back to Ollama - should restore 'mistral:latest' and temperature 0.7
+  llm = switchLlmProvider(llm, 'ollama');
+  assert.equal(llm.provider_preset, 'ollama');
+  assert.equal(llm.model, 'mistral:latest');
+  assert.equal(llm.temperature, 0.7);
+});
+
+test('resetLlmProviderToDefault resets active provider to defaults without affecting other providers', () => {
+  let llm = { ...mockSettings.llm, api_key: 'sk-openai-custom' };
+  llm = switchLlmProvider(llm, 'ollama');
+  llm = { ...llm, model: 'custom-ollama-model', temperature: 0.9 };
+
+  // Reset Ollama back to defaults
+  llm = resetLlmProviderToDefault(llm, 'ollama');
+  assert.equal(llm.provider_preset, 'ollama');
+  assert.equal(llm.model, DEFAULT_LLM_PROVIDER_PROFILES.ollama.model);
+  assert.equal(llm.temperature, DEFAULT_LLM_PROVIDER_PROFILES.ollama.temperature);
+
+  // OpenAI custom key is still intact
+  assert.equal(llm.providers?.openai?.api_key, 'sk-openai-custom');
+});
+
+test('setSettingField with provider_preset delegates to switchLlmProvider', () => {
+  let s = setSettingField(mockSettings, 'llm', 'api_key', 'sk-test-123');
+  assert.equal(s.llm.api_key, 'sk-test-123');
+
+  // Switch preset via setSettingField
+  s = setSettingField(s, 'llm', 'provider_preset', 'deepseek');
+  assert.equal(s.llm.provider_preset, 'deepseek');
+  assert.equal(s.llm.api_url, 'https://api.deepseek.com/v1');
+  assert.equal(s.llm.model, 'deepseek-chat');
+
+  // Switch back to openai
+  s = setSettingField(s, 'llm', 'provider_preset', 'openai');
+  assert.equal(s.llm.provider_preset, 'openai');
+  assert.equal(s.llm.api_key, 'sk-test-123');
 });

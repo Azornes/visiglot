@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -274,6 +275,70 @@ fn default_llm_provider_preset() -> String {
     "openai".to_string()
 }
 
+fn default_llm_providers() -> HashMap<String, LlmProviderProfile> {
+    HashMap::new()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LlmProviderProfile {
+    #[serde(default)]
+    pub api_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub translation_model: String,
+    #[serde(default)]
+    pub vision_model: String,
+    #[serde(default)]
+    pub audio_model: String,
+    #[serde(default)]
+    pub tts_model: String,
+    #[serde(default)]
+    pub chat_model: String,
+    #[serde(default = "default_llm_temperature")]
+    pub temperature: f32,
+    #[serde(default = "default_llm_max_tokens")]
+    pub max_tokens: u32,
+    #[serde(default)]
+    pub system_prompt: String,
+}
+
+impl Default for LlmProviderProfile {
+    fn default() -> Self {
+        Self {
+            api_url: String::new(),
+            api_key: String::new(),
+            model: String::new(),
+            translation_model: String::new(),
+            vision_model: String::new(),
+            audio_model: String::new(),
+            tts_model: String::new(),
+            chat_model: String::new(),
+            temperature: default_llm_temperature(),
+            max_tokens: default_llm_max_tokens(),
+            system_prompt: String::new(),
+        }
+    }
+}
+
+fn create_active_llm_profile(llm: &LlmSettings) -> LlmProviderProfile {
+    LlmProviderProfile {
+        api_url: llm.api_url.clone(),
+        api_key: llm.api_key.clone(),
+        model: llm.model.clone(),
+        translation_model: llm.translation_model.clone(),
+        vision_model: llm.vision_model.clone(),
+        audio_model: llm.audio_model.clone(),
+        tts_model: llm.tts_model.clone(),
+        chat_model: llm.chat_model.clone(),
+        temperature: llm.temperature,
+        max_tokens: llm.max_tokens,
+        system_prompt: llm.system_prompt.clone(),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LlmSettings {
     #[serde(default = "default_llm_api_url")]
@@ -300,6 +365,8 @@ pub struct LlmSettings {
     pub system_prompt: String,
     #[serde(default = "default_llm_provider_preset")]
     pub provider_preset: String,
+    #[serde(default = "default_llm_providers")]
+    pub providers: HashMap<String, LlmProviderProfile>,
 }
 
 impl Default for LlmSettings {
@@ -317,6 +384,7 @@ impl Default for LlmSettings {
             max_tokens: default_llm_max_tokens(),
             system_prompt: "".to_string(),
             provider_preset: default_llm_provider_preset(),
+            providers: default_llm_providers(),
         }
     }
 }
@@ -796,6 +864,18 @@ impl SettingsManager {
             migrated = true;
         }
 
+        // Ensure active provider profile is seeded in providers map
+        let active_preset = if settings.llm.provider_preset.is_empty() {
+            "openai".to_string()
+        } else {
+            settings.llm.provider_preset.clone()
+        };
+        if !settings.llm.providers.contains_key(&active_preset) {
+            let profile = create_active_llm_profile(&settings.llm);
+            settings.llm.providers.insert(active_preset, profile);
+            migrated = true;
+        }
+
         if migrated {
             if let Ok(json) = serde_json::to_string_pretty(&settings) {
                 let _ = fs::write(&config_path, json);
@@ -837,6 +917,15 @@ impl SettingsManager {
             settings.translation.openai_model = settings.llm.model.clone();
         }
 
+        // Keep active provider profile synchronized in providers map
+        let active_preset = if settings.llm.provider_preset.is_empty() {
+            "openai".to_string()
+        } else {
+            settings.llm.provider_preset.clone()
+        };
+        let profile = create_active_llm_profile(&settings.llm);
+        settings.llm.providers.insert(active_preset, profile);
+
         let updated = settings.clone();
 
         if let Some(parent) = self.config_path.parent() {
@@ -866,6 +955,15 @@ impl SettingsManager {
         } else if !new_settings.llm.model.is_empty() {
             new_settings.translation.openai_model = new_settings.llm.model.clone();
         }
+
+        // Keep active provider profile synchronized in providers map
+        let active_preset = if new_settings.llm.provider_preset.is_empty() {
+            "openai".to_string()
+        } else {
+            new_settings.llm.provider_preset.clone()
+        };
+        let profile = create_active_llm_profile(&new_settings.llm);
+        new_settings.llm.providers.insert(active_preset, profile);
 
         *settings = new_settings.clone();
 
@@ -964,6 +1062,48 @@ mod tests {
         assert_eq!(loaded.translation.openai_api_url, "http://127.0.0.1:1234/v1");
         assert_eq!(loaded.translation.openai_api_key, "lm-studio-key");
         assert_eq!(loaded.translation.openai_model, "qwen2.5");
+
+        let _ = fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
+    fn test_settings_manager_persists_llm_provider_profiles() {
+        let temp_dir = std::env::temp_dir().join(format!("visiglot_test_cfg_profiles_{}", uuid::Uuid::new_v4()));
+        let manager = SettingsManager::new(temp_dir.clone());
+
+        let mut cfg = manager.get();
+        // Configure custom key on openai preset
+        cfg.llm.provider_preset = "openai".to_string();
+        cfg.llm.api_key = "sk-custom-openai-key".to_string();
+        cfg.llm.model = "gpt-4o".to_string();
+        manager.save(cfg).unwrap();
+
+        // Switch preset to ollama with its own settings
+        let mut cfg = manager.get();
+        assert_eq!(cfg.llm.providers.get("openai").unwrap().api_key, "sk-custom-openai-key");
+        assert_eq!(cfg.llm.providers.get("openai").unwrap().model, "gpt-4o");
+
+        cfg.llm.provider_preset = "ollama".to_string();
+        cfg.llm.api_url = "http://localhost:11434/v1".to_string();
+        cfg.llm.api_key = "".to_string();
+        cfg.llm.model = "llama3.2".to_string();
+        cfg.llm.temperature = 0.8;
+        manager.save(cfg).unwrap();
+
+        let loaded = manager.get();
+        assert_eq!(loaded.llm.provider_preset, "ollama");
+        assert_eq!(loaded.llm.model, "llama3.2");
+        assert_eq!(loaded.llm.temperature, 0.8);
+
+        // Verify both provider profiles were independently preserved
+        let openai_profile = loaded.llm.providers.get("openai").expect("openai profile exists");
+        assert_eq!(openai_profile.api_key, "sk-custom-openai-key");
+        assert_eq!(openai_profile.model, "gpt-4o");
+
+        let ollama_profile = loaded.llm.providers.get("ollama").expect("ollama profile exists");
+        assert_eq!(ollama_profile.api_url, "http://localhost:11434/v1");
+        assert_eq!(ollama_profile.model, "llama3.2");
+        assert_eq!(ollama_profile.temperature, 0.8);
 
         let _ = fs::remove_dir_all(temp_dir);
     }

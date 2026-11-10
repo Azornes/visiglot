@@ -101,6 +101,20 @@ export interface TranslationSettings {
   edge_gpt_cookies_path: string;
 }
 
+export interface LlmProviderProfile {
+  api_url: string;
+  api_key: string;
+  model: string;
+  translation_model: string;
+  vision_model: string;
+  audio_model: string;
+  tts_model: string;
+  chat_model: string;
+  temperature: number;
+  max_tokens: number;
+  system_prompt: string;
+}
+
 export interface LlmSettings {
   api_url: string;
   api_key: string;
@@ -114,6 +128,7 @@ export interface LlmSettings {
   max_tokens: number;
   system_prompt: string;
   provider_preset?: 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek' | 'custom';
+  providers?: Record<string, LlmProviderProfile>;
 }
 
 export interface LlmTestResult {

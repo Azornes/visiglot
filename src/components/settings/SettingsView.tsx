@@ -81,7 +81,12 @@ import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { setSettingField } from '../../utils/settings';
+import {
+  setSettingField,
+  switchLlmProvider,
+  resetLlmProviderToDefault,
+  extractLlmProfile,
+} from '../../utils/settings';
 import { ThemePickerDropdown } from './ThemePickerDropdown';
 import { FontPickerDropdown, FontStylePickerDropdown, type FontStyleOption } from './FontPickerDropdown';
 import { ColorPresetDropdown } from './ColorPresetDropdown';
@@ -145,6 +150,7 @@ const DEFAULT_LLM_SETTINGS: LlmSettings = {
   max_tokens: 2048,
   system_prompt: '',
   provider_preset: 'openai',
+  providers: {},
 };
 
 interface SettingsViewProps {
@@ -1265,13 +1271,42 @@ export const SettingsView = ({
 
   const updateSection = useCallback(
     <S extends keyof AppSettings>(section: S, patch: Partial<AppSettings[S]>) => {
-      setFormData((prev) => ({
-        ...prev,
-        [section]: {
-          ...prev[section],
-          ...patch,
-        },
-      }));
+      setFormData((prev) => {
+        if (section === 'llm') {
+          const currentLlm = (prev.llm || {}) as LlmSettings;
+          const activePreset = currentLlm.provider_preset || 'openai';
+          const existingProfile =
+            currentLlm.providers?.[activePreset] || extractLlmProfile(currentLlm);
+
+          const updatedProfile = {
+            ...existingProfile,
+            ...patch,
+          };
+          delete (updatedProfile as Record<string, unknown>).provider_preset;
+          delete (updatedProfile as Record<string, unknown>).providers;
+
+          const updatedProviders = {
+            ...(currentLlm.providers || {}),
+            [activePreset]: updatedProfile,
+          };
+
+          return {
+            ...prev,
+            llm: {
+              ...currentLlm,
+              ...patch,
+              providers: updatedProviders,
+            },
+          };
+        }
+        return {
+          ...prev,
+          [section]: {
+            ...prev[section],
+            ...patch,
+          },
+        };
+      });
     },
     []
   );
@@ -1679,86 +1714,18 @@ export const SettingsView = ({
     }
   };
 
-  const applyLlmPreset = (preset: 'openai' | 'ollama' | 'lm_studio' | 'groq' | 'openrouter' | 'deepseek' | 'custom' | string) => {
-    switch (preset) {
-      case 'openai':
-        updateSection('llm', {
-          provider_preset: 'openai',
-          api_url: 'https://api.openai.com/v1',
-          model: 'gpt-4o-mini',
-          translation_model: 'gpt-4o-mini',
-          vision_model: 'gpt-4o',
-          audio_model: 'whisper-1',
-          tts_model: 'tts-1',
-          chat_model: 'gpt-4o-mini',
-        });
-        break;
-      case 'ollama':
-        updateSection('llm', {
-          provider_preset: 'ollama',
-          api_url: 'http://localhost:11434/v1',
-          model: 'llama3.2',
-          translation_model: 'llama3.2',
-          vision_model: 'minicpm-v',
-          audio_model: 'whisper',
-          tts_model: '',
-          chat_model: 'llama3.2',
-        });
-        break;
-      case 'lm_studio':
-        updateSection('llm', {
-          provider_preset: 'lm_studio',
-          api_url: 'http://localhost:1234/v1',
-          model: 'local-model',
-          translation_model: 'local-model',
-          vision_model: 'local-model',
-          audio_model: '',
-          tts_model: '',
-          chat_model: 'local-model',
-        });
-        break;
-      case 'groq':
-        updateSection('llm', {
-          provider_preset: 'groq',
-          api_url: 'https://api.groq.com/openai/v1',
-          model: 'llama-3.3-70b-versatile',
-          translation_model: 'llama-3.3-70b-versatile',
-          vision_model: 'llama-3.2-11b-vision-preview',
-          audio_model: 'whisper-large-v3-turbo',
-          tts_model: '',
-          chat_model: 'llama-3.3-70b-versatile',
-        });
-        break;
-      case 'openrouter':
-        updateSection('llm', {
-          provider_preset: 'openrouter',
-          api_url: 'https://openrouter.ai/api/v1',
-          model: 'google/gemini-2.0-flash-001',
-          translation_model: 'google/gemini-2.0-flash-001',
-          vision_model: 'google/gemini-2.0-flash-001',
-          audio_model: 'openai/whisper-large-v3',
-          tts_model: '',
-          chat_model: 'anthropic/claude-3.5-sonnet',
-        });
-        break;
-      case 'deepseek':
-        updateSection('llm', {
-          provider_preset: 'deepseek',
-          api_url: 'https://api.deepseek.com/v1',
-          model: 'deepseek-chat',
-          translation_model: 'deepseek-chat',
-          vision_model: 'deepseek-chat',
-          audio_model: '',
-          tts_model: '',
-          chat_model: 'deepseek-chat',
-        });
-        break;
-      case 'custom':
-        updateSection('llm', {
-          provider_preset: 'custom',
-        });
-        break;
-    }
+  const handleSwitchLlmProvider = (newPreset: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      llm: switchLlmProvider(prev.llm || ({} as LlmSettings), newPreset),
+    }));
+  };
+
+  const handleResetLlmProvider = (preset?: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      llm: resetLlmProviderToDefault(prev.llm || ({} as LlmSettings), preset),
+    }));
   };
 
   useEffect(() => {
@@ -5868,7 +5835,7 @@ export const SettingsView = ({
                         id="llm-provider-preset"
                         value={formData.llm?.provider_preset || 'openai'}
                         onChange={(val) => {
-                          applyLlmPreset(val);
+                          handleSwitchLlmProvider(val);
                         }}
                         groups={llmPresetSelectGroups}
                         placeholder="Wybierz dostawcę LLM..."
@@ -5879,12 +5846,13 @@ export const SettingsView = ({
                         type="button"
                         onClick={() => {
                           const current = formData.llm?.provider_preset || 'openai';
-                          applyLlmPreset(current);
+                          handleResetLlmProvider(current);
                         }}
-                        title="Zastosuj domyślne parametry dla wybranego presetu"
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)]"
+                        title="Przywróć domyślne parametry fabryczne dla wybranego dostawcy"
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)] flex items-center gap-1.5"
                       >
-                        Zastosuj
+                        <RotateCcw size={12} />
+                        <span>Domyślne</span>
                       </button>
                     </div>
                   }
