@@ -27,6 +27,8 @@ import type {
   ModelDownloadProgress,
   PluginTestResult,
   InstallPluginResponse,
+  PluginUpdateInfo,
+  MarketplaceIndexResponse,
 } from '../types';
 
 export const api = {
@@ -348,6 +350,18 @@ export const api = {
 
   async installPluginFromUrl(url: string): Promise<InstallPluginResponse> {
     return await invoke<InstallPluginResponse>('install_plugin_from_url', { url });
+  },
+
+  async checkPluginUpdates(): Promise<PluginUpdateInfo[]> {
+    return await invoke<PluginUpdateInfo[]>('check_plugin_updates');
+  },
+
+  async updatePluginFromManifest(manifestUri: string): Promise<InstallPluginResponse> {
+    return await invoke<InstallPluginResponse>('update_plugin_from_manifest', { manifestUri });
+  },
+
+  async fetchMarketplacePlugins(customUrl?: string): Promise<MarketplaceIndexResponse> {
+    return await invoke<MarketplaceIndexResponse>('fetch_marketplace_plugins', { customUrl: customUrl || null });
   },
 
   // Subtitle Commands

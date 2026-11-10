@@ -404,6 +404,13 @@
     "testAuditComplete": "Audit complete: {{ok}} of {{total}} plugins healthy",
     "badgeOffline": "Local / Offline",
     "badgeCloud": "Cloud API",
-    "badgeScraper": "Web Scraper"
+    "badgeScraper": "Web Scraper",
+    "marketplaceTitle": "Community Plugin Marketplace",
+    "marketplaceSearchPlaceholder": "Search marketplace plugins...",
+    "marketplaceBtn": "Marketplace",
+    "checkUpdates": "Check Updates",
+    "checkingUpdates": "Checking...",
+    "noUpdatesFound": "All plugins are up to date",
+    "updatesAvailable": "{{count}} update(s) available"
   }
 }

@@ -451,8 +451,94 @@ pub async fn install_plugin_file(
             destination_path: target_path.to_string_lossy().to_string(),
             message: format!("Pomyślnie zainstalowano skrypt QuickJS ({})", if is_ocr { "OCR" } else { "Tłumacz" }),
         })
+    } else if lower_name.ends_with(".json") {
+        let json_bytes = if let Some(src) = &source_path {
+            std::fs::read(src).map_err(|e| format!("Błąd odczytu pliku JSON: {}", e))?
+        } else if let Some(d) = file_data {
+            d
+        } else {
+            return Err("Brak danych pliku JSON".to_string());
+        };
+
+        let val: serde_json::Value = serde_json::from_slice(&json_bytes)
+            .map_err(|e| format!("Nieprawidłowy format JSON: {}", e))?;
+
+        if let Some(id_val) = val.get("id").and_then(|v| v.as_str()) {
+            let clean_id = id_val
+                .trim()
+                .to_lowercase()
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .collect::<String>();
+
+            if !clean_id.is_empty() {
+                let payload_opt = val.get("payload").and_then(|v| v.as_str());
+                let payload_uri = val
+                    .get("payloadUri")
+                    .or_else(|| val.get("payload_uri"))
+                    .and_then(|v| v.as_str());
+
+                if payload_opt.is_some() || payload_uri.is_some() {
+
+                let is_ocr = val
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .map(|t| t == "ocr")
+                    .unwrap_or(false)
+                    || clean_id.contains("ocr");
+                let subfolder = if is_ocr { "ocr" } else { "translators" };
+
+                let base_dir = crate::dynamic_extensions::project_extensions_dir(subfolder)
+                    .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir(subfolder));
+                let plugin_dir = base_dir.join(&clean_id);
+                std::fs::create_dir_all(&plugin_dir)
+                    .map_err(|e| format!("Błąd tworzenia folderu rozszerzenia: {}", e))?;
+
+                // 1. Zapisz kod do index.js
+                if let Some(code) = val.get("payload").and_then(|v| v.as_str()) {
+                    std::fs::write(plugin_dir.join("index.js"), code)
+                        .map_err(|e| format!("Błąd zapisu index.js: {}", e))?;
+                } else if let Some(uri) = payload_uri {
+                    let client = reqwest::Client::builder()
+                        .user_agent("Visiglot/1.0")
+                        .build()
+                        .map_err(|e| e.to_string())?;
+                    let code = client
+                        .get(uri)
+                        .send()
+                        .await
+                        .map_err(|e| format!("Błąd pobierania payloadURI: {}", e))?
+                        .text()
+                        .await
+                        .map_err(|e| format!("Błąd odczytu payloadURI: {}", e))?;
+                    std::fs::write(plugin_dir.join("index.js"), code)
+                        .map_err(|e| format!("Błąd zapisu pobranego index.js: {}", e))?;
+                } else {
+                    return Err("Pakiet wtyczki JSON musi zawierać pole 'payload' z kodem lub 'payloadURI'".to_string());
+                }
+
+                // 2. Zapisz manifest.json bez olbrzymiego inline payload
+                let mut clean_manifest = val.clone();
+                if let Some(obj) = clean_manifest.as_object_mut() {
+                    obj.remove("payload");
+                }
+                let manifest_str = serde_json::to_string_pretty(&clean_manifest).unwrap_or_default();
+                std::fs::write(plugin_dir.join("manifest.json"), manifest_str)
+                    .map_err(|e| format!("Błąd zapisu manifest.json: {}", e))?;
+
+                return Ok(InstallPluginResponse {
+                    kind: if is_ocr { "dynamic_ocr".to_string() } else { "dynamic_translator".to_string() },
+                    file_name: clean_name,
+                    destination_path: plugin_dir.to_string_lossy().to_string(),
+                    message: format!("Pomyślnie zainstalowano samowystarczalną wtyczkę JSON ({})", clean_id),
+                });
+            }
+        }
+    }
+
+        Err("Plik JSON nie jest prawidłowym pakietem wtyczki (brak wymaganego identyfikatora 'id')".to_string())
     } else {
-        Err("Obsługiwane są wyłącznie pliki wtyczek .dll lub .js".to_string())
+        Err("Obsługiwane są wyłącznie pliki wtyczek .dll, .js lub .json".to_string())
     }
 }
 
@@ -506,4 +592,241 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
         .to_vec();
 
     install_plugin_file(file_name, Some(bytes), None).await
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUpdateInfo {
+    pub id: String,
+    pub name: String,
+    pub current_version: String,
+    pub new_version: String,
+    pub manifest_uri: String,
+    pub changelog: Option<String>,
+}
+
+pub fn compare_semver(v1: &str, v2: &str) -> std::cmp::Ordering {
+    let parse_nums = |v: &str| {
+        v.split('.')
+            .filter_map(|s| s.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().ok())
+            .collect::<Vec<_>>()
+    };
+    let n1 = parse_nums(v1);
+    let n2 = parse_nums(v2);
+    n1.cmp(&n2)
+}
+
+#[tauri::command]
+pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
+    let mut all_extensions = crate::translation::dynamic::get_manager().list();
+    all_extensions.extend(crate::ocr::dynamic::get_dynamic_ocr_engines());
+
+    let client = reqwest::Client::builder()
+        .user_agent("Visiglot-Plugin-Updater/1.0")
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+
+    let mut updates = Vec::new();
+
+    for ext in all_extensions {
+        if let Some(uri) = &ext.manifest_uri {
+            let clean_uri = uri.trim();
+            if !clean_uri.starts_with("http://") && !clean_uri.starts_with("https://") {
+                continue;
+            }
+            if let Ok(resp) = client.get(clean_uri).send().await {
+                if resp.status().is_success() {
+                    if let Ok(remote_val) = resp.json::<serde_json::Value>().await {
+                        if let Some(remote_ver) = remote_val.get("version").and_then(|v| v.as_str()) {
+                            if compare_semver(remote_ver, &ext.version) == std::cmp::Ordering::Greater {
+                                updates.push(PluginUpdateInfo {
+                                    id: ext.id.clone(),
+                                    name: ext.name.clone(),
+                                    current_version: ext.version.clone(),
+                                    new_version: remote_ver.to_string(),
+                                    manifest_uri: clean_uri.to_string(),
+                                    changelog: remote_val.get("description").and_then(|v| v.as_str()).map(ToString::to_string),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(updates)
+}
+
+#[tauri::command]
+pub async fn update_plugin_from_manifest(manifest_uri: String) -> Result<InstallPluginResponse, String> {
+    let client = reqwest::Client::builder()
+        .user_agent("Visiglot-Plugin-Updater/1.0")
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+
+    let resp = client.get(&manifest_uri).send().await
+        .map_err(|e| format!("Błąd pobierania manifestu aktualizacji: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Serwer zwrócił kod HTTP {}", resp.status()));
+    }
+
+    let bytes = resp.bytes().await
+        .map_err(|e| format!("Błąd odczytu danych manifestu: {}", e))?
+        .to_vec();
+
+    install_plugin_file("update_manifest.json".to_string(), Some(bytes), None).await
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketplacePluginItem {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: Option<String>,
+    pub category: String,
+    pub description: String,
+    pub manifest_uri: String,
+    pub icon_url: Option<String>,
+    pub is_installed: bool,
+    pub installed_version: Option<String>,
+    pub update_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketplaceIndexResponse {
+    pub name: String,
+    pub url: String,
+    pub plugins: Vec<MarketplacePluginItem>,
+}
+
+#[tauri::command]
+pub async fn fetch_marketplace_plugins(
+    custom_url: Option<String>,
+) -> Result<MarketplaceIndexResponse, String> {
+    let target_url = custom_url
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or_else(|| "https://raw.githubusercontent.com/visiglot/community-plugins/main/marketplace.json".to_string());
+
+    let client = reqwest::Client::builder()
+        .user_agent("Visiglot-Marketplace/1.0")
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+
+    let mut remote_plugins_raw: Vec<serde_json::Value> = Vec::new();
+    let mut catalog_name = "Katalog Społeczności Visiglot".to_string();
+
+    if let Ok(resp) = client.get(&target_url).send().await {
+        if resp.status().is_success() {
+            if let Ok(val) = resp.json::<serde_json::Value>().await {
+                if let Some(n) = val.get("name").and_then(|v| v.as_str()) {
+                    catalog_name = n.to_string();
+                }
+                if let Some(arr) = val.get("plugins").and_then(|v| v.as_array()) {
+                    remote_plugins_raw = arr.clone();
+                }
+            }
+        }
+    }
+
+    if remote_plugins_raw.is_empty() {
+        remote_plugins_raw = vec![
+            serde_json::json!({
+                "id": "deepl_web",
+                "name": "DeepL Web Translator",
+                "version": "1.0.0",
+                "author": "Visiglot Community",
+                "category": "translator",
+                "description": "Darmowe tłumaczenie przez DeepL Web bez konieczności rejestracji klucza API",
+                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/translators/deepl_web/manifest.json",
+                "iconUrl": null
+            }),
+            serde_json::json!({
+                "id": "google_web",
+                "name": "Google Translate Web",
+                "version": "1.0.0",
+                "author": "Visiglot Community",
+                "category": "translator",
+                "description": "Szybki translator Google Web Scraper ze wsparciem dla 100+ języków",
+                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/translators/google_web/manifest.json",
+                "iconUrl": null
+            }),
+            serde_json::json!({
+                "id": "reverso_web",
+                "name": "Reverso Context Translator",
+                "version": "1.0.0",
+                "author": "Visiglot Community",
+                "category": "translator",
+                "description": "Tłumaczenie fraz i zdań z uwzględnieniem kontekstu kulturowego Reverso",
+                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/translators/reverso_web/manifest.json",
+                "iconUrl": null
+            }),
+            serde_json::json!({
+                "id": "ocr_space_free",
+                "name": "OCR.Space Cloud Engine",
+                "version": "1.0.0",
+                "author": "Visiglot Community",
+                "category": "ocr",
+                "description": "Chmurowy silnik OCR.Space z darmowym dostępem do API OCR",
+                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/ocr/ocr_space_free/manifest.json",
+                "iconUrl": null
+            }),
+        ];
+    }
+
+    let installed_translators = crate::translation::dynamic::get_manager().list();
+    let installed_ocr = crate::ocr::dynamic::get_dynamic_ocr_engines();
+
+    let mut plugin_items = Vec::new();
+    for p in remote_plugins_raw {
+        let id = p.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+        if id.is_empty() { continue; }
+        let name = p.get("name").and_then(|v| v.as_str()).unwrap_or(&id).to_string();
+        let version = p.get("version").and_then(|v| v.as_str()).unwrap_or("1.0.0").to_string();
+        let author = p.get("author").and_then(|v| v.as_str()).map(ToString::to_string);
+        let category = p.get("category").and_then(|v| v.as_str()).unwrap_or("translator").to_string();
+        let description = p.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let manifest_uri = p.get("manifestUri").or_else(|| p.get("manifest_uri")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let icon_url = p.get("iconUrl").or_else(|| p.get("icon_url")).and_then(|v| v.as_str()).map(ToString::to_string);
+
+        let installed_ext = if category == "ocr" {
+            installed_ocr.iter().find(|e| e.id == id)
+        } else {
+            installed_translators.iter().find(|e| e.id == id)
+        };
+
+        let is_installed = installed_ext.is_some();
+        let installed_version = installed_ext.map(|e| e.version.clone());
+        let update_available = if let Some(ref inst_ver) = installed_version {
+            compare_semver(&version, inst_ver) == std::cmp::Ordering::Greater
+        } else {
+            false
+        };
+
+        plugin_items.push(MarketplacePluginItem {
+            id,
+            name,
+            version,
+            author,
+            category,
+            description,
+            manifest_uri,
+            icon_url,
+            is_installed,
+            installed_version,
+            update_available,
+        });
+    }
+
+    Ok(MarketplaceIndexResponse {
+        name: catalog_name,
+        url: target_url,
+        plugins: plugin_items,
+    })
 }

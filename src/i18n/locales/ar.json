@@ -404,6 +404,13 @@
     "testAuditComplete": "اكتمل التدقيق: {{ok}} من {{total}} إضافات تعمل بشكل سليم",
     "badgeOffline": "محلي / غير متصل",
     "badgeCloud": "واجهة سحابية",
-    "badgeScraper": "أداة تجريف الويب"
+    "badgeScraper": "أداة تجريف الويب",
+    "marketplaceTitle": "سوق إضافات المجتمع (Marketplace)",
+    "marketplaceSearchPlaceholder": "البحث في سوق الإضافات...",
+    "marketplaceBtn": "سوق الإضافات",
+    "checkUpdates": "التحقق من التحديثات",
+    "checkingUpdates": "جارٍ التحقق...",
+    "noUpdatesFound": "جميع الإضافات محدثة",
+    "updatesAvailable": "تتوفر تحديثات لـ {{count}} من الإضافات"
   }
 }

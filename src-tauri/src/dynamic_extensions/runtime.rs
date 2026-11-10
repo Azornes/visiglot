@@ -308,6 +308,64 @@ pub fn setup_common_js_globals<'js>(
                 toString() { return this.href; }
             };
         }
+
+        if (typeof globalThis.decodeHtml !== "function") {
+            globalThis.decodeHtml = function(html) {
+                if (!html || typeof html !== "string") return "";
+                return html
+                    .replace(/&amp;/g, "&")
+                    .replace(/&lt;/g, "<")
+                    .replace(/&gt;/g, ">")
+                    .replace(/&quot;/g, '"')
+                    .replace(/&#39;/g, "'")
+                    .replace(/&apos;/g, "'")
+                    .replace(/&#x2F;/gi, "/")
+                    .replace(/&#(\d+);/g, function(match, dec) {
+                        return String.fromCharCode(dec);
+                    });
+            };
+        }
+
+        if (typeof globalThis.stripTags !== "function") {
+            globalThis.stripTags = function(html) {
+                if (!html || typeof html !== "string") return "";
+                return html
+                    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+                    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
+                    .replace(/<[^>]+>/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            };
+        }
+
+        if (typeof globalThis.parseJsonSafe !== "function") {
+            globalThis.parseJsonSafe = function(str, fallback) {
+                if (typeof fallback === "undefined") fallback = null;
+                if (!str || typeof str !== "string") return fallback;
+                try {
+                    let clean = str.trim();
+                    if (clean.charCodeAt(0) === 0xFEFF) clean = clean.slice(1);
+                    if (clean.startsWith("```")) {
+                        clean = clean.replace(/^```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
+                    }
+                    return JSON.parse(clean);
+                } catch (e) {
+                    return fallback;
+                }
+            };
+        }
+
+        if (typeof globalThis.extractBetween !== "function") {
+            globalThis.extractBetween = function(str, startToken, endToken) {
+                if (!str || typeof str !== "string") return "";
+                const sIdx = str.indexOf(startToken);
+                if (sIdx === -1) return "";
+                const afterStart = sIdx + startToken.length;
+                const eIdx = str.indexOf(endToken, afterStart);
+                if (eIdx === -1) return str.slice(afterStart);
+                return str.slice(afterStart, eIdx);
+            };
+        }
         "#,
     )?;
 
@@ -419,6 +477,10 @@ pub fn setup_common_js_globals<'js>(
     let setup_context_js = format!(
         r#"
         globalThis.context = {{
+            decodeHtml: globalThis.decodeHtml,
+            stripTags: globalThis.stripTags,
+            parseJsonSafe: globalThis.parseJsonSafe,
+            extractBetween: globalThis.extractBetween,
             {context_fields}
         }};
         globalThis.fetch = globalThis.context.fetch;
