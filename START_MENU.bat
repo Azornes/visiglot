@@ -148,7 +148,7 @@ goto :menu
 cls
 echo.
 echo %C_CYAN%[1] Uruchamianie środowiska DEV...%C_RESET%
-call "%~dp0START_DEV_GUI.bat" %*
+call "%~dp0START_DEV_GUI.bat" %2 %3 %4 %5
 set "EXIT_CODE=%ERRORLEVEL%"
 goto :end_action
 
@@ -182,7 +182,7 @@ goto :end_action
 cls
 echo.
 echo %C_CYAN%[3] Kompilacja produkcyjna [Tauri 2 + Vite]...%C_RESET%
-call npx tauri build %*
+call npx tauri build %2 %3 %4 %5
 set "EXIT_CODE=%ERRORLEVEL%"
 if "!EXIT_CODE!"=="0" (
     echo.
