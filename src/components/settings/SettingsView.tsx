@@ -96,7 +96,7 @@ import {
 } from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
-import { MarketplaceModal } from './MarketplaceModal';
+import { MarketplaceView } from './MarketplaceView';
 import type { PluginUpdateInfo } from '../../types';
 import { PluginDropzoneCard } from './PluginDropzoneCard';
 import { logger } from '../../services/logger';
@@ -745,7 +745,7 @@ export const SettingsView = ({
     }
     setTestAuditMsg(t('plugin.testAuditComplete', { ok: okCount, total: itemsToTest.length }));
   };
-  const [showMarketplaceModal, setShowMarketplaceModal] = useState(false);
+  const [pluginSubTab, setPluginSubTab] = useState<'installed' | 'marketplace'>('installed');
   const [pluginUpdates, setPluginUpdates] = useState<PluginUpdateInfo[]>([]);
   const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
   const [updatingPluginId, setUpdatingPluginId] = useState<string | null>(null);
@@ -7761,7 +7761,64 @@ export const SettingsView = ({
 
           {/* TAB 8: Plugins (Codex Style) */}
           {activeTab === 'plugins' && (
-            activePluginDetail ? (
+            <div className="space-y-6">
+              {/* Seanime-Style Segmented Pill Bar: Installed / Marketplace */}
+              <div className="flex items-center justify-center pt-1 pb-1">
+                <div className="inline-flex items-center p-1 rounded-full bg-[var(--control-bg)] border border-[var(--border)] shadow-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (pluginSubTab === 'installed' && selectedPluginKey) {
+                        setSelectedPluginKey(null);
+                      }
+                      setPluginSubTab('installed');
+                    }}
+                    className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      pluginSubTab === 'installed'
+                        ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] shadow-sm'
+                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    <Package size={14} className={pluginSubTab === 'installed' ? 'text-[var(--accent)]' : ''} />
+                    <span>{t('plugin.tabInstalled')}</span>
+                    {pluginUpdates.length > 0 && (
+                      <span
+                        className="inline-flex items-center justify-center font-black text-amber-500 text-sm ml-0.5 leading-none"
+                        title={t('plugin.updatesAvailable', { count: pluginUpdates.length })}
+                      >
+                        !
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPluginKey(null);
+                      setPluginSubTab('marketplace');
+                    }}
+                    className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      pluginSubTab === 'marketplace'
+                        ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] shadow-sm'
+                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    <ShoppingBag size={14} className={pluginSubTab === 'marketplace' ? 'text-[var(--accent)]' : ''} />
+                    <span>{t('plugin.tabMarketplace')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {pluginSubTab === 'marketplace' ? (
+                <MarketplaceView
+                  onPluginInstalledOrUpdated={() => {
+                    handleReloadNativePlugins();
+                    handleReloadPlugins();
+                    handleReloadOcr();
+                  }}
+                />
+              ) : (
+                activePluginDetail ? (
               <div className="space-y-6">
                 {/* Breadcrumbs Navigation */}
                 <div className="flex items-center gap-2 text-xs">
@@ -8325,7 +8382,7 @@ export const SettingsView = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setShowMarketplaceModal(true)}
+                        onClick={() => setPluginSubTab('marketplace')}
                         className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
                         title={t('plugin.marketplaceTitle')}
                       >
@@ -8869,7 +8926,9 @@ export const SettingsView = ({
                   )}
                 </div>
               </div>
-            )
+                )
+              )}
+            </div>
           )}
 
           {/* TAB 9: Diagnostics */}
@@ -8966,15 +9025,7 @@ export const SettingsView = ({
         }}
       />
 
-      {/* Plugin Log Viewer Modal */}
-      <MarketplaceModal
-        isOpen={showMarketplaceModal}
-        onClose={() => setShowMarketplaceModal(false)}
-        onPluginInstalledOrUpdated={() => {
-          handleReloadPlugins();
-          handleReloadOcr();
-        }}
-      />
+
 
       <ScaffoldPluginModal
         isOpen={showScaffoldModal}

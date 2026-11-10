@@ -416,6 +416,8 @@
     "exportBundleSuccess": "Pomyślnie wyeksportowano pakiet wtyczki",
     "exportBundleError": "Nie udało się wyeksportować pakietu wtyczki: {{error}}",
     "embeddedConfigTitle": "Konfiguracja aktywnego silnika ({{name}})",
-    "openCard": "Karta wtyczki"
+    "openCard": "Karta wtyczki",
+    "tabInstalled": "Zainstalowane",
+    "tabMarketplace": "Marketplace"
   }
 }

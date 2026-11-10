@@ -416,6 +416,8 @@
     "exportBundleSuccess": "Plugin bundle exported successfully",
     "exportBundleError": "Failed to export plugin bundle: {{error}}",
     "embeddedConfigTitle": "Active Engine Configuration ({{name}})",
-    "openCard": "Plugin Card"
+    "openCard": "Plugin Card",
+    "tabInstalled": "Installed",
+    "tabMarketplace": "Marketplace"
   }
 }
