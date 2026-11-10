@@ -895,3 +895,24 @@ pub async fn export_plugin_bundle(plugin_id: String, category: Option<String>) -
     serde_json::to_string_pretty(&manifest_val)
         .map_err(|e| format!("Błąd serializacji pakietu wtyczki: {}", e))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_compare_semver_ordering() {
+        assert_eq!(compare_semver("1.0.0", "1.0.0"), std::cmp::Ordering::Equal);
+        assert_eq!(compare_semver("1.1.0", "1.0.0"), std::cmp::Ordering::Greater);
+        assert_eq!(compare_semver("1.0.0", "1.1.0"), std::cmp::Ordering::Less);
+        assert_eq!(compare_semver("2.0.0", "1.9.9"), std::cmp::Ordering::Greater);
+        assert_eq!(compare_semver("1.0.1", "1.0.0"), std::cmp::Ordering::Greater);
+    }
+
+    #[tokio::test]
+    async fn test_export_plugin_bundle_nonexistent() {
+        let res = export_plugin_bundle("nonexistent_plugin_xyz123".to_string(), None).await;
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("Nie znaleziono katalogu dynamicznej wtyczki"));
+    }
+}

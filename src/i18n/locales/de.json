@@ -411,6 +411,11 @@
     "checkUpdates": "Updates prüfen",
     "checkingUpdates": "Wird geprüft...",
     "noUpdatesFound": "Alle Plugins sind auf dem neuesten Stand",
-    "updatesAvailable": "{{count}} Update(s) verfügbar"
+    "updatesAvailable": "{{count}} Update(s) verfügbar",
+    "exportBundle": "Als JSON-Paket exportieren",
+    "exportBundleSuccess": "Plugin-Paket erfolgreich exportiert",
+    "exportBundleError": "Fehler beim Exportieren des Plugin-Pakets: {{error}}",
+    "embeddedConfigTitle": "Konfiguration der aktiven Engine ({{name}})",
+    "openCard": "Plugin-Karte"
   }
 }

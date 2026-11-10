@@ -46,6 +46,7 @@ import {
   Layers,
   Zap,
   Star,
+  Package,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult, PluginConfigField } from '../../types';
 import { api } from '../../api/tauri';
@@ -99,6 +100,7 @@ import { MarketplaceModal } from './MarketplaceModal';
 import type { PluginUpdateInfo } from '../../types';
 import { PluginDropzoneCard } from './PluginDropzoneCard';
 import { logger } from '../../services/logger';
+import { downloadTextFile } from '../../utils/download';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import {
@@ -670,6 +672,18 @@ export const SettingsView = ({
   const [copiedPluginId, setCopiedPluginId] = useState(false);
   const [testingPluginId, setTestingPluginId] = useState<string | null>(null);
   const [pluginTestResults, setPluginTestResults] = useState<Record<string, PluginTestResult>>({});
+
+  const handleExportBundle = useCallback(async (pluginId: string, category?: string) => {
+    try {
+      const jsonStr = await api.exportPluginBundle(pluginId, category);
+      downloadTextFile(jsonStr, `${pluginId}.plugin.json`, 'application/json');
+      soundEffects.playSuccessChime();
+      logger.info('Settings', `Pomyślnie wyeksportowano pakiet wtyczki ${pluginId}`);
+    } catch (err) {
+      logger.error('Settings', `Błąd eksportu pakietu wtyczki ${pluginId}`, err);
+      soundEffects.playErrorTone();
+    }
+  }, []);
 
   const handleTestPluginHealth = async (plugin: { id: string; category: 'ocr' | 'translator' | 'speech' | 'tts' }) => {
     setTestingPluginId(plugin.id);
@@ -4974,6 +4988,9 @@ export const SettingsView = ({
                 {/* Contextual OCR status & configuration card */}
                 {(() => {
                   const activeOcrId = canonicalizeOcrId(formData.ocr.active_engine || 'windows_ocr');
+                  const cleanOcrId = normalizePluginId(activeOcrId.replace(/^plugin:/, ''));
+                  const dynamicOcr = dynamicOcrEngines.find((d) => normalizePluginId(d.id) === cleanOcrId);
+                  const ocrDesc = getPluginDescriptor(cleanOcrId, dynamicOcr?.configSchema);
 
                   if (activeOcrId === 'windows_ocr') {
                     return (
@@ -4982,239 +4999,6 @@ export const SettingsView = ({
                         <span>
                           Windows Media OCR — <strong>wbudowany w system Windows 10/11</strong>. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms). Nie wymaga konfiguracji ani instalacji plików.
                         </span>
-                      </div>
-                    );
-                  }
-
-                  if (activeOcrId === 'tesseract') {
-                    const hasPath = Boolean(formData.ocr.tesseract_exe_path);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasPath ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasPath ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasPath ? <CheckCircle2 size={16} /> : <FolderOpen size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasPath ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                Tesseract OCR (Lokalny silnik open-source)
-                              </span>
-                              {hasPath ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Ścieżka skonfigurowana
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagana ścieżka do tesseract.exe
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasPath
-                                ? `Skonfigurowana ścieżka: ${formData.ocr.tesseract_exe_path}`
-                                : 'Wymaga zainstalowanego pakietu Tesseract-OCR w systemie Windows i wskazania ścieżki do pliku tesseract.exe.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('tesseract_ocr')}
-                            className={`${hasPath ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasPath ? 'Zarządzaj wtyczką Tesseract OCR' : 'Skonfiguruj wtyczkę Tesseract OCR (Wskaż plik)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('ocr', 'active_engine', 'windows_ocr')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Windows Media OCR (Wbudowany)
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (activeOcrId === 'capture2text') {
-                    const hasPath = Boolean(formData.ocr.capture2text_exe_path);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasPath ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasPath ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasPath ? <CheckCircle2 size={16} /> : <FolderOpen size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasPath ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                Capture2Text CLI
-                              </span>
-                              {hasPath ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Ścieżka skonfigurowana
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagana ścieżka do Capture2Text_CLI.exe
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasPath
-                                ? `Skonfigurowana ścieżka: ${formData.ocr.capture2text_exe_path}`
-                                : 'Wymaga pobrania pakietu Capture2Text i wskazania ścieżki do pliku wykonywalnego CLI.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('capture2text_ocr')}
-                            className={`${hasPath ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasPath ? 'Zarządzaj wtyczką Capture2Text' : 'Skonfiguruj wtyczkę Capture2Text (Wskaż plik)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('ocr', 'active_engine', 'windows_ocr')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Windows Media OCR (Wbudowany)
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (activeOcrId === 'pp_ocrv6' || activeOcrId === 'rapid_ocr') {
-                    const engineKey = activeOcrId === 'pp_ocrv6' ? 'pp_ocrv6' : 'rapid_ocr';
-                    const modelId = activeOcrId === 'pp_ocrv6' ? (formData.ocr.pp_ocrv6_tier || 'small') : 'ppocrv6-small';
-                    const key = `${engineKey}:${modelId}`;
-                    return (
-                      <div className="p-4 border-t border-[var(--border)]/35">
-                        <ModelStatusCard
-                          engine={engineKey}
-                          modelId={modelId}
-                          title={activeOcrId === 'pp_ocrv6' ? `PP-OCRv6 (${modelId})` : 'RapidOCR (PP-OCRv6 Small)'}
-                          description="Lokalny neuronowy model OCR wykorzystujący wagi ONNX Runtime do precyzyjnego rozpoznawania tekstu w 100% offline."
-                          status={modelStatuses[key]}
-                          isDownloading={modelDownloading[key]}
-                          progress={modelProgresses[key]}
-                          onDownload={() => handleDownloadModel(engineKey, modelId)}
-                          onOpenFolder={() => api.openModelsFolder(engineKey)}
-                          modelsDir={activeOcrId === 'pp_ocrv6' ? formData.ocr.pp_ocrv6_models_dir : formData.ocr.rapid_ocr_models_dir}
-                          onModelsDirChange={(val) => updateSetting('ocr', activeOcrId === 'pp_ocrv6' ? 'pp_ocrv6_models_dir' : 'rapid_ocr_models_dir', val)}
-                          dirLabel={`Katalog modeli ${activeOcrId === 'pp_ocrv6' ? 'PP-OCRv6' : 'RapidOCR'} (opcjonalnie):`}
-                          dirPlaceholder={`Automatycznie: models/${engineKey}/ lub AppData`}
-                        />
-                      </div>
-                    );
-                  }
-
-                  if (activeOcrId === 'baidu') {
-                    const hasKey = Boolean(formData.ocr.baidu_api_key && formData.ocr.baidu_secret_key);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                Baidu AIP OCR (Chmura Baidu Cloud)
-                              </span>
-                              {hasKey ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Klucze skonfigurowane
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagane klucze API Baidu
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              Chmurowy silnik OCR Baidu o wysokiej precyzji dla języków azjatyckich. Wymaga konta na ai.baidu.com.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('baidu_ocr')}
-                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasKey ? 'Zarządzaj wtyczką Baidu AIP' : 'Skonfiguruj wtyczkę Baidu AIP (Wpisz klucze)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('ocr', 'active_engine', 'windows_ocr')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Windows Media OCR (Darmowy)
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (activeOcrId === 'google_vision_ocr') {
-                    const hasCreds = Boolean(formData.ocr.google_vision_creds_path);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasCreds ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasCreds ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasCreds ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasCreds ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                Google Cloud Vision API
-                              </span>
-                              {hasCreds ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Poświadczenia skonfigurowane
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagany plik JSON GCP
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              Oficjalna usługa OCR Google Cloud Platform. Wymaga pliku klucza Service Account pobranego z konsoli GCP.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('google_vision_ocr')}
-                            className={`${hasCreds ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasCreds ? 'Zarządzaj wtyczką Google Cloud Vision' : 'Skonfiguruj wtyczkę Google Cloud Vision (Wskaż JSON)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('ocr', 'active_engine', 'google_free')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Google Vision Free (Darmowy)
-                          </button>
-                        </div>
                       </div>
                     );
                   }
@@ -5230,19 +5014,71 @@ export const SettingsView = ({
                     );
                   }
 
+                  if (ocrDesc.schema.length > 0) {
+                    const req = ocrDesc.capabilities?.modelRequirement;
+                    let resolvedModelId = req?.modelId || '';
+                    if (req?.modelId === 'dynamic_tier') {
+                      resolvedModelId = String(getPluginFieldValue(cleanOcrId, 'tier', formData) || 'small');
+                    }
+                    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
+
+                    return (
+                      <div className="border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 px-4 py-3.5 space-y-3">
+                        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/20 pb-2">
+                          <div className="flex items-center gap-2">
+                            <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
+                            <span className="text-xs font-semibold text-[var(--fg-heading)]">
+                              {t('plugin.embeddedConfigTitle', { name: cleanOcrId })}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings(cleanOcrId)}
+                            className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Otwórz pełną kartę wtyczki"
+                          >
+                            <span>{t('plugin.openCard')}</span>
+                            <ArrowRight size={11} />
+                          </button>
+                        </div>
+
+                        <PluginConfigRenderer
+                          pluginId={cleanOcrId}
+                          descriptor={ocrDesc}
+                          formData={formData}
+                          onUpdateField={(fieldId, val) => {
+                            const updated = setPluginFieldValue(cleanOcrId, fieldId, val, formData);
+                            setFormData(updated);
+                            onUpdateSettings(updated);
+                          }}
+                          modelStatus={req ? modelStatuses[statusKey] : undefined}
+                          modelProgress={req ? modelProgresses[statusKey] : undefined}
+                          onDownloadModel={handleDownloadModel}
+                          onResetDefaults={() => {
+                            const reset = resetPluginConfig(cleanOcrId, formData, ocrDesc.schema);
+                            setFormData(reset);
+                            onUpdateSettings(reset);
+                            soundEffects.playSuccessChime();
+                          }}
+                          onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
+                        />
+                      </div>
+                    );
+                  }
+
                   return (
                     <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
-                        <span>Natywna wtyczka OCR: <strong>{activeOcrId}</strong></span>
+                        <span>Silnik OCR: <strong>{activeOcrId}</strong></span>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigateToPluginSettings(activeOcrId)}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <Settings size={12} />
-                        <span>Otwórz ustawienia wtyczki</span>
+                        <span>{t('plugin.openCard')}</span>
                         <ArrowRight size={12} />
                       </button>
                     </div>
@@ -5761,9 +5597,9 @@ export const SettingsView = ({
                 {(() => {
                   const p = formData.translation.active_provider || 'GoogleFree';
                   const isGoogleFree = p === 'GoogleFree' || p === 'google_free';
-                  const isDeepL = p === 'deepl_translator' || p === 'DeepL' || p === 'deepl';
-                  const isCustomLlm = p === 'CustomLLM' || p === 'custom_llm';
-                  const isGrok = p === 'grok_translator' || p === 'GrokWeb' || p === 'grok';
+                  const cleanTransId = normalizePluginId(p.replace(/^plugin:/, ''));
+                  const dynamicTrans = dynamicTranslators.find((d) => normalizePluginId(d.id) === cleanTransId);
+                  const transDesc = getPluginDescriptor(cleanTransId, dynamicTrans?.configSchema);
 
                   if (isGoogleFree) {
                     return (
@@ -5778,206 +5614,109 @@ export const SettingsView = ({
                     );
                   }
 
-                  if (isDeepL) {
-                    const hasKey = Boolean(formData.translation.deepl_api_key);
+                  if (p === 'Multi') {
                     return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                DeepL Translator (Neuronowy tłumacz Pro / Free)
-                              </span>
-                              {hasKey ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Klucz API skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagany klucz API DeepL
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasKey
-                                ? 'Wtyczka DeepL jest skonfigurowana i zapewnia najwyższą jakość tłumaczenia literackiego oraz dialogów.'
-                                : 'Silnik DeepL wymaga ważnego klucza API (darmowego DeepL API Free lub płatnego Pro). Przejdź do konfiguracji wtyczki, aby wpisać klucz.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('deepl_translator')}
-                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasKey ? 'Zarządzaj wtyczką DeepL' : 'Skonfiguruj wtyczkę DeepL (Wpisz klucz)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          {!hasKey && (
-                            <button
-                              type="button"
-                              onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs"
-                              title="Przełącz na bezpłatny Google Translate"
-                            >
-                              Przełącz na Google Translate (Darmowy)
-                            </button>
-                          )}
+                      <div className="px-4 py-2.5 bg-sky-500/5 border-t border-[var(--border)]/35 text-xs text-sky-300 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Layers size={13} className="shrink-0 text-sky-400" />
+                          <span>
+                            Multi-Translators Pool — równoległe zapytania do wielu dostawców z automatycznym fallbackiem.
+                          </span>
                         </div>
                       </div>
                     );
                   }
 
-                  if (isCustomLlm) {
-                    const hasLlmKey = Boolean(formData.llm?.api_key || formData.translation.openai_api_key);
-                    const providerPreset = formData.llm?.provider_preset || 'openai';
-                    const isLocalLlm = providerPreset === 'ollama' || providerPreset === 'lm_studio';
-                    const isReady = hasLlmKey || isLocalLlm;
-
+                  if (p === 'Disabled') {
                     return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${isReady ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-purple-500/10 border-purple-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${isReady ? 'bg-emerald-500/15 text-emerald-400' : 'bg-purple-500/20 text-purple-300'}`}>
-                            {isReady ? <CheckCircle2 size={16} /> : <Bot size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={isReady ? 'text-[var(--fg-heading)]' : 'text-purple-200'}>
-                                Modele Językowe LLM & AI ({formData.llm?.model || 'gpt-4o-mini'})
-                              </span>
-                              {isReady ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Centrum LLM skonfigurowane
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
-                                  Wymaga konfiguracji LLM
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {isReady
-                                ? `Tłumaczenia kontekstowe obsługiwane przez model ${formData.llm?.model || 'domyślny'} (${providerPreset.toUpperCase()}). Zachowuje niuanse, slang i terminologię.`
-                                : 'Tłumaczenie za pomocą modeli LLM (OpenAI, Ollama, LM Studio, Groq, DeepSeek) wymaga konfiguracji w dedykowanej zakładce Modele LLM & AI.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('llm')}
-                            className={`${isReady ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Bot size={13} />
-                            <span>Przejdź do konfiguracji modeli LLM & AI</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          {!isReady && (
-                            <button
-                              type="button"
-                              onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs"
-                              title="Przełącz na bezpłatny Google Translate"
-                            >
-                              Przełącz na Google Translate (Darmowy)
-                            </button>
-                          )}
-                        </div>
+                      <div className="px-4 py-2.5 bg-zinc-500/10 border-t border-[var(--border)]/35 text-xs text-zinc-400 flex items-center gap-2">
+                        <CheckCircle2 size={13} className="shrink-0 text-zinc-400" />
+                        <span>Tłumaczenie jest wyłączone — aplikacja działa w trybie samego rozpoznawania tekstu (OCR).</span>
                       </div>
                     );
                   }
 
-                  if (isGrok) {
+                  if (transDesc.schema.length > 0) {
+                    const req = transDesc.capabilities?.modelRequirement;
+                    let resolvedModelId = req?.modelId || '';
+                    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
+
                     return (
-                      <div className="px-4 py-3.5 border-t text-xs space-y-2.5 bg-[var(--control-bg)]/25 border-[var(--border)]/35">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-blue-500/15 text-blue-400">
-                            <Bot size={16} />
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className="text-[var(--fg-heading)]">Grok Web Translator (xAI)</span>
-                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30 font-medium">
-                                Wtyczka DLL
-                              </span>
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              Tłumacz Grok Web wykorzystuje sesję w przeglądarce xAI. Wymaga aktywnej sesji logowania w oknie przeglądarki Grok.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('grok_translator')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
-                          >
-                            <Settings size={13} />
-                            <span>Zarządzaj wtyczką Grok Translator</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Google Translate (Darmowy)
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  // External or dynamic translator plugins
-                  const targetPlugin = allPluginItems.find(
-                    (item) => item.id.toLowerCase() === p.toLowerCase() || item.uniqueKey.toLowerCase().includes(p.toLowerCase())
-                  );
-
-                  return (
-                    <div className="px-4 py-3.5 border-t text-xs space-y-2.5 bg-[var(--control-bg)]/25 border-[var(--border)]/35">
-                      <div className="flex items-start gap-2.5">
-                        <div className="p-1.5 rounded shrink-0 mt-0.5 bg-[var(--accent)]/15 text-[var(--accent)]">
-                          <Languages size={16} />
-                        </div>
-                        <div className="space-y-1">
-                          <div className="font-semibold flex items-center gap-2 flex-wrap">
-                            <span className="text-[var(--fg-heading)]">{targetPlugin?.name || p}</span>
-                            <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                              Wtyczka tłumaczeniowa
+                      <div className="border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 px-4 py-3.5 space-y-3">
+                        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/20 pb-2">
+                          <div className="flex items-center gap-2">
+                            <Languages size={14} className="text-[var(--accent)] shrink-0" />
+                            <span className="text-xs font-semibold text-[var(--fg-heading)]">
+                              {t('plugin.embeddedConfigTitle', { name: cleanTransId })}
                             </span>
                           </div>
-                          <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                            {targetPlugin?.description || 'Wtyczka zewnętrzna lub dynamiczny skrypt tłumacza.'}
-                          </p>
+                          <button
+                            type="button"
+                            onClick={() => navigateToPluginSettings(cleanTransId)}
+                            className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Otwórz pełną kartę wtyczki"
+                          >
+                            <span>{t('plugin.openCard')}</span>
+                            <ArrowRight size={11} />
+                          </button>
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                        <button
-                          type="button"
-                          onClick={() => navigateToPluginSettings(p)}
-                          className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
-                        >
-                          <Settings size={13} />
-                          <span>Zarządzaj wtyczką {targetPlugin?.name || p}</span>
-                          <ArrowRight size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('translation', 'active_provider', 'GoogleFree')}
-                          className="btn-secondary !py-1.5 !px-3 text-xs"
-                        >
-                          Przełącz na Google Translate (Darmowy)
-                        </button>
+                        <PluginConfigRenderer
+                          pluginId={cleanTransId}
+                          descriptor={transDesc}
+                          formData={formData}
+                          onUpdateField={(fieldId, val) => {
+                            const updated = setPluginFieldValue(cleanTransId, fieldId, val, formData);
+                            setFormData(updated);
+                            onUpdateSettings(updated);
+                          }}
+                          modelStatus={req ? modelStatuses[statusKey] : undefined}
+                          modelProgress={req ? modelProgresses[statusKey] : undefined}
+                          onDownloadModel={handleDownloadModel}
+                          onResetDefaults={() => {
+                            const reset = resetPluginConfig(cleanTransId, formData, transDesc.schema);
+                            setFormData(reset);
+                            onUpdateSettings(reset);
+                            soundEffects.playSuccessChime();
+                          }}
+                          onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
+                          footer={
+                            cleanTransId === 'custom_llm_translator' ? (
+                              <div className="pt-2 border-t border-[var(--border)]/25 flex items-center justify-between gap-2">
+                                <span className="text-[11px] text-[var(--fg-dim)]">
+                                  Zarządzaj zaawansowanymi profilami modeli w zakładce AI & LLM.
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('llm')}
+                                  className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1 cursor-pointer"
+                                >
+                                  <span>Ustawienia LLM</span>
+                                  <ArrowRight size={11} />
+                                </button>
+                              </div>
+                            ) : undefined
+                          }
+                        />
                       </div>
+                    );
+                  }
+
+                  return (
+                    <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Languages size={14} className="text-[var(--accent)] shrink-0" />
+                        <span>Silnik tłumaczeń: <strong>{p}</strong></span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigateToPluginSettings(p)}
+                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Settings size={12} />
+                        <span>{t('plugin.openCard')}</span>
+                        <ArrowRight size={12} />
+                      </button>
                     </div>
                   );
                 })()}
@@ -8192,6 +7931,17 @@ export const SettingsView = ({
                       <FolderOpen size={13} />
                       <span>{activePluginDetail.type === 'native' ? 'Folder DLL' : 'Folder JS'}</span>
                     </button>
+                    {activePluginDetail.type === 'dynamic' && (
+                      <button
+                        type="button"
+                        onClick={() => handleExportBundle(activePluginDetail.id, activePluginDetail.category)}
+                        className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                        title={t('plugin.exportBundle')}
+                      >
+                        <Package size={13} className="text-[var(--accent)]" />
+                        <span>{t('plugin.exportBundle')}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
