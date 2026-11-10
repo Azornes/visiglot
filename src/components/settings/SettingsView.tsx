@@ -42,8 +42,9 @@ import {
   ShieldCheck,
   Server,
   Layers,
+  Zap,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
@@ -650,6 +651,34 @@ export const SettingsView = ({
   const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
   const [copiedPluginId, setCopiedPluginId] = useState(false);
   const [showPluginConfigSecret, setShowPluginConfigSecret] = useState(false);
+  const [testingPluginId, setTestingPluginId] = useState<string | null>(null);
+  const [pluginTestResults, setPluginTestResults] = useState<Record<string, PluginTestResult>>({});
+
+  const handleTestPluginHealth = async (plugin: { id: string; category: 'ocr' | 'translator' | 'speech' | 'tts' }) => {
+    setTestingPluginId(plugin.id);
+    try {
+      const res = await api.testPluginHealth(plugin.category, plugin.id);
+      setPluginTestResults((prev) => ({ ...prev, [plugin.id]: res }));
+      if (res.ok) {
+        soundEffects.playSuccessChime();
+      } else {
+        soundEffects.playErrorTone();
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err || 'Błąd testu wtyczki');
+      setPluginTestResults((prev) => ({
+        ...prev,
+        [plugin.id]: {
+          ok: false,
+          duration_ms: 0,
+          message: msg,
+        },
+      }));
+      soundEffects.playErrorTone();
+    } finally {
+      setTestingPluginId(null);
+    }
+  };
 
   const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
@@ -7831,7 +7860,25 @@ export const SettingsView = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleTestPluginHealth(activePluginDetail)}
+                      disabled={testingPluginId === activePluginDetail.id}
+                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer"
+                      title={t('plugin.testHealth')}
+                    >
+                      {testingPluginId === activePluginDetail.id ? (
+                        <RefreshCw size={13} className="animate-spin text-[var(--accent)]" />
+                      ) : (
+                        <Zap size={13} className="text-amber-400" />
+                      )}
+                      <span>
+                        {testingPluginId === activePluginDetail.id
+                          ? t('plugin.testingHealth')
+                          : t('plugin.testHealth')}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -7855,6 +7902,57 @@ export const SettingsView = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Test Result Banner */}
+                {pluginTestResults[activePluginDetail.id] && (
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs flex items-start gap-3 transition-all ${
+                      pluginTestResults[activePluginDetail.id].ok
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    }`}
+                  >
+                    {pluginTestResults[activePluginDetail.id].ok ? (
+                      <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <XCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sm">
+                          {pluginTestResults[activePluginDetail.id].ok
+                            ? t('plugin.testSuccess')
+                            : t('plugin.testFailed')}
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
+                          ⏱️ {pluginTestResults[activePluginDetail.id].duration_ms} ms
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--fg)] leading-relaxed">
+                        {pluginTestResults[activePluginDetail.id].message}
+                      </p>
+                      {pluginTestResults[activePluginDetail.id].details && (
+                        <div className="mt-1.5 p-2 rounded bg-[var(--control-bg)]/80 border border-[var(--border)]/50 font-mono text-[11px] text-[var(--fg-dim)] select-text break-all">
+                          {pluginTestResults[activePluginDetail.id].details}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPluginTestResults((prev) => {
+                          const next = { ...prev };
+                          delete next[activePluginDetail.id];
+                          return next;
+                        });
+                      }}
+                      className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 rounded cursor-pointer"
+                      title={t('common.close')}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
 
                 {/* Section 1: Informacje */}
                 <div className="space-y-2.5">

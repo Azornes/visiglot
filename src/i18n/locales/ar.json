@@ -343,5 +343,21 @@
     "repeatOcrLastImage": "إعادة OCR على آخر صورة ملتقطة دون التقاط لقطة شاشة جديدة",
     "refreshProcesses": "تحديث قائمة العمليات",
     "antiCheatWarning": "تم اكتشاف نظام حماية: {{name}}. قد يؤدي ربط الخطاف إلى حظر الحساب."
+  },
+  "plugin": {
+    "testHealth": "اختبار الإضافة",
+    "testingHealth": "جارٍ الاختبار...",
+    "testSuccess": "الإضافة تعمل بنجاح",
+    "testFailed": "فشل اختبار الإضافة",
+    "responseTime": "وقت الاستجابة",
+    "setAsActive": "تعيين كمحرك أساسي",
+    "isActive": "نشط في العرض",
+    "showLogs": "عرض سجلات الإضافة",
+    "statusReady": "جاهز للاستخدام",
+    "statusNeedsConfig": "يتطلب التكوين",
+    "statusNeedsModel": "يتطلب النموذج",
+    "statusDisabled": "معطل",
+    "statusError": "خطأ",
+    "safeFallbackNotice": "تم التبديل إلى المحرك الافتراضي الآمن ({{newEngine}})"
   }
 }

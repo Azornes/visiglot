@@ -343,5 +343,21 @@
     "repeatOcrLastImage": "OCR auf dem letzten Bild wiederholen (ohne neuen Screenshot)",
     "refreshProcesses": "Prozessliste aktualisieren",
     "antiCheatWarning": "Sicherheitssystem erkannt: {{name}}. Das Einhängen eines Hookers kann zur Kontosperre führen."
+  },
+  "plugin": {
+    "testHealth": "Plugin testen",
+    "testingHealth": "Wird getestet...",
+    "testSuccess": "Plugin funktioniert einwandfrei",
+    "testFailed": "Plugin-Test fehlgeschlagen",
+    "responseTime": "Antwortzeit",
+    "setAsActive": "Als aktive Engine festlegen",
+    "isActive": "In Ansicht aktiv",
+    "showLogs": "Plugin-Protokolle anzeigen",
+    "statusReady": "Einsatzbereit",
+    "statusNeedsConfig": "Konfiguration erforderlich",
+    "statusNeedsModel": "Modell erforderlich",
+    "statusDisabled": "Deaktiviert",
+    "statusError": "Fehler",
+    "safeFallbackNotice": "Aktive Engine auf sichere Standard-Engine umgestellt ({{newEngine}})"
   }
 }

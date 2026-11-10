@@ -261,6 +261,7 @@ pub fn run() {
             commands::toggle_dynamic_translator,
             commands::get_native_plugins,
             commands::reload_native_plugins,
+            commands::test_plugin_health,
             commands::load_subtitles,
             commands::check_progress,
             commands::load_progress,
