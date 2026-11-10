@@ -64,6 +64,7 @@ export interface OcrSettings {
   mirage_model_path?: string;
   mirage_dll_path?: string;
   pp_ocrv6_models_dir?: string;
+  rapid_ocr_models_dir?: string;
   pp_ocrv6_tier?: string;
   pp_doclayout_model_path?: string;
   text_clean?: TextCleanSettings;
@@ -99,6 +100,7 @@ export interface TranslationSettings {
   grok_port?: number;
   grok_web_url?: string;
   edge_gpt_cookies_path: string;
+  opus_models_dir?: string;
 }
 
 export interface LlmProviderProfile {
@@ -171,6 +173,9 @@ export interface SpeechSettings {
   vad_enabled?: boolean;
   vad_threshold?: number;
   auto_paste_active_window?: boolean;
+  whistle_models_dir?: string;
+  whistle_model_path?: string;
+  whistle_dll_path?: string;
 }
 
 export interface ChromeSpeechEvent {
@@ -196,6 +201,7 @@ export interface TtsSettings {
   piper_voice?: string;
   piper_models_dir?: string;
   pocket_tier?: string;
+  pocket_models_dir?: string;
 }
 
 export interface TtsAudioResult {
@@ -294,6 +300,7 @@ export interface AppSettings {
   speech: SpeechSettings;
   tts: TtsSettings;
   ui: UiSettings;
+  global_models_dir?: string;
   disabled_plugins?: string[];
 }
 

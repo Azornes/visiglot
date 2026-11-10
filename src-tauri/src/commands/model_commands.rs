@@ -36,34 +36,85 @@ pub struct ModelDownloadProgress {
     pub error: Option<String>,
 }
 
+pub fn canonical_engine_name(engine: &str) -> &'static str {
+    let clean = engine.trim().to_lowercase();
+    match clean.as_str() {
+        "piper" | "piper_tts" => "piper",
+        "pocket" | "pocket_tts" => "pocket_tts",
+        "rapid_ocr" | "rapidocr" => "rapid_ocr",
+        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => "pp_ocrv6",
+        "pp_doclayout" | "doclayout" => "pp_doclayout",
+        "mirage" | "mirage_ocr" => "mirage",
+        "whistle" | "whistle_stt" => "whistle",
+        "opus_mt" | "opus_mt_translator" | "opus" => "opus_mt",
+        _ => "models",
+    }
+}
+
 pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManager) -> PathBuf {
     let app_settings = settings_manager.get();
+    let canonical = engine.trim().to_lowercase();
+    let c_engine = match canonical.as_str() {
+        "piper" | "piper_tts" => "piper",
+        "pocket" | "pocket_tts" => "pocket_tts",
+        "rapid_ocr" | "rapidocr" => "rapid_ocr",
+        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => "pp_ocrv6",
+        "pp_doclayout" | "doclayout" => "pp_doclayout",
+        "mirage" | "mirage_ocr" => "mirage",
+        "whistle" | "whistle_stt" => "whistle",
+        "opus_mt" | "opus_mt_translator" | "opus" => "opus_mt",
+        other => other,
+    };
 
-    match engine {
-        "piper" | "piper_tts" => {
-            let user_dir = app_settings.tts.piper_models_dir.trim();
-            if !user_dir.is_empty() {
-                let p = PathBuf::from(user_dir);
-                if p.exists() {
-                    return p;
-                }
-            }
-            let candidates = [
-                PathBuf::from("models/piper"),
-                PathBuf::from("models/tts/piper"),
-                PathBuf::from("../models/piper"),
-            ];
-            for c in &candidates {
-                if c.exists() {
-                    return c.clone();
-                }
-            }
-            PathBuf::from("models/piper")
+    // 1. Sprawdź specyficzny katalog w ustawieniach (override użytkownika)
+    let user_override = match c_engine {
+        "piper" => app_settings.tts.piper_models_dir.trim(),
+        "pocket_tts" => app_settings.tts.pocket_models_dir.trim(),
+        "rapid_ocr" => app_settings.ocr.rapid_ocr_models_dir.trim(),
+        "pp_ocrv6" => app_settings.ocr.pp_ocrv6_models_dir.trim(),
+        "opus_mt" => app_settings.translation.opus_models_dir.trim(),
+        "whistle" => app_settings.speech.whistle_models_dir.trim(),
+        _ => "",
+    };
+    if !user_override.is_empty() {
+        return PathBuf::from(user_override);
+    }
+
+    // 2. Jeśli zdefiniowano globalny katalog modeli, sprawdź go
+    let global_dir = app_settings.global_models_dir.trim();
+    if !global_dir.is_empty() {
+        let candidate = PathBuf::from(global_dir).join(c_engine);
+        if candidate.exists() {
+            return candidate;
         }
-        "pocket" | "pocket_tts" => PathBuf::from("models/pocket_tts"),
-        "rapid_ocr" => PathBuf::from("models/rapid_ocr"),
-        "mirage" | "mirage_ocr" => PathBuf::from("models/mirage"),
-        _ => PathBuf::from("models").join(engine),
+    }
+
+    // 3. Sprawdź standardowe katalogi lokalne obok aplikacji
+    let local_candidates = [
+        PathBuf::from(format!("models/{}", c_engine)),
+        PathBuf::from(format!("models/tts/{}", c_engine)),
+        PathBuf::from(format!("../models/{}", c_engine)),
+        PathBuf::from(format!("plugins/{}", c_engine)),
+    ];
+    for c in &local_candidates {
+        if c.exists() {
+            return c.clone();
+        }
+    }
+
+    // 4. Sprawdź AppData użytkownika (%LOCALAPPDATA%/visiglot/models/{engine})
+    if let Some(local_data) = dirs::data_local_dir() {
+        let appdata_candidate = local_data.join("visiglot").join("models").join(c_engine);
+        if appdata_candidate.exists() {
+            return appdata_candidate;
+        }
+    }
+
+    // 5. Fallback: jeśli ustawiono globalny katalog, twórz w nim podfolder; w przeciwnym razie w models/{engine}
+    if !global_dir.is_empty() {
+        PathBuf::from(global_dir).join(c_engine)
+    } else {
+        PathBuf::from("models").join(c_engine)
     }
 }
 
@@ -113,6 +164,24 @@ pub fn parse_piper_voice_id(model_id: &str) -> (String, String, String, String) 
     }
 }
 
+pub fn check_file_info(path: &Path) -> ModelFileInfo {
+    let exists = path.is_file();
+    let size_bytes = if exists {
+        path.metadata().ok().map(|m| m.len())
+    } else {
+        None
+    };
+    ModelFileInfo {
+        file_name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string(),
+        exists,
+        size_bytes,
+    }
+}
+
 #[tauri::command]
 pub async fn check_model_status(
     engine: String,
@@ -120,81 +189,240 @@ pub async fn check_model_status(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<ModelStatus, String> {
     let dir = resolve_engine_models_dir(&engine, settings_manager.inner());
+    let canonical = engine.trim().to_lowercase();
 
-    match engine.as_str() {
+    match canonical.as_str() {
         "piper" | "piper_tts" => {
             let voice = if model_id.trim().is_empty() {
-                "pl_PL-gosia-medium"
+                let s = settings_manager.get();
+                if s.tts.piper_voice.is_empty() {
+                    "pl_PL-gosia-medium".to_string()
+                } else {
+                    s.tts.piper_voice
+                }
             } else {
-                model_id.trim()
+                model_id.trim().to_string()
             };
 
             let onnx_name = format!("{}.onnx", voice);
             let json_name = format!("{}.onnx.json", voice);
 
-            let onnx_path = dir.join(&onnx_name);
-            let json_path = dir.join(&json_name);
+            let f1 = check_file_info(&dir.join(&onnx_name));
+            let f2 = check_file_info(&dir.join(&json_name));
 
-            let onnx_exists = onnx_path.is_file();
-            let json_exists = json_path.is_file();
-
-            let onnx_size = if onnx_exists {
-                onnx_path.metadata().ok().map(|m| m.len())
-            } else {
-                None
-            };
-
-            let json_size = if json_exists {
-                json_path.metadata().ok().map(|m| m.len())
-            } else {
-                None
-            };
-
-            let total_size = onnx_size.unwrap_or(0) + json_size.unwrap_or(0);
+            let total_size = f1.size_bytes.unwrap_or(0) + f2.size_bytes.unwrap_or(0);
             let binary = find_piper_exe(&dir);
-
-            let files = vec![
-                ModelFileInfo {
-                    file_name: onnx_name,
-                    exists: onnx_exists,
-                    size_bytes: onnx_size,
-                },
-                ModelFileInfo {
-                    file_name: json_name,
-                    exists: json_exists,
-                    size_bytes: json_size,
-                },
-            ];
 
             Ok(ModelStatus {
                 engine,
-                model_id: voice.to_string(),
-                installed: onnx_exists && json_exists,
+                model_id: voice,
+                installed: f1.exists && f2.exists,
                 destination_dir: dir.to_string_lossy().to_string(),
-                files,
+                files: vec![f1, f2],
                 total_size_bytes: total_size,
                 has_binary: binary.is_some(),
                 binary_name: binary.map(|b| b.file_name().unwrap_or_default().to_string_lossy().to_string()),
             })
         }
         "pocket" | "pocket_tts" => {
-            let tier = if model_id.trim().is_empty() { "18.2m" } else { model_id.trim() };
+            let tier = if model_id.trim().is_empty() {
+                let s = settings_manager.get();
+                if s.tts.pocket_tier.is_empty() {
+                    "18.2m".to_string()
+                } else {
+                    s.tts.pocket_tier
+                }
+            } else {
+                model_id.trim().to_string()
+            };
             let file_name = format!("pocket_{}.safetensors", tier);
-            let file_path = dir.join(&file_name);
-            let exists = file_path.is_file();
-            let size = if exists { file_path.metadata().ok().map(|m| m.len()) } else { None };
+            let f = check_file_info(&dir.join(&file_name));
 
             Ok(ModelStatus {
                 engine,
-                model_id: tier.to_string(),
-                installed: exists,
+                model_id: tier,
+                installed: f.exists,
                 destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![ModelFileInfo {
-                    file_name,
-                    exists,
-                    size_bytes: size,
-                }],
-                total_size_bytes: size.unwrap_or(0),
+                files: vec![f.clone()],
+                total_size_bytes: f.size_bytes.unwrap_or(0),
+                has_binary: true,
+                binary_name: None,
+            })
+        }
+        "rapid_ocr" | "rapidocr" => {
+            let f_det = check_file_info(&dir.join("PP-OCRv6_det_small.onnx"));
+            let f_rec = check_file_info(&dir.join("PP-OCRv6_rec_small.onnx"));
+            let f_dict = check_file_info(&dir.join("ppocrv6_dict.txt"));
+
+            let installed = f_det.exists && f_rec.exists;
+            let total_size = f_det.size_bytes.unwrap_or(0)
+                + f_rec.size_bytes.unwrap_or(0)
+                + f_dict.size_bytes.unwrap_or(0);
+
+            Ok(ModelStatus {
+                engine,
+                model_id: if model_id.trim().is_empty() { "ppocrv6-small".to_string() } else { model_id },
+                installed,
+                destination_dir: dir.to_string_lossy().to_string(),
+                files: vec![f_det, f_rec, f_dict],
+                total_size_bytes: total_size,
+                has_binary: true,
+                binary_name: None,
+            })
+        }
+        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
+            let tier = if model_id.trim().is_empty() {
+                let s = settings_manager.get();
+                if s.ocr.pp_ocrv6_tier.is_empty() {
+                    "small".to_string()
+                } else {
+                    s.ocr.pp_ocrv6_tier
+                }
+            } else {
+                model_id.trim().to_string()
+            };
+
+            // Sprawdzamy konwencję RapidOCR (PP-OCRv6_det_{tier}.onnx) lub Paddle (ppocrv6_{tier}_det.onnx)
+            let det_alt1 = dir.join(format!("PP-OCRv6_det_{}.onnx", tier));
+            let det_alt2 = dir.join(format!("ppocrv6_{}_det.onnx", tier));
+            let rec_alt1 = dir.join(format!("PP-OCRv6_rec_{}.onnx", tier));
+            let rec_alt2 = dir.join(format!("ppocrv6_{}_rec.onnx", tier));
+            let dict_p = dir.join("ppocrv6_dict.txt");
+
+            let f_det = if det_alt1.is_file() {
+                check_file_info(&det_alt1)
+            } else {
+                check_file_info(&det_alt2)
+            };
+            let f_rec = if rec_alt1.is_file() {
+                check_file_info(&rec_alt1)
+            } else {
+                check_file_info(&rec_alt2)
+            };
+            let f_dict = check_file_info(&dict_p);
+
+            let installed = f_det.exists && f_rec.exists;
+            let total_size = f_det.size_bytes.unwrap_or(0)
+                + f_rec.size_bytes.unwrap_or(0)
+                + f_dict.size_bytes.unwrap_or(0);
+
+            Ok(ModelStatus {
+                engine,
+                model_id: tier,
+                installed,
+                destination_dir: dir.to_string_lossy().to_string(),
+                files: vec![f_det, f_rec, f_dict],
+                total_size_bytes: total_size,
+                has_binary: true,
+                binary_name: None,
+            })
+        }
+        "pp_doclayout" | "doclayout" => {
+            let f1 = check_file_info(&dir.join("pp_doclayout_s.onnx"));
+            let f2 = check_file_info(&dir.join("pp_doclayout.onnx"));
+            let active = if f1.exists { f1 } else { f2 };
+
+            Ok(ModelStatus {
+                engine,
+                model_id: "pp_doclayout_s".to_string(),
+                installed: active.exists,
+                destination_dir: dir.to_string_lossy().to_string(),
+                total_size_bytes: active.size_bytes.unwrap_or(0),
+                files: vec![active],
+                has_binary: true,
+                binary_name: None,
+            })
+        }
+        "mirage" | "mirage_ocr" => {
+            let s = settings_manager.get();
+            let model_path = if !s.ocr.mirage_model_path.trim().is_empty() {
+                PathBuf::from(s.ocr.mirage_model_path.trim())
+            } else {
+                dir.join("mirage.cact")
+            };
+            let dll_path = if !s.ocr.mirage_dll_path.trim().is_empty() {
+                PathBuf::from(s.ocr.mirage_dll_path.trim())
+            } else {
+                dir.join("libcactus.dll")
+            };
+
+            let f_model = check_file_info(&model_path);
+            let f_dll = check_file_info(&dll_path);
+            let dll_exists = f_dll.exists;
+            let installed = f_model.exists && dll_exists;
+            let total_size = f_model.size_bytes.unwrap_or(0) + f_dll.size_bytes.unwrap_or(0);
+
+            Ok(ModelStatus {
+                engine,
+                model_id: "mirage".to_string(),
+                installed,
+                destination_dir: dir.to_string_lossy().to_string(),
+                files: vec![f_model, f_dll],
+                total_size_bytes: total_size,
+                has_binary: dll_exists,
+                binary_name: Some("libcactus.dll".to_string()),
+            })
+        }
+        "whistle" | "whistle_stt" => {
+            let s = settings_manager.get();
+            let model_path = if !s.speech.whistle_model_path.trim().is_empty() {
+                PathBuf::from(s.speech.whistle_model_path.trim())
+            } else {
+                dir.join("whistle.cact")
+            };
+            let dll_path = if !s.speech.whistle_dll_path.trim().is_empty() {
+                PathBuf::from(s.speech.whistle_dll_path.trim())
+            } else {
+                dir.join("libcactus.dll")
+            };
+
+            let f_model = check_file_info(&model_path);
+            let f_dll = check_file_info(&dll_path);
+            let dll_exists = f_dll.exists;
+            let installed = f_model.exists && dll_exists;
+            let total_size = f_model.size_bytes.unwrap_or(0) + f_dll.size_bytes.unwrap_or(0);
+
+            Ok(ModelStatus {
+                engine,
+                model_id: "whistle".to_string(),
+                installed,
+                destination_dir: dir.to_string_lossy().to_string(),
+                files: vec![f_model, f_dll],
+                total_size_bytes: total_size,
+                has_binary: dll_exists,
+                binary_name: Some("libcactus.dll".to_string()),
+            })
+        }
+        "opus_mt" | "opus_mt_translator" | "opus" => {
+            let mut files = Vec::new();
+            let mut total_size = 0u64;
+            if dir.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_file() {
+                            let f = check_file_info(&path);
+                            total_size += f.size_bytes.unwrap_or(0);
+                            files.push(f);
+                        } else if path.is_dir() {
+                            files.push(ModelFileInfo {
+                                file_name: path.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                                exists: true,
+                                size_bytes: None,
+                            });
+                        }
+                    }
+                }
+            }
+            let installed = !files.is_empty();
+
+            Ok(ModelStatus {
+                engine,
+                model_id: if model_id.trim().is_empty() { "opus-mt".to_string() } else { model_id },
+                installed,
+                destination_dir: dir.to_string_lossy().to_string(),
+                files,
+                total_size_bytes: total_size,
                 has_binary: true,
                 binary_name: None,
             })
@@ -381,10 +609,17 @@ pub async fn download_model(
         .build()
         .map_err(|e| format!("Błąd tworzenia klienta HTTP: {}", e))?;
 
-    match engine.as_str() {
+    let canonical = engine.trim().to_lowercase();
+
+    match canonical.as_str() {
         "piper" | "piper_tts" => {
             let voice = if model_id.trim().is_empty() {
-                "pl_PL-gosia-medium".to_string()
+                let s = settings_manager.get();
+                if s.tts.piper_voice.is_empty() {
+                    "pl_PL-gosia-medium".to_string()
+                } else {
+                    s.tts.piper_voice
+                }
             } else {
                 model_id.trim().to_string()
             };
@@ -469,7 +704,12 @@ pub async fn download_model(
             check_model_status(engine, voice, settings_manager).await
         }
         "pocket" | "pocket_tts" => {
-            let tier = if model_id.trim().is_empty() { "18.2m" } else { model_id.trim() };
+            let tier = if model_id.trim().is_empty() {
+                let s = settings_manager.get();
+                if s.tts.pocket_tier.is_empty() { "18.2m".to_string() } else { s.tts.pocket_tier }
+            } else {
+                model_id.trim().to_string()
+            };
             let file_name = format!("pocket_{}.safetensors", tier);
             let target_path = dir.join(&file_name);
 
@@ -478,8 +718,61 @@ pub async fn download_model(
                 file_name
             );
 
-            download_file_with_progress(&client, &url, &target_path, &engine, tier, &app_handle).await?;
-            check_model_status(engine, tier.to_string(), settings_manager).await
+            download_file_with_progress(&client, &url, &target_path, &engine, &tier, &app_handle).await?;
+            check_model_status(engine, tier, settings_manager).await
+        }
+        "rapid_ocr" | "rapidocr" => {
+            let det_path = dir.join("PP-OCRv6_det_small.onnx");
+            let rec_path = dir.join("PP-OCRv6_rec_small.onnx");
+            let dict_path = dir.join("ppocrv6_dict.txt");
+
+            let det_url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx";
+            let rec_url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx";
+            let dict_url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/master/paddle/PP-OCRv6/rec/PP-OCRv6_rec_small/ppocrv6_dict.txt";
+
+            download_file_with_progress(&client, det_url, &det_path, &engine, "ppocrv6-small", &app_handle).await?;
+            download_file_with_progress(&client, rec_url, &rec_path, &engine, "ppocrv6-small", &app_handle).await?;
+            download_file_with_progress(&client, dict_url, &dict_path, &engine, "ppocrv6-small", &app_handle).await?;
+
+            check_model_status(engine, "ppocrv6-small".to_string(), settings_manager).await
+        }
+        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
+            let tier = if model_id.trim().is_empty() {
+                let s = settings_manager.get();
+                if s.ocr.pp_ocrv6_tier.is_empty() { "small".to_string() } else { s.ocr.pp_ocrv6_tier }
+            } else {
+                model_id.trim().to_string()
+            };
+
+            let (det_remote, rec_remote) = match tier.as_str() {
+                "tiny" => ("PP-OCRv6_det_tiny.onnx", "PP-OCRv6_rec_tiny.onnx"),
+                "medium" => ("PP-OCRv6_det_medium.onnx", "PP-OCRv6_rec_medium.onnx"),
+                _ => ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"),
+            };
+
+            let det_url = format!("https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/det/{}", det_remote);
+            let rec_url = format!("https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.0/onnx/PP-OCRv6/rec/{}", rec_remote);
+            let dict_url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/master/paddle/PP-OCRv6/rec/PP-OCRv6_rec_small/ppocrv6_dict.txt";
+
+            let target_det = dir.join(det_remote);
+            let target_rec = dir.join(rec_remote);
+            let target_dict = dir.join("ppocrv6_dict.txt");
+
+            download_file_with_progress(&client, &det_url, &target_det, &engine, &tier, &app_handle).await?;
+            download_file_with_progress(&client, &rec_url, &target_rec, &engine, &tier, &app_handle).await?;
+            download_file_with_progress(&client, dict_url, &target_dict, &engine, &tier, &app_handle).await?;
+
+            // Tworzymy również aliasy pod standardową nazwę pliku wtyczki pp_ocrv6
+            let alias_det = dir.join(format!("ppocrv6_{}_det.onnx", tier));
+            let alias_rec = dir.join(format!("ppocrv6_{}_rec.onnx", tier));
+            if !alias_det.exists() && target_det.exists() {
+                let _ = std::fs::copy(&target_det, &alias_det);
+            }
+            if !alias_rec.exists() && target_rec.exists() {
+                let _ = std::fs::copy(&target_rec, &alias_rec);
+            }
+
+            check_model_status(engine, tier, settings_manager).await
         }
         _ => Err(format!("Nieobsługiwany silnik do pobrania: {}", engine)),
     }
@@ -490,9 +783,17 @@ pub async fn open_models_folder(
     engine: Option<String>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
+    let app_settings = settings_manager.get();
     let dir = match engine.as_deref() {
-        Some(e) => resolve_engine_models_dir(e, settings_manager.inner()),
-        None => PathBuf::from("models"),
+        Some(e) if !e.trim().is_empty() => resolve_engine_models_dir(e, settings_manager.inner()),
+        _ => {
+            let global = app_settings.global_models_dir.trim();
+            if !global.is_empty() {
+                PathBuf::from(global)
+            } else {
+                PathBuf::from("models")
+            }
+        }
     };
 
     let _ = std::fs::create_dir_all(&dir);

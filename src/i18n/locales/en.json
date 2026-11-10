@@ -238,7 +238,14 @@
     "hotkeyCard": "Global Hotkeys",
     "saveSettings": "Save Settings",
     "savedSuccess": "Settings saved",
-    "saveError": "Failed to save settings: {{error}}"
+    "saveError": "Failed to save settings: {{error}}",
+    "globalModelsDir": "Global models directory",
+    "globalModelsDirDesc": "Shared folder for all local AI weights (TTS, OCR, Translation). If left empty, uses default ./models/ with fallback to AppData.",
+    "openModelsFolder": "Open models folder",
+    "modelInstalled": "Model installed",
+    "modelMissing": "Model download required",
+    "downloadModel": "Download model",
+    "downloadAgain": "Download again"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe executable.",

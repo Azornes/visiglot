@@ -79,6 +79,7 @@ import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } fr
 import { getLocaleFlagIcon } from '../FlagIcons';
 import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
+import { ModelStatusCard } from '../common/ModelStatusCard';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import {
@@ -86,6 +87,7 @@ import {
   switchLlmProvider,
   resetLlmProviderToDefault,
   extractLlmProfile,
+  type SettingsSectionKey,
 } from '../../utils/settings';
 import { ThemePickerDropdown } from './ThemePickerDropdown';
 import { FontPickerDropdown, FontStylePickerDropdown, type FontStyleOption } from './FontPickerDropdown';
@@ -135,6 +137,7 @@ const DEFAULT_TTS_SETTINGS: TtsSettings = {
   piper_voice: 'pl_PL-gosia-medium',
   piper_models_dir: '',
   pocket_tier: '18.2m',
+  pocket_models_dir: '',
 };
 
 const DEFAULT_LLM_SETTINGS: LlmSettings = {
@@ -1259,7 +1262,7 @@ export const SettingsView = ({
   };
 
   const updateSetting = useCallback(
-    <S extends keyof AppSettings, K extends keyof AppSettings[S]>(
+    <S extends SettingsSectionKey, K extends keyof AppSettings[S]>(
       section: S,
       key: K,
       value: AppSettings[S][K]
@@ -1270,7 +1273,7 @@ export const SettingsView = ({
   );
 
   const updateSection = useCallback(
-    <S extends keyof AppSettings>(section: S, patch: Partial<AppSettings[S]>) => {
+    <S extends SettingsSectionKey>(section: S, patch: Partial<AppSettings[S]>) => {
       setFormData((prev) => {
         if (section === 'llm') {
           const currentLlm = (prev.llm || {}) as LlmSettings;
@@ -2102,14 +2105,33 @@ export const SettingsView = ({
   }, [checkModelStatus]);
 
   useEffect(() => {
-    if (formData.tts.active_provider === 'piper_tts') {
-      const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
-      checkModelStatus('piper_tts', voice);
-    } else if (formData.tts.active_provider === 'pocket_tts') {
-      const tier = formData.tts.pocket_tier || '18.2m';
-      checkModelStatus('pocket_tts', tier);
-    }
-  }, [formData.tts.active_provider, formData.tts.piper_voice, formData.tts.pocket_tier, checkModelStatus]);
+    const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
+    checkModelStatus('piper_tts', voice);
+
+    const tier = formData.tts.pocket_tier || '18.2m';
+    checkModelStatus('pocket_tts', tier);
+
+    checkModelStatus('rapid_ocr', 'ppocrv6-small');
+
+    const ppocrTier = formData.ocr.pp_ocrv6_tier || 'small';
+    checkModelStatus('pp_ocrv6', ppocrTier);
+
+    checkModelStatus('mirage_ocr', 'mirage');
+    checkModelStatus('whistle_stt', 'whistle');
+    checkModelStatus('opus_mt_translator', 'opus-mt');
+  }, [
+    formData.tts.piper_voice,
+    formData.tts.pocket_tier,
+    formData.ocr.pp_ocrv6_tier,
+    formData.tts.piper_models_dir,
+    formData.tts.pocket_models_dir,
+    formData.ocr.rapid_ocr_models_dir,
+    formData.ocr.pp_ocrv6_models_dir,
+    formData.translation.opus_models_dir,
+    formData.speech.whistle_models_dir,
+    formData.global_models_dir,
+    checkModelStatus,
+  ]);
 
   useEffect(() => {
     const loadVoices = () => {
@@ -3561,6 +3583,37 @@ export const SettingsView = ({
                   }
                 />
               </SettingSection>
+
+              <SettingSection title="Modele AI i Pamięć Lokalna">
+                <SettingRow
+                  label="Główny katalog modeli (opcjonalny)"
+                  description="Wspólny folder dla wszystkich lokalnych wag sztucznej inteligencji (TTS, OCR, tłumaczenia). Jeśli pozostawisz puste, program używa domyślnego folderu ./models/ z fallbackiem na dane aplikacji."
+                  control={
+                    <div className="flex items-center gap-2 w-full max-w-md">
+                      <input
+                        type="text"
+                        value={formData.global_models_dir || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormData((prev) => ({ ...prev, global_models_dir: val }));
+                          onUpdateSettings({ ...formData, global_models_dir: val });
+                        }}
+                        placeholder="Domyślnie: ./models/ lub AppData"
+                        className="form-input text-xs w-full font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => api.openModelsFolder()}
+                        className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shrink-0"
+                        title="Otwórz główny folder modeli w Eksploratorze Windows"
+                      >
+                        <FolderOpen size={13} />
+                        <span>Otwórz</span>
+                      </button>
+                    </div>
+                  }
+                />
+              </SettingSection>
             </div>
           )}
 
@@ -4780,25 +4833,26 @@ export const SettingsView = ({
                   }
 
                   if (activeOcrId === 'pp_ocrv6' || activeOcrId === 'rapid_ocr') {
+                    const engineKey = activeOcrId === 'pp_ocrv6' ? 'pp_ocrv6' : 'rapid_ocr';
+                    const modelId = activeOcrId === 'pp_ocrv6' ? (formData.ocr.pp_ocrv6_tier || 'small') : 'ppocrv6-small';
+                    const key = `${engineKey}:${modelId}`;
                     return (
-                      <div className="px-4 py-3 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <Cpu size={15} className="text-[var(--accent)] shrink-0" />
-                          <span>
-                            Neuronowy model <strong>PaddlePaddle / RapidOCR (ONNX)</strong> — 100% lokalny, ultra-dokładny dla języków azjatyckich i łacińskich.
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('rapid_ocr')}
-                            className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                          >
-                            <Settings size={12} />
-                            <span>Ustawienia wtyczki RapidOCR</span>
-                            <ArrowRight size={11} />
-                          </button>
-                        </div>
+                      <div className="p-4 border-t border-[var(--border)]/35">
+                        <ModelStatusCard
+                          engine={engineKey}
+                          modelId={modelId}
+                          title={activeOcrId === 'pp_ocrv6' ? `PP-OCRv6 (${modelId})` : 'RapidOCR (PP-OCRv6 Small)'}
+                          description="Lokalny neuronowy model OCR wykorzystujący wagi ONNX Runtime do precyzyjnego rozpoznawania tekstu w 100% offline."
+                          status={modelStatuses[key]}
+                          isDownloading={modelDownloading[key]}
+                          progress={modelProgresses[key]}
+                          onDownload={() => handleDownloadModel(engineKey, modelId)}
+                          onOpenFolder={() => api.openModelsFolder(engineKey)}
+                          modelsDir={activeOcrId === 'pp_ocrv6' ? formData.ocr.pp_ocrv6_models_dir : formData.ocr.rapid_ocr_models_dir}
+                          onModelsDirChange={(val) => updateSetting('ocr', activeOcrId === 'pp_ocrv6' ? 'pp_ocrv6_models_dir' : 'rapid_ocr_models_dir', val)}
+                          dirLabel={`Katalog modeli ${activeOcrId === 'pp_ocrv6' ? 'PP-OCRv6' : 'RapidOCR'} (opcjonalnie):`}
+                          dirPlaceholder={`Automatycznie: models/${engineKey}/ lub AppData`}
+                        />
                       </div>
                     );
                   }
@@ -7121,139 +7175,23 @@ export const SettingsView = ({
                   if (isPiper) {
                     const currentVoice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
                     const statusKey = `piper_tts:${currentVoice}`;
-                    const status = modelStatuses[statusKey];
-                    const isDownloading = modelDownloading[statusKey] || false;
-                    const progress = modelProgresses[statusKey];
-
-                    if (isDownloading) {
-                      return (
-                        <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)] text-xs space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <RefreshCw size={14} className="animate-spin text-[var(--accent)]" />
-                              <span className="font-medium text-[var(--fg-heading)]">
-                                Pobieranie modelu Piper ({currentVoice}) z Hugging Face...
-                              </span>
-                            </div>
-                            <span className="font-mono text-xs text-[var(--fg-dim)]">
-                              {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
-                            </span>
-                          </div>
-                          <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
-                            <div
-                              className="h-full bg-[var(--accent)] transition-all duration-200"
-                              style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                            <span className="truncate max-w-[280px]">{progress?.file_name || 'Przygotowywanie...'}</span>
-                            {progress && progress.total_bytes > 0 && (
-                              <span>
-                                {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (status?.installed) {
-                      return (
-                        <div className="px-4 py-3.5 border-t border-[var(--border)]/35 text-xs space-y-2.5 bg-emerald-500/5">
-                          <div className="flex items-start gap-2.5">
-                            <div className="p-1.5 rounded shrink-0 mt-0.5 bg-emerald-500/15 text-emerald-400">
-                              <CheckCircle2 size={16} />
-                            </div>
-                            <div className="space-y-1">
-                              <div className="font-semibold flex items-center gap-2 flex-wrap">
-                                <span className="text-[var(--fg-heading)]">Piper Neural TTS ({currentVoice})</span>
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Model zainstalowany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB)
-                                </span>
-                              </div>
-                              <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                                Lokalny lektor neuronowy VITS jest gotowy do syntezy mowy w 100% offline z naturalną intonacją.
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                            <button
-                              type="button"
-                              onClick={() => api.openModelsFolder('piper_tts')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                            >
-                              <FolderOpen size={13} />
-                              <span>Folder modeli</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadModel('piper_tts', currentVoice)}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                              title="Pobierz ponownie model z Hugging Face"
-                            >
-                              <Download size={13} />
-                              <span>Pobierz ponownie</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigateToPluginSettings('piper_tts')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
-                            >
-                              <Settings size={13} />
-                              <span>Zarządzaj wtyczką Piper</span>
-                              <ArrowRight size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    }
-
                     return (
-                      <div className="px-4 py-3.5 border-t border-amber-500/25 text-xs space-y-2.5 bg-amber-500/10">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-amber-500/20 text-amber-300">
-                            <Download size={16} />
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className="text-amber-200">Piper Neural TTS ({currentVoice})</span>
-                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                Wymagane pobranie modelu (~63 MB)
-                              </span>
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              Wybrany głos Piper nie został jeszcze pobrany na dysk. Kliknij przycisk poniżej, aby pobrać go automatycznie lub przełącz na wbudowany syntezator systemowy Web Speech.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadModel('piper_tts', currentVoice)}
-                            className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 font-medium shadow-sm"
-                          >
-                            <Download size={13} />
-                            <span>Pobierz model (1 kliknięcie, ~63 MB)</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Web Speech (Darmowy)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('piper_tts')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                          >
-                            <Settings size={13} />
-                            <span>Ustawienia wtyczki Piper</span>
-                            <ArrowRight size={12} />
-                          </button>
-                        </div>
+                      <div className="p-4 border-t border-[var(--border)]/35">
+                        <ModelStatusCard
+                          engine="piper_tts"
+                          modelId={currentVoice}
+                          title={`Piper Neural TTS (${currentVoice})`}
+                          description="Lokalny lektor neuronowy VITS w 100% offline z naturalną intonacją oraz automatyczną binarką piper.exe."
+                          status={modelStatuses[statusKey]}
+                          isDownloading={modelDownloading[statusKey]}
+                          progress={modelProgresses[statusKey]}
+                          onDownload={() => handleDownloadModel('piper_tts', currentVoice)}
+                          onOpenFolder={() => api.openModelsFolder('piper_tts')}
+                          modelsDir={formData.tts.piper_models_dir}
+                          onModelsDirChange={(val) => updateSetting('tts', 'piper_models_dir', val)}
+                          dirLabel="Katalog modeli Piper ONNX (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/piper/ lub AppData"
+                        />
                       </div>
                     );
                   }
@@ -7261,130 +7199,23 @@ export const SettingsView = ({
                   if (isPocket) {
                     const currentTier = formData.tts.pocket_tier || '18.2m';
                     const statusKey = `pocket_tts:${currentTier}`;
-                    const status = modelStatuses[statusKey];
-                    const isDownloading = modelDownloading[statusKey] || false;
-                    const progress = modelProgresses[statusKey];
-
-                    if (isDownloading) {
-                      return (
-                        <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)] text-xs space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <RefreshCw size={14} className="animate-spin text-[var(--accent)]" />
-                              <span className="font-medium text-[var(--fg-heading)]">
-                                Pobieranie wag Pocket TTS ({currentTier})...
-                              </span>
-                            </div>
-                            <span className="font-mono text-xs text-[var(--fg-dim)]">
-                              {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
-                            </span>
-                          </div>
-                          <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
-                            <div
-                              className="h-full bg-[var(--accent)] transition-all duration-200"
-                              style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                            <span className="truncate max-w-[280px]">{progress?.file_name || 'Przygotowywanie...'}</span>
-                            {progress && progress.total_bytes > 0 && (
-                              <span>
-                                {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (status?.installed) {
-                      return (
-                        <div className="px-4 py-3.5 border-t border-[var(--border)]/35 text-xs space-y-2.5 bg-emerald-500/5">
-                          <div className="flex items-start gap-2.5">
-                            <div className="p-1.5 rounded shrink-0 mt-0.5 bg-emerald-500/15 text-emerald-400">
-                              <CheckCircle2 size={16} />
-                            </div>
-                            <div className="space-y-1">
-                              <div className="font-semibold flex items-center gap-2 flex-wrap">
-                                <span className="text-[var(--fg-heading)]">Pocket TTS ({currentTier})</span>
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Model zainstalowany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB)
-                                </span>
-                              </div>
-                              <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                                Ultralekki model Kyutai Labs jest gotowy do syntezy mowy na urządzeniu.
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                            <button
-                              type="button"
-                              onClick={() => api.openModelsFolder('pocket_tts')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                            >
-                              <FolderOpen size={13} />
-                              <span>Folder modeli</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigateToPluginSettings('pocket_tts')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
-                            >
-                              <Settings size={13} />
-                              <span>Zarządzaj wtyczką Pocket TTS</span>
-                              <ArrowRight size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    }
-
                     return (
-                      <div className="px-4 py-3.5 border-t border-amber-500/25 text-xs space-y-2.5 bg-amber-500/10">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-amber-500/20 text-amber-300">
-                            <Download size={16} />
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className="text-amber-200">Pocket TTS ({currentTier})</span>
-                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                Wymagane pobranie wag
-                              </span>
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              Wagi modelu Pocket TTS nie zostały jeszcze pobrane. Pobierz wagi lektora lub skorzystaj z systemowego Web Speech.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadModel('pocket_tts', currentTier)}
-                            className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 font-medium shadow-sm"
-                          >
-                            <Download size={13} />
-                            <span>Pobierz wagi ({currentTier})</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Web Speech (Darmowy)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('pocket_tts')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                          >
-                            <Settings size={13} />
-                            <span>Ustawienia wtyczki Pocket TTS</span>
-                            <ArrowRight size={12} />
-                          </button>
-                        </div>
+                      <div className="p-4 border-t border-[var(--border)]/35">
+                        <ModelStatusCard
+                          engine="pocket_tts"
+                          modelId={currentTier}
+                          title={`Pocket TTS (${currentTier})`}
+                          description="Ultralekki model Kyutai Labs w formacie Safetensors do lokalnej syntezy mowy bezpośrednio na urządzeniu."
+                          status={modelStatuses[statusKey]}
+                          isDownloading={modelDownloading[statusKey]}
+                          progress={modelProgresses[statusKey]}
+                          onDownload={() => handleDownloadModel('pocket_tts', currentTier)}
+                          onOpenFolder={() => api.openModelsFolder('pocket_tts')}
+                          modelsDir={formData.tts.pocket_models_dir}
+                          onModelsDirChange={(val) => updateSetting('tts', 'pocket_models_dir', val)}
+                          dirLabel="Katalog modeli Pocket TTS (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/pocket_tts/ lub AppData"
+                        />
                       </div>
                     );
                   }
@@ -8488,8 +8319,8 @@ export const SettingsView = ({
                       </div>
                     )}
 
-                    {/* PP-OCRv6 / Rapid OCR */}
-                    {(activePluginDetail.id === 'pp_ocrv6' || activePluginDetail.id === 'rapid_ocr') && (
+                    {/* PP-OCRv6 */}
+                    {activePluginDetail.id === 'pp_ocrv6' && (
                       <div className="p-4 space-y-3">
                         <div>
                           <label className="font-medium text-[var(--fg-heading)] block mb-1">
@@ -8505,21 +8336,42 @@ export const SettingsView = ({
                             <option value="medium">Medium (~135 MB, maksymalna precyzja)</option>
                           </select>
                         </div>
-                        <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">
-                            Katalog modeli PP-OCRv6 (opcjonalnie):
-                          </label>
-                          <input
-                            type="text"
-                            value={formData.ocr.pp_ocrv6_models_dir || ''}
-                            onChange={(e) => updateSetting('ocr', 'pp_ocrv6_models_dir', e.target.value)}
-                            className="form-input text-xs w-full font-mono"
-                            placeholder="Automatycznie: models/pp_ocrv6/"
-                          />
-                          <p className="text-[11px] text-[var(--fg-dim)] mt-1">
-                            Domyślnie przeszukuje folder models/pp_ocrv6/ lub plugins/.
-                          </p>
-                        </div>
+                        <ModelStatusCard
+                          engine="pp_ocrv6"
+                          modelId={formData.ocr.pp_ocrv6_tier || 'small'}
+                          title={`PP-OCRv6 (${formData.ocr.pp_ocrv6_tier || 'small'})`}
+                          description="Natywna biblioteka ONNX Runtime wykonująca detekcję i rozpoznawanie tekstu."
+                          status={modelStatuses[`pp_ocrv6:${formData.ocr.pp_ocrv6_tier || 'small'}`]}
+                          isDownloading={modelDownloading[`pp_ocrv6:${formData.ocr.pp_ocrv6_tier || 'small'}`]}
+                          progress={modelProgresses[`pp_ocrv6:${formData.ocr.pp_ocrv6_tier || 'small'}`]}
+                          onDownload={() => handleDownloadModel('pp_ocrv6', formData.ocr.pp_ocrv6_tier || 'small')}
+                          onOpenFolder={() => api.openModelsFolder('pp_ocrv6')}
+                          modelsDir={formData.ocr.pp_ocrv6_models_dir}
+                          onModelsDirChange={(val) => updateSetting('ocr', 'pp_ocrv6_models_dir', val)}
+                          dirLabel="Katalog modeli PP-OCRv6 (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/pp_ocrv6/ lub AppData"
+                        />
+                      </div>
+                    )}
+
+                    {/* Rapid OCR */}
+                    {activePluginDetail.id === 'rapid_ocr' && (
+                      <div className="p-4 space-y-3">
+                        <ModelStatusCard
+                          engine="rapid_ocr"
+                          modelId="ppocrv6-small"
+                          title="RapidOCR (PP-OCRv6 Small)"
+                          description="Szybki lokalny silnik OCR wykorzystujący zoptymalizowany potok ONNX Runtime do detekcji i wielojęzycznego rozpoznawania tekstu."
+                          status={modelStatuses['rapid_ocr:ppocrv6-small']}
+                          isDownloading={modelDownloading['rapid_ocr:ppocrv6-small']}
+                          progress={modelProgresses['rapid_ocr:ppocrv6-small']}
+                          onDownload={() => handleDownloadModel('rapid_ocr', 'ppocrv6-small')}
+                          onOpenFolder={() => api.openModelsFolder('rapid_ocr')}
+                          modelsDir={formData.ocr.rapid_ocr_models_dir}
+                          onModelsDirChange={(val) => updateSetting('ocr', 'rapid_ocr_models_dir', val)}
+                          dirLabel="Katalog modeli RapidOCR (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/rapid_ocr/ lub AppData"
+                        />
                       </div>
                     )}
 
@@ -8731,27 +8583,32 @@ export const SettingsView = ({
                     {activePluginDetail.id === 'piper_tts' && (
                       <div className="p-4 space-y-3">
                         <div>
-                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Katalog modeli Piper ONNX:</label>
-                          <input
-                            type="text"
-                            value={formData.tts.piper_models_dir || ''}
-                            onChange={(e) => updateSetting('tts', 'piper_models_dir', e.target.value)}
-                            placeholder="models/piper"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </div>
-                        <div>
                           <label className="font-medium text-[var(--fg-heading)] block mb-1">Domyślny głos Piper:</label>
                           <select
                             value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
                             onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
-                            className="form-select text-xs w-full"
+                            className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-1.5"
                           >
                             <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Polski, Kobieta)</option>
                             <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Polski, Mężczyzna)</option>
                             <option value="en_US-lessac-medium">en_US-lessac-medium (Angielski, Kobieta)</option>
                           </select>
                         </div>
+                        <ModelStatusCard
+                          engine="piper_tts"
+                          modelId={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
+                          title={`Piper Neural TTS (${formData.tts.piper_voice || 'pl_PL-gosia-medium'})`}
+                          description="Lokalny lektor neuronowy VITS w 100% offline z naturalną intonacją oraz automatyczną binarką piper.exe."
+                          status={modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]}
+                          isDownloading={modelDownloading[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]}
+                          progress={modelProgresses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]}
+                          onDownload={() => handleDownloadModel('piper_tts', formData.tts.piper_voice || 'pl_PL-gosia-medium')}
+                          onOpenFolder={() => api.openModelsFolder('piper_tts')}
+                          modelsDir={formData.tts.piper_models_dir}
+                          onModelsDirChange={(val) => updateSetting('tts', 'piper_models_dir', val)}
+                          dirLabel="Katalog modeli Piper ONNX (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/piper/ lub AppData"
+                        />
                       </div>
                     )}
 
@@ -8763,13 +8620,47 @@ export const SettingsView = ({
                           <select
                             value={formData.tts.pocket_tier || '18.2m'}
                             onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
-                            className="form-select text-xs w-full"
+                            className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-1.5"
                           >
                             <option value="18.2m">Pocket 18.2M (Najwyższa jakość, ~18 MB)</option>
                             <option value="7.2m">Pocket 7.2M (Zbalansowany, ~7 MB)</option>
                             <option value="1.9m">Pocket 1.9M (Ultralekki, ~2 MB)</option>
                           </select>
                         </div>
+                        <ModelStatusCard
+                          engine="pocket_tts"
+                          modelId={formData.tts.pocket_tier || '18.2m'}
+                          title={`Pocket TTS (${formData.tts.pocket_tier || '18.2m'})`}
+                          description="Ultralekki model Kyutai Labs w formacie Safetensors do syntezy mowy bezpośrednio na urządzeniu."
+                          status={modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]}
+                          isDownloading={modelDownloading[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]}
+                          progress={modelProgresses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]}
+                          onDownload={() => handleDownloadModel('pocket_tts', formData.tts.pocket_tier || '18.2m')}
+                          onOpenFolder={() => api.openModelsFolder('pocket_tts')}
+                          modelsDir={formData.tts.pocket_models_dir}
+                          onModelsDirChange={(val) => updateSetting('tts', 'pocket_models_dir', val)}
+                          dirLabel="Katalog modeli Pocket TTS (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/pocket_tts/ lub AppData"
+                        />
+                      </div>
+                    )}
+
+                    {/* Opus-MT Translator */}
+                    {activePluginDetail.id === 'opus_mt_translator' && (
+                      <div className="p-4 space-y-3">
+                        <ModelStatusCard
+                          engine="opus_mt_translator"
+                          modelId="opus-mt"
+                          title="Opus-MT (Helsinki-NLP ONNX)"
+                          description="Lokalne tłumaczenie maszynowe offline oparte na modelach ONNX MarianMT / Helsinki-NLP."
+                          canDownload={false}
+                          status={modelStatuses['opus_mt_translator:opus-mt']}
+                          onOpenFolder={() => api.openModelsFolder('opus_mt')}
+                          modelsDir={formData.translation.opus_models_dir}
+                          onModelsDirChange={(val) => updateSetting('translation', 'opus_models_dir', val)}
+                          dirLabel="Katalog modeli Opus-MT (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/opus_mt/ lub AppData"
+                        />
                       </div>
                     )}
 
@@ -8796,6 +8687,7 @@ export const SettingsView = ({
                       'custom_http_tts',
                       'piper_tts',
                       'pocket_tts',
+                      'opus_mt_translator',
                     ].includes(activePluginDetail.id) && (
                       <div className="p-4 flex items-center gap-3">
                         <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />

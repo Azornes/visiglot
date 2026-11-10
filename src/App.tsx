@@ -228,6 +228,7 @@ export function App() {
       baidu_api_key: '',
       baidu_secret_key: '',
       google_vision_creds_path: '',
+      rapid_ocr_models_dir: '',
     },
     translation: {
       active_provider: 'GoogleFree',
@@ -243,6 +244,7 @@ export function App() {
       grok_chrome_path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
       grok_chromedriver_path: '',
       edge_gpt_cookies_path: '',
+      opus_models_dir: '',
     },
     llm: {
       api_url: 'https://api.openai.com/v1',
@@ -283,6 +285,9 @@ export function App() {
       vad_enabled: true,
       vad_threshold: 0.015,
       auto_paste_active_window: false,
+      whistle_models_dir: '',
+      whistle_model_path: '',
+      whistle_dll_path: '',
     },
     tts: {
       active_provider: 'web_speech',
@@ -301,6 +306,7 @@ export function App() {
       piper_voice: 'pl_PL-darkman-medium',
       piper_models_dir: '',
       pocket_tier: 'base_18.2m',
+      pocket_models_dir: '',
     },
     ui: {
       theme: (() => {
@@ -339,6 +345,7 @@ export function App() {
       translucent_sidebar: false,
       contrast: 60,
     },
+    global_models_dir: '',
   });
 
   const [history, setHistory] = useState<HistoryItem[]>(() => {

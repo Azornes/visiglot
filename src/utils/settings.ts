@@ -168,12 +168,21 @@ export function resetLlmProviderToDefault(llm: LlmSettings, preset?: string): Ll
   };
 }
 
+export type SettingsSectionKey =
+  | 'ocr'
+  | 'translation'
+  | 'llm'
+  | 'subtitles'
+  | 'speech'
+  | 'tts'
+  | 'ui';
+
 /**
  * Immutably updates a field within a top-level section of AppSettings.
  * When updating fields in 'llm', automatically synchronizes the value
  * into the active provider profile within llm.providers.
  */
-export function setSettingField<S extends keyof AppSettings, K extends keyof AppSettings[S]>(
+export function setSettingField<S extends SettingsSectionKey, K extends keyof AppSettings[S]>(
   prev: AppSettings,
   section: S,
   key: K,
