@@ -404,6 +404,13 @@
     "testAuditComplete": "Zakończono audyt: {{ok}} z {{total}} wtyczek sprawnych",
     "badgeOffline": "Lokalny / Offline",
     "badgeCloud": "API Chmurowe",
-    "badgeScraper": "Scraper Web"
+    "badgeScraper": "Scraper Web",
+    "marketplaceTitle": "Katalog Wtyczek Społeczności (Marketplace)",
+    "marketplaceSearchPlaceholder": "Szukaj wtyczek w katalogu...",
+    "marketplaceBtn": "Marketplace",
+    "checkUpdates": "Sprawdź aktualizacje",
+    "checkingUpdates": "Sprawdzanie...",
+    "noUpdatesFound": "Wszystkie wtyczki są aktualne",
+    "updatesAvailable": "Dostępne aktualizacje dla {{count}} wtyczek"
   }
 }

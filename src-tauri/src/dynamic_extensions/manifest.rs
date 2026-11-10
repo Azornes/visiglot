@@ -22,6 +22,12 @@ pub struct DynamicExtensionManifest {
     pub config_schema: Option<Vec<serde_json::Value>>,
     #[serde(default)]
     pub permissions: Option<Vec<String>>,
+    #[serde(default, alias = "manifest_uri", alias = "manifestURI")]
+    pub manifest_uri: Option<String>,
+    #[serde(default)]
+    pub payload: Option<String>,
+    #[serde(default, alias = "payload_uri", alias = "payloadURI")]
+    pub payload_uri: Option<String>,
 }
 
 fn default_version() -> String {
@@ -51,6 +57,8 @@ pub struct DynamicExtensionInfo {
     pub config_schema: Option<Vec<serde_json::Value>>,
     #[serde(default)]
     pub permissions: Option<Vec<String>>,
+    #[serde(default)]
+    pub manifest_uri: Option<String>,
     pub path: String,
 }
 
@@ -67,6 +75,7 @@ impl DynamicExtensionInfo {
             supported_languages: manifest.supported_languages.clone(),
             config_schema: manifest.config_schema.clone(),
             permissions: manifest.permissions.clone(),
+            manifest_uri: manifest.manifest_uri.clone(),
             path: path.to_string_lossy().to_string(),
         }
     }

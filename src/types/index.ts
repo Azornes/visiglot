@@ -561,7 +561,37 @@ export interface DynamicExtensionInfo {
   supportedLanguages?: string[];
   configSchema?: PluginConfigField[];
   permissions?: string[];
+  manifestUri?: string;
   path: string;
+}
+
+export interface PluginUpdateInfo {
+  id: string;
+  name: string;
+  currentVersion: string;
+  newVersion: string;
+  manifestUri: string;
+  changelog?: string;
+}
+
+export interface MarketplacePluginItem {
+  id: string;
+  name: string;
+  version: string;
+  author?: string;
+  category: 'translator' | 'ocr' | string;
+  description: string;
+  manifestUri: string;
+  iconUrl?: string;
+  isInstalled: boolean;
+  installedVersion?: string;
+  updateAvailable: boolean;
+}
+
+export interface MarketplaceIndexResponse {
+  name: string;
+  url: string;
+  plugins: MarketplacePluginItem[];
 }
 
 export interface NativePluginInfo {

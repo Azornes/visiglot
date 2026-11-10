@@ -7,6 +7,8 @@ import {
   Check,
   RotateCcw,
   Sparkles,
+  ShoppingBag,
+  Loader2,
   Bot,
   KeyRound,
   Mic,
@@ -93,6 +95,8 @@ import {
 } from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
+import { MarketplaceModal } from './MarketplaceModal';
+import type { PluginUpdateInfo } from '../../types';
 import { PluginDropzoneCard } from './PluginDropzoneCard';
 import { logger } from '../../services/logger';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
@@ -726,6 +730,44 @@ export const SettingsView = ({
       soundEffects.playErrorTone();
     }
     setTestAuditMsg(t('plugin.testAuditComplete', { ok: okCount, total: itemsToTest.length }));
+  };
+  const [showMarketplaceModal, setShowMarketplaceModal] = useState(false);
+  const [pluginUpdates, setPluginUpdates] = useState<PluginUpdateInfo[]>([]);
+  const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
+  const [updatingPluginId, setUpdatingPluginId] = useState<string | null>(null);
+
+  const handleCheckPluginUpdates = async () => {
+    setIsCheckingUpdates(true);
+    try {
+      const updates = await api.checkPluginUpdates();
+      setPluginUpdates(updates);
+      if (updates.length > 0) {
+        soundEffects.playSuccessChime();
+        setTestAuditMsg(t('plugin.updatesAvailable', { count: updates.length }));
+      } else {
+        setTestAuditMsg(t('plugin.noUpdatesFound'));
+      }
+    } catch (err) {
+      console.error('Failed to check plugin updates:', err);
+    } finally {
+      setIsCheckingUpdates(false);
+    }
+  };
+
+  const handleUpdateSinglePlugin = async (manifestUri: string, id: string) => {
+    setUpdatingPluginId(id);
+    try {
+      await api.updatePluginFromManifest(manifestUri);
+      soundEffects.playSuccessChime();
+      setPluginUpdates((prev) => prev.filter((u) => u.id !== id));
+      handleReloadPlugins();
+      handleReloadOcr();
+    } catch (err) {
+      soundEffects.playErrorTone();
+      console.error('Failed to update plugin:', err);
+    } finally {
+      setUpdatingPluginId(null);
+    }
   };
 
   const [isPluginLogViewerOpen, setIsPluginLogViewerOpen] = useState(false);
@@ -8514,6 +8556,25 @@ export const SettingsView = ({
                       <Plus size={13} />
                       <span>{t('plugin.newPlugin')}</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowMarketplaceModal(true)}
+                      className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title={t('plugin.marketplaceTitle')}
+                    >
+                      <ShoppingBag size={13} />
+                      <span>{t('plugin.marketplaceBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCheckPluginUpdates}
+                      disabled={isCheckingUpdates}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title={t('plugin.checkUpdates')}
+                    >
+                      <Sparkles size={13} className={isCheckingUpdates ? 'animate-spin text-[var(--accent)]' : ''} />
+                      <span>{isCheckingUpdates ? t('plugin.checkingUpdates') : t('plugin.checkUpdates')}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -8920,6 +8981,29 @@ export const SettingsView = ({
                                   </span>
                                 );
                               })()}
+                              {(() => {
+                                const updateInfo = pluginUpdates.find((u) => u.id === plugin.id);
+                                if (!updateInfo) return null;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleUpdateSinglePlugin(updateInfo.manifestUri, updateInfo.id);
+                                    }}
+                                    disabled={updatingPluginId === updateInfo.id}
+                                    className="pill text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/40 hover:bg-amber-500/25 flex items-center gap-1 cursor-pointer animate-pulse"
+                                    title={`Dostępna nowa wersja ${updateInfo.newVersion} (obecna: ${updateInfo.currentVersion})`}
+                                  >
+                                    {updatingPluginId === updateInfo.id ? (
+                                      <Loader2 size={10} className="animate-spin" />
+                                    ) : (
+                                      <RefreshCw size={10} />
+                                    )}
+                                    <span>Aktualizuj do v{updateInfo.newVersion}</span>
+                                  </button>
+                                );
+                              })()}
                               {pluginTestResults[plugin.id] && (
                                 <span
                                   className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shadow-2xs font-mono ${
@@ -9115,6 +9199,15 @@ export const SettingsView = ({
       />
 
       {/* Plugin Log Viewer Modal */}
+      <MarketplaceModal
+        isOpen={showMarketplaceModal}
+        onClose={() => setShowMarketplaceModal(false)}
+        onPluginInstalledOrUpdated={() => {
+          handleReloadPlugins();
+          handleReloadOcr();
+        }}
+      />
+
       <ScaffoldPluginModal
         isOpen={showScaffoldModal}
         onClose={() => setShowScaffoldModal(false)}

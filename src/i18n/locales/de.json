@@ -404,6 +404,13 @@
     "testAuditComplete": "Audit abgeschlossen: {{ok}} von {{total}} Plugins funktionsfähig",
     "badgeOffline": "Lokal / Offline",
     "badgeCloud": "Cloud-API",
-    "badgeScraper": "Web-Scraper"
+    "badgeScraper": "Web-Scraper",
+    "marketplaceTitle": "Community-Plugin-Marktplatz",
+    "marketplaceSearchPlaceholder": "Plugins im Marktplatz suchen...",
+    "marketplaceBtn": "Marktplatz",
+    "checkUpdates": "Updates prüfen",
+    "checkingUpdates": "Wird geprüft...",
+    "noUpdatesFound": "Alle Plugins sind auf dem neuesten Stand",
+    "updatesAvailable": "{{count}} Update(s) verfügbar"
   }
 }
