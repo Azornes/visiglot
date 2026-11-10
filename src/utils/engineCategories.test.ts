@@ -8,6 +8,7 @@ import {
   buildSpeechSelectGroups,
   buildOcrSelectGroups,
   buildTtsSelectGroups,
+  buildLlmPresetSelectGroups,
   cleanPluginName,
   getPluginExecutionMethod,
 } from './engineCategories.ts';
@@ -588,4 +589,30 @@ test('buildTtsSelectGroups respects hideUnready, disabledPlugins and native TTS 
   assert.ok(mimicOpt);
   assert.equal(mimicOpt.label, 'Mimic3 Neural TTS');
   assert.equal(mimicOpt.badge, '.DLL');
+});
+
+test('buildLlmPresetSelectGroups builds cloud, local, and custom preset groups', () => {
+  const groups = buildLlmPresetSelectGroups();
+  assert.equal(groups.length, 3);
+  assert.ok(groups[0].label.includes('Chmurowi'));
+  assert.ok(groups[1].label.includes('Lokalne'));
+  assert.ok(groups[2].label.includes('Własny'));
+
+  const cloudValues = groups[0].options.map((o) => o.value);
+  assert.ok(cloudValues.includes('openai'));
+  assert.ok(cloudValues.includes('groq'));
+  assert.ok(cloudValues.includes('deepseek'));
+  assert.ok(cloudValues.includes('openrouter'));
+
+  const localValues = groups[1].options.map((o) => o.value);
+  assert.ok(localValues.includes('ollama'));
+  assert.ok(localValues.includes('lm_studio'));
+
+  const customValues = groups[2].options.map((o) => o.value);
+  assert.ok(customValues.includes('custom'));
+
+  // Without custom group
+  const noCustomGroups = buildLlmPresetSelectGroups({ includeCustom: false });
+  assert.equal(noCustomGroups.length, 2);
+  assert.ok(!noCustomGroups.some((g) => g.options.some((o) => o.value === 'custom')));
 });
