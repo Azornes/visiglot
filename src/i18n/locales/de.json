@@ -370,6 +370,19 @@
     "valUrl": "Muss mit http:// oder https:// beginnen",
     "valMin": "Minimalwert ist {{min}}",
     "valMax": "Maximalwert ist {{max}}",
-    "valExe": "Pfad muss auf eine ausführbare Datei (.exe) verweisen"
+    "valExe": "Pfad muss auf eine ausführbare Datei (.exe) verweisen",
+    "newPlugin": "Neues QuickJS-Plugin",
+    "newPluginDesc": "Generieren Sie eine Vorlage mit Manifest und Skript",
+    "pluginCategory": "Kategorie",
+    "categoryTranslator": "Übersetzer (extensions/translators/)",
+    "categoryOcr": "OCR-Engine (extensions/ocr/)",
+    "pluginId": "Plugin-ID",
+    "pluginIdHint": "Kleinbuchstaben, Ziffern und Unterstriche (z. B. my_custom_api)",
+    "pluginName": "Anzeigename",
+    "pluginNamePlaceholder": "z. B. Mein Dienstübersetzer",
+    "pluginAuthor": "Autor (optional)",
+    "createPlugin": "Plugin erstellen",
+    "creatingPlugin": "Wird erstellt...",
+    "pluginCreatedSuccess": "Plugin erfolgreich erstellt! Im Explorer geöffnet."
   }
 }

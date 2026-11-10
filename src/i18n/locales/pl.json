@@ -370,6 +370,19 @@
     "valUrl": "Adres musi zaczynać się od http:// lub https://",
     "valMin": "Wartość minimalna to {{min}}",
     "valMax": "Wartość maksymalna to {{max}}",
-    "valExe": "Ścieżka musi wskazywać plik wykonywalny (.exe)"
+    "valExe": "Ścieżka musi wskazywać plik wykonywalny (.exe)",
+    "newPlugin": "Nowa wtyczka QuickJS",
+    "newPluginDesc": "Wygeneruj gotowy szablon z plikiem manifestu i skryptem",
+    "pluginCategory": "Kategoria",
+    "categoryTranslator": "Tłumacz (extensions/translators/)",
+    "categoryOcr": "Silnik OCR (extensions/ocr/)",
+    "pluginId": "Identyfikator wtyczki",
+    "pluginIdHint": "Małe litery, cyfry i podkreślenia (np. my_custom_api)",
+    "pluginName": "Nazwa wyświetlana",
+    "pluginNamePlaceholder": "np. Mój Tłumacz Serwisu",
+    "pluginAuthor": "Autor (opcjonalnie)",
+    "createPlugin": "Utwórz wtyczkę",
+    "creatingPlugin": "Tworzenie...",
+    "pluginCreatedSuccess": "Pomyślnie utworzono wtyczkę! Otwarto w Eksploratorze."
   }
 }

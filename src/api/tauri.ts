@@ -324,6 +324,15 @@ export const api = {
     return await invoke<string>('open_plugins_folder', { kind });
   },
 
+  async scaffoldDynamicExtension(
+    category: 'ocr' | 'translator',
+    id: string,
+    name: string,
+    author?: string
+  ): Promise<string> {
+    return await invoke<string>('scaffold_dynamic_extension', { category, id, name, author });
+  },
+
   // Subtitle Commands
   async loadSubtitles(filePath: string): Promise<SubtitleProject> {
     return await invoke<SubtitleProject>('load_subtitles', { filePath });

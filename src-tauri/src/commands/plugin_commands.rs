@@ -225,3 +225,122 @@ pub async fn open_plugins_folder(kind: Option<String>) -> Result<String, String>
 
     Ok(target_dir.to_string_lossy().to_string())
 }
+
+#[tauri::command]
+pub async fn scaffold_dynamic_extension(
+    category: String,
+    id: String,
+    name: String,
+    author: Option<String>,
+) -> Result<String, String> {
+    let clean_id = id
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '_')
+        .collect::<String>();
+
+    if clean_id.is_empty() {
+        return Err("Identyfikator wtyczki nie może być pusty".to_string());
+    }
+
+    let subfolder = if category == "ocr" { "ocr" } else { "translators" };
+
+    let base_dir = crate::dynamic_extensions::project_extensions_dir(subfolder)
+        .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir(subfolder));
+
+    let plugin_dir = base_dir.join(&clean_id);
+    if plugin_dir.exists() {
+        return Err(format!("Folder wtyczki '{}' już istnieje", clean_id));
+    }
+
+    std::fs::create_dir_all(&plugin_dir)
+        .map_err(|e| format!("Błąd tworzenia folderu wtyczki: {}", e))?;
+
+    let author_str = author.unwrap_or_else(|| "Developer".to_string());
+    let manifest_content = format!(
+        r#"{{
+  "id": "{clean_id}",
+  "name": "{name}",
+  "version": "1.0.0",
+  "description": "{name} - wtyczka dynamiczna QuickJS",
+  "author": "{author_str}",
+  "enabled": true,
+  "config_schema": [
+    {{
+      "id": "api_key",
+      "label": "Klucz API",
+      "type": "secret",
+      "placeholder": "Wprowadź klucz autoryzacji..."
+    }},
+    {{
+      "id": "api_url",
+      "label": "Adres URL serwera",
+      "type": "text",
+      "defaultValue": "https://api.example.com",
+      "urlProtocol": true
+    }}
+  ]
+}}"#
+    );
+
+    let script_content = if category == "ocr" {
+        format!(
+            r#"/**
+ * Wtyczka OCR Visiglot (QuickJS)
+ * @param {{string}} imageBase64 - Obraz w formacie Base64 (PNG/JPEG)
+ * @param {{string}} lang - Kod języka rozpoznawania (np. "en", "pl")
+ * @param {{object}} context - Środowisko wykonawcze (context.fetch, context.config itp.)
+ */
+export default {{
+    async recognize(imageBase64, lang, context) {{
+        console.log(`[{name}] Rozpoznawanie tekstu dla języka: ${{lang}}`);
+        const config = context.config || {{}};
+        const apiUrl = config.api_url || "https://api.example.com";
+        const apiKey = config.api_key || "";
+
+        return `[Rozpoznany tekst przez wtyczkę {name}]`;
+    }}
+}};
+"#
+        )
+    } else {
+        format!(
+            r#"/**
+ * Wtyczka Tłumacza Visiglot (QuickJS)
+ * @param {{string}} text - Tekst wejściowy do przetłumaczenia
+ * @param {{string}} fromLang - Język źródłowy (np. "auto", "en")
+ * @param {{string}} toLang - Język docelowy (np. "pl")
+ * @param {{object}} context - Środowisko wykonawcze (context.fetch, context.config itp.)
+ */
+export default {{
+    async translate(text, fromLang, toLang, context) {{
+        console.log(`[{name}] Tłumaczenie: "${{text.slice(0, 30)}}..." (${{fromLang}} -> ${{toLang}})`);
+        const config = context.config || {{}};
+        const apiUrl = config.api_url || "https://api.example.com";
+        const apiKey = config.api_key || "";
+
+        return `[{name}] ${{text}}`;
+    }}
+}};
+"#
+        )
+    };
+
+    let manifest_path = plugin_dir.join("manifest.json");
+    let script_path = plugin_dir.join("index.js");
+
+    std::fs::write(&manifest_path, manifest_content)
+        .map_err(|e| format!("Błąd zapisu manifest.json: {}", e))?;
+    std::fs::write(&script_path, script_content)
+        .map_err(|e| format!("Błąd zapisu index.js: {}", e))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer.exe")
+            .arg(&plugin_dir)
+            .spawn();
+    }
+
+    Ok(plugin_dir.to_string_lossy().to_string())
+}
