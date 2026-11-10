@@ -265,6 +265,7 @@ pub fn run() {
             commands::open_plugins_folder,
             commands::scaffold_dynamic_extension,
             commands::install_plugin_file,
+            commands::install_plugin_from_url,
             commands::load_subtitles,
             commands::check_progress,
             commands::load_progress,

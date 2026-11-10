@@ -395,6 +395,15 @@
     "importError": "Nieprawidłowy plik kopii zapasowej JSON",
     "installSuccess": "Pomyślnie zainstalowano: {{files}}",
     "installError": "Błąd podczas instalacji: {{error}}",
-    "installing": "Instalowanie..."
+    "installing": "Instalowanie...",
+    "installFromUrl": "Zainstaluj z URL",
+    "installUrlPlaceholder": "Wklej bezpośredni link (np. raw.githubusercontent.com/.../plugin.js)",
+    "installUrlBtn": "Pobierz i zainstaluj",
+    "testAllPlugins": "Testuj wtyczki",
+    "testingAllPlugins": "Testowanie...",
+    "testAuditComplete": "Zakończono audyt: {{ok}} z {{total}} wtyczek sprawnych",
+    "badgeOffline": "Lokalny / Offline",
+    "badgeCloud": "API Chmurowe",
+    "badgeScraper": "Scraper Web"
   }
 }

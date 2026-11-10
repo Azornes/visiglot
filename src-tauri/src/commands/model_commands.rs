@@ -66,6 +66,23 @@ pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManage
         other => other,
     };
 
+    // 0. Sprawdź ujednolicony magazyn konfiguracji wtyczek (plugin_configs)
+    let plugin_ids_to_check = [c_engine, canonical.as_str()];
+    for pid in plugin_ids_to_check {
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(pid) {
+            for key in &["models_dir", "model_path", "models_path", "model_dir"] {
+                if let Some(val) = map.get(*key) {
+                    if let Some(s) = val.as_str() {
+                        let trimmed = s.trim();
+                        if !trimmed.is_empty() {
+                            return PathBuf::from(trimmed);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // 1. Sprawdź specyficzny katalog w ustawieniach (override użytkownika)
     let user_override = match c_engine {
         "piper" => app_settings.tts.piper_models_dir.trim(),

@@ -346,6 +346,10 @@ export const api = {
     });
   },
 
+  async installPluginFromUrl(url: string): Promise<InstallPluginResponse> {
+    return await invoke<InstallPluginResponse>('install_plugin_from_url', { url });
+  },
+
   // Subtitle Commands
   async loadSubtitles(filePath: string): Promise<SubtitleProject> {
     return await invoke<SubtitleProject>('load_subtitles', { filePath });

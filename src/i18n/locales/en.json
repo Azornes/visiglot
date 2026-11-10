@@ -395,6 +395,15 @@
     "importError": "Invalid JSON configuration backup file",
     "installSuccess": "Successfully installed: {{files}}",
     "installError": "Installation error: {{error}}",
-    "installing": "Installing..."
+    "installing": "Installing...",
+    "installFromUrl": "Install from URL",
+    "installUrlPlaceholder": "Paste direct link (e.g. raw.githubusercontent.com/.../plugin.js)",
+    "installUrlBtn": "Download & Install",
+    "testAllPlugins": "Test All Plugins",
+    "testingAllPlugins": "Testing...",
+    "testAuditComplete": "Audit complete: {{ok}} of {{total}} plugins healthy",
+    "badgeOffline": "Local / Offline",
+    "badgeCloud": "Cloud API",
+    "badgeScraper": "Web Scraper"
   }
 }

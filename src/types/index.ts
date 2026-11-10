@@ -560,6 +560,7 @@ export interface DynamicExtensionInfo {
   priority: number;
   supportedLanguages?: string[];
   configSchema?: PluginConfigField[];
+  permissions?: string[];
   path: string;
 }
 

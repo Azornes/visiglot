@@ -692,6 +692,41 @@ export const SettingsView = ({
       setTestingPluginId(null);
     }
   };
+  const [isTestingAll, setIsTestingAll] = useState(false);
+  const [testAuditMsg, setTestAuditMsg] = useState<string | null>(null);
+
+  const handleTestAllPlugins = async () => {
+    if (isTestingAll) return;
+    setIsTestingAll(true);
+    setTestAuditMsg(null);
+
+    const itemsToTest = allPluginItems.filter(
+      (p) => p.category === 'ocr' || p.category === 'translator' || p.category === 'speech' || p.category === 'tts'
+    );
+    let okCount = 0;
+
+    for (const item of itemsToTest) {
+      try {
+        const res = await api.testPluginHealth(item.category as 'ocr' | 'translator' | 'speech' | 'tts', item.id);
+        setPluginTestResults((prev) => ({ ...prev, [item.id]: res }));
+        if (res.ok) okCount++;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err || 'Błąd testu');
+        setPluginTestResults((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, duration_ms: 0, message: msg },
+        }));
+      }
+    }
+
+    setIsTestingAll(false);
+    if (okCount > 0) {
+      soundEffects.playSuccessChime();
+    } else {
+      soundEffects.playErrorTone();
+    }
+    setTestAuditMsg(t('plugin.testAuditComplete', { ok: okCount, total: itemsToTest.length }));
+  };
 
   const [isPluginLogViewerOpen, setIsPluginLogViewerOpen] = useState(false);
   const [pluginLogsFilter, setPluginLogsFilter] = useState('');
@@ -8462,6 +8497,16 @@ export const SettingsView = ({
                     </button>
                     <button
                       type="button"
+                      onClick={handleTestAllPlugins}
+                      disabled={isTestingAll || isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title={t('plugin.testAllPlugins')}
+                    >
+                      <Activity size={13} className={isTestingAll ? 'animate-spin text-[var(--accent)]' : ''} />
+                      <span>{isTestingAll ? t('plugin.testingAllPlugins') : t('plugin.testAllPlugins')}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setShowScaffoldModal(true)}
                       className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
                       title={t('plugin.newPluginDesc')}
@@ -8473,9 +8518,9 @@ export const SettingsView = ({
                 </div>
 
                 {/* Reload message alert */}
-                {(nativeReloadMsg || pluginReloadMsg || ocrReloadMsg) && (
+                {(nativeReloadMsg || pluginReloadMsg || ocrReloadMsg || testAuditMsg) && (
                   <div className="text-xs p-2.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/30 text-[var(--fg-heading)] flex items-center justify-between">
-                    <span>{nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
+                    <span>{testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
                   </div>
                 )}
 
@@ -8875,6 +8920,28 @@ export const SettingsView = ({
                                   </span>
                                 );
                               })()}
+                              {pluginTestResults[plugin.id] && (
+                                <span
+                                  className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shadow-2xs font-mono ${
+                                    pluginTestResults[plugin.id].ok
+                                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                      : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                  }`}
+                                  title={pluginTestResults[plugin.id].message}
+                                >
+                                  {pluginTestResults[plugin.id].ok ? (
+                                    <>
+                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                      <span>{pluginTestResults[plugin.id].duration_ms} ms</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                                      <span>Błąd</span>
+                                    </>
+                                  )}
+                                </span>
+                              )}
                               {plugin.badges && plugin.badges.length > 0 ? (
                                 plugin.badges.map((b, idx) => (
                                   <span
