@@ -170,7 +170,10 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                   </div>
 
                   <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                    <span>Status: Gotowa</span>
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-medium text-[10px]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span>{t('plugin.statusReady') || 'Gotowa'}</span>
+                    </span>
                     {kind === 'ocr' ? (
                       plugin.has_ocr ? (
                         selected ? (
