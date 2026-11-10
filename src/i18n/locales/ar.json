@@ -383,6 +383,18 @@
     "pluginAuthor": "المؤلف (اختياري)",
     "createPlugin": "إنشاء الإضافة",
     "creatingPlugin": "جارٍ الإنشاء...",
-    "pluginCreatedSuccess": "تم إنشاء الإضافة بنجاح! تم فتحها في المستكشف."
+    "pluginCreatedSuccess": "تم إنشاء الإضافة بنجاح! تم فتحها في المستكشف.",
+    "dropzoneTitle": "تثبيت المكونات بالسحب والإفلات والنسخ الاحتياطي",
+    "dropzoneSubtitle": "اسحب وأفلت ملفات المكونات الإضافية (.dll، .js) أو ملف النسخ الاحتياطي (.json) هنا",
+    "dropzoneBrowse": "أو انقر لاختيار الملفات من القرص",
+    "dropzoneActive": "أفلت الملفات هنا للتثبيت...",
+    "exportConfigs": "تصدير التكوينات (JSON)",
+    "importConfigs": "استيراد التكوينات (JSON)",
+    "exportSuccess": "تم تصدير تكوينات المكونات الإضافية بنجاح",
+    "importSuccess": "تم استيراد التكوينات لـ {{count}} من المكونات الإضافية",
+    "importError": "ملف النسخ الاحتياطي بتنسيق JSON غير صالح",
+    "installSuccess": "تم التثبيت بنجاح: {{files}}",
+    "installError": "خطأ أثناء التثبيت: {{error}}",
+    "installing": "جارٍ التثبيت..."
   }
 }

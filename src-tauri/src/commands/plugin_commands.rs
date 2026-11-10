@@ -344,3 +344,107 @@ export default {{
 
     Ok(plugin_dir.to_string_lossy().to_string())
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstallPluginResponse {
+    pub kind: String,
+    pub file_name: String,
+    pub destination_path: String,
+    pub message: String,
+}
+
+#[tauri::command]
+pub async fn install_plugin_file(
+    file_name: String,
+    file_data: Option<Vec<u8>>,
+    source_path: Option<String>,
+) -> Result<InstallPluginResponse, String> {
+    let clean_name = std::path::Path::new(&file_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Nieprawidłowa nazwa pliku".to_string())?
+        .to_string();
+
+    let lower_name = clean_name.to_lowercase();
+
+    if lower_name.ends_with(".dll") {
+        let base_dir = if PathBuf::from("plugins").exists() {
+            PathBuf::from("plugins")
+        } else if PathBuf::from("../plugins").exists() {
+            PathBuf::from("../plugins")
+        } else {
+            let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+            base.join("visiglot").join("plugins")
+        };
+        std::fs::create_dir_all(&base_dir)
+            .map_err(|e| format!("Błąd tworzenia folderu wtyczek: {}", e))?;
+        let target_path = base_dir.join(&clean_name);
+
+        if let Some(src) = source_path {
+            let src_path = PathBuf::from(src);
+            if src_path.exists() {
+                std::fs::copy(&src_path, &target_path)
+                    .map_err(|e| format!("Błąd kopiowania pliku DLL: {}", e))?;
+            } else if let Some(data) = file_data {
+                std::fs::write(&target_path, data)
+                    .map_err(|e| format!("Błąd zapisu pliku DLL: {}", e))?;
+            } else {
+                return Err("Brak danych pliku źródłowego".to_string());
+            }
+        } else if let Some(data) = file_data {
+            std::fs::write(&target_path, data)
+                .map_err(|e| format!("Błąd zapisu pliku DLL: {}", e))?;
+        } else {
+            return Err("Brak danych pliku źródłowego".to_string());
+        }
+
+        Ok(InstallPluginResponse {
+            kind: "native".to_string(),
+            file_name: clean_name,
+            destination_path: target_path.to_string_lossy().to_string(),
+            message: "Pomyślnie zainstalowano bibliotekę wtyczki DLL".to_string(),
+        })
+    } else if lower_name.ends_with(".js") {
+        let (is_ocr, data_bytes) = if let Some(src) = &source_path {
+            let src_path = PathBuf::from(src);
+            if src_path.exists() {
+                let content = std::fs::read(&src_path).map_err(|e| e.to_string())?;
+                let preview = String::from_utf8_lossy(&content[..content.len().min(4096)]).to_lowercase();
+                let ocr = preview.contains("ocr") || preview.contains("recognize") || lower_name.contains("ocr");
+                (ocr, Some(content))
+            } else {
+                let preview = file_data.as_ref().map(|d| String::from_utf8_lossy(&d[..d.len().min(4096)]).to_lowercase()).unwrap_or_default();
+                let ocr = preview.contains("ocr") || preview.contains("recognize") || lower_name.contains("ocr");
+                (ocr, file_data)
+            }
+        } else {
+            let preview = file_data.as_ref().map(|d| String::from_utf8_lossy(&d[..d.len().min(4096)]).to_lowercase()).unwrap_or_default();
+            let ocr = preview.contains("ocr") || preview.contains("recognize") || lower_name.contains("ocr");
+            (ocr, file_data)
+        };
+
+        let subfolder = if is_ocr { "ocr" } else { "translators" };
+        let base_dir = crate::dynamic_extensions::project_extensions_dir(subfolder)
+            .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir(subfolder));
+
+        std::fs::create_dir_all(&base_dir)
+            .map_err(|e| format!("Błąd tworzenia folderu rozszerzeń: {}", e))?;
+        let target_path = base_dir.join(&clean_name);
+
+        if let Some(bytes) = data_bytes {
+            std::fs::write(&target_path, bytes)
+                .map_err(|e| format!("Błąd zapisu pliku skryptu: {}", e))?;
+        } else {
+            return Err("Brak danych pliku skryptu".to_string());
+        }
+
+        Ok(InstallPluginResponse {
+            kind: if is_ocr { "dynamic_ocr".to_string() } else { "dynamic_translator".to_string() },
+            file_name: clean_name,
+            destination_path: target_path.to_string_lossy().to_string(),
+            message: format!("Pomyślnie zainstalowano skrypt QuickJS ({})", if is_ocr { "OCR" } else { "Tłumacz" }),
+        })
+    } else {
+        Err("Obsługiwane są wyłącznie pliki wtyczek .dll lub .js".to_string())
+    }
+}

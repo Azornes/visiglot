@@ -26,6 +26,7 @@ import type {
   ModelStatus,
   ModelDownloadProgress,
   PluginTestResult,
+  InstallPluginResponse,
 } from '../types';
 
 export const api = {
@@ -331,6 +332,18 @@ export const api = {
     author?: string
   ): Promise<string> {
     return await invoke<string>('scaffold_dynamic_extension', { category, id, name, author });
+  },
+
+  async installPluginFile(
+    fileName: string,
+    fileData?: number[],
+    sourcePath?: string
+  ): Promise<InstallPluginResponse> {
+    return await invoke<InstallPluginResponse>('install_plugin_file', {
+      fileName,
+      fileData: fileData || null,
+      sourcePath: sourcePath || null,
+    });
   },
 
   // Subtitle Commands

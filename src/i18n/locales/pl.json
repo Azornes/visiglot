@@ -383,6 +383,18 @@
     "pluginAuthor": "Autor (opcjonalnie)",
     "createPlugin": "Utwórz wtyczkę",
     "creatingPlugin": "Tworzenie...",
-    "pluginCreatedSuccess": "Pomyślnie utworzono wtyczkę! Otwarto w Eksploratorze."
+    "pluginCreatedSuccess": "Pomyślnie utworzono wtyczkę! Otwarto w Eksploratorze.",
+    "dropzoneTitle": "Instalacja Przeciągnij i Upuść & Kopia Zapasowa",
+    "dropzoneSubtitle": "Przeciągnij i upuść pliki wtyczek (.dll, .js) lub plik kopii zapasowej (.json) tutaj",
+    "dropzoneBrowse": "lub kliknij, aby wybrać pliki z dysku",
+    "dropzoneActive": "Upuść pliki tutaj, aby zainstalować...",
+    "exportConfigs": "Eksportuj konfiguracje (JSON)",
+    "importConfigs": "Importuj konfiguracje (JSON)",
+    "exportSuccess": "Konfiguracje wtyczek zostały pomyślnie wyeksportowane",
+    "importSuccess": "Pomyślnie zaimportowano konfiguracje dla {{count}} wtyczek",
+    "importError": "Nieprawidłowy plik kopii zapasowej JSON",
+    "installSuccess": "Pomyślnie zainstalowano: {{files}}",
+    "installError": "Błąd podczas instalacji: {{error}}",
+    "installing": "Instalowanie..."
   }
 }

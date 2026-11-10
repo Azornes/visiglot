@@ -93,6 +93,8 @@ import {
 } from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
+import { PluginDropzoneCard } from './PluginDropzoneCard';
+import { logger } from '../../services/logger';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import {
@@ -8476,6 +8478,22 @@ export const SettingsView = ({
                     <span>{nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
                   </div>
                 )}
+
+                {/* Dropzone & Plugin Configuration Backup */}
+                <PluginDropzoneCard
+                  settings={formData}
+                  onUpdateSettings={(updated) => {
+                    setFormData(updated);
+                    api.saveSettings(updated).catch((err) => {
+                      logger.error('SettingsView', 'Nie udało się zapisać zaktualizowanych konfiguracji', err);
+                    });
+                  }}
+                  onPluginsInstalled={() => {
+                    handleReloadNativePlugins();
+                    handleReloadPlugins();
+                    handleReloadOcr();
+                  }}
+                />
 
                 {/* Primary Category Tabs (Full-width flat tabs, zero clipping) */}
                 <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
