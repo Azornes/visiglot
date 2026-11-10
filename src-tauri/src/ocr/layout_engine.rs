@@ -211,7 +211,7 @@ pub fn should_merge_lines(
 
     // 2. Vertical proximity check: gap must be between -4px and 1.5x line height (max 28px)
     let vertical_gap = lower.y - (upper.y + upper.height as i32);
-    if vertical_gap < -4 || vertical_gap > (min_h * 1.5).max(20.0).min(28.0) as i32 {
+    if vertical_gap < -4 || vertical_gap > (min_h * 1.5).clamp(20.0, 28.0) as i32 {
         return false;
     }
 

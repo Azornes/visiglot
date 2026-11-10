@@ -7,6 +7,12 @@ pub struct ChunkManager {
     inline_numbered_re: Regex,
 }
 
+impl Default for ChunkManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ChunkManager {
     pub fn new() -> Self {
         let thinking_re = Regex::new(

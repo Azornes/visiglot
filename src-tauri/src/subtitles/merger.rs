@@ -10,7 +10,7 @@ impl DualSubMerger {
         secondary_alpha: u32,
         line_char_limit: u32,
     ) -> Vec<SubtitleEntry> {
-        let alpha_val = ((secondary_alpha as f32 * 2.55).round() as u8).min(255);
+        let alpha_val = (secondary_alpha as f32 * 2.55).round().clamp(0.0, 255.0) as u8;
         let alpha_hex = format!("{:02X}", alpha_val);
 
         let open_style = format!(
