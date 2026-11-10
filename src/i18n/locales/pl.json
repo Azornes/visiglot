@@ -1,5 +1,8 @@
 {
   "common": {
+    "browse": "Przeglądaj...",
+    "selectDirectory": "Wybierz katalog",
+    "selectFile": "Wybierz plik",
     "save": "Zapisz",
     "saving": "Zapisywanie...",
     "saved": "Zapisano",

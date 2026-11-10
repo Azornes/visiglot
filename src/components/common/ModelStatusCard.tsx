@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, Download, FolderOpen, RefreshCw, AlertCircle } from 'lucide-react';
 import type { ModelStatus, ModelDownloadProgress } from '../../types';
 import { useTranslation } from '../../i18n';
+import { PathInput } from './PathInput';
 
 interface ModelStatusCardProps {
   engine: string;
@@ -124,12 +125,12 @@ export const ModelStatusCard: React.FC<ModelStatusCardProps> = ({
           <label className="text-[11px] font-medium text-[var(--fg-heading)] block">
             {dirLabel || t('settings.globalModelsDir')}
           </label>
-          <input
-            type="text"
+          <PathInput
             value={modelsDir || ''}
-            onChange={(e) => onModelsDirChange(e.target.value)}
+            onChange={onModelsDirChange}
             placeholder={dirPlaceholder || 'models/'}
-            className="form-input text-xs w-full font-mono bg-[var(--panel)] border-[var(--border)]"
+            mode="directory"
+            dialogTitle={dirLabel || t('settings.globalModelsDir')}
           />
         </div>
       )}

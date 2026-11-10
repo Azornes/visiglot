@@ -80,6 +80,7 @@ import { getLocaleFlagIcon } from '../FlagIcons';
 import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
 import { ModelStatusCard } from '../common/ModelStatusCard';
+import { PathInput } from '../common/PathInput';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import {
@@ -3589,17 +3590,16 @@ export const SettingsView = ({
                   label="Główny katalog modeli (opcjonalny)"
                   description="Wspólny folder dla wszystkich lokalnych wag sztucznej inteligencji (TTS, OCR, tłumaczenia). Jeśli pozostawisz puste, program używa domyślnego folderu ./models/ z fallbackiem na dane aplikacji."
                   control={
-                    <div className="flex items-center gap-2 w-full max-w-md">
-                      <input
-                        type="text"
+                    <div className="flex items-center gap-2 w-full max-w-lg">
+                      <PathInput
                         value={formData.global_models_dir || ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                        onChange={(val) => {
                           setFormData((prev) => ({ ...prev, global_models_dir: val }));
                           onUpdateSettings({ ...formData, global_models_dir: val });
                         }}
                         placeholder="Domyślnie: ./models/ lub AppData"
-                        className="form-input text-xs w-full font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5"
+                        mode="directory"
+                        dialogTitle="Wybierz główny folder modeli"
                       />
                       <button
                         type="button"
@@ -8145,12 +8145,13 @@ export const SettingsView = ({
                       <div className="p-4 space-y-3">
                         <div>
                           <label className="font-medium text-[var(--fg-heading)] block mb-1">Ścieżka do przeglądarki Chrome (CDP):</label>
-                          <input
-                            type="text"
+                          <PathInput
                             value={formData.translation.grok_chrome_path}
-                            onChange={(e) => updateSetting('translation', 'grok_chrome_path', e.target.value)}
-                            className="form-input text-xs w-full font-mono"
+                            onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
+                            mode="file"
+                            filters={[{ name: 'Chrome Executable', extensions: ['exe'] }]}
                             placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
+                            dialogTitle="Wskaż plik wykonywalny Google Chrome"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
@@ -8257,12 +8258,13 @@ export const SettingsView = ({
                         <label className="font-medium text-[var(--fg-heading)] block mb-1">
                           Ścieżka do pliku tesseract.exe:
                         </label>
-                        <input
-                          type="text"
+                        <PathInput
                           value={formData.ocr.tesseract_exe_path}
-                          onChange={(e) => updateSetting('ocr', 'tesseract_exe_path', e.target.value)}
-                          className="form-input text-xs w-full font-mono"
+                          onChange={(val) => updateSetting('ocr', 'tesseract_exe_path', val)}
+                          mode="file"
+                          filters={[{ name: 'Tesseract OCR', extensions: ['exe'] }]}
                           placeholder="C:\Program Files\Tesseract-OCR\tesseract.exe"
+                          dialogTitle="Wskaż plik tesseract.exe"
                         />
                       </div>
                     )}
@@ -8273,12 +8275,13 @@ export const SettingsView = ({
                         <label className="font-medium text-[var(--fg-heading)] block mb-1">
                           Ścieżka do Capture2Text_CLI.exe:
                         </label>
-                        <input
-                          type="text"
+                        <PathInput
                           value={formData.ocr.capture2text_exe_path}
-                          onChange={(e) => updateSetting('ocr', 'capture2text_exe_path', e.target.value)}
-                          className="form-input text-xs w-full font-mono"
+                          onChange={(val) => updateSetting('ocr', 'capture2text_exe_path', val)}
+                          mode="file"
+                          filters={[{ name: 'Capture2Text CLI', extensions: ['exe'] }]}
                           placeholder="D:\Capture2Text\Capture2Text_CLI.exe"
+                          dialogTitle="Wskaż plik Capture2Text_CLI.exe"
                         />
                       </div>
                     )}
@@ -8290,12 +8293,13 @@ export const SettingsView = ({
                           <label className="font-medium text-[var(--fg-heading)] block mb-1">
                             Ścieżka do wag mirage.cact (opcjonalnie):
                           </label>
-                          <input
-                            type="text"
+                          <PathInput
                             value={formData.ocr.mirage_model_path || ''}
-                            onChange={(e) => updateSetting('ocr', 'mirage_model_path', e.target.value)}
-                            className="form-input text-xs w-full font-mono"
+                            onChange={(val) => updateSetting('ocr', 'mirage_model_path', val)}
+                            mode="file"
+                            filters={[{ name: 'Cactus Model Weights', extensions: ['cact', 'bin', 'onnx'] }]}
                             placeholder="Automatycznie: models/mirage/mirage.cact"
+                            dialogTitle="Wskaż plik mirage.cact"
                           />
                           <p className="text-[11px] text-[var(--fg-dim)] mt-1">
                             Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/.
@@ -8305,12 +8309,13 @@ export const SettingsView = ({
                           <label className="font-medium text-[var(--fg-heading)] block mb-1">
                             Ścieżka do libcactus.dll (opcjonalnie):
                           </label>
-                          <input
-                            type="text"
+                          <PathInput
                             value={formData.ocr.mirage_dll_path || ''}
-                            onChange={(e) => updateSetting('ocr', 'mirage_dll_path', e.target.value)}
-                            className="form-input text-xs w-full font-mono"
+                            onChange={(val) => updateSetting('ocr', 'mirage_dll_path', val)}
+                            mode="file"
+                            filters={[{ name: 'Biblioteka DLL', extensions: ['dll'] }]}
                             placeholder="Automatycznie: models/mirage/libcactus.dll"
+                            dialogTitle="Wskaż bibliotekę libcactus.dll"
                           />
                           <p className="text-[11px] text-[var(--fg-dim)] mt-1">
                             Biblioteka wykonawcza Cactus Compute VLM.
@@ -8381,12 +8386,13 @@ export const SettingsView = ({
                         <label className="font-medium text-[var(--fg-heading)] block mb-1">
                           Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie):
                         </label>
-                        <input
-                          type="text"
+                        <PathInput
                           value={formData.ocr.pp_doclayout_model_path || ''}
-                          onChange={(e) => updateSetting('ocr', 'pp_doclayout_model_path', e.target.value)}
-                          className="form-input text-xs w-full font-mono"
+                          onChange={(val) => updateSetting('ocr', 'pp_doclayout_model_path', val)}
+                          mode="file"
+                          filters={[{ name: 'Model ONNX', extensions: ['onnx'] }]}
                           placeholder="Automatycznie: models/pp_doclayout/pp_doclayout_s.onnx"
+                          dialogTitle="Wskaż model pp_doclayout_s.onnx"
                         />
                         <p className="text-[11px] text-[var(--fg-dim)] mt-1">
                           Model segmentacji dymków komiksowych i układu wielokolumnowego (waga 4.8 MB).
@@ -8664,6 +8670,25 @@ export const SettingsView = ({
                       </div>
                     )}
 
+                    {/* Whistle STT Speech */}
+                    {(activePluginDetail.id === 'whistle_speech' || activePluginDetail.id === 'whistle_stt') && (
+                      <div className="p-4 space-y-3">
+                        <ModelStatusCard
+                          engine="whistle_stt"
+                          modelId="whistle"
+                          title="Whistle Whisper STT (Cactus Compute)"
+                          description="Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus."
+                          canDownload={false}
+                          status={modelStatuses['whistle_stt:whistle']}
+                          onOpenFolder={() => api.openModelsFolder('whistle')}
+                          modelsDir={formData.speech.whistle_models_dir}
+                          onModelsDirChange={(val) => updateSetting('speech', 'whistle_models_dir', val)}
+                          dirLabel="Katalog modeli Whistle STT (opcjonalnie):"
+                          dirPlaceholder="Automatycznie: models/whistle/ lub AppData"
+                        />
+                      </div>
+                    )}
+
                     {/* Zero-Config Plugins */}
                     {![
                       'deepl_translator',
@@ -8687,6 +8712,9 @@ export const SettingsView = ({
                       'custom_http_tts',
                       'piper_tts',
                       'pocket_tts',
+                      'opus_mt_translator',
+                      'whistle_speech',
+                      'whistle_stt',
                       'opus_mt_translator',
                     ].includes(activePluginDetail.id) && (
                       <div className="p-4 flex items-center gap-3">

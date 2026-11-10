@@ -1,5 +1,8 @@
 {
   "common": {
+    "browse": "Durchsuchen...",
+    "selectDirectory": "Verzeichnis auswählen",
+    "selectFile": "Datei auswählen",
     "save": "Speichern",
     "saving": "Speichern...",
     "saved": "Gespeichert",
