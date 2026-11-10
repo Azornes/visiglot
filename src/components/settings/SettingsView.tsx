@@ -43,6 +43,7 @@ import {
   Server,
   Layers,
   Zap,
+  Star,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult } from '../../types';
 import { api } from '../../api/tauri';
@@ -82,6 +83,7 @@ import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
 import { ModelStatusCard } from '../common/ModelStatusCard';
 import { PathInput } from '../common/PathInput';
+import { LogViewerModal } from '../common/LogViewerModal';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import {
@@ -679,6 +681,9 @@ export const SettingsView = ({
       setTestingPluginId(null);
     }
   };
+
+  const [isPluginLogViewerOpen, setIsPluginLogViewerOpen] = useState(false);
+  const [pluginLogsFilter, setPluginLogsFilter] = useState('');
 
   const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
@@ -1451,7 +1456,48 @@ export const SettingsView = ({
       updatedDisabled = currentDisabled.filter((pId) => pId !== id);
     }
     setFormData((prev) => {
-      const next = { ...prev, disabled_plugins: updatedDisabled };
+      let next = { ...prev, disabled_plugins: updatedDisabled };
+
+      // Bezpieczny Safe-Fallback: jeśli użytkownik wyłącza wtyczkę, która była aktywna jako silnik
+      if (!nextEnabled) {
+        if (prev.ocr.active_engine === id) {
+          next = {
+            ...next,
+            ocr: {
+              ...next.ocr,
+              active_engine: 'windows_ocr',
+            },
+          };
+        }
+        if (prev.translation.active_provider === id) {
+          next = {
+            ...next,
+            translation: {
+              ...next.translation,
+              active_provider: 'google_free',
+            },
+          };
+        }
+        if (prev.tts.active_provider === id) {
+          next = {
+            ...next,
+            tts: {
+              ...next.tts,
+              active_provider: 'web_speech',
+            },
+          };
+        }
+        if (prev.speech.active_provider === id) {
+          next = {
+            ...next,
+            speech: {
+              ...next.speech,
+              active_provider: 'chrome_speech',
+            },
+          };
+        }
+      }
+
       onUpdateSettings(next);
       return next;
     });
@@ -2485,6 +2531,206 @@ export const SettingsView = ({
     onToggle?: (enabled: boolean) => void;
   }
 
+  const getPluginReadiness = useCallback(
+    (
+      pluginId: string,
+      _category: 'ocr' | 'translator' | 'speech' | 'tts',
+      enabled: boolean
+    ): {
+      status: 'ready' | 'needs_config' | 'needs_model' | 'disabled';
+      label: string;
+      badgeClass: string;
+      dotColor: string;
+      hint?: string;
+    } => {
+      if (!enabled) {
+        return {
+          status: 'disabled',
+          label: t('plugin.statusDisabled') || 'Wyłączona',
+          badgeClass: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/25',
+          dotColor: 'bg-zinc-400',
+          hint: 'Wtyczka jest wyłączona w programie',
+        };
+      }
+
+      const cleanId = pluginId.replace(/^(plugin|dynamic|builtin):/, '');
+
+      // 1. Sprawdzanie modeli dla silników lokalnych offline
+      if (cleanId === 'pp_ocrv6') {
+        const tier = formData.ocr.pp_ocrv6_tier || 'small';
+        const isInst = modelStatuses[`pp_ocrv6:${tier}`]?.installed;
+        if (isInst === false) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: 'Wymaga pobrania wag PP-OCRv6',
+          };
+        }
+      } else if (cleanId === 'rapid_ocr') {
+        const isInst = modelStatuses['rapid_ocr:ppocrv6-small']?.installed;
+        if (isInst === false) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: 'Wymaga pobrania wag RapidOCR',
+          };
+        }
+      } else if (cleanId === 'mirage_ocr') {
+        const isInst = modelStatuses['mirage_ocr:mirage']?.installed;
+        if (isInst === false && !formData.ocr.mirage_model_path) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: 'Wymaga pliku wag mirage.cact',
+          };
+        }
+      } else if (cleanId === 'piper_tts') {
+        const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
+        const isInst = modelStatuses[`piper_tts:${voice}`]?.installed;
+        if (isInst === false) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: `Wymaga pobrania głosu ${voice}`,
+          };
+        }
+      } else if (cleanId === 'pocket_tts') {
+        const tier = formData.tts.pocket_tier || '18.2m';
+        const isInst = modelStatuses[`pocket_tts:${tier}`]?.installed;
+        if (isInst === false) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: 'Wymaga pobrania modelu Kyutai Pocket TTS',
+          };
+        }
+      } else if (cleanId === 'opus_mt_translator') {
+        const isInst = modelStatuses['opus_mt_translator:opus-mt']?.installed;
+        if (isInst === false) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: 'Wymaga pobrania modeli Opus-MT',
+          };
+        }
+      } else if (cleanId === 'whistle_speech' || cleanId === 'whistle_stt') {
+        const isInst = modelStatuses['whistle_stt:whistle']?.installed;
+        if (isInst === false && !formData.speech.whistle_model_path) {
+          return {
+            status: 'needs_model',
+            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+            dotColor: 'bg-sky-400',
+            hint: 'Wymaga wag Whistle STT',
+          };
+        }
+      }
+
+      // 2. Sprawdzanie wymaganej konfiguracji (Klucze API / Ścieżki)
+      if (cleanId === 'deepl_translator' && !formData.translation.deepl_api_key?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wymaga wprowadzenia klucza DeepL API',
+        };
+      }
+      if (cleanId === 'tesseract_ocr' && !formData.ocr.tesseract_exe_path?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wskaż ścieżkę do tesseract.exe',
+        };
+      }
+      if (cleanId === 'capture2text_ocr' && !formData.ocr.capture2text_exe_path?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wskaż ścieżkę do Capture2Text_CLI.exe',
+        };
+      }
+      if (cleanId === 'groq_whisper' && !formData.speech.groq_api_key?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wymaga klucza Groq Cloud API',
+        };
+      }
+      if (cleanId === 'openai_whisper' && !formData.speech.openai_api_key?.trim() && !formData.llm?.api_key?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wymaga klucza OpenAI API',
+        };
+      }
+      if (cleanId === 'openai_tts' && !formData.tts.openai_api_key?.trim() && !formData.llm?.api_key?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wymaga klucza OpenAI API',
+        };
+      }
+      if (cleanId === 'baidu_ocr' && !formData.ocr.baidu_api_key?.trim()) {
+        return {
+          status: 'needs_config',
+          label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+          badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+          dotColor: 'bg-amber-400',
+          hint: 'Wymaga klucza Baidu API',
+        };
+      }
+
+      return {
+        status: 'ready',
+        label: t('plugin.statusReady') || 'Gotowa do użycia',
+        badgeClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        dotColor: 'bg-emerald-400',
+        hint: 'Wtyczka jest w pełni skonfigurowana i gotowa do pracy',
+      };
+    },
+    [
+      formData.disabled_plugins,
+      formData.translation.deepl_api_key,
+      formData.ocr.tesseract_exe_path,
+      formData.ocr.capture2text_exe_path,
+      formData.ocr.baidu_api_key,
+      formData.ocr.mirage_model_path,
+      formData.ocr.pp_ocrv6_tier,
+      formData.speech.groq_api_key,
+      formData.speech.openai_api_key,
+      formData.speech.whistle_model_path,
+      formData.tts.openai_api_key,
+      formData.tts.piper_voice,
+      formData.tts.pocket_tier,
+      formData.llm?.api_key,
+      modelStatuses,
+      t,
+    ]
+  );
+
   const allPluginItems = useMemo<UnifiedPluginItem[]>(() => {
     const items: UnifiedPluginItem[] = [];
 
@@ -2546,6 +2792,9 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'ocr', p.id),
+        onSelectMain: () => {
+          updateSetting('ocr', 'active_engine', p.id);
+        },
         onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
       });
     });
@@ -2604,6 +2853,9 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'translator', p.id),
+        onSelectMain: () => {
+          updateSetting('translation', 'active_provider', p.id);
+        },
         onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
       });
     });
@@ -2660,6 +2912,9 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'speech', p.id),
+        onSelectMain: () => {
+          updateSetting('speech', 'active_provider', p.id);
+        },
         onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
       });
     });
@@ -2920,6 +3175,9 @@ export const SettingsView = ({
         filePath: p.path || `extensions/translators/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
         supportedMethods: getPluginMethods('dynamic', 'translator', p.id),
+        onSelectMain: () => {
+          updateSetting('translation', 'active_provider', `dynamic:${p.id}`);
+        },
         onToggle: () => handleToggleTranslatorEngine(p.id, p.enabled ?? true),
       });
     });
@@ -2960,6 +3218,9 @@ export const SettingsView = ({
         filePath: p.path || `extensions/ocr/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
         supportedMethods: getPluginMethods('dynamic', 'ocr', p.id),
+        onSelectMain: () => {
+          updateSetting('ocr', 'active_engine', `dynamic:${p.id}`);
+        },
         onToggle: () => handleToggleOcrEngine(p.id, p.enabled),
       });
     });
@@ -7823,11 +8084,36 @@ export const SettingsView = ({
                         <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
                           {activePluginDetail.name}
                         </h2>
-                        {activePluginDetail.isActiveMain && (
+                        {(() => {
+                          const readiness = getPluginReadiness(activePluginDetail.id, activePluginDetail.category, activePluginDetail.enabled);
+                          return (
+                            <span
+                              className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}
+                              title={readiness.hint || readiness.label}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
+                              <span>{readiness.label}</span>
+                            </span>
+                          );
+                        })()}
+                        {activePluginDetail.isActiveMain ? (
                           <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                            <Check size={11} /> Wybrana w widoku {activePluginDetail.categoryBadge}
+                            <Check size={11} /> {t('plugin.isActive')} ({activePluginDetail.categoryBadge})
                           </span>
-                        )}
+                        ) : activePluginDetail.enabled && activePluginDetail.onSelectMain ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              activePluginDetail.onSelectMain?.();
+                              soundEffects.playSuccessChime();
+                            }}
+                            className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--accent)] text-white hover:opacity-90 flex items-center gap-1.5 shadow-xs cursor-pointer transition-transform active:scale-95"
+                            title={`${t('plugin.setAsActive')} (${activePluginDetail.categoryBadge})`}
+                          >
+                            <Star size={11} className="fill-current text-amber-300" />
+                            <span>{t('plugin.setAsActive')}</span>
+                          </button>
+                        ) : null}
                       </div>
                       <div className="text-xs text-[var(--fg-dim)] mt-0.5 flex items-center gap-2 flex-wrap">
                         <span>{activePluginDetail.id}</span>
@@ -7878,6 +8164,18 @@ export const SettingsView = ({
                           ? t('plugin.testingHealth')
                           : t('plugin.testHealth')}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPluginLogsFilter(activePluginDetail.id);
+                        setIsPluginLogViewerOpen(true);
+                      }}
+                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer"
+                      title={t('plugin.showLogs')}
+                    >
+                      <ScrollText size={13} className="text-[var(--accent)]" />
+                      <span>{t('plugin.showLogs')}</span>
                     </button>
                     <button
                       type="button"
@@ -9238,6 +9536,18 @@ export const SettingsView = ({
                                   {plugin.categoryBadge}
                                 </span>
                               )}
+                              {(() => {
+                                const readiness = getPluginReadiness(plugin.id, plugin.category, plugin.enabled);
+                                return (
+                                  <span
+                                    className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}
+                                    title={readiness.hint || readiness.label}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
+                                    <span>{readiness.label}</span>
+                                  </span>
+                                );
+                              })()}
                               {plugin.badges && plugin.badges.length > 0 ? (
                                 plugin.badges.map((b, idx) => (
                                   <span
@@ -9408,6 +9718,13 @@ export const SettingsView = ({
             target_language: preset.to,
           });
         }}
+      />
+
+      {/* Plugin Log Viewer Modal */}
+      <LogViewerModal
+        isOpen={isPluginLogViewerOpen}
+        onClose={() => setIsPluginLogViewerOpen(false)}
+        initialSearchQuery={pluginLogsFilter}
       />
     </div>
   );

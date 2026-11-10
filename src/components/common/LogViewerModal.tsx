@@ -27,16 +27,18 @@ interface LogViewerModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialFilter?: LogLevel | 'all' | 'backend';
+  initialSearchQuery?: string;
 }
 
 export const LogViewerModal: React.FC<LogViewerModalProps> = ({
   isOpen,
   onClose,
   initialFilter = 'all',
+  initialSearchQuery = '',
 }) => {
   const [logs, setLogs] = useState<LogEntry[]>(() => logger.getLogs());
   const [filterLevel, setFilterLevel] = useState<LogLevel | 'all' | 'backend'>(initialFilter);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [autoScroll, setAutoScroll] = useState(true);
   const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 2000 });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -54,6 +56,10 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
   // Sync logs from logger
   useEffect(() => {
     if (!isOpen) return;
+
+    if (initialSearchQuery !== undefined) {
+      setSearchQuery(initialSearchQuery);
+    }
 
     setLogs(logger.getLogs());
     const unsubscribe = logger.subscribe(() => {
