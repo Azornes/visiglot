@@ -48,6 +48,13 @@
     "lightMode": "Tryb jasny",
     "darkMode": "Tryb ciemny",
     "switchTheme": "Przełącz motyw ({{mode}})",
+    "switchLanguage": "Zmień język",
+    "back": "Wstecz",
+    "backTooltip": "Wstecz (Alt+←) • Przytrzymaj lub kliknij prawym, aby wyświetlić historię",
+    "forward": "Dalej",
+    "forwardTooltip": "Dalej (Alt+→) • Przytrzymaj lub kliknij prawym, aby wyświetlić historię",
+    "backHistoryTitle": "Historia cofania",
+    "forwardHistoryTitle": "Historia przejść do przodu",
     "switchLanguage": "Zmień język"
   },
   "ocr": {

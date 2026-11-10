@@ -48,7 +48,13 @@
     "lightMode": "Heller Modus",
     "darkMode": "Dunkler Modus",
     "switchTheme": "Design wechseln ({{mode}})",
-    "switchLanguage": "Sprache wechseln"
+    "switchLanguage": "Sprache wechseln",
+    "back": "Zurück",
+    "backTooltip": "Zurück (Alt+←) • Halten oder rechtsklicken für Verlauf",
+    "forward": "Vorwärts",
+    "forwardTooltip": "Vorwärts (Alt+→) • Halten oder rechtsklicken für Verlauf",
+    "backHistoryTitle": "Rückwärtsverlauf",
+    "forwardHistoryTitle": "Vorwärtsverlauf"
   },
   "ocr": {
     "title": "Bildschirm-OCR & Sofortübersetzung",

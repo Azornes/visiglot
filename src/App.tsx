@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -23,6 +23,21 @@ import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import { LogViewerModal } from './components/common/LogViewerModal';
 import type { OcrItemHistory } from './components/ocr/OcrView';
+import { TopNavigation } from './components/common/TopNavigation';
+import {
+  type AppTab,
+  isValidAppTab,
+  createInitialTabHistory,
+  pushTabHistory,
+  goBack as goBackHistory,
+  goForward as goForwardHistory,
+  jumpToHistoryIndex,
+  getBackHistoryEntries,
+  getForwardHistoryEntries,
+  canGoBack as canGoBackHistory,
+  canGoForward as canGoForwardHistory,
+  type TabHistoryState,
+} from './utils/tabHistory';
 
 const OcrView = lazy(() => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })));
 const SubtitleView = lazy(() => import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView })));
@@ -44,15 +59,39 @@ import { writeTextToClipboard } from './utils/clipboard';
 import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<'ocr' | 'subtitles' | 'chat' | 'history' | 'settings'>(() => {
+  const [tabHistoryState, setTabHistoryState] = useState<TabHistoryState>(() => {
+    let initialTab: AppTab = 'ocr';
     try {
       const saved = localStorage.getItem('ocr_active_tab');
-      if (saved && ['ocr', 'subtitles', 'chat', 'history', 'settings'].includes(saved)) {
-        return saved as 'ocr' | 'subtitles' | 'chat' | 'history' | 'settings';
+      if (saved && isValidAppTab(saved)) {
+        initialTab = saved;
       }
     } catch {}
-    return 'ocr';
+    return createInitialTabHistory(initialTab);
   });
+
+  const activeTab: AppTab = tabHistoryState.history[tabHistoryState.index] || 'ocr';
+
+  const handleSelectTab = useCallback((tab: AppTab) => {
+    setTabHistoryState((prev) => pushTabHistory(prev, tab));
+  }, []);
+
+  const handleGoBack = useCallback(() => {
+    setTabHistoryState((prev) => goBackHistory(prev));
+  }, []);
+
+  const handleGoForward = useCallback(() => {
+    setTabHistoryState((prev) => goForwardHistory(prev));
+  }, []);
+
+  const handleJumpToHistoryIndex = useCallback((index: number) => {
+    setTabHistoryState((prev) => jumpToHistoryIndex(prev, index));
+  }, []);
+
+  const canGoBack = canGoBackHistory(tabHistoryState);
+  const canGoForward = canGoForwardHistory(tabHistoryState);
+  const backEntries = useMemo(() => getBackHistoryEntries(tabHistoryState), [tabHistoryState]);
+  const forwardEntries = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -425,7 +464,7 @@ export function App() {
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen('trigger-global-capture', () => {
-      setActiveTab('ocr');
+      handleSelectTab('ocr');
     }).then((unlisten) => {
       unlistenFn = unlisten;
     });
@@ -435,13 +474,13 @@ export function App() {
         unlistenFn();
       }
     };
-  }, []);
+  }, [handleSelectTab]);
 
   // Listen for global dictation hotkey (Dictate & Paste)
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen('trigger-dictation-toggle', () => {
-      setActiveTab('ocr');
+      handleSelectTab('ocr');
     }).then((unlisten) => {
       unlistenFn = unlisten;
     });
@@ -451,7 +490,7 @@ export function App() {
         unlistenFn();
       }
     };
-  }, []);
+  }, [handleSelectTab]);
 
   // Listen for global selection replace event (Translate & Replace in-place)
   useEffect(() => {
@@ -768,7 +807,7 @@ export function App() {
 
   const handleSelectForOcr = (text: string) => {
     setOcrPreloadedText(text);
-    setActiveTab('ocr');
+    handleSelectTab('ocr');
   };
 
   const isEffectiveCollapsed = isDragging
@@ -806,7 +845,7 @@ export function App() {
         <div className="sidebar-header">
           <div
             className="sidebar-brand"
-            onClick={() => (isEffectiveCollapsed ? handleToggleCollapse() : setActiveTab('ocr'))}
+            onClick={() => (isEffectiveCollapsed ? handleToggleCollapse() : handleSelectTab('ocr'))}
             title={isEffectiveCollapsed ? t('nav.expandSidebar') : `${t('nav.brandTitle')} ${t('nav.brandSubtitle')}`}
           >
             <div className="sidebar-logo">
@@ -836,7 +875,7 @@ export function App() {
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'ocr' ? 'active' : ''}`}
-              onClick={() => setActiveTab('ocr')}
+              onClick={() => handleSelectTab('ocr')}
               title={isEffectiveCollapsed ? t('nav.ocr') : undefined}
             >
               <span className="nav-item-icon">
@@ -848,7 +887,7 @@ export function App() {
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'subtitles' ? 'active' : ''}`}
-              onClick={() => setActiveTab('subtitles')}
+              onClick={() => handleSelectTab('subtitles')}
               title={isEffectiveCollapsed ? t('nav.subtitles') : undefined}
             >
               <span className="nav-item-icon">
@@ -860,7 +899,7 @@ export function App() {
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'chat' ? 'active' : ''}`}
-              onClick={() => setActiveTab('chat')}
+              onClick={() => handleSelectTab('chat')}
               title={isEffectiveCollapsed ? t('nav.chat') : undefined}
             >
               <span className="nav-item-icon">
@@ -872,7 +911,7 @@ export function App() {
             <button
               type="button"
               className={`sidebar-nav-item ${activeTab === 'history' ? 'active' : ''}`}
-              onClick={() => setActiveTab('history')}
+              onClick={() => handleSelectTab('history')}
               title={isEffectiveCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
             >
               <span className="nav-item-icon">
@@ -956,7 +995,7 @@ export function App() {
           <button
             type="button"
             className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => setActiveTab('settings')}
+            onClick={() => handleSelectTab('settings')}
             title={isEffectiveCollapsed ? t('nav.settings') : undefined}
           >
             <span className="nav-item-icon">
@@ -991,6 +1030,21 @@ export function App() {
 
       {/* Main Viewport */}
       <div className="main-viewport">
+        {/* Top Navigation Bar with Back/Forward & Tab Change History */}
+        <TopNavigation
+          activeTab={activeTab}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onGoBack={handleGoBack}
+          onGoForward={handleGoForward}
+          onJumpToHistoryIndex={handleJumpToHistoryIndex}
+          backEntries={backEntries}
+          forwardEntries={forwardEntries}
+          ocrStatus={ocrStatus}
+          activeProvider={settings.translation?.active_provider}
+          globalHotkey={settings.ui?.global_hotkey}
+        />
+
         {/* View Component Content */}
         <main className="flex-1 overflow-hidden flex flex-col relative">
           <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>

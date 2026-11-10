@@ -48,7 +48,13 @@
     "lightMode": "Light mode",
     "darkMode": "Dark mode",
     "switchTheme": "Switch theme ({{mode}})",
-    "switchLanguage": "Switch language"
+    "switchLanguage": "Switch language",
+    "back": "Back",
+    "backTooltip": "Back (Alt+←) • Hold or right-click to view history",
+    "forward": "Forward",
+    "forwardTooltip": "Forward (Alt+→) • Hold or right-click to view history",
+    "backHistoryTitle": "Back history",
+    "forwardHistoryTitle": "Forward history"
   },
   "ocr": {
     "title": "Screen OCR & Instant Translation",
