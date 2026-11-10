@@ -48,7 +48,13 @@
     "lightMode": "الوضع الفاتح",
     "darkMode": "الوضع الداكن",
     "switchTheme": "تبديل المظهر ({{mode}})",
-    "switchLanguage": "تغيير اللغة"
+    "switchLanguage": "تغيير اللغة",
+    "back": "رجوع",
+    "backTooltip": "رجوع (Alt+←) • اضغط مطولاً أو انقر بزر الفأرة الأيمن لعرض السجل",
+    "forward": "تقدم",
+    "forwardTooltip": "تقدم (Alt+→) • اضغط مطولاً أو انقر بزر الفأرة الأيمن لعرض السجل",
+    "backHistoryTitle": "سجل الرجوع",
+    "forwardHistoryTitle": "سجل التقدم"
   },
   "ocr": {
     "title": "التعرف على النص والترجمة الفورية",

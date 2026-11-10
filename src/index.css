@@ -227,6 +227,7 @@ code, pre, input, textarea {
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 50;
+  height: 44px;
 }
 
 .app-header {
