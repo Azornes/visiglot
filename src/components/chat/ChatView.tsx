@@ -3,6 +3,7 @@ import { Send, Bot, User, Trash2, Copy, Check, Sparkles, MessageSquare } from 'l
 import type { AppSettings, ChatMessage } from '../../types';
 import { api } from '../../api/tauri';
 import { useClipboard } from '../../hooks/useClipboard';
+import { useTranslation } from '../../i18n';
 
 interface ChatViewProps {
   settings: AppSettings;
@@ -72,17 +73,18 @@ function renderMessageContent(content: string) {
 }
 
 export const ChatView = ({ settings }: ChatViewProps) => {
-  const [channels, setChannels] = useState<ChatBotChannel[]>([
+  const { t } = useTranslation();
+  const [channels, setChannels] = useState<ChatBotChannel[]>(() => [
     {
       id: 'chatgpt',
       name: 'ChatGPT / OpenAI',
       provider: 'CustomLLM',
-      systemHint: 'Asystent ogólny oparty na modelach OpenAI (GPT-4o / GPT-4o-mini)',
+      systemHint: t('chat.chatGptHint'),
       messages: [
         {
           id: '1',
           sender: 'assistant',
-          content: 'Witaj! Jestem asystentem ChatGPT. Jak mogę Ci dzisiaj pomóc w tłumaczeniu lub analizie tekstu?',
+          content: t('chat.chatGptWelcome'),
           timestamp: new Date().toLocaleTimeString(),
           provider: 'ChatGPT',
         },
@@ -92,12 +94,12 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       id: 'grok',
       name: 'Grok AI',
       provider: 'Grok',
-      systemHint: 'Model Grok zoptymalizowany pod kątem precyzyjnych tłumaczeń i elastycznego stylu',
+      systemHint: t('chat.grokHint'),
       messages: [
         {
           id: '2',
           sender: 'assistant',
-          content: 'Cześć! Tu Grok. Chętnie pomogę w przetłumaczeniu idiomów, dialogów i slangowych wyrażeń.',
+          content: t('chat.grokWelcome'),
           timestamp: new Date().toLocaleTimeString(),
           provider: 'Grok',
         },
@@ -107,12 +109,12 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       id: 'donghua',
       name: 'Ekspert Donghua (Xianxia/Wuxia)',
       provider: 'CustomLLM',
-      systemHint: 'Specjalista od terminologii kultywacji (Dantian, Nascent Soul, Qi, techniki taoistyczne)',
+      systemHint: t('chat.donghuaHint'),
       messages: [
         {
           id: '3',
           sender: 'assistant',
-          content: 'Pozdrowienia, Kultywatorze! Pomogę w doborze spójnych polskich nazw dla sfer kultywacji, artefaktów i technik w chińskich animacjach Donghua.',
+          content: t('chat.donghuaWelcome'),
           timestamp: new Date().toLocaleTimeString(),
           provider: 'Donghua Expert',
         },
@@ -122,12 +124,12 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       id: 'ollama',
       name: 'Lokalne LLM (Ollama)',
       provider: 'CustomLLM',
-      systemHint: 'Prywatny lokalny model uruchomiony przez Ollama lub LM Studio (localhost:11434)',
+      systemHint: t('chat.ollamaHint'),
       messages: [
         {
           id: '4',
           sender: 'assistant',
-          content: 'Witaj! Połączono z profilem lokalnego LLM. Twoje zapytania są przetwarzane offline.',
+          content: t('chat.ollamaWelcome'),
           timestamp: new Date().toLocaleTimeString(),
           provider: 'Local LLM',
         },
@@ -189,7 +191,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       const errorMsg: ChatMessage = {
         id: Math.random().toString(),
         sender: 'assistant',
-        content: `Wystąpił błąd podczas komunikacji z modelem: ${e}`,
+        content: t('chat.errorCommunication', { error: String(e) }),
         timestamp: new Date().toLocaleTimeString(),
       };
       setChannels((prev) =>
@@ -212,7 +214,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 {
                   id: Math.random().toString(),
                   sender: 'assistant',
-                  content: `Historia wątku ${ch.name} została wyczyszczona.`,
+                  content: t('chat.clearedHistory', { name: ch.name }),
                   timestamp: new Date().toLocaleTimeString(),
                 },
               ],
@@ -276,10 +278,10 @@ export const ChatView = ({ settings }: ChatViewProps) => {
               onClick={handleClearChannel}
               className="btn-secondary"
               style={{ padding: '3px 8px', fontSize: '11px' }}
-              title="Wyczyść historię tej karty"
+              title={t('chat.clearTooltip')}
             >
               <Trash2 size={12} />
-              <span>Wyczyść</span>
+              <span>{t('chat.clear')}</span>
             </button>
           </div>
         </div>
@@ -288,36 +290,34 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       {/* Suggested Prompts / Filter Chips */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <span className="text-xs text-[var(--fg-dim)] flex items-center gap-1 shrink-0 font-medium">
-          <Sparkles size={13} color="var(--accent)" /> Szablony:
+          <Sparkles size={13} color="var(--accent)" /> {t('chat.templates')}
         </span>
         <button
           type="button"
           onClick={() =>
-            setInputText(
-              'Wyjaśnij i przetłumacz poziomy chińskiej kultywacji (Qi Condensation, Foundation Establishment, Core Formation, Nascent Soul) na język polski.'
-            )
+            setInputText(t('chat.templateDonghuaPrompt'))
           }
           className="filter-chip"
         >
-          Donghua: Poziomy Kultywacji
+          {t('chat.templateDonghua')}
         </button>
         <button
           type="button"
           onClick={() =>
-            setInputText('Sprawdź poniższe zdanie pod kątem naturalnego brzmienia w języku polskim: ')
+            setInputText(t('chat.templateGrammarPrompt'))
           }
           className="filter-chip"
         >
-          Korekta językowa dialogów
+          {t('chat.templateGrammar')}
         </button>
         <button
           type="button"
           onClick={() =>
-            setInputText('Przetłumacz i sformatuj ten fragment dialogu do pliku napisów ASS zachowując znaczniki: ')
+            setInputText(t('chat.templateAssTagsPrompt'))
           }
           className="filter-chip"
         >
-          Formatowanie tagów ASS
+          {t('chat.templateAssTags')}
         </button>
       </div>
 
@@ -388,7 +388,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 handleSend();
               }
             }}
-            placeholder={`Napisz wiadomość do ${activeChannel.name}... (Wciśnij Enter aby wysłać, Shift+Enter dla nowej linii)`}
+            placeholder={t('chat.inputPlaceholder', { channel: activeChannel.name })}
             rows={2}
             className="flex-1 bg-transparent resize-none border-none outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] leading-relaxed"
           />
@@ -405,7 +405,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
             ) : (
               <Send size={14} />
             )}
-            <span>Wyślij</span>
+            <span>{t('chat.send')}</span>
           </button>
         </div>
       </div>
