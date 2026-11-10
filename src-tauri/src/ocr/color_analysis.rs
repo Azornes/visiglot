@@ -485,7 +485,7 @@ pub fn is_user_metadata_header(text: &str) -> bool {
     }
     // Check for short metadata like "user • 25 min", "OP • 12m", "11h", "2d"
     if text.contains('•') && text.len() < 55 {
-        let after_bullet = text.split('•').last().unwrap_or("").trim().to_lowercase();
+        let after_bullet = text.rsplit('•').next().unwrap_or("").trim().to_lowercase();
         if after_bullet.contains("min")
             || after_bullet.contains("godz")
             || after_bullet.contains("dni")

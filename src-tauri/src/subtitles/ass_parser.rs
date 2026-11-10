@@ -44,9 +44,8 @@ impl AssParser {
                 continue;
             }
 
-            if trimmed.starts_with("Dialogue:") {
+            if let Some(after_prefix) = trimmed.strip_prefix("Dialogue:") {
                 // Dialogue: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-                let after_prefix = &trimmed["Dialogue:".len()..];
                 let parts: Vec<&str> = after_prefix.splitn(10, ',').collect();
 
                 if parts.len() == 10 {

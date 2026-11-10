@@ -47,17 +47,12 @@ pub fn get_native_plugin_manager() -> &'static Arc<NativePluginManager> {
 impl NativePluginManager {
     /// Zwraca listę potencjalnych folderów, z których skanowane są pliki .dll
     pub fn get_plugin_directories() -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-
-        // 1. Folder ./plugins obok katalogu roboczego
-        dirs.push(PathBuf::from("plugins"));
-
-        // 2. Folder ../plugins (przydatne przy uruchomieniu z src-tauri)
-        dirs.push(PathBuf::from("../plugins"));
-
-        // 3. Folder target/debug (świeżo skompilowane wtyczki w workspace)
-        dirs.push(PathBuf::from("target/debug"));
-        dirs.push(PathBuf::from("../target/debug"));
+        let mut dirs = vec![
+            PathBuf::from("plugins"),
+            PathBuf::from("../plugins"),
+            PathBuf::from("target/debug"),
+            PathBuf::from("../target/debug"),
+        ];
 
         // 3. Folder obok pliku wykonywalnego .exe
         if let Ok(exe_path) = std::env::current_exe() {

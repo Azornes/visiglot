@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,7 +47,7 @@ pub struct DynamicExtensionInfo {
 }
 
 impl DynamicExtensionInfo {
-    pub fn from_manifest(manifest: &DynamicExtensionManifest, path: &PathBuf) -> Self {
+    pub fn from_manifest(manifest: &DynamicExtensionManifest, path: &Path) -> Self {
         Self {
             id: manifest.id.clone(),
             name: manifest.name.clone(),

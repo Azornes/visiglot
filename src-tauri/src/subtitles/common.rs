@@ -21,7 +21,7 @@ pub fn decode_subtitle_bytes(bytes: &[u8]) -> String {
 /// Parses a subtitle timestamp string into milliseconds.
 /// Supports both SRT format (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) and ASS format (`H:MM:SS.cc` centiseconds or `HH:MM:SS.mmm`).
 pub fn parse_timestamp_to_ms(time_str: &str) -> u64 {
-    let clean = time_str.replace(',', ":").replace('.', ":");
+    let clean = time_str.replace([',', '.'], ":");
     let parts: Vec<&str> = clean.split(':').collect();
     if parts.len() == 4 {
         let h: u64 = parts[0].trim().parse().unwrap_or(0);

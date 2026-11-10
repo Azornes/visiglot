@@ -117,7 +117,6 @@ pub fn run() {
                             if let Ok(glob_sc) = s.ui.global_hotkey.parse::<Shortcut>() {
                                 if shortcut == &glob_sc {
                                     let _ = app.emit("trigger-global-capture", ());
-                                    return;
                                 }
                             }
                         }

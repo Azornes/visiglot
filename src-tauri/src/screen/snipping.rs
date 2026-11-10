@@ -368,10 +368,12 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
 
     // 4. Register window class
     let class_name = w!("OcrSnippingOverlayClass");
-    let mut wc = WNDCLASSW::default();
-    wc.lpfnWndProc = Some(snipping_wnd_proc);
-    wc.lpszClassName = class_name;
-    wc.hCursor = LoadCursorW(None, IDC_CROSS).unwrap_or_default();
+    let wc = WNDCLASSW {
+        lpfnWndProc: Some(snipping_wnd_proc),
+        lpszClassName: class_name,
+        hCursor: LoadCursorW(None, IDC_CROSS).unwrap_or_default(),
+        ..Default::default()
+    };
 
     let _ = RegisterClassW(&wc);
 
