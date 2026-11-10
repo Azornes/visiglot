@@ -416,6 +416,8 @@
     "exportBundleSuccess": "تم تصدير حزمة الملحق بنجاح",
     "exportBundleError": "فشل تصدير حزمة الملحق: {{error}}",
     "embeddedConfigTitle": "تكوين المحرك النشط ({{name}})",
-    "openCard": "بطاقة الملحق"
+    "openCard": "بطاقة الملحق",
+    "tabInstalled": "المثبتة",
+    "tabMarketplace": "سوق الإضافات"
   }
 }
