@@ -87,32 +87,10 @@ if not exist "node_modules\" (
     echo   %C_GREEN%  ✓ Zależności Node.js [node_modules] są obecne.%C_RESET%
 )
 
-:: 3. Bezpieczne zamykanie WYŁĄCZNIE instancji TEJ aplikacji (nigdy globalnych narzędzi typu cargo/python!)
-call :check_running_process "visiglot.exe"
-call :check_running_process "Visiglot.exe"
-call :check_running_process "ocr-subtitle-translator.exe"
-call :check_running_process "ocr_subtitle_translator.exe"
+:: 3. Wstępne oczyszczenie środowiska i portu 5173
+call :cleanup_dev_session "1"
 
-:: 4. Kontrola kolizji portu deweloperskiego (port 5173 dla Vite)
-echo %C_CYAN%[PORT-CHECK]%C_RESET% Sprawdzanie dostępności portu 5173...
-set "PORT_IN_USE=0"
-set "PORT_PID="
-for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 .*LISTENING"') do (
-    if not "%%p"=="0" (
-        set "PORT_PID=%%p"
-        set "PORT_IN_USE=1"
-    )
-)
-if "!PORT_IN_USE!"=="1" (
-    echo %C_YELLOW%[PORT-CHECK] Wykryto aktywność na porcie 5173 [PID: !PORT_PID!].%C_RESET%
-    echo %C_GRAY%Czyszczenie zawieszonych procesów powiązanych z projektem Visiglot...%C_RESET%
-    taskkill /F /PID !PORT_PID! >nul 2>&1
-    ping 127.0.0.1 -n 2 >nul
-) else (
-    echo   %C_GREEN%  ✓ Port deweloperski 5173 jest wolny.%C_RESET%
-)
-
-:: 5. Uruchomienie środowiska deweloperskiego z automatycznym wywołaniem naprawy w razie błędu
+:: 4. Uruchomienie środowiska deweloperskiego z zabezpieczeniem przed fałszywym ponawianiem
 set "DEV_RETRIED=0"
 
 :launch_dev
@@ -123,34 +101,92 @@ set "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--proxy-server=direct:// --proxy-bypa
 call npx tauri dev %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
-if %EXIT_CODE% neq 0 (
+:: Zawsze czyścimy zawieszone procesy po zakończeniu tauri dev
+call :cleanup_dev_session "0"
+
+:: 0 = czyste zamknięcie aplikacji przez użytkownika
+if "%EXIT_CODE%"=="0" (
+    goto :normal_exit
+)
+
+:: Kody zakończenia Ctrl+C / SIGINT / STATUS_CONTROL_C_EXIT
+if "%EXIT_CODE%"=="130" goto :user_interrupt
+if "%EXIT_CODE%"=="3221225786" goto :user_interrupt
+if "%EXIT_CODE%"=="-1073741510" goto :user_interrupt
+
+:: Jeżeli kod błędu wskazuje na problem uruchomieniowy i jeszcze nie ponawialiśmy
+if "!DEV_RETRIED!"=="0" (
+    set "DEV_RETRIED=1"
     echo.
     echo   %C_YELLOW%[AUTO-NAPRAWA] Wykryto nieoczekiwane zakończenie procesu [kod: %EXIT_CODE%].%C_RESET%
-    echo   %C_GRAY%[AUTO-NAPRAWA] Uruchamianie cichej procedury naprawy pamięci podręcznej...%C_RESET%
+    echo   %C_GRAY%[AUTO-NAPRAWA] Uruchamianie cichej procedury naprawy pamięci podręcznej i zwalniania zasobów...%C_RESET%
     call "%~dp0START_MENU.bat" repair --silent
-    if "!DEV_RETRIED!"=="0" (
-        set "DEV_RETRIED=1"
-        echo.
-        echo   %C_CYAN%[AUTO-NAPRAWA] Ponawianie próby uruchomienia [próba 2/2]...%C_RESET%
-        ping 127.0.0.1 -n 2 >nul
-        goto :launch_dev
-    ) else (
-        echo.
-        echo   %C_RED%[BŁĄD] Uruchomienie nie powiodło się po zresetowaniu pamięci podręcznej.%C_RESET%
-        echo   %C_GRAY%Sprawdź powyższe logi błędów kompilacji lub kodu aplikacji.%C_RESET%
-        pause
+    call :cleanup_dev_session "0"
+    echo.
+    echo   %C_CYAN%[AUTO-NAPRAWA] Ponawianie próby uruchomienia [próba 2/2]...%C_RESET%
+    ping 127.0.0.1 -n 2 >nul
+    goto :launch_dev
+) else (
+    echo.
+    echo   %C_RED%[BŁĄD] Uruchomienie nie powiodło się po zresetowaniu pamięci podręcznej.%C_RESET%
+    echo   %C_GRAY%Sprawdź powyższe logi błędów kompilacji lub kodu aplikacji.%C_RESET%
+    pause
+    endlocal
+    exit /b %EXIT_CODE%
+)
+
+:user_interrupt
+echo.
+echo   %C_GRAY%Środowisko deweloperskie zostało zatrzymane przez użytkownika [Ctrl+C].%C_RESET%
+goto :normal_exit
+
+:normal_exit
+endlocal
+exit /b 0
+
+:: ============================================================================
+:: Podprogram kompleksowego czyszczenia procesów i portu 5173
+:: ============================================================================
+:cleanup_dev_session
+set "VERBOSE_LOG=%~1"
+call :check_running_process "visiglot.exe" "%VERBOSE_LOG%"
+call :check_running_process "Visiglot.exe" "%VERBOSE_LOG%"
+call :check_running_process "ocr-subtitle-translator.exe" "%VERBOSE_LOG%"
+call :check_running_process "ocr_subtitle_translator.exe" "%VERBOSE_LOG%"
+
+set "PORT_IN_USE=0"
+set "PORT_PID="
+for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 .*LISTENING"') do (
+    if not "%%p"=="0" (
+        set "PORT_PID=%%p"
+        set "PORT_IN_USE=1"
+    )
+)
+if "!PORT_IN_USE!"=="1" (
+    if "%VERBOSE_LOG%"=="1" (
+        echo %C_YELLOW%[PORT-CHECK] Wykryto aktywność na porcie 5173 [PID: !PORT_PID!].%C_RESET%
+        echo %C_GRAY%Czyszczenie zawieszonych procesów powiązanych z projektem Visiglot...%C_RESET%
+    )
+    taskkill /F /T /PID !PORT_PID! >nul 2>&1
+    ping 127.0.0.1 -n 2 >nul
+) else (
+    if "%VERBOSE_LOG%"=="1" (
+        echo   %C_GREEN%  ✓ Port deweloperski 5173 jest wolny.%C_RESET%
     )
 )
 
-endlocal
-exit /b %EXIT_CODE%
+if exist "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" del /f /q "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" >nul 2>&1
+exit /b 0
 
 :check_running_process
 set "PNAME=%~1"
+set "VLOG=%~2"
 tasklist /FI "IMAGENAME eq %PNAME%" 2>nul | find /I /N "%PNAME%">nul
 if "%ERRORLEVEL%"=="0" (
-    echo %C_YELLOW%[OSTRZEŻENIE] Proces %PNAME% jest uruchomiony. Zamykanie instancji...%C_RESET%
-    taskkill /F /IM %PNAME% >nul 2>&1
+    if "%VLOG%"=="1" (
+        echo %C_YELLOW%[OSTRZEŻENIE] Proces %PNAME% jest uruchomiony. Zamykanie instancji...%C_RESET%
+    )
+    taskkill /F /T /IM %PNAME% >nul 2>&1
     ping 127.0.0.1 -n 2 >nul
 )
 exit /b 0

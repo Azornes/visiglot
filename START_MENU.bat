@@ -267,10 +267,14 @@ if "%IS_SILENT%"=="0" (
     echo   %C_CYAN%[1/4] Zamykanie zablokowanych procesów aplikacji [visiglot]...%C_RESET%
 )
 
-taskkill /F /IM visiglot.exe >nul 2>&1
-taskkill /F /IM Visiglot.exe >nul 2>&1
-taskkill /F /IM ocr-subtitle-translator.exe >nul 2>&1
-taskkill /F /IM ocr_subtitle_translator.exe >nul 2>&1
+taskkill /F /T /IM visiglot.exe >nul 2>&1
+taskkill /F /T /IM Visiglot.exe >nul 2>&1
+taskkill /F /T /IM ocr-subtitle-translator.exe >nul 2>&1
+taskkill /F /T /IM ocr_subtitle_translator.exe >nul 2>&1
+for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 .*LISTENING"') do (
+    if not "%%p"=="0" taskkill /F /PID %%p >nul 2>&1
+)
+if exist "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" del /f /q "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" >nul 2>&1
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in 'cargo.exe','rustc.exe','node.exe','python.exe') -and ($_.CommandLine -like '*visiglot*' -or $_.CommandLine -like '*ocrTranslator-Rust*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 ping 127.0.0.1 -n 2 >nul
 
