@@ -345,6 +345,9 @@ export interface PluginConfigField {
   min?: number;
   max?: number;
   step?: number;
+  pattern?: string;
+  urlProtocol?: boolean;
+  validationMessage?: string;
 }
 
 export interface PluginCapabilityInfo {

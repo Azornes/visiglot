@@ -4,6 +4,7 @@ use crate::plugins::{get_native_plugin_manager, NativePluginInfo};
 use crate::translation::TranslationManager;
 use crate::tts::TtsManager;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use tauri::State;
@@ -172,4 +173,55 @@ pub async fn test_plugin_health(
         }
         _ => Err(format!("Nieznany rodzaj wtyczki: {}", kind)),
     }
+}
+
+#[tauri::command]
+pub async fn open_plugins_folder(kind: Option<String>) -> Result<String, String> {
+    let target_dir = match kind.as_deref() {
+        Some("dynamic_translators") => {
+            crate::dynamic_extensions::project_extensions_dir("translators")
+                .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir("translators"))
+        }
+        Some("dynamic_ocr") => {
+            crate::dynamic_extensions::project_extensions_dir("ocr")
+                .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir("ocr"))
+        }
+        Some("dynamic") | Some("extensions") => {
+            if PathBuf::from("extensions").exists() {
+                PathBuf::from("extensions")
+            } else if PathBuf::from("../extensions").exists() {
+                PathBuf::from("../extensions")
+            } else {
+                let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+                base.join("visiglot").join("extensions")
+            }
+        }
+        _ => {
+            if PathBuf::from("plugins").exists() {
+                PathBuf::from("plugins")
+            } else if PathBuf::from("../plugins").exists() {
+                PathBuf::from("../plugins")
+            } else {
+                let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+                base.join("visiglot").join("plugins")
+            }
+        }
+    };
+
+    let _ = std::fs::create_dir_all(&target_dir);
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer.exe")
+            .arg(&target_dir)
+            .spawn()
+            .map_err(|e| format!("Nie udało się uruchomić Eksploratora Windows: {}", e))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = open::that(&target_dir).map_err(|e| e.to_string())?;
+    }
+
+    Ok(target_dir.to_string_lossy().to_string())
 }

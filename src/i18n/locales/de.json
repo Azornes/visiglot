@@ -361,6 +361,15 @@
     "statusError": "Fehler",
     "safeFallbackNotice": "Aktive Engine auf sichere Standard-Engine umgestellt ({{newEngine}})",
     "zeroConfigTitle": "Zero-Config-Plugin",
-    "zeroConfigDesc": "Dieses Modul erfordert keinen API-Schlüssel, externes Konto oder zusätzliche Pfade. Es funktioniert vollständig autonom, lokal oder über eine kostenlose Engine."
+    "zeroConfigDesc": "Dieses Modul erfordert keinen API-Schlüssel, externes Konto oder zusätzliche Pfade. Es funktioniert vollständig autonom, lokal oder über eine kostenlose Engine.",
+    "openNativeFolder": "DLL-Plugin-Ordner öffnen",
+    "openDynamicFolder": "JS-Skript-Ordner öffnen",
+    "resetDefaults": "Plugin-Einstellungen auf Standard zurücksetzen",
+    "resetDefaultsSuccess": "Plugin-Einstellungen auf Standard zurückgesetzt",
+    "valRequired": "Dieses Feld ist erforderlich",
+    "valUrl": "Muss mit http:// oder https:// beginnen",
+    "valMin": "Minimalwert ist {{min}}",
+    "valMax": "Maximalwert ist {{max}}",
+    "valExe": "Pfad muss auf eine ausführbare Datei (.exe) verweisen"
   }
 }

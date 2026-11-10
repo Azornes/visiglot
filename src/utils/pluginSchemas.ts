@@ -38,6 +38,7 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         type: 'text',
         defaultValue: 'https://api.openai.com/v1',
         placeholder: 'https://api.openai.com/v1',
+        urlProtocol: true,
         hint: 'Standardowy endpoint zgodny z OpenAI API (Ollama, LM Studio, Groq, OpenRouter).',
       },
       {
@@ -364,6 +365,7 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         label: 'Adres URL serwera Whisper API',
         type: 'text',
         placeholder: 'http://localhost:8000/v1/audio/transcriptions',
+        urlProtocol: true,
         hint: 'Kompatybilne z lokalnymi instancjami Faster-Whisper, Whisper.cpp lub serwerami REST.',
       },
       {
@@ -544,6 +546,7 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         label: 'Adres URL serwera Kokoro / HTTP TTS',
         type: 'text',
         placeholder: 'http://localhost:8880/v1/audio/speech',
+        urlProtocol: true,
         hint: 'Kompatybilne z lokalnymi serwerami Kokoro TTS, Ollama, ElevenLabs-compatible.',
       },
     ],
@@ -776,4 +779,78 @@ export function setPluginFieldValue(
   }
 
   return next;
+}
+
+/**
+ * Resets all schema-defined fields for a given plugin back to their defaultValue.
+ */
+export function resetPluginConfig(
+  pluginId: string,
+  settings: AppSettings,
+  dynamicSchema?: PluginConfigField[]
+): AppSettings {
+  const desc = getPluginDescriptor(pluginId, dynamicSchema);
+  let next = { ...settings };
+  for (const field of desc.schema) {
+    const defaultVal =
+      field.defaultValue !== undefined
+        ? field.defaultValue
+        : field.type === 'boolean'
+        ? false
+        : field.type === 'number'
+        ? 0
+        : '';
+    next = setPluginFieldValue(pluginId, field.id, defaultVal, next);
+  }
+  return next;
+}
+
+/**
+ * Validates a single plugin field value against its schema rules.
+ * Returns an error string or null if valid.
+ */
+export function validatePluginField(
+  field: PluginConfigField,
+  val: string | number | boolean
+): string | null {
+  const strVal = String(val ?? '').trim();
+
+  if (field.required && !strVal) {
+    return 'plugin.valRequired';
+  }
+
+  if (field.type === 'number') {
+    const num = Number(val);
+    if (!Number.isNaN(num)) {
+      if (field.min !== undefined && num < field.min) {
+        return `plugin.valMin:{"min":${field.min}}`;
+      }
+      if (field.max !== undefined && num > field.max) {
+        return `plugin.valMax:{"max":${field.max}}`;
+      }
+    }
+  }
+
+  if (field.urlProtocol && strVal) {
+    if (!/^https?:\/\//i.test(strVal)) {
+      return 'plugin.valUrl';
+    }
+  }
+
+  if (field.pattern && strVal) {
+    try {
+      const reg = new RegExp(field.pattern);
+      if (!reg.test(strVal)) {
+        return field.validationMessage || 'Wartość ma nieprawidłowy format';
+      }
+    } catch {}
+  }
+
+  if (field.type === 'file_path' && strVal && field.fileFilter?.extensions?.includes('exe')) {
+    if (!strVal.toLowerCase().endsWith('.exe')) {
+      return 'plugin.valExe';
+    }
+  }
+
+  return null;
 }

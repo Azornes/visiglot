@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, CheckCircle2, AlertCircle, RotateCcw } from 'lucide-react';
 import type { AppSettings, PluginDescriptor, ModelStatus, ModelDownloadProgress } from '../../types';
 import { PathInput } from './PathInput';
 import { ModelStatusCard } from './ModelStatusCard';
-import { getPluginFieldValue } from '../../utils/pluginSchemas';
+import { getPluginFieldValue, validatePluginField } from '../../utils/pluginSchemas';
 import { useTranslation } from '../../i18n';
 
 export interface PluginConfigRendererProps {
@@ -11,6 +11,7 @@ export interface PluginConfigRendererProps {
   descriptor: PluginDescriptor;
   formData: AppSettings;
   onUpdateField: (fieldId: string, val: string | number | boolean) => void;
+  onResetDefaults?: () => void;
   modelStatus?: ModelStatus | null;
   modelProgress?: ModelDownloadProgress | null;
   onDownloadModel?: (engine: string, modelId: string) => void;
@@ -23,6 +24,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
   descriptor,
   formData,
   onUpdateField,
+  onResetDefaults,
   modelStatus,
   modelProgress,
   onDownloadModel,
@@ -34,6 +36,32 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
 
   const toggleShowSecret = (fieldId: string) => {
     setShowSecretMap((prev) => ({ ...prev, [fieldId]: !prev[fieldId] }));
+  };
+
+  const renderValidationError = (errKey: string | null): string | null => {
+    if (!errKey) return null;
+    if (errKey.startsWith('plugin.valMin:')) {
+      try {
+        const data = JSON.parse(errKey.slice('plugin.valMin:'.length));
+        return String(t('plugin.valMin', data) || `Wartość minimalna to ${data.min}`);
+      } catch {}
+    }
+    if (errKey.startsWith('plugin.valMax:')) {
+      try {
+        const data = JSON.parse(errKey.slice('plugin.valMax:'.length));
+        return String(t('plugin.valMax', data) || `Wartość maksymalna to ${data.max}`);
+      } catch {}
+    }
+    if (errKey === 'plugin.valRequired' || errKey === 'common.required') {
+      return String(t('plugin.valRequired') || 'To pole jest wymagane');
+    }
+    if (errKey === 'plugin.valUrl') {
+      return String(t('plugin.valUrl') || 'Adres musi zaczynać się od http:// lub https://');
+    }
+    if (errKey === 'plugin.valExe') {
+      return String(t('plugin.valExe') || 'Ścieżka musi wskazywać plik wykonywalny (.exe)');
+    }
+    return String(errKey);
   };
 
   const req = descriptor.capabilities?.modelRequirement;
@@ -63,6 +91,24 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
 
   return (
     <div className="divide-y divide-[var(--border)]/35 text-xs">
+      {/* 0. Optional Reset Defaults Action Bar */}
+      {onResetDefaults && hasSchemaFields && (
+        <div className="px-4 py-2.5 bg-[var(--control-bg)]/40 flex items-center justify-between">
+          <span className="text-[11px] text-[var(--fg-dim)]">
+            Parametry konfiguracyjne silnika
+          </span>
+          <button
+            type="button"
+            onClick={onResetDefaults}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+            title={t('plugin.resetDefaults') || 'Przywróć domyślne dla tej wtyczki'}
+          >
+            <RotateCcw size={11} />
+            <span>{t('plugin.resetDefaults') || 'Przywróć domyślne'}</span>
+          </button>
+        </div>
+      )}
+
       {/* 1. Model Status Card if plugin requires local weights */}
       {req && (
         <div className="p-4 space-y-3">
@@ -100,6 +146,12 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
         .map((field) => {
           const val = getPluginFieldValue(pluginId, field.id, formData);
           const showSecret = showSecretMap[field.id] || false;
+          const errorKey = validatePluginField(field, val);
+          const errorMsg = renderValidationError(errorKey);
+          const hasError = Boolean(errorMsg);
+          const borderClass = hasError
+            ? 'border-amber-500/80 focus:border-amber-400'
+            : 'border-[var(--border)] focus:border-[var(--accent)]';
 
           return (
             <div key={field.id} className="p-4 space-y-2">
@@ -121,7 +173,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   value={String(val || '')}
                   onChange={(e) => onUpdateField(field.id, e.target.value)}
                   placeholder={field.placeholder}
-                  className="form-input text-xs w-full font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5 focus:border-[var(--accent)]"
+                  className={`form-input text-xs w-full font-mono bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5`}
                 />
               )}
 
@@ -132,7 +184,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                     value={String(val || '')}
                     onChange={(e) => onUpdateField(field.id, e.target.value)}
                     placeholder={field.placeholder}
-                    className="form-input text-xs w-full pr-8 font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5 focus:border-[var(--accent)]"
+                    className={`form-input text-xs w-full pr-8 font-mono bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5`}
                   />
                   <button
                     type="button"
@@ -153,6 +205,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   filters={field.fileFilter ? [field.fileFilter] : undefined}
                   placeholder={field.placeholder}
                   dialogTitle={field.label}
+                  className={hasError ? '!border-amber-500/80' : undefined}
                 />
               )}
 
@@ -163,6 +216,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   mode="directory"
                   placeholder={field.placeholder}
                   dialogTitle={field.label}
+                  className={hasError ? '!border-amber-500/80' : undefined}
                 />
               )}
 
@@ -170,7 +224,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                 <select
                   value={String(val || field.defaultValue || '')}
                   onChange={(e) => onUpdateField(field.id, e.target.value)}
-                  className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5 focus:border-[var(--accent)] font-medium text-[var(--fg)]"
+                  className={`form-select text-xs w-full bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5 font-medium text-[var(--fg)]`}
                 >
                   {field.options.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -199,12 +253,20 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   step={field.step}
                   value={Number(val || field.defaultValue || 0)}
                   onChange={(e) => onUpdateField(field.id, Number(e.target.value))}
-                  className="form-input text-xs w-full max-w-[140px] font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5 focus:border-[var(--accent)]"
+                  className={`form-input text-xs w-full max-w-[140px] font-mono bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5`}
                 />
               )}
 
+              {/* Validation Error */}
+              {hasError && (
+                <div className="flex items-center gap-1.5 text-[11px] text-amber-400 font-medium mt-1">
+                  <AlertCircle size={12} className="shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
               {/* Field Hint */}
-              {field.hint && (
+              {field.hint && !hasError && (
                 <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
                   {field.hint}
                 </p>
