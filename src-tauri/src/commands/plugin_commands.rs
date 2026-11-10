@@ -830,3 +830,68 @@ pub async fn fetch_marketplace_plugins(
         plugins: plugin_items,
     })
 }
+
+#[tauri::command]
+pub async fn export_plugin_bundle(plugin_id: String, category: Option<String>) -> Result<String, String> {
+    let clean_id = plugin_id.replace("dynamic:", "").trim().to_string();
+    if clean_id.is_empty() {
+        return Err("Brak identyfikatora wtyczki do wyeksportowania".to_string());
+    }
+
+    let is_ocr = category.as_deref().map(|c| c == "ocr").unwrap_or(false)
+        || clean_id.contains("ocr");
+    let subfolder = if is_ocr { "ocr" } else { "translators" };
+
+    let proj_dir = crate::dynamic_extensions::project_extensions_dir(subfolder);
+    let def_dir = crate::dynamic_extensions::default_extensions_dir(subfolder);
+
+    let mut plugin_dir = None;
+    if let Some(p) = proj_dir {
+        let candidate = p.join(&clean_id);
+        if candidate.exists() {
+            plugin_dir = Some(candidate);
+        }
+    }
+    if plugin_dir.is_none() {
+        let candidate = def_dir.join(&clean_id);
+        if candidate.exists() {
+            plugin_dir = Some(candidate);
+        }
+    }
+
+    let dir = plugin_dir.ok_or_else(|| {
+        format!("Nie znaleziono katalogu dynamicznej wtyczki: {} w extensions/{}", clean_id, subfolder)
+    })?;
+
+    let manifest_path = dir.join("manifest.json");
+    if !manifest_path.exists() {
+        return Err(format!("Wtyczka nie zawiera pliku manifest.json w {:?}", dir));
+    }
+
+    let manifest_content = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Błąd odczytu manifest.json: {}", e))?;
+    let mut manifest_val: serde_json::Value = serde_json::from_str(&manifest_content)
+        .map_err(|e| format!("Nieprawidłowa struktura manifest.json: {}", e))?;
+
+    let entrypoint_name = manifest_val
+        .get("entrypoint")
+        .and_then(|v| v.as_str())
+        .unwrap_or("index.js");
+    let entrypoint_path = dir.join(entrypoint_name);
+
+    if !entrypoint_path.exists() {
+        return Err(format!("Nie znaleziono pliku skryptu wejściowego: {:?}", entrypoint_path));
+    }
+
+    let script_content = std::fs::read_to_string(&entrypoint_path)
+        .map_err(|e| format!("Błąd odczytu pliku skryptu {}: {}", entrypoint_name, e))?;
+
+    if let Some(obj) = manifest_val.as_object_mut() {
+        obj.insert("payload".to_string(), serde_json::Value::String(script_content));
+    } else {
+        return Err("Plik manifest.json nie jest obiektem JSON".to_string());
+    }
+
+    serde_json::to_string_pretty(&manifest_val)
+        .map_err(|e| format!("Błąd serializacji pakietu wtyczki: {}", e))
+}

@@ -96,7 +96,17 @@ impl TranslationManager {
         }
 
         let provider = Self::get_provider_with_prompt(settings, system_prompt);
-        provider.translate(text, from_lang, to_lang).await
+        match provider.translate(text, from_lang, to_lang).await {
+            Ok(res) => Ok(res),
+            Err(err) => {
+                let trimmed = err.trim();
+                if trimmed.starts_with('[') {
+                    Err(trimmed.to_string())
+                } else {
+                    Err(format!("[{}] {}", active, trimmed))
+                }
+            }
+        }
     }
 }
 

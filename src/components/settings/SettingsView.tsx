@@ -8038,90 +8038,93 @@ export const SettingsView = ({
                   <span className="font-semibold text-[var(--fg-heading)]">{activePluginDetail.name}</span>
                 </div>
 
-                {/* Top Header */}
-                <div className="flex items-center justify-between gap-4 pt-1">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-14 h-14 rounded-2xl bg-[var(--topbar-bg)] border border-[var(--border)] flex items-center justify-center shrink-0 shadow-xs">
-                      <EngineIcon
-                        id={activePluginDetail.id}
-                        name={activePluginDetail.name}
-                        category={activePluginDetail.category}
-                        size={32}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                          {activePluginDetail.name}
-                        </h2>
-                        {(() => {
-                          const readiness = getPluginReadiness(activePluginDetail.id, activePluginDetail.category, activePluginDetail.enabled, activePluginDetail.configSchema);
-                          return (
-                            <span
-                              className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}
-                              title={readiness.hint || readiness.label}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
-                              <span>{readiness.label}</span>
-                            </span>
-                          );
-                        })()}
-                        {activePluginDetail.isActiveMain ? (
-                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                            <Check size={11} /> {t('plugin.isActive')} ({activePluginDetail.categoryBadge})
-                          </span>
-                        ) : activePluginDetail.enabled && activePluginDetail.onSelectMain ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              activePluginDetail.onSelectMain?.();
-                              soundEffects.playSuccessChime();
-                            }}
-                            className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--accent)] text-white hover:opacity-90 flex items-center gap-1.5 shadow-xs cursor-pointer transition-transform active:scale-95"
-                            title={`${t('plugin.setAsActive')} (${activePluginDetail.categoryBadge})`}
-                          >
-                            <Star size={11} className="fill-current text-amber-300" />
-                            <span>{t('plugin.setAsActive')}</span>
-                          </button>
-                        ) : null}
+                {/* Top Header Card */}
+                <div className="p-4 sm:p-5 rounded-2xl bg-[var(--card-bg)] border border-[var(--border)] shadow-xs space-y-4">
+                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
+                      <div className="w-14 h-14 rounded-2xl bg-[var(--topbar-bg)] border border-[var(--border)] flex items-center justify-center shrink-0 shadow-xs">
+                        <EngineIcon
+                          id={activePluginDetail.id}
+                          name={activePluginDetail.name}
+                          category={activePluginDetail.category}
+                          size={32}
+                        />
                       </div>
-                      <div className="text-xs text-[var(--fg-dim)] mt-0.5 flex items-center gap-2 flex-wrap">
-                        <span>{activePluginDetail.id}</span>
-                        <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                        <span className="font-mono">{activePluginDetail.originBadge}</span>
-                        <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                        <span>{activePluginDetail.categoryBadge}</span>
-                        <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                        {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
-                          activePluginDetail.badges.map((b, idx) => (
-                            <span
-                              key={idx}
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs ${getMethodBadgeClass(b.type)}`}
-                              title={b.title || activePluginDetail.methodBadge.tooltip}
-                            >
-                              {getMethodIcon(b.type)}
-                              <span>{b.text}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <h2 className="text-xl sm:text-2xl font-bold text-[var(--fg-heading)] tracking-tight whitespace-nowrap">
+                            {activePluginDetail.name}
+                          </h2>
+                          {(() => {
+                            const readiness = getPluginReadiness(activePluginDetail.id, activePluginDetail.category, activePluginDetail.enabled, activePluginDetail.configSchema);
+                            return (
+                              <span
+                                className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0 ${readiness.badgeClass}`}
+                                title={readiness.hint || readiness.label}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
+                                <span>{readiness.label}</span>
+                              </span>
+                            );
+                          })()}
+                          {activePluginDetail.isActiveMain ? (
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0">
+                              <Check size={11} /> {t('plugin.isActive')} ({activePluginDetail.categoryBadge})
                             </span>
-                          ))
-                        ) : (
-                          <span
-                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
-                            title={activePluginDetail.methodBadge.tooltip}
-                          >
-                            {activePluginDetail.methodBadge.icon}
-                            <span>{activePluginDetail.methodBadge.label}</span>
-                          </span>
-                        )}
+                          ) : activePluginDetail.enabled && activePluginDetail.onSelectMain ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                activePluginDetail.onSelectMain?.();
+                                soundEffects.playSuccessChime();
+                              }}
+                              className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[var(--accent)] text-white hover:opacity-90 flex items-center gap-1.5 shadow-xs cursor-pointer transition-transform active:scale-95 whitespace-nowrap shrink-0"
+                              title={`${t('plugin.setAsActive')} (${activePluginDetail.categoryBadge})`}
+                            >
+                              <Star size={11} className="fill-current text-amber-300" />
+                              <span>{t('plugin.setAsActive')}</span>
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="text-xs text-[var(--fg-dim)] mt-1.5 flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-[var(--fg)] font-medium">{activePluginDetail.id}</span>
+                          <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
+                          <span className="font-mono">{activePluginDetail.originBadge}</span>
+                          <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
+                          <span>{activePluginDetail.categoryBadge}</span>
+                          <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
+                          {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
+                            activePluginDetail.badges.map((b, idx) => (
+                              <span
+                                key={idx}
+                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${getMethodBadgeClass(b.type)}`}
+                                title={b.title || activePluginDetail.methodBadge.tooltip}
+                              >
+                                {getMethodIcon(b.type)}
+                                <span>{b.text}</span>
+                              </span>
+                            ))
+                          ) : (
+                            <span
+                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${activePluginDetail.methodBadge.badgeClass}`}
+                              title={activePluginDetail.methodBadge.tooltip}
+                            >
+                              {activePluginDetail.methodBadge.icon}
+                              <span>{activePluginDetail.methodBadge.label}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                  {/* Actions Toolbar */}
+                  <div className="flex items-center gap-2 pt-3 border-t border-[var(--border)]/60 flex-wrap">
                     <button
                       type="button"
                       onClick={() => handleTestPluginHealth(activePluginDetail)}
                       disabled={testingPluginId === activePluginDetail.id}
-                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer"
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer whitespace-nowrap"
                       title={t('plugin.testHealth')}
                     >
                       {testingPluginId === activePluginDetail.id ? (
@@ -8141,7 +8144,7 @@ export const SettingsView = ({
                         setPluginLogsFilter(activePluginDetail.id);
                         setIsPluginLogViewerOpen(true);
                       }}
-                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer"
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer whitespace-nowrap"
                       title={t('plugin.showLogs')}
                     >
                       <ScrollText size={13} className="text-[var(--accent)]" />
@@ -8159,7 +8162,7 @@ export const SettingsView = ({
                         }
                       }}
                       disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5"
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
                       title="Przeładuj ten moduł z dysku"
                     >
                       <RefreshCw
@@ -8179,7 +8182,7 @@ export const SettingsView = ({
                             : 'dynamic_translators'
                         )
                       }
-                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5"
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
                       title={
                         activePluginDetail.type === 'native'
                           ? t('plugin.openNativeFolder')
@@ -8490,91 +8493,106 @@ export const SettingsView = ({
             ) : (
               <div className="space-y-5">
                 {/* Top Header */}
-                <div className="flex items-start justify-between gap-4">
-                  <div>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="min-w-0">
                     <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
                       Wtyczki
                     </h2>
-                    <p className="text-xs text-[var(--fg-dim)] mt-0.5">
+                    <p className="text-xs text-[var(--fg-dim)] mt-0.5 max-w-xl leading-relaxed">
                       Zarządzaj wtyczkami, modułami C-ABI (.DLL) oraz skryptami JavaScript QuickJS.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleReloadNativePlugins();
-                        handleReloadPlugins();
-                        handleReloadOcr();
-                      }}
-                      disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title="Przeładuj wszystkie wtyczki z dysku bez rekompilacji"
-                    >
-                      <RefreshCw
-                        size={13}
-                        className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
-                      />
-                      <span>
-                        {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => api.openPluginsFolder('native')}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title={t('plugin.openNativeFolder')}
-                    >
-                      <FolderOpen size={13} />
-                      <span>Folder DLL</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => api.openPluginsFolder('dynamic')}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title={t('plugin.openDynamicFolder')}
-                    >
-                      <FolderOpen size={13} />
-                      <span>Folder JS</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleTestAllPlugins}
-                      disabled={isTestingAll || isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title={t('plugin.testAllPlugins')}
-                    >
-                      <Activity size={13} className={isTestingAll ? 'animate-spin text-[var(--accent)]' : ''} />
-                      <span>{isTestingAll ? t('plugin.testingAllPlugins') : t('plugin.testAllPlugins')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowScaffoldModal(true)}
-                      className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title={t('plugin.newPluginDesc')}
-                    >
-                      <Plus size={13} />
-                      <span>{t('plugin.newPlugin')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowMarketplaceModal(true)}
-                      className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title={t('plugin.marketplaceTitle')}
-                    >
-                      <ShoppingBag size={13} />
-                      <span>{t('plugin.marketplaceBtn')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCheckPluginUpdates}
-                      disabled={isCheckingUpdates}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      title={t('plugin.checkUpdates')}
-                    >
-                      <Sparkles size={13} className={isCheckingUpdates ? 'animate-spin text-[var(--accent)]' : ''} />
-                      <span>{isCheckingUpdates ? t('plugin.checkingUpdates') : t('plugin.checkUpdates')}</span>
-                    </button>
+
+                  <div className="flex items-center gap-2 flex-wrap lg:justify-end">
+                    {/* Diagnostic & File Tools */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleReloadNativePlugins();
+                          handleReloadPlugins();
+                          handleReloadOcr();
+                        }}
+                        disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title="Przeładuj wszystkie wtyczki z dysku bez rekompilacji"
+                      >
+                        <RefreshCw
+                          size={13}
+                          className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
+                        />
+                        <span>
+                          {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCheckPluginUpdates}
+                        disabled={isCheckingUpdates}
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title={t('plugin.checkUpdates')}
+                      >
+                        <Sparkles size={13} className={isCheckingUpdates ? 'animate-spin text-[var(--accent)]' : ''} />
+                        <span>{isCheckingUpdates ? t('plugin.checkingUpdates') : 'Aktualizacje'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleTestAllPlugins}
+                        disabled={isTestingAll || isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title={t('plugin.testAllPlugins')}
+                      >
+                        <Activity size={13} className={isTestingAll ? 'animate-spin text-[var(--accent)]' : ''} />
+                        <span>{isTestingAll ? t('plugin.testingAllPlugins') : 'Testuj wtyczki'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => api.openPluginsFolder('native')}
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title={t('plugin.openNativeFolder')}
+                      >
+                        <FolderOpen size={13} />
+                        <span>Folder DLL</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => api.openPluginsFolder('dynamic')}
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title={t('plugin.openDynamicFolder')}
+                      >
+                        <FolderOpen size={13} />
+                        <span>Folder JS</span>
+                      </button>
+                    </div>
+
+                    {/* Separator on wider screens */}
+                    <div className="h-4 w-px bg-[var(--border)]/70 hidden sm:block" />
+
+                    {/* Primary Actions Group */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowMarketplaceModal(true)}
+                        className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title={t('plugin.marketplaceTitle')}
+                      >
+                        <ShoppingBag size={13} className="text-[var(--accent)]" />
+                        <span>{t('plugin.marketplaceBtn')}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowScaffoldModal(true)}
+                        className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title={t('plugin.newPluginDesc')}
+                      >
+                        <Plus size={13} />
+                        <span>{t('plugin.newPlugin')}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 

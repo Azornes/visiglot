@@ -62,12 +62,20 @@ pub async fn translate_text_multi(
                     error: None,
                     duration_ms: elapsed,
                 },
-                Err(err) => MultiTranslationResult {
-                    provider,
-                    success: false,
-                    text: String::new(),
-                    error: Some(err),
-                    duration_ms: elapsed,
+                Err(err) => {
+                    let trimmed = err.trim();
+                    let normalized = if trimmed.starts_with('[') {
+                        trimmed.to_string()
+                    } else {
+                        format!("[{}] {}", provider, trimmed)
+                    };
+                    MultiTranslationResult {
+                        provider,
+                        success: false,
+                        text: String::new(),
+                        error: Some(normalized),
+                        duration_ms: elapsed,
+                    }
                 },
             }
         }));

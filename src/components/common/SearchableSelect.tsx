@@ -35,6 +35,11 @@ export interface SearchableSelectOption {
   keywords?: string[];
   disabled?: boolean;
   infoData?: TranslatorEngineInfo;
+  readiness?: {
+    status: 'ready' | 'needs_config' | 'needs_model' | 'disabled';
+    dotColor: string;
+    title?: string;
+  };
 }
 
 export interface SearchableSelectGroup {

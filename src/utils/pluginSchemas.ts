@@ -4,7 +4,38 @@ import type { AppSettings, PluginDescriptor, PluginConfigField } from '../types'
  * Clean plugin ID by removing common prefixes.
  */
 export function normalizePluginId(id: string): string {
-  return id.replace(/^(plugin|dynamic|builtin):/, '').trim();
+  const base = id.replace(/^(plugin|dynamic|builtin):/, '').trim();
+  const lower = base.toLowerCase();
+  switch (lower) {
+    case 'deepl':
+      return 'deepl_translator';
+    case 'customllm':
+    case 'custom_llm':
+      return 'custom_llm_translator';
+    case 'grok':
+    case 'grokweb':
+      return 'grok_translator';
+    case 'tesseract':
+      return 'tesseract_ocr';
+    case 'capture2text':
+      return 'capture2text_ocr';
+    case 'baidu':
+      return 'baidu_ocr';
+    case 'google_vision':
+      return 'google_vision_ocr';
+    case 'opus_mt':
+    case 'opus':
+      return 'opus_mt_translator';
+    case 'piper':
+      return 'piper_tts';
+    case 'pocket':
+      return 'pocket_tts';
+    case 'whistle':
+    case 'whistle_stt':
+      return 'whistle_speech';
+    default:
+      return base;
+  }
 }
 
 /**

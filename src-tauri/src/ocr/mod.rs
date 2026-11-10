@@ -164,12 +164,20 @@ impl OcrEngineManager {
                         error: None,
                         duration_ms: elapsed,
                     },
-                    Err(err) => MultiOcrResult {
-                        engine: engine_id,
-                        success: false,
-                        text: String::new(),
-                        error: Some(err),
-                        duration_ms: elapsed,
+                    Err(err) => {
+                        let trimmed = err.trim();
+                        let normalized = if trimmed.starts_with('[') {
+                            trimmed.to_string()
+                        } else {
+                            format!("[{}] {}", engine_id, trimmed)
+                        };
+                        MultiOcrResult {
+                            engine: engine_id,
+                            success: false,
+                            text: String::new(),
+                            error: Some(normalized),
+                            duration_ms: elapsed,
+                        }
                     },
                 }
             });

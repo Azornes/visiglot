@@ -83,6 +83,14 @@ test('buildTranslationSelectGroups builds default groups with standard engines',
   const webOptions = groups[0].options.map((o) => o.value);
   assert.ok(webOptions.includes('GoogleFree'));
 
+  const googleOpt = groups[0].options.find((o) => o.value === 'GoogleFree');
+  assert.equal(googleOpt?.readiness?.status, 'ready');
+  assert.equal(googleOpt?.readiness?.dotColor, 'bg-emerald-500');
+
+  const deeplOpt = groups[1].options.find((o) => o.value === 'DeepL');
+  assert.equal(deeplOpt?.readiness?.status, 'needs_config');
+  assert.equal(deeplOpt?.readiness?.dotColor, 'bg-amber-400');
+
   const apiOptions = groups[1].options.map((o) => o.value);
   assert.ok(apiOptions.includes('DeepL'));
   assert.ok(apiOptions.includes('Grok'));
