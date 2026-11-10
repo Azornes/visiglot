@@ -817,8 +817,27 @@ export function App() {
   return (
     <div className="app-container" data-theme={theme}>
       <GlobalTooltip />
-      {/* Sidebar Navigation */}
-      <aside
+
+      {/* Top Navigation & Window Titlebar (Full Width) */}
+      <TopNavigation
+        activeTab={activeTab}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        onGoBack={handleGoBack}
+        onGoForward={handleGoForward}
+        onJumpToHistoryIndex={handleJumpToHistoryIndex}
+        onSelectTab={handleSelectTab}
+        backEntries={backEntries}
+        forwardEntries={forwardEntries}
+        ocrStatus={ocrStatus}
+        activeProvider={settings.translation?.active_provider}
+        globalHotkey={settings.ui?.global_hotkey}
+      />
+
+      {/* Main App Body */}
+      <div className="app-body">
+        {/* Sidebar Navigation */}
+        <aside
         ref={sidebarRef}
         className={`app-sidebar ${isEffectiveCollapsed ? 'collapsed' : ''} ${isDragging ? 'is-resizing' : ''}`}
         aria-label="Sidebar Navigation"
@@ -1030,21 +1049,6 @@ export function App() {
 
       {/* Main Viewport */}
       <div className="main-viewport">
-        {/* Top Navigation Bar with Back/Forward & Tab Change History */}
-        <TopNavigation
-          activeTab={activeTab}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          onGoBack={handleGoBack}
-          onGoForward={handleGoForward}
-          onJumpToHistoryIndex={handleJumpToHistoryIndex}
-          backEntries={backEntries}
-          forwardEntries={forwardEntries}
-          ocrStatus={ocrStatus}
-          activeProvider={settings.translation?.active_provider}
-          globalHotkey={settings.ui?.global_hotkey}
-        />
-
         {/* View Component Content */}
         <main className="flex-1 overflow-hidden flex flex-col relative">
           <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
@@ -1100,6 +1104,7 @@ export function App() {
             )}
           </Suspense>
         </main>
+      </div>
       </div>
 
       {/* Interactive Floating Toast Notification */}

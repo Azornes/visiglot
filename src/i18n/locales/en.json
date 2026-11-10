@@ -54,7 +54,11 @@
     "forward": "Forward",
     "forwardTooltip": "Forward (Alt+→) • Hold or right-click to view history",
     "backHistoryTitle": "Back history",
-    "forwardHistoryTitle": "Forward history"
+    "forwardHistoryTitle": "Forward history",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
   },
   "ocr": {
     "title": "Screen OCR & Instant Translation",

@@ -55,6 +55,10 @@
     "forwardTooltip": "Dalej (Alt+→) • Przytrzymaj lub kliknij prawym, aby wyświetlić historię",
     "backHistoryTitle": "Historia cofania",
     "forwardHistoryTitle": "Historia przejść do przodu",
+    "minimize": "Minimalizuj",
+    "maximize": "Maksymalizuj",
+    "restore": "Przywróć",
+    "close": "Zamknij",
     "switchLanguage": "Zmień język"
   },
   "ocr": {

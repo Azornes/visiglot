@@ -54,7 +54,11 @@
     "forward": "Vorwärts",
     "forwardTooltip": "Vorwärts (Alt+→) • Halten oder rechtsklicken für Verlauf",
     "backHistoryTitle": "Rückwärtsverlauf",
-    "forwardHistoryTitle": "Vorwärtsverlauf"
+    "forwardHistoryTitle": "Vorwärtsverlauf",
+    "minimize": "Minimieren",
+    "maximize": "Maximieren",
+    "restore": "Wiederherstellen",
+    "close": "Schließen"
   },
   "ocr": {
     "title": "Bildschirm-OCR & Sofortübersetzung",
