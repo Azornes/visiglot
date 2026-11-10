@@ -164,6 +164,61 @@ export interface ChromeSpeechEvent {
   error?: string;
 }
 
+export interface TtsSettings {
+  active_provider: string; // 'web_speech' | 'piper_tts' | 'pocket_tts' | 'openai' | 'custom_http' | string
+  voice: string;
+  speed: number;
+  pitch: number;
+  volume: number;
+  auto_read_ocr?: boolean;
+  auto_read_translation?: boolean;
+  auto_read_clipboard?: boolean;
+  openai_api_key?: string;
+  openai_model?: string;
+  openai_voice?: string;
+  custom_endpoint?: string;
+  custom_model?: string;
+  piper_voice?: string;
+  piper_models_dir?: string;
+  pocket_tier?: string;
+}
+
+export interface TtsAudioResult {
+  audio_base64: string;
+  format: string;
+  sample_rate: number;
+  channels: number;
+  message?: string | null;
+}
+
+export interface ModelFileInfo {
+  file_name: string;
+  exists: boolean;
+  size_bytes?: number | null;
+}
+
+export interface ModelStatus {
+  engine: string;
+  model_id: string;
+  installed: boolean;
+  destination_dir: string;
+  files: ModelFileInfo[];
+  total_size_bytes: number;
+  has_binary: boolean;
+  binary_name?: string | null;
+}
+
+export interface ModelDownloadProgress {
+  engine: string;
+  model_id: string;
+  file_name: string;
+  downloaded_bytes: number;
+  total_bytes: number;
+  percent: number;
+  status: 'downloading' | 'extracting' | 'completed' | 'error' | string;
+  error?: string | null;
+}
+
 export interface UiSettings {
   theme: 'dark' | 'light' | 'system';
   scaling: string;
@@ -175,6 +230,14 @@ export interface UiSettings {
   theme_preset?: string;
   light_theme_preset?: string;
   dark_theme_preset?: string;
+  light_accent_color?: string;
+  dark_accent_color?: string;
+  light_bg_color?: string;
+  dark_bg_color?: string;
+  light_fg_color?: string;
+  dark_fg_color?: string;
+  light_font_family?: string;
+  dark_font_family?: string;
   accent_color?: string;
   bg_color?: string;
   fg_color?: string;
@@ -190,8 +253,6 @@ export interface UiSettings {
   code_font_style?: string;
   translucent_sidebar?: boolean;
   contrast?: number;
-  diff_markers?: 'color' | 'signs';
-  use_pointer_cursors?: boolean;
 }
 
 export interface ClipboardCapturedPayload {
@@ -216,6 +277,7 @@ export interface AppSettings {
   llm: LlmSettings;
   subtitles: SubtitleSettings;
   speech: SpeechSettings;
+  tts: TtsSettings;
   ui: UiSettings;
   disabled_plugins?: string[];
 }

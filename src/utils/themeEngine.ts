@@ -1560,7 +1560,11 @@ export function applyThemeToDom(ui: Partial<UiSettings> = {}) {
   const codeFontSize = ui.code_font_size ?? 12;
 
   setBoth('--ui-font-size', `${uiFontSize}px`);
+  setBoth('--ui-font-scale', `${uiFontSize / 14}`);
   setBoth('--code-font-size', `${codeFontSize}px`);
+  if (root && root.style && typeof root.style.setProperty === 'function') {
+    root.style.setProperty('font-size', `${(uiFontSize / 14) * 16}px`);
+  }
 
   // UI Font family and style
   const uiFontKey = effectiveFontFamily || 'system';

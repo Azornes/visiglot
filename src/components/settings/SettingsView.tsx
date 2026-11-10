@@ -40,8 +40,9 @@ import {
   X,
   Bell,
   Lightbulb,
+  ShieldCheck,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { NativePluginsCard } from './NativePluginsCard';
@@ -65,6 +66,9 @@ import { HotkeyRecorder } from '../common/HotkeyRecorder';
 import {
   buildTranslationSelectGroups,
   buildSpeechSelectGroups,
+  buildOcrSelectGroups,
+  buildTtsSelectGroups,
+  canonicalizeOcrId,
   cleanPluginName,
   areOcrIdsEquivalent,
   getPluginExecutionMethod,
@@ -80,6 +84,7 @@ import { setSettingField } from '../../utils/settings';
 import { ThemePickerDropdown } from './ThemePickerDropdown';
 import { FontPickerDropdown, FontStylePickerDropdown, type FontStyleOption } from './FontPickerDropdown';
 import { ColorPresetDropdown } from './ColorPresetDropdown';
+import { PixelNumberInput } from './PixelNumberInput';
 import type { SystemFontFamily } from '../../types';
 import {
   THEME_PRESETS,
@@ -333,6 +338,15 @@ export const SettingsView = ({
   const darkFont = formData.ui.dark_font_family || formData.ui.font_family || 'system';
 
   const prevSettingsUiRef = useRef<AppSettings['ui'] | undefined>(settings.ui);
+
+  // Temporary drag preview state for font sliders (defers global UI scaling until slider is released)
+  const [uiSizePreview, setUiSizePreview] = useState<number | null>(null);
+  const [codeSizePreview, setCodeSizePreview] = useState<number | null>(null);
+
+  const uiSizePreviewRef = useRef<number | null>(null);
+  const codeSizePreviewRef = useRef<number | null>(null);
+  uiSizePreviewRef.current = uiSizePreview;
+  codeSizePreviewRef.current = codeSizePreview;
 
   // Synchronize internal appearance state when settings.ui changes externally (e.g. sidebar theme toggle)
   useEffect(() => {
@@ -616,14 +630,43 @@ export const SettingsView = ({
 
   type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech' | 'tts';
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
-  type PluginFormatFilter = 'all' | 'native' | 'dynamic';
+  type PluginFormatFilter = 'all' | 'native' | 'dynamic' | 'builtin';
   const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginFormatFilter>('all');
   type PluginMethodFilter = 'all' | 'local' | 'api' | 'scraper' | 'llm';
   const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginMethodFilter>('all');
+  const [onlyEnabledPlugins, setOnlyEnabledPlugins] = useState(false);
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
   const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
   const [copiedPluginId, setCopiedPluginId] = useState(false);
   const [showPluginConfigSecret, setShowPluginConfigSecret] = useState(false);
+
+  const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
+  const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
+  const methodMenuRef = useRef<HTMLDivElement>(null);
+  const formatMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (methodMenuRef.current && !methodMenuRef.current.contains(e.target as Node)) {
+        setIsMethodMenuOpen(false);
+      }
+      if (formatMenuRef.current && !formatMenuRef.current.contains(e.target as Node)) {
+        setIsFormatMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMethodMenuOpen(false);
+        setIsFormatMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     setShowPluginConfigSecret(false);
@@ -952,6 +995,28 @@ export const SettingsView = ({
       onUpdateSettings(next);
       return next;
     });
+  };
+
+    const handleUiSliderPointerDown = () => {
+    const onPointerUp = () => {
+      window.removeEventListener('pointerup', onPointerUp);
+      if (uiSizePreviewRef.current !== null) {
+        handleUiFontSizeChange(uiSizePreviewRef.current);
+        setUiSizePreview(null);
+      }
+    };
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const handleCodeSliderPointerDown = () => {
+    const onPointerUp = () => {
+      window.removeEventListener('pointerup', onPointerUp);
+      if (codeSizePreviewRef.current !== null) {
+        handleCodeFontSizeChange(codeSizePreviewRef.current);
+        setCodeSizePreview(null);
+      }
+    };
+    window.addEventListener('pointerup', onPointerUp);
   };
 
   const handleMotionChange = (motion: 'system' | 'enabled' | 'disabled') => {
@@ -1357,6 +1422,47 @@ export const SettingsView = ({
       formData.disabled_plugins,
       formData.speech.groq_api_key,
       formData.speech.openai_api_key,
+    ]
+  );
+
+  const ocrSelectGroups = useMemo(
+    () =>
+      buildOcrSelectGroups({
+        dynamicOcrEngines,
+        nativePlugins: nativeOcrPlugins,
+        disabledPlugins: formData.disabled_plugins,
+        tesseractExePath: formData.ocr.tesseract_exe_path,
+        capture2textExePath: formData.ocr.capture2text_exe_path,
+        baiduApiKey: formData.ocr.baidu_api_key,
+        baiduSecretKey: formData.ocr.baidu_secret_key,
+        googleVisionCredsPath: formData.ocr.google_vision_creds_path,
+        hideUnready: false,
+      }),
+    [
+      dynamicOcrEngines,
+      nativeOcrPlugins,
+      formData.disabled_plugins,
+      formData.ocr.tesseract_exe_path,
+      formData.ocr.capture2text_exe_path,
+      formData.ocr.baidu_api_key,
+      formData.ocr.baidu_secret_key,
+      formData.ocr.google_vision_creds_path,
+    ]
+  );
+
+  const ttsSelectGroups = useMemo(
+    () =>
+      buildTtsSelectGroups({
+        nativePlugins: nativeTtsPlugins,
+        disabledPlugins: formData.disabled_plugins,
+        openaiApiKey: formData.tts.openai_api_key || formData.llm?.api_key,
+        hideUnready: false,
+      }),
+    [
+      nativeTtsPlugins,
+      formData.disabled_plugins,
+      formData.tts.openai_api_key,
+      formData.llm?.api_key,
     ]
   );
 
@@ -1929,7 +2035,7 @@ export const SettingsView = ({
     };
   }, [stopMicTest, stopSttTest]);
 
-  // TTS Test State
+  // TTS Test & Model State
   const [isTestingTts, setIsTestingTts] = useState(false);
   const [ttsTestText, setTtsTestText] = useState(
     'Witaj! To jest próbka syntezy mowy w programie Visiglot.'
@@ -1944,6 +2050,88 @@ export const SettingsView = ({
     };
   } | null>(null);
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  // Model Downloader State
+  const [modelStatuses, setModelStatuses] = useState<Record<string, ModelStatus | null>>({});
+  const [modelDownloading, setModelDownloading] = useState<Record<string, boolean>>({});
+  const [modelProgresses, setModelProgresses] = useState<Record<string, ModelDownloadProgress | null>>({});
+
+  const checkModelStatus = useCallback(async (engine: string, modelId: string) => {
+    try {
+      const status = await api.checkModelStatus(engine, modelId);
+      setModelStatuses((prev) => ({ ...prev, [`${engine}:${modelId}`]: status }));
+      return status;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const handleDownloadModel = useCallback(async (engine: string, modelId: string) => {
+    const key = `${engine}:${modelId}`;
+    setModelDownloading((prev) => ({ ...prev, [key]: true }));
+    setModelProgresses((prev) => ({
+      ...prev,
+      [key]: {
+        engine,
+        model_id: modelId,
+        file_name: 'Inicjalizacja pobierania...',
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0,
+        status: 'downloading',
+      },
+    }));
+
+    try {
+      const updated = await api.downloadModel(engine, modelId);
+      setModelStatuses((prev) => ({ ...prev, [key]: updated }));
+      setModelDownloading((prev) => ({ ...prev, [key]: false }));
+      setModelProgresses((prev) => ({ ...prev, [key]: null }));
+      setTtsFeedback({
+        type: 'success',
+        title: 'Model pobrany pomyślnie!',
+        message: `Model '${modelId}' został pobrany i zainstalowany w katalogu ${updated.destination_dir}. Możesz teraz przetestować lektora.`,
+      });
+    } catch (err) {
+      setModelDownloading((prev) => ({ ...prev, [key]: false }));
+      setTtsFeedback({
+        type: 'error',
+        title: 'Błąd pobierania modelu',
+        message: String(err),
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    let unlistenFn: (() => void) | null = null;
+    api.onModelDownloadProgress((p) => {
+      const key = `${p.engine}:${p.model_id}`;
+      setModelProgresses((prev) => ({ ...prev, [key]: p }));
+
+      if (p.status === 'completed') {
+        setModelDownloading((prev) => ({ ...prev, [key]: false }));
+        checkModelStatus(p.engine, p.model_id);
+      } else if (p.status === 'error') {
+        setModelDownloading((prev) => ({ ...prev, [key]: false }));
+      }
+    }).then((fn) => {
+      unlistenFn = fn;
+    });
+
+    return () => {
+      if (unlistenFn) unlistenFn();
+    };
+  }, [checkModelStatus]);
+
+  useEffect(() => {
+    if (formData.tts.active_provider === 'piper_tts') {
+      const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
+      checkModelStatus('piper_tts', voice);
+    } else if (formData.tts.active_provider === 'pocket_tts') {
+      const tier = formData.tts.pocket_tier || '18.2m';
+      checkModelStatus('pocket_tts', tier);
+    }
+  }, [formData.tts.active_provider, formData.tts.piper_voice, formData.tts.pocket_tier, checkModelStatus]);
 
   useEffect(() => {
     const loadVoices = () => {
@@ -2007,23 +2195,46 @@ export const SettingsView = ({
         }
       } else {
         const t0 = performance.now();
+        const voiceToUse =
+          provider === 'piper_tts'
+            ? formData.tts.piper_voice || 'pl_PL-gosia-medium'
+            : provider === 'openai' || provider === 'openai_tts'
+            ? formData.tts.openai_voice || 'alloy'
+            : formData.tts.voice;
+
         const res = await api.synthesizeSpeech(
           ttsTestText,
           lang,
           provider,
-          formData.tts.voice,
+          voiceToUse,
           formData.tts.speed
         );
         const elapsed = Math.round(performance.now() - t0);
 
         if (!res.audio_base64) {
           setIsTestingTts(false);
+          const isModelMissing =
+            res.message?.includes('nie został odnaleziony') ||
+            res.message?.includes('Pobierz') ||
+            res.message?.includes('piper');
+
           setTtsFeedback({
             type: 'error',
             title: 'Brak strumienia audio',
             message:
               res.message ||
               'Silnik nie zwrócił danych dźwiękowych. Upewnij się, że wymagane pliki modeli lub klucze API są skonfigurowane.',
+            action:
+              isModelMissing && provider === 'piper_tts'
+                ? {
+                    label: `Pobierz model '${formData.tts.piper_voice || 'pl_PL-gosia-medium'}' automatycznie`,
+                    onClick: () =>
+                      handleDownloadModel(
+                        'piper_tts',
+                        formData.tts.piper_voice || 'pl_PL-gosia-medium'
+                      ),
+                  }
+                : undefined,
           });
           return;
         }
@@ -2066,7 +2277,9 @@ export const SettingsView = ({
   const isTtsPluginSelected = useCallback((plugin: NativePluginInfo) => {
     return (
       formData.tts.active_provider === plugin.id ||
-      formData.tts.active_provider === `plugin:${plugin.id}`
+      formData.tts.active_provider === `plugin:${plugin.id}` ||
+      (plugin.id === 'openai_tts' && (formData.tts.active_provider === 'openai' || formData.tts.active_provider === 'openai_tts')) ||
+      (plugin.id === 'custom_http_tts' && (formData.tts.active_provider === 'custom_http' || formData.tts.active_provider === 'custom_http_tts'))
     );
   }, [formData.tts.active_provider]);
 
@@ -2165,25 +2378,55 @@ export const SettingsView = ({
     return 'Dynamiczny QuickJS Web Scraper, Automatyczna detekcja języka, Bezkluczowy endpoint';
   };
 
-  const getMethodIcon = (type: PluginExecutionMethod) => {
+  const getMethodIcon = (type: string) => {
     switch (type) {
       case 'local':
-        return <Cpu size={10.5} className="shrink-0" />;
+        return <Cpu size={10.5} className="shrink-0 text-emerald-400" />;
       case 'api':
-        return <KeyRound size={10.5} className="shrink-0" />;
+        return <KeyRound size={10.5} className="shrink-0 text-amber-400" />;
       case 'scraper':
-        return <Globe size={10.5} className="shrink-0" />;
+        return <Globe size={10.5} className="shrink-0 text-sky-400" />;
       case 'llm':
-        return <Bot size={10.5} className="shrink-0" />;
+        return <Bot size={10.5} className="shrink-0 text-purple-400" />;
+      case 'neural':
+        return <Sparkles size={10.5} className="shrink-0 text-indigo-400" />;
+      default:
+        return <ShieldCheck size={10.5} className="shrink-0 text-zinc-400" />;
     }
   };
+
+  const getMethodBadgeClass = (type: string) => {
+    switch (type) {
+      case 'local':
+        return 'plugin-badge-local';
+      case 'api':
+        return 'plugin-badge-api';
+      case 'scraper':
+        return 'plugin-badge-scraper';
+      case 'llm':
+        return 'plugin-badge-llm';
+      case 'neural':
+        return 'plugin-badge-neural';
+      default:
+        return 'plugin-badge-local';
+    }
+  };
+
+  interface UnifiedPluginBadge {
+    text: string;
+    type: string;
+    title?: string;
+    tooltip?: string;
+    badgeClass?: string;
+    icon?: React.ReactNode;
+  }
 
   interface UnifiedPluginItem {
     uniqueKey: string;
     id: string;
     name: string;
     description: string;
-    type: 'native' | 'dynamic';
+    type: 'native' | 'dynamic' | 'builtin';
     category: 'ocr' | 'translator' | 'speech' | 'tts';
     originBadge: string;
     categoryBadge: string;
@@ -2194,6 +2437,11 @@ export const SettingsView = ({
       badgeClass: string;
       icon: React.ReactNode;
     };
+    badges: UnifiedPluginBadge[];
+    isLocal: boolean;
+    isAi: boolean;
+    isCloudApi: boolean;
+    isScraper: boolean;
     enabled: boolean;
     isActiveMain: boolean;
     icon: React.ReactNode;
@@ -2250,6 +2498,15 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
+        badges: methodMeta.badges.map((b) => ({
+          ...b,
+          badgeClass: b.badgeClass || getMethodBadgeClass(b.type),
+          icon: getMethodIcon(b.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
         enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
@@ -2299,6 +2556,15 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
+        badges: methodMeta.badges.map((b) => ({
+          ...b,
+          badgeClass: b.badgeClass || getMethodBadgeClass(b.type),
+          icon: getMethodIcon(b.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
         enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
@@ -2346,6 +2612,15 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
+        badges: methodMeta.badges.map((b) => ({
+          ...b,
+          badgeClass: b.badgeClass || getMethodBadgeClass(b.type),
+          icon: getMethodIcon(b.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
         enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="speech" size={22} />,
@@ -2359,21 +2634,102 @@ export const SettingsView = ({
       });
     });
 
-    // 3b. Native TTS plugins
+    // 3a. Built-in Speech STT engines (WebView2 Web Speech, Edge On-Device)
+    const builtinSpeechEngines = [
+      {
+        id: 'WebSpeech',
+        name: 'Web Speech API (WebView2)',
+        description: 'Wbudowane rozpoznawanie mowy silnika przeglądarki Chromium / WebView2',
+        originBadge: 'Wbudowany',
+        developer: 'Microsoft / Chromium',
+        version: 'System Web API',
+        filePath: 'Interfejs systemowy webkitSpeechRecognition',
+        supportedMethods: 'Transkrypcja mowy na żywo z mikrofonu bez plików binarnych',
+      },
+      {
+        id: 'Edge',
+        name: 'Microsoft Edge On-Device (Lokalny)',
+        description: 'Lokalne przetwarzanie mowy na urządzeniu przez zintegrowany silnik Microsoft Edge',
+        originBadge: 'Wbudowany',
+        developer: 'Microsoft',
+        version: 'Edge On-Device AI',
+        filePath: 'Silnik rozpoznawania mowy Edge Chromium',
+        supportedMethods: 'Lokalny model offline akcelerowany sprzętowo',
+      },
+    ];
+
+    builtinSpeechEngines.forEach((b) => {
+      if (seenSpeech.has(b.id.toLowerCase())) return;
+      seenSpeech.add(b.id.toLowerCase());
+
+      const isSelected = formData.speech.active_provider === b.id;
+      const isPluginDisabled = (formData.disabled_plugins || []).includes(b.id);
+      const methodMeta = getPluginExecutionMethod(b.id, 'speech', 'native');
+
+      items.push({
+        uniqueKey: `builtin:speech:${b.id}`,
+        id: b.id,
+        name: b.name,
+        description: b.description,
+        type: 'builtin',
+        category: 'speech',
+        originBadge: b.originBadge,
+        categoryBadge: 'Mowa STT',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
+        badges: methodMeta.badges.map((m) => ({
+          ...m,
+          badgeClass: m.badgeClass || getMethodBadgeClass(m.type),
+          icon: getMethodIcon(m.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
+        enabled: !isPluginDisabled,
+        isActiveMain: isSelected,
+        icon: <EngineIcon id={b.id} name={b.name} category="speech" size={22} />,
+        developer: b.developer,
+        version: b.version,
+        fileName: b.originBadge,
+        filePath: b.filePath,
+        verificationStatus: 'Wbudowany w silnik',
+        supportedMethods: b.supportedMethods,
+        onSelectMain: () => updateSetting('speech', 'active_provider', b.id),
+        onToggle: (enabled: boolean) => handleToggleNativePlugin(b.id, enabled),
+      });
+    });
+
+    // 3b. Native TTS plugins (.DLL C-ABI)
     const seenTts = new Set<string>();
     nativeTtsPlugins.forEach((p) => {
       const cleanName = cleanPluginName(p.name).toLowerCase();
       if (seenTts.has(cleanName) || seenTts.has(p.id.toLowerCase())) return;
       seenTts.add(cleanName);
       seenTts.add(p.id.toLowerCase());
+      if (p.id === 'openai_tts') seenTts.add('openai');
+      if (p.id === 'custom_http_tts') seenTts.add('custom_http');
 
       const isSelected = isTtsPluginSelected(p);
       const isPluginDisabled = (formData.disabled_plugins || []).includes(p.id);
+      const displayName =
+        p.id === 'openai_tts'
+          ? 'OpenAI TTS Cloud'
+          : p.id === 'custom_http_tts'
+          ? 'Własny endpoint HTTP (Kokoro)'
+          : cleanPluginName(p.name);
+
       const friendlyDesc =
         p.id === 'piper_tts'
           ? 'Neuronowy lektor offline Piper VITS ONNX dla języka polskiego i innych'
           : p.id === 'pocket_tts'
           ? 'Ultralekka neuronowa synteza mowy Pocket TTS od Kyutai Labs (1.9M-18.2M)'
+          : p.id === 'openai_tts'
+          ? 'Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd)'
+          : p.id === 'custom_http_tts'
+          ? 'Uniwersalny klient syntezy mowy kompatybilny z lokalnymi serwerami Kokoro TTS, Ollama, LocalAI'
           : `Natywny moduł syntezy mowy TTS C-ABI (${p.file_name})`;
 
       const methodMeta = getPluginExecutionMethod(p.id, 'tts', 'native');
@@ -2381,7 +2737,7 @@ export const SettingsView = ({
       items.push({
         uniqueKey: `native:tts:${p.id}`,
         id: p.id,
-        name: cleanPluginName(p.name),
+        name: displayName,
         description: friendlyDesc,
         type: 'native',
         category: 'tts',
@@ -2391,6 +2747,15 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
+        badges: methodMeta.badges.map((b) => ({
+          ...b,
+          badgeClass: b.badgeClass || getMethodBadgeClass(b.type),
+          icon: getMethodIcon(b.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
         enabled: !isPluginDisabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="tts" size={22} />,
@@ -2400,7 +2765,89 @@ export const SettingsView = ({
         filePath: p.path || `plugins/${p.file_name || p.id + '.dll'}`,
         verificationStatus: 'STABLE C-ABI (Wbudowany)',
         supportedMethods: getPluginMethods('native', 'tts', p.id),
+        onSelectMain: () => updateSetting('tts', 'active_provider', p.id),
         onToggle: (enabled: boolean) => handleToggleNativePlugin(p.id, enabled),
+      });
+    });
+
+    // 3c. Built-in TTS Engines (Web Speech API, OpenAI Cloud TTS, Własny endpoint HTTP / Kokoro)
+    const builtinTtsEngines = [
+      {
+        id: 'web_speech',
+        name: 'Web Speech API',
+        description: 'Wbudowany w system Windows i silnik Chromium lektor TTS (bez pobierania modeli, Zero-Latency)',
+        originBadge: 'Wbudowany',
+        developer: 'Microsoft / Chromium',
+        version: 'System Web API',
+        filePath: 'Interfejs systemowy window.speechSynthesis',
+        supportedMethods: 'Synteza lektora Windows (SAPI/OneCore) bez instalacji dodatkowych plików',
+        permanent: true,
+      },
+      {
+        id: 'openai',
+        name: 'OpenAI TTS Cloud',
+        description: 'Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd)',
+        originBadge: 'Chmura API',
+        developer: 'OpenAI',
+        version: 'v1 / Audio Speech',
+        filePath: 'https://api.openai.com/v1/audio/speech',
+        supportedMethods: 'Model tts-1, tts-1-hd (Głosy: alloy, echo, fable, onyx, nova, shimmer)',
+      },
+      {
+        id: 'custom_http',
+        name: 'Własny endpoint HTTP (Kokoro)',
+        description: 'Uniwersalny klient syntezy mowy kompatybilny z lokalnymi serwerami Kokoro TTS, Ollama, LocalAI',
+        originBadge: 'Serwer HTTP',
+        developer: 'Społeczność Open-Source',
+        version: 'REST Audio Speech',
+        filePath: 'http://localhost:8880/v1/audio/speech',
+        supportedMethods: 'Lokalne serwery Kokoro TTS, ElevenLabs-compatible, Ollama',
+      },
+    ];
+
+    builtinTtsEngines.forEach((b) => {
+      if (seenTts.has(b.id.toLowerCase())) return;
+      seenTts.add(b.id.toLowerCase());
+
+      const isSelected =
+        (formData.tts.active_provider || 'web_speech') === b.id ||
+        (b.id === 'web_speech' && !formData.tts.active_provider);
+      const isPluginDisabled = (formData.disabled_plugins || []).includes(b.id);
+      const methodMeta = getPluginExecutionMethod(b.id, 'tts', 'native');
+
+      items.push({
+        uniqueKey: `builtin:tts:${b.id}`,
+        id: b.id,
+        name: b.name,
+        description: b.description,
+        type: 'builtin',
+        category: 'tts',
+        originBadge: b.originBadge,
+        categoryBadge: 'Synteza TTS',
+        methodBadge: {
+          ...methodMeta,
+          icon: getMethodIcon(methodMeta.type),
+        },
+        badges: methodMeta.badges.map((m) => ({
+          ...m,
+          badgeClass: m.badgeClass || getMethodBadgeClass(m.type),
+          icon: getMethodIcon(m.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
+        enabled: b.permanent ? true : !isPluginDisabled,
+        isActiveMain: isSelected,
+        icon: <EngineIcon id={b.id === 'web_speech' ? 'web_speech_tts' : b.id} name={b.name} category="tts" size={22} />,
+        developer: b.developer,
+        version: b.version,
+        fileName: b.originBadge,
+        filePath: b.filePath,
+        verificationStatus: b.permanent ? 'Wbudowany w aplikację' : 'Oficjalny provider',
+        supportedMethods: b.supportedMethods,
+        onSelectMain: () => updateSetting('tts', 'active_provider', b.id),
+        onToggle: b.permanent ? undefined : (enabled: boolean) => handleToggleNativePlugin(b.id, enabled),
       });
     });
 
@@ -2425,6 +2872,15 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
+        badges: methodMeta.badges.map((b) => ({
+          ...b,
+          badgeClass: b.badgeClass || getMethodBadgeClass(b.type),
+          icon: getMethodIcon(b.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
         enabled: p.enabled ?? true,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="translator" size={22} />,
@@ -2456,6 +2912,15 @@ export const SettingsView = ({
           ...methodMeta,
           icon: getMethodIcon(methodMeta.type),
         },
+        badges: methodMeta.badges.map((b) => ({
+          ...b,
+          badgeClass: b.badgeClass || getMethodBadgeClass(b.type),
+          icon: getMethodIcon(b.type),
+        })),
+        isLocal: methodMeta.isLocal,
+        isAi: methodMeta.isAi,
+        isCloudApi: methodMeta.isCloudApi,
+        isScraper: methodMeta.isScraper,
         enabled: p.enabled,
         isActiveMain: isSelected,
         icon: <EngineIcon id={p.id} name={p.name} category="ocr" size={22} />,
@@ -2517,10 +2982,10 @@ export const SettingsView = ({
 
   const methodCounts = useMemo(() => {
     const total = categoryFilteredItems.length;
-    const local = categoryFilteredItems.filter((p) => p.methodBadge.type === 'local').length;
-    const api = categoryFilteredItems.filter((p) => p.methodBadge.type === 'api').length;
-    const scraper = categoryFilteredItems.filter((p) => p.methodBadge.type === 'scraper').length;
-    const llm = categoryFilteredItems.filter((p) => p.methodBadge.type === 'llm').length;
+    const local = categoryFilteredItems.filter((p) => p.isLocal).length;
+    const api = categoryFilteredItems.filter((p) => p.isCloudApi).length;
+    const scraper = categoryFilteredItems.filter((p) => p.isScraper).length;
+    const llm = categoryFilteredItems.filter((p) => p.isAi).length;
     return { total, local, api, scraper, llm };
   }, [categoryFilteredItems]);
 
@@ -2528,7 +2993,12 @@ export const SettingsView = ({
     const total = categoryFilteredItems.length;
     const native = categoryFilteredItems.filter((p) => p.type === 'native').length;
     const dynamic = categoryFilteredItems.filter((p) => p.type === 'dynamic').length;
-    return { total, native, dynamic };
+    const builtin = categoryFilteredItems.filter((p) => p.type === 'builtin').length;
+    return { total, native, dynamic, builtin };
+  }, [categoryFilteredItems]);
+
+  const enabledPluginCount = useMemo(() => {
+    return categoryFilteredItems.filter((p) => p.enabled).length;
   }, [categoryFilteredItems]);
 
   useEffect(() => {
@@ -2538,8 +3008,16 @@ export const SettingsView = ({
   }, [methodCounts, pluginMethodFilter]);
 
   useEffect(() => {
-    if (pluginFormatFilter !== 'all' && (pluginFormatFilter === 'native' ? formatCounts.native : formatCounts.dynamic) === 0) {
-      setPluginFormatFilter('all');
+    if (pluginFormatFilter !== 'all') {
+      const count =
+        pluginFormatFilter === 'native'
+          ? formatCounts.native
+          : pluginFormatFilter === 'dynamic'
+          ? formatCounts.dynamic
+          : formatCounts.builtin;
+      if (count === 0) {
+        setPluginFormatFilter('all');
+      }
     }
   }, [formatCounts, pluginFormatFilter]);
 
@@ -2547,8 +3025,14 @@ export const SettingsView = ({
     return categoryFilteredItems.filter((item) => {
       if (pluginFormatFilter === 'native' && item.type !== 'native') return false;
       if (pluginFormatFilter === 'dynamic' && item.type !== 'dynamic') return false;
+      if (pluginFormatFilter === 'builtin' && item.type !== 'builtin') return false;
 
-      if (pluginMethodFilter !== 'all' && item.methodBadge.type !== pluginMethodFilter) return false;
+      if (pluginMethodFilter === 'local' && !item.isLocal) return false;
+      if (pluginMethodFilter === 'api' && !item.isCloudApi) return false;
+      if (pluginMethodFilter === 'scraper' && !item.isScraper) return false;
+      if (pluginMethodFilter === 'llm' && !item.isAi) return false;
+
+      if (onlyEnabledPlugins && !item.enabled) return false;
 
       if (pluginSearchQuery.trim()) {
         const q = pluginSearchQuery.toLowerCase();
@@ -2557,15 +3041,38 @@ export const SettingsView = ({
         const matchesId = item.id.toLowerCase().includes(q);
         const matchesOrigin = item.originBadge.toLowerCase().includes(q);
         const matchesCategory = item.categoryBadge.toLowerCase().includes(q);
+        const matchesBadges = item.badges?.some(
+          (b) => b.text.toLowerCase().includes(q) || (b.title && b.title.toLowerCase().includes(q))
+        );
         const matchesMethod =
           item.methodBadge.label.toLowerCase().includes(q) ||
           item.methodBadge.tooltip.toLowerCase().includes(q) ||
           item.methodBadge.type.toLowerCase().includes(q);
-        return matchesName || matchesDesc || matchesId || matchesOrigin || matchesCategory || matchesMethod;
+        return matchesName || matchesDesc || matchesId || matchesOrigin || matchesCategory || matchesBadges || matchesMethod;
       }
       return true;
     });
-  }, [categoryFilteredItems, pluginFormatFilter, pluginMethodFilter, pluginSearchQuery]);
+  }, [categoryFilteredItems, pluginFormatFilter, pluginMethodFilter, onlyEnabledPlugins, pluginSearchQuery]);
+
+  const isAnyPluginFilterActive = useMemo(() => {
+    return (
+      pluginCategoryFilter !== 'all' ||
+      pluginMethodFilter !== 'all' ||
+      pluginFormatFilter !== 'all' ||
+      onlyEnabledPlugins ||
+      Boolean(pluginSearchQuery.trim())
+    );
+  }, [pluginCategoryFilter, pluginMethodFilter, pluginFormatFilter, onlyEnabledPlugins, pluginSearchQuery]);
+
+  const handleClearPluginFilters = useCallback(() => {
+    setPluginCategoryFilter('all');
+    setPluginMethodFilter('all');
+    setPluginFormatFilter('all');
+    setOnlyEnabledPlugins(false);
+    setPluginSearchQuery('');
+    setIsMethodMenuOpen(false);
+    setIsFormatMenuOpen(false);
+  }, []);
 
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
 
@@ -2794,6 +3301,9 @@ export const SettingsView = ({
       .filter((group) => group.items.length > 0);
   }, [navGroups, searchQuery]);
 
+  const uiScale = Math.max(1, (formData.ui.ui_font_size ?? 14) / 14);
+  const effectiveSidebarWidth = Math.round(sidebarWidth * uiScale);
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       {/* ====================================================================
@@ -2802,9 +3312,9 @@ export const SettingsView = ({
       <div
         className="chatgpt-settings-sidebar"
         style={{
-          width: `${sidebarWidth}px`,
-          minWidth: `${sidebarWidth}px`,
-          maxWidth: `${sidebarWidth}px`,
+          width: `${effectiveSidebarWidth}px`,
+          minWidth: `${effectiveSidebarWidth}px`,
+          maxWidth: `${effectiveSidebarWidth}px`,
         }}
       >
         {/* Top Header */}
@@ -2814,13 +3324,13 @@ export const SettingsView = ({
               Ustawienia
             </h2>
             {hasUnsavedChanges && (
-              <span className="text-[10.5px] font-medium text-[var(--accent)] flex items-center gap-1 animate-pulse">
+              <span className="text-xs font-medium text-[var(--accent)] flex items-center gap-1 animate-pulse">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
                 Niezapisane
               </span>
             )}
             {savedSuccess && (
-              <span className="text-[10.5px] font-medium text-[var(--c-new)] flex items-center gap-1">
+              <span className="text-xs font-medium text-[var(--c-new)] flex items-center gap-1">
                 <Check size={12} />
                 Zapisano
               </span>
@@ -2836,7 +3346,7 @@ export const SettingsView = ({
               placeholder="Wyszukaj..."
               className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-lg text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
             />
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
             {searchQuery && (
               <button
                 type="button"
@@ -2854,7 +3364,7 @@ export const SettingsView = ({
         <div className="flex-1 overflow-y-auto px-2 py-1 space-y-3.5 select-none">
           {filteredNavGroups.map((group) => (
             <div key={group.group} className="space-y-0.5">
-              <div className="text-[10.5px] font-semibold text-[var(--fg-dim)]/70 uppercase tracking-wider px-2.5 py-1 select-none">
+              <div className="text-xs font-semibold text-[var(--fg-dim)]/70 uppercase tracking-wider px-2.5 py-1 select-none">
                 {group.group}
               </div>
               {group.items.map((item) => {
@@ -2875,7 +3385,7 @@ export const SettingsView = ({
                     <span className="flex-1 truncate text-left">{item.label}</span>
                     {item.badge != null && item.badge !== '' && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium shrink-0 max-w-[76px] truncate ${
+                        className={`text-xs px-1.5 py-0.5 rounded font-mono font-medium shrink-0 max-w-[86px] truncate ${
                           isActive
                             ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
                             : 'bg-[var(--border)]/40 text-[var(--fg-dim)]'
@@ -3667,16 +4177,48 @@ export const SettingsView = ({
                               Dostosuj podstawowy rozmiar tekstu w aplikacji
                             </div>
                           </div>
-                          <div className="chatgpt-pix-input">
-                            <input
-                              type="number"
-                              min="10"
-                              max="24"
-                              value={formData.ui.ui_font_size ?? 14}
-                              onChange={(e) => handleUiFontSizeChange(Number(e.target.value))}
-                              className="w-7 bg-transparent text-right font-mono text-xs text-[var(--fg)] outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          <div className="flex items-center gap-3">
+                            {(() => {
+                              const currentUiSize = uiSizePreview ?? (formData.ui.ui_font_size ?? 14);
+                              const uiPct = Math.round(((currentUiSize - 10) / (24 - 10)) * 100);
+                              return (
+                                <input
+                                  type="range"
+                                  min="10"
+                                  max="24"
+                                  step="1"
+                                  value={currentUiSize}
+                                  onPointerDown={handleUiSliderPointerDown}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    uiSizePreviewRef.current = val;
+                                    setUiSizePreview(val);
+                                  }}
+                                  onKeyUp={() => {
+                                    if (uiSizePreviewRef.current !== null) {
+                                      handleUiFontSizeChange(uiSizePreviewRef.current);
+                                      setUiSizePreview(null);
+                                    }
+                                  }}
+                                  className="chatgpt-slider w-28 sm:w-36"
+                                  style={{
+                                    background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${uiPct}%, var(--border) ${uiPct}%, var(--border) 100%)`,
+                                  }}
+                                />
+                              );
+                            })()}
+                            <PixelNumberInput
+                              value={uiSizePreview ?? (formData.ui.ui_font_size ?? 14)}
+                              min={10}
+                              max={24}
+                              defaultValue={14}
+                              onChange={(val) => {
+                                handleUiFontSizeChange(val);
+                                setUiSizePreview(null);
+                              }}
+                              onPreviewChange={setUiSizePreview}
+                              ariaLabel="Rozmiar czcionki interfejsu użytkownika"
                             />
-                            <span className="text-xs text-[var(--fg-dim)] select-none">pix</span>
                           </div>
                         </div>
 
@@ -3690,16 +4232,48 @@ export const SettingsView = ({
                               Dopasuj podstawowy rozmiar używany dla kodu w czatach i różnicach
                             </div>
                           </div>
-                          <div className="chatgpt-pix-input">
-                            <input
-                              type="number"
-                              min="8"
-                              max="22"
-                              value={formData.ui.code_font_size ?? 12}
-                              onChange={(e) => handleCodeFontSizeChange(Number(e.target.value))}
-                              className="w-7 bg-transparent text-right font-mono text-xs text-[var(--fg)] outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          <div className="flex items-center gap-3">
+                            {(() => {
+                              const currentCodeSize = codeSizePreview ?? (formData.ui.code_font_size ?? 12);
+                              const codePct = Math.round(((currentCodeSize - 8) / (22 - 8)) * 100);
+                              return (
+                                <input
+                                  type="range"
+                                  min="8"
+                                  max="22"
+                                  step="1"
+                                  value={currentCodeSize}
+                                  onPointerDown={handleCodeSliderPointerDown}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    codeSizePreviewRef.current = val;
+                                    setCodeSizePreview(val);
+                                  }}
+                                  onKeyUp={() => {
+                                    if (codeSizePreviewRef.current !== null) {
+                                      handleCodeFontSizeChange(codeSizePreviewRef.current);
+                                      setCodeSizePreview(null);
+                                    }
+                                  }}
+                                  className="chatgpt-slider w-28 sm:w-36"
+                                  style={{
+                                    background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${codePct}%, var(--border) ${codePct}%, var(--border) 100%)`,
+                                  }}
+                                />
+                              );
+                            })()}
+                            <PixelNumberInput
+                              value={codeSizePreview ?? (formData.ui.code_font_size ?? 12)}
+                              min={8}
+                              max={22}
+                              defaultValue={12}
+                              onChange={(val) => {
+                                handleCodeFontSizeChange(val);
+                                setCodeSizePreview(null);
+                              }}
+                              onPreviewChange={setCodeSizePreview}
+                              ariaLabel="Rozmiar czcionki kodu"
                             />
-                            <span className="text-xs text-[var(--fg-dim)] select-none">pix</span>
                           </div>
                         </div>
                       </div>
@@ -4075,26 +4649,15 @@ export const SettingsView = ({
                   label="Domyślny silnik OCR"
                   description="Silnik roboczy wybierasz bezpośrednio w widoku OCR & Tłumacz (to pole jest z nim w pełni zsynchronizowane)"
                   control={
-                    <select
-                      value={formData.ocr.active_engine || 'windows_ocr'}
-                      onChange={(e) => updateSetting('ocr', 'active_engine', e.target.value)}
-                      className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer hover:border-[var(--border-strong)]"
-                    >
-                      <option value="windows_ocr">Windows Media OCR (Wbudowany)</option>
-                      <option value="pp_ocrv6">PP-OCRv6 (PaddlePaddle 2026, Czysty Rust / ONNX)</option>
-                      <option value="pp_doclayout">PP-DocLayout-S (Analiza Układu 4.8 MB)</option>
-                      <option value="mirage_ocr">Mirage OCR (Cactus VLM, Lokalny 22 MB)</option>
-                      <option value="rapid_ocr">RapidOCR (Natywny ONNX, 100% Rust)</option>
-                      <option value="tesseract">Tesseract OCR (Plik EXE)</option>
-                      <option value="capture2text">Capture2Text CLI (Plik EXE)</option>
-                      <option value="baidu">Baidu AIP OCR (Chmura)</option>
-                      <option value="google_vision">Google Cloud Vision API (Chmura)</option>
-                      {dynamicOcrEngines.map((eng) => (
-                        <option key={eng.id} value={eng.id}>
-                          {eng.name} (Wtyczka dynamiczna)
-                        </option>
-                      ))}
-                    </select>
+                    <SearchableSelect
+                      id="active-ocr-engine"
+                      value={canonicalizeOcrId(formData.ocr.active_engine || 'windows_ocr')}
+                      onChange={(val) => updateSetting('ocr', 'active_engine', val)}
+                      groups={ocrSelectGroups}
+                      placeholder="Wybierz silnik OCR..."
+                      searchPlaceholder="Szukaj silnika OCR (Windows, PP-OCR, Rapid, Tesseract)..."
+                      className="w-72 sm:w-80"
+                    />
                   }
                 />
               </SettingSection>
@@ -5519,24 +6082,15 @@ export const SettingsView = ({
                   label="Aktywny silnik TTS"
                   description="Wybierz silnik odpowiedzialny za odczytywanie tekstu na głos"
                   control={
-                    <select
-                      value={formData.tts.active_provider}
-                      onChange={(e) => updateSetting('tts', 'active_provider', e.target.value)}
-                      className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer max-w-sm"
-                    >
-                      <option value="web_speech">Web Speech API (Wbudowany silnik systemowy - bez pobierania)</option>
-                      <option value="piper_tts">Piper Neural TTS (Wtyczka .DLL - Offline VITS ONNX)</option>
-                      <option value="pocket_tts">Pocket TTS (Wtyczka .DLL - Ultralekki Kyutai Labs)</option>
-                      <option value="openai">OpenAI TTS Cloud (Model tts-1 / tts-1-hd)</option>
-                      <option value="custom_http">Własny endpoint HTTP (Kokoro / Ollama / Serwer)</option>
-                      {nativeTtsPlugins
-                        .filter((p) => p.id !== 'piper_tts' && p.id !== 'pocket_tts')
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {cleanPluginName(p.name)} (.DLL)
-                          </option>
-                        ))}
-                    </select>
+                    <SearchableSelect
+                      id="active-tts-provider"
+                      value={formData.tts.active_provider || 'web_speech'}
+                      onChange={(val) => updateSetting('tts', 'active_provider', val)}
+                      groups={ttsSelectGroups}
+                      placeholder="Wybierz silnik TTS..."
+                      searchPlaceholder="Szukaj silnika mowy (Web Speech, Piper, Pocket, OpenAI)..."
+                      className="w-72 sm:w-80"
+                    />
                   }
                 />
 
@@ -5575,42 +6129,209 @@ export const SettingsView = ({
                   />
                 )}
 
-                {formData.tts.active_provider === 'piper_tts' && (
-                  <SettingRow
-                    label="Głos Piper VITS"
-                    description="Wybierz model lektora języka polskiego lub angielskiego"
-                    control={
-                      <select
-                        value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
-                        onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Kobiecy - Polski, Naturalny)</option>
-                        <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Męski - Polski, Głęboki)</option>
-                        <option value="en_US-lessac-medium">en_US-lessac-medium (Kobiecy - Angielski)</option>
-                        <option value="en_US-libritts-high">en_US-libritts-high (Studyjny - Angielski)</option>
-                      </select>
-                    }
-                  />
-                )}
+                {formData.tts.active_provider === 'piper_tts' && (() => {
+                  const currentVoice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
+                  const statusKey = `piper_tts:${currentVoice}`;
+                  const status = modelStatuses[statusKey];
+                  const isDownloading = modelDownloading[statusKey] || false;
+                  const progress = modelProgresses[statusKey];
 
-                {formData.tts.active_provider === 'pocket_tts' && (
-                  <SettingRow
-                    label="Wariant wag Pocket TTS"
-                    description="Wybierz rozmiar modelu Kyutai Labs (MIT)"
-                    control={
-                      <select
-                        value={formData.tts.pocket_tier || '18.2m'}
-                        onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="18.2m">18.2M (Najwyższa wierność wymowy, ~38 MB)</option>
-                        <option value="6.9m">6.9M (Zbalansowany, ~14 MB)</option>
-                        <option value="1.9m">1.9M (Ultralekki / Ultra-szybki, ~4 MB)</option>
-                      </select>
-                    }
-                  />
-                )}
+                  return (
+                    <SettingRow
+                      label="Głos Piper VITS"
+                      description="Wybierz model lektora języka polskiego lub angielskiego"
+                      control={
+                        <div className="flex flex-col gap-2 w-full max-w-md">
+                          <select
+                            value={currentVoice}
+                            onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
+                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-full"
+                          >
+                            <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Kobiecy - Polski, Naturalny)</option>
+                            <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Męski - Polski, Głęboki)</option>
+                            <option value="pl_PL-mc_speech-medium">pl_PL-mc_speech-medium (Męski - Polski, Lektorski)</option>
+                            <option value="en_US-lessac-medium">en_US-lessac-medium (Kobiecy - Angielski)</option>
+                            <option value="en_US-libritts-high">en_US-libritts-high (Studyjny - Angielski)</option>
+                            <option value="de_DE-thorsten-medium">de_DE-thorsten-medium (Męski - Niemiecki)</option>
+                          </select>
+
+                          {isDownloading && (
+                            <div className="p-2.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-xs">
+                              <div className="flex items-center justify-between mb-1.5">
+                                <div className="flex items-center gap-2">
+                                  <RefreshCw size={13} className="animate-spin text-[var(--accent)]" />
+                                  <span className="font-medium text-[var(--fg-heading)]">
+                                    Pobieranie modelu z Hugging Face...
+                                  </span>
+                                </div>
+                                <span className="font-mono text-[11px] text-[var(--fg-dim)]">
+                                  {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
+                                <div
+                                  className="h-full bg-[var(--accent)] transition-all duration-200"
+                                  style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] mt-1.5">
+                                <span className="truncate max-w-[220px]">{progress?.file_name || 'Przygotowywanie...'}</span>
+                                {progress && progress.total_bytes > 0 && (
+                                  <span>
+                                    {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {!isDownloading && status?.installed && (
+                            <div className="flex items-center justify-between p-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-400">
+                              <div className="flex items-center gap-1.5">
+                                <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                                <span>
+                                  Model pobrany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB) - Gotowy do syntezy
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => api.openModelsFolder('piper_tts')}
+                                  className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center gap-1 hover:underline"
+                                  title="Otwórz folder models/piper"
+                                >
+                                  <FolderOpen size={12} />
+                                  <span>Folder</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadModel('piper_tts', currentVoice)}
+                                  className="text-[11px] text-[var(--fg-dim)] hover:text-amber-400 flex items-center gap-1"
+                                  title="Pobierz ponownie"
+                                >
+                                  <Download size={12} />
+                                  <span>Pobierz ponownie</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {!isDownloading && status && !status.installed && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-xs">
+                              <div className="flex items-center gap-2 text-amber-300">
+                                <span className="shrink-0 font-bold">⚠</span>
+                                <span>Model niepobrany na dysk (~63 MB)</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadModel('piper_tts', currentVoice)}
+                                className="btn-primary !py-1 !px-2.5 flex items-center gap-1.5 text-xs font-medium shrink-0 self-start sm:self-auto"
+                              >
+                                <Download size={13} />
+                                <span>Pobierz model (1 kliknięcie)</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      }
+                    />
+                  );
+                })()}
+
+                {formData.tts.active_provider === 'pocket_tts' && (() => {
+                  const currentTier = formData.tts.pocket_tier || '18.2m';
+                  const statusKey = `pocket_tts:${currentTier}`;
+                  const status = modelStatuses[statusKey];
+                  const isDownloading = modelDownloading[statusKey] || false;
+                  const progress = modelProgresses[statusKey];
+
+                  return (
+                    <SettingRow
+                      label="Wariant wag Pocket TTS"
+                      description="Wybierz rozmiar modelu Kyutai Labs (MIT)"
+                      control={
+                        <div className="flex flex-col gap-2 w-full max-w-md">
+                          <select
+                            value={currentTier}
+                            onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
+                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-full"
+                          >
+                            <option value="18.2m">18.2M (Najwyższa wierność wymowy, ~38 MB)</option>
+                            <option value="6.9m">6.9M (Zbalansowany, ~14 MB)</option>
+                            <option value="1.9m">1.9M (Ultralekki / Ultra-szybki, ~4 MB)</option>
+                          </select>
+
+                          {isDownloading && (
+                            <div className="p-2.5 rounded-md border border-[var(--border)] bg-[var(--control-bg)] text-xs">
+                              <div className="flex items-center justify-between mb-1.5">
+                                <div className="flex items-center gap-2">
+                                  <RefreshCw size={13} className="animate-spin text-[var(--accent)]" />
+                                  <span className="font-medium text-[var(--fg-heading)]">
+                                    Pobieranie wag Pocket TTS...
+                                  </span>
+                                </div>
+                                <span className="font-mono text-[11px] text-[var(--fg-dim)]">
+                                  {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
+                                <div
+                                  className="h-full bg-[var(--accent)] transition-all duration-200"
+                                  style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] mt-1.5">
+                                <span className="truncate max-w-[220px]">{progress?.file_name || 'Przygotowywanie...'}</span>
+                                {progress && progress.total_bytes > 0 && (
+                                  <span>
+                                    {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {!isDownloading && status?.installed && (
+                            <div className="flex items-center justify-between p-2 rounded-md border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-400">
+                              <div className="flex items-center gap-1.5">
+                                <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                                <span>
+                                  Model pobrany ({((status.total_size_bytes || 0) / (1024 * 1024)).toFixed(1)} MB) - Gotowy
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => api.openModelsFolder('pocket_tts')}
+                                className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center gap-1 hover:underline"
+                                title="Otwórz folder models/pocket_tts"
+                              >
+                                <FolderOpen size={12} />
+                                <span>Folder</span>
+                              </button>
+                            </div>
+                          )}
+
+                          {!isDownloading && status && !status.installed && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-xs">
+                              <div className="flex items-center gap-2 text-amber-300">
+                                <span className="shrink-0 font-bold">⚠</span>
+                                <span>Model niepobrany na dysk</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadModel('pocket_tts', currentTier)}
+                                className="btn-primary !py-1 !px-2.5 flex items-center gap-1.5 text-xs font-medium shrink-0 self-start sm:self-auto"
+                              >
+                                <Download size={13} />
+                                <span>Pobierz wagi ({currentTier})</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      }
+                    />
+                  );
+                })()}
 
                 {formData.tts.active_provider === 'openai' && (
                   <SettingRow
@@ -5856,9 +6577,20 @@ export const SettingsView = ({
                     </div>
 
                     <div>
-                      <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                        Katalog modeli Piper ONNX:
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] text-[var(--fg-dim)] block">
+                          Katalog modeli Piper ONNX:
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => api.openModelsFolder('piper_tts')}
+                          className="text-[10px] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1"
+                          title="Otwórz katalog w eksploratorze plików"
+                        >
+                          <FolderOpen size={11} />
+                          <span>Otwórz folder</span>
+                        </button>
+                      </div>
                       <input
                         type="text"
                         value={formData.tts.piper_models_dir || ''}
@@ -5957,13 +6689,26 @@ export const SettingsView = ({
                         <span>•</span>
                         <span>{activePluginDetail.categoryBadge}</span>
                         <span>•</span>
-                        <span
-                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
-                          title={activePluginDetail.methodBadge.tooltip}
-                        >
-                          {activePluginDetail.methodBadge.icon}
-                          <span>{activePluginDetail.methodBadge.label}</span>
-                        </span>
+                        {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
+                          activePluginDetail.badges.map((b, idx) => (
+                            <span
+                              key={idx}
+                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs ${getMethodBadgeClass(b.type)}`}
+                              title={b.title || activePluginDetail.methodBadge.tooltip}
+                            >
+                              {getMethodIcon(b.type)}
+                              <span>{b.text}</span>
+                            </span>
+                          ))
+                        ) : (
+                          <span
+                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
+                            title={activePluginDetail.methodBadge.tooltip}
+                          >
+                            {activePluginDetail.methodBadge.icon}
+                            <span>{activePluginDetail.methodBadge.label}</span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -6027,12 +6772,25 @@ export const SettingsView = ({
                     <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
                       <span className="text-[var(--fg-dim)]">Sposób działania</span>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
-                        >
-                          {activePluginDetail.methodBadge.icon}
-                          <span>{activePluginDetail.methodBadge.label}</span>
-                        </span>
+                        {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
+                          activePluginDetail.badges.map((b, idx) => (
+                            <span
+                              key={idx}
+                              className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${getMethodBadgeClass(b.type)}`}
+                              title={b.title}
+                            >
+                              {getMethodIcon(b.type)}
+                              <span>{b.text}</span>
+                            </span>
+                          ))
+                        ) : (
+                          <span
+                            className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
+                          >
+                            {activePluginDetail.methodBadge.icon}
+                            <span>{activePluginDetail.methodBadge.label}</span>
+                          </span>
+                        )}
                         <span className="text-[var(--fg-dim)] text-xs">
                           — {activePluginDetail.methodBadge.tooltip}
                         </span>
@@ -6510,6 +7268,134 @@ export const SettingsView = ({
                       </div>
                     )}
 
+                    {/* OpenAI TTS Cloud */}
+                    {(activePluginDetail.id === 'openai' || activePluginDetail.id === 'openai_tts') && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="font-medium text-[var(--fg-heading)]">Klucz OpenAI API (Audio Speech):</label>
+                            <span className="text-[10px] text-[var(--fg-dim)] font-mono">Model tts-1 / tts-1-hd</span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              type={showPluginConfigSecret ? 'text' : 'password'}
+                              value={formData.tts.openai_api_key || ''}
+                              onChange={(e) => updateSetting('tts', 'openai_api_key', e.target.value)}
+                              placeholder="sk-... (pozostaw puste, aby użyć klucza z zakładki Modele LLM)"
+                              className="form-input text-xs w-full pr-8 font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPluginConfigSecret(!showPluginConfigSecret)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+                              title={showPluginConfigSecret ? 'Ukryj klucz' : 'Pokaż klucz'}
+                            >
+                              {showPluginConfigSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Model OpenAI TTS:</label>
+                            <select
+                              value={formData.tts.openai_model || 'tts-1'}
+                              onChange={(e) => updateSetting('tts', 'openai_model', e.target.value)}
+                              className="form-select text-xs w-full"
+                            >
+                              <option value="tts-1">tts-1 (Standardowy)</option>
+                              <option value="tts-1-hd">tts-1-hd (Wysoka Rozdzielczość HD)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="font-medium text-[var(--fg-heading)] block mb-1">Głos OpenAI:</label>
+                            <select
+                              value={formData.tts.openai_voice || 'alloy'}
+                              onChange={(e) => updateSetting('tts', 'openai_voice', e.target.value)}
+                              className="form-select text-xs w-full"
+                            >
+                              {['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map((v) => (
+                                <option key={v} value={v}>
+                                  {v}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom HTTP TTS (Kokoro / Ollama) */}
+                    {(activePluginDetail.id === 'custom_http' || activePluginDetail.id === 'custom_http_tts') && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Adres URL endpointu HTTP:</label>
+                          <input
+                            type="text"
+                            value={formData.tts.custom_endpoint || ''}
+                            onChange={(e) => updateSetting('tts', 'custom_endpoint', e.target.value)}
+                            placeholder="http://localhost:8880/v1/audio/speech"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Nazwa modelu (np. kokoro):</label>
+                          <input
+                            type="text"
+                            value={formData.tts.custom_model || ''}
+                            onChange={(e) => updateSetting('tts', 'custom_model', e.target.value)}
+                            placeholder="kokoro"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Piper Neural TTS */}
+                    {activePluginDetail.id === 'piper_tts' && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Katalog modeli Piper ONNX:</label>
+                          <input
+                            type="text"
+                            value={formData.tts.piper_models_dir || ''}
+                            onChange={(e) => updateSetting('tts', 'piper_models_dir', e.target.value)}
+                            placeholder="models/piper"
+                            className="form-input text-xs w-full font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Domyślny głos Piper:</label>
+                          <select
+                            value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
+                            onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
+                            className="form-select text-xs w-full"
+                          >
+                            <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Polski, Kobieta)</option>
+                            <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Polski, Mężczyzna)</option>
+                            <option value="en_US-lessac-medium">en_US-lessac-medium (Angielski, Kobieta)</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Pocket TTS */}
+                    {activePluginDetail.id === 'pocket_tts' && (
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="font-medium text-[var(--fg-heading)] block mb-1">Wariant modelu Pocket (Tier):</label>
+                          <select
+                            value={formData.tts.pocket_tier || '18.2m'}
+                            onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
+                            className="form-select text-xs w-full"
+                          >
+                            <option value="18.2m">Pocket 18.2M (Najwyższa jakość, ~18 MB)</option>
+                            <option value="7.2m">Pocket 7.2M (Zbalansowany, ~7 MB)</option>
+                            <option value="1.9m">Pocket 1.9M (Ultralekki, ~2 MB)</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Zero-Config Plugins */}
                     {![
                       'deepl_translator',
@@ -6523,6 +7409,12 @@ export const SettingsView = ({
                       'groq_whisper',
                       'openai_whisper',
                       'custom_whisper',
+                      'openai',
+                      'openai_tts',
+                      'custom_http',
+                      'custom_http_tts',
+                      'piper_tts',
+                      'pocket_tts',
                     ].includes(activePluginDetail.id) && (
                       <div className="p-4 flex items-center gap-3">
                         <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
@@ -6579,164 +7471,316 @@ export const SettingsView = ({
                   </div>
                 )}
 
-                {/* Unified Toolbar Panel */}
-                <div className="p-2.5 rounded-2xl bg-[var(--control-bg)]/35 border border-[var(--border)]/65 space-y-2.5">
-                  {/* Row 1: Primary Category Tabs & Search Box */}
-                  <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
-                    {/* Category Tabs */}
-                    <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--control-bg)]/60 border border-[var(--border)]/60 text-xs select-none overflow-x-auto">
-                      {[
-                        { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
-                        { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
-                        { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
-                        { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
-                        { id: 'tts' as const, label: 'Synteza TTS', count: pluginCounts.tts },
-                      ].map((tab) => {
-                        const isActive = pluginCategoryFilter === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setPluginCategoryFilter(tab.id)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                              isActive
-                                ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
-                                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
-                            }`}
-                          >
-                            <span>{tab.label}</span>
-                            <span
-                              className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                                isActive
-                                  ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                                  : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                              }`}
-                            >
-                              {tab.count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Search Box */}
-                    <div className="relative w-full sm:w-64 shrink-0">
-                      <input
-                        type="text"
-                        placeholder="Szukaj wtyczek..."
-                        value={pluginSearchQuery}
-                        onChange={(e) => setPluginSearchQuery(e.target.value)}
-                        className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
-                      />
-                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
-                      {pluginSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setPluginSearchQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
-                          title="Wyczyść wyszukiwanie"
+                {/* Primary Category Tabs (Full-width flat tabs, zero clipping) */}
+                <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
+                  {[
+                    { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
+                    { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
+                    { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
+                    { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
+                    { id: 'tts' as const, label: 'Synteza TTS', count: pluginCounts.tts },
+                  ].map((tab) => {
+                    const isActive = pluginCategoryFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setPluginCategoryFilter(tab.id)}
+                        className={`px-3.5 py-2 text-xs font-medium transition-all cursor-pointer flex items-center gap-2 border-b-2 -mb-px shrink-0 ${
+                          isActive
+                            ? 'border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
+                            : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border)]'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
+                            isActive
+                              ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                          }`}
                         >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Compact 1-Line Toolbar (Search + Dropdown Filters + Status) */}
+                <div className="flex items-center gap-2 text-xs flex-wrap">
+                  {/* Search input (flexible width) */}
+                  <div className="relative flex-1 min-w-[180px]">
+                    <input
+                      type="text"
+                      placeholder="Szukaj wtyczek..."
+                      value={pluginSearchQuery}
+                      onChange={(e) => setPluginSearchQuery(e.target.value)}
+                      className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
+                    />
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
+                    {pluginSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setPluginSearchQuery('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
+                        title="Wyczyść wyszukiwanie"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
                   </div>
 
-                  {/* Row 2: Secondary Sposób & Format Chips */}
-                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border)]/35 text-xs flex-wrap">
-                    <div className="flex items-center gap-3.5 flex-wrap">
-                      {/* Sposób */}
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-semibold text-[var(--fg-dim)] select-none">Sposób:</span>
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {[
-                            { id: 'all' as const, label: 'Wszystkie', count: methodCounts.total },
-                            { id: 'local' as const, label: 'Lokalne', count: methodCounts.local, icon: <Cpu size={11} className="text-emerald-400" /> },
-                            { id: 'api' as const, label: 'Klucz API', count: methodCounts.api, icon: <KeyRound size={11} className="text-amber-400" /> },
-                            { id: 'scraper' as const, label: 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={11} className="text-sky-400" /> },
-                            { id: 'llm' as const, label: 'AI / LLM', count: methodCounts.llm, icon: <Bot size={11} className="text-purple-400" /> },
-                          ].filter((tab) => tab.count > 0 || tab.id === 'all').map((tab) => {
-                            const isActive = pluginMethodFilter === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setPluginMethodFilter(tab.id)}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                                  isActive
-                                    ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
-                                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
-                                }`}
-                              >
-                                {tab.icon}
-                                <span>{tab.label}</span>
-                                <span
-                                  className={`text-[9.5px] font-mono px-1.5 py-0.1 rounded-full ${
-                                    isActive
-                                      ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                                  }`}
-                                >
-                                  {tab.count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Separator */}
-                      <div className="h-3.5 w-px bg-[var(--border)]/60 hidden sm:block" />
-
-                      {/* Format */}
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-semibold text-[var(--fg-dim)] select-none">Format:</span>
-                        <div className="flex items-center gap-1">
-                          {[
-                            { id: 'all' as const, label: 'Wszystkie', count: formatCounts.total },
-                            { id: 'native' as const, label: '.DLL', count: formatCounts.native },
-                            { id: 'dynamic' as const, label: 'QuickJS', count: formatCounts.dynamic },
-                          ].filter((tab) => tab.count > 0 || tab.id === 'all').map((tab) => {
-                            const isActive = pluginFormatFilter === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setPluginFormatFilter(tab.id)}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                                  isActive
-                                    ? 'bg-[var(--topbar-bg)] text-[var(--fg-heading)] border border-[var(--border)] shadow-xs font-semibold'
-                                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40 border border-transparent'
-                                }`}
-                              >
-                                <span>{tab.label}</span>
-                                <span
-                                  className={`text-[9.5px] font-mono px-1.5 py-0.1 rounded-full ${
-                                    isActive
-                                      ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                                  }`}
-                                >
-                                  {tab.count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Active Filters Clear Button */}
-                    {(pluginCategoryFilter !== 'all' || pluginMethodFilter !== 'all' || pluginFormatFilter !== 'all' || pluginSearchQuery) && (
+                  {/* Sposób (Method) Dropdown */}
+                  <div ref={methodMenuRef} className="relative shrink-0">
+                    {pluginMethodFilter === 'all' ? (
                       <button
                         type="button"
                         onClick={() => {
-                          setPluginCategoryFilter('all');
-                          setPluginMethodFilter('all');
-                          setPluginFormatFilter('all');
-                          setPluginSearchQuery('');
+                          setIsMethodMenuOpen((prev) => !prev);
+                          setIsFormatMenuOpen(false);
                         }}
-                        className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer ml-auto"
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
+                          isMethodMenuOpen
+                            ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
+                            : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                        }`}
+                      >
+                        <span>Sposób</span>
+                        <ChevronDown size={11} className={`opacity-60 transition-transform ${isMethodMenuOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    ) : (
+                      <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMethodMenuOpen((prev) => !prev);
+                            setIsFormatMenuOpen(false);
+                          }}
+                          className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
+                          title="Zmień sposób działania"
+                        >
+                          {pluginMethodFilter === 'local' && <Cpu size={12} className="text-emerald-400" />}
+                          {pluginMethodFilter === 'api' && <KeyRound size={12} className="text-amber-400" />}
+                          {pluginMethodFilter === 'scraper' && <Globe size={12} className="text-sky-400" />}
+                          {pluginMethodFilter === 'llm' && <Bot size={12} className="text-purple-400" />}
+                          <span>
+                            {pluginMethodFilter === 'local' && 'Lokalne'}
+                            {pluginMethodFilter === 'api' && 'Klucz API'}
+                            {pluginMethodFilter === 'scraper' && 'Web Scraper'}
+                            {pluginMethodFilter === 'llm' && 'AI / LLM'}
+                          </span>
+                          <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
+                            {methodCounts[pluginMethodFilter]}
+                          </span>
+                          <ChevronDown size={11} className="opacity-60" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPluginMethodFilter('all');
+                            setIsMethodMenuOpen(false);
+                          }}
+                          className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
+                          title="Wyczyść filtr sposobu"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Sposób Menu Popover */}
+                    {isMethodMenuOpen && (
+                      <div className="absolute left-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPluginMethodFilter('all');
+                            setIsMethodMenuOpen(false);
+                          }}
+                          className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                            pluginMethodFilter === 'all'
+                              ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                              : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                          }`}
+                        >
+                          <span>Wszystkie sposoby</span>
+                          <span className="text-[10px] font-mono text-[var(--fg-dim)]">{methodCounts.total}</span>
+                        </button>
+                        <div className="h-px bg-[var(--border)]/40 my-1" />
+                        {[
+                          { id: 'local' as const, label: 'Lokalne', count: methodCounts.local, icon: <Cpu size={12} className="text-emerald-400" /> },
+                          { id: 'api' as const, label: 'Klucz API', count: methodCounts.api, icon: <KeyRound size={12} className="text-amber-400" /> },
+                          { id: 'scraper' as const, label: 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={12} className="text-sky-400" /> },
+                          { id: 'llm' as const, label: 'AI / LLM', count: methodCounts.llm, icon: <Bot size={12} className="text-purple-400" /> },
+                        ].filter((item) => item.count > 0).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setPluginMethodFilter(item.id);
+                              setIsMethodMenuOpen(false);
+                            }}
+                            className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                              pluginMethodFilter === item.id
+                                ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                                : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              {item.icon}
+                              <span>{item.label}</span>
+                            </div>
+                            <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Format Dropdown */}
+                  <div ref={formatMenuRef} className="relative shrink-0">
+                    {pluginFormatFilter === 'all' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFormatMenuOpen((prev) => !prev);
+                          setIsMethodMenuOpen(false);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
+                          isFormatMenuOpen
+                            ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
+                            : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                        }`}
+                      >
+                        <span>Format</span>
+                        <ChevronDown size={11} className={`opacity-60 transition-transform ${isFormatMenuOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    ) : (
+                      <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsFormatMenuOpen((prev) => !prev);
+                            setIsMethodMenuOpen(false);
+                          }}
+                          className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
+                          title="Zmień format wtyczki"
+                        >
+                          <span>
+                            {pluginFormatFilter === 'native' && '.DLL'}
+                            {pluginFormatFilter === 'dynamic' && 'QuickJS'}
+                            {pluginFormatFilter === 'builtin' && 'Wbudowane'}
+                          </span>
+                          <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
+                            {pluginFormatFilter === 'native' ? formatCounts.native : pluginFormatFilter === 'dynamic' ? formatCounts.dynamic : formatCounts.builtin}
+                          </span>
+                          <ChevronDown size={11} className="opacity-60" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPluginFormatFilter('all');
+                            setIsFormatMenuOpen(false);
+                          }}
+                          className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
+                          title="Wyczyść filtr formatu"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Format Menu Popover */}
+                    {isFormatMenuOpen && (
+                      <div className="absolute left-0 top-full mt-1.5 w-44 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPluginFormatFilter('all');
+                            setIsFormatMenuOpen(false);
+                          }}
+                          className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                            pluginFormatFilter === 'all'
+                              ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                              : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                          }`}
+                        >
+                          <span>Wszystkie formaty</span>
+                          <span className="text-[10px] font-mono text-[var(--fg-dim)]">{formatCounts.total}</span>
+                        </button>
+                        <div className="h-px bg-[var(--border)]/40 my-1" />
+                        {[
+                          { id: 'native' as const, label: '.DLL', count: formatCounts.native },
+                          { id: 'dynamic' as const, label: 'QuickJS', count: formatCounts.dynamic },
+                          { id: 'builtin' as const, label: 'Wbudowane', count: formatCounts.builtin },
+                        ].filter((item) => item.count > 0).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setPluginFormatFilter(item.id);
+                              setIsFormatMenuOpen(false);
+                            }}
+                            className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                              pluginFormatFilter === item.id
+                                ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                                : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                            }`}
+                          >
+                            <span>{item.label}</span>
+                            <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Status: Only Enabled Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setOnlyEnabledPlugins((prev) => !prev)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border shrink-0 ${
+                      onlyEnabledPlugins
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-semibold shadow-xs'
+                        : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                    }`}
+                    title={onlyEnabledPlugins ? 'Pokaż wszystkie wtyczki' : 'Pokaż tylko aktywne wtyczki'}
+                  >
+                    <CheckCircle2 size={12} className={onlyEnabledPlugins ? 'text-emerald-400' : 'text-[var(--fg-dim)]'} />
+                    <span>Włączone</span>
+                    <span
+                      className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
+                        onlyEnabledPlugins
+                          ? 'bg-emerald-500/25 text-emerald-300 font-bold'
+                          : 'bg-[var(--bg)]/70 text-[var(--fg-dim)]'
+                      }`}
+                    >
+                      {enabledPluginCount}
+                    </span>
+                    {onlyEnabledPlugins && <X size={11} className="opacity-70 hover:opacity-100 -mr-0.5" />}
+                  </button>
+
+                  {/* Right: Results summary & Clear Filters */}
+                  <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      {filteredPluginItems.length === categoryFilteredItems.length ? (
+                        <span>{filteredPluginItems.length} {filteredPluginItems.length === 1 ? 'wtyczka' : 'wtyczek'}</span>
+                      ) : (
+                        <span>
+                          Pokazuję <strong className="text-[var(--fg-heading)]">{filteredPluginItems.length}</strong> z {categoryFilteredItems.length}
+                        </span>
+                      )}
+                    </span>
+
+                    {isAnyPluginFilterActive && (
+                      <button
+                        type="button"
+                        onClick={handleClearPluginFilters}
+                        className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ml-1"
+                        title="Zresetuj wszystkie filtry i wyszukiwanie"
                       >
                         <X size={12} className="shrink-0" />
                         <span>Wyczyść filtry</span>
@@ -6751,15 +7795,10 @@ export const SettingsView = ({
                     <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
                       <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
                       <span className="font-medium">Nie znaleziono wtyczek spełniających kryteria.</span>
-                      {(pluginCategoryFilter !== 'all' || pluginMethodFilter !== 'all' || pluginFormatFilter !== 'all' || pluginSearchQuery) && (
+                      {isAnyPluginFilterActive && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setPluginCategoryFilter('all');
-                            setPluginMethodFilter('all');
-                            setPluginFormatFilter('all');
-                            setPluginSearchQuery('');
-                          }}
+                          onClick={handleClearPluginFilters}
                           className="text-[var(--accent)] hover:underline mt-1 cursor-pointer"
                         >
                           Wyczyść filtry i wyszukiwanie
@@ -6800,7 +7839,18 @@ export const SettingsView = ({
                                   {plugin.categoryBadge}
                                 </span>
                               )}
-                              {plugin.methodBadge && (
+                              {plugin.badges && plugin.badges.length > 0 ? (
+                                plugin.badges.map((b, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${getMethodBadgeClass(b.type)}`}
+                                    title={b.title || plugin.methodBadge.tooltip}
+                                  >
+                                    {getMethodIcon(b.type)}
+                                    <span>{b.text}</span>
+                                  </span>
+                                ))
+                              ) : plugin.methodBadge ? (
                                 <span
                                   className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${plugin.methodBadge.badgeClass}`}
                                   title={plugin.methodBadge.tooltip}
@@ -6808,7 +7858,7 @@ export const SettingsView = ({
                                   {plugin.methodBadge.icon}
                                   <span>{plugin.methodBadge.label}</span>
                                 </span>
-                              )}
+                              ) : null}
                               {plugin.isActiveMain && (
                                 <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
                                   <Check size={11} /> Wybrany w {plugin.categoryBadge}

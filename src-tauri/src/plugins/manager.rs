@@ -437,6 +437,30 @@ mod tests {
     }
 
     #[test]
+    fn test_all_migrated_tts_plugins() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let expected_tts = [
+            "piper_tts",
+            "pocket_tts",
+            "openai_tts",
+            "custom_http_tts",
+        ];
+
+        for id in expected_tts {
+            let found = plugins.iter().find(|p| p.id == id);
+            assert!(found.is_some(), "Wtyczka TTS '{}' powinna być załadowana w plugins/", id);
+            let info = found.unwrap();
+            assert!(info.has_tts, "Wtyczka '{}' musi zgłaszać wsparcie syntezy mowy / TTS", id);
+
+            let mut tts = mgr.create_tts(id).expect("Utworzenie instancji TTS");
+            let init_res = tts.init(RStr::from("{}"));
+            assert!(matches!(init_res, ROk(())));
+        }
+    }
+
+    #[test]
     fn test_text_hooker_plugin() {
         let mgr = get_native_plugin_manager();
         let plugins = mgr.reload();

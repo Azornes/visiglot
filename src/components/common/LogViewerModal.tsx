@@ -375,7 +375,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
         {/* Log Viewer Content Area */}
         <div
           ref={scrollRef}
-          className="flex-1 p-3 overflow-y-auto font-mono text-[11.5px] bg-[var(--card-bg)] space-y-1 select-text"
+          className="flex-1 p-3 overflow-y-auto code-font bg-[var(--card-bg)] space-y-1 select-text"
         >
           {filterLevel === 'backend' ? (
             /* Backend Log File Content */

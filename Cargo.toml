@@ -24,6 +24,8 @@ members = [
     "crates/plugins/whistle_stt",
     "crates/plugins/piper_tts",
     "crates/plugins/pocket_tts",
+    "crates/plugins/openai_tts",
+    "crates/plugins/custom_http_tts",
     "crates/plugins/captcha_resolver",
     "crates/plugins/text_hooker",
 ]

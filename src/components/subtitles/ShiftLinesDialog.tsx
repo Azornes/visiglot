@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpDown, ArrowDown, ArrowUp, Check, AlertTriangle } from 'lucide-react';
+import { ArrowUpDown, ArrowDown, ArrowUp, Check, AlertTriangle, Sparkles, ArrowRight } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import type { SubtitleEntry } from '../../types';
 
@@ -126,18 +126,19 @@ export const ShiftLinesDialog = ({
           <div className="flex flex-col gap-1 text-[11.5px] font-mono">
             {previewIndices.map((idx) => {
               const currentText = entries[idx].translated_text || '— (brak) —';
-              let nextText = currentText;
-              if (direction === 'down') {
-                nextText = idx === startIdx ? '✨ [PUSTY NOWY WIERSZ]' : (entries[idx - 1]?.translated_text || '— (brak) —');
-              } else if (direction === 'up') {
-                nextText = entries[idx + 1]?.translated_text || '— (brak) —';
-              }
+              const isNewEmptyLine = direction === 'down' && idx === startIdx;
+              const nextText = direction === 'down'
+                ? (isNewEmptyLine ? '[PUSTY NOWY WIERSZ]' : (entries[idx - 1]?.translated_text || '— (brak) —'))
+                : (entries[idx + 1]?.translated_text || '— (brak) —');
               return (
                 <div key={idx} className="flex items-center gap-2 py-0.5 border-b border-[var(--border)] last:border-0">
                   <span className="text-[var(--fg-dim)] w-8">#{idx + 1}:</span>
                   <span className="text-red-400/80 truncate flex-1 line-through">{currentText}</span>
-                  <span className="text-[var(--fg-dim)]">&rarr;</span>
-                  <span className="text-green-400 truncate flex-1 font-semibold">{nextText}</span>
+                  <ArrowRight size={11} className="text-[var(--fg-dim)] shrink-0" />
+                  <span className="text-green-400 truncate flex-1 font-semibold inline-flex items-center gap-1">
+                    {isNewEmptyLine && <Sparkles size={11} className="text-amber-400 shrink-0" />}
+                    <span>{nextText}</span>
+                  </span>
                 </div>
               );
             })}

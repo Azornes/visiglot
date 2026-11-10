@@ -97,14 +97,15 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
               <button
                 type="button"
                 onClick={onSetAsMain}
-                className={`text-[10px] px-1.5 py-0.5 rounded border transition cursor-pointer ${
+                className={`text-[10px] px-1.5 py-0.5 rounded border transition cursor-pointer inline-flex items-center gap-1 ${
                   isMain
                     ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
                     : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
                 title="Ustaw ten wynik jako główny"
               >
-                {isMain ? `${mainButtonLabel} ✓` : mainButtonLabel}
+                <span>{mainButtonLabel}</span>
+                {isMain && <Check size={10} className="shrink-0" />}
               </button>
             </>
           )}

@@ -93,6 +93,16 @@ const mockSettings: AppSettings = {
     transcription_language: 'auto',
     auto_paste_into_active_window: false,
   },
+  tts: {
+    active_provider: 'web_speech',
+    voice: 'default',
+    speed: 1.0,
+    pitch: 1.0,
+    volume: 1.0,
+    auto_read_ocr: false,
+    auto_read_translation: false,
+    auto_read_clipboard: false,
+  },
   ui: {
     theme: 'dark',
     font_size: 14,
@@ -123,6 +133,12 @@ test('setSettingField immutably updates speech boolean field', () => {
   const updated = setSettingField(mockSettings, 'speech', 'auto_paste_into_active_window', true);
   assert.equal(updated.speech.auto_paste_into_active_window, true);
   assert.equal(mockSettings.speech.auto_paste_into_active_window, false);
+});
+
+test('setSettingField immutably updates tts field', () => {
+  const updated = setSettingField(mockSettings, 'tts', 'active_provider', 'piper_tts');
+  assert.equal(updated.tts.active_provider, 'piper_tts');
+  assert.equal(mockSettings.tts.active_provider, 'web_speech');
 });
 
 test('setSettingField immutably updates llm field', () => {

@@ -141,21 +141,19 @@ test('applyThemeToDom safely executes in mock DOM environment', () => {
       reduce_motion: 'enabled',
       translucent_sidebar: true,
       contrast: 70,
-      diff_markers: 'signs',
-      use_pointer_cursors: true,
     });
 
     assert.equal(mockAttributes['data-theme'], 'dark');
     assert.equal(mockAttributes['data-reduce-motion'], 'true');
     assert.equal(mockAttributes['data-translucent-sidebar'], 'true');
-    assert.equal(mockAttributes['data-pointer-cursors'], 'true');
-    assert.equal(mockAttributes['data-diff-markers'], 'signs');
 
     assert.equal(mockStyle['--accent'], '#3b82f6');
     assert.equal(mockStyle['--bg'], '#181818');
     assert.equal(mockStyle['--fg-heading'], '#ffffff');
     assert.equal(mockStyle['--ui-font-size'], '15px');
+    assert.equal(mockStyle['--ui-font-scale'], `${15 / 14}`);
     assert.equal(mockStyle['--code-font-size'], '13px');
+    assert.equal(mockStyle['font-size'], `${(15 / 14) * 16}px`);
     assert.equal(mockStyle['--contrast-level'], '70');
     assert.equal(mockStyle['--contrast-ratio'], '1.17');
     assert.ok(mockStyle['--border'].includes('color-mix'));
@@ -192,8 +190,6 @@ test('isAdvancedUiCustomized detects changes from default values', () => {
     code_font_style: 'normal',
     translucent_sidebar: false,
     contrast: 60,
-    diff_markers: 'color',
-    use_pointer_cursors: false,
   }), false);
 
   // Single changes
@@ -203,8 +199,6 @@ test('isAdvancedUiCustomized detects changes from default values', () => {
   assert.equal(isAdvancedUiCustomized({ separate_light_dark: true }), true);
   assert.equal(isAdvancedUiCustomized({ translucent_sidebar: true }), true);
   assert.equal(isAdvancedUiCustomized({ contrast: 75 }), true);
-  assert.equal(isAdvancedUiCustomized({ diff_markers: 'signs' }), true);
-  assert.equal(isAdvancedUiCustomized({ use_pointer_cursors: true }), true);
 
   // Default constant matches
   assert.equal(DEFAULT_ADVANCED_UI_SETTINGS.ui_font_size, 14);
@@ -239,4 +233,81 @@ test('parseFontStyleAndWeight correctly extracts weights and styles', () => {
   assert.deepEqual(parseFontStyleAndWeight('Normalny'), { weight: 400, style: 'normal' });
   assert.deepEqual(parseFontStyleAndWeight('Pogrubiony'), { weight: 700, style: 'normal' });
   assert.deepEqual(parseFontStyleAndWeight(''), { weight: 400, style: 'normal' });
+});
+
+test('applyThemeToDom applies separate light and dark configurations correctly', () => {
+  const originalDoc = (globalThis as unknown as { document: unknown }).document;
+  const originalWindow = (globalThis as unknown as { window: unknown }).window;
+  const originalLocalStorage = (globalThis as unknown as { localStorage: unknown }).localStorage;
+
+  try {
+    const mockStyle: Record<string, string> = {};
+    const mockRoot = {
+      style: {
+        setProperty: (prop: string, val: string) => {
+          mockStyle[prop] = val;
+        },
+      },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    };
+
+    (globalThis as unknown as { document: unknown }).document = {
+      documentElement: mockRoot,
+      body: mockRoot,
+      querySelector: () => mockRoot,
+    };
+
+    (globalThis as unknown as { window: unknown }).window = {
+      matchMedia: () => ({ matches: false }),
+    };
+
+    const fakeStorage: Record<string, string> = {};
+    (globalThis as unknown as { localStorage: unknown }).localStorage = {
+      setItem: (key: string, val: string) => {
+        fakeStorage[key] = val;
+      },
+      getItem: (key: string) => fakeStorage[key] || null,
+    };
+
+    // 1. In light mode with separate_light_dark: true
+    applyThemeToDom({
+      theme: 'light',
+      separate_light_dark: true,
+      light_theme_preset: 'catppuccin',
+      dark_theme_preset: 'chatgpt',
+      light_accent_color: '#8839ef',
+      dark_accent_color: '#0169cc',
+      light_bg_color: '#eff1f5',
+      dark_bg_color: '#111111',
+      light_fg_color: '#4c4f69',
+      dark_fg_color: '#fcfcfc',
+    });
+
+    assert.equal(mockStyle['--accent'], '#8839ef');
+    assert.equal(mockStyle['--bg'], '#eff1f5');
+    assert.equal(mockStyle['--fg-heading'], '#4c4f69');
+
+    // 2. In dark mode with separate_light_dark: true
+    applyThemeToDom({
+      theme: 'dark',
+      separate_light_dark: true,
+      light_theme_preset: 'catppuccin',
+      dark_theme_preset: 'chatgpt',
+      light_accent_color: '#8839ef',
+      dark_accent_color: '#0169cc',
+      light_bg_color: '#eff1f5',
+      dark_bg_color: '#111111',
+      light_fg_color: '#4c4f69',
+      dark_fg_color: '#fcfcfc',
+    });
+
+    assert.equal(mockStyle['--accent'], '#0169cc');
+    assert.equal(mockStyle['--bg'], '#111111');
+    assert.equal(mockStyle['--fg-heading'], '#fcfcfc');
+  } finally {
+    (globalThis as unknown as { document: unknown }).document = originalDoc;
+    (globalThis as unknown as { window: unknown }).window = originalWindow;
+    (globalThis as unknown as { localStorage: unknown }).localStorage = originalLocalStorage;
+  }
 });

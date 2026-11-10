@@ -1,8 +1,69 @@
 import React, { useRef, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Globe, Sparkles, Lightbulb, Key, ShieldCheck, Check } from 'lucide-react';
+import {
+  Globe,
+  Sparkles,
+  Lightbulb,
+  Key,
+  ShieldCheck,
+  Check,
+  Zap,
+  Target,
+  Brain,
+  Lock,
+  Crown,
+  BookOpen,
+  Search,
+  MessageCircle,
+  Trees,
+  Building2,
+  Languages,
+  Cloud,
+  Users,
+  Package,
+  Smartphone,
+  Gamepad2,
+  Compass,
+  EyeOff,
+  HeartHandshake,
+  GraduationCap,
+  Cpu,
+} from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
+import { LocaleFlagIcon } from '../FlagIcons';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
+
+const getSpecializationIcon = (badge: string): React.ReactNode => {
+  const b = badge.toLowerCase();
+  if (b.includes('szybki') || b.includes('ultra')) return <Zap size={10} className="shrink-0" />;
+  if (b.includes('jakość') || b.includes('wierne')) return <Target size={10} className="shrink-0" />;
+  if (b.includes('llm') || b.includes('adaptacyjny') || b.includes('inteligenc')) return <Brain size={10} className="shrink-0" />;
+  if (b.includes('offline') || b.includes('lokaln')) return <Lock size={10} className="shrink-0" />;
+  if (b.includes('król') || b.includes('crown')) return <Crown size={10} className="shrink-0" />;
+  if (b.includes('donghua') || b.includes('google ai')) return <Sparkles size={10} className="shrink-0" />;
+  if (b.includes('słownik') || b.includes('novels') || b.includes('manhua') || b.includes('akademick') || b.includes('europejski')) return <BookOpen size={10} className="shrink-0" />;
+  if (b.includes('korpusowy')) return <Search size={10} className="shrink-0" />;
+  if (b.includes('dialogi') || b.includes('idiomy')) return <MessageCircle size={10} className="shrink-0" />;
+  if (b.includes('bałtyck') || b.includes('nordyck')) return <Trees size={10} className="shrink-0" />;
+  if (b.includes('przemysł') || b.includes('tech') || b.includes('gigant')) return <Building2 size={10} className="shrink-0" />;
+  if (b.includes('azjatyck') || b.includes('chińsk')) return <Languages size={10} className="shrink-0" />;
+  if (b.includes('wielodomen') || b.includes('chmur')) return <Cloud size={10} className="shrink-0" />;
+  if (b.includes('ludzkie')) return <Users size={10} className="shrink-0" />;
+  if (b.includes('proxy') || b.includes('fallback') || b.includes('niezawodny')) return <ShieldCheck size={10} className="shrink-0" />;
+  if (b.includes('e-commerce') || b.includes('commerce')) return <Package size={10} className="shrink-0" />;
+  if (b.includes('mobile') || b.includes('tiktok') || b.includes('bytedance')) return <Smartphone size={10} className="shrink-0" />;
+  if (b.includes('gry') || b.includes('słownik & gry')) return <Gamepad2 size={10} className="shrink-0" />;
+  if (b.includes('cyrylica') || b.includes('wschód')) return <Compass size={10} className="shrink-0" />;
+  if (b.includes('prywatny') || b.includes('bez klucza')) return <EyeOff size={10} className="shrink-0" />;
+  if (b.includes('wolne')) return <HeartHandshake size={10} className="shrink-0" />;
+  if (b.includes('par językow')) return <GraduationCap size={10} className="shrink-0" />;
+  if (b.includes('microsoft') || b.includes('neural')) return <Cpu size={10} className="shrink-0" />;
+  return <Sparkles size={10} className="shrink-0" />;
+};
+
+const cleanBadgeText = (text: string): string => {
+  return text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F1E6}-\u{1F1FF}]/gu, '').trim();
+};
 
 export interface TranslatorInfoCardProps {
   info: TranslatorEngineInfo;
@@ -145,8 +206,9 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
             </span>
           )}
           {info.specializationBadge && (
-            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 leading-none">
-              {info.specializationBadge}
+            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 leading-none inline-flex items-center gap-1">
+              {getSpecializationIcon(info.specializationBadge)}
+              <span>{cleanBadgeText(info.specializationBadge)}</span>
             </span>
           )}
         </div>
@@ -185,10 +247,10 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
             {info.supportedLanguages.map((lang) => (
               <span
                 key={lang.code}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] transition-colors select-none"
+                className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[10px] bg-[var(--bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] transition-colors select-none"
                 title={`${lang.name} (${lang.code.toUpperCase()})`}
               >
-                <span className="text-xs leading-none">{lang.flag}</span>
+                <LocaleFlagIcon code={lang.code} size={12} variant="circle" />
                 <span className="font-semibold text-[9.5px] uppercase font-mono text-[var(--fg-heading)]">
                   {lang.code}
                 </span>

@@ -43,7 +43,7 @@ const baseStyle = (variant: 'circle' | 'squircle' | 'rectangle', _size: number, 
 };
 
 /**
- * Poland vector flag badge 🇵🇱
+ * Poland vector flag badge 
  */
 export const PlFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -62,7 +62,7 @@ export const PlFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * United Kingdom (Union Jack) vector flag badge 🇬🇧
+ * United Kingdom (Union Jack) vector flag badge 
  */
 export const GbFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -84,7 +84,7 @@ export const GbFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * United States vector flag badge 🇺🇸
+ * United States vector flag badge 
  */
 export const UsFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -112,7 +112,7 @@ export const UsFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * China vector flag badge 🇨🇳
+ * China vector flag badge 
  */
 export const ZhFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -137,7 +137,7 @@ export const ZhFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Japan vector flag badge 🇯🇵
+ * Japan vector flag badge 
  */
 export const JaFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -156,7 +156,7 @@ export const JaFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * South Korea vector flag badge 🇰🇷
+ * South Korea vector flag badge 
  */
 export const KoFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -181,7 +181,7 @@ export const KoFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Germany vector flag badge 🇩🇪
+ * Germany vector flag badge 
  */
 export const DeFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -201,7 +201,7 @@ export const DeFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * France vector flag badge 🇫🇷
+ * France vector flag badge 
  */
 export const FrFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -221,7 +221,7 @@ export const FrFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Spain vector flag badge 🇪🇸
+ * Spain vector flag badge 
  */
 export const EsFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -243,7 +243,7 @@ export const EsFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Italy vector flag badge 🇮🇹
+ * Italy vector flag badge 
  */
 export const ItFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -263,7 +263,7 @@ export const ItFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Russia vector flag badge 🇷🇺
+ * Russia vector flag badge 
  */
 export const RuFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -283,7 +283,7 @@ export const RuFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Ukraine vector flag badge 🇺🇦
+ * Ukraine vector flag badge 
  */
 export const UkFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -302,7 +302,7 @@ export const UkFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Portugal vector flag badge 🇵🇹
+ * Portugal vector flag badge 
  */
 export const PtFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -323,7 +323,7 @@ export const PtFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Czech Republic vector flag badge 🇨🇿
+ * Czech Republic vector flag badge 
  */
 export const CsFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -343,7 +343,7 @@ export const CsFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Netherlands vector flag badge 🇳🇱
+ * Netherlands vector flag badge 
  */
 export const NlFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -363,7 +363,7 @@ export const NlFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Turkey vector flag badge 🇹🇷
+ * Turkey vector flag badge 
  */
 export const TrFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -384,7 +384,7 @@ export const TrFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Sweden vector flag badge 🇸🇪
+ * Sweden vector flag badge 
  */
 export const SvFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -404,7 +404,7 @@ export const SvFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Arabic (Saudi Arabia) vector flag badge 🇸🇦
+ * Arabic (Saudi Arabia) vector flag badge 
  */
 export const ArFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -423,7 +423,7 @@ export const ArFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * India (Hindi) vector flag badge 🇮🇳
+ * India (Hindi) vector flag badge 
  */
 export const HiFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();
@@ -444,7 +444,7 @@ export const HiFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circ
 };
 
 /**
- * Auto-detect Globe badge 🌐
+ * Auto-detect Globe badge 
  */
 export const AutoFlagIcon: React.FC<FlagIconProps> = ({ size = 18, variant = 'circle', className = '', style }) => {
   const clipId = useId();

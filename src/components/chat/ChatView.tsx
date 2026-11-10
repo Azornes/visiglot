@@ -16,6 +16,61 @@ interface ChatBotChannel {
   messages: ChatMessage[];
 }
 
+function renderMessageContent(content: string) {
+  if (!content.includes('`')) {
+    return <div className="whitespace-pre-wrap select-text content-font leading-relaxed">{content}</div>;
+  }
+
+  const parts = content.split(/(```[\s\S]*?```)/g);
+  return (
+    <div className="select-text space-y-1.5 leading-relaxed">
+      {parts.map((part, i) => {
+        if (part.startsWith('```') && part.endsWith('```')) {
+          const inner = part.slice(3, -3);
+          const firstLineBreak = inner.indexOf('\n');
+          let code = inner;
+          let lang = '';
+          if (firstLineBreak !== -1) {
+            lang = inner.slice(0, firstLineBreak).trim();
+            code = inner.slice(firstLineBreak + 1);
+          }
+          return (
+            <div key={i} className="my-1.5 rounded-md border border-[var(--border)] overflow-hidden bg-[var(--control-bg)]/80">
+              {lang && (
+                <div className="px-3 py-1 bg-[var(--card-bg)] text-[10px] font-mono text-[var(--fg-dim)] border-b border-[var(--border)] uppercase select-none">
+                  {lang}
+                </div>
+              )}
+              <pre className="p-2.5 overflow-x-auto code-font whitespace-pre leading-normal">
+                <code>{code}</code>
+              </pre>
+            </div>
+          );
+        }
+
+        const inlineParts = part.split(/(`[^`\n]+`)/g);
+        return (
+          <span key={i} className="whitespace-pre-wrap content-font">
+            {inlineParts.map((inline, j) => {
+              if (inline.startsWith('`') && inline.endsWith('`') && inline.length > 2) {
+                return (
+                  <code
+                    key={j}
+                    className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] code-font font-semibold"
+                  >
+                    {inline.slice(1, -1)}
+                  </code>
+                );
+              }
+              return inline;
+            })}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 export const ChatView = ({ settings }: ChatViewProps) => {
   const [channels, setChannels] = useState<ChatBotChannel[]>([
     {
@@ -302,7 +357,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 </span>
                 <span>{msg.timestamp}</span>
               </div>
-              <div className="whitespace-pre-wrap select-text content-font">{msg.content}</div>
+              {renderMessageContent(msg.content)}
 
               <button
                 type="button"

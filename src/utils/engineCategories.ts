@@ -1,5 +1,5 @@
 import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
-import type { SearchableSelectGroup } from '../components/common/SearchableSelect';
+import type { SearchableSelectGroup, SearchableSelectOption } from '../components/common/SearchableSelect';
 import { getTranslatorInfo } from './translatorDetails.ts';
 
 export const cleanPluginName = (name: string): string =>
@@ -80,6 +80,10 @@ export function buildTranslationSelectGroups(
                 description: 'Darmowy endpoint webowy, ultra-szybki',
                 badge: isGoogleDll ? '.DLL' : 'DARMOWY',
                 badgeType: isGoogleDll ? ('dll' as const) : ('free' as const),
+                badges: [
+                  { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
+                  { text: 'BEZ KLUCZA', type: 'default' },
+                ],
                 iconId: 'google',
                 keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
                 infoData: getTranslatorInfo('GoogleFree'),
@@ -92,6 +96,10 @@ export function buildTranslationSelectGroups(
           description: `Skrypt QuickJS v${t.version}`,
           badge: `JS v${t.version}`,
           badgeType: 'dynamic' as const,
+          badges: [
+            { text: `JS v${t.version}`, type: 'dynamic' as const },
+            { text: 'WEB SCRAPER', type: 'free' as const },
+          ],
           iconId: t.id,
           keywords: ['js', 'quickjs', t.id, t.name],
           infoData: getTranslatorInfo(t.id, t),
@@ -110,6 +118,10 @@ export function buildTranslationSelectGroups(
                 description: 'Najwyższa jakość tłumaczeń (Free / Pro)',
                 badge: isDeeplDll ? '.DLL' : 'API KEY',
                 badgeType: isDeeplDll ? ('dll' as const) : ('api' as const),
+                badges: [
+                  { text: isDeeplDll ? '.DLL' : 'API KEY', type: isDeeplDll ? 'dll' : 'api' },
+                  { text: 'NEURAL MT', type: 'neural' },
+                ],
                 iconId: 'deepl',
                 keywords: ['deepl', 'api', 'tlumacz', 'pro'],
                 infoData: getTranslatorInfo('DeepL'),
@@ -124,8 +136,12 @@ export function buildTranslationSelectGroups(
                 description: 'Zaawansowany model językowy x.ai',
                 badge: isGrokDll ? '.DLL' : 'API KEY',
                 badgeType: isGrokDll ? ('dll' as const) : ('api' as const),
+                badges: [
+                  { text: isGrokDll ? '.DLL' : 'API KEY', type: isGrokDll ? 'dll' : 'api' },
+                  { text: 'AI / LLM', type: 'ai' },
+                ],
                 iconId: 'groq',
-                keywords: ['grok', 'xai', 'api'],
+                keywords: ['grok', 'xai', 'api', 'llm', 'ai'],
                 infoData: getTranslatorInfo('Grok'),
               },
             ]
@@ -138,6 +154,9 @@ export function buildTranslationSelectGroups(
             description: `Zewnętrzne API v${t.version}`,
             badge: 'API KEY',
             badgeType: 'api' as const,
+            badges: [
+              { text: 'API KEY', type: 'api' as const },
+            ],
             iconId: t.id,
             keywords: ['api', t.id, t.name],
             infoData: getTranslatorInfo(t.id, t),
@@ -156,8 +175,12 @@ export function buildTranslationSelectGroups(
                 description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
                 badge: 'WEB CDP',
                 badgeType: 'dynamic' as const,
+                badges: [
+                  { text: 'WEB CDP', type: 'free' },
+                  { text: 'AI / LLM', type: 'ai' },
+                ],
                 iconId: 'groq',
-                keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge'],
+                keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge', 'ai', 'llm'],
                 infoData: getTranslatorInfo('GrokWeb'),
               },
             ]
@@ -170,8 +193,12 @@ export function buildTranslationSelectGroups(
                 description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
                 badge: isCustomLlmDll ? '.DLL' : 'AI / LLM',
                 badgeType: isCustomLlmDll ? ('dll' as const) : ('offline' as const),
+                badges: [
+                  { text: isCustomLlmDll ? '.DLL' : 'LOKALNY / API', type: isCustomLlmDll ? 'dll' : 'offline' },
+                  { text: 'AI / LLM', type: 'ai' },
+                ],
                 iconId: 'custom_llm',
-                keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio'],
+                keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio', 'ai'],
                 infoData: getTranslatorInfo('CustomLLM'),
               },
             ]
@@ -182,6 +209,10 @@ export function buildTranslationSelectGroups(
           description: 'Pula agregująca z automatycznym fallbackiem',
           badge: 'POOL',
           badgeType: 'default' as const,
+          badges: [
+            { text: 'PULA', type: 'default' },
+            { text: 'FALLBACK', type: 'default' },
+          ],
           iconId: 'multi',
           keywords: ['multi', 'pool', 'fallback', 'agregator'],
           infoData: getTranslatorInfo('Multi'),
@@ -274,7 +305,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
   if (cleanId === 'disabled') {
     return {
       category: 'disabled',
-      categoryLabel: '🚫 Wyłączone',
+      categoryLabel: 'Wyłączone',
       badgeLabel: 'Wyłączone',
       badgeClass: 'calm',
       description: 'Tłumaczenie wyłączone (tylko OCR)',
@@ -284,7 +315,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
   if (cleanId.includes('opus') || cleanId.includes('marian')) {
     return {
       category: 'offline',
-      categoryLabel: '💻 Model On-Device (100% Offline / OPUS-MT)',
+      categoryLabel: 'Model On-Device (100% Offline / OPUS-MT)',
       badgeLabel: '100% Offline',
       badgeClass: 'new',
       description: 'Neuronowy tłumacz offline Helsinki-NLP (Marian Transformer), zero ruchu sieciowego',
@@ -295,7 +326,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
     if (cleanId === 'multi') {
       return {
         category: 'llm',
-        categoryLabel: '🤖 Sztuczna Inteligencja (LLM)',
+        categoryLabel: 'Sztuczna Inteligencja (LLM)',
         badgeLabel: 'Pula Agregator',
         badgeClass: 'working',
         description: 'Automatyczna pula translatorów z automatycznym fallbackiem',
@@ -305,7 +336,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
     if (cleanId === 'duckduckgo') {
       return {
         category: 'llm',
-        categoryLabel: '🤖 Sztuczna Inteligencja (LLM)',
+        categoryLabel: 'Sztuczna Inteligencja (LLM)',
         badgeLabel: 'Darmowe AI',
         badgeClass: 'working',
         description: 'Darmowy model AI DuckDuckGo Chat bez klucza',
@@ -314,7 +345,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
 
     return {
       category: 'llm',
-      categoryLabel: '🤖 Sztuczna Inteligencja (LLM)',
+      categoryLabel: 'Sztuczna Inteligencja (LLM)',
       badgeLabel: 'AI / LLM (Offline Ollama lub Cloud)',
       badgeClass: 'working',
       description: 'Wspiera lokalne modele Ollama/LM Studio (100% Offline) oraz chmurę OpenAI/Claude',
@@ -324,7 +355,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
   if (API_KEY_TRANSLATORS.has(cleanId)) {
     return {
       category: 'api_key',
-      categoryLabel: '🔑 Oficjalne API (Wymaga Klucza)',
+      categoryLabel: 'Oficjalne API (Wymaga Klucza)',
       badgeLabel: 'Klucz API',
       badgeClass: 'awaiting_permission',
       description: 'Wymaga skonfigurowania klucza API w Ustawieniach',
@@ -334,7 +365,7 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
   // All other built-in and dynamic scrapers are Web Free
   return {
     category: 'web_free',
-    categoryLabel: '🌐 Darmowe Web (Bez Klucza API)',
+    categoryLabel: 'Darmowe Web (Bez Klucza API)',
     badgeLabel: 'Web Free',
     badgeClass: 'new',
     description: 'Darmowy endpoint webowy, działa natychmiast bez rejestracji i kluczy',
@@ -459,7 +490,7 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
   ) {
     return {
       category: 'offline',
-      categoryLabel: '💻 Lokalne (100% Offline / Pełna Prywatność)',
+      categoryLabel: 'Lokalne (100% Offline / Pełna Prywatność)',
       badgeLabel: 'Lokalny',
       badgeClass: 'new',
       description: 'Przetwarzanie 100% na Twoim komputerze, zero ruchu sieciowego',
@@ -469,7 +500,7 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
   if (cleanId.includes('baidu') || cleanId === 'google_vision' || cleanId === 'googlevision') {
     return {
       category: 'api_key',
-      categoryLabel: '🔑 Oficjalne API w Chmurze (Wymaga Klucza)',
+      categoryLabel: 'Oficjalne API w Chmurze (Wymaga Klucza)',
       badgeLabel: 'Klucz API',
       badgeClass: 'awaiting_permission',
       description: 'Wymaga konta i klucza API w chmurze',
@@ -478,11 +509,360 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
 
   return {
     category: 'web_free',
-    categoryLabel: '🌐 Darmowe Web / Chmura (Bez Klucza)',
+    categoryLabel: 'Darmowe Web / Chmura (Bez Klucza)',
     badgeLabel: 'Web Free',
     badgeClass: 'working',
     description: 'Darmowy endpoint online, nie wymaga własnego klucza',
   };
+}
+
+export const BUILTIN_OCR_IDS = new Set([
+  'windows_ocr',
+  'google_free',
+  'google_vision_free',
+  'rapid_ocr',
+  'pp_ocrv6',
+  'pp_doclayout',
+  'mirage_ocr',
+  'tesseract',
+  'tesseract_ocr',
+  'capture2text',
+  'capture2text_ocr',
+  'baidu',
+  'baidu_ocr',
+  'google_vision',
+  'google_vision_ocr',
+  'captcha_resolver',
+]);
+
+export interface BuildOcrGroupsOptions {
+  dynamicOcrEngines?: DynamicExtensionInfo[];
+  nativePlugins?: NativePluginInfo[];
+  disabledPlugins?: string[];
+  tesseractExePath?: string;
+  capture2textExePath?: string;
+  baiduApiKey?: string;
+  baiduSecretKey?: string;
+  googleVisionCredsPath?: string;
+  ocrAvailability?: Record<string, boolean>;
+  hideUnready?: boolean;
+}
+
+export function buildOcrSelectGroups(
+  options: BuildOcrGroupsOptions = {}
+): SearchableSelectGroup[] {
+  const {
+    dynamicOcrEngines = [],
+    nativePlugins = [],
+    disabledPlugins = [],
+    tesseractExePath = '',
+    capture2textExePath = '',
+    baiduApiKey = '',
+    baiduSecretKey = '',
+    googleVisionCredsPath = '',
+    ocrAvailability = {},
+    hideUnready = false,
+  } = options;
+
+  const isPluginDisabled = (id: string) =>
+    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_ocr`);
+
+  const isProbeUnavailable = (id: string) =>
+    ocrAvailability[id] === false || ocrAvailability[`${id}_ocr`] === false;
+
+  const isWindowsDll = nativePlugins.some((p) => p.id === 'windows_ocr');
+  const isRapidDll = nativePlugins.some((p) => p.id === 'rapid_ocr');
+  const isTessDll = nativePlugins.some((p) => p.id === 'tesseract_ocr' || p.id === 'tesseract');
+  const isC2tDll = nativePlugins.some((p) => p.id === 'capture2text_ocr' || p.id === 'capture2text');
+  const isGoogleDll = nativePlugins.some((p) => p.id === 'google_free' || p.id === 'google_vision_free');
+  const isBaiduDll = nativePlugins.some((p) => p.id === 'baidu_ocr' || p.id === 'baidu');
+  const isGVisionDll = nativePlugins.some((p) => p.id === 'google_vision_ocr' || p.id === 'google_vision');
+
+  const externalOcrPlugins = nativePlugins.filter(
+    (p) => p.has_ocr && !BUILTIN_OCR_IDS.has(p.id) && !isPluginDisabled(p.id)
+  );
+
+  const localOptions: SearchableSelectOption[] = [];
+
+  // 1. Windows OCR
+  const isWindowsReady = !isPluginDisabled('windows_ocr') && !isProbeUnavailable('windows_ocr');
+  if (isWindowsReady || !hideUnready) {
+    if (!isPluginDisabled('windows_ocr')) {
+      localOptions.push({
+        value: 'windows_ocr',
+        label: 'Windows Media OCR',
+        description: 'Wbudowany silnik WinRT (Windows 10/11), 100% offline, 0 ms opóźnienia • In-Place',
+        badge: isWindowsDll ? '.DLL' : 'WBUDOWANY',
+        badgeType: isWindowsDll ? 'dll' : 'offline',
+        badges: [
+          { text: isWindowsDll ? '.DLL' : 'WBUDOWANY', type: isWindowsDll ? 'dll' : 'offline' },
+          { text: 'WINRT', type: 'default' },
+        ],
+        iconId: 'windows_ocr',
+        keywords: ['windows', 'winrt', 'offline', 'lokalny', 'systemowy', 'wbudowany', 'inplace'],
+      });
+    }
+  }
+
+  // 2. PP-OCRv6 (PaddlePaddle)
+  const isPpOcrReady = !isPluginDisabled('pp_ocrv6');
+  if (isPpOcrReady || !hideUnready) {
+    if (!isPluginDisabled('pp_ocrv6')) {
+      localOptions.push({
+        value: 'pp_ocrv6',
+        label: 'PP-OCRv6 (PaddlePaddle 2026)',
+        description: 'PaddlePaddle 2026 (PPLCNetV4, 50 języków, Czysty Rust / ONNX) • In-Place',
+        badge: 'LOKALNY',
+        badgeType: 'offline',
+        badges: [
+          { text: 'LOKALNY', type: 'offline' },
+          { text: 'NEURAL ONNX', type: 'neural' },
+        ],
+        iconId: 'pp_ocrv6',
+        keywords: ['paddle', 'ppocr', 'pp_ocrv6', 'lokalny', 'offline', 'inplace', 'onnx', 'rust', 'neural', 'ai'],
+      });
+    }
+  }
+
+  // 3. PP-DocLayout-S
+  const isPpDocReady = !isPluginDisabled('pp_doclayout');
+  if (isPpDocReady || !hideUnready) {
+    if (!isPluginDisabled('pp_doclayout')) {
+      localOptions.push({
+        value: 'pp_doclayout',
+        label: 'PP-DocLayout-S (Układ i Dymki)',
+        description: 'Analiza układu 4.8 MB (23 klasy struktury dokumentu, dymki komiksowe, tabele)',
+        badge: 'LOKALNY',
+        badgeType: 'offline',
+        badges: [
+          { text: 'LOKALNY', type: 'offline' },
+          { text: 'AI UKŁAD', type: 'neural' },
+        ],
+        iconId: 'pp_doclayout',
+        keywords: ['doclayout', 'layout', 'struktura', 'tabele', 'dymki', 'lokalny', 'inplace', 'ai', 'neural'],
+      });
+    }
+  }
+
+  // 4. Mirage OCR (Cactus VLM)
+  const isMirageReady = !isPluginDisabled('mirage_ocr');
+  if (isMirageReady || !hideUnready) {
+    if (!isPluginDisabled('mirage_ocr')) {
+      localOptions.push({
+        value: 'mirage_ocr',
+        label: 'Mirage OCR (Cactus VLM)',
+        description: 'Kompaktowy model VLM Cactus (~22 MB), 100% lokalny • In-Place',
+        badge: 'AI / VLM',
+        badgeType: 'ai',
+        badges: [
+          { text: 'LOKALNY', type: 'offline' },
+          { text: 'AI / VLM', type: 'ai' },
+        ],
+        iconId: 'mirage_ocr',
+        keywords: ['mirage', 'cactus', 'vlm', 'llm', 'ai', 'model', 'lokalny', 'offline', 'inplace', 'sztuczna inteligencja'],
+      });
+    }
+  }
+
+  // 5. RapidOCR
+  const isRapidReady = !isPluginDisabled('rapid_ocr') && !isProbeUnavailable('rapid_ocr');
+  if (isRapidReady || !hideUnready) {
+    if (!isPluginDisabled('rapid_ocr')) {
+      localOptions.push({
+        value: 'rapid_ocr',
+        label: 'RapidOCR (Natywny ONNX)',
+        description: 'Natywny silnik ONNX (PP-OCRv6, 100% Rust) • In-Place',
+        badge: isRapidDll ? '.DLL' : 'LOKALNY',
+        badgeType: isRapidDll ? 'dll' : 'offline',
+        badges: [
+          { text: isRapidDll ? '.DLL' : 'LOKALNY', type: isRapidDll ? 'dll' : 'offline' },
+          { text: 'NEURAL ONNX', type: 'neural' },
+        ],
+        iconId: 'rapid_ocr',
+        keywords: ['rapid', 'rapidocr', 'onnx', 'rust', 'offline', 'lokalny', 'inplace', 'neural', 'ai'],
+      });
+    }
+  }
+
+  // 6. Tesseract OCR
+  const tessConfigured = Boolean(tesseractExePath?.trim()) && !isProbeUnavailable('tesseract');
+  if (tessConfigured || !hideUnready) {
+    if (!isPluginDisabled('tesseract_ocr') && !isPluginDisabled('tesseract')) {
+      localOptions.push({
+        value: 'tesseract',
+        label: 'Tesseract OCR (Plik EXE)',
+        description: tessConfigured
+          ? 'Silnik Open-Source Tesseract OCR • Dymek HUD'
+          : 'Wymaga wskazania pliku tesseract.exe w Ustawieniach',
+        badge: tessConfigured ? (isTessDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU',
+        badgeType: tessConfigured ? (isTessDll ? 'dll' : 'offline') : 'api',
+        badges: [
+          { text: tessConfigured ? (isTessDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU', type: tessConfigured ? (isTessDll ? 'dll' : 'offline') : 'api' },
+          { text: 'OFFLINE', type: 'default' },
+        ],
+        iconId: 'tesseract',
+        keywords: ['tesseract', 'tess', 'offline', 'lokalny', 'dymek', 'exe'],
+      });
+    }
+  }
+
+  // 7. Capture2Text
+  const c2tConfigured = Boolean(capture2textExePath?.trim()) && !isProbeUnavailable('capture2text');
+  if (c2tConfigured || !hideUnready) {
+    if (!isPluginDisabled('capture2text_ocr') && !isPluginDisabled('capture2text')) {
+      localOptions.push({
+        value: 'capture2text',
+        label: 'Capture2Text CLI (Plik EXE)',
+        description: c2tConfigured
+          ? 'Narzędzie OCR CLI Capture2Text • Dymek HUD'
+          : 'Wymaga ścieżki do Capture2Text w Ustawieniach',
+        badge: c2tConfigured ? (isC2tDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU',
+        badgeType: c2tConfigured ? (isC2tDll ? 'dll' : 'offline') : 'api',
+        badges: [
+          { text: c2tConfigured ? (isC2tDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU', type: c2tConfigured ? (isC2tDll ? 'dll' : 'offline') : 'api' },
+          { text: 'OFFLINE', type: 'default' },
+        ],
+        iconId: 'capture2text',
+        keywords: ['capture2text', 'cli', 'offline', 'lokalny', 'dymek', 'exe'],
+      });
+    }
+  }
+
+  // Web Free options
+  const webFreeOptions: SearchableSelectOption[] = [];
+
+  const isGoogleFreeReady = !isPluginDisabled('google_free') && !isPluginDisabled('google_vision_free');
+  if (isGoogleFreeReady || !hideUnready) {
+    if (!isPluginDisabled('google_free') && !isPluginDisabled('google_vision_free')) {
+      webFreeOptions.push({
+        value: 'google_free',
+        label: 'Google Vision Free Proxy',
+        description: 'Szybki endpoint API web bez klucza, detekcja ramek • In-Place',
+        badge: isGoogleDll ? '.DLL' : 'WEB FREE',
+        badgeType: isGoogleDll ? 'dll' : 'free',
+        badges: [
+          { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
+          { text: 'BEZ KLUCZA', type: 'default' },
+        ],
+        iconId: 'google_free',
+        keywords: ['google', 'vision', 'free', 'darmowy', 'web', 'inplace', 'captcha', 'proxy'],
+      });
+    }
+  }
+
+  const validDynamic = dynamicOcrEngines.filter(
+    (d) =>
+      (!hideUnready || (d.enabled && !d.id.toLowerCase().includes('template') && !d.id.toLowerCase().includes('example'))) &&
+      !isPluginDisabled(d.id) &&
+      d.id !== 'google_vision_free'
+  );
+
+  for (const d of validDynamic) {
+    webFreeOptions.push({
+      value: d.id,
+      label: d.name,
+      description: d.description || `Skrypt QuickJS v${d.version}`,
+      badge: d.enabled ? `JS v${d.version}` : 'WYŁĄCZONY',
+      badgeType: d.enabled ? 'dynamic' : 'api',
+      badges: [
+        { text: d.enabled ? `JS v${d.version}` : 'WYŁĄCZONY', type: d.enabled ? 'dynamic' : 'api' },
+        { text: 'WEB OCR', type: 'default' },
+      ],
+      iconId: d.id,
+      keywords: ['js', 'quickjs', d.id, d.name, 'dynamiczny'],
+    });
+  }
+
+  // Cloud API Key options
+  const apiKeyOptions: SearchableSelectOption[] = [];
+
+  const baiduConfigured = Boolean(baiduApiKey?.trim() && baiduSecretKey?.trim()) && !isProbeUnavailable('baidu');
+  if (baiduConfigured || !hideUnready) {
+    if (!isPluginDisabled('baidu_ocr') && !isPluginDisabled('baidu')) {
+      apiKeyOptions.push({
+        value: 'baidu',
+        label: 'Baidu AIP OCR (Chmura)',
+        description: baiduConfigured
+          ? 'Oficjalne API Baidu Cloud OCR • Dymek HUD'
+          : 'Wymaga klucza API i Secret Key w Ustawieniach',
+        badge: baiduConfigured ? (isBaiduDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA',
+        badgeType: 'api',
+        badges: [
+          { text: baiduConfigured ? (isBaiduDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA', type: 'api' },
+        ],
+        iconId: 'baidu',
+        keywords: ['baidu', 'api', 'chmura', 'cloud', 'chinese', 'dymek'],
+      });
+    }
+  }
+
+  const gVisionConfigured = Boolean(googleVisionCredsPath?.trim()) && !isProbeUnavailable('google_vision');
+  if (gVisionConfigured || !hideUnready) {
+    if (!isPluginDisabled('google_vision_ocr') && !isPluginDisabled('google_vision')) {
+      apiKeyOptions.push({
+        value: 'google_vision_ocr',
+        label: 'Google Cloud Vision API (Chmura)',
+        description: gVisionConfigured
+          ? 'Oficjalne API Google Cloud Vision (Service Account JSON) • In-Place'
+          : 'Wymaga pliku klucza Service Account JSON w Ustawieniach',
+        badge: gVisionConfigured ? (isGVisionDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA',
+        badgeType: 'api',
+        badges: [
+          { text: gVisionConfigured ? (isGVisionDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA', type: 'api' },
+          { text: 'AI VISION', type: 'ai' },
+        ],
+        iconId: 'google_vision_ocr',
+        keywords: ['google', 'vision', 'cloud', 'api', 'service_account', 'inplace', 'ai'],
+      });
+    }
+  }
+
+  // Native plugin DLLs (.DLL)
+  const pluginOptions: SearchableSelectOption[] = externalOcrPlugins.map((p) => ({
+    value: p.id,
+    label: cleanPluginName(p.name),
+    description: `Natywna wtyczka .DLL: ${p.file_name}`,
+    badge: '.DLL',
+    badgeType: 'dll',
+    iconId: p.id,
+    keywords: [p.id, p.name, 'plugin', 'ocr', 'dll'],
+  }));
+
+  const groups: SearchableSelectGroup[] = [];
+
+  if (localOptions.length > 0) {
+    groups.push({
+      label: 'Lokalne Silniki OCR (100% Offline & Prywatność)',
+      iconId: 'windows_ocr',
+      options: localOptions,
+    });
+  }
+
+  if (webFreeOptions.length > 0) {
+    groups.push({
+      label: 'Darmowe Silniki Web (Bez Klucza API)',
+      iconId: 'google_free',
+      options: webFreeOptions,
+    });
+  }
+
+  if (apiKeyOptions.length > 0) {
+    groups.push({
+      label: 'Oficjalne API w Chmurze (Własny Klucz)',
+      iconId: 'baidu',
+      options: apiKeyOptions,
+    });
+  }
+
+  if (pluginOptions.length > 0) {
+    groups.push({
+      label: 'Wtyczki Natywne OCR (.DLL)',
+      iconId: 'plugin',
+      options: pluginOptions,
+    });
+  }
+
+  return groups;
 }
 
 // ---------------------------------------------------------------------------
@@ -495,7 +875,7 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
   if (cleanId.includes('whistle')) {
     return {
       category: 'offline',
-      categoryLabel: '💻 Model On-Device (100% Offline / Whistle 16.9 MB)',
+      categoryLabel: 'Model On-Device (100% Offline / Whistle 16.9 MB)',
       badgeLabel: '100% Offline',
       badgeClass: 'new',
       description: 'Lokalny model Whistle (16.9 MB, Cactus Compute), 4.31% WER, word timestamps, bez wysyłania audio do chmury',
@@ -505,7 +885,7 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
   if (cleanId.includes('edge')) {
     return {
       category: 'offline',
-      categoryLabel: '💻 Model On-Device (100% Offline na Dysku)',
+      categoryLabel: 'Model On-Device (100% Offline na Dysku)',
       badgeLabel: '100% Offline',
       badgeClass: 'new',
       description: 'Lokalny model Microsoft Edge pobrany na dysk, bez opłat i bez wysyłania audio do sieci',
@@ -515,7 +895,7 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
   if (cleanId.includes('chrome')) {
     return {
       category: 'offline',
-      categoryLabel: '🌐 Przeglądarkowy Mostek Web Speech',
+      categoryLabel: 'Przeglądarkowy Mostek Web Speech',
       badgeLabel: 'Mostek Web Speech',
       badgeClass: 'working',
       description: 'Wbudowane rozpoznawanie mowy w przeglądarce Chrome (szerokie wsparcie języków)',
@@ -524,11 +904,345 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
 
   return {
     category: 'api_key',
-    categoryLabel: '🔑 Chmurowe Modele AI (Wymaga Klucza)',
+    categoryLabel: 'Chmurowe Modele AI (Wymaga Klucza)',
     badgeLabel: 'Groq / OpenAI Whisper',
     badgeClass: 'awaiting_permission',
     description: 'Ultra-szybka transkrypcja Whisper w chmurze (~0.3s)',
   };
+}
+
+export interface BuildSpeechGroupsOptions {
+  nativePlugins?: NativePluginInfo[];
+  disabledPlugins?: string[];
+  groqApiKey?: string;
+  openaiApiKey?: string;
+  hideUnready?: boolean;
+}
+
+export function buildSpeechSelectGroups(
+  options: BuildSpeechGroupsOptions = {}
+): SearchableSelectGroup[] {
+  const {
+    nativePlugins = [],
+    disabledPlugins = [],
+    groqApiKey = '',
+    openaiApiKey = '',
+    hideUnready = false,
+  } = options;
+
+  const isPluginDisabled = (id: string) =>
+    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_speech`);
+
+  const isGroqDll = nativePlugins.some((p) => p.id === 'groq_whisper');
+  const isOpenAiDll = nativePlugins.some((p) => p.id === 'openai_whisper');
+  const isCustomWhisperDll = nativePlugins.some((p) => p.id === 'custom_whisper');
+
+  const isGroqReady = !isPluginDisabled('groq_whisper') && (!hideUnready || Boolean(groqApiKey?.trim()));
+  const isOpenAiReady = !isPluginDisabled('openai_whisper') && (!hideUnready || Boolean(openaiApiKey?.trim()));
+  const isCustomWhisperReady = !isPluginDisabled('custom_whisper');
+
+  const builtinSpeechIds = new Set(['groq_whisper', 'openai_whisper', 'custom_whisper', 'chrome_speech']);
+  const externalSpeechPlugins = nativePlugins.filter(
+    (p) => p.has_speech && !builtinSpeechIds.has(p.id) && !isPluginDisabled(p.id)
+  );
+
+  const cloudOptions: SearchableSelectOption[] = [];
+
+  if (isGroqReady) {
+    cloudOptions.push({
+      value: 'groq_whisper',
+      label: 'Groq Whisper Cloud (Super szybki)',
+      description: 'Ultra-szybka transkrypcja w chmurze LPU Groq (~0.3s)',
+      badge: isGroqDll ? '.DLL' : 'SUPER SZYBKI',
+      badgeType: isGroqDll ? ('dll' as const) : ('api' as const),
+      badges: [
+        { text: isGroqDll ? '.DLL' : 'CHMURA API', type: isGroqDll ? 'dll' : 'api' },
+        { text: 'AI WHISPER', type: 'ai' },
+      ],
+      iconId: 'groq_whisper',
+      keywords: ['groq', 'whisper', 'cloud', 'stt', 'szybki', 'chmura', 'lpu', 'ai'],
+    });
+  }
+
+  if (isOpenAiReady) {
+    cloudOptions.push({
+      value: 'openai_whisper',
+      label: 'OpenAI Whisper Cloud',
+      description: 'Oficjalny model Whisper-large w chmurze OpenAI',
+      badge: isOpenAiDll ? '.DLL' : 'CLOUD API',
+      badgeType: isOpenAiDll ? ('dll' as const) : ('api' as const),
+      badges: [
+        { text: isOpenAiDll ? '.DLL' : 'CHMURA API', type: isOpenAiDll ? 'dll' : 'api' },
+        { text: 'AI WHISPER', type: 'ai' },
+      ],
+      iconId: 'openai_whisper',
+      keywords: ['openai', 'whisper', 'cloud', 'large', 'stt', 'chmura', 'chatgpt', 'ai'],
+    });
+  }
+
+  if (isCustomWhisperReady) {
+    cloudOptions.push({
+      value: 'custom_whisper',
+      label: 'Custom Whisper API (Własny Serwer)',
+      description: 'Własny serwer OpenAI Whisper (LocalAI, vLLM, Ollama, LAN)',
+      badge: isCustomWhisperDll ? '.DLL' : 'SERWER',
+      badgeType: isCustomWhisperDll ? ('dll' as const) : ('api' as const),
+      badges: [
+        { text: isCustomWhisperDll ? '.DLL' : 'SERWER API', type: isCustomWhisperDll ? 'dll' : 'api' },
+        { text: 'AI WHISPER', type: 'ai' },
+      ],
+      iconId: 'custom_whisper',
+      keywords: ['custom', 'whisper', 'serwer', 'local', 'ollama', 'api', 'endpoint', 'ai'],
+    });
+  }
+
+  const localOptions: SearchableSelectOption[] = [
+    {
+      value: 'ChromeSpeech',
+      label: 'Chrome Speech (Lokalny Chromium)',
+      description: 'Wbudowany lokalny silnik mowy Chromium w tle (szerokie wsparcie)',
+      badge: 'LOKALNY',
+      badgeType: 'free' as const,
+      badges: [
+        { text: 'LOKALNY', type: 'offline' },
+        { text: 'CHROMIUM', type: 'default' },
+      ],
+      iconId: 'ChromeSpeech',
+      keywords: ['chrome', 'chromium', 'google', 'speech', 'lokalny', 'darmowy'],
+    },
+    {
+      value: 'Edge',
+      label: 'Microsoft Edge On-Device (Lokalny)',
+      description: 'Lokalny model Microsoft Edge na dysku, transkrypcja 100% offline',
+      badge: '100% OFFLINE',
+      badgeType: 'offline' as const,
+      badges: [
+        { text: '100% OFFLINE', type: 'offline' },
+        { text: 'AI ON-DEVICE', type: 'ai' },
+      ],
+      iconId: 'Edge',
+      keywords: ['edge', 'microsoft', 'offline', 'ondevice', 'lokalny', 'bez sieci', 'ai'],
+    },
+    {
+      value: 'WebSpeech',
+      label: 'Web Speech API (WebView2)',
+      description: 'Wbudowane rozpoznawanie mowy w kontrolce systemowej WebView2',
+      badge: 'WEBVIEW2',
+      badgeType: 'free' as const,
+      badges: [
+        { text: 'WBUDOWANY', type: 'offline' },
+        { text: 'WEBVIEW2', type: 'default' },
+      ],
+      iconId: 'WebSpeech',
+      keywords: ['webspeech', 'webview2', 'microsoft', 'w3c', 'browser', 'systemowy'],
+    },
+  ];
+
+  const pluginOptions: SearchableSelectOption[] = externalSpeechPlugins.map((p) => ({
+    value: p.id,
+    label: cleanPluginName(p.name),
+    description: 'Natywna wtyczka Speech-to-Text (.DLL C-ABI)',
+    badge: '.DLL',
+    badgeType: 'dll' as const,
+    iconId: p.id,
+    keywords: [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
+  }));
+
+  const groups: SearchableSelectGroup[] = [];
+
+  if (cloudOptions.length > 0) {
+    groups.push({
+      label: 'Chmurowe Silniki Whisper AI (Klucz API)',
+      iconId: 'groq_whisper',
+      options: cloudOptions,
+    });
+  }
+
+  if (localOptions.length > 0) {
+    groups.push({
+      label: 'Lokalne & Przeglądarkowe Silniki Mowy (Bez Klucza)',
+      iconId: 'ChromeSpeech',
+      options: localOptions,
+    });
+  }
+
+  if (pluginOptions.length > 0) {
+    groups.push({
+      label: 'Wtyczki Natywne Speech-to-Text (.DLL)',
+      iconId: 'plugin',
+      options: pluginOptions,
+    });
+  }
+
+  return groups;
+}
+
+export interface BuildTtsGroupsOptions {
+  nativePlugins?: NativePluginInfo[];
+  disabledPlugins?: string[];
+  openaiApiKey?: string;
+  hideUnready?: boolean;
+}
+
+export const BUILTIN_TTS_IDS = new Set([
+  'web_speech',
+  'piper_tts',
+  'pocket_tts',
+  'openai',
+  'openai_tts',
+  'custom_http',
+  'custom_http_tts',
+]);
+
+export function buildTtsSelectGroups(
+  options: BuildTtsGroupsOptions = {}
+): SearchableSelectGroup[] {
+  const {
+    nativePlugins = [],
+    disabledPlugins = [],
+    openaiApiKey = '',
+    hideUnready = false,
+  } = options;
+
+  const isPluginDisabled = (id: string) =>
+    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_tts`);
+
+  const isPiperDll = nativePlugins.some((p) => p.id === 'piper_tts');
+  const isPocketDll = nativePlugins.some((p) => p.id === 'pocket_tts');
+  const isOpenAiDll = nativePlugins.some((p) => p.id === 'openai_tts' || p.id === 'openai');
+  const isCustomHttpDll = nativePlugins.some((p) => p.id === 'custom_http_tts' || p.id === 'custom_http');
+
+  const externalTtsPlugins = nativePlugins.filter(
+    (p) => p.has_tts && !BUILTIN_TTS_IDS.has(p.id) && !isPluginDisabled(p.id)
+  );
+
+  const localOptions: SearchableSelectOption[] = [];
+
+  // 1. Web Speech API
+  if (!isPluginDisabled('web_speech')) {
+    localOptions.push({
+      value: 'web_speech',
+      label: 'Web Speech API (Wbudowany)',
+      description: 'Wbudowany silnik systemowy Windows / Chromium (0 ms, bez pobierania)',
+      badge: 'WBUDOWANY',
+      badgeType: 'offline',
+      badges: [
+        { text: 'WBUDOWANY', type: 'offline' },
+        { text: 'SYSTEM', type: 'default' },
+      ],
+      iconId: 'web_speech_tts',
+      keywords: ['web_speech', 'webspeech', 'systemowy', 'windows', 'chromium', 'offline', 'lektor'],
+    });
+  }
+
+  // 2. Piper Neural TTS
+  if (!isPluginDisabled('piper_tts')) {
+    localOptions.push({
+      value: 'piper_tts',
+      label: 'Piper Neural TTS',
+      description: 'Wysokiej jakości neuronowa synteza mowy VITS ONNX (100% offline)',
+      badge: isPiperDll ? '.DLL' : 'LOKALNY',
+      badgeType: isPiperDll ? 'dll' : 'offline',
+      badges: [
+        { text: isPiperDll ? '.DLL' : 'LOKALNY', type: isPiperDll ? 'dll' : 'offline' },
+        { text: 'NEURAL VITS', type: 'neural' },
+      ],
+      iconId: 'piper_tts',
+      keywords: ['piper', 'piper_tts', 'vits', 'onnx', 'neural', 'offline', 'dll', 'ai', 'lektor'],
+    });
+  }
+
+  // 3. Pocket TTS
+  if (!isPluginDisabled('pocket_tts')) {
+    localOptions.push({
+      value: 'pocket_tts',
+      label: 'Pocket TTS (Kyutai Labs)',
+      description: 'Ultralekki neuronowy model Kyutai Labs (18.2 MB / 6.9 MB, 100% offline)',
+      badge: isPocketDll ? '.DLL' : 'LOKALNY',
+      badgeType: isPocketDll ? 'dll' : 'offline',
+      badges: [
+        { text: isPocketDll ? '.DLL' : 'LOKALNY', type: isPocketDll ? 'dll' : 'offline' },
+        { text: 'NEURAL KYUTAI', type: 'neural' },
+      ],
+      iconId: 'pocket_tts',
+      keywords: ['pocket', 'pocket_tts', 'kyutai', 'neural', 'offline', 'lekki', 'dll', 'ai', 'lektor'],
+    });
+  }
+
+  const cloudOptions: SearchableSelectOption[] = [];
+
+  // 4. OpenAI TTS Cloud
+  const isOpenAiReady = !isPluginDisabled('openai') && (!hideUnready || Boolean(openaiApiKey?.trim()));
+  if (isOpenAiReady) {
+    cloudOptions.push({
+      value: 'openai',
+      label: 'OpenAI TTS Cloud',
+      description: 'Oficjalne modele tts-1 i tts-1-hd w chmurze OpenAI',
+      badge: isOpenAiDll ? '.DLL' : 'CHMURA API',
+      badgeType: isOpenAiDll ? 'dll' : 'api',
+      badges: [
+        { text: isOpenAiDll ? '.DLL' : 'CHMURA API', type: isOpenAiDll ? 'dll' : 'api' },
+        { text: 'AI / LLM', type: 'ai' },
+      ],
+      iconId: 'openai',
+      keywords: ['openai', 'openai_tts', 'chatgpt', 'cloud', 'tts-1', 'chmura', 'api', 'ai', 'lektor'],
+    });
+  }
+
+  // 5. Custom HTTP Endpoint
+  if (!isPluginDisabled('custom_http')) {
+    cloudOptions.push({
+      value: 'custom_http',
+      label: 'Własny endpoint HTTP (Kokoro / Ollama)',
+      description: 'Zewnętrzny lub lokalny serwer HTTP syntezy mowy (Kokoro TTS, Ollama, LAN)',
+      badge: isCustomHttpDll ? '.DLL' : 'SERWER HTTP',
+      badgeType: isCustomHttpDll ? 'dll' : 'api',
+      badges: [
+        { text: isCustomHttpDll ? '.DLL' : 'SERWER HTTP', type: isCustomHttpDll ? 'dll' : 'api' },
+        { text: 'KOKORO / AI', type: 'neural' },
+      ],
+      iconId: 'custom_http',
+      keywords: ['custom', 'custom_http_tts', 'http', 'kokoro', 'ollama', 'serwer', 'local', 'api', 'ai', 'lektor'],
+    });
+  }
+
+  const pluginOptions: SearchableSelectOption[] = externalTtsPlugins.map((p) => ({
+    value: p.id,
+    label: cleanPluginName(p.name),
+    description: 'Natywna wtyczka Text-to-Speech (.DLL C-ABI)',
+    badge: '.DLL',
+    badgeType: 'dll' as const,
+    iconId: p.id,
+    keywords: [p.id, p.name, 'tts', 'plugin', 'dll'],
+  }));
+
+  const groups: SearchableSelectGroup[] = [];
+
+  if (localOptions.length > 0) {
+    groups.push({
+      label: 'Lokalne Silniki Syntezy Mowy (100% Offline)',
+      iconId: 'web_speech_tts',
+      options: localOptions,
+    });
+  }
+
+  if (cloudOptions.length > 0) {
+    groups.push({
+      label: 'Chmurowe i Serwerowe Silniki TTS (API)',
+      iconId: 'openai',
+      options: cloudOptions,
+    });
+  }
+
+  if (pluginOptions.length > 0) {
+    groups.push({
+      label: 'Wtyczki Natywne Text-to-Speech (.DLL)',
+      iconId: 'plugin',
+      options: pluginOptions,
+    });
+  }
+
+  return groups;
 }
 
 export function groupTranslators(dynamicTranslators: DynamicExtensionInfo[] = []) {
@@ -568,42 +1282,151 @@ export function groupTranslators(dynamicTranslators: DynamicExtensionInfo[] = []
 
 export type PluginExecutionMethod = 'local' | 'api' | 'scraper' | 'llm';
 
+export interface PluginBadge {
+  text: string;
+  type: 'local' | 'api' | 'scraper' | 'llm' | 'neural' | 'dll' | 'dynamic' | 'default';
+  tooltip?: string;
+  badgeClass?: string;
+}
+
 export interface PluginMethodMeta {
   type: PluginExecutionMethod;
   label: string;
   tooltip: string;
   badgeClass: string;
+  isLocal: boolean;
+  isAi: boolean;
+  isCloudApi: boolean;
+  isScraper: boolean;
+  aiType?: 'vlm' | 'llm' | 'neural';
+  badges: PluginBadge[];
 }
 
 export function getPluginExecutionMethod(
   id: string,
-  category: 'ocr' | 'translator' | 'speech',
+  category: 'ocr' | 'translator' | 'speech' | 'tts',
   _type?: 'native' | 'dynamic'
 ): PluginMethodMeta {
   const cleanId = id.trim().toLowerCase().replace(/^plugin:/, '').replace(/^dynamic:/, '');
 
-  // 1. LLM / AI models (checked first across all categories)
+  // 1. Mirage OCR / Cactus VLM (Vision-Language Model)
+  if (cleanId.includes('mirage') || cleanId.includes('cactus')) {
+    return {
+      type: 'llm',
+      label: 'Lokalny & AI (VLM)',
+      tooltip: 'Kompaktowy model Vision-Language (VLM) Cactus (~22 MB), 100% lokalny offline',
+      badgeClass: 'plugin-badge-llm',
+      isLocal: true,
+      isAi: true,
+      isCloudApi: false,
+      isScraper: false,
+      aiType: 'vlm',
+      badges: [
+        { text: 'Lokalny', type: 'local', tooltip: '100% offline, brak wysyłania danych w sieć' },
+        { text: 'AI / VLM', type: 'llm', tooltip: 'Multimodalny model Vision-Language Cactus' },
+      ],
+    };
+  }
+
+  // 2. LLM / AI models
   if (
     cleanId === 'custom_llm_translator' ||
     cleanId === 'custom_llm' ||
     cleanId === 'customllm' ||
-    cleanId === 'duckduckgo' ||
+    cleanId.includes('ollama') ||
+    cleanId.includes('lmstudio')
+  ) {
+    return {
+      type: 'llm',
+      label: 'AI / LLM (Lokalny / Chmura)',
+      tooltip: 'Model sztucznej inteligencji LLM (lokalny przez Ollama/LM Studio lub API w chmurze)',
+      badgeClass: 'plugin-badge-llm',
+      isLocal: true,
+      isAi: true,
+      isCloudApi: true,
+      isScraper: false,
+      aiType: 'llm',
+      badges: [
+        { text: 'Lokalny / API', type: 'local', tooltip: 'Ollama offline lub OpenAI w chmurze' },
+        { text: 'AI / LLM', type: 'llm', tooltip: 'Duży model językowy (LLM)' },
+      ],
+    };
+  }
+
+  if (
+    cleanId === 'grok_translator' ||
+    cleanId === 'grok_translator_plugin' ||
+    cleanId === 'grok' ||
+    cleanId === 'gemini' ||
     cleanId.includes('gpt') ||
     cleanId.includes('claude') ||
-    cleanId.includes('ollama') ||
     cleanId.includes('chatgpt')
   ) {
     return {
       type: 'llm',
-      label: 'AI / LLM',
-      tooltip: 'Model sztucznej inteligencji (lokalny przez Ollama/LM Studio lub API w chmurze)',
+      label: 'AI / LLM (Klucz API)',
+      tooltip: 'Zaawansowany model sztucznej inteligencji w chmurze (wymaga klucza API)',
       badgeClass: 'plugin-badge-llm',
+      isLocal: false,
+      isAi: true,
+      isCloudApi: true,
+      isScraper: false,
+      aiType: 'llm',
+      badges: [
+        { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+        { text: 'AI / LLM', type: 'llm', tooltip: 'Duży model językowy (LLM)' },
+      ],
     };
   }
 
-  // 2. OCR category
+  if (cleanId === 'duckduckgo') {
+    return {
+      type: 'llm',
+      label: 'AI / LLM (Web Scraper)',
+      tooltip: 'Darmowy chat AI DuckDuckGo bez klucza API',
+      badgeClass: 'plugin-badge-llm',
+      isLocal: false,
+      isAi: true,
+      isCloudApi: false,
+      isScraper: true,
+      aiType: 'llm',
+      badges: [
+        { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+        { text: 'AI / LLM', type: 'llm', tooltip: 'Model AI DuckDuckGo' },
+      ],
+    };
+  }
+
+  // 3. OCR category
   if (category === 'ocr') {
-    // Known Cloud API OCR
+    // PP-OCRv6, RapidOCR, PP-DocLayout-S (Neural ONNX models)
+    if (
+      cleanId === 'pp_ocrv6' ||
+      cleanId === 'pp_ocr' ||
+      cleanId === 'ppocr' ||
+      cleanId === 'rapid_ocr' ||
+      cleanId === 'rapid' ||
+      cleanId === 'pp_doclayout' ||
+      cleanId.includes('onnx')
+    ) {
+      return {
+        type: 'local',
+        label: 'Lokalny & Neural',
+        tooltip: 'Neuronowy silnik głębokiego uczenia PaddlePaddle / ONNX (100% offline, 0 ms)',
+        badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
+          { text: 'Neuronowy ONNX', type: 'neural', tooltip: 'Głęboka sieć neuronowa ONNX' },
+        ],
+      };
+    }
+
+    // Cloud API OCR
     if (
       cleanId === 'baidu_ocr' ||
       cleanId === 'baidu' ||
@@ -616,6 +1439,13 @@ export function getPluginExecutionMethod(
         label: 'Klucz API',
         tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
         badgeClass: 'plugin-badge-api',
+        isLocal: false,
+        isAi: false,
+        isCloudApi: true,
+        isScraper: false,
+        badges: [
+          { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+        ],
       };
     }
 
@@ -632,28 +1462,42 @@ export function getPluginExecutionMethod(
         label: 'Web Scraper',
         tooltip: 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa natychmiast)',
         badgeClass: 'plugin-badge-scraper',
+        isLocal: false,
+        isAi: false,
+        isCloudApi: false,
+        isScraper: true,
+        badges: [
+          { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+        ],
       };
     }
 
-    // Default for OCR plugins (windows_ocr, tesseract_ocr, rapid_ocr, capture2text_ocr, text_hooker, template, etc.)
+    // Default for OCR plugins (windows_ocr, tesseract_ocr, capture2text_ocr, text_hooker, etc.)
+    const isWindows = cleanId.includes('windows') || cleanId.includes('win_ocr') || cleanId.includes('winocr');
+    const isExe = cleanId.includes('tesseract') || cleanId.includes('capture2text');
     return {
       type: 'local',
       label: 'Lokalny',
       tooltip: 'Przetwarzanie w 100% lokalne na Twoim komputerze (offline, 0 ms opóźnienia, pełna prywatność)',
       badgeClass: 'plugin-badge-local',
+      isLocal: true,
+      isAi: false,
+      isCloudApi: false,
+      isScraper: false,
+      badges: [
+        { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
+        ...(isWindows ? [{ text: 'WinRT', type: 'default' as const, tooltip: 'Wbudowane WinRT OCR' }] : []),
+        ...(isExe ? [{ text: 'Plik EXE', type: 'default' as const, tooltip: 'Lokalny plik wykonywalny' }] : []),
+      ],
     };
   }
 
-  // 3. Translator category
+  // 4. Translator category
   if (category === 'translator') {
     // API key translators
     if (
       cleanId === 'deepl_translator' ||
       cleanId === 'deepl' ||
-      cleanId === 'grok_translator' ||
-      cleanId === 'grok_translator_plugin' ||
-      cleanId === 'grok' ||
-      cleanId === 'gemini' ||
       cleanId === 'itranslate' ||
       cleanId === 'qcri' ||
       cleanId === 'niutrans' ||
@@ -664,10 +1508,17 @@ export function getPluginExecutionMethod(
         label: 'Klucz API',
         tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
         badgeClass: 'plugin-badge-api',
+        isLocal: false,
+        isAi: false,
+        isCloudApi: true,
+        isScraper: false,
+        badges: [
+          { text: 'Klucz API', type: 'api', tooltip: 'Wymaga klucza API' },
+        ],
       };
     }
 
-    // Local templates, offline neural translation or echo translators
+    // Local templates, offline neural translation
     if (
       cleanId.includes('opus') ||
       cleanId.includes('marian') ||
@@ -677,11 +1528,23 @@ export function getPluginExecutionMethod(
       cleanId.includes('template') ||
       cleanId.includes('mock')
     ) {
+      const isNeural = cleanId.includes('opus') || cleanId.includes('marian');
       return {
         type: 'local',
-        label: 'Lokalny',
-        tooltip: 'Neuronowy tłumacz offline na Twoim komputerze (100% offline, Helsinki-NLP Marian)',
+        label: isNeural ? 'Lokalny & Neural' : 'Lokalny',
+        tooltip: isNeural
+          ? 'Neuronowy tłumacz offline na Twoim komputerze (100% offline, Helsinki-NLP Marian)'
+          : 'Lokalna wtyczka szablonowa / testowa',
         badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: isNeural,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: isNeural ? 'neural' : undefined,
+        badges: [
+          { text: 'Lokalny', type: 'local', tooltip: '100% offline' },
+          ...(isNeural ? [{ text: 'Neuronowy', type: 'neural' as const, tooltip: 'Helsinki-NLP Marian' }] : []),
+        ],
       };
     }
 
@@ -691,10 +1554,17 @@ export function getPluginExecutionMethod(
       label: 'Web Scraper',
       tooltip: 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa od razu)',
       badgeClass: 'plugin-badge-scraper',
+      isLocal: false,
+      isAi: false,
+      isCloudApi: false,
+      isScraper: true,
+      badges: [
+        { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+      ],
     };
   }
 
-  // 4. Speech STT category
+  // 5. Speech STT category
   if (category === 'speech') {
     if (
       cleanId.includes('whistle') ||
@@ -705,18 +1575,131 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'local',
-        label: 'Lokalny',
-        tooltip: 'Model rozpoznawania mowy na Twoim urządzeniu (100% offline, Whistle STT 16.9 MB)',
+        label: 'Lokalny & AI Whisper',
+        tooltip: 'Model rozpoznawania mowy na Twoim urządzeniu (100% offline, Whistle STT / Edge AI)',
         badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
+          { text: 'AI Whisper', type: 'neural', tooltip: 'Neuronowy model Whisper' },
+        ],
       };
     }
 
     // groq_whisper, openai_whisper, custom_whisper require cloud API endpoint / key
     return {
       type: 'api',
-      label: 'Klucz API',
-      tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+      label: 'Klucz API & AI Whisper',
+      tooltip: 'Oficjalne API Whisper w chmurze (wymaga skonfigurowanego klucza API)',
       badgeClass: 'plugin-badge-api',
+      isLocal: false,
+      isAi: true,
+      isCloudApi: true,
+      isScraper: false,
+      aiType: 'neural',
+      badges: [
+        { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+        { text: 'AI Whisper', type: 'llm', tooltip: 'Neuronowa transkrypcja mowy Whisper' },
+      ],
+    };
+  }
+
+  // 6. TTS category
+  if (category === 'tts') {
+    if (
+      cleanId === 'openai' ||
+      cleanId.includes('openai') ||
+      cleanId.includes('elevenlabs')
+    ) {
+      return {
+        type: 'api',
+        label: 'Klucz API & AI Voice',
+        tooltip: 'Oficjalne API syntezy mowy w chmurze (modele tts-1 / tts-1-hd)',
+        badgeClass: 'plugin-badge-api',
+        isLocal: false,
+        isAi: true,
+        isCloudApi: true,
+        isScraper: false,
+        aiType: 'llm',
+        badges: [
+          { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+          { text: 'AI Speech', type: 'llm', tooltip: 'Model syntezy mowy OpenAI' },
+        ],
+      };
+    }
+
+    if (cleanId === 'piper_tts' || cleanId === 'piper') {
+      return {
+        type: 'local',
+        label: 'Lokalny & Neural VITS',
+        tooltip: 'Wysokiej jakości neuronowa synteza mowy VITS ONNX (100% offline)',
+        badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          { text: 'Lokalny', type: 'local', tooltip: '100% offline' },
+          { text: 'Neuronowy VITS', type: 'neural', tooltip: 'Neuronowy model VITS ONNX' },
+        ],
+      };
+    }
+
+    if (cleanId === 'pocket_tts' || cleanId === 'pocket' || cleanId.includes('kyutai')) {
+      return {
+        type: 'local',
+        label: 'Lokalny & Neural Kyutai',
+        tooltip: 'Ultralekki neuronowy model Kyutai Labs (18.2 MB, 100% offline)',
+        badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          { text: 'Lokalny', type: 'local', tooltip: '100% offline' },
+          { text: 'Neuronowy Kyutai', type: 'neural', tooltip: 'Model neuronowy Kyutai Labs' },
+        ],
+      };
+    }
+
+    if (cleanId === 'custom_http' || cleanId.includes('kokoro')) {
+      return {
+        type: 'api',
+        label: 'Serwer HTTP & AI Kokoro',
+        tooltip: 'Zewnętrzny lub lokalny serwer HTTP syntezy mowy (Kokoro TTS / Ollama)',
+        badgeClass: 'plugin-badge-api',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: true,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          { text: 'Serwer HTTP', type: 'api', tooltip: 'Serwer lokalny lub sieciowy' },
+          { text: 'AI Kokoro', type: 'neural', tooltip: 'Model neuronowy Kokoro TTS' },
+        ],
+      };
+    }
+
+    // web_speech fallback
+    return {
+      type: 'local',
+      label: 'Lokalny (Wbudowany)',
+      tooltip: 'Wbudowany silnik systemowy Windows / Chromium (0 ms, bez pobierania)',
+      badgeClass: 'plugin-badge-local',
+      isLocal: true,
+      isAi: false,
+      isCloudApi: false,
+      isScraper: false,
+      badges: [
+        { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
+        { text: 'System', type: 'default', tooltip: 'Wbudowany w system Windows' },
+      ],
     };
   }
 
@@ -725,5 +1708,10 @@ export function getPluginExecutionMethod(
     label: 'Lokalny',
     tooltip: 'Moduł lokalny',
     badgeClass: 'plugin-badge-local',
+    isLocal: true,
+    isAi: false,
+    isCloudApi: false,
+    isScraper: false,
+    badges: [{ text: 'Lokalny', type: 'local' }],
   };
 }

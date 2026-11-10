@@ -59,3 +59,46 @@ test('speakText cancels previous and speaks utterance with language tag', () => 
 
   cancelSpeech();
 });
+
+test('speakText accepts options object and configures rate, pitch, volume', () => {
+  let spokenUtterance: { text: string; lang: string; rate?: number; pitch?: number; volume?: number } | null = null;
+
+  class MockSpeechSynthesisUtterance {
+    text: string;
+    lang: string = '';
+    rate: number = 1;
+    pitch: number = 1;
+    volume: number = 1;
+    constructor(text: string) {
+      this.text = text;
+    }
+  }
+
+  const mockSpeechSynthesis = {
+    cancel: () => {},
+    speak: (utterance: { text: string; lang: string; rate?: number; pitch?: number; volume?: number }) => {
+      spokenUtterance = utterance;
+    },
+    getVoices: () => [],
+  };
+
+  (globalThis as unknown as { window: { speechSynthesis: typeof mockSpeechSynthesis } }).window = {
+    speechSynthesis: mockSpeechSynthesis,
+  };
+  (globalThis as unknown as { SpeechSynthesisUtterance: typeof MockSpeechSynthesisUtterance }).SpeechSynthesisUtterance = MockSpeechSynthesisUtterance;
+
+  const res = speakText('Test lektora', {
+    langCode: 'en',
+    speed: 1.25,
+    pitch: 0.9,
+    volume: 0.8,
+  });
+
+  assert.equal(res, true);
+  assert.ok(spokenUtterance);
+  assert.equal((spokenUtterance as { text: string; lang: string; rate?: number; pitch?: number; volume?: number }).text, 'Test lektora');
+  assert.equal((spokenUtterance as { text: string; lang: string; rate?: number; pitch?: number; volume?: number }).lang, 'en-US');
+  assert.equal((spokenUtterance as { text: string; lang: string; rate?: number; pitch?: number; volume?: number }).rate, 1.25);
+  assert.equal((spokenUtterance as { text: string; lang: string; rate?: number; pitch?: number; volume?: number }).pitch, 0.9);
+  assert.equal((spokenUtterance as { text: string; lang: string; rate?: number; pitch?: number; volume?: number }).volume, 0.8);
+});

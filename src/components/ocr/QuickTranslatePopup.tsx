@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft } from 'lucide-react';
+import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft, ArrowRight } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
+import { LocaleFlagIcon } from '../FlagIcons';
 import { api } from '../../api/tauri';
 import { useClipboard } from '../../hooks/useClipboard';
 import { speakText } from '../../utils/speech';
@@ -120,8 +121,8 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const normTgt = normalizeLanguageCode(settings.translation.target_language);
   const srcFound = SUPPORTED_APP_LANGUAGES.find((l) => l.code === normSrc);
   const tgtFound = SUPPORTED_APP_LANGUAGES.find((l) => l.code === normTgt);
-  const srcLabel = normSrc === 'auto' ? 'Auto' : (srcFound ? `${srcFound.flagEmoji} ${srcFound.code.toUpperCase()}` : (settings.translation.source_language || '').toUpperCase());
-  const tgtLabel = tgtFound ? `${tgtFound.flagEmoji} ${tgtFound.code.toUpperCase()}` : (settings.translation.target_language || '').toUpperCase();
+  const srcLabel = normSrc === 'auto' ? 'Auto' : (srcFound ? srcFound.code.toUpperCase() : (settings.translation.source_language || '').toUpperCase());
+  const tgtLabel = tgtFound ? tgtFound.code.toUpperCase() : (settings.translation.target_language || '').toUpperCase();
   const fullLanguageTitle = `${getLanguageDisplayName(settings.translation.source_language)} → ${getLanguageDisplayName(settings.translation.target_language)}`;
 
   return (
@@ -151,10 +152,14 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             Szybkie Tłumaczenie
           </span>
           <div
-            className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg-dim)] flex items-center gap-1 shadow-xs shrink-0"
+            className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg-dim)] flex items-center gap-1.5 shadow-xs shrink-0"
             title={fullLanguageTitle}
           >
-            <span>{srcLabel} &rarr; {tgtLabel}</span>
+            <LocaleFlagIcon code={normSrc} size={12} variant="circle" />
+            <span>{srcLabel}</span>
+            <ArrowRight size={10} className="shrink-0 text-[var(--fg-dim)]" />
+            <LocaleFlagIcon code={normTgt} size={12} variant="circle" />
+            <span>{tgtLabel}</span>
           </div>
         </div>
 
@@ -228,7 +233,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               </button>
               <button
                 type="button"
-                onClick={() => speakText(sourceText, settings.translation.source_language)}
+                onClick={() => speakText(sourceText, settings.translation.source_language, settings.tts)}
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
                 title="Odsłuchaj oryginał (TTS)"
               >
@@ -316,7 +321,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
 
           <button
             type="button"
-            onClick={() => speakText(translatedText, settings.translation.target_language)}
+            onClick={() => speakText(translatedText, settings.translation.target_language, settings.tts)}
             disabled={!translatedText.trim() || isLoading}
             className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
             title="Odsłuchaj tłumaczenie (TTS)"

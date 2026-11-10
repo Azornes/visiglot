@@ -75,8 +75,11 @@ export const AntiCheatWarningModal: React.FC<AntiCheatWarningModalProps> = ({
         Gra <strong className="text-[var(--fg-heading)] font-semibold">{proc.title || proc.name}</strong> korzysta z aktywnego systemu ochrony pamięci (<strong>{proc.anticheat_name}</strong>).
       </p>
 
-      <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-300">
-        ⚠️ <strong>Ryzyko blokady konta (BAN):</strong> Systemy anti-cheat traktują odczyt pamięci RAM oraz wstrzykiwanie bibliotek DLL jako próbę oszustwa (cheat/tampering), nawet jeśli celem jest wyłącznie tłumaczenie dialogów!
+      <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-300 flex items-start gap-2">
+        <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
+        <div>
+          <strong className="text-red-300 font-semibold">Ryzyko blokady konta (BAN):</strong> Systemy anti-cheat traktują odczyt pamięci RAM oraz wstrzykiwanie bibliotek DLL jako próbę oszustwa (cheat/tampering), nawet jeśli celem jest wyłącznie tłumaczenie dialogów!
+        </div>
       </div>
 
       <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11.5px] text-emerald-300 flex items-start gap-2">
