@@ -369,6 +369,11 @@ pub fn run() {
                                 }
                             }
                         }
+
+                        // Terminate entire Tauri application when main window is closed.
+                        // Without this, pre-warmed background overlay windows (game-hud, quick-popup)
+                        // keep the event loop alive indefinitely, causing zombie processes and port collisions.
+                        window.app_handle().exit(0);
                     }
                 }
                 _ => {}
