@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -22,11 +22,13 @@ import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types
 import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import { LogViewerModal } from './components/common/LogViewerModal';
-import { OcrView, type OcrItemHistory } from './components/ocr/OcrView';
-import { SubtitleView } from './components/subtitles/SubtitleView';
-import { ChatView } from './components/chat/ChatView';
-import { HistoryView } from './components/history/HistoryView';
-import { SettingsView } from './components/settings/SettingsView';
+import type { OcrItemHistory } from './components/ocr/OcrView';
+
+const OcrView = lazy(() => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })));
+const SubtitleView = lazy(() => import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView })));
+const ChatView = lazy(() => import('./components/chat/ChatView').then((m) => ({ default: m.ChatView })));
+const HistoryView = lazy(() => import('./components/history/HistoryView').then((m) => ({ default: m.HistoryView })));
+const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
 import {
   calculateSidebarDragWidth,
   shouldCommitSidebarToggle,
@@ -983,56 +985,58 @@ export function App() {
       <div className="main-viewport">
         {/* View Component Content */}
         <main className="flex-1 overflow-hidden flex flex-col relative">
-          {activeTab === 'ocr' && (
-            <OcrView
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onAddHistory={handleAddHistory}
-              onStatusChange={setOcrStatus}
-              initialOcrText={ocrPreloadedText}
-              onClearInitialOcrText={() => setOcrPreloadedText(null)}
-              onShowToast={showToast}
-              onOpenLogViewer={() => {
-                setIsLogViewerOpen(true);
-                setLogViewerFilter('all');
-              }}
-            />
-          )}
+          <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
+            {activeTab === 'ocr' && (
+              <OcrView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onAddHistory={handleAddHistory}
+                onStatusChange={setOcrStatus}
+                initialOcrText={ocrPreloadedText}
+                onClearInitialOcrText={() => setOcrPreloadedText(null)}
+                onShowToast={showToast}
+                onOpenLogViewer={() => {
+                  setIsLogViewerOpen(true);
+                  setLogViewerFilter('all');
+                }}
+              />
+            )}
 
-          {activeTab === 'subtitles' && (
-            <SubtitleView
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-            />
-          )}
+            {activeTab === 'subtitles' && (
+              <SubtitleView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+              />
+            )}
 
-          {activeTab === 'chat' && (
-            <ChatView settings={settings} />
-          )}
+            {activeTab === 'chat' && (
+              <ChatView settings={settings} />
+            )}
 
-          {activeTab === 'history' && (
-            <HistoryView
-              history={history}
-              onClearHistory={handleClearHistory}
-              onDeleteItem={handleDeleteHistoryItem}
-              onDeleteBatchItems={handleDeleteBatchHistoryItems}
-              onSelectForOcr={handleSelectForOcr}
-              onToggleFavorite={handleToggleFavorite}
-              onRestoreItem={handleRestoreHistoryItem}
-              onRestoreBatchItems={handleRestoreBatchHistoryItems}
-            />
-          )}
+            {activeTab === 'history' && (
+              <HistoryView
+                history={history}
+                onClearHistory={handleClearHistory}
+                onDeleteItem={handleDeleteHistoryItem}
+                onDeleteBatchItems={handleDeleteBatchHistoryItems}
+                onSelectForOcr={handleSelectForOcr}
+                onToggleFavorite={handleToggleFavorite}
+                onRestoreItem={handleRestoreHistoryItem}
+                onRestoreBatchItems={handleRestoreBatchHistoryItems}
+              />
+            )}
 
-          {activeTab === 'settings' && (
-            <SettingsView
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onOpenLogViewer={() => {
-                setIsLogViewerOpen(true);
-                setLogViewerFilter('all');
-              }}
-            />
-          )}
+            {activeTab === 'settings' && (
+              <SettingsView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenLogViewer={() => {
+                  setIsLogViewerOpen(true);
+                  setLogViewerFilter('all');
+                }}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
