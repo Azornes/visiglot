@@ -8,6 +8,7 @@ pub mod screen;
 pub mod speech;
 pub mod subtitles;
 pub mod translation;
+pub mod tts;
 
 use config::SettingsManager;
 use std::sync::Arc;
@@ -272,6 +273,11 @@ pub fn run() {
             commands::start_chrome_speech,
             commands::stop_chrome_speech,
             commands::is_chrome_speech_available,
+            commands::synthesize_speech,
+            commands::is_tts_plugin_available,
+            commands::check_model_status,
+            commands::download_model,
+            commands::open_models_folder,
             commands::list_video_subtitle_tracks,
             commands::extract_video_subtitles,
             commands::get_settings,

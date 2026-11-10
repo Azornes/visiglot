@@ -99,7 +99,10 @@
         }
         const savedUiSize = localStorage.getItem('ocr_ui_font_size');
         if (savedUiSize) {
-          document.documentElement.style.setProperty('--ui-font-size', savedUiSize + 'px');
+          const numUiSize = parseFloat(savedUiSize) || 14;
+          document.documentElement.style.setProperty('--ui-font-size', numUiSize + 'px');
+          document.documentElement.style.setProperty('--ui-font-scale', (numUiSize / 14).toString());
+          document.documentElement.style.setProperty('font-size', ((numUiSize / 14) * 16) + 'px');
         }
         const savedCodeSize = localStorage.getItem('ocr_code_font_size');
         if (savedCodeSize) {

@@ -421,6 +421,101 @@ impl Default for SpeechSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TtsSettings {
+    #[serde(default = "default_tts_provider")]
+    pub active_provider: String, // "web_speech", "piper_tts", "pocket_tts", "openai", "custom_http"
+    #[serde(default = "default_tts_voice")]
+    pub voice: String,
+    #[serde(default = "default_tts_speed")]
+    pub speed: f32, // 1.0 (zakres 0.5 - 2.0)
+    #[serde(default = "default_tts_pitch")]
+    pub pitch: f32, // 1.0 (zakres 0.5 - 1.5)
+    #[serde(default = "default_tts_volume")]
+    pub volume: f32, // 1.0 (zakres 0.0 - 1.0)
+    #[serde(default = "default_false")]
+    pub auto_read_ocr: bool,
+    #[serde(default = "default_false")]
+    pub auto_read_translation: bool,
+    #[serde(default = "default_false")]
+    pub auto_read_clipboard: bool,
+    #[serde(default)]
+    pub openai_api_key: String,
+    #[serde(default = "default_openai_tts_model")]
+    pub openai_model: String, // "tts-1", "tts-1-hd"
+    #[serde(default = "default_openai_tts_voice")]
+    pub openai_voice: String, // "alloy", "echo", "fable", "onyx", "nova", "shimmer"
+    #[serde(default)]
+    pub custom_endpoint: String,
+    #[serde(default)]
+    pub custom_model: String,
+    #[serde(default = "default_piper_voice")]
+    pub piper_voice: String,
+    #[serde(default)]
+    pub piper_models_dir: String,
+    #[serde(default = "default_pocket_tier")]
+    pub pocket_tier: String,
+}
+
+fn default_tts_provider() -> String {
+    "web_speech".to_string()
+}
+
+fn default_tts_voice() -> String {
+    "default".to_string()
+}
+
+fn default_tts_speed() -> f32 {
+    1.0
+}
+
+fn default_tts_pitch() -> f32 {
+    1.0
+}
+
+fn default_tts_volume() -> f32 {
+    1.0
+}
+
+fn default_openai_tts_model() -> String {
+    "tts-1".to_string()
+}
+
+fn default_openai_tts_voice() -> String {
+    "alloy".to_string()
+}
+
+fn default_piper_voice() -> String {
+    "pl_PL-gosia-medium".to_string()
+}
+
+fn default_pocket_tier() -> String {
+    "18.2m".to_string()
+}
+
+impl Default for TtsSettings {
+    fn default() -> Self {
+        Self {
+            active_provider: default_tts_provider(),
+            voice: default_tts_voice(),
+            speed: default_tts_speed(),
+            pitch: default_tts_pitch(),
+            volume: default_tts_volume(),
+            auto_read_ocr: false,
+            auto_read_translation: false,
+            auto_read_clipboard: false,
+            openai_api_key: String::new(),
+            openai_model: default_openai_tts_model(),
+            openai_voice: default_openai_tts_voice(),
+            custom_endpoint: String::new(),
+            custom_model: String::new(),
+            piper_voice: default_piper_voice(),
+            piper_models_dir: String::new(),
+            pocket_tier: default_pocket_tier(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiSettings {
     pub theme: String, // "dark", "light", "system"
     pub scaling: String,
@@ -440,6 +535,22 @@ pub struct UiSettings {
     pub light_theme_preset: Option<String>,
     #[serde(default)]
     pub dark_theme_preset: Option<String>,
+    #[serde(default)]
+    pub light_accent_color: Option<String>,
+    #[serde(default)]
+    pub dark_accent_color: Option<String>,
+    #[serde(default)]
+    pub light_bg_color: Option<String>,
+    #[serde(default)]
+    pub dark_bg_color: Option<String>,
+    #[serde(default)]
+    pub light_fg_color: Option<String>,
+    #[serde(default)]
+    pub dark_fg_color: Option<String>,
+    #[serde(default)]
+    pub light_font_family: Option<String>,
+    #[serde(default)]
+    pub dark_font_family: Option<String>,
     #[serde(default = "default_accent_color")]
     pub accent_color: String,
     #[serde(default = "default_bg_color")]
@@ -470,10 +581,6 @@ pub struct UiSettings {
     pub translucent_sidebar: bool,
     #[serde(default = "default_contrast")]
     pub contrast: u32,
-    #[serde(default = "default_diff_markers")]
-    pub diff_markers: String,
-    #[serde(default = "default_false")]
-    pub use_pointer_cursors: bool,
 }
 
 fn default_global_hotkey() -> String {
@@ -540,10 +647,6 @@ fn default_contrast() -> u32 {
     60
 }
 
-fn default_diff_markers() -> String {
-    "color".to_string()
-}
-
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
@@ -557,6 +660,14 @@ impl Default for UiSettings {
             theme_preset: "visiglot".to_string(),
             light_theme_preset: None,
             dark_theme_preset: None,
+            light_accent_color: None,
+            dark_accent_color: None,
+            light_bg_color: None,
+            dark_bg_color: None,
+            light_fg_color: None,
+            dark_fg_color: None,
+            light_font_family: None,
+            dark_font_family: None,
             accent_color: "#d97757".to_string(),
             bg_color: "#191918".to_string(),
             fg_color: "#faf9f5".to_string(),
@@ -572,8 +683,6 @@ impl Default for UiSettings {
             code_font_style: "normal".to_string(),
             translucent_sidebar: false,
             contrast: 60,
-            diff_markers: "color".to_string(),
-            use_pointer_cursors: false,
         }
     }
 }
@@ -590,6 +699,8 @@ pub struct AppSettings {
     pub subtitles: SubtitleSettings,
     #[serde(default)]
     pub speech: SpeechSettings,
+    #[serde(default)]
+    pub tts: TtsSettings,
     #[serde(default)]
     pub ui: UiSettings,
     #[serde(default)]
@@ -804,6 +915,36 @@ mod tests {
         assert_eq!(parsed.llm.api_url, "https://api.openai.com/v1");
         assert_eq!(parsed.translation.openai_api_url, "http://localhost:11434/v1");
         assert_eq!(parsed.translation.openai_api_key, "test-key-123");
+    }
+
+    #[test]
+    fn test_tts_settings_defaults() {
+        let tts = TtsSettings::default();
+        assert_eq!(tts.active_provider, "web_speech");
+        assert_eq!(tts.voice, "default");
+        assert_eq!(tts.speed, 1.0);
+        assert_eq!(tts.pitch, 1.0);
+        assert_eq!(tts.volume, 1.0);
+        assert_eq!(tts.auto_read_ocr, false);
+        assert_eq!(tts.auto_read_translation, false);
+        assert_eq!(tts.auto_read_clipboard, false);
+        assert_eq!(tts.openai_model, "tts-1");
+        assert_eq!(tts.openai_voice, "alloy");
+        assert_eq!(tts.piper_voice, "pl_PL-gosia-medium");
+        assert_eq!(tts.pocket_tier, "18.2m");
+    }
+
+    #[test]
+    fn test_app_settings_deserialization_with_missing_tts() {
+        let default_settings = AppSettings::default();
+        let mut json_val = serde_json::to_value(&default_settings).unwrap();
+        json_val.as_object_mut().unwrap().remove("tts");
+        let json_str = serde_json::to_string(&json_val).unwrap();
+
+        let parsed: AppSettings = serde_json::from_str(&json_str).expect("Should deserialize legacy json with default tts");
+        assert_eq!(parsed.tts.active_provider, "web_speech");
+        assert_eq!(parsed.tts.speed, 1.0);
+        assert_eq!(parsed.tts.volume, 1.0);
     }
 
     #[test]

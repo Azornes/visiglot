@@ -164,7 +164,7 @@ export default {
         if (!token || token.length < 20) {
             throw new Error(
                 "Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\n" +
-                "Kliknij ikonę tarczy 🛡️ w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!"
+                "Kliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!"
             );
         }
 
@@ -201,7 +201,7 @@ export default {
             if (res.status === 502 || res.status === 401 || res.status === 403) {
                 throw new Error(
                     `Google Free Vision odrzuciło zapytanie (HTTP ${res.status}). Token reCAPTCHA wygasł lub został już zużyty.\n` +
-                    `Rozwiąż test reCAPTCHA ponownie w oknie resolvera 🛡️, lub przełącz silnik OCR na szybki i bezlimitowy Windows Media OCR!`
+                    `Rozwiąż test reCAPTCHA ponownie w oknie resolvera, lub przełącz silnik OCR na szybki i bezlimitowy Windows Media OCR!`
                 );
             }
             throw new Error(`Google Free Vision błąd HTTP ${res.status}: ${res.body}`);

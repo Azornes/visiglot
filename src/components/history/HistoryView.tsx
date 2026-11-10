@@ -791,7 +791,7 @@ export const HistoryView = ({
           </div>
         </div>
 
-        {/* Filter Bar: All, Favorites ⭐, Providers */}
+        {/* Filter Bar: All, Favorites, Providers */}
         {history.length > 0 && (
           <div className="px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/50 text-xs bg-[var(--bg)]">
             <span className="text-[var(--fg-dim)] text-[11px] font-medium mr-1 flex items-center gap-1">
@@ -816,7 +816,7 @@ export const HistoryView = ({
               {t('common.all')} ({history.length})
             </button>
 
-            {/* Today Chip 📅 */}
+            {/* Today Chip */}
             <button
               type="button"
               onClick={() => setOnlyToday(!onlyToday)}
@@ -831,7 +831,7 @@ export const HistoryView = ({
               <span className="opacity-75 text-[10px]">({todayCount})</span>
             </button>
 
-            {/* Favorites Chip ⭐ */}
+            {/* Favorites Chip */}
             <button
               type="button"
               onClick={() => setOnlyFavorites(!onlyFavorites)}
@@ -1326,7 +1326,7 @@ export const HistoryView = ({
                       {/* Text content directly on dark card background */}
                       <div
                         className={`text-[var(--fg)] text-[12.5px] leading-relaxed whitespace-pre-wrap select-text ${
-                          isMonospace ? 'font-mono text-[11.5px]' : 'content-font'
+                          isMonospace ? 'code-font' : 'content-font'
                         } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
                       >
                         {highlightMatch(item.source_text, searchTerm)}
@@ -1388,7 +1388,7 @@ export const HistoryView = ({
                         {/* Text content directly on dark card background */}
                         <div
                           className={`text-[var(--fg-heading)] text-[12.5px] font-medium leading-relaxed whitespace-pre-wrap select-text ${
-                            isMonospace ? 'font-mono text-[11.5px]' : 'content-font'
+                            isMonospace ? 'code-font' : 'content-font'
                           } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
                         >
                           {highlightMatch(item.translated_text, searchTerm)}

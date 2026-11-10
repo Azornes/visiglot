@@ -14,7 +14,7 @@ interface NativePluginsCardProps {
   onReload: () => void;
   isReloading: boolean;
   reloadMsg?: string | null;
-  kind: 'ocr' | 'translator' | 'speech';
+  kind: 'ocr' | 'translator' | 'speech' | 'tts';
   isSelected: (plugin: NativePluginInfo) => boolean;
   onSelect: (plugin: NativePluginInfo) => void;
   cleanPluginName?: (name: string) => string;
@@ -44,6 +44,8 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
         return 'Wybrany tłumacz';
       case 'speech':
         return 'Wybrany silnik mowy';
+      case 'tts':
+        return 'Wybrany lektor TTS';
     }
   };
 
@@ -59,6 +61,8 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
         return 'Brak plików tłumaczy .dll w folderze plugins/.';
       case 'speech':
         return 'Brak plików mowy STT .dll w folderze plugins/.';
+      case 'tts':
+        return 'Brak plików syntezy mowy TTS .dll w folderze plugins/.';
     }
   };
 
@@ -155,6 +159,11 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                       {kind === 'speech' && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
                           Głos / STT
+                        </span>
+                      )}
+                      {kind === 'tts' && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
+                          Synteza / TTS
                         </span>
                       )}
                     </div>

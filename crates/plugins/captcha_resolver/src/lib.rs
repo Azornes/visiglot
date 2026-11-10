@@ -263,7 +263,7 @@ impl CaptchaResolverPlugin {
             Some(t) if !t.trim().is_empty() => t,
             _ => {
                 return Err(
-                    "Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy 🛡️ w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!".to_string()
+                    "Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!".to_string()
                 );
             }
         };
@@ -316,7 +316,7 @@ impl CaptchaResolverPlugin {
         if !resp.status().is_success() {
             let status = resp.status();
             if status.as_u16() == 502 || status.as_u16() == 401 || status.as_u16() == 403 {
-                return Err(format!("Google Free Vision odrzuciło zapytanie (HTTP {}). Token reCAPTCHA wygasł.\nRozwiąż test reCAPTCHA ponownie w oknie resolvera 🛡️!", status));
+                return Err(format!("Google Free Vision odrzuciło zapytanie (HTTP {}). Token reCAPTCHA wygasł.\nRozwiąż test reCAPTCHA ponownie w oknie resolvera!", status));
             }
             return Err(format!("Google Free Vision błąd HTTP {}", status));
         }

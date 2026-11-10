@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppSettings,
   ChunkTranslationResponse,
@@ -21,6 +22,9 @@ import type {
   SystemDiagnostics,
   SystemFontFamily,
   TextCleanSettings,
+  TtsAudioResult,
+  ModelStatus,
+  ModelDownloadProgress,
 } from '../types';
 
 export const api = {
@@ -150,6 +154,48 @@ export const api = {
 
   async pasteTextToActiveWindow(text: string): Promise<void> {
     return await invoke<void>('paste_text_to_active_window', { text });
+  },
+
+  // Text-to-Speech (TTS) Commands
+  async synthesizeSpeech(
+    text: string,
+    lang?: string,
+    provider?: string,
+    voice?: string,
+    speed?: number
+  ): Promise<TtsAudioResult> {
+    return await invoke<TtsAudioResult>('synthesize_speech', {
+      text,
+      lang: lang || null,
+      provider: provider || null,
+      voice: voice || null,
+      speed: speed ?? null,
+    });
+  },
+
+  async isTtsPluginAvailable(pluginId: string): Promise<boolean> {
+    return await invoke<boolean>('is_tts_plugin_available', { pluginId });
+  },
+
+  // Model Downloader & Offline Weights Commands
+  async checkModelStatus(engine: string, modelId: string): Promise<ModelStatus> {
+    return await invoke<ModelStatus>('check_model_status', { engine, modelId });
+  },
+
+  async downloadModel(engine: string, modelId: string): Promise<ModelStatus> {
+    return await invoke<ModelStatus>('download_model', { engine, modelId });
+  },
+
+  async openModelsFolder(engine?: string): Promise<string> {
+    return await invoke<string>('open_models_folder', { engine: engine || null });
+  },
+
+  async onModelDownloadProgress(
+    callback: (progress: ModelDownloadProgress) => void
+  ): Promise<UnlistenFn> {
+    return await listen<ModelDownloadProgress>('model-download-progress', (event) => {
+      callback(event.payload);
+    });
   },
 
   // Translation Commands

@@ -72,7 +72,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
             type="button"
             onClick={handleResetDefaults}
             className="text-[11px] font-medium text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-colors cursor-pointer"
-            title="Przywróć domyślne 4 presety (Chiński, Angielski, Japoński, Koreański ➔ PL)"
+            title="Przywróć domyślne 4 presety (Chiński, Angielski, Japoński, Koreański -> PL)"
           >
             <RotateCcw size={11} />
             <span>Przywróć domyślne</span>
@@ -94,8 +94,10 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
           <span className="text-xs font-semibold text-[var(--fg-heading)]">
             Bieżąca para w aplikacji:
           </span>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold">
-            {currentFrom.toUpperCase()} ➔ {currentTo.toUpperCase()}
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold inline-flex items-center gap-1">
+            <span>{currentFrom.toUpperCase()}</span>
+            <ArrowRight size={10} className="shrink-0" />
+            <span>{currentTo.toUpperCase()}</span>
           </span>
         </div>
 
@@ -191,8 +193,10 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                     <span className="text-xs font-semibold text-[var(--fg-heading)] truncate">
                       {preset.label}
                     </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold shrink-0">
-                      {preset.from.toUpperCase()} ➔ {preset.to.toUpperCase()}
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold shrink-0 inline-flex items-center gap-1">
+                      <span>{preset.from.toUpperCase()}</span>
+                      <ArrowRight size={9} className="shrink-0" />
+                      <span>{preset.to.toUpperCase()}</span>
                     </span>
                     {isCurrent && (
                       <span className="text-[9.5px] font-semibold text-emerald-500 flex items-center gap-0.5 shrink-0">

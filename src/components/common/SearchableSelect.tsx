@@ -6,12 +6,30 @@ import { HelpTip } from './HelpTip';
 import { TranslatorInfoCard } from './TranslatorInfoCard';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
 
+export type SearchableSelectBadgeType =
+  | 'dll'
+  | 'free'
+  | 'api'
+  | 'offline'
+  | 'dynamic'
+  | 'ai'
+  | 'neural'
+  | 'default'
+  | (string & {});
+
+export interface SearchableSelectBadge {
+  text: string;
+  type?: SearchableSelectBadgeType;
+  title?: string;
+}
+
 export interface SearchableSelectOption {
   value: string;
   label: string;
   description?: string;
   badge?: string;
-  badgeType?: 'dll' | 'free' | 'api' | 'offline' | 'dynamic' | 'default';
+  badgeType?: SearchableSelectBadgeType;
+  badges?: SearchableSelectBadge[];
   icon?: React.ReactNode;
   iconId?: string;
   keywords?: string[];
@@ -260,6 +278,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       if (opt.value.toLowerCase().includes(q)) return true;
       if (opt.description?.toLowerCase().includes(q)) return true;
       if (opt.badge?.toLowerCase().includes(q)) return true;
+      if (opt.badges?.some((b) => b.text.toLowerCase().includes(q))) return true;
       if (opt.keywords?.some((k) => k.toLowerCase().includes(q))) return true;
       return false;
     };
@@ -411,6 +430,10 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         return 'select-badge-offline';
       case 'dynamic':
         return 'select-badge-dynamic';
+      case 'ai':
+        return 'select-badge-ai';
+      case 'neural':
+        return 'select-badge-neural';
       default:
         return 'select-badge-default';
     }
@@ -483,7 +506,21 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     <span className="font-semibold text-[12.5px] text-[var(--fg-heading)] truncate">
                       {selectedOption.label}
                     </span>
-                    {selectedOption.badge && (
+                    {selectedOption.badges && selectedOption.badges.length > 0 ? (
+                      <div className="flex items-center gap-1 shrink-0 flex-wrap">
+                        {selectedOption.badges.map((b, bIdx) => (
+                          <span
+                            key={bIdx}
+                            title={b.title}
+                            className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 leading-none ${getBadgeStyle(
+                              b.type
+                            )}`}
+                          >
+                            {b.text}
+                          </span>
+                        ))}
+                      </div>
+                    ) : selectedOption.badge ? (
                       <span
                         className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0 leading-none ${getBadgeStyle(
                           selectedOption.badgeType
@@ -491,7 +528,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                       >
                         {selectedOption.badge}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   {selectedOption.description && (
                     <span className="text-[11px] text-[var(--fg-dim)] truncate block mt-0.5 opacity-90 leading-normal">
@@ -592,7 +629,21 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                   <span className="text-[13px] font-semibold text-[var(--fg-heading)] truncate">
                     {selectedOption.label}
                   </span>
-                  {selectedOption.badge && (
+                  {selectedOption.badges && selectedOption.badges.length > 0 ? (
+                    <div className="flex items-center gap-1 shrink-0 flex-wrap">
+                      {selectedOption.badges.map((b, bIdx) => (
+                        <span
+                          key={bIdx}
+                          title={b.title}
+                          className={`text-[9.5px] px-2 py-0.5 rounded font-mono font-bold tracking-wider shrink-0 uppercase ${getBadgeStyle(
+                            b.type
+                          )}`}
+                        >
+                          {b.text}
+                        </span>
+                      ))}
+                    </div>
+                  ) : selectedOption.badge ? (
                     <span
                       className={`text-[9.5px] px-2 py-0.5 rounded font-mono font-bold tracking-wider shrink-0 uppercase ${getBadgeStyle(
                         selectedOption.badgeType
@@ -600,7 +651,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     >
                       {selectedOption.badge}
                     </span>
-                  )}
+                  ) : null}
                 </div>
               </>
             ) : (
@@ -813,7 +864,21 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                                 </span>
                               )}
 
-                              {option.badge && (
+                              {option.badges && option.badges.length > 0 ? (
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {option.badges.map((b, bIdx) => (
+                                    <span
+                                      key={bIdx}
+                                      title={b.title}
+                                      className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold tracking-wider uppercase border leading-none shrink-0 ${getBadgeStyle(
+                                        b.type
+                                      )}`}
+                                    >
+                                      {b.text}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : option.badge ? (
                                 <span
                                   className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold tracking-wider uppercase border leading-none shrink-0 ${getBadgeStyle(
                                     option.badgeType
@@ -821,7 +886,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                                 >
                                   {option.badge}
                                 </span>
-                              )}
+                              ) : null}
 
                               <div className="w-4 h-4 flex items-center justify-center shrink-0">
                                 {isSelected && (
