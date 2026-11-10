@@ -8087,11 +8087,11 @@ export const SettingsView = ({
                       </div>
                       <div className="text-xs text-[var(--fg-dim)] mt-0.5 flex items-center gap-2 flex-wrap">
                         <span>{activePluginDetail.id}</span>
-                        <span>•</span>
+                        <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
                         <span className="font-mono">{activePluginDetail.originBadge}</span>
-                        <span>•</span>
+                        <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
                         <span>{activePluginDetail.categoryBadge}</span>
-                        <span>•</span>
+                        <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
                         {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
                           activePluginDetail.badges.map((b, idx) => (
                             <span

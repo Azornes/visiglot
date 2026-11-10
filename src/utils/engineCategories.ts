@@ -13,6 +13,30 @@ export const BUILTIN_TRANSLATOR_IDS = new Set([
   'grok_translator_plugin',
 ]);
 
+export type ReadinessStatus = 'ready' | 'needs_config' | 'needs_model' | 'disabled';
+
+export interface EngineReadiness {
+  status: ReadinessStatus;
+  dotColor: string;
+  title?: string;
+}
+
+export function createReadiness(
+  status: ReadinessStatus,
+  title?: string
+): EngineReadiness {
+  switch (status) {
+    case 'ready':
+      return { status, dotColor: 'bg-emerald-500', title: title || 'Gotowy do użycia' };
+    case 'needs_config':
+      return { status, dotColor: 'bg-amber-400', title: title || 'Wymaga konfiguracji klucza lub ścieżki' };
+    case 'needs_model':
+      return { status, dotColor: 'bg-sky-400', title: title || 'Wymaga pobrania modelu AI' };
+    case 'disabled':
+      return { status, dotColor: 'bg-zinc-500', title: title || 'Wyłączony' };
+  }
+}
+
 export interface BuildTranslationGroupsOptions {
   dynamicTranslators?: DynamicExtensionInfo[];
   nativePlugins?: NativePluginInfo[];
@@ -77,7 +101,7 @@ export function buildTranslationSelectGroups(
               {
                 value: 'GoogleFree',
                 label: 'Google Translate',
-                description: 'Darmowy endpoint webowy, ultra-szybki • Działa od razu bez klucza',
+                description: 'Szybki i darmowy endpoint webowy bez wymaganego klucza API',
                 badge: isGoogleDll ? '.DLL' : 'DARMOWY',
                 badgeType: isGoogleDll ? ('dll' as const) : ('free' as const),
                 badges: [
@@ -115,7 +139,7 @@ export function buildTranslationSelectGroups(
               {
                 value: 'DeepL',
                 label: 'DeepL API',
-                description: 'Najwyższa jakość tłumaczeń (Free / Pro) • Wymaga klucza API',
+                description: 'Wysoka wierność tłumaczeń kontekstowych (wymaga klucza DeepL)',
                 badge: isDeeplDll ? '.DLL' : 'API KEY',
                 badgeType: isDeeplDll ? ('dll' as const) : ('api' as const),
                 badges: [
@@ -591,7 +615,7 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'windows_ocr',
         label: 'Windows Media OCR',
-        description: 'Wbudowany silnik WinRT (Windows 10/11) • 100% offline, 0 ms opóźnienia, działa od zaraz',
+        description: 'Wbudowany silnik systemowy WinRT (100% offline, natychmiastowe działanie)',
         badge: isWindowsDll ? '.DLL' : 'WBUDOWANY',
         badgeType: isWindowsDll ? 'dll' : 'offline',
         badges: [
@@ -611,7 +635,7 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'pp_ocrv6',
         label: 'PP-OCRv6 (PaddlePaddle 2026)',
-        description: 'PaddlePaddle 2026 (PPLCNetV4, 50 języków, Czysty Rust / ONNX) • In-Place',
+        description: 'PaddlePaddle 2026 (PPLCNetV4, 50 języków, czysty Rust/ONNX z inpaintingiem)',
         badge: 'LOKALNY',
         badgeType: 'offline',
         badges: [
@@ -651,7 +675,7 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'mirage_ocr',
         label: 'Mirage OCR (Cactus VLM)',
-        description: 'Kompaktowy model VLM Cactus (~22 MB), 100% lokalny • In-Place',
+        description: 'Kompaktowy model wizyjny VLM Cactus (~22 MB, lokalna inferencja in-place)',
         badge: 'AI / VLM',
         badgeType: 'ai',
         badges: [
@@ -671,7 +695,7 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'rapid_ocr',
         label: 'RapidOCR (Natywny ONNX)',
-        description: 'Natywny silnik ONNX (PP-OCRv6, 100% Rust) • In-Place',
+        description: 'Natywny silnik ONNX (PP-OCRv6 w czystym Rust z inpaintingiem tekstu)',
         badge: isRapidDll ? '.DLL' : 'LOKALNY',
         badgeType: isRapidDll ? 'dll' : 'offline',
         badges: [
@@ -692,7 +716,7 @@ export function buildOcrSelectGroups(
         value: 'tesseract',
         label: 'Tesseract OCR (Plik EXE)',
         description: tessConfigured
-          ? 'Silnik Open-Source Tesseract OCR • Dymek HUD'
+          ? 'Silnik open-source Tesseract OCR w nakładce HUD'
           : 'Wymaga wskazania pliku tesseract.exe w Ustawieniach',
         badge: tessConfigured ? (isTessDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU',
         badgeType: tessConfigured ? (isTessDll ? 'dll' : 'offline') : 'api',
@@ -714,7 +738,7 @@ export function buildOcrSelectGroups(
         value: 'capture2text',
         label: 'Capture2Text CLI (Plik EXE)',
         description: c2tConfigured
-          ? 'Narzędzie OCR CLI Capture2Text • Dymek HUD'
+          ? 'Narzędzie konsolowe Capture2Text w nakładce HUD'
           : 'Wymaga ścieżki do Capture2Text w Ustawieniach',
         badge: c2tConfigured ? (isC2tDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU',
         badgeType: c2tConfigured ? (isC2tDll ? 'dll' : 'offline') : 'api',
@@ -737,7 +761,7 @@ export function buildOcrSelectGroups(
       webFreeOptions.push({
         value: 'google_free',
         label: 'Google Vision Free Proxy',
-        description: 'Szybki endpoint API web bez klucza, detekcja ramek • Działa od razu',
+        description: 'Szybki endpoint webowy z detekcją ramek, bez konfiguracji klucza',
         badge: isGoogleDll ? '.DLL' : 'WEB FREE',
         badgeType: isGoogleDll ? 'dll' : 'free',
         badges: [
@@ -783,7 +807,7 @@ export function buildOcrSelectGroups(
         value: 'baidu',
         label: 'Baidu AIP OCR (Chmura)',
         description: baiduConfigured
-          ? 'Oficjalne API Baidu Cloud OCR • Dymek HUD'
+          ? 'Oficjalna chmura Baidu Cloud OCR zoptymalizowana pod pismo azjatyckie'
           : 'Wymaga klucza API i Secret Key w Ustawieniach',
         badge: baiduConfigured ? (isBaiduDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA',
         badgeType: 'api',
@@ -803,7 +827,7 @@ export function buildOcrSelectGroups(
         value: 'google_vision_ocr',
         label: 'Google Cloud Vision API (Chmura)',
         description: gVisionConfigured
-          ? 'Oficjalne API Google Cloud Vision (Service Account JSON) • In-Place'
+          ? 'Oficjalna chmura Google Cloud Vision z zaawansowaną detekcją bloków tekstu'
           : 'Wymaga pliku klucza Service Account JSON w Ustawieniach',
         badge: gVisionConfigured ? (isGVisionDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA',
         badgeType: 'api',
@@ -952,7 +976,7 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'groq_whisper',
       label: 'Groq Whisper Cloud (Super szybki)',
-      description: 'Ultra-szybka transkrypcja w chmurze LPU Groq (~0.3s) • Wymaga klucza Groq API Key',
+      description: 'Akcelerowana sprzętowo transkrypcja w chmurze LPU Groq (~0.3s opóźnienia)',
       badge: isGroqDll ? '.DLL' : 'SUPER SZYBKI',
       badgeType: isGroqDll ? ('dll' as const) : ('api' as const),
       badges: [
@@ -968,7 +992,7 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'openai_whisper',
       label: 'OpenAI Whisper Cloud',
-      description: 'Oficjalny model Whisper-large w chmurze OpenAI • Wymaga klucza OpenAI API Key',
+      description: 'Oficjalny model Whisper-large w chmurze OpenAI o najwyższej precyzji',
       badge: isOpenAiDll ? '.DLL' : 'CLOUD API',
       badgeType: isOpenAiDll ? ('dll' as const) : ('api' as const),
       badges: [
@@ -984,7 +1008,7 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'custom_whisper',
       label: 'Custom Whisper API (Własny Serwer)',
-      description: 'Własny serwer OpenAI Whisper • Wymaga serwera HTTP (Faster-Whisper, Ollama)',
+      description: 'Własny serwer zgodny z API Whisper (np. Faster-Whisper, vLLM, Ollama)',
       badge: isCustomWhisperDll ? '.DLL' : 'SERWER',
       badgeType: isCustomWhisperDll ? ('dll' as const) : ('api' as const),
       badges: [
@@ -1000,7 +1024,7 @@ export function buildSpeechSelectGroups(
     {
       value: 'ChromeSpeech',
       label: 'Chrome Speech (Lokalny Chromium)',
-      description: 'Wbudowany silnik mowy Chromium w tle • Działa od razu bez kluczy i pobierania',
+      description: 'Wbudowany silnik mowy Chromium, bez zewnętrznych zależności i kluczy',
       badge: 'LOKALNY',
       badgeType: 'free' as const,
       badges: [
@@ -1013,7 +1037,7 @@ export function buildSpeechSelectGroups(
     {
       value: 'Edge',
       label: 'Microsoft Edge On-Device (Lokalny)',
-      description: 'Lokalny model Microsoft Edge na dysku • 100% offline (wymaga pobrania pakietu)',
+      description: 'Lokalny model Microsoft Edge działający w 100% offline na urządzeniu',
       badge: '100% OFFLINE',
       badgeType: 'offline' as const,
       badges: [
@@ -1026,7 +1050,7 @@ export function buildSpeechSelectGroups(
     {
       value: 'WebSpeech',
       label: 'Web Speech API (WebView2)',
-      description: 'Wbudowane rozpoznawanie mowy w kontrolce systemowej • Działa od razu',
+      description: 'Wbudowane rozpoznawanie mowy w kontrolce systemowej WebView2',
       badge: 'WEBVIEW2',
       badgeType: 'free' as const,
       badges: [
@@ -1123,7 +1147,7 @@ export function buildTtsSelectGroups(
     localOptions.push({
       value: 'web_speech',
       label: 'Web Speech API (Wbudowany)',
-      description: 'Wbudowany silnik systemowy Windows / Chromium • Działa od razu bez pobierania i bez serwerów',
+      description: 'Wbudowany silnik syntezy mowy Windows i Chromium bez dodatkowych wag',
       badge: 'WBUDOWANY',
       badgeType: 'offline',
       badges: [
@@ -1177,7 +1201,7 @@ export function buildTtsSelectGroups(
     cloudOptions.push({
       value: 'openai',
       label: 'OpenAI TTS Cloud',
-      description: 'Oficjalne modele tts-1 i tts-1-hd w chmurze OpenAI • Wymaga klucza API',
+      description: 'Naturalnie brzmiąca synteza mowy modelami tts-1 i tts-1-hd w chmurze OpenAI',
       badge: isOpenAiDll ? '.DLL' : 'CHMURA API',
       badgeType: isOpenAiDll ? 'dll' : 'api',
       badges: [
@@ -1768,7 +1792,7 @@ export function buildLlmPresetSelectGroups(
         {
           value: 'openai',
           label: 'OpenAI (Oficjalny API)',
-          description: 'Oficjalna chmura OpenAI (modele GPT-4o, GPT-4o-mini, o1) • Wymaga klucza API',
+          description: 'Oficjalna chmura OpenAI (GPT-4o, GPT-4o-mini, o1) do analizy i tłumaczeń',
           badge: 'CLOUD API',
           badgeType: 'api',
           badges: [
@@ -1781,7 +1805,7 @@ export function buildLlmPresetSelectGroups(
         {
           value: 'groq',
           label: 'Groq Cloud LPU (Ultra-szybki)',
-          description: 'Błyskawiczne odpowiedzi dzięki procesorom LPU (Llama 3.3 70B, Whisper) • Darmowy klucz',
+          description: 'Błyskawiczna inferencja procesorami LPU dla modeli Llama 3.3 i Whisper',
           badge: 'ULTRA FAST',
           badgeType: 'neural',
           badges: [
@@ -1794,7 +1818,7 @@ export function buildLlmPresetSelectGroups(
         {
           value: 'deepseek',
           label: 'DeepSeek API (Ekonomiczny)',
-          description: 'Znakomity stosunek jakości do ceny • Modele DeepSeek-V3 oraz DeepSeek-R1 (Reasoning)',
+          description: 'Wysoka precyzja rozumowania przy niskim koszcie (DeepSeek-V3 i DeepSeek-R1)',
           badge: 'EKONOMICZNY',
           badgeType: 'free',
           badges: [
@@ -1826,7 +1850,7 @@ export function buildLlmPresetSelectGroups(
         {
           value: 'ollama',
           label: 'Ollama (Lokalny serwer :11434)',
-          description: 'W 100% lokalna, prywatna sztuczna inteligencja • Llama 3.2, Qwen, DeepSeek-R1',
+          description: 'Prywatna, lokalna sztuczna inteligencja (Llama 3.2, Qwen, DeepSeek-R1)',
           badge: 'OFFLINE',
           badgeType: 'offline',
           badges: [
@@ -1839,7 +1863,7 @@ export function buildLlmPresetSelectGroups(
         {
           value: 'lm_studio',
           label: 'LM Studio (Lokalny serwer :1234)',
-          description: 'Lokalny serwer deweloperski z akceleracją GPU • Dowolne pobrane modele GGUF',
+          description: 'Lokalny serwer z akceleracją GPU dla dowolnych modeli w formacie GGUF',
           badge: 'OFFLINE',
           badgeType: 'offline',
           badges: [

@@ -1366,7 +1366,7 @@ export const OcrView = ({
 
     setPerfMetrics((prev) => {
       const next = { ...prev, transMs };
-      const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms • ` : '';
+      const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms, ` : '';
       setStatusMessage(`Gotowe (${ocrPart}${statusDetail}: ${transMs}ms)`);
       return next;
     });
@@ -2317,7 +2317,7 @@ export const OcrView = ({
               <Layers size={14} color="var(--accent)" />
               <h3 className="text-xs font-semibold">Rozpoznany Tekst</h3>
               <span className="text-[11px] text-[var(--fg-dim)] font-mono">
-                ({countWords(ocrText)} słów • {ocrText.length} zn.)
+                ({countWords(ocrText)} słów, {ocrText.length} zn.)
               </span>
             </div>
 
@@ -2627,7 +2627,7 @@ export const OcrView = ({
               <Sparkles size={14} color="var(--accent)" />
               <h3 className="text-xs font-semibold">Przetłumaczony Tekst</h3>
               <span className="text-[11px] text-[var(--fg-dim)] font-mono">
-                ({countWords(translatedText)} słów • {translatedText.length} zn.)
+                ({countWords(translatedText)} słów, {translatedText.length} zn.)
               </span>
             </div>
 

@@ -132,15 +132,15 @@ export function App() {
   useEffect(() => {
     let title = 'Visiglot';
     if (activeTab === 'ocr') {
-      title = ocrStatus ? `Visiglot • ${ocrStatus}` : 'Visiglot';
+      title = ocrStatus ? `Visiglot — ${ocrStatus}` : 'Visiglot';
     } else if (activeTab === 'subtitles') {
-      title = `Visiglot • ${t('nav.subtitles')}`;
+      title = `Visiglot — ${t('nav.subtitles')}`;
     } else if (activeTab === 'chat') {
-      title = `Visiglot • ${t('nav.chat')}`;
+      title = `Visiglot — ${t('nav.chat')}`;
     } else if (activeTab === 'history') {
-      title = `Visiglot • ${t('nav.history')}`;
+      title = `Visiglot — ${t('nav.history')}`;
     } else if (activeTab === 'settings') {
-      title = `Visiglot • ${t('nav.settings')}`;
+      title = `Visiglot — ${t('nav.settings')}`;
     }
     api.setWindowTitle(title);
   }, [activeTab, ocrStatus, t]);
@@ -931,7 +931,7 @@ export function App() {
             }}
             title={
               isEffectiveCollapsed
-                ? `Dziennik zdarzeń (Ctrl+Shift+L)${errorCount > 0 ? ` • ${errorCount} błędów` : ''}`
+                ? `Dziennik zdarzeń (Ctrl+Shift+L)${errorCount > 0 ? ` (${errorCount} błędów)` : ''}`
                 : undefined
             }
           >

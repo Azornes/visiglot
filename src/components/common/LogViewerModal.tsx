@@ -552,7 +552,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
                 {diagnostics?.os || 'windows'} ({diagnostics?.arch || 'x64'})
               </strong>
             </span>
-            <span>•</span>
+            <span className="w-px h-3.5 bg-[var(--border)] shrink-0" aria-hidden="true" />
             <button
               type="button"
               onClick={onClose}
