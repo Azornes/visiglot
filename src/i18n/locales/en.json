@@ -343,5 +343,21 @@
     "repeatOcrLastImage": "Repeat OCR on last captured image without taking a new screenshot",
     "refreshProcesses": "Refresh process list",
     "antiCheatWarning": "Security system detected: {{name}}. Attaching a hooker may result in an account ban."
+  },
+  "plugin": {
+    "testHealth": "Test Plugin",
+    "testingHealth": "Testing...",
+    "testSuccess": "Plugin is working properly",
+    "testFailed": "Plugin test failed",
+    "responseTime": "Response time",
+    "setAsActive": "Set as active engine",
+    "isActive": "Active in view",
+    "showLogs": "Show plugin logs",
+    "statusReady": "Ready to use",
+    "statusNeedsConfig": "Needs configuration",
+    "statusNeedsModel": "Needs model",
+    "statusDisabled": "Disabled",
+    "statusError": "Error",
+    "safeFallbackNotice": "Switched active engine to default safe engine ({{newEngine}})"
   }
 }

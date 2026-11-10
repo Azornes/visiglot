@@ -343,5 +343,21 @@
     "repeatOcrLastImage": "Ponów OCR na ostatnio przechwyconym obrazie (bez robienia nowego zrzutu)",
     "refreshProcesses": "Odśwież listę procesów",
     "antiCheatWarning": "Wykryto system ochrony: {{name}}. Podpinanie hookera może skutkować blokadą konta."
+  },
+  "plugin": {
+    "testHealth": "Przetestuj wtyczkę",
+    "testingHealth": "Testowanie...",
+    "testSuccess": "Wtyczka działa prawidłowo",
+    "testFailed": "Błąd testu wtyczki",
+    "responseTime": "Czas odpowiedzi",
+    "setAsActive": "Ustaw jako główny silnik",
+    "isActive": "Wybrana w widoku",
+    "showLogs": "Pokaż logi wtyczki",
+    "statusReady": "Gotowa do użycia",
+    "statusNeedsConfig": "Wymaga konfiguracji",
+    "statusNeedsModel": "Wymaga modelu",
+    "statusDisabled": "Wyłączona",
+    "statusError": "Błąd",
+    "safeFallbackNotice": "Przełączono aktywny silnik na bezpieczny domyślny ({{newEngine}})"
   }
 }

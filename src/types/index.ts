@@ -140,6 +140,13 @@ export interface LlmTestResult {
   error?: string | null;
 }
 
+export interface PluginTestResult {
+  ok: boolean;
+  duration_ms: number;
+  message: string;
+  details?: string | null;
+}
+
 export interface ModelListResult {
   success: boolean;
   models: string[];

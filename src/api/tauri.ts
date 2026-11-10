@@ -25,6 +25,7 @@ import type {
   TtsAudioResult,
   ModelStatus,
   ModelDownloadProgress,
+  PluginTestResult,
 } from '../types';
 
 export const api = {
@@ -308,6 +309,13 @@ export const api = {
 
   async reloadNativePlugins(): Promise<NativePluginInfo[]> {
     return await invoke<NativePluginInfo[]>('reload_native_plugins');
+  },
+
+  async testPluginHealth(
+    kind: 'ocr' | 'translator' | 'speech' | 'tts',
+    pluginId: string
+  ): Promise<PluginTestResult> {
+    return await invoke<PluginTestResult>('test_plugin_health', { kind, pluginId });
   },
 
   // Subtitle Commands
