@@ -54,7 +54,11 @@
     "forward": "تقدم",
     "forwardTooltip": "تقدم (Alt+→) • اضغط مطولاً أو انقر بزر الفأرة الأيمن لعرض السجل",
     "backHistoryTitle": "سجل الرجوع",
-    "forwardHistoryTitle": "سجل التقدم"
+    "forwardHistoryTitle": "سجل التقدم",
+    "minimize": "تصغير",
+    "maximize": "تكبير",
+    "restore": "استعادة",
+    "close": "إغلاق"
   },
   "ocr": {
     "title": "التعرف على النص والترجمة الفورية",
