@@ -266,6 +266,7 @@ pub fn run() {
             commands::scaffold_dynamic_extension,
             commands::install_plugin_file,
             commands::install_plugin_from_url,
+            commands::export_plugin_bundle,
             commands::check_plugin_updates,
             commands::update_plugin_from_manifest,
             commands::fetch_marketplace_plugins,

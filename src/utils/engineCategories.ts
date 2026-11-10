@@ -111,6 +111,7 @@ export function buildTranslationSelectGroups(
                 iconId: 'google',
                 keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
                 infoData: getTranslatorInfo('GoogleFree'),
+                readiness: createReadiness('ready', 'Działa od razu bez klucza'),
               },
             ]
           : []),
@@ -127,6 +128,7 @@ export function buildTranslationSelectGroups(
           iconId: t.id,
           keywords: ['js', 'quickjs', t.id, t.name],
           infoData: getTranslatorInfo(t.id, t),
+          readiness: createReadiness('ready', `Skrypt QuickJS v${t.version} gotowy`),
         })),
       ],
     },
@@ -149,6 +151,9 @@ export function buildTranslationSelectGroups(
                 iconId: 'deepl',
                 keywords: ['deepl', 'api', 'tlumacz', 'pro'],
                 infoData: getTranslatorInfo('DeepL'),
+                readiness: deeplApiKey?.trim()
+                  ? createReadiness('ready', 'Klucz DeepL API skonfigurowany')
+                  : createReadiness('needs_config', 'Wymaga klucza DeepL API'),
               },
             ]
           : []),
@@ -167,6 +172,7 @@ export function buildTranslationSelectGroups(
                 iconId: 'groq',
                 keywords: ['grok', 'xai', 'api', 'llm', 'ai'],
                 infoData: getTranslatorInfo('Grok'),
+                readiness: createReadiness('needs_config', 'Wymaga klucza Grok API'),
               },
             ]
           : []),
@@ -184,6 +190,7 @@ export function buildTranslationSelectGroups(
             iconId: t.id,
             keywords: ['api', t.id, t.name],
             infoData: getTranslatorInfo(t.id, t),
+            readiness: createReadiness('needs_config', `Wymaga konfiguracji klucza API (${t.name})`),
           })),
       ],
     },
@@ -206,6 +213,7 @@ export function buildTranslationSelectGroups(
                 iconId: 'groq',
                 keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge', 'ai', 'llm'],
                 infoData: getTranslatorInfo('GrokWeb'),
+                readiness: createReadiness('ready', 'Darmowy CDP w przeglądarce'),
               },
             ]
           : []),
@@ -224,6 +232,9 @@ export function buildTranslationSelectGroups(
                 iconId: 'custom_llm',
                 keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio', 'ai'],
                 infoData: getTranslatorInfo('CustomLLM'),
+                readiness: isLocalLlm || Boolean(openaiApiKey?.trim())
+                  ? createReadiness('ready', isLocalLlm ? 'Lokalny serwer LLM aktywny' : 'Klucz OpenAI API skonfigurowany')
+                  : createReadiness('needs_config', 'Wymaga klucza API lub serwera Ollama'),
               },
             ]
           : []),
@@ -240,6 +251,7 @@ export function buildTranslationSelectGroups(
           iconId: 'multi',
           keywords: ['multi', 'pool', 'fallback', 'agregator'],
           infoData: getTranslatorInfo('Multi'),
+          readiness: createReadiness('ready', 'Pula agregująca z fallbackiem'),
         },
         ...llmDynamic.map((t) => ({
           value: t.id,
@@ -250,6 +262,7 @@ export function buildTranslationSelectGroups(
           iconId: t.id,
           keywords: ['llm', 'ai', t.id, t.name],
           infoData: getTranslatorInfo(t.id, t),
+          readiness: createReadiness('needs_model', `Model LLM v${t.version}`),
         })),
       ],
     },
@@ -268,6 +281,7 @@ export function buildTranslationSelectGroups(
         iconId: 'plugin',
         keywords: ['plugin', 'dll', p.id, p.name],
         infoData: getTranslatorInfo(`plugin:${p.id}`),
+        readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
       })),
     });
   }
@@ -286,6 +300,7 @@ export function buildTranslationSelectGroups(
           iconId: 'disabled',
           keywords: ['disabled', 'wylaczone', 'ocr only'],
           infoData: getTranslatorInfo('Disabled'),
+          readiness: createReadiness('disabled', 'Tłumaczenie wyłączone'),
         },
       ],
     });
@@ -624,6 +639,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'windows_ocr',
         keywords: ['windows', 'winrt', 'offline', 'lokalny', 'systemowy', 'wbudowany', 'inplace'],
+        readiness: isProbeUnavailable('windows_ocr')
+          ? createReadiness('disabled', 'Niedostępny na tym systemie')
+          : createReadiness('ready', 'Wbudowany systemowy WinRT'),
       });
     }
   }
@@ -644,6 +662,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'pp_ocrv6',
         keywords: ['paddle', 'ppocr', 'pp_ocrv6', 'lokalny', 'offline', 'inplace', 'onnx', 'rust', 'neural', 'ai'],
+        readiness: ocrAvailability['pp_ocrv6'] === false
+          ? createReadiness('needs_model', 'Wymaga pobrania modelu ONNX')
+          : createReadiness('ready', 'Czysty Rust/ONNX gotowy'),
       });
     }
   }
@@ -664,6 +685,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'pp_doclayout',
         keywords: ['doclayout', 'layout', 'struktura', 'tabele', 'dymki', 'lokalny', 'inplace', 'ai', 'neural'],
+        readiness: ocrAvailability['pp_doclayout'] === false
+          ? createReadiness('needs_model', 'Wymaga pobrania modelu DocLayout')
+          : createReadiness('ready', 'Model analizy układu gotowy'),
       });
     }
   }
@@ -684,6 +708,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'mirage_ocr',
         keywords: ['mirage', 'cactus', 'vlm', 'llm', 'ai', 'model', 'lokalny', 'offline', 'inplace', 'sztuczna inteligencja'],
+        readiness: ocrAvailability['mirage_ocr'] === false
+          ? createReadiness('needs_model', 'Wymaga pobrania modelu Cactus VLM')
+          : createReadiness('ready', 'Model VLM Cactus gotowy'),
       });
     }
   }
@@ -704,6 +731,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'rapid_ocr',
         keywords: ['rapid', 'rapidocr', 'onnx', 'rust', 'offline', 'lokalny', 'inplace', 'neural', 'ai'],
+        readiness: ocrAvailability['rapid_ocr'] === false
+          ? createReadiness('needs_model', 'Wymaga pobrania modeli RapidOCR')
+          : createReadiness('ready', 'Natywny ONNX gotowy'),
       });
     }
   }
@@ -726,6 +756,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'tesseract',
         keywords: ['tesseract', 'tess', 'offline', 'lokalny', 'dymek', 'exe'],
+        readiness: tessConfigured
+          ? createReadiness('ready', 'Plik tesseract.exe skonfigurowany')
+          : createReadiness('needs_config', 'Wymaga wskazania pliku tesseract.exe'),
       });
     }
   }
@@ -748,6 +781,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'capture2text',
         keywords: ['capture2text', 'cli', 'offline', 'lokalny', 'dymek', 'exe'],
+        readiness: c2tConfigured
+          ? createReadiness('ready', 'Plik capture2text.exe skonfigurowany')
+          : createReadiness('needs_config', 'Wymaga wskazania Capture2Text.exe'),
       });
     }
   }
@@ -770,6 +806,7 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'google_free',
         keywords: ['google', 'vision', 'free', 'darmowy', 'web', 'inplace', 'captcha', 'proxy'],
+        readiness: createReadiness('ready', 'Darmowy endpoint webowy'),
       });
     }
   }
@@ -794,6 +831,7 @@ export function buildOcrSelectGroups(
       ],
       iconId: d.id,
       keywords: ['js', 'quickjs', d.id, d.name, 'dynamiczny'],
+      readiness: createReadiness(d.enabled ? 'ready' : 'disabled', d.enabled ? `Skrypt QuickJS v${d.version} gotowy` : 'Wyłączony'),
     });
   }
 
@@ -816,6 +854,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'baidu',
         keywords: ['baidu', 'api', 'chmura', 'cloud', 'chinese', 'dymek'],
+        readiness: baiduConfigured
+          ? createReadiness('ready', 'Klucze Baidu AIP skonfigurowane')
+          : createReadiness('needs_config', 'Wymaga API Key oraz Secret Key'),
       });
     }
   }
@@ -837,6 +878,9 @@ export function buildOcrSelectGroups(
         ],
         iconId: 'google_vision_ocr',
         keywords: ['google', 'vision', 'cloud', 'api', 'service_account', 'inplace', 'ai'],
+        readiness: gVisionConfigured
+          ? createReadiness('ready', 'Klucz Google Vision JSON skonfigurowany')
+          : createReadiness('needs_config', 'Wymaga pliku Service Account JSON'),
       });
     }
   }
@@ -850,6 +894,7 @@ export function buildOcrSelectGroups(
     badgeType: 'dll',
     iconId: p.id,
     keywords: [p.id, p.name, 'plugin', 'ocr', 'dll'],
+    readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
   }));
 
   const groups: SearchableSelectGroup[] = [];
@@ -985,6 +1030,9 @@ export function buildSpeechSelectGroups(
       ],
       iconId: 'groq_whisper',
       keywords: ['groq', 'whisper', 'cloud', 'stt', 'szybki', 'chmura', 'lpu', 'ai'],
+      readiness: groqApiKey?.trim()
+        ? createReadiness('ready', 'Klucz Groq API skonfigurowany')
+        : createReadiness('needs_config', 'Wymaga klucza Groq API'),
     });
   }
 
@@ -1001,6 +1049,9 @@ export function buildSpeechSelectGroups(
       ],
       iconId: 'openai_whisper',
       keywords: ['openai', 'whisper', 'cloud', 'large', 'stt', 'chmura', 'chatgpt', 'ai'],
+      readiness: openaiApiKey?.trim()
+        ? createReadiness('ready', 'Klucz OpenAI API skonfigurowany')
+        : createReadiness('needs_config', 'Wymaga klucza OpenAI API'),
     });
   }
 
@@ -1017,6 +1068,7 @@ export function buildSpeechSelectGroups(
       ],
       iconId: 'custom_whisper',
       keywords: ['custom', 'whisper', 'serwer', 'local', 'ollama', 'api', 'endpoint', 'ai'],
+      readiness: createReadiness('needs_config', 'Wymaga serwera Whisper API'),
     });
   }
 
@@ -1033,6 +1085,7 @@ export function buildSpeechSelectGroups(
       ],
       iconId: 'ChromeSpeech',
       keywords: ['chrome', 'chromium', 'google', 'speech', 'lokalny', 'darmowy'],
+      readiness: createReadiness('ready', 'Wbudowany silnik mowy Chromium'),
     },
     {
       value: 'Edge',
@@ -1046,6 +1099,7 @@ export function buildSpeechSelectGroups(
       ],
       iconId: 'Edge',
       keywords: ['edge', 'microsoft', 'offline', 'ondevice', 'lokalny', 'bez sieci', 'ai'],
+      readiness: createReadiness('ready', 'Lokalny pakiet Edge On-Device'),
     },
     {
       value: 'WebSpeech',
@@ -1059,6 +1113,7 @@ export function buildSpeechSelectGroups(
       ],
       iconId: 'WebSpeech',
       keywords: ['webspeech', 'webview2', 'microsoft', 'w3c', 'browser', 'systemowy'],
+      readiness: createReadiness('ready', 'Wbudowane rozpoznawanie WebView2'),
     },
   ];
 
@@ -1070,6 +1125,7 @@ export function buildSpeechSelectGroups(
     badgeType: 'dll' as const,
     iconId: p.id,
     keywords: [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
+    readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
   }));
 
   const groups: SearchableSelectGroup[] = [];
@@ -1156,6 +1212,7 @@ export function buildTtsSelectGroups(
       ],
       iconId: 'web_speech_tts',
       keywords: ['web_speech', 'webspeech', 'systemowy', 'windows', 'chromium', 'offline', 'lektor', 'wbudowany'],
+      readiness: createReadiness('ready', 'Wbudowany silnik syntezy mowy'),
     });
   }
 
@@ -1173,6 +1230,7 @@ export function buildTtsSelectGroups(
       ],
       iconId: 'piper_tts',
       keywords: ['piper', 'piper_tts', 'vits', 'onnx', 'neural', 'offline', 'dll', 'ai', 'lektor'],
+      readiness: createReadiness('needs_model', 'Wymaga pobrania modelu głosu'),
     });
   }
 
@@ -1190,6 +1248,7 @@ export function buildTtsSelectGroups(
       ],
       iconId: 'pocket_tts',
       keywords: ['pocket', 'pocket_tts', 'kyutai', 'neural', 'offline', 'lekki', 'dll', 'ai', 'lektor'],
+      readiness: createReadiness('needs_model', 'Wymaga pobrania wag Kyutai'),
     });
   }
 
@@ -1210,6 +1269,9 @@ export function buildTtsSelectGroups(
       ],
       iconId: 'openai',
       keywords: ['openai', 'openai_tts', 'chatgpt', 'cloud', 'tts-1', 'chmura', 'api', 'ai', 'lektor'],
+      readiness: openaiApiKey?.trim()
+        ? createReadiness('ready', 'Klucz OpenAI API skonfigurowany')
+        : createReadiness('needs_config', 'Wymaga klucza OpenAI API'),
     });
   }
 
@@ -1227,6 +1289,7 @@ export function buildTtsSelectGroups(
       ],
       iconId: 'custom_http',
       keywords: ['custom', 'custom_http_tts', 'http', 'kokoro', 'ollama', 'serwer', 'local', 'api', 'ai', 'lektor'],
+      readiness: createReadiness('needs_config', 'Wymaga działającego serwera HTTP'),
     });
   }
 
@@ -1238,6 +1301,7 @@ export function buildTtsSelectGroups(
     badgeType: 'dll' as const,
     iconId: p.id,
     keywords: [p.id, p.name, 'tts', 'plugin', 'dll'],
+    readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
   }));
 
   const groups: SearchableSelectGroup[] = [];
