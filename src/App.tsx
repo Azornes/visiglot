@@ -346,6 +346,7 @@ export function App() {
       contrast: 60,
     },
     global_models_dir: '',
+    plugin_configs: {},
   });
 
   const [history, setHistory] = useState<HistoryItem[]>(() => {

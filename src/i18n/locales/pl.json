@@ -31,7 +31,8 @@
     "actions": "Akcje",
     "edit": "Edytuj",
     "preview": "Podgląd",
-    "auto": "Automatycznie"
+    "auto": "Automatycznie",
+    "required": "Wymagane"
   },
   "nav": {
     "ocr": "OCR Translator",
@@ -358,6 +359,8 @@
     "statusNeedsModel": "Wymaga modelu",
     "statusDisabled": "Wyłączona",
     "statusError": "Błąd",
-    "safeFallbackNotice": "Przełączono aktywny silnik na bezpieczny domyślny ({{newEngine}})"
+    "safeFallbackNotice": "Przełączono aktywny silnik na bezpieczny domyślny ({{newEngine}})",
+    "zeroConfigTitle": "Wtyczka bezkluczowa (Zero-Config)",
+    "zeroConfigDesc": "Ten moduł nie wymaga wprowadzania klucza API, zewnętrznego konta ani dodatkowych ścieżek. Działa w pełni autonomicznie, lokalnie lub za pośrednictwem bezpłatnego silnika."
   }
 }

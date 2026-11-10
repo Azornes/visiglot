@@ -31,7 +31,8 @@
     "actions": "Aktionen",
     "edit": "Bearbeiten",
     "preview": "Vorschau",
-    "auto": "Automatisch"
+    "auto": "Automatisch",
+    "required": "Erforderlich"
   },
   "nav": {
     "ocr": "OCR Übersetzer",
@@ -358,6 +359,8 @@
     "statusNeedsModel": "Modell erforderlich",
     "statusDisabled": "Deaktiviert",
     "statusError": "Fehler",
-    "safeFallbackNotice": "Aktive Engine auf sichere Standard-Engine umgestellt ({{newEngine}})"
+    "safeFallbackNotice": "Aktive Engine auf sichere Standard-Engine umgestellt ({{newEngine}})",
+    "zeroConfigTitle": "Zero-Config-Plugin",
+    "zeroConfigDesc": "Dieses Modul erfordert keinen API-Schlüssel, externes Konto oder zusätzliche Pfade. Es funktioniert vollständig autonom, lokal oder über eine kostenlose Engine."
   }
 }

@@ -31,7 +31,8 @@
     "actions": "Actions",
     "edit": "Edit",
     "preview": "Preview",
-    "auto": "Auto"
+    "auto": "Auto",
+    "required": "Required"
   },
   "nav": {
     "ocr": "OCR Translator",
@@ -358,6 +359,8 @@
     "statusNeedsModel": "Needs model",
     "statusDisabled": "Disabled",
     "statusError": "Error",
-    "safeFallbackNotice": "Switched active engine to default safe engine ({{newEngine}})"
+    "safeFallbackNotice": "Switched active engine to default safe engine ({{newEngine}})",
+    "zeroConfigTitle": "Zero-Config Plugin",
+    "zeroConfigDesc": "This module does not require an API key, external account, or extra paths. It works completely autonomously, locally or via a free engine."
   }
 }

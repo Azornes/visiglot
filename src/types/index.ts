@@ -309,6 +309,64 @@ export interface AppSettings {
   ui: UiSettings;
   global_models_dir?: string;
   disabled_plugins?: string[];
+  plugin_configs?: Record<string, Record<string, string | number | boolean>>;
+}
+
+export type PluginConfigFieldType =
+  | 'text'
+  | 'secret'
+  | 'file_path'
+  | 'directory_path'
+  | 'boolean'
+  | 'select'
+  | 'number';
+
+export interface PluginConfigFieldOption {
+  value: string;
+  label: string;
+  hint?: string;
+}
+
+export interface PluginConfigFileFilter {
+  name: string;
+  extensions: string[];
+}
+
+export interface PluginConfigField {
+  id: string;
+  label: string;
+  type: PluginConfigFieldType;
+  required?: boolean;
+  defaultValue?: string | number | boolean;
+  placeholder?: string;
+  hint?: string;
+  options?: PluginConfigFieldOption[];
+  fileFilter?: PluginConfigFileFilter;
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+export interface PluginCapabilityInfo {
+  isLocal?: boolean;
+  isCloudApi?: boolean;
+  isAi?: boolean;
+  isScraper?: boolean;
+  requiresNetwork?: boolean;
+  modelRequirement?: {
+    engine: string;
+    modelId: string;
+    title: string;
+    description?: string;
+    canDownload?: boolean;
+    modelsDirSettingKey?: string;
+    tierSettingKey?: string;
+  };
+}
+
+export interface PluginDescriptor {
+  schema: PluginConfigField[];
+  capabilities?: PluginCapabilityInfo;
 }
 
 export interface SubtitleEntry {
@@ -491,6 +549,7 @@ export interface DynamicExtensionInfo {
   enabled: boolean;
   priority: number;
   supportedLanguages?: string[];
+  configSchema?: PluginConfigField[];
   path: string;
 }
 
