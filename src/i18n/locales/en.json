@@ -361,6 +361,15 @@
     "statusError": "Error",
     "safeFallbackNotice": "Switched active engine to default safe engine ({{newEngine}})",
     "zeroConfigTitle": "Zero-Config Plugin",
-    "zeroConfigDesc": "This module does not require an API key, external account, or extra paths. It works completely autonomously, locally or via a free engine."
+    "zeroConfigDesc": "This module does not require an API key, external account, or extra paths. It works completely autonomously, locally or via a free engine.",
+    "openNativeFolder": "Open DLL Plugins Folder",
+    "openDynamicFolder": "Open JS Scripts Folder",
+    "resetDefaults": "Reset plugin settings to defaults",
+    "resetDefaultsSuccess": "Plugin settings restored to defaults",
+    "valRequired": "This field is required",
+    "valUrl": "Must start with http:// or https://",
+    "valMin": "Minimum value is {{min}}",
+    "valMax": "Maximum value is {{max}}",
+    "valExe": "Path must point to an executable file (.exe)"
   }
 }

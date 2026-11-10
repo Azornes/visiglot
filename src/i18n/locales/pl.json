@@ -361,6 +361,15 @@
     "statusError": "Błąd",
     "safeFallbackNotice": "Przełączono aktywny silnik na bezpieczny domyślny ({{newEngine}})",
     "zeroConfigTitle": "Wtyczka bezkluczowa (Zero-Config)",
-    "zeroConfigDesc": "Ten moduł nie wymaga wprowadzania klucza API, zewnętrznego konta ani dodatkowych ścieżek. Działa w pełni autonomicznie, lokalnie lub za pośrednictwem bezpłatnego silnika."
+    "zeroConfigDesc": "Ten moduł nie wymaga wprowadzania klucza API, zewnętrznego konta ani dodatkowych ścieżek. Działa w pełni autonomicznie, lokalnie lub za pośrednictwem bezpłatnego silnika.",
+    "openNativeFolder": "Otwórz folder wtyczek (DLL)",
+    "openDynamicFolder": "Otwórz folder skryptów (JS)",
+    "resetDefaults": "Przywróć domyślne dla tej wtyczki",
+    "resetDefaultsSuccess": "Przywrócono domyślne ustawienia wtyczki",
+    "valRequired": "To pole jest wymagane",
+    "valUrl": "Adres musi zaczynać się od http:// lub https://",
+    "valMin": "Wartość minimalna to {{min}}",
+    "valMax": "Wartość maksymalna to {{max}}",
+    "valExe": "Ścieżka musi wskazywać plik wykonywalny (.exe)"
   }
 }

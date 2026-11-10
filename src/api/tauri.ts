@@ -318,6 +318,12 @@ export const api = {
     return await invoke<PluginTestResult>('test_plugin_health', { kind, pluginId });
   },
 
+  async openPluginsFolder(
+    kind?: 'native' | 'dynamic' | 'dynamic_translators' | 'dynamic_ocr'
+  ): Promise<string> {
+    return await invoke<string>('open_plugins_folder', { kind });
+  },
+
   // Subtitle Commands
   async loadSubtitles(filePath: string): Promise<SubtitleProject> {
     return await invoke<SubtitleProject>('load_subtitles', { filePath });

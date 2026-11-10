@@ -89,6 +89,7 @@ import {
   getPluginFieldValue,
   setPluginFieldValue,
   normalizePluginId,
+  resetPluginConfig,
 } from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
@@ -8086,6 +8087,27 @@ export const SettingsView = ({
                       />
                       <span>Odśwież narzędzia</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        api.openPluginsFolder(
+                          activePluginDetail.type === 'native'
+                            ? 'native'
+                            : activePluginDetail.category === 'ocr'
+                            ? 'dynamic_ocr'
+                            : 'dynamic_translators'
+                        )
+                      }
+                      className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5"
+                      title={
+                        activePluginDetail.type === 'native'
+                          ? t('plugin.openNativeFolder')
+                          : t('plugin.openDynamicFolder')
+                      }
+                    >
+                      <FolderOpen size={13} />
+                      <span>{activePluginDetail.type === 'native' ? 'Folder DLL' : 'Folder JS'}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -8352,6 +8374,16 @@ export const SettingsView = ({
                           modelStatus={req ? modelStatuses[statusKey] : undefined}
                           modelProgress={req ? modelProgresses[statusKey] : undefined}
                           onDownloadModel={handleDownloadModel}
+                          onResetDefaults={() => {
+                            const reset = resetPluginConfig(
+                              activePluginDetail.id,
+                              formData,
+                              activePluginDetail.configSchema
+                            );
+                            setFormData(reset);
+                            onUpdateSettings(reset);
+                            soundEffects.playSuccessChime();
+                          }}
                           onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
                           footer={
                             cleanDetailId === 'custom_llm_translator' ? (
@@ -8404,6 +8436,25 @@ export const SettingsView = ({
                       />
                       <span>
                         {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj wtyczki'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => api.openPluginsFolder('native')}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title={t('plugin.openNativeFolder')}
+                    >
+                      <FolderOpen size={13} />
+                      <span>Folder DLL</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => api.openPluginsFolder('dynamic')}
+                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title={t('plugin.openDynamicFolder')}
+                    >
+                      <FolderOpen size={13} />
+                      <span>Folder JS
                       </span>
                     </button>
                   </div>

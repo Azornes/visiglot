@@ -262,6 +262,7 @@ pub fn run() {
             commands::get_native_plugins,
             commands::reload_native_plugins,
             commands::test_plugin_health,
+            commands::open_plugins_folder,
             commands::load_subtitles,
             commands::check_progress,
             commands::load_progress,
