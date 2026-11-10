@@ -87,7 +87,6 @@ test('formatHistoryAsTxt formats entries with separators and index markers', () 
 });
 
 test('exportHistoryTxtFile triggers download for non-empty items', () => {
-  let downloadedName = '';
   const origDocument = (globalThis as any).document;
   const mockAnchor: any = {
     href: '',

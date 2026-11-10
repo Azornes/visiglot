@@ -1,4 +1,4 @@
-import React, { StrictMode, lazy, Suspense } from 'react'
+import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './i18n'
@@ -21,7 +21,7 @@ const App = lazy(() => {
 const QuickPopupWindow = lazy(() => import('./windows/QuickPopupWindow.tsx').then(m => ({ default: m.QuickPopupWindow })))
 const GameHudWindow = lazy(() => import('./windows/GameHudWindow.tsx').then(m => ({ default: m.GameHudWindow })))
 
-const RootRouter: React.FC = () => {
+export function RootRouter() {
   const urlParams = new URLSearchParams(window.location.search);
   const windowParam = urlParams.get('window');
 
@@ -44,7 +44,7 @@ const RootRouter: React.FC = () => {
       <App />
     </Suspense>
   );
-};
+}
 
 logStage('CREATE_ROOT_START', 'Calling createRoot and render');
 createRoot(document.getElementById('root')!).render(

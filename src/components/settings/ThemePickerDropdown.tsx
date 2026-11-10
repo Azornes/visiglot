@@ -32,15 +32,21 @@ export const ThemePickerDropdown: React.FC<ThemePickerDropdownProps> = ({
     }
   }, [isOpen]);
 
-  // Auto-focus search input when opening, reset search on close
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (!isOpen && prevIsOpen) {
+    setPrevIsOpen(false);
+    setSearch('');
+  } else if (isOpen && !prevIsOpen) {
+    setPrevIsOpen(true);
+  }
+
+  // Auto-focus search input when opening
   useEffect(() => {
     if (isOpen) {
       const timer = setTimeout(() => {
         searchInputRef.current?.focus();
       }, 40);
       return () => clearTimeout(timer);
-    } else {
-      setSearch('');
     }
   }, [isOpen]);
 

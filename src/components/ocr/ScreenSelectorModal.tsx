@@ -25,7 +25,12 @@ export const ScreenSelectorModal: React.FC<ScreenSelectorModalProps> = ({
     img.src = `data:image/png;base64,${captureData.image_base64}`;
     img.onload = () => {
       imageRef.current = img;
-      redraw();
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -36,7 +41,7 @@ export const ScreenSelectorModal: React.FC<ScreenSelectorModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [captureData]);
+  }, [captureData, onCancel]);
 
   // Redraw canvas with crosshairs or selection rectangle
   const redraw = (curX?: number, curY?: number) => {
