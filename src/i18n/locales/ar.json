@@ -370,6 +370,19 @@
     "valUrl": "يجب أن يبدأ بـ http:// أو https://",
     "valMin": "الحد الأدنى للقيمة هو {{min}}",
     "valMax": "الحد الأقصى للقيمة هو {{max}}",
-    "valExe": "يجب أن يشير المسار إلى ملف تنفيذي (.exe)"
+    "valExe": "يجب أن يشير المسار إلى ملف تنفيذي (.exe)",
+    "newPlugin": "إضافة QuickJS جديدة",
+    "newPluginDesc": "إنشاء قالب جاهز مع بيان ونص برمجي",
+    "pluginCategory": "الفئة",
+    "categoryTranslator": "مترجم (extensions/translators/)",
+    "categoryOcr": "محرك OCR (extensions/ocr/)",
+    "pluginId": "معرّف الإضافة",
+    "pluginIdHint": "أحرف صغيرة وأرقام وشرطات سفلية (مثل my_custom_api)",
+    "pluginName": "الاسم المعروض",
+    "pluginNamePlaceholder": "مثال: مترجم خدمتي",
+    "pluginAuthor": "المؤلف (اختياري)",
+    "createPlugin": "إنشاء الإضافة",
+    "creatingPlugin": "جارٍ الإنشاء...",
+    "pluginCreatedSuccess": "تم إنشاء الإضافة بنجاح! تم فتحها في المستكشف."
   }
 }

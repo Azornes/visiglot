@@ -370,6 +370,19 @@
     "valUrl": "Must start with http:// or https://",
     "valMin": "Minimum value is {{min}}",
     "valMax": "Maximum value is {{max}}",
-    "valExe": "Path must point to an executable file (.exe)"
+    "valExe": "Path must point to an executable file (.exe)",
+    "newPlugin": "New QuickJS Plugin",
+    "newPluginDesc": "Generate a boilerplate template with manifest and script",
+    "pluginCategory": "Category",
+    "categoryTranslator": "Translator (extensions/translators/)",
+    "categoryOcr": "OCR Engine (extensions/ocr/)",
+    "pluginId": "Plugin ID",
+    "pluginIdHint": "Lowercase alphanumeric and underscores (e.g. my_custom_api)",
+    "pluginName": "Display Name",
+    "pluginNamePlaceholder": "e.g. My Service Translator",
+    "pluginAuthor": "Author (optional)",
+    "createPlugin": "Create Plugin",
+    "creatingPlugin": "Creating...",
+    "pluginCreatedSuccess": "Plugin created successfully! Opened in Explorer."
   }
 }

@@ -92,6 +92,7 @@ import {
   resetPluginConfig,
 } from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
+import { ScaffoldPluginModal } from './ScaffoldPluginModal';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import {
@@ -1396,6 +1397,7 @@ export const SettingsView = ({
   // Language presets state and real-time synchronization
   const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
   const [showLanguagePresetsModal, setShowLanguagePresetsModal] = useState(false);
+  const [showScaffoldModal, setShowScaffoldModal] = useState(false);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -8454,8 +8456,16 @@ export const SettingsView = ({
                       title={t('plugin.openDynamicFolder')}
                     >
                       <FolderOpen size={13} />
-                      <span>Folder JS
-                      </span>
+                      <span>Folder JS</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowScaffoldModal(true)}
+                      className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
+                      title={t('plugin.newPluginDesc')}
+                    >
+                      <Plus size={13} />
+                      <span>{t('plugin.newPlugin')}</span>
                     </button>
                   </div>
                 </div>
@@ -9020,6 +9030,15 @@ export const SettingsView = ({
       />
 
       {/* Plugin Log Viewer Modal */}
+      <ScaffoldPluginModal
+        isOpen={showScaffoldModal}
+        onClose={() => setShowScaffoldModal(false)}
+        onSuccess={() => {
+          handleReloadPlugins();
+          handleReloadOcr();
+        }}
+      />
+
       <LogViewerModal
         isOpen={isPluginLogViewerOpen}
         onClose={() => setIsPluginLogViewerOpen(false)}

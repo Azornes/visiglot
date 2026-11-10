@@ -422,6 +422,11 @@ pub fn setup_common_js_globals<'js>(
             {context_fields}
         }};
         globalThis.fetch = globalThis.context.fetch;
+        if (typeof globalThis.__CONFIG__ === "undefined") {{
+            globalThis.__CONFIG__ = {{}};
+            globalThis.pluginConfig = globalThis.__CONFIG__;
+        }}
+        globalThis.context.config = globalThis.__CONFIG__;
         "#
     );
     ctx.eval::<(), _>(&*setup_context_js)?;
@@ -432,6 +437,20 @@ pub fn setup_common_js_globals<'js>(
     globals.set("module", module_obj)?;
 
     Ok(())
+}
+
+pub fn inject_plugin_config<'js>(ctx: &Ctx<'js>, config: &serde_json::Value) -> QResult<()> {
+    let json_str = serde_json::to_string(config).unwrap_or_else(|_| "{}".to_string());
+    let inject_js = format!(
+        r#"
+        globalThis.__CONFIG__ = JSON.parse({json_str:?});
+        globalThis.pluginConfig = globalThis.__CONFIG__;
+        if (globalThis.context) {{
+            globalThis.context.config = globalThis.__CONFIG__;
+        }}
+        "#
+    );
+    ctx.eval::<(), _>(&*inject_js)
 }
 
 pub fn evaluate_module_or_script<'js>(
