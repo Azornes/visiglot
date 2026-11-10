@@ -418,6 +418,26 @@
     "embeddedConfigTitle": "Konfiguracja aktywnego silnika ({{name}})",
     "openCard": "Karta wtyczki",
     "tabInstalled": "Zainstalowane",
-    "tabMarketplace": "Marketplace"
+    "tabMarketplace": "Marketplace",
+    "marketplaceSource": "Źródło: {{url}}",
+    "changeRepository": "Zmień repozytorium",
+    "refresh": "Odśwież",
+    "allTypes": "Wszystkie typy",
+    "allLanguages": "Wszystkie języki",
+    "customSources": "Rozszerzenia społeczności",
+    "customSourcesDesc": "Przeglądaj, instaluj i aktualizuj rozszerzenia ze zdalnego repozytorium.",
+    "repoModalTitle": "Ustawienia repozytorium",
+    "repoModalSubtitle": "Wprowadź adres URL pliku manifestu wtyczek społeczności",
+    "repoUrlLabel": "Adres URL manifestu repozytorium (JSON)",
+    "repoResetDefault": "Przywróć domyślne",
+    "repoSaveReload": "Zapisz i przeładuj",
+    "categoryAll": "Wszystkie typy",
+    "categoryTranslators": "Tłumacze",
+    "categoryOcrEngines": "Silniki OCR",
+    "categorySpeechTts": "Mowa i TTS",
+    "categoryCustomScripts": "Skrypty użytkownika",
+    "installedTooltip": "Zainstalowano (v{{version}})",
+    "installTooltip": "Zainstaluj rozszerzenie",
+    "updateTooltip": "Zaktualizuj do v{{version}}"
   }
 }
