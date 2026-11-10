@@ -115,6 +115,8 @@ pub struct OcrSettings {
     pub mirage_dll_path: String,
     #[serde(default)]
     pub pp_ocrv6_models_dir: String,
+    #[serde(default)]
+    pub rapid_ocr_models_dir: String,
     #[serde(default = "default_ppocr_tier")]
     pub pp_ocrv6_tier: String,
     #[serde(default)]
@@ -157,6 +159,7 @@ impl Default for OcrSettings {
             mirage_model_path: "".to_string(),
             mirage_dll_path: "".to_string(),
             pp_ocrv6_models_dir: "".to_string(),
+            rapid_ocr_models_dir: "".to_string(),
             pp_ocrv6_tier: "small".to_string(),
             pp_doclayout_model_path: "".to_string(),
             text_clean: TextCleanSettings::default(),
@@ -207,6 +210,8 @@ pub struct TranslationSettings {
     #[serde(default = "default_grok_web_url")]
     pub grok_web_url: String,
     pub edge_gpt_cookies_path: String,
+    #[serde(default)]
+    pub opus_models_dir: String,
 }
 
 impl Default for TranslationSettings {
@@ -231,6 +236,7 @@ impl Default for TranslationSettings {
             grok_port: default_grok_port(),
             grok_web_url: default_grok_web_url(),
             edge_gpt_cookies_path: "".to_string(),
+            opus_models_dir: "".to_string(),
         }
     }
 }
@@ -441,6 +447,12 @@ pub struct SpeechSettings {
     pub vad_threshold: f32,
     #[serde(default = "default_false")]
     pub auto_paste_active_window: bool,
+    #[serde(default)]
+    pub whistle_models_dir: String,
+    #[serde(default)]
+    pub whistle_model_path: String,
+    #[serde(default)]
+    pub whistle_dll_path: String,
 }
 
 fn default_mic_id() -> String {
@@ -484,6 +496,9 @@ impl Default for SpeechSettings {
             vad_enabled: true,
             vad_threshold: 0.015,
             auto_paste_active_window: false,
+            whistle_models_dir: "".to_string(),
+            whistle_model_path: "".to_string(),
+            whistle_dll_path: "".to_string(),
         }
     }
 }
@@ -522,6 +537,8 @@ pub struct TtsSettings {
     pub piper_models_dir: String,
     #[serde(default = "default_pocket_tier")]
     pub pocket_tier: String,
+    #[serde(default)]
+    pub pocket_models_dir: String,
 }
 
 fn default_tts_provider() -> String {
@@ -579,6 +596,7 @@ impl Default for TtsSettings {
             piper_voice: default_piper_voice(),
             piper_models_dir: String::new(),
             pocket_tier: default_pocket_tier(),
+            pocket_models_dir: String::new(),
         }
     }
 }
@@ -771,6 +789,8 @@ pub struct AppSettings {
     pub tts: TtsSettings,
     #[serde(default)]
     pub ui: UiSettings,
+    #[serde(default)]
+    pub global_models_dir: String,
     #[serde(default)]
     pub disabled_plugins: Vec<String>,
 }

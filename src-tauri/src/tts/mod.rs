@@ -185,6 +185,7 @@ impl TtsManager {
             let plugin_key = provider.to_string();
             let piper_dir = tts_cfg.piper_models_dir.clone();
             let pocket_tier = tts_cfg.pocket_tier.clone();
+            let pocket_dir = tts_cfg.pocket_models_dir.clone();
             let openai_key = if !tts_cfg.openai_api_key.trim().is_empty() {
                 tts_cfg.openai_api_key.clone()
             } else if !app_settings.llm.api_key.trim().is_empty() {
@@ -222,6 +223,7 @@ impl TtsManager {
                     "speed": speed,
                     "piper_models_dir": piper_dir,
                     "model_tier": pocket_tier,
+                    "pocket_models_dir": pocket_dir,
                     "openai_api_key": openai_key,
                     "openai_model": openai_model,
                     "openai_voice": openai_voice,

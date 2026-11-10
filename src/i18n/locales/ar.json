@@ -238,7 +238,14 @@
     "hotkeyCard": "مفاتيح الاختصار العامة",
     "saveSettings": "حفظ الإعدادات",
     "savedSuccess": "تم حفظ الإعدادات",
-    "saveError": "فشل حفظ الإعدادات: {{error}}"
+    "saveError": "فشل حفظ الإعدادات: {{error}}",
+    "globalModelsDir": "دليل النماذج العام",
+    "globalModelsDirDesc": "مجلد مشترك لجميع أوزان الذكاء الاصطناعي المحلية (TTS وOCR والترجمة). إذا ترك فارغًا، يتم استخدام ./models/ الافتراضي مع الرجوع إلى AppData.",
+    "openModelsFolder": "فتح مجلد النماذج",
+    "modelInstalled": "النموذج مثبت",
+    "modelMissing": "تنزيل النموذج مطلوب",
+    "downloadModel": "تنزيل النموذج",
+    "downloadAgain": "تنزيل مرة أخرى"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe.",

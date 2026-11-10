@@ -238,7 +238,14 @@
     "hotkeyCard": "Globalne skróty klawiszowe",
     "saveSettings": "Zapisz ustawienia",
     "savedSuccess": "Zapisano ustawienia",
-    "saveError": "Błąd podczas zapisywania ustawień: {{error}}"
+    "saveError": "Błąd podczas zapisywania ustawień: {{error}}",
+    "globalModelsDir": "Główny katalog modeli",
+    "globalModelsDirDesc": "Wspólny folder dla wszystkich lokalnych wag sztucznej inteligencji (TTS, OCR, tłumaczenia). Jeśli pozostawisz puste, program używa domyślnego folderu ./models/ z fallbackiem na dane aplikacji.",
+    "openModelsFolder": "Folder modeli",
+    "modelInstalled": "Model zainstalowany",
+    "modelMissing": "Wymagane pobranie wag",
+    "downloadModel": "Pobierz model",
+    "downloadAgain": "Pobierz ponownie"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku wykonywalnego tesseract.exe.",

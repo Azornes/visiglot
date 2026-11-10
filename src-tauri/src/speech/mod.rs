@@ -37,6 +37,9 @@ impl SpeechManager {
             "openai_api_key": speech_cfg.openai_api_key,
             "custom_endpoint": speech_cfg.custom_endpoint,
             "custom_model": speech_cfg.custom_model,
+            "cactus_dll_path": speech_cfg.whistle_dll_path,
+            "whistle_model_path": speech_cfg.whistle_model_path,
+            "whistle_models_dir": speech_cfg.whistle_models_dir,
             "fallback_openai_api_key": if !app_settings.llm.api_key.trim().is_empty() {
                 &app_settings.llm.api_key
             } else {

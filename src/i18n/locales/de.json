@@ -238,7 +238,14 @@
     "hotkeyCard": "Globale Hotkeys",
     "saveSettings": "Einstellungen speichern",
     "savedSuccess": "Einstellungen gespeichert",
-    "saveError": "Fehler beim Speichern der Einstellungen: {{error}}"
+    "saveError": "Fehler beim Speichern der Einstellungen: {{error}}",
+    "globalModelsDir": "Globales Modellverzeichnis",
+    "globalModelsDirDesc": "Gemeinsamer Ordner für alle lokalen KI-Gewichte (TTS, OCR, Übersetzung). Wenn leer, wird ./models/ mit Fallback auf AppData verwendet.",
+    "openModelsFolder": "Modellordner öffnen",
+    "modelInstalled": "Modell installiert",
+    "modelMissing": "Modell-Download erforderlich",
+    "downloadModel": "Modell herunterladen",
+    "downloadAgain": "Erneut herunterladen"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur ausführbaren Datei tesseract.exe.",
