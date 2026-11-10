@@ -418,6 +418,26 @@
     "embeddedConfigTitle": "Active Engine Configuration ({{name}})",
     "openCard": "Plugin Card",
     "tabInstalled": "Installed",
-    "tabMarketplace": "Marketplace"
+    "tabMarketplace": "Marketplace",
+    "marketplaceSource": "Source: {{url}}",
+    "changeRepository": "Change repository",
+    "refresh": "Refresh",
+    "allTypes": "All Types",
+    "allLanguages": "All Languages",
+    "customSources": "Community Extensions",
+    "customSourcesDesc": "Browse, install, and update extensions from the community repository.",
+    "repoModalTitle": "Repository Settings",
+    "repoModalSubtitle": "Set custom URL for the community plugin manifest",
+    "repoUrlLabel": "Repository Manifest URL (JSON)",
+    "repoResetDefault": "Reset to Default",
+    "repoSaveReload": "Save & Reload",
+    "categoryAll": "All Types",
+    "categoryTranslators": "Translators",
+    "categoryOcrEngines": "OCR Engines",
+    "categorySpeechTts": "Speech & TTS",
+    "categoryCustomScripts": "Custom Scripts",
+    "installedTooltip": "Installed (v{{version}})",
+    "installTooltip": "Install extension",
+    "updateTooltip": "Update to v{{version}}"
   }
 }

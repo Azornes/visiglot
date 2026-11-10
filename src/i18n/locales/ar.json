@@ -418,6 +418,26 @@
     "embeddedConfigTitle": "تكوين المحرك النشط ({{name}})",
     "openCard": "بطاقة الملحق",
     "tabInstalled": "المثبتة",
-    "tabMarketplace": "سوق الإضافات"
+    "tabMarketplace": "سوق الإضافات",
+    "marketplaceSource": "المصدر: {{url}}",
+    "changeRepository": "تغيير المستودع",
+    "refresh": "تحديث",
+    "allTypes": "جميع الأنواع",
+    "allLanguages": "جميع اللغات",
+    "customSources": "إضافات المجتمع",
+    "customSourcesDesc": "تصفح وتثبيت وتحديث الإضافات من المستودع الخارجي.",
+    "repoModalTitle": "إعدادات المستودع",
+    "repoModalSubtitle": "تحديد عنوان URL مخصص لبيان إضافات المجتمع",
+    "repoUrlLabel": "عنوان URL لبيان المستودع (JSON)",
+    "repoResetDefault": "إعادة التعيين إلى الافتراضي",
+    "repoSaveReload": "حفظ وإعادة التحميل",
+    "categoryAll": "جميع الأنواع",
+    "categoryTranslators": "المترجمات",
+    "categoryOcrEngines": "محركات OCR",
+    "categorySpeechTts": "الكلام و TTS",
+    "categoryCustomScripts": "السكربتات المخصصة",
+    "installedTooltip": "مثبتة (v{{version}})",
+    "installTooltip": "تثبيت الإضافة",
+    "updateTooltip": "تحديث إلى v{{version}}"
   }
 }

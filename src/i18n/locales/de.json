@@ -418,6 +418,26 @@
     "embeddedConfigTitle": "Konfiguration der aktiven Engine ({{name}})",
     "openCard": "Plugin-Karte",
     "tabInstalled": "Installiert",
-    "tabMarketplace": "Marktplatz"
+    "tabMarketplace": "Marktplatz",
+    "marketplaceSource": "Quelle: {{url}}",
+    "changeRepository": "Repository ändern",
+    "refresh": "Aktualisieren",
+    "allTypes": "Alle Typen",
+    "allLanguages": "Alle Sprachen",
+    "customSources": "Community-Erweiterungen",
+    "customSourcesDesc": "Erweiterungen aus dem Repository durchsuchen, installieren und aktualisieren.",
+    "repoModalTitle": "Repository-Einstellungen",
+    "repoModalSubtitle": "Benutzerdefinierte URL für das Community-Plugin-Manifest festlegen",
+    "repoUrlLabel": "Repository-Manifest-URL (JSON)",
+    "repoResetDefault": "Auf Standard zurücksetzen",
+    "repoSaveReload": "Speichern & Aktualisieren",
+    "categoryAll": "Alle Typen",
+    "categoryTranslators": "Übersetzer",
+    "categoryOcrEngines": "OCR-Engines",
+    "categorySpeechTts": "Sprache & TTS",
+    "categoryCustomScripts": "Benutzerdefinierte Skripte",
+    "installedTooltip": "Installiert (v{{version}})",
+    "installTooltip": "Erweiterung installieren",
+    "updateTooltip": "Auf v{{version}} aktualisieren"
   }
 }
