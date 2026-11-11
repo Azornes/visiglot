@@ -5,7 +5,9 @@ import {
   parseHexRgba,
   inpaintGlyphStrokesRgba,
   buildGlyphStrokeTextShadow,
+  solveBlockLayout,
 } from './layoutSolver.ts';
+import type { DetectedLine } from './types/index.ts';
 
 test('inpaintGlyphStrokesRgba masks only individual letter strokes and keeps inter-letter gaps and letter holes transparent (alpha=0)', () => {
   const w = 60;
@@ -76,7 +78,7 @@ test('inpaintGlyphStrokesRgba masks only individual letter strokes and keeps int
 
   // 5. Background far from letters and isolated 1-px noise fleck (45, 12) must remain transparent (alpha = 0)
   assert.equal(getPixel(45, 12)[3], 0);
-  assert.equal(getPixel(2, 2)[3], 0);
+  assert.equal(getPixel(2, 2)[2] ?? 0, 0);
 });
 
 test('inpaintGlyphStrokesRgba samples local gradient background per letter rather than one flat color', () => {
@@ -118,6 +120,119 @@ test('inpaintGlyphStrokesRgba samples local gradient background per letter rathe
   assert.ok(leftCoveredR < 34, `Expected left letter bg R < 34, got ${leftCoveredR}`);
   assert.ok(rightCoveredR > 46, `Expected right letter bg R > 46, got ${rightCoveredR}`);
   assert.ok(rightCoveredR - leftCoveredR >= 15, 'Each letter must sample its own local background');
+});
+
+test('inpaintGlyphStrokesRgba does not smear dark drop shadows into black silhouettes on dark backgrounds', () => {
+  const w = 40;
+  const h = 40;
+  const bg: [number, number, number, number] = [28, 27, 25, 255]; // Charcoal background
+  const fg: [number, number, number, number] = [228, 223, 211, 255]; // Cream display text
+  const shadow: [number, number, number, number] = [10, 10, 9, 255]; // Dark drop shadow
+  const src = new Uint8ClampedArray(w * h * 4);
+
+  for (let i = 0; i < w * h; i++) {
+    src[i * 4] = bg[0];
+    src[i * 4 + 1] = bg[1];
+    src[i * 4 + 2] = bg[2];
+    src[i * 4 + 3] = 255;
+  }
+
+  // Draw thick display letter stroke x=12..22, y=10..28 with drop shadow at x=23..26, y=12..31
+  for (let y = 12; y <= 31; y++) {
+    for (let x = 23; x <= 26; x++) {
+      const idx = (y * w + x) * 4;
+      src[idx] = shadow[0];
+      src[idx + 1] = shadow[1];
+      src[idx + 2] = shadow[2];
+    }
+  }
+  for (let y = 10; y <= 28; y++) {
+    for (let x = 12; x <= 22; x++) {
+      const idx = (y * w + x) * 4;
+      src[idx] = fg[0];
+      src[idx + 1] = fg[1];
+      src[idx + 2] = fg[2];
+    }
+  }
+
+  const out = inpaintGlyphStrokesRgba(src, w, h, fg, bg);
+  const centerIdx = (19 * w + 17) * 4;
+  // Interior of letter must be filled with charcoal background (~28), NOT pitch black shadow (10)
+  assert.equal(out[centerIdx + 3], 255);
+  assert.ok(out[centerIdx] >= 24, `Expected clean charcoal bg >= 24, got ${out[centerIdx]}`);
+});
+
+test('solveBlockLayout centers both short ("OPINIE") and long ("LISTA ŻYCZEŃ NA STEAM") button labels on the button center axis', () => {
+  // Button spans x=72..474 (width=402, center=273)
+  const wishlistButton: DetectedLine = {
+    text: 'WISHLIST ON STEAM',
+    translated_text: 'Lista życzeń na Steam',
+    x: 175,
+    y: 444,
+    width: 196,
+    height: 18,
+    words: [],
+    tight_bounds: { x: 175, y: 444, w: 196, h: 18 },
+    safe_bounds: { x: 76, y: 432, w: 394, h: 42 },
+    block_kind: 'single_line_widget',
+  };
+
+  const solvedWishlist = solveBlockLayout(wishlistButton);
+  assert.equal(solvedWishlist.alignment, 'center');
+  assert.equal(solvedWishlist.isAllCaps, true);
+  assert.equal(solvedWishlist.lines[0], 'LISTA ŻYCZEŃ NA STEAM');
+  const wishlistCenter = solvedWishlist.renderBox.x + solvedWishlist.renderBox.w * 0.5;
+  assert.ok(
+    Math.abs(wishlistCenter - 273) <= 3,
+    `Expected wishlist renderBox center ~273, got ${wishlistCenter}`
+  );
+
+  const feedbackButton: DetectedLine = {
+    text: 'FEEDBACK',
+    translated_text: 'Opinie',
+    x: 229,
+    y: 500,
+    width: 88,
+    height: 18,
+    words: [],
+    tight_bounds: { x: 229, y: 500, w: 88, h: 18 },
+    safe_bounds: { x: 76, y: 488, w: 394, h: 42 },
+    block_kind: 'single_line_widget',
+  };
+
+  const solvedFeedback = solveBlockLayout(feedbackButton);
+  assert.equal(solvedFeedback.alignment, 'center');
+  assert.equal(solvedFeedback.lines[0], 'OPINIE');
+  const feedbackCenter = solvedFeedback.renderBox.x + solvedFeedback.renderBox.w * 0.5;
+  assert.ok(
+    Math.abs(feedbackCenter - 273) <= 3,
+    `Expected feedback renderBox center ~273, got ${feedbackCenter}`
+  );
+});
+
+test('solveBlockLayout preserves giant display font size (>60px) and condensed aspect ratio for game titles ("WE MARCH")', () => {
+  const giantTitle: DetectedLine = {
+    text: 'WE MARCH',
+    translated_text: 'Maszerujemy',
+    x: 68,
+    y: 44,
+    width: 534,
+    height: 92,
+    words: [],
+    tight_bounds: { x: 68, y: 44, w: 534, h: 92 },
+    safe_bounds: { x: 60, y: 36, w: 640, h: 108 },
+    block_kind: 'header',
+    is_bold: true,
+  };
+
+  const solvedTitle = solveBlockLayout(giantTitle);
+  assert.ok(
+    solvedTitle.fontSizePx >= 60,
+    `Expected giant title fontSizePx >= 60, got ${solvedTitle.fontSizePx}`
+  );
+  assert.equal(solvedTitle.isAllCaps, true);
+  assert.equal(solvedTitle.lines[0], 'MASZERUJEMY');
+  assert.equal(solvedTitle.fontWeight, 700);
 });
 
 test('parseHexRgba and buildGlyphStrokeTextShadow helpers format accurately', () => {

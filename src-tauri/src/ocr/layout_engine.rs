@@ -368,7 +368,7 @@ pub fn group_lines_into_smart_blocks(img: &RgbaImage, lines: &mut Vec<DetectedLi
         // Calculate font size from median of individual line heights, NOT union height!
         single_line_heights.sort_unstable();
         let median_single_h = single_line_heights[single_line_heights.len() / 2];
-        let calculated_fs = ((median_single_h as f32) * 0.82).round().clamp(10.0, 72.0) as u32;
+        let calculated_fs = ((median_single_h as f32) * 0.82).round().clamp(10.0, 160.0) as u32;
         curr.font_size = curr.font_size.or(Some(calculated_fs));
         blocks.push(curr);
     }
@@ -590,11 +590,10 @@ fn smooth_inpainted_region(patch: &mut RgbaImage, mask: &[bool], w: u32, h: u32)
     }
 }
 
-/// Per-Letter Pixel-Exact Stroke-Mask Inpainting.
-/// Detects the exact contour of each individual letter (preserving gaps between letters and
-/// holes inside letters like 'O', 'g', 'ó', 'e'), replaces only the letter pixels with the
-/// local background color sampled immediately outside each stroke via Onion-Peel propagation,
-/// and sets `alpha = 0` (100% transparent) everywhere outside the detected letter strokes.
+/// Per-Letter Pixel-Exact Stroke-Mask Inpainting (Drop-Shadow & 3D-Extrusion Safe).
+/// Detects the exact contour of each individual letter (plus any attached 3D bevel or drop-shadow),
+/// replaces only the letter pixels with the clean local background color sampled outside the shadow/stroke
+/// via background-verified Onion-Peel propagation, and sets `alpha = 0` everywhere outside the letters.
 pub fn inpaint_stroke_patch_clean(
     img: &RgbaImage,
     tight: &Rect,
@@ -606,8 +605,8 @@ pub fn inpaint_stroke_patch_clean(
         return (*tight, RgbaImage::new(1, 1));
     }
 
-    // 1. Add 3px safe margin around tight OCR bounds to encompass glyph ascenders/descenders/diacritics & AA
-    let pad = 3.0;
+    // 1. Scale margin dynamically with glyph height (3px for normal UI text, up to 12px for giant 3D/shadowed display titles)
+    let pad = (tight.h * 0.12).clamp(3.0, 12.0);
     let x0 = (tight.x - pad).clamp(0.0, (img_w.saturating_sub(1)) as f32).round() as u32;
     let y0 = (tight.y - pad).clamp(0.0, (img_h.saturating_sub(1)) as f32).round() as u32;
     let x1 = (tight.x + tight.w + pad).clamp(0.0, img_w as f32).round() as u32;
@@ -640,16 +639,29 @@ pub fn inpaint_stroke_patch_clean(
     let fg = Rgba(fg_color);
     let bg = Rgba(bg_color);
     let fg_bg_dist = color_delta_sq(&fg, &bg).max(1.0);
+    let fg_luma = fg[0] as f32 * 0.299 + fg[1] as f32 * 0.587 + fg[2] as f32 * 0.114;
+    let bg_luma = bg[0] as f32 * 0.299 + bg[1] as f32 * 0.587 + bg[2] as f32 * 0.114;
+    let is_light_text_on_dark_bg = fg_luma > bg_luma + 35.0;
+    let is_display_header = tight.h > 32.0;
+
     let stroke_thresh = (fg_bg_dist * 0.12).max(52.0);
     let fringe_thresh = (fg_bg_dist * 0.045).max(24.0);
+    let shadow_luma_margin = if is_display_header { 2.0 } else { 8.0 };
+    let shadow_dist_min = if is_display_header { 6.0 } else { 36.0 };
 
-    // 2. Identify exact text stroke pixels for each individual letter
+    // 2. Identify exact text stroke, 3D extrusion, and attached dark drop-shadow pixels for each individual letter
     for y in 0..h {
         for x in 0..w {
             let px = work_patch.get_pixel(x, y);
+            let px_luma = px[0] as f32 * 0.299 + px[1] as f32 * 0.587 + px[2] as f32 * 0.114;
             let dist_bg = color_delta_sq(px, &bg);
             let dist_fg = color_delta_sq(px, &fg);
-            if dist_bg > stroke_thresh && (dist_fg <= dist_bg * 3.0 || dist_bg > 110.0) {
+            let is_dark_drop_shadow = is_light_text_on_dark_bg
+                && px_luma + shadow_luma_margin < bg_luma
+                && dist_bg > shadow_dist_min;
+            if (dist_bg > stroke_thresh && (dist_fg <= dist_bg * 3.0 || dist_bg > 110.0))
+                || is_dark_drop_shadow
+            {
                 raw_mask[(y * w + x) as usize] = true;
             }
         }
@@ -660,16 +672,17 @@ pub fn inpaint_stroke_patch_clean(
         &raw_mask,
         &work_patch,
         &bg,
-        (fg_bg_dist * 0.45).max(180.0),
+        (fg_bg_dist * 0.45).max(360.0),
         w,
         h,
     );
 
     // 3. Tight per-letter halo:
-    // - 1px dilation covers immediate subpixel AA / ClearType edge without bridging gaps between letters
-    // - Selective 2nd pixel ring covers only pixels that still deviate from background
-    let inner_mask = dilate_mask(&core_mask, w, h, 1);
-    let outer_candidates = dilate_mask(&inner_mask, w, h, 1);
+    // - 1px inner dilation for normal UI text (3px for tall >32px display titles with 3D extrusions & shadows)
+    // - Selective outer ring covers only pixels that still deviate from background
+    let inner_radius = if is_display_header { 3 } else { 1 };
+    let inner_mask = dilate_mask(&core_mask, w, h, inner_radius);
+    let outer_candidates = dilate_mask(&inner_mask, w, h, if is_display_header { 2 } else { 1 });
     let mut outer_fringe_mask = vec![false; total_px];
     let mut cover_mask = vec![false; total_px];
 
@@ -680,7 +693,10 @@ pub fn inpaint_stroke_patch_clean(
                 cover_mask[idx] = true;
             } else if outer_candidates[idx] {
                 let px = work_patch.get_pixel(x, y);
-                if color_delta_sq(px, &bg) > fringe_thresh {
+                let px_luma = px[0] as f32 * 0.299 + px[1] as f32 * 0.587 + px[2] as f32 * 0.114;
+                let is_shadow_fringe = is_light_text_on_dark_bg
+                    && px_luma + (if is_display_header { 1.5 } else { 5.0 }) < bg_luma;
+                if color_delta_sq(px, &bg) > fringe_thresh || is_shadow_fringe {
                     outer_fringe_mask[idx] = true;
                     cover_mask[idx] = true;
                 }
@@ -688,7 +704,8 @@ pub fn inpaint_stroke_patch_clean(
         }
     }
 
-    // 4. Onion-Peel Inpainting: propagates local background inward strictly from unmasked pixels around each letter
+    // 4. Shadow-Proof Onion-Peel Inpainting:
+    // Propagates clean local background inward from unmasked pixels around each letter.
     let mut active_mask = cover_mask.clone();
     let offsets = [
         (-1i32, 0i32, 2u32),
@@ -700,8 +717,9 @@ pub fn inpaint_stroke_patch_clean(
         (-1, 1, 1),
         (1, 1, 1),
     ];
+    let max_layers = (w.min(h) as usize).clamp(16, 96);
 
-    for _layer in 0..16 {
+    for _layer in 0..max_layers {
         let mut next_mask = active_mask.clone();
         let mut any_changed = false;
 
@@ -724,9 +742,14 @@ pub fn inpaint_stroke_patch_clean(
                         let n_idx = (ny as u32 * w + nx as u32) as usize;
                         if !active_mask[n_idx] {
                             let p = work_patch.get_pixel(nx as u32, ny as u32);
-                            r_sum += (p[0] as u32) * weight;
-                            g_sum += (p[1] as u32) * weight;
-                            b_sum += (p[2] as u32) * weight;
+                            let n_luma =
+                                p[0] as f32 * 0.299 + p[1] as f32 * 0.587 + p[2] as f32 * 0.114;
+                            let is_residual_shadow = is_light_text_on_dark_bg
+                                && n_luma + (if is_display_header { 1.5 } else { 6.0 }) < bg_luma;
+                            let sample_px = if is_residual_shadow { bg } else { *p };
+                            r_sum += (sample_px[0] as u32) * weight;
+                            g_sum += (sample_px[1] as u32) * weight;
+                            b_sum += (sample_px[2] as u32) * weight;
                             weight_sum += weight;
                         }
                     }
@@ -849,10 +872,10 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
                 140.0,
             ),
             BlockKind::SingleLineWidget => (
-                (tight.w * 0.20).clamp(12.0, 42.0), // UI widgets strictly contained within button bounds!
+                220.0, // Ray-cast up to 220px left/right to discover full button borders around short labels ("PLAY", "EXIT")
                 24.0,
             ),
-            BlockKind::Header => (100.0, 60.0),
+            BlockKind::Header => (220.0, 60.0),
             BlockKind::TableCell => (20.0, 20.0),
         };
         let safe = compute_safe_bounds(img, idx, &tight_bounds, Some(bg), max_expand_x, max_expand_y);
@@ -864,7 +887,11 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
             BlockKind::TableCell => OverflowAxis::None,
         };
 
-        let center_x = block.x as f32 + block.width as f32 * 0.5;
+        let center_x = tight.x + tight.w * 0.5;
+        let safe_center_x = safe.x + safe.w * 0.5;
+        let left_pad = (tight.x - safe.x).max(0.0);
+        let right_pad = (safe.x + safe.w - (tight.x + tight.w)).max(0.0);
+
         let has_horizontal_neighbor = tight_bounds.iter().enumerate().any(|(o_idx, other)| {
             if o_idx == idx {
                 return false;
@@ -873,11 +900,41 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
             vert_overlap >= 4.0
         });
 
+        // Invariant 1: Symmetric padding inside a detected button/pill container (`safe_bounds`)
+        let is_container_centered = !has_horizontal_neighbor
+            && kind != BlockKind::Paragraph
+            && left_pad >= 8.0
+            && right_pad >= 8.0
+            && (center_x - safe_center_x).abs() <= (safe.w * 0.08).max(16.0);
+
+        // Invariant 2: Vertically stacked menu buttons sharing a common horizontal center axis
+        // while having different word widths / left X coordinates (e.g. PLAY, WISHLIST ON STEAM, FEEDBACK, SETTINGS, EXIT)
+        let is_stack_centered = !has_horizontal_neighbor
+            && kind != BlockKind::Paragraph
+            && tight_bounds.iter().enumerate().any(|(o_idx, other)| {
+                if o_idx == idx {
+                    return false;
+                }
+                let vert_dist = if other.y > tight.y + tight.h {
+                    other.y - (tight.y + tight.h)
+                } else if tight.y > other.y + other.h {
+                    tight.y - (other.y + other.h)
+                } else {
+                    0.0
+                };
+                let other_center_x = other.x + other.w * 0.5;
+                vert_dist <= 95.0
+                    && (other.h - tight.h).abs() <= 14.0
+                    && (center_x - other_center_x).abs() <= 16.0
+                    && (tight.x - other.x).abs() >= 6.0
+            });
+
+        // Invariant 3: Centered relative to the whole screen/capture area
         let is_screen_centered = (center_x - img_w * 0.5).abs() < (img_w * 0.06).max(35.0)
             && !has_horizontal_neighbor
             && kind != BlockKind::Paragraph;
 
-        let alignment = if is_screen_centered {
+        let alignment = if is_container_centered || is_stack_centered || is_screen_centered {
             HorizontalAlign::Center
         } else {
             HorizontalAlign::Left

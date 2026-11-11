@@ -8,6 +8,9 @@ export interface SolvedLayout {
   lineHeightPx: number;
   fontStretchPct: number;
   letterSpacingEm: number;
+  fontWeight: number;
+  isAllCaps: boolean;
+  alignment: 'left' | 'center' | 'right';
 }
 
 interface TextMeasureContext {
@@ -129,8 +132,19 @@ export function breakLinesBalanced(
   return { lines, maxLineWidth };
 }
 
+function detectAllCapsSource(sourceText: string): boolean {
+  const letters = sourceText.match(/\p{L}/gu);
+  if (!letters || letters.length < 2) return false;
+  const uppers = sourceText.match(/\p{Lu}/gu);
+  return uppers !== null && uppers.length === letters.length;
+}
+
 export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): SolvedLayout {
-  const text = (line.translated_text || line.text || '').trim();
+  const sourceText = (line.text || '').trim();
+  const isAllCaps = detectAllCapsSource(sourceText);
+  const rawTranslated = (line.translated_text || line.text || '').trim();
+  const text = isAllCaps ? rawTranslated.toLocaleUpperCase() : rawTranslated;
+
   const tight: Rect = line.tight_bounds || {
     x: line.x,
     y: line.y,
@@ -144,16 +158,33 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
     h: tight.h + 20,
   };
 
-  const isBold = line.is_bold ?? false;
   const originalLineCount = line.line_count ?? 1;
-  const kind = line.block_kind ?? (originalLineCount > 1 || text.length >= 50 ? 'paragraph' : 'single_line_widget');
-  const alignment = line.alignment ?? 'left';
+  const singleLineH = tight.h / Math.max(1, originalLineCount);
+  const isBold = (line.is_bold ?? false) || singleLineH >= 28;
+  const kind =
+    line.block_kind ??
+    (originalLineCount > 1 || text.length >= 50
+      ? 'paragraph'
+      : singleLineH >= 26
+        ? 'header'
+        : 'single_line_widget');
 
   // Alignment-aware maximum horizontal expansion inside safe_bounds
   const leftSlack = Math.max(0, tight.x - safe.x);
   const rightSlack = Math.max(0, safe.x + safe.w - (tight.x + tight.w));
+  const tightCenterX = tight.x + tight.w * 0.5;
+  const safeCenterX = safe.x + safe.w * 0.5;
+  const isSymmetricInSafe =
+    kind !== 'paragraph' &&
+    leftSlack >= 8 &&
+    rightSlack >= 8 &&
+    Math.abs(tightCenterX - safeCenterX) <= Math.max(16, safe.w * 0.08);
 
-  // Determine if this is a bounded button, pill, chip, or widget
+  const alignment: 'left' | 'center' | 'right' =
+    line.alignment ?? (isSymmetricInSafe ? 'center' : 'left');
+  const centerAnchorX = isSymmetricInSafe ? safeCenterX : tightCenterX;
+
+  // Determine if this is a bounded left-aligned button, pill, chip, or widget
   const isButtonOrWidget =
     kind === 'single_line_widget' &&
     (tight.h <= 40 || line.text.length < 35);
@@ -163,38 +194,60 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
     // Multi-line paragraphs must preserve the original reading column width (tight.w)
     // so that text wraps into balanced lines instead of stretching into an unreadable single line!
     maxAllowedW = Math.max(tight.w, Math.min(tight.w * 1.05, safe.w));
-  } else if (isButtonOrWidget) {
-    // Buttons, pills, chips, and bounded UI widgets:
-    // Strictly contain expansion within the button's physical boundaries (max +15% of width or +12px)
-    // so translated text never spills over button borders or into neighboring icons (e.g. arrow, chevron)!
-    const maxButtonSlack = Math.min(rightSlack, Math.max(8, tight.w * 0.15));
-    maxAllowedW = tight.w + maxButtonSlack;
   } else if (alignment === 'center') {
-    maxAllowedW = tight.w + 2 * Math.min(leftSlack, rightSlack);
+    // Centered buttons/headers use the full symmetric container span inside `safe_bounds`
+    const symmetricSpan =
+      2 *
+      Math.min(
+        Math.max(0, centerAnchorX - safe.x),
+        Math.max(0, safe.x + safe.w - centerAnchorX)
+      );
+    maxAllowedW =
+      symmetricSpan > tight.w
+        ? Math.min(safe.w, Math.max(tight.w, symmetricSpan - 8))
+        : Math.max(tight.w, safe.w);
+  } else if (isButtonOrWidget) {
+    // Left-aligned pills, chips, and compact widgets with potential right-side icons
+    const maxButtonSlack = Math.min(rightSlack, Math.max(12, tight.w * 0.25));
+    maxAllowedW = tight.w + maxButtonSlack;
   } else if (alignment === 'left') {
-    maxAllowedW = tight.w + Math.min(rightSlack, 60);
+    maxAllowedW = tight.w + Math.min(rightSlack, Math.max(60, tight.w * 0.35));
   } else if (alignment === 'right') {
-    maxAllowedW = tight.w + Math.min(leftSlack, 60);
+    maxAllowedW = tight.w + Math.min(leftSlack, Math.max(60, tight.w * 0.35));
   }
 
   maxAllowedW = Math.max(tight.w, Math.min(maxAllowedW, safe.w));
   // For paragraphs, allow vertical expansion downwards into obstacle-free safe area
-  const maxAllowedH = kind === 'paragraph'
-    ? Math.max(tight.h * 1.6, safe.h)
-    : Math.max(tight.h * 1.35, safe.h);
+  const maxAllowedH =
+    kind === 'paragraph'
+      ? Math.max(tight.h * 1.6, safe.h)
+      : Math.max(tight.h * 1.35, safe.h);
 
-  // Single-line only for short widgets / buttons
+  // Single-line preferred for single-line widgets and single-line headers
   const isSingleLinePreferred =
     originalLineCount === 1 &&
     kind !== 'paragraph' &&
-    text.length < 45 &&
+    text.length < 48 &&
     !text.includes('\n');
 
-  // Base font size: strictly based on backend-measured font size or single line height!
-  const singleLineH = tight.h / Math.max(1, originalLineCount);
-  const detectedFs = line.font_size ?? Math.round(singleLineH * 0.82);
-  const baseSize = Math.max(10, Math.min(36, detectedFs + fontSizeOffset));
-  const baseLhRatio = 1.22;
+  // Reconstruct original font size from backend-measured cap height or physical line height (up to 160px for display titles)
+  const heightDerivedFs = Math.round(singleLineH * (singleLineH >= 36 ? 0.92 : 0.82));
+  const detectedFs =
+    line.font_size && line.font_size >= heightDerivedFs * 0.75
+      ? line.font_size
+      : heightDerivedFs;
+  const baseSize = Math.max(10, Math.min(160, detectedFs + fontSizeOffset));
+  const baseLhRatio = singleLineH >= 36 ? 1.05 : 1.22;
+
+  // Estimate original font condensation (font-stretch) and weight from physical OCR character aspect ratio
+  const sourceCharCount = Math.max(1, sourceText.length);
+  const avgSourceCharW = tight.w / sourceCharCount;
+  const charAspectRatio = avgSourceCharW / Math.max(1, singleLineH);
+  const preferredStretchPct =
+    originalLineCount === 1 && isAllCaps && charAspectRatio < 0.56
+      ? Math.max(76, Math.min(96, Math.round((charAspectRatio / 0.56) * 100)))
+      : 100;
+  const fontWeight = singleLineH >= 36 || (isBold && isAllCaps) ? 700 : isBold ? 600 : 400;
 
   const words = text.split(/\s+/);
 
@@ -235,29 +288,59 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
     };
   };
 
-  // TIER 1: Original Font Size (100% width)
-  let attempt = evaluateCandidate(baseSize, 100, 0, baseLhRatio);
+  // TIER 1: Original Font Size at reconstructed condensation (`preferredStretchPct`)
+  let attempt = evaluateCandidate(baseSize, preferredStretchPct, 0, baseLhRatio);
   if (attempt.fits) {
-    return finalizeLayout(tight, safe, maxAllowedW, alignment, attempt, baseSize, 100, 0, isBold, isSingleLinePreferred);
+    return finalizeLayout(
+      tight,
+      safe,
+      maxAllowedW,
+      alignment,
+      centerAnchorX,
+      attempt,
+      baseSize,
+      preferredStretchPct,
+      0,
+      isBold,
+      fontWeight,
+      isAllCaps,
+      isSingleLinePreferred
+    );
   }
 
-  // TIER 2: Variable Font Width (wdth: 92% -> 82%) + subtle tracking
-  for (const stretch of [92, 86, 82]) {
+  // TIER 2: Variable Font Width (wdth: 92% -> 76%) + subtle tracking
+  for (const stretch of [92, 86, 80, 76]) {
+    if (stretch >= preferredStretchPct) continue;
     attempt = evaluateCandidate(baseSize, stretch, -0.02, baseLhRatio * 0.95);
     if (attempt.fits) {
-      return finalizeLayout(tight, safe, maxAllowedW, alignment, attempt, baseSize, stretch, -0.02, isBold, isSingleLinePreferred);
+      return finalizeLayout(
+        tight,
+        safe,
+        maxAllowedW,
+        alignment,
+        centerAnchorX,
+        attempt,
+        baseSize,
+        stretch,
+        -0.02,
+        isBold,
+        fontWeight,
+        isAllCaps,
+        isSingleLinePreferred
+      );
     }
   }
 
-  // TIER 3: Binary Search on Font Size (down to 55% of baseSize, min 8.5px, so buttons NEVER overflow!)
+  // TIER 3: Binary Search on Font Size (down to 55% of baseSize, min 8.5px, so buttons/headers NEVER overflow!)
+  const condensedStretch = Math.min(preferredStretchPct, 82);
   let low = Math.max(8.5, baseSize * 0.55);
   let high = baseSize;
   let bestSize = low;
-  let bestEval = evaluateCandidate(low, 82, -0.025, 1.12);
+  let bestEval = evaluateCandidate(low, condensedStretch, -0.025, 1.12);
 
   for (let iter = 0; iter < 6; iter++) {
     const mid = (low + high) * 0.5;
-    const cand = evaluateCandidate(mid, 82, -0.025, 1.12);
+    const cand = evaluateCandidate(mid, condensedStretch, -0.025, 1.12);
     if (cand.fits) {
       bestSize = mid;
       bestEval = cand;
@@ -267,7 +350,21 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
     }
   }
 
-  return finalizeLayout(tight, safe, maxAllowedW, alignment, bestEval, bestSize, 82, -0.025, isBold, isSingleLinePreferred);
+  return finalizeLayout(
+    tight,
+    safe,
+    maxAllowedW,
+    alignment,
+    centerAnchorX,
+    bestEval,
+    bestSize,
+    condensedStretch,
+    -0.025,
+    isBold,
+    fontWeight,
+    isAllCaps,
+    isSingleLinePreferred
+  );
 }
 
 function finalizeLayout(
@@ -275,19 +372,25 @@ function finalizeLayout(
   safe: Rect,
   maxAllowedW: number,
   alignment: 'left' | 'center' | 'right',
+  centerAnchorX: number,
   evalResult: { lines: string[]; usedW: number; usedH: number; lineHeightPx: number },
   solvedFontSizePx: number,
   fontStretchPct: number,
   letterSpacingEm: number,
   isBold: boolean,
+  fontWeight: number,
+  isAllCaps: boolean,
   isSingleLine: boolean
 ): SolvedLayout {
   // Generous cushion (up to maxAllowedW) so subpixel rendering in webview never clips
-  const targetW = Math.min(maxAllowedW, Math.max(tight.w, evalResult.usedW + 4));
+  const targetW =
+    alignment === 'center'
+      ? Math.min(maxAllowedW, Math.max(tight.w, evalResult.usedW + 8))
+      : Math.min(maxAllowedW, Math.max(tight.w, evalResult.usedW + 4));
 
   let x = tight.x;
   if (alignment === 'center') {
-    x = Math.max(safe.x, tight.x + tight.w * 0.5 - targetW * 0.5);
+    x = Math.max(safe.x, centerAnchorX - targetW * 0.5);
   } else if (alignment === 'right') {
     x = Math.max(safe.x, tight.x + tight.w - targetW);
   } else {
@@ -296,14 +399,16 @@ function finalizeLayout(
   }
 
   const topTrim = getTopTrimOffsetPx(solvedFontSizePx, isBold);
-  const y = Math.max(0, Math.round(tight.y - topTrim));
+  const y = isSingleLine
+    ? Math.max(0, Math.round(tight.y + (tight.h - evalResult.usedH) * 0.5 - topTrim * 0.35))
+    : Math.max(0, Math.round(tight.y - topTrim));
 
   return {
     renderBox: {
       x: Math.max(0, Math.round(x)),
       y,
       w: Math.round(targetW),
-      h: Math.round(evalResult.usedH),
+      h: Math.round(Math.max(tight.h, evalResult.usedH)),
     },
     maxAllowedW: Math.round(maxAllowedW),
     lines: evalResult.lines,
@@ -311,6 +416,9 @@ function finalizeLayout(
     lineHeightPx: isSingleLine ? Math.round(solvedFontSizePx) : evalResult.lineHeightPx,
     fontStretchPct,
     letterSpacingEm,
+    fontWeight,
+    isAllCaps,
+    alignment,
   };
 }
 
@@ -376,9 +484,9 @@ function dilateBinaryMask(mask: Uint8Array, w: number, h: number, radius: number
 }
 
 /**
- * Per-letter pixel-exact stroke detection and local background inpainting.
- * Detects each individual letter's strokes, fills them with the immediate surrounding
- * background color via Onion-Peel propagation, and sets `alpha = 0` everywhere outside
+ * Per-letter pixel-exact stroke detection and local background inpainting (Drop-Shadow & 3D-Extrusion Safe).
+ * Detects each individual letter's strokes (and attached 3D bevels/shadows), fills them with the clean
+ * surrounding background color via Onion-Peel propagation, and sets `alpha = 0` everywhere outside
  * the detected letter strokes (leaving inter-letter spaces and hollow letter interiors transparent).
  */
 export function inpaintGlyphStrokesRgba(
@@ -396,19 +504,32 @@ export function inpaintGlyphStrokesRgba(
     1,
     colorDeltaSq(fgColor[0], fgColor[1], fgColor[2], bgColor[0], bgColor[1], bgColor[2])
   );
+  const fgLuma = fgColor[0] * 0.299 + fgColor[1] * 0.587 + fgColor[2] * 0.114;
+  const bgLuma = bgColor[0] * 0.299 + bgColor[1] * 0.587 + bgColor[2] * 0.114;
+  const isLightTextOnDarkBg = fgLuma > bgLuma + 35;
+  const isDisplayHeader = h > 36;
+
   const strokeThresh = Math.max(52, fgBgDist * 0.12);
   const fringeThresh = Math.max(24, fgBgDist * 0.045);
-  const strongDistSq = Math.max(180, fgBgDist * 0.45);
+  const strongDistSq = Math.max(360, fgBgDist * 0.45);
+  const shadowLumaMargin = isDisplayHeader ? 2.0 : 8.0;
+  const shadowDistMin = isDisplayHeader ? 6 : 36;
 
-  // 1. Detect individual letter stroke pixels
+  // 1. Detect individual letter stroke, 3D extrusion, and attached dark drop-shadow pixels
   for (let i = 0; i < totalPx; i++) {
     const p = i * 4;
     const r = work[p];
     const g = work[p + 1];
     const b = work[p + 2];
+    const pxLuma = r * 0.299 + g * 0.587 + b * 0.114;
     const distBg = colorDeltaSq(r, g, b, bgColor[0], bgColor[1], bgColor[2]);
     const distFg = colorDeltaSq(r, g, b, fgColor[0], fgColor[1], fgColor[2]);
-    if (distBg > strokeThresh && (distFg <= distBg * 3.0 || distBg > 110)) {
+    const isDarkDropShadow =
+      isLightTextOnDarkBg && pxLuma + shadowLumaMargin < bgLuma && distBg > shadowDistMin;
+    if (
+      (distBg > strokeThresh && (distFg <= distBg * 3.0 || distBg > 110)) ||
+      isDarkDropShadow
+    ) {
       rawMask[i] = 1;
     }
   }
@@ -449,8 +570,9 @@ export function inpaintGlyphStrokesRgba(
   }
 
   // 3. Tight per-letter halo (1px inner AA dilation + selective 2nd pixel AA fringe)
-  const innerMask = dilateBinaryMask(coreMask, w, h, 1);
-  const outerCandidates = dilateBinaryMask(innerMask, w, h, 1);
+  const innerRadius = isDisplayHeader ? 3 : 1;
+  const innerMask = dilateBinaryMask(coreMask, w, h, innerRadius);
+  const outerCandidates = dilateBinaryMask(innerMask, w, h, isDisplayHeader ? 2 : 1);
   const outerFringeMask = new Uint8Array(totalPx);
   const coverMask = new Uint8Array(totalPx);
 
@@ -459,22 +581,21 @@ export function inpaintGlyphStrokesRgba(
       coverMask[i] = 1;
     } else if (outerCandidates[i]) {
       const p = i * 4;
-      const distBg = colorDeltaSq(
-        work[p],
-        work[p + 1],
-        work[p + 2],
-        bgColor[0],
-        bgColor[1],
-        bgColor[2]
-      );
-      if (distBg > fringeThresh) {
+      const r = work[p];
+      const g = work[p + 1];
+      const b = work[p + 2];
+      const pxLuma = r * 0.299 + g * 0.587 + b * 0.114;
+      const distBg = colorDeltaSq(r, g, b, bgColor[0], bgColor[1], bgColor[2]);
+      const isShadowFringe =
+        isLightTextOnDarkBg && pxLuma + (isDisplayHeader ? 1.5 : 5.0) < bgLuma;
+      if (distBg > fringeThresh || isShadowFringe) {
         outerFringeMask[i] = 1;
         coverMask[i] = 1;
       }
     }
   }
 
-  // 4. Onion-Peel propagation strictly from unmasked background pixels surrounding each letter
+  // 4. Shadow-Proof Onion-Peel propagation strictly from unmasked background pixels surrounding each letter
   const activeMask = new Uint8Array(coverMask);
   const offsets: Array<[number, number, number]> = [
     [-1, 0, 2],
@@ -486,8 +607,9 @@ export function inpaintGlyphStrokesRgba(
     [-1, 1, 1],
     [1, 1, 1],
   ];
+  const maxLayers = Math.max(16, Math.min(96, Math.min(w, h)));
 
-  for (let layer = 0; layer < 16; layer++) {
+  for (let layer = 0; layer < maxLayers; layer++) {
     const nextMask = new Uint8Array(activeMask);
     let anyChanged = false;
 
@@ -508,9 +630,19 @@ export function inpaintGlyphStrokesRgba(
             const nIdx = ny * w + nx;
             if (!activeMask[nIdx]) {
               const np = nIdx * 4;
-              rSum += work[np] * weight;
-              gSum += work[np + 1] * weight;
-              bSum += work[np + 2] * weight;
+              const nr = work[np];
+              const ng = work[np + 1];
+              const nb = work[np + 2];
+              const nLuma = nr * 0.299 + ng * 0.587 + nb * 0.114;
+              const isResidualShadow =
+                isLightTextOnDarkBg &&
+                nLuma + (isDisplayHeader ? 1.5 : 6.0) < bgLuma;
+              const sr = isResidualShadow ? bgColor[0] : nr;
+              const sg = isResidualShadow ? bgColor[1] : ng;
+              const sb = isResidualShadow ? bgColor[2] : nb;
+              rSum += sr * weight;
+              gSum += sg * weight;
+              bSum += sb * weight;
               wSum += weight;
             }
           }
@@ -584,8 +716,9 @@ export function inpaintGlyphStrokesRgba(
 /**
  * Builds a tight per-character contour halo shadow using the local background color
  * so rendered glyphs cover only their own letter outlines without any rectangular box.
+ * For giant display titles (`fontSizePx >= 48`), appends a subtle 3D block extrusion & drop shadow.
  */
-export function buildGlyphStrokeTextShadow(bgColor: string): string {
+export function buildGlyphStrokeTextShadow(bgColor: string, fontSizePx = 16): string {
   const offsets: Array<[number, number]> = [
     [-1, 0],
     [1, 0],
@@ -600,6 +733,10 @@ export function buildGlyphStrokeTextShadow(bgColor: string): string {
     [0, -1.5],
     [0, 1.5],
   ];
-  return offsets.map(([dx, dy]) => `${dx}px ${dy}px 0 ${bgColor}`).join(', ');
+  const baseHalo = offsets.map(([dx, dy]) => `${dx}px ${dy}px 0 ${bgColor}`).join(', ');
+  if (fontSizePx >= 48) {
+    return `${baseHalo}, 0 4px 0 rgba(135, 130, 120, 0.85), 0 7px 14px rgba(0, 0, 0, 0.55)`;
+  }
+  return baseHalo;
 }
 
