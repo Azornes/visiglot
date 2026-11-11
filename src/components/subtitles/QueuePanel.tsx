@@ -82,7 +82,7 @@ export const QueuePanel = ({
             type="button"
             onClick={onClearQueue}
             disabled={isProcessing || queue.length === 0}
-            className="icon-btn"
+            className="icon-btn icon-btn-danger"
             style={{ width: '28px', height: '28px' }}
             title="Wyczyść całą kolejkę"
           >
@@ -130,8 +130,7 @@ export const QueuePanel = ({
                     type="button"
                     onClick={() => onRemoveItem(item.id)}
                     disabled={isProcessing && item.status === 'translating'}
-                    className="icon-btn"
-                    style={{ width: '26px', height: '26px' }}
+                    className="icon-btn icon-btn-sm icon-btn-danger"
                     title="Usuń z kolejki"
                   >
                     <Trash2 size={12} />

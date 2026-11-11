@@ -2600,8 +2600,7 @@ export const OcrView = ({
                 <button
                   type="button"
                   onClick={handleSwapTexts}
-                  className="icon-btn"
-                  style={{ width: '26px', height: '26px' }}
+                  className="icon-btn icon-btn-sm icon-btn-accent"
                   title={t('tooltips.swapTexts')}
                 >
                   <ArrowRightLeft size={12} color="var(--accent)" />
@@ -2611,19 +2610,17 @@ export const OcrView = ({
               <button
                 type="button"
                 onClick={toggleVoiceRecording}
-                className={`icon-btn ${isRecording ? 'text-red-500 bg-red-500/15 border border-red-500/40 animate-pulse' : ''}`}
-                style={{ width: '26px', height: '26px' }}
+                className={`icon-btn icon-btn-sm ${isRecording ? 'icon-btn-danger active animate-pulse' : 'icon-btn-danger'}`}
                 title={isRecording ? t('tooltips.stopRecording') : t('tooltips.startRecording')}
               >
-                {isRecording ? <MicOff size={12} color="#ef4444" /> : <Mic size={12} />}
+                {isRecording ? <MicOff size={12} color="var(--c-errored)" /> : <Mic size={12} />}
               </button>
 
               <button
                 type="button"
                 onClick={() => speakText(ocrText, settings.translation.source_language, settings.tts)}
                 disabled={!ocrText.trim()}
-                className="icon-btn"
-                style={{ width: '26px', height: '26px' }}
+                className="icon-btn icon-btn-sm icon-btn-info"
                 title={t('tooltips.readAloud')}
               >
                 <Volume2 size={12} />
@@ -2633,12 +2630,12 @@ export const OcrView = ({
                 type="button"
                 onClick={() => copyToClipboard(ocrText, 'ocr')}
                 disabled={!ocrText.trim()}
-                className="icon-btn"
-                style={{ width: 'auto', minWidth: '26px', height: '26px', padding: isCopied('ocr') ? '0 5px' : undefined }}
+                className={`icon-btn icon-btn-sm icon-btn-success ${isCopied('ocr') ? 'active' : ''}`}
+                style={isCopied('ocr') ? { width: 'auto', padding: '0 6px' } : undefined}
                 title={t('tooltips.copyToClipboard')}
               >
                 {isCopied('ocr') ? (
-                  <span className="copied-badge text-[10px]">
+                  <span className="copied-badge">
                     <Check size={10} /> Skopiowano
                   </span>
                 ) : (
@@ -2659,8 +2656,7 @@ export const OcrView = ({
                   }
                 }}
                 disabled={!ocrText}
-                className="icon-btn"
-                style={{ width: '26px', height: '26px' }}
+                className="icon-btn icon-btn-sm icon-btn-accent"
                 title={t('tooltips.cleanTextFilters')}
               >
                 <Sparkles size={12} color="var(--accent)" />
@@ -2673,8 +2669,7 @@ export const OcrView = ({
                   setMultiOcrResults([]);
                 }}
                 disabled={!ocrText && multiOcrResults.length === 0}
-                className="icon-btn"
-                style={{ width: '26px', height: '26px' }}
+                className="icon-btn icon-btn-sm icon-btn-danger"
                 title={t('tooltips.clearOcrText')}
               >
                 <Trash2 size={12} />
@@ -2909,8 +2904,7 @@ export const OcrView = ({
                 type="button"
                 onClick={() => speakText(translatedText, settings.translation.target_language, settings.tts)}
                 disabled={!translatedText.trim()}
-                className="icon-btn"
-                style={{ width: '26px', height: '26px' }}
+                className="icon-btn icon-btn-sm icon-btn-info"
                 title={t('tooltips.readAloud')}
               >
                 <Volume2 size={12} />
@@ -2920,12 +2914,12 @@ export const OcrView = ({
                 type="button"
                 onClick={() => copyToClipboard(translatedText, 'trans')}
                 disabled={!translatedText.trim()}
-                className="icon-btn"
-                style={{ width: 'auto', minWidth: '26px', height: '26px', padding: isCopied('trans') ? '0 5px' : undefined }}
+                className={`icon-btn icon-btn-sm icon-btn-success ${isCopied('trans') ? 'active' : ''}`}
+                style={isCopied('trans') ? { width: 'auto', padding: '0 6px' } : undefined}
                 title={t('tooltips.copyToClipboard')}
               >
                 {isCopied('trans') ? (
-                  <span className="copied-badge text-[10px]">
+                  <span className="copied-badge">
                     <Check size={10} /> Skopiowano
                   </span>
                 ) : (
@@ -2940,9 +2934,8 @@ export const OcrView = ({
                   setMultiResults([]);
                 }}
                 disabled={!translatedText && multiResults.length === 0}
-                className="icon-btn"
-                style={{ width: '26px', height: '26px' }}
-                title="Wyczyść tłumaczenie"
+                className="icon-btn icon-btn-sm icon-btn-danger"
+                title={t('tooltips.clearTranslatedText')}
               >
                 <Trash2 size={12} />
               </button>
