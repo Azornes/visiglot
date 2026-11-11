@@ -5,7 +5,9 @@ use tauri::State;
 
 #[tauri::command]
 pub fn get_settings(settings_state: State<'_, Arc<SettingsManager>>) -> AppSettings {
-    settings_state.get()
+    let settings = settings_state.get();
+    sync_measured_benchmarks_to_repo_files(&settings);
+    settings
 }
 
 #[tauri::command]
@@ -15,8 +17,149 @@ pub fn save_settings(
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
     settings_state.save(settings.clone())?;
+    sync_measured_benchmarks_to_repo_files(&settings);
     crate::update_global_shortcuts(&app, &settings);
     Ok(())
+}
+
+/// Automatically merges any `user_pc_live` benchmark measurements stored in
+/// `settings.plugin_configs["visiglot_measured_benchmarks"]["json"]` directly into
+/// the repository's `src/data/measuredTranslatorRaw.json` and `src/data/measuredOcrRaw.json`
+/// files whenever running in a development / repository checkout.
+fn sync_measured_benchmarks_to_repo_files(settings: &AppSettings) {
+    let Some(raw_json) = settings
+        .plugin_configs
+        .get("visiglot_measured_benchmarks")
+        .and_then(|cfg| cfg.get("json"))
+    else {
+        return;
+    };
+
+    if raw_json.trim().is_empty() {
+        return;
+    }
+
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(raw_json) else {
+        return;
+    };
+
+    let candidate_dirs = [
+        std::path::PathBuf::from("src/data"),
+        std::path::PathBuf::from("../src/data"),
+    ];
+
+    let Some(data_dir) = candidate_dirs.into_iter().find(|d| d.is_dir()) else {
+        return;
+    };
+
+    if let Some(incoming_translators) = parsed.get("translators").and_then(|v| v.as_object()) {
+        let tr_path = data_dir.join("measuredTranslatorRaw.json");
+        merge_and_write_benchmark_map(&tr_path, incoming_translators, "samples");
+    }
+
+    if let Some(incoming_ocr) = parsed.get("ocr").and_then(|v| v.as_object()) {
+        let ocr_path = data_dir.join("measuredOcrRaw.json");
+        merge_and_write_benchmark_map(&ocr_path, incoming_ocr, "scenes");
+    }
+}
+
+fn merge_and_write_benchmark_map(
+    file_path: &std::path::Path,
+    incoming_map: &serde_json::Map<String, serde_json::Value>,
+    sub_items_key: &str,
+) {
+    let mut current_map: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(file_path)
+        .ok()
+        .and_then(|content| serde_json::from_str(&content).ok())
+        .unwrap_or_default();
+
+    let mut changed = false;
+
+    for (engine_id, incoming_val) in incoming_map {
+        let Some(incoming_obj) = incoming_val.as_object() else {
+            continue;
+        };
+
+        let incoming_tested = incoming_obj
+            .get("tested")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let is_user_pc = incoming_obj
+            .get("testedInEnvironment")
+            .and_then(|v| v.as_str())
+            == Some("user_pc_live");
+
+        match current_map.get(engine_id).and_then(|v| v.as_object()).cloned() {
+            None => {
+                current_map.insert(engine_id.clone(), incoming_val.clone());
+                changed = true;
+            }
+            Some(existing_obj) => {
+                let existing_tested = existing_obj
+                    .get("tested")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let existing_is_user_pc = existing_obj
+                    .get("testedInEnvironment")
+                    .and_then(|v| v.as_str())
+                    == Some("user_pc_live");
+
+                // Never overwrite a working (tested=true) engine with a failed (tested=false) run
+                if existing_tested && !incoming_tested {
+                    continue;
+                }
+
+                let should_update = if incoming_tested && !existing_tested {
+                    true
+                } else if is_user_pc && !existing_is_user_pc {
+                    true
+                } else if is_user_pc == existing_is_user_pc {
+                    let existing_count = existing_obj
+                        .get(sub_items_key)
+                        .and_then(|v| v.as_object())
+                        .map(|m| m.len())
+                        .unwrap_or(0);
+                    let incoming_count = incoming_obj
+                        .get(sub_items_key)
+                        .and_then(|v| v.as_object())
+                        .map(|m| m.len())
+                        .unwrap_or(0);
+                    incoming_count >= existing_count
+                } else {
+                    false
+                };
+
+                if should_update {
+                    let mut merged_obj = incoming_obj.clone();
+                    // Preserve any existing sub-items (samples/scenes) not present in incoming_obj
+                    if let (Some(existing_sub), Some(incoming_sub)) = (
+                        existing_obj.get(sub_items_key).and_then(|v| v.as_object()),
+                        incoming_obj.get(sub_items_key).and_then(|v| v.as_object()),
+                    ) {
+                        let mut combined_sub = existing_sub.clone();
+                        for (k, v) in incoming_sub {
+                            combined_sub.insert(k.clone(), v.clone());
+                        }
+                        merged_obj.insert(
+                            sub_items_key.to_string(),
+                            serde_json::Value::Object(combined_sub),
+                        );
+                    }
+                    let merged_val = serde_json::Value::Object(merged_obj);
+                    if current_map.get(engine_id) != Some(&merged_val) {
+                        current_map.insert(engine_id.clone(), merged_val);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if changed {
+        if let Ok(pretty) = serde_json::to_string_pretty(&current_map) {
+            let _ = std::fs::write(file_path, format!("{pretty}\n"));
+        }
+    }
 }
 
 #[tauri::command]
