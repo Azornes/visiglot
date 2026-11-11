@@ -366,6 +366,33 @@ test('getTranslatorInfo returns rich details and supported languages', () => {
   assert.equal(disabled.supportedLanguages.length, 0);
 });
 
+test('getTranslatorInfo extracts rich metadata from dynamic extension manifest', () => {
+  const dynamicExt = {
+    id: 'my_custom_service',
+    name: 'Mój Custom Silnik',
+    version: '2.1.0',
+    description: 'Niezależny scraper zoptymalizowany pod gry RPG',
+    author: 'Tester',
+    enabled: true,
+    priority: 80,
+    specialization: 'Specjalizacja RPG',
+    highlights: ['Zaleta A', 'Zaleta B'],
+    proTip: 'Najlepiej działa z grami tekstowymi.',
+    bestFor: ['Dialogi RPG'],
+    weaknesses: ['Wymaga sieci'],
+    supportedLanguages: ['en', 'pl'],
+    path: '/path/to/ext',
+  };
+
+  const info = getTranslatorInfo('my_custom_service', dynamicExt);
+  assert.equal(info.name, 'Mój Custom Silnik');
+  assert.equal(info.specializationBadge, 'Specjalizacja RPG');
+  assert.deepEqual(info.highlights, ['Zaleta A', 'Zaleta B']);
+  assert.equal(info.proTip, 'Najlepiej działa z grami tekstowymi.');
+  assert.equal(info.supportedLanguages.length, 2);
+  assert.equal(info.badge, 'JS v2.1.0');
+});
+
 test('buildSpeechSelectGroups builds default groups with standard engines', () => {
   const groups = buildSpeechSelectGroups();
   assert.ok(groups.length >= 2);

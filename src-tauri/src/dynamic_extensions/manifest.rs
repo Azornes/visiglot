@@ -22,12 +22,26 @@ pub struct DynamicExtensionManifest {
     pub config_schema: Option<Vec<serde_json::Value>>,
     #[serde(default)]
     pub permissions: Option<Vec<String>>,
-    #[serde(default, alias = "manifest_uri", alias = "manifestURI")]
+    #[serde(default)]
     pub manifest_uri: Option<String>,
     #[serde(default)]
     pub payload: Option<String>,
     #[serde(default, alias = "payload_uri", alias = "payloadURI")]
     pub payload_uri: Option<String>,
+    #[serde(default)]
+    pub specialization: Option<String>,
+    #[serde(default)]
+    pub highlights: Option<Vec<String>>,
+    #[serde(default, alias = "pro_tip", alias = "proTip")]
+    pub pro_tip: Option<String>,
+    #[serde(default, alias = "best_for", alias = "bestFor")]
+    pub best_for: Option<Vec<String>>,
+    #[serde(default)]
+    pub weaknesses: Option<Vec<String>>,
+    #[serde(default, alias = "execution_type", alias = "executionType")]
+    pub execution_type: Option<String>,
+    #[serde(default, alias = "category_label", alias = "categoryLabel")]
+    pub category_label: Option<String>,
 }
 
 fn default_version() -> String {
@@ -59,6 +73,20 @@ pub struct DynamicExtensionInfo {
     pub permissions: Option<Vec<String>>,
     #[serde(default)]
     pub manifest_uri: Option<String>,
+    #[serde(default)]
+    pub specialization: Option<String>,
+    #[serde(default)]
+    pub highlights: Option<Vec<String>>,
+    #[serde(default)]
+    pub pro_tip: Option<String>,
+    #[serde(default)]
+    pub best_for: Option<Vec<String>>,
+    #[serde(default)]
+    pub weaknesses: Option<Vec<String>>,
+    #[serde(default)]
+    pub execution_type: Option<String>,
+    #[serde(default)]
+    pub category_label: Option<String>,
     pub path: String,
 }
 
@@ -76,6 +104,13 @@ impl DynamicExtensionInfo {
             config_schema: manifest.config_schema.clone(),
             permissions: manifest.permissions.clone(),
             manifest_uri: manifest.manifest_uri.clone(),
+            specialization: manifest.specialization.clone(),
+            highlights: manifest.highlights.clone(),
+            pro_tip: manifest.pro_tip.clone(),
+            best_for: manifest.best_for.clone(),
+            weaknesses: manifest.weaknesses.clone(),
+            execution_type: manifest.execution_type.clone(),
+            category_label: manifest.category_label.clone(),
             path: path.to_string_lossy().to_string(),
         }
     }

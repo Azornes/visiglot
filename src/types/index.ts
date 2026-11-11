@@ -584,6 +584,13 @@ export interface DynamicExtensionInfo {
   permissions?: string[];
   manifestUri?: string;
   path: string;
+  specialization?: string;
+  highlights?: string[];
+  proTip?: string;
+  bestFor?: string[];
+  weaknesses?: string[];
+  executionType?: string;
+  categoryLabel?: string;
 }
 
 export interface PluginUpdateInfo {

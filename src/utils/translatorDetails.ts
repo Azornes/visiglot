@@ -879,24 +879,24 @@ export function getTranslatorInfo(id: string, extInfo?: DynamicExtensionInfo): T
   if (catalogEntry) {
     return {
       id,
-      name: catalogEntry.name || id,
+      name: extInfo?.name || catalogEntry.name || id,
       category: catalogEntry.category || 'web_free',
-      categoryLabel: catalogEntry.categoryLabel || 'Darmowy Silnik Web',
+      categoryLabel: extInfo?.categoryLabel || catalogEntry.categoryLabel || 'Darmowy Silnik Web',
       badge: catalogEntry.badge || 'DARMOWY',
       badgeType: catalogEntry.badgeType || 'free',
-      specializationBadge: catalogEntry.specializationBadge,
-      description: catalogEntry.description || 'Silnik translacji neuronowej',
+      specializationBadge: extInfo?.specialization || catalogEntry.specializationBadge,
+      description: extInfo?.description || catalogEntry.description || 'Silnik translacji neuronowej',
       languagesCount: catalogEntry.languagesCount || 'Wielojęzyczny',
       supportsAutoDetect: catalogEntry.supportsAutoDetect ?? true,
       supportedLanguages: catalogEntry.supportedLanguages || STANDARD_GLOBAL_LANGS,
       extraLanguagesNote: catalogEntry.extraLanguagesNote,
-      highlights: catalogEntry.highlights || [
+      highlights: extInfo?.highlights || catalogEntry.highlights || [
         'Automatyczna translacja tekstu',
         'Wysoka stabilność i szybkość',
       ],
       requirements: catalogEntry.requirements || 'Darmowy',
       requiresApiKey: catalogEntry.requiresApiKey ?? false,
-      proTip: catalogEntry.proTip,
+      proTip: extInfo?.proTip || catalogEntry.proTip,
     };
   }
 
@@ -912,25 +912,35 @@ export function getTranslatorInfo(id: string, extInfo?: DynamicExtensionInfo): T
         })
       : STANDARD_GLOBAL_LANGS.slice(0, 8);
 
+    const hasSecretKey = Boolean(
+      extInfo.configSchema?.some(
+        (f) => f.type === 'secret' || f.id.toLowerCase().includes('key') || f.id.toLowerCase().includes('token')
+      )
+    );
+    const isApi = extInfo.executionType === 'api' || hasSecretKey;
+
     return {
       id,
       name: extInfo.name || id,
-      category: 'web_free',
-      categoryLabel: 'Dynamiczny Skrypt QuickJS',
+      category: isApi ? 'api_key' : 'web_free',
+      categoryLabel: extInfo.categoryLabel || (isApi ? 'Oficjalne API (Wymaga Klucza)' : 'Dynamiczny Skrypt Web'),
       badge: `JS v${extInfo.version || '1.0'}`,
-      badgeType: 'dynamic',
-      specializationBadge: 'Wtyczka Społeczności',
+      badgeType: isApi ? 'api' : 'dynamic',
+      specializationBadge: extInfo.specialization || 'Wtyczka Społeczności',
       description: extInfo.description || 'Dynamiczna wtyczka tłumaczeniowa QuickJS ładowana w czasie rzeczywistym.',
       languagesCount: rawLangs.length > 0 ? `${rawLangs.length} języków` : 'Wielojęzyczny',
       supportsAutoDetect: true,
       supportedLanguages: mappedLangs,
-      highlights: [
-        `Wersja wtyczki: v${extInfo.version || '1.0.0'}`,
-        extInfo.author ? `Autor: ${extInfo.author}` : 'Otwarta wtyczka QuickJS',
-        'Działa w bezpiecznym środowisku sandbox bez rekompilacji aplikacji',
-      ],
-      requirements: 'Darmowy skrypt QuickJS',
-      requiresApiKey: false,
+      highlights: extInfo.highlights && extInfo.highlights.length > 0
+        ? extInfo.highlights
+        : [
+            `Wersja wtyczki: v${extInfo.version || '1.0.0'}`,
+            extInfo.author ? `Autor: ${extInfo.author}` : 'Otwarta wtyczka QuickJS',
+            'Działa w bezpiecznym środowisku sandbox bez rekompilacji aplikacji',
+          ],
+      requirements: isApi ? 'Wymaga konfiguracji klucza API' : 'Darmowy skrypt QuickJS',
+      requiresApiKey: isApi,
+      proTip: extInfo.proTip,
     };
   }
 

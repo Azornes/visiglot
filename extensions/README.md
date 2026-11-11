@@ -40,18 +40,37 @@ extensions/
 Każda wtyczka składa się z dwóch plików w dedykowanym folderze:
 
 ### 1. `manifest.json`
-Metadane wtyczki:
+Metadane wtyczki (wszystkie informacje o silniku, plakietkach i konfiguracji):
 ```json
 {
   "id": "moj_serwis",
   "name": "Mój nowy serwis",
   "version": "1.0.0",
   "description": "Opis działania wtyczki",
-  "author": "Community",
+  "author": "Twoje Imię / Społeczność",
   "enabled": true,
-  "priority": 100
+  "priority": 100,
+  "specialization": "Własna Specjalizacja (np. Tłumaczenia Techniczne)",
+  "highlights": [
+    "Zaleta 1 — np. wysoka dokładność",
+    "Zaleta 2 — np. brak opłat i limitów"
+  ],
+  "proTip": "Praktyczna wskazówka wyświetlana w oknie szczegółów wtyczki.",
+  "bestFor": ["Gry RPG", "Dokumentacja techniczna"],
+  "weaknesses": ["Wymaga połączenia internetowego"],
+  "supportedLanguages": ["en", "pl", "de", "ja"],
+  "configSchema": [
+    {
+      "id": "api_key",
+      "label": "Klucz API",
+      "type": "secret",
+      "placeholder": "Wpisz klucz API...",
+      "hint": "Klucz z panelu serwisu"
+    }
+  ]
 }
 ```
+Aplikacja automatycznie generuje z tych danych karty w interfejsie użytkownika, systemie benchmarków oraz ustawieniach wtyczek bez konieczności modyfikacji kodu aplikacji.
 
 ### 2. `provider.js`
 Kod JavaScript wykonywany wewnątrz silnika QuickJS.
