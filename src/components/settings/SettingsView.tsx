@@ -84,21 +84,24 @@ import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } fr
 import { getLocaleFlagIcon } from '../FlagIcons';
 import { soundEffects } from '../../utils/soundEffects';
 import { HelpTip } from '../common/HelpTip';
-import { ModelStatusCard } from '../common/ModelStatusCard';
+import { ActiveEngineConfigCard, EngineStatusBanner, type ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard';
 import { PathInput } from '../common/PathInput';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
   getPluginDescriptor,
+  getPluginDisplayMeta,
   getPluginFieldValue,
   setPluginFieldValue,
   normalizePluginId,
   resetPluginConfig,
+  resolvePluginModelId,
 } from '../../utils/pluginSchemas';
 import { LogViewerModal } from '../common/LogViewerModal';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
+import { OcrTestSection, TranslationTestSection, SubtitlesTestSection } from './EngineTestSections';
 import { MarketplaceView } from './MarketplaceView';
 import type { PluginUpdateInfo } from '../../types';
-import { PluginDropzoneCard } from './PluginDropzoneCard';
+import { PluginHeaderDropzone } from './PluginDropzoneCard';
 import { logger } from '../../services/logger';
 import { downloadTextFile } from '../../utils/download';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
@@ -128,18 +131,9 @@ import {
   type ThemePresetId,
 } from '../../utils/themeEngine';
 
-export type SettingsTabId =
-  | 'general'
-  | 'appearance'
-  | 'hotkeys'
-  | 'ocr'
-  | 'translation'
-  | 'llm'
-  | 'speech'
-  | 'tts'
-  | 'subtitles'
-  | 'plugins'
-  | 'diagnostics';
+import type { SettingsTabId, PluginSubTabId } from '../../utils/tabHistory';
+
+export type { SettingsTabId, PluginSubTabId };
 
 const DEFAULT_TTS_SETTINGS: TtsSettings = {
   active_provider: 'web_speech',
@@ -181,6 +175,15 @@ interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   onOpenLogViewer?: () => void;
+  activeTab?: SettingsTabId;
+  pluginSubTab?: PluginSubTabId;
+  selectedPluginKey?: string | null;
+  onNavigate?: (next: {
+    settingsTab: SettingsTabId;
+    pluginSubTab?: PluginSubTabId;
+    selectedPluginKey?: string | null;
+    selectedPluginName?: string | null;
+  }) => void;
 }
 
 
@@ -268,6 +271,10 @@ export const SettingsView = ({
   settings,
   onUpdateSettings,
   onOpenLogViewer,
+  activeTab: activeTabProp,
+  pluginSubTab: pluginSubTabProp,
+  selectedPluginKey: selectedPluginKeyProp,
+  onNavigate,
 }: SettingsViewProps) => {
   const { t, i18n } = useTranslation();
   const selectedLang = normalizeLocale(i18n.language);
@@ -293,7 +300,46 @@ export const SettingsView = ({
     },
     plugin_configs: settings.plugin_configs || {},
   }));
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance');
+  const [localActiveTab, setLocalActiveTab] = useState<SettingsTabId>('appearance');
+  const [localPluginSubTab, setLocalPluginSubTab] = useState<PluginSubTabId>('installed');
+  const [localSelectedPluginKey, setLocalSelectedPluginKey] = useState<string | null>(null);
+
+  const activeTab = activeTabProp ?? localActiveTab;
+  const pluginSubTab = pluginSubTabProp ?? localPluginSubTab;
+  const selectedPluginKey = selectedPluginKeyProp !== undefined ? selectedPluginKeyProp : localSelectedPluginKey;
+
+  const navigateSettingsView = useCallback(
+    (next: {
+      settingsTab?: SettingsTabId;
+      pluginSubTab?: PluginSubTabId;
+      selectedPluginKey?: string | null;
+      selectedPluginName?: string | null;
+    }) => {
+      const targetTab = next.settingsTab ?? activeTab;
+      const targetSubTab: PluginSubTabId =
+        targetTab === 'plugins' ? (next.pluginSubTab ?? 'installed') : 'installed';
+      const targetPluginKey =
+        targetTab === 'plugins' && targetSubTab === 'installed' && next.selectedPluginKey
+          ? next.selectedPluginKey
+          : null;
+      const targetPluginName =
+        targetPluginKey && next.selectedPluginName ? next.selectedPluginName : null;
+
+      if (onNavigate) {
+        onNavigate({
+          settingsTab: targetTab,
+          pluginSubTab: targetSubTab,
+          selectedPluginKey: targetPluginKey,
+          selectedPluginName: targetPluginName,
+        });
+      } else {
+        setLocalActiveTab(targetTab);
+        setLocalPluginSubTab(targetSubTab);
+        setLocalSelectedPluginKey(targetPluginKey);
+      }
+    },
+    [activeTab, onNavigate]
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -668,7 +714,6 @@ export const SettingsView = ({
   const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginMethodFilter>('all');
   const [onlyEnabledPlugins, setOnlyEnabledPlugins] = useState(false);
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
-  const [selectedPluginKey, setSelectedPluginKey] = useState<string | null>(null);
   const [copiedPluginId, setCopiedPluginId] = useState(false);
   const [testingPluginId, setTestingPluginId] = useState<string | null>(null);
   const [pluginTestResults, setPluginTestResults] = useState<Record<string, PluginTestResult>>({});
@@ -745,7 +790,6 @@ export const SettingsView = ({
     }
     setTestAuditMsg(t('plugin.testAuditComplete', { ok: okCount, total: itemsToTest.length }));
   };
-  const [pluginSubTab, setPluginSubTab] = useState<'installed' | 'marketplace'>('installed');
   const [pluginUpdates, setPluginUpdates] = useState<PluginUpdateInfo[]>([]);
   const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
   const [updatingPluginId, setUpdatingPluginId] = useState<string | null>(null);
@@ -2211,6 +2255,9 @@ export const SettingsView = ({
   const [modelStatuses, setModelStatuses] = useState<Record<string, ModelStatus | null>>({});
   const [modelDownloading, setModelDownloading] = useState<Record<string, boolean>>({});
   const [modelProgresses, setModelProgresses] = useState<Record<string, ModelDownloadProgress | null>>({});
+  const [modelDownloadFeedback, setModelDownloadFeedback] = useState<
+    Record<string, { type: 'success' | 'error'; title: string; message: string } | null>
+  >({});
 
   const checkModelStatus = useCallback(async (engine: string, modelId: string) => {
     try {
@@ -2225,6 +2272,7 @@ export const SettingsView = ({
   const handleDownloadModel = useCallback(async (engine: string, modelId: string) => {
     const key = `${engine}:${modelId}`;
     setModelDownloading((prev) => ({ ...prev, [key]: true }));
+    setModelDownloadFeedback((prev) => ({ ...prev, [key]: null }));
     setModelProgresses((prev) => ({
       ...prev,
       [key]: {
@@ -2239,24 +2287,59 @@ export const SettingsView = ({
     }));
 
     try {
+      await api.saveSettings(formData).catch(() => {});
       const updated = await api.downloadModel(engine, modelId);
       setModelStatuses((prev) => ({ ...prev, [key]: updated }));
       setModelDownloading((prev) => ({ ...prev, [key]: false }));
       setModelProgresses((prev) => ({ ...prev, [key]: null }));
-      setTtsFeedback({
-        type: 'success',
-        title: 'Model pobrany pomyślnie!',
-        message: `Model '${modelId}' został pobrany i zainstalowany w katalogu ${updated.destination_dir}. Możesz teraz przetestować lektora.`,
-      });
+
+      if (updated.resolved_binary_path) {
+        const normEng = normalizePluginId(engine);
+        if (normEng === 'tesseract_ocr' || normEng === 'capture2text_ocr') {
+          const resolvedPath = updated.resolved_binary_path;
+          setFormData((prev) => {
+            const next = setPluginFieldValue(normEng, 'executable_path', resolvedPath, prev);
+            queueMicrotask(() => onUpdateSettings(next));
+            return next;
+          });
+        }
+      }
+
+      soundEffects.playSuccessChime();
+      const successFeedback = updated.resolved_binary_path
+        ? {
+            type: 'success' as const,
+            title: String(t('settings.toolDownloadedTitle')),
+            message: String(
+              t('settings.toolDownloadedDesc', {
+                binary: updated.binary_name || modelId,
+                path: updated.resolved_binary_path,
+              })
+            ),
+          }
+        : {
+            type: 'success' as const,
+            title: 'Model pobrany pomyślnie!',
+            message: `Model '${modelId}' został pobrany i zainstalowany w katalogu ${updated.destination_dir}.`,
+          };
+      setModelDownloadFeedback((prev) => ({ ...prev, [key]: successFeedback }));
+      if (engine === 'piper_tts' || engine === 'pocket_tts') {
+        setTtsFeedback(successFeedback);
+      }
     } catch (err) {
       setModelDownloading((prev) => ({ ...prev, [key]: false }));
-      setTtsFeedback({
-        type: 'error',
+      soundEffects.playErrorTone();
+      const errorFeedback = {
+        type: 'error' as const,
         title: 'Błąd pobierania modelu',
         message: String(err),
-      });
+      };
+      setModelDownloadFeedback((prev) => ({ ...prev, [key]: errorFeedback }));
+      if (engine === 'piper_tts' || engine === 'pocket_tts') {
+        setTtsFeedback(errorFeedback);
+      }
     }
-  }, []);
+  }, [formData, onUpdateSettings, t]);
 
   useEffect(() => {
     let unlistenFn: (() => void) | null = null;
@@ -2280,20 +2363,32 @@ export const SettingsView = ({
   }, [checkModelStatus]);
 
   useEffect(() => {
-    const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
-    checkModelStatus('piper_tts', voice);
+    const timer = window.setTimeout(() => {
+      const voice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
+      checkModelStatus('piper_tts', voice);
 
-    const tier = formData.tts.pocket_tier || '18.2m';
-    checkModelStatus('pocket_tts', tier);
+      const tier = formData.tts.pocket_tier || '18.2m';
+      checkModelStatus('pocket_tts', tier);
 
-    checkModelStatus('rapid_ocr', 'ppocrv6-small');
+      checkModelStatus('rapid_ocr', 'ppocrv6-small');
 
-    const ppocrTier = formData.ocr.pp_ocrv6_tier || 'small';
-    checkModelStatus('pp_ocrv6', ppocrTier);
+      const rawPpocrTier = formData.ocr.pp_ocrv6_tier || 'small';
+      const ppocrTier = rawPpocrTier === 'base' ? 'medium' : rawPpocrTier;
+      checkModelStatus('pp_ocrv6', ppocrTier);
 
-    checkModelStatus('mirage_ocr', 'mirage');
-    checkModelStatus('whistle_stt', 'whistle');
-    checkModelStatus('opus_mt_translator', 'opus-mt');
+      checkModelStatus('pp_doclayout', 'pp_doclayout_s');
+      checkModelStatus('mirage_ocr', 'mirage');
+      checkModelStatus('tesseract_ocr', 'tesseract');
+      checkModelStatus('capture2text_ocr', 'capture2text');
+      checkModelStatus('whistle_stt', 'whistle');
+
+      const opusPair = String(
+        getPluginFieldValue('opus_mt_translator', 'pair', formData) || 'pl-en'
+      );
+      checkModelStatus('opus_mt_translator', opusPair);
+    }, 80);
+
+    return () => window.clearTimeout(timer);
   }, [
     formData.tts.piper_voice,
     formData.tts.pocket_tier,
@@ -2302,8 +2397,16 @@ export const SettingsView = ({
     formData.tts.pocket_models_dir,
     formData.ocr.rapid_ocr_models_dir,
     formData.ocr.pp_ocrv6_models_dir,
+    formData.ocr.pp_doclayout_model_path,
+    formData.ocr.mirage_model_path,
+    formData.ocr.mirage_dll_path,
+    formData.ocr.tesseract_exe_path,
+    formData.ocr.capture2text_exe_path,
     formData.translation.opus_models_dir,
     formData.speech.whistle_models_dir,
+    formData.speech.whistle_model_path,
+    formData.speech.whistle_dll_path,
+    formData.plugin_configs,
     formData.global_models_dir,
     checkModelStatus,
   ]);
@@ -2669,6 +2772,15 @@ export const SettingsView = ({
         const isInst = modelStatuses[`${req.engine}:${resolvedModelId}`]?.installed;
         const customModelPath = getPluginFieldValue(cleanId, 'model_path', formData);
         if (isInst === false && !customModelPath) {
+          if (req.isBinaryTool) {
+            return {
+              status: 'needs_config',
+              label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+              badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+              dotColor: 'bg-amber-400',
+              hint: `Wymaga pobrania lub wskazania: ${req.title || resolvedModelId}`,
+            };
+          }
           return {
             status: 'needs_model',
             label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
@@ -3247,13 +3359,95 @@ export const SettingsView = ({
           p.name.toLowerCase() === q ||
           p.name.toLowerCase().includes(q)
       );
-      if (target) {
-        setSelectedPluginKey(target.uniqueKey);
-      }
-      setActiveTab('plugins');
+      navigateSettingsView({
+        settingsTab: 'plugins',
+        pluginSubTab: 'installed',
+        selectedPluginKey: target ? target.uniqueKey : null,
+        selectedPluginName: target ? target.name : null,
+      });
     },
-    [allPluginItems]
+    [allPluginItems, navigateSettingsView]
   );
+
+  const renderActiveEngineCard = ({
+    cleanId,
+    titleName,
+    icon,
+    dynamicSchema,
+    statusSummary,
+    statusActions,
+    openCardId,
+    children,
+    rendererFooter,
+    cardFooter,
+  }: {
+    cleanId: string;
+    titleName?: string;
+    icon?: React.ReactNode;
+    dynamicSchema?: PluginConfigField[];
+    statusSummary?: ActiveEngineStatusSummary | null;
+    statusActions?: React.ReactNode;
+    openCardId?: string | null;
+    children?: React.ReactNode;
+    rendererFooter?: React.ReactNode;
+    cardFooter?: React.ReactNode;
+  }) => {
+    const desc = getPluginDescriptor(cleanId, dynamicSchema);
+    const displayMeta = getPluginDisplayMeta(cleanId, titleName);
+    const req = desc.capabilities?.modelRequirement;
+    const resolvedModelId = resolvePluginModelId(cleanId, desc, formData);
+    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
+    const hasConfig = desc.schema.length > 0 || Boolean(req);
+    const handleResetDefaults = () => {
+      const reset = resetPluginConfig(cleanId, formData, desc.schema);
+      setFormData(reset);
+      onUpdateSettings(reset);
+      soundEffects.playSuccessChime();
+    };
+
+    return (
+      <ActiveEngineConfigCard
+        title={t('plugin.embeddedConfigTitle', { name: displayMeta.headerTitle })}
+        icon={icon}
+        onOpenPluginCard={
+          openCardId !== null
+            ? () => navigateToPluginSettings(openCardId || cleanId)
+            : undefined
+        }
+        onResetDefaults={children === undefined && desc.schema.length > 0 ? handleResetDefaults : undefined}
+        statusSummary={statusSummary}
+        footer={cardFooter}
+      >
+        {children !== undefined
+          ? children
+          : hasConfig
+          ? (
+            <PluginConfigRenderer
+              pluginId={cleanId}
+              descriptor={desc}
+              formData={formData}
+              flat
+              hideResetBar
+              onUpdateField={(fieldId, val) => {
+                const updated = setPluginFieldValue(cleanId, fieldId, val, formData);
+                setFormData(updated);
+                onUpdateSettings(updated);
+              }}
+              modelStatus={req ? modelStatuses[statusKey] : undefined}
+              isDownloading={req ? modelDownloading[statusKey] : undefined}
+              modelProgress={req ? modelProgresses[statusKey] : undefined}
+              downloadFeedback={req ? modelDownloadFeedback[statusKey] : undefined}
+              onDownloadModel={handleDownloadModel}
+              onResetDefaults={handleResetDefaults}
+              onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
+              statusActions={statusActions}
+              footer={rendererFooter}
+            />
+          )
+          : null}
+      </ActiveEngineConfigCard>
+    );
+  };
 
   const pluginCounts = useMemo(() => {
     const total = allPluginItems.length;
@@ -3507,14 +3701,14 @@ export const SettingsView = ({
             label: 'Rozpoznawanie tekstu (OCR)',
             icon: Camera,
             badge: enabledOcrCount > 0 ? enabledOcrCount : null,
-            keywords: ['ocr', 'tekst', 'rozpoznawanie', 'tesseract', 'baidu', 'google', 'capture2text', 'filtry', 'regex'],
+            keywords: ['ocr', 'tekst', 'rozpoznawanie', 'tesseract', 'baidu', 'google', 'capture2text', 'filtry', 'regex', 'test', 'próbka'],
           },
           {
             id: 'translation' as const,
             label: 'Tłumaczenia tekstu',
             icon: Languages,
             badge: dynamicTranslators.length > 0 ? `+${dynamicTranslators.length}` : null,
-            keywords: ['tłumacz', 'tłumaczenia', 'translation', 'deepl', 'google', 'schowek', 'język', 'pary', 'presety'],
+            keywords: ['tłumacz', 'tłumaczenia', 'translation', 'deepl', 'google', 'schowek', 'język', 'pary', 'presety', 'test', 'próbka'],
           },
           {
             id: 'llm' as const,
@@ -3542,7 +3736,7 @@ export const SettingsView = ({
             label: 'Napisy filmowe',
             icon: Subtitles,
             badge: null,
-            keywords: ['napisy', 'srt', 'ass', 'chunking', 'prompt', 'dual', 'dwujęzyczne'],
+            keywords: ['napisy', 'srt', 'ass', 'chunking', 'prompt', 'dual', 'dwujęzyczne', 'test', 'próbka'],
           },
         ],
       },
@@ -3668,7 +3862,7 @@ export const SettingsView = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setActiveTab(item.id as SettingsTabId)}
+                    onClick={() => navigateSettingsView({ settingsTab: item.id as SettingsTabId, pluginSubTab: 'installed', selectedPluginKey: null, selectedPluginName: null })}
                     className={`chatgpt-nav-item ${isActive ? 'active' : ''}`}
                     title={item.label}
                   >
@@ -4991,100 +5185,103 @@ export const SettingsView = ({
                   const cleanOcrId = normalizePluginId(activeOcrId.replace(/^plugin:/, ''));
                   const dynamicOcr = dynamicOcrEngines.find((d) => normalizePluginId(d.id) === cleanOcrId);
                   const ocrDesc = getPluginDescriptor(cleanOcrId, dynamicOcr?.configSchema);
+                  const hasConfig = ocrDesc.schema.length > 0 || Boolean(ocrDesc.capabilities?.modelRequirement);
 
                   if (activeOcrId === 'windows_ocr') {
-                    return (
-                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center gap-2">
-                        <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
-                        <span>
-                          Windows Media OCR — <strong>wbudowany w system Windows 10/11</strong>. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms). Nie wymaga konfiguracji ani instalacji plików.
-                        </span>
-                      </div>
-                    );
+                    return renderActiveEngineCard({
+                      cleanId: 'windows_ocr',
+                      icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
+                      statusSummary: {
+                        sectionTitle: 'Windows Media OCR (WinRT)',
+                        sectionDescription:
+                          'Wbudowany w system Windows 10/11. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms), bez konfiguracji i instalacji plików.',
+                        title: 'Silnik gotowy od zaraz — nie wymaga pobierania modeli ani kluczy API.',
+                        tone: 'ready',
+                      },
+                    });
                   }
 
                   if (activeOcrId === 'google_free') {
-                    return (
-                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center gap-2">
-                        <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
-                        <span>
-                          Google Vision Free Proxy — <strong>darmowy odczyt tekstu bez kluczy API</strong>. Działa przez zapytania webowe z obsługą inpaintingu i ramek słownych.
-                        </span>
-                      </div>
-                    );
+                    return renderActiveEngineCard({
+                      cleanId: 'google_free',
+                      icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
+                      openCardId: 'google_vision_free',
+                      statusSummary: {
+                        sectionTitle: 'Google Vision Free Proxy',
+                        sectionDescription:
+                          'Darmowy odczyt tekstu bez kluczy API. Działa przez zapytania webowe z obsługą inpaintingu i ramek słownych.',
+                        title: 'Silnik gotowy od zaraz — nie wymaga kluczy API ani dodatkowych plików.',
+                        tone: 'ready',
+                      },
+                    });
                   }
 
-                  if (ocrDesc.schema.length > 0) {
-                    const req = ocrDesc.capabilities?.modelRequirement;
-                    let resolvedModelId = req?.modelId || '';
-                    if (req?.modelId === 'dynamic_tier') {
-                      resolvedModelId = String(getPluginFieldValue(cleanOcrId, 'tier', formData) || 'small');
-                    }
-                    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
-
-                    return (
-                      <div className="border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 px-4 py-3.5 space-y-3">
-                        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/20 pb-2">
-                          <div className="flex items-center gap-2">
-                            <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
-                            <span className="text-xs font-semibold text-[var(--fg-heading)]">
-                              {t('plugin.embeddedConfigTitle', { name: cleanOcrId })}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings(cleanOcrId)}
-                            className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-colors cursor-pointer"
-                            title="Otwórz pełną kartę wtyczki"
-                          >
-                            <span>{t('plugin.openCard')}</span>
-                            <ArrowRight size={11} />
-                          </button>
-                        </div>
-
-                        <PluginConfigRenderer
-                          pluginId={cleanOcrId}
-                          descriptor={ocrDesc}
-                          formData={formData}
-                          onUpdateField={(fieldId, val) => {
-                            const updated = setPluginFieldValue(cleanOcrId, fieldId, val, formData);
-                            setFormData(updated);
-                            onUpdateSettings(updated);
-                          }}
-                          modelStatus={req ? modelStatuses[statusKey] : undefined}
-                          modelProgress={req ? modelProgresses[statusKey] : undefined}
-                          onDownloadModel={handleDownloadModel}
-                          onResetDefaults={() => {
-                            const reset = resetPluginConfig(cleanOcrId, formData, ocrDesc.schema);
-                            setFormData(reset);
-                            onUpdateSettings(reset);
-                            soundEffects.playSuccessChime();
-                          }}
-                          onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
-                        />
-                      </div>
-                    );
+                  if (hasConfig) {
+                    return renderActiveEngineCard({
+                      cleanId: cleanOcrId,
+                      titleName: dynamicOcr?.name,
+                      icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
+                      dynamicSchema: dynamicOcr?.configSchema,
+                    });
                   }
 
-                  return (
-                    <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
-                        <span>Silnik OCR: <strong>{activeOcrId}</strong></span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings(activeOcrId)}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Settings size={12} />
-                        <span>{t('plugin.openCard')}</span>
-                        <ArrowRight size={12} />
-                      </button>
-                    </div>
-                  );
+                  return renderActiveEngineCard({
+                    cleanId: cleanOcrId,
+                    titleName: dynamicOcr?.name || activeOcrId,
+                    icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
+                    openCardId: activeOcrId,
+                    statusSummary: {
+                      sectionTitle: dynamicOcr?.name || activeOcrId,
+                      sectionDescription:
+                        dynamicOcr?.description ||
+                        'Moduł rozpoznawania tekstu bez dodatkowych parametrów konfiguracyjnych.',
+                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
+                      tone: 'neutral',
+                      icon: <Puzzle size={15} />,
+                    },
+                  });
                 })()}
               </SettingSection>
+
+              {(() => {
+                const ocrActiveEngineId = normalizePluginId(formData.ocr.active_engine || 'windows_ocr');
+                const ocrActiveDesc = getPluginDescriptor(ocrActiveEngineId);
+                const ocrActiveReq = ocrActiveDesc.capabilities?.modelRequirement;
+                const ocrActiveModelId = ocrActiveReq
+                  ? resolvePluginModelId(ocrActiveEngineId, ocrActiveDesc, formData)
+                  : '';
+                const ocrActiveStatusKey = ocrActiveReq ? `${ocrActiveReq.engine}:${ocrActiveModelId}` : '';
+                const ocrActiveModelStatus = ocrActiveReq ? modelStatuses[ocrActiveStatusKey] : undefined;
+                const isOcrModelMissing = Boolean(
+                  ocrActiveReq &&
+                    ocrActiveModelStatus &&
+                    (!ocrActiveModelStatus.installed || (ocrActiveReq.isBinaryTool && !ocrActiveModelStatus.has_binary))
+                );
+                const isOcrModelDownloading = Boolean(ocrActiveReq && modelDownloading[ocrActiveStatusKey]);
+
+                return (
+                  <OcrTestSection
+                    activeEngine={formData.ocr.active_engine || 'windows_ocr'}
+                    sourceLanguage={formData.translation.source_language || 'auto'}
+                    isMultiEngine={Boolean(formData.ocr.is_multi_engine)}
+                    dynamicOcrEngines={dynamicOcrEngines}
+                    isModelMissing={isOcrModelMissing}
+                    missingReason={
+                      ocrActiveReq?.isBinaryTool
+                        ? t('settings.ocrBinaryMissingNotice', {
+                            engine: ocrActiveDesc.title || ocrActiveEngineId,
+                          })
+                        : t('settings.ocrModelMissingNotice', {
+                            engine: ocrActiveDesc.title || ocrActiveEngineId,
+                          })
+                    }
+                    onDownloadModel={
+                      ocrActiveReq ? () => handleDownloadModel(ocrActiveReq.engine, ocrActiveModelId) : undefined
+                    }
+                    isDownloadingModel={isOcrModelDownloading}
+                  />
+                );
+              })()}
 
               <SettingSection title="Filtry tekstu & Czyszczenie śmieci">
                 {(() => {
@@ -5314,7 +5511,8 @@ export const SettingsView = ({
                     label="Tesseract OCR"
                     description="Lokalna instalacja silnika open-source Tesseract OCR dla ponad 100 języków"
                     badge={
-                      formData.ocr.tesseract_exe_path ? (
+                      (modelStatuses['tesseract_ocr:tesseract']?.installed ??
+                        Boolean(formData.ocr.tesseract_exe_path)) ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
                           Skonfigurowany
                         </span>
@@ -5344,7 +5542,8 @@ export const SettingsView = ({
                     label="Capture2Text CLI"
                     description="Lokalny silnik konsolowy Capture2Text dla gier i komiksów"
                     badge={
-                      formData.ocr.capture2text_exe_path ? (
+                      (modelStatuses['capture2text_ocr:capture2text']?.installed ??
+                        Boolean(formData.ocr.capture2text_exe_path)) ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
                           Skonfigurowany
                         </span>
@@ -5375,7 +5574,7 @@ export const SettingsView = ({
                     description="Wysokowydajny silnik lokalny 100% Rust / ONNX dla gier i komiksów"
                     badge={
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        {formData.ocr.pp_ocrv6_tier?.toUpperCase() || 'SMALL'}
+                        {(formData.ocr.pp_ocrv6_tier === 'base' ? 'MEDIUM' : formData.ocr.pp_ocrv6_tier?.toUpperCase()) || 'SMALL'}
                       </span>
                     }
                     control={
@@ -5600,127 +5799,134 @@ export const SettingsView = ({
                   const cleanTransId = normalizePluginId(p.replace(/^plugin:/, ''));
                   const dynamicTrans = dynamicTranslators.find((d) => normalizePluginId(d.id) === cleanTransId);
                   const transDesc = getPluginDescriptor(cleanTransId, dynamicTrans?.configSchema);
+                  const hasConfig = transDesc.schema.length > 0 || Boolean(transDesc.capabilities?.modelRequirement);
 
                   if (isGoogleFree) {
-                    return (
-                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
-                          <span>
-                            Google Translate (Web Scraper) — <strong>w 100% bezpłatny i nielimitowany</strong>. Działa natychmiast bez konieczności podawania kluczy API i bez rejestracji.
-                          </span>
-                        </div>
-                      </div>
-                    );
+                    return renderActiveEngineCard({
+                      cleanId: 'google_free_translator',
+                      icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
+                      statusSummary: {
+                        sectionTitle: 'Google Translate (Web Scraper)',
+                        sectionDescription:
+                          'W 100% bezpłatny i nielimitowany tłumacz online. Działa natychmiast bez podawania kluczy API i bez rejestracji.',
+                        title: 'Silnik gotowy od zaraz — nie wymaga kluczy API ani pobierania modeli.',
+                        tone: 'ready',
+                      },
+                    });
                   }
 
                   if (p === 'Multi') {
-                    return (
-                      <div className="px-4 py-2.5 bg-sky-500/5 border-t border-[var(--border)]/35 text-xs text-sky-300 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Layers size={13} className="shrink-0 text-sky-400" />
-                          <span>
-                            Multi-Translators Pool — równoległe zapytania do wielu dostawców z automatycznym fallbackiem.
-                          </span>
-                        </div>
-                      </div>
-                    );
+                    return renderActiveEngineCard({
+                      cleanId: 'Multi',
+                      icon: <Layers size={14} className="text-[var(--accent)] shrink-0" />,
+                      openCardId: null,
+                      statusSummary: {
+                        sectionTitle: 'Multi-Translators Pool (Równoległy)',
+                        sectionDescription:
+                          'Równoległe zapytania do wielu dostawców tłumaczeń z automatycznym fallbackiem w przypadku błędu.',
+                        title: 'Aktywna pula wielosilnikowa — silniki podrzędne dziedziczą swoją konfigurację.',
+                        tone: 'neutral',
+                        icon: <Layers size={15} />,
+                      },
+                    });
                   }
 
                   if (p === 'Disabled') {
-                    return (
-                      <div className="px-4 py-2.5 bg-zinc-500/10 border-t border-[var(--border)]/35 text-xs text-zinc-400 flex items-center gap-2">
-                        <CheckCircle2 size={13} className="shrink-0 text-zinc-400" />
-                        <span>Tłumaczenie jest wyłączone — aplikacja działa w trybie samego rozpoznawania tekstu (OCR).</span>
-                      </div>
-                    );
+                    return renderActiveEngineCard({
+                      cleanId: 'Disabled',
+                      icon: <Languages size={14} className="text-[var(--fg-dim)] shrink-0" />,
+                      openCardId: null,
+                      statusSummary: {
+                        sectionTitle: 'Tłumaczenie wyłączone',
+                        sectionDescription:
+                          'Aplikacja działa w trybie samego rozpoznawania tekstu (OCR) bez wysyłania zapytań do tłumaczy.',
+                        title: 'Tłumaczenie jest wyłączone — rozpoznany tekst nie jest przekazywany do tłumaczy.',
+                        tone: 'neutral',
+                      },
+                    });
                   }
 
-                  if (transDesc.schema.length > 0) {
-                    const req = transDesc.capabilities?.modelRequirement;
-                    let resolvedModelId = req?.modelId || '';
-                    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
-
-                    return (
-                      <div className="border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 px-4 py-3.5 space-y-3">
-                        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/20 pb-2">
-                          <div className="flex items-center gap-2">
-                            <Languages size={14} className="text-[var(--accent)] shrink-0" />
-                            <span className="text-xs font-semibold text-[var(--fg-heading)]">
-                              {t('plugin.embeddedConfigTitle', { name: cleanTransId })}
+                  if (hasConfig) {
+                    return renderActiveEngineCard({
+                      cleanId: cleanTransId,
+                      titleName: dynamicTrans?.name,
+                      icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
+                      dynamicSchema: dynamicTrans?.configSchema,
+                      rendererFooter:
+                        cleanTransId === 'custom_llm_translator' ? (
+                          <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
+                            <span className="text-[11px] text-[var(--fg-dim)]">
+                              Zarządzaj zaawansowanymi profilami modeli w zakładce AI &amp; LLM.
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => navigateSettingsView({ settingsTab: 'llm' })}
+                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Ustawienia LLM</span>
+                              <ArrowRight size={11} />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings(cleanTransId)}
-                            className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-colors cursor-pointer"
-                            title="Otwórz pełną kartę wtyczki"
-                          >
-                            <span>{t('plugin.openCard')}</span>
-                            <ArrowRight size={11} />
-                          </button>
-                        </div>
-
-                        <PluginConfigRenderer
-                          pluginId={cleanTransId}
-                          descriptor={transDesc}
-                          formData={formData}
-                          onUpdateField={(fieldId, val) => {
-                            const updated = setPluginFieldValue(cleanTransId, fieldId, val, formData);
-                            setFormData(updated);
-                            onUpdateSettings(updated);
-                          }}
-                          modelStatus={req ? modelStatuses[statusKey] : undefined}
-                          modelProgress={req ? modelProgresses[statusKey] : undefined}
-                          onDownloadModel={handleDownloadModel}
-                          onResetDefaults={() => {
-                            const reset = resetPluginConfig(cleanTransId, formData, transDesc.schema);
-                            setFormData(reset);
-                            onUpdateSettings(reset);
-                            soundEffects.playSuccessChime();
-                          }}
-                          onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
-                          footer={
-                            cleanTransId === 'custom_llm_translator' ? (
-                              <div className="pt-2 border-t border-[var(--border)]/25 flex items-center justify-between gap-2">
-                                <span className="text-[11px] text-[var(--fg-dim)]">
-                                  Zarządzaj zaawansowanymi profilami modeli w zakładce AI & LLM.
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveTab('llm')}
-                                  className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1 cursor-pointer"
-                                >
-                                  <span>Ustawienia LLM</span>
-                                  <ArrowRight size={11} />
-                                </button>
-                              </div>
-                            ) : undefined
-                          }
-                        />
-                      </div>
-                    );
+                        ) : undefined,
+                    });
                   }
 
-                  return (
-                    <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Languages size={14} className="text-[var(--accent)] shrink-0" />
-                        <span>Silnik tłumaczeń: <strong>{p}</strong></span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings(p)}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Settings size={12} />
-                        <span>{t('plugin.openCard')}</span>
-                        <ArrowRight size={12} />
-                      </button>
-                    </div>
-                  );
+                  return renderActiveEngineCard({
+                    cleanId: cleanTransId,
+                    titleName: dynamicTrans?.name || p,
+                    icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
+                    openCardId: p,
+                    statusSummary: {
+                      sectionTitle: dynamicTrans?.name || p,
+                      sectionDescription:
+                        dynamicTrans?.description ||
+                        'Moduł tłumaczenia bez dodatkowych parametrów konfiguracyjnych.',
+                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
+                      tone: 'neutral',
+                      icon: <Languages size={15} />,
+                    },
+                  });
                 })()}
               </SettingSection>
+
+              {(() => {
+                const transActiveProviderId = normalizePluginId(
+                  normalizedTranslationProvider || formData.translation.active_provider || 'GoogleFree'
+                );
+                const transActiveDesc = getPluginDescriptor(transActiveProviderId);
+                const transActiveReq = transActiveDesc.capabilities?.modelRequirement;
+                const transActiveModelId = transActiveReq
+                  ? resolvePluginModelId(transActiveProviderId, transActiveDesc, formData)
+                  : '';
+                const transActiveStatusKey = transActiveReq ? `${transActiveReq.engine}:${transActiveModelId}` : '';
+                const transActiveModelStatus = transActiveReq ? modelStatuses[transActiveStatusKey] : undefined;
+                const isTransModelMissing = Boolean(
+                  transActiveReq &&
+                    transActiveModelStatus &&
+                    (!transActiveModelStatus.installed || (transActiveReq.isBinaryTool && !transActiveModelStatus.has_binary))
+                );
+                const isTransModelDownloading = Boolean(transActiveReq && modelDownloading[transActiveStatusKey]);
+
+                return (
+                  <TranslationTestSection
+                    activeProvider={formData.translation.active_provider || 'GoogleFree'}
+                    normalizedProvider={normalizedTranslationProvider || 'GoogleFree'}
+                    sourceLanguage={formData.translation.source_language || 'auto'}
+                    targetLanguage={formData.translation.target_language || 'Polish'}
+                    deeplApiKey={formData.translation.deepl_api_key}
+                    disabledPlugins={formData.disabled_plugins}
+                    dynamicTranslators={dynamicTranslators}
+                    isModelMissing={isTransModelMissing}
+                    missingReason={t('settings.translationModelMissingNotice', {
+                      engine: transActiveDesc.title || transActiveProviderId,
+                    })}
+                    onDownloadModel={
+                      transActiveReq ? () => handleDownloadModel(transActiveReq.engine, transActiveModelId) : undefined
+                    }
+                    isDownloadingModel={isTransModelDownloading}
+                  />
+                );
+              })()}
 
               <SettingSection title="Nasłuch schowka (Clipboard Watcher)">
                 <SettingRow
@@ -5802,7 +6008,7 @@ export const SettingsView = ({
                   control={
                     <button
                       type="button"
-                      onClick={() => setActiveTab('llm')}
+                      onClick={() => navigateSettingsView({ settingsTab: 'llm' })}
                       className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)] hover:text-white"
                       title="Przejdź do konfiguracji modeli LLM & AI"
                     >
@@ -5846,7 +6052,7 @@ export const SettingsView = ({
                   control={
                     <button
                       type="button"
-                      onClick={() => setActiveTab('plugins')}
+                      onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: null, selectedPluginName: null })}
                       className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
                       title="Przejdź do zakładki Wtyczki"
                     >
@@ -5914,187 +6120,79 @@ export const SettingsView = ({
                 {/* Contextual LLM Provider Requirements Card */}
                 {(() => {
                   const preset = formData.llm?.provider_preset || 'openai';
+                  const hasApiKey = Boolean(formData.llm?.api_key?.trim());
 
-                  if (preset === 'ollama') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/10 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-amber-500/20 text-amber-300 shrink-0 mt-0.5">
-                            <Server size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-amber-200">
-                              Ollama — Wymaga uruchomionej aplikacji w tle (:11434)
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              Ollama zapewnia w 100% lokalną, prywatną sztuczną inteligencję (bez wysyłania danych do chmury). Upewnij się, że usługa Ollama jest włączona. Aby pobrać przykładowy model w terminalu, wpisz:
-                            </p>
-                            <code className="block bg-[var(--panel)] px-2 py-1 rounded text-[11px] font-mono text-amber-200 select-all">
-                              ollama run llama3.2
-                            </code>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
+                  const presetMap: Record<string, ActiveEngineStatusSummary> = {
+                    ollama: {
+                      sectionTitle: 'Ollama — Lokalny serwer LLM (:11434)',
+                      sectionDescription:
+                        'Zapewnia w 100% lokalną, prywatną sztuczną inteligencję bez wysyłania danych do chmury.',
+                      title: 'Upewnij się, że usługa Ollama jest uruchomiona lokalnie w tle.',
+                      tone: 'neutral',
+                      icon: <Server size={15} />,
+                      codeHint: 'ollama run llama3.2',
+                    },
+                    lm_studio: {
+                      sectionTitle: 'LM Studio — Lokalny serwer LLM (:1234)',
+                      sectionDescription: 'Lokalny serwer modeli LLM kompatybilny z OpenAI API.',
+                      title:
+                        'W aplikacji LM Studio załaduj wybrany model, przejdź do zakładki Developer (</>) i uruchom serwer przyciskiem Start Server.',
+                      tone: 'neutral',
+                      icon: <Server size={15} />,
+                    },
+                    openai: {
+                      sectionTitle: 'OpenAI Cloud API',
+                      sectionDescription: 'Oficjalna chmura OpenAI (GPT-4o, GPT-4.1, GPT-4o-mini).',
+                      title: hasApiKey
+                        ? 'Klucz API skonfigurowany — silnik OpenAI gotowy do użycia.'
+                        : 'Wymagany klucz API — wklej klucz z platform.openai.com w polu poniżej, aby aktywować.',
+                      tone: hasApiKey ? 'ready' : 'warning',
+                      icon: hasApiKey ? undefined : <KeyRound size={15} />,
+                    },
+                    groq: {
+                      sectionTitle: 'Groq Cloud LPU (Ultra-szybka inferencja)',
+                      sectionDescription: 'Błyskawiczne odpowiedzi dzięki procesorom LPU Groq.',
+                      title: hasApiKey
+                        ? 'Klucz API skonfigurowany — silnik Groq gotowy do użycia.'
+                        : 'Wymagany klucz API — pobierz darmowy klucz z console.groq.com i wklej w polu poniżej.',
+                      tone: hasApiKey ? 'ready' : 'warning',
+                      icon: hasApiKey ? undefined : <Sparkles size={15} />,
+                    },
+                    deepseek: {
+                      sectionTitle: 'DeepSeek API (DeepSeek-V3 / DeepSeek-R1)',
+                      sectionDescription: 'Ekonomiczne modele rozumujące i tłumaczeniowe DeepSeek.',
+                      title: hasApiKey
+                        ? 'Klucz API skonfigurowany — silnik DeepSeek gotowy do użycia.'
+                        : 'Wymagany klucz API — wygeneruj klucz w panelu platform.deepseek.com i wpisz poniżej.',
+                      tone: hasApiKey ? 'ready' : 'warning',
+                      icon: hasApiKey ? undefined : <KeyRound size={15} />,
+                    },
+                    openrouter: {
+                      sectionTitle: 'OpenRouter (Agregator setek modeli AI)',
+                      sectionDescription:
+                        'Dostęp do modeli Claude, Gemini, Llama i Mistral za pomocą jednego klucza z openrouter.ai.',
+                      title: hasApiKey
+                        ? 'Klucz API skonfigurowany — połączenie OpenRouter gotowe do użycia.'
+                        : 'Wymagany klucz API — wklej klucz z serwisu openrouter.ai w polu poniżej.',
+                      tone: hasApiKey ? 'ready' : 'warning',
+                      icon: hasApiKey ? undefined : <KeyRound size={15} />,
+                    },
+                    custom: {
+                      sectionTitle: 'Własny endpoint OpenAI-compatible',
+                      sectionDescription:
+                        'Połączenie z serwerami vLLM, LiteLLM, LocalAI, Jan lub własnym proxy OpenAI.',
+                      title: 'Skonfiguruj ręcznie adres bazowy API Base URL oraz nazwy modeli roboczych poniżej.',
+                      tone: 'neutral',
+                      icon: <Server size={15} />,
+                    },
+                  };
 
-                  if (preset === 'lm_studio') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-cyan-500/20 text-cyan-300 shrink-0 mt-0.5">
-                            <Server size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-cyan-200">
-                              LM Studio — Wymaga włączenia serwera lokalnego (:1234)
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              W aplikacji LM Studio wybierz i załaduj model, a następnie przejdź do zakładki <strong>Developer</strong> (ikona <code className="text-cyan-200">&lt;/&gt;</code>) i kliknij przycisk <strong>Start Server</strong>.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (preset === 'openai') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] shrink-0 mt-0.5">
-                            <KeyRound size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-[var(--fg-heading)] flex items-center justify-between">
-                              <span>OpenAI Cloud API</span>
-                              {formData.llm?.api_key ? (
-                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
-                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-amber-400 font-normal">
-                                  ⚠ Wymagany klucz OpenAI API Key
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              Oficjalna chmura OpenAI (modele GPT-4o, GPT-4o-mini). Wymaga ważnego klucza API z <span className="text-[var(--accent)]">platform.openai.com</span> wklejonego w polu poniżej.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (preset === 'groq') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-indigo-500/20 text-indigo-300 shrink-0 mt-0.5">
-                            <Sparkles size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-indigo-200 flex items-center justify-between">
-                              <span>Groq Cloud LPU (Ultra-szybka inferencja)</span>
-                              {formData.llm?.api_key ? (
-                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
-                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-amber-300 font-normal">
-                                  ⚠ Wymagany darmowy klucz Groq API Key
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              Błyskawiczne odpowiedzi dzięki procesorom LPU. Pobierz darmowy klucz na <span className="text-indigo-300">console.groq.com</span> i wklej w polu poniżej.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (preset === 'deepseek') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-blue-500/30 bg-blue-500/10 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-blue-500/20 text-blue-300 shrink-0 mt-0.5">
-                            <KeyRound size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-blue-200 flex items-center justify-between">
-                              <span>DeepSeek API (DeepSeek-V3 / DeepSeek-R1)</span>
-                              {formData.llm?.api_key ? (
-                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
-                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-amber-300 font-normal">
-                                  ⚠ Wymagany klucz DeepSeek API Key
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              Ekonomiczne modele DeepSeek. Klucz API możesz wygenerować w panelu <span className="text-blue-300">platform.deepseek.com</span>.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (preset === 'openrouter') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-violet-500/30 bg-violet-500/10 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-violet-500/20 text-violet-300 shrink-0 mt-0.5">
-                            <KeyRound size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-violet-200 flex items-center justify-between">
-                              <span>OpenRouter (Agregator setek modeli AI)</span>
-                              {formData.llm?.api_key ? (
-                                <span className="text-[11px] text-emerald-400 font-normal flex items-center gap-1">
-                                  <CheckCircle2 size={11} /> Klucz skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-amber-300 font-normal">
-                                  ⚠ Wymagany klucz OpenRouter API Key
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              Dostęp do modeli Claude, Gemini, Llama i Mistral za pomocą jednego klucza z serwisu <span className="text-violet-300">openrouter.ai</span>.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (preset === 'custom') {
-                    return (
-                      <div className="p-3.5 rounded-lg border border-purple-500/30 bg-purple-500/10 space-y-2">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded bg-purple-500/20 text-purple-300 shrink-0 mt-0.5">
-                            <Server size={16} />
-                          </div>
-                          <div className="text-xs space-y-1">
-                            <div className="font-semibold text-purple-200">
-                              Własna konfiguracja (Custom Endpoint OpenAI-compatible)
-                            </div>
-                            <p className="text-[var(--fg-dim)] leading-relaxed">
-                              Ręcznie skonfigurowany punkt końcowy API (np. vLLM, LiteLLM, LocalAI, Jan lub własne proxy firmowe) oraz nazwy modeli roboczych.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  return null;
+                  const summary = presetMap[preset];
+                  return summary ? (
+                    <div className="border-b border-[var(--border)]/35">
+                      <EngineStatusBanner summary={summary} flat />
+                    </div>
+                  ) : null;
                 })()}
 
                 <SettingRow
@@ -6510,206 +6608,57 @@ export const SettingsView = ({
                 {/* Contextual Speech-to-Text Status & Configuration Panel */}
                 {(() => {
                   const p = formData.speech.active_provider;
-                  const isBuiltin = p === 'ChromeSpeech' || p === 'WebSpeech' || !p;
-                  const isGroq = p === 'groq_whisper';
-                  const isOpenAi = p === 'openai_whisper';
-                  const isCustom = p === 'custom_whisper';
+                  const cleanSpeechId = normalizePluginId((p || 'chrome_speech').replace(/^plugin:/, ''));
+                  const isBuiltin =
+                    cleanSpeechId === 'ChromeSpeech' ||
+                    cleanSpeechId === 'WebSpeech' ||
+                    cleanSpeechId === 'chrome_speech' ||
+                    !p;
                   const isEdge = p === 'Edge';
 
                   if (isBuiltin) {
-                    return (
-                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
-                          <span>
-                            Rozpoznawanie mowy Chromium / WebView2 — <strong>gotowe do pracy od zaraz</strong>. Działa lokalnie i bezpłatnie, bez limitów i bez kluczy API.
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (isOpenAi) {
-                    const hasKey = Boolean(formData.speech.openai_api_key || formData.llm?.api_key);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                OpenAI Whisper Cloud (Model whisper-1)
-                              </span>
-                              {hasKey ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Klucz API skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagany klucz API
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasKey
-                                ? 'Silnik jest w pełni skonfigurowany i gotowy do transkrypcji audio w chmurze OpenAI.'
-                                : 'Silnik OpenAI Whisper wymaga ważnego klucza API (sk-...). Kliknij poniższy przycisk, aby przejść do ustawień wtyczki i wpisać klucz.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('openai_whisper')}
-                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasKey ? 'Zarządzaj wtyczką OpenAI Whisper' : 'Skonfiguruj wtyczkę OpenAI Whisper (Wpisz klucz)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          {!hasKey && (
-                            <button
-                              type="button"
-                              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs"
-                              title="Przełącz na wbudowane rozpoznawanie mowy, które nie wymaga klucza"
-                            >
-                              Przełącz na Chrome Speech (Darmowy)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (isGroq) {
-                    const hasKey = Boolean(formData.speech.groq_api_key);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-indigo-500/10 border-indigo-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-indigo-500/20 text-indigo-300'}`}>
-                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-indigo-200'}>
-                                Groq Whisper Cloud (LPU Inferencja, ~0.3s)
-                              </span>
-                              {hasKey ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Klucz API skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
-                                  Wymagany klucz API
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasKey
-                                ? 'Błyskawiczna transkrypcja mowy na układach LPU Groq jest aktywna i gotowa do pracy.'
-                                : 'Wymaga darmowego klucza API z console.groq.com. Kliknij poniższy przycisk, aby przejść do karty wtyczki i wprowadzić klucz.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('groq_whisper')}
-                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasKey ? 'Zarządzaj wtyczką Groq Whisper' : 'Skonfiguruj wtyczkę Groq Whisper (Wpisz klucz)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          {!hasKey && (
-                            <button
-                              type="button"
-                              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs"
-                              title="Przełącz na wbudowane rozpoznawanie mowy, które nie wymaga klucza"
-                            >
-                              Przełącz na Chrome Speech (Darmowy)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (isCustom) {
-                    const hasEndpoint = Boolean(formData.speech.custom_endpoint);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasEndpoint ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasEndpoint ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasEndpoint ? <CheckCircle2 size={16} /> : <Server size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasEndpoint ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                Własny serwer Whisper API
-                              </span>
-                              {hasEndpoint ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Endpoint skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagany adres serwera
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasEndpoint
-                                ? `Zapytania transkrypcji kierowane są pod adres: ${formData.speech.custom_endpoint}`
-                                : 'Wymaga działającego lokalnego lub sieciowego serwera Whisper zgodnego ze standardem OpenAI Audio Transcriptions.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('custom_whisper')}
-                            className={`${hasEndpoint ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasEndpoint ? 'Zarządzaj wtyczką Custom Whisper' : 'Skonfiguruj wtyczkę Custom Whisper (Adres URL)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          {!hasEndpoint && (
-                            <button
-                              type="button"
-                              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs"
-                            >
-                              Przełącz na Chrome Speech (Darmowy)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
+                    return renderActiveEngineCard({
+                      cleanId: 'chrome_speech',
+                      icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
+                      statusSummary: {
+                        sectionTitle: 'Rozpoznawanie mowy Chromium / WebView2',
+                        sectionDescription:
+                          'Wbudowany silnik STT gotowy do pracy od zaraz. Działa bezpłatnie, bez limitów i bez podawania kluczy API.',
+                        title: 'Silnik gotowy od zaraz — nie wymaga pobierania modeli ani kluczy API.',
+                        tone: 'ready',
+                      },
+                    });
                   }
 
                   if (isEdge) {
-                    return (
-                      <div className="px-4 py-3 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs space-y-2">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2">
-                            <Cpu size={14} className="text-[var(--accent)] shrink-0" />
-                            <span>Modele Edge On-Device dla języka {formData.speech.language || 'en-US'}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
+                    return renderActiveEngineCard({
+                      cleanId: 'Edge',
+                      icon: <Cpu size={14} className="text-[var(--accent)] shrink-0" />,
+                      openCardId: null,
+                      statusSummary: {
+                        sectionTitle: `Modele Edge On-Device (${formData.speech.language || 'en-US'})`,
+                        sectionDescription:
+                          'Lokalne rozpoznawanie mowy wbudowane w silnik Microsoft Edge WebView2. Sprawdź dostępność lub pobierz pakiet językowy.',
+                        title:
+                          edgeModelStatus === 'available'
+                            ? 'Model językowy Edge jest zainstalowany — gotowy do użycia.'
+                            : edgeModelStatus === 'downloadable'
+                            ? 'Wymagane pobranie pakietu językowego Edge On-Device:'
+                            : 'Sprawdź dostępność lokalnego pakietu mowy Edge dla wybranego języka:',
+                        tone:
+                          edgeModelStatus === 'available'
+                            ? 'ready'
+                            : edgeModelStatus === 'downloadable'
+                            ? 'warning'
+                            : 'neutral',
+                        icon: edgeModelStatus === 'available' || edgeModelStatus === 'downloadable' ? undefined : <Cpu size={15} />,
+                        actions: (
+                          <>
                             <button
                               type="button"
                               onClick={() => handleCheckEdgeModel()}
                               disabled={isCheckingEdgeModel}
-                              className="btn-secondary !py-1 !px-2.5 text-xs"
+                              className="btn-secondary !py-2 !px-3.5 text-xs"
                             >
                               {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź model'}
                             </button>
@@ -6718,35 +6667,56 @@ export const SettingsView = ({
                                 type="button"
                                 onClick={() => handleInstallEdgeModel()}
                                 disabled={isInstallingEdgeModel}
-                                className="btn-primary !py-1 !px-2.5 text-xs flex items-center gap-1"
+                                className="px-4 py-2 rounded-md text-xs font-medium bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                               >
-                                <Download size={12} />
+                                <Download size={14} />
                                 <span>{isInstallingEdgeModel ? 'Instalacja...' : 'Pobierz model'}</span>
                               </button>
                             )}
-                          </div>
-                        </div>
-                      </div>
-                    );
+                          </>
+                        ),
+                      },
+                    });
                   }
 
-                  return (
-                    <div className="px-4 py-2.5 bg-[var(--control-bg)]/25 border-t border-[var(--border)]/35 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Puzzle size={14} className="text-[var(--accent)] shrink-0" />
-                        <span>Natywna wtyczka transkrypcji: <strong>{p}</strong></span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings(p)}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      >
-                        <Settings size={12} />
-                        <span>Otwórz ustawienia wtyczki</span>
-                        <ArrowRight size={12} />
-                      </button>
-                    </div>
-                  );
+                  const speechDesc = getPluginDescriptor(cleanSpeechId);
+                  const hasConfig = speechDesc.schema.length > 0 || Boolean(speechDesc.capabilities?.modelRequirement);
+
+                  if (hasConfig) {
+                    const needsKeyOrUrl =
+                      (cleanSpeechId === 'openai_whisper' && !(formData.speech.openai_api_key || formData.llm?.api_key)) ||
+                      (cleanSpeechId === 'groq_whisper' && !formData.speech.groq_api_key) ||
+                      (cleanSpeechId === 'custom_whisper' && !formData.speech.custom_endpoint);
+
+                    return renderActiveEngineCard({
+                      cleanId: cleanSpeechId,
+                      icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
+                      statusActions: needsKeyOrUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
+                          className="btn-secondary !py-1.5 !px-3 text-xs"
+                        >
+                          Przełącz na Chrome Speech (Darmowy)
+                        </button>
+                      ) : undefined,
+                    });
+                  }
+
+                  return renderActiveEngineCard({
+                    cleanId: cleanSpeechId,
+                    titleName: p,
+                    icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
+                    openCardId: p,
+                    statusSummary: {
+                      sectionTitle: p,
+                      sectionDescription:
+                        'Natywna wtyczka rozpoznawania mowy bez dodatkowych parametrów konfiguracyjnych.',
+                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
+                      tone: 'neutral',
+                      icon: <Mic size={15} />,
+                    },
+                  });
                 })()}
               </SettingSection>
 
@@ -6968,7 +6938,7 @@ export const SettingsView = ({
                   }
                 />
 
-                {/* Voice selection depending on chosen provider */}
+                {/* System voices row only for built-in Web Speech */}
                 {(formData.tts.active_provider === 'web_speech' || !formData.tts.active_provider) && (
                   <SettingRow
                     label="Głos systemowy"
@@ -6999,66 +6969,6 @@ export const SettingsView = ({
                           <RefreshCw size={13} />
                         </button>
                       </div>
-                    }
-                  />
-                )}
-
-                {formData.tts.active_provider === 'piper_tts' && (
-                  <SettingRow
-                    label="Głos Piper VITS"
-                    description="Wybierz model lektora języka polskiego lub angielskiego"
-                    control={
-                      <select
-                        value={formData.tts.piper_voice || 'pl_PL-gosia-medium'}
-                        onChange={(e) => updateSetting('tts', 'piper_voice', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="pl_PL-gosia-medium">pl_PL-gosia-medium (Kobiecy - Polski, Naturalny)</option>
-                        <option value="pl_PL-darkman-medium">pl_PL-darkman-medium (Męski - Polski, Głęboki)</option>
-                        <option value="pl_PL-mc_speech-medium">pl_PL-mc_speech-medium (Męski - Polski, Lektorski)</option>
-                        <option value="en_US-lessac-medium">en_US-lessac-medium (Kobiecy - Angielski)</option>
-                        <option value="en_US-libritts-high">en_US-libritts-high (Studyjny - Angielski)</option>
-                        <option value="de_DE-thorsten-medium">de_DE-thorsten-medium (Męski - Niemiecki)</option>
-                      </select>
-                    }
-                  />
-                )}
-
-                {formData.tts.active_provider === 'pocket_tts' && (
-                  <SettingRow
-                    label="Wariant wag Pocket TTS"
-                    description="Wybierz rozmiar modelu Kyutai Labs (MIT)"
-                    control={
-                      <select
-                        value={formData.tts.pocket_tier || '18.2m'}
-                        onChange={(e) => updateSetting('tts', 'pocket_tier', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="18.2m">18.2M (Najwyższa wierność wymowy, ~38 MB)</option>
-                        <option value="6.9m">6.9M (Zbalansowany, ~14 MB)</option>
-                        <option value="1.9m">1.9M (Ultralekki / Ultra-szybki, ~4 MB)</option>
-                      </select>
-                    }
-                  />
-                )}
-
-                {formData.tts.active_provider === 'openai' && (
-                  <SettingRow
-                    label="Głos AI OpenAI"
-                    description="Predefiniowany charakter głosu syntetycznego OpenAI"
-                    control={
-                      <select
-                        value={formData.tts.openai_voice || 'alloy'}
-                        onChange={(e) => updateSetting('tts', 'openai_voice', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="alloy">Alloy (Neutralny, zrównoważony)</option>
-                        <option value="echo">Echo (Męski, ciepły)</option>
-                        <option value="fable">Fable (Brytyjski, ekspresyjny)</option>
-                        <option value="onyx">Onyx (Męski, głęboki)</option>
-                        <option value="nova">Nova (Kobiecy, energiczny)</option>
-                        <option value="shimmer">Shimmer (Kobiecy, czysty)</option>
-                      </select>
                     }
                   />
                 )}
@@ -7152,219 +7062,71 @@ export const SettingsView = ({
                 {/* Contextual Text-to-Speech Status & Configuration Panel */}
                 {(() => {
                   const p = formData.tts.active_provider || 'web_speech';
-                  const isWebSpeech = p === 'web_speech' || !p;
-                  const isPiper = p === 'piper_tts';
-                  const isPocket = p === 'pocket_tts';
-                  const isCustomHttp = p === 'custom_http' || p === 'custom_http_tts';
-                  const isOpenAi = p === 'openai' || p === 'openai_tts';
+                  const mappedId =
+                    p === 'openai'
+                      ? 'openai_tts'
+                      : p === 'custom_http'
+                      ? 'custom_http_tts'
+                      : p.replace(/^plugin:/, '');
+                  const cleanTtsId = normalizePluginId(mappedId);
+                  const ttsDesc = getPluginDescriptor(cleanTtsId);
+                  const hasSchemaOrModel = ttsDesc.schema.length > 0 || Boolean(ttsDesc.capabilities?.modelRequirement);
 
-                  if (isWebSpeech) {
-                    return (
-                      <div className="px-4 py-2.5 bg-emerald-500/5 border-t border-[var(--border)]/35 text-xs text-emerald-300 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 size={13} className="shrink-0 text-emerald-400" />
-                          <span>
-                            Web Speech API — <strong>wbudowany syntezator systemu Windows / Chromium</strong>. Działa w 100% lokalnie i bezpłatnie, bez instalacji modeli, bez serwerów i bez kluczy API (0 ms).
-                          </span>
-                        </div>
-                      </div>
-                    );
+                  if (cleanTtsId === 'web_speech') {
+                    return renderActiveEngineCard({
+                      cleanId: 'web_speech',
+                      icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+                      statusSummary: {
+                        sectionTitle: 'Web Speech API (Syntezator systemowy)',
+                        sectionDescription:
+                          'Wbudowany syntezator systemu Windows / Chromium. Działa w 100% lokalnie i bezpłatnie, bez instalacji modeli, serwerów i kluczy API (0 ms).',
+                        title: 'Silnik gotowy od zaraz — nie wymaga pobierania modeli ani kluczy API.',
+                        tone: 'ready',
+                      },
+                    });
                   }
 
-                  if (isPiper) {
-                    const currentVoice = formData.tts.piper_voice || 'pl_PL-gosia-medium';
-                    const statusKey = `piper_tts:${currentVoice}`;
-                    return (
-                      <div className="p-4 border-t border-[var(--border)]/35">
-                        <ModelStatusCard
-                          engine="piper_tts"
-                          modelId={currentVoice}
-                          title={`Piper Neural TTS (${currentVoice})`}
-                          description="Lokalny lektor neuronowy VITS w 100% offline z naturalną intonacją oraz automatyczną binarką piper.exe."
-                          status={modelStatuses[statusKey]}
-                          isDownloading={modelDownloading[statusKey]}
-                          progress={modelProgresses[statusKey]}
-                          onDownload={() => handleDownloadModel('piper_tts', currentVoice)}
-                          onOpenFolder={() => api.openModelsFolder('piper_tts')}
-                          modelsDir={formData.tts.piper_models_dir}
-                          onModelsDirChange={(val) => updateSetting('tts', 'piper_models_dir', val)}
-                          dirLabel="Katalog modeli Piper ONNX (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/piper/ lub AppData"
-                        />
-                      </div>
-                    );
-                  }
+                  if (hasSchemaOrModel) {
+                    const needsKey =
+                      cleanTtsId === 'openai_tts' && !(formData.tts.openai_api_key || formData.llm?.api_key);
+                    const needsServer = cleanTtsId === 'custom_http_tts' && !formData.tts.custom_endpoint;
 
-                  if (isPocket) {
-                    const currentTier = formData.tts.pocket_tier || '18.2m';
-                    const statusKey = `pocket_tts:${currentTier}`;
-                    return (
-                      <div className="p-4 border-t border-[var(--border)]/35">
-                        <ModelStatusCard
-                          engine="pocket_tts"
-                          modelId={currentTier}
-                          title={`Pocket TTS (${currentTier})`}
-                          description="Ultralekki model Kyutai Labs w formacie Safetensors do lokalnej syntezy mowy bezpośrednio na urządzeniu."
-                          status={modelStatuses[statusKey]}
-                          isDownloading={modelDownloading[statusKey]}
-                          progress={modelProgresses[statusKey]}
-                          onDownload={() => handleDownloadModel('pocket_tts', currentTier)}
-                          onOpenFolder={() => api.openModelsFolder('pocket_tts')}
-                          modelsDir={formData.tts.pocket_models_dir}
-                          onModelsDirChange={(val) => updateSetting('tts', 'pocket_models_dir', val)}
-                          dirLabel="Katalog modeli Pocket TTS (opcjonalnie):"
-                          dirPlaceholder="Automatycznie: models/pocket_tts/ lub AppData"
-                        />
-                      </div>
-                    );
-                  }
-
-                  if (isCustomHttp) {
-                    return (
-                      <div className="px-4 py-3.5 border-t border-[var(--border)]/35 text-xs space-y-2.5 bg-[var(--control-bg)]/25">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded shrink-0 mt-0.5 bg-blue-500/15 text-blue-400">
-                            <Server size={16} />
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className="text-[var(--fg-heading)]">Własny endpoint HTTP / Kokoro AI TTS</span>
-                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 font-medium">
-                                Standard OpenAI Audio
-                              </span>
-                              <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">
-                                Wymaga lokalnego serwera
-                              </span>
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              Wtyczka łączy się z zewnętrznym lub lokalnym serwerem TTS (np. kontenerem Kokoro FastAPI na porcie 8880 lub Ollama). Aby synteza działała, serwer musi być uruchomiony.
-                            </p>
-                            <div className="text-[11px] font-mono text-[var(--fg-dim)] bg-[var(--panel)] px-2.5 py-1 rounded border border-[var(--border)]/40 inline-block">
-                              Endpoint: {formData.tts.custom_endpoint || 'http://localhost:8880/v1/audio/speech'} | Model: {formData.tts.custom_model || 'kokoro'}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('custom_http_tts')}
-                            className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 font-medium"
-                          >
-                            <Settings size={13} />
-                            <span>Skonfiguruj wtyczkę Kokoro / HTTP (Zmień URL i Model)</span>
-                            <ArrowRight size={12} />
-                          </button>
+                    return renderActiveEngineCard({
+                      cleanId: cleanTtsId,
+                      icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+                      statusActions:
+                        needsKey || needsServer ? (
                           <button
                             type="button"
                             onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
                             className="btn-secondary !py-1.5 !px-3 text-xs"
-                            title="Przełącz na bezpłatny wbudowany syntezator"
                           >
-                            Przełącz na Web Speech (Wbudowany / Gotowy)
+                            Przełącz na Web Speech (Darmowy)
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('tts', 'active_provider', 'piper_tts')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                            title="Przełącz na lokalnego lektora Piper"
-                          >
-                            Przełącz na Piper (Lokalny offline)
-                          </button>
-                        </div>
-                      </div>
-                    );
+                        ) : undefined,
+                    });
                   }
 
-                  if (isOpenAi) {
-                    const hasKey = Boolean(formData.tts.openai_api_key || formData.llm?.api_key);
-                    return (
-                      <div className={`px-4 py-3.5 border-t text-xs space-y-2.5 ${hasKey ? 'bg-[var(--control-bg)]/25 border-[var(--border)]/35' : 'bg-amber-500/10 border-amber-500/25'}`}>
-                        <div className="flex items-start gap-2.5">
-                          <div className={`p-1.5 rounded shrink-0 mt-0.5 ${hasKey ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/20 text-amber-300'}`}>
-                            {hasKey ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="font-semibold flex items-center gap-2 flex-wrap">
-                              <span className={hasKey ? 'text-[var(--fg-heading)]' : 'text-amber-200'}>
-                                OpenAI Cloud TTS (Model {formData.tts.openai_model || 'tts-1'})
-                              </span>
-                              {hasKey ? (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                                  Klucz API skonfigurowany
-                                </span>
-                              ) : (
-                                <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                  Wymagany klucz OpenAI API
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                              {hasKey
-                                ? 'Silnik syntezy głosu OpenAI jest w pełni skonfigurowany i gotowy do generowania audio w chmurze.'
-                                : 'Silnik OpenAI Cloud TTS wymaga ważnego klucza API (sk-...). Kliknij poniższy przycisk, aby przejść do ustawień wtyczki i wpisać klucz.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                          <button
-                            type="button"
-                            onClick={() => navigateToPluginSettings('openai_tts')}
-                            className={`${hasKey ? 'btn-secondary' : 'btn-primary'} !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium`}
-                          >
-                            <Settings size={13} />
-                            <span>{hasKey ? 'Zarządzaj wtyczką OpenAI TTS' : 'Skonfiguruj wtyczkę OpenAI TTS (Wpisz klucz)'}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                          {!hasKey && (
-                            <button
-                              type="button"
-                              onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                              className="btn-secondary !py-1.5 !px-3 text-xs"
-                            >
-                              Przełącz na Web Speech (Darmowy)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  // External or dynamic TTS plugins
                   const targetPlugin = allPluginItems.find(
-                    (item) => item.id.toLowerCase() === p.toLowerCase() || item.uniqueKey.toLowerCase().includes(p.toLowerCase())
+                    (item) =>
+                      item.id.toLowerCase() === p.toLowerCase() ||
+                      item.uniqueKey.toLowerCase().includes(p.toLowerCase())
                   );
 
-                  return (
-                    <div className="px-4 py-3.5 border-t text-xs space-y-2.5 bg-[var(--control-bg)]/25 border-[var(--border)]/35">
-                      <div className="flex items-start gap-2.5">
-                        <div className="p-1.5 rounded shrink-0 mt-0.5 bg-[var(--accent)]/15 text-[var(--accent)]">
-                          <Volume2 size={16} />
-                        </div>
-                        <div className="space-y-1">
-                          <div className="font-semibold flex items-center gap-2 flex-wrap">
-                            <span className="text-[var(--fg-heading)]">{targetPlugin?.name || p}</span>
-                            <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-                              Wtyczka TTS
-                            </span>
-                          </div>
-                          <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-                            {targetPlugin?.description || 'Wtyczka zewnętrzna syntezy mowy.'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/20">
-                        <button
-                          type="button"
-                          onClick={() => navigateToPluginSettings(p)}
-                          className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 font-medium"
-                        >
-                          <Settings size={13} />
-                          <span>Zarządzaj wtyczką {targetPlugin?.name || p}</span>
-                          <ArrowRight size={12} />
-                        </button>
+                  return renderActiveEngineCard({
+                    cleanId: cleanTtsId,
+                    titleName: targetPlugin?.name || cleanTtsId,
+                    icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+                    openCardId: p,
+                    statusSummary: {
+                      sectionTitle: targetPlugin?.name || p,
+                      sectionDescription:
+                        targetPlugin?.description ||
+                        'Wtyczka syntezy mowy bez dodatkowych parametrów konfiguracyjnych.',
+                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
+                      tone: 'neutral',
+                      icon: <Volume2 size={15} />,
+                      actions: (
                         <button
                           type="button"
                           onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
@@ -7372,10 +7134,65 @@ export const SettingsView = ({
                         >
                           Przełącz na Web Speech (Darmowy)
                         </button>
-                      </div>
-                    </div>
-                  );
+                      ),
+                    },
+                  });
                 })()}
+              </SettingSection>
+
+              <SettingSection title="Test lektora & Odsłuch próbki">
+                <SettingRow
+                  label="Próbka tekstu do testu"
+                  description="Wpisz dowolne zdanie, aby sprawdzić wymowę i modulację"
+                  control={
+                    <input
+                      type="text"
+                      value={ttsTestText}
+                      onChange={(e) => setTtsTestText(e.target.value)}
+                      placeholder="Wpisz tekst próbny..."
+                      className="form-input text-xs w-64 sm:w-72"
+                    />
+                  }
+                />
+
+                <SettingRow
+                  label="Odsłuch na żywo"
+                  description="Przetestuj skonfigurowany silnik mowy, tempo i barwę"
+                  control={
+                    <button
+                      type="button"
+                      onClick={handleToggleTtsTest}
+                      className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+                        isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
+                      }`}
+                    >
+                      {isTestingTts ? <Square size={13} /> : <Play size={13} />}
+                      <span>{isTestingTts ? 'Zatrzymaj odsłuch' : 'Przetestuj lektora'}</span>
+                    </button>
+                  }
+                />
+
+                {ttsFeedback && (
+                  <div
+                    className={`p-3 rounded-md border text-xs mt-2 ${
+                      ttsFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/30 text-red-300'
+                    }`}
+                  >
+                    <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
+                    <div>{ttsFeedback.message}</div>
+                    {ttsFeedback.action && (
+                      <button
+                        type="button"
+                        onClick={ttsFeedback.action.onClick}
+                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
+                      >
+                        {ttsFeedback.action.label}
+                      </button>
+                    )}
+                  </div>
+                )}
               </SettingSection>
 
               <SettingSection title="Automatyzacja i Odsłuch">
@@ -7426,61 +7243,6 @@ export const SettingsView = ({
                     </label>
                   }
                 />
-              </SettingSection>
-
-              <SettingSection title="Test lektora & Odsłuch próbki">
-                <SettingRow
-                  label="Próbka tekstu do testu"
-                  description="Wpisz dowolne zdanie, aby sprawdzić wymowę i modulację"
-                  control={
-                    <input
-                      type="text"
-                      value={ttsTestText}
-                      onChange={(e) => setTtsTestText(e.target.value)}
-                      placeholder="Wpisz tekst próbny..."
-                      className="form-input text-xs w-full max-w-md"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Odsłuch na żywo"
-                  description="Przetestuj skonfigurowany silnik mowy, tempo i barwę"
-                  control={
-                    <button
-                      type="button"
-                      onClick={handleToggleTtsTest}
-                      className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
-                        isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
-                      }`}
-                    >
-                      {isTestingTts ? <Square size={13} /> : <Play size={13} />}
-                      <span>{isTestingTts ? 'Zatrzymaj odsłuch' : 'Przetestuj lektora'}</span>
-                    </button>
-                  }
-                />
-
-                {ttsFeedback && (
-                  <div
-                    className={`p-3 rounded-md border text-xs mt-2 ${
-                      ttsFeedback.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-red-500/10 border-red-500/30 text-red-300'
-                    }`}
-                  >
-                    <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
-                    <div>{ttsFeedback.message}</div>
-                    {ttsFeedback.action && (
-                      <button
-                        type="button"
-                        onClick={ttsFeedback.action.onClick}
-                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-                      >
-                        {ttsFeedback.action.label}
-                      </button>
-                    )}
-                  </div>
-                )}
               </SettingSection>
 
               <SettingSection title="Dedykowane wtyczki syntezy mowy (TTS)">
@@ -7692,6 +7454,15 @@ export const SettingsView = ({
                 </div>
               </SettingSection>
 
+              <SubtitlesTestSection
+                promptProfile={formData.subtitles.prompt_profile || 'general'}
+                customPrompt={formData.subtitles.custom_prompt}
+                activeProvider={formData.translation.active_provider || 'GoogleFree'}
+                sourceLanguage={formData.translation.source_language || 'auto'}
+                targetLanguage={formData.translation.target_language || 'Polish'}
+                dynamicTranslators={dynamicTranslators}
+              />
+
               <SettingSection title="Domyślne ustawienia napisów dwujęzycznych (Dual Subs)">
                 <SettingRow
                   label="Łączenie napisów dwujęzycznych"
@@ -7768,10 +7539,12 @@ export const SettingsView = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (pluginSubTab === 'installed' && selectedPluginKey) {
-                        setSelectedPluginKey(null);
-                      }
-                      setPluginSubTab('installed');
+                      navigateSettingsView({
+                        settingsTab: 'plugins',
+                        pluginSubTab: 'installed',
+                        selectedPluginKey: null,
+                        selectedPluginName: null,
+                      });
                     }}
                     className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                       pluginSubTab === 'installed'
@@ -7794,8 +7567,12 @@ export const SettingsView = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedPluginKey(null);
-                      setPluginSubTab('marketplace');
+                      navigateSettingsView({
+                        settingsTab: 'plugins',
+                        pluginSubTab: 'marketplace',
+                        selectedPluginKey: null,
+                        selectedPluginName: null,
+                      });
                     }}
                     className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                       pluginSubTab === 'marketplace'
@@ -7824,7 +7601,7 @@ export const SettingsView = ({
                 <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
-                    onClick={() => setSelectedPluginKey(null)}
+                    onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: null, selectedPluginName: null })}
                     className="text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1.5 font-medium"
                   >
                     <ArrowLeft size={13} />
@@ -8244,12 +8021,7 @@ export const SettingsView = ({
                       const cleanDetailId = normalizePluginId(activePluginDetail.id);
                       const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
                       const req = desc.capabilities?.modelRequirement;
-                      let resolvedModelId = req?.modelId || '';
-                      if (req?.modelId === 'dynamic_tier') {
-                        resolvedModelId = String(getPluginFieldValue(cleanDetailId, 'tier', formData) || 'small');
-                      } else if (req?.modelId === 'dynamic_voice') {
-                        resolvedModelId = String(getPluginFieldValue(cleanDetailId, 'voice', formData) || 'pl_PL-gosia-medium');
-                      }
+                      const resolvedModelId = resolvePluginModelId(cleanDetailId, desc, formData);
                       const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
 
                       return (
@@ -8257,13 +8029,16 @@ export const SettingsView = ({
                           pluginId={activePluginDetail.id}
                           descriptor={desc}
                           formData={formData}
+                          flat
                           onUpdateField={(fieldId, val) => {
                             const updated = setPluginFieldValue(activePluginDetail.id, fieldId, val, formData);
                             setFormData(updated);
                             onUpdateSettings(updated);
                           }}
                           modelStatus={req ? modelStatuses[statusKey] : undefined}
+                          isDownloading={req ? modelDownloading[statusKey] : undefined}
                           modelProgress={req ? modelProgresses[statusKey] : undefined}
+                          downloadFeedback={req ? modelDownloadFeedback[statusKey] : undefined}
                           onDownloadModel={handleDownloadModel}
                           onResetDefaults={() => {
                             const reset = resetPluginConfig(
@@ -8278,12 +8053,12 @@ export const SettingsView = ({
                           onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
                           footer={
                             cleanDetailId === 'custom_llm_translator' ? (
-                              <div className="p-4 pt-2 border-t border-[var(--border)]/40 flex items-center justify-between">
+                              <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
                                 <span className="text-[11px] text-[var(--fg-dim)]">Zaawansowane profile modeli i promptów:</span>
                                 <button
                                   type="button"
-                                  onClick={() => setActiveTab('llm')}
-                                  className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)]"
+                                  onClick={() => navigateSettingsView({ settingsTab: 'llm' })}
+                                  className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 text-[var(--accent)]"
                                 >
                                   <span>Przejdź do zakładki LLM &amp; AI</span>
                                   <ArrowRight size={12} />
@@ -8299,119 +8074,8 @@ export const SettingsView = ({
               </div>
             ) : (
               <div className="space-y-5">
-                {/* Top Header */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                      Wtyczki
-                    </h2>
-                    <p className="text-xs text-[var(--fg-dim)] mt-0.5 max-w-xl leading-relaxed">
-                      Zarządzaj wtyczkami, modułami C-ABI (.DLL) oraz skryptami JavaScript QuickJS.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap lg:justify-end">
-                    {/* Diagnostic & File Tools */}
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleReloadNativePlugins();
-                          handleReloadPlugins();
-                          handleReloadOcr();
-                        }}
-                        disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title="Przeładuj wszystkie wtyczki z dysku bez rekompilacji"
-                      >
-                        <RefreshCw
-                          size={13}
-                          className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
-                        />
-                        <span>
-                          {isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'Przeładowywanie...' : 'Przeładuj'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleCheckPluginUpdates}
-                        disabled={isCheckingUpdates}
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title={t('plugin.checkUpdates')}
-                      >
-                        <Sparkles size={13} className={isCheckingUpdates ? 'animate-spin text-[var(--accent)]' : ''} />
-                        <span>{isCheckingUpdates ? t('plugin.checkingUpdates') : 'Aktualizacje'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleTestAllPlugins}
-                        disabled={isTestingAll || isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title={t('plugin.testAllPlugins')}
-                      >
-                        <Activity size={13} className={isTestingAll ? 'animate-spin text-[var(--accent)]' : ''} />
-                        <span>{isTestingAll ? t('plugin.testingAllPlugins') : 'Testuj wtyczki'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => api.openPluginsFolder('native')}
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title={t('plugin.openNativeFolder')}
-                      >
-                        <FolderOpen size={13} />
-                        <span>Folder DLL</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => api.openPluginsFolder('dynamic')}
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title={t('plugin.openDynamicFolder')}
-                      >
-                        <FolderOpen size={13} />
-                        <span>Folder JS</span>
-                      </button>
-                    </div>
-
-                    {/* Separator on wider screens */}
-                    <div className="h-4 w-px bg-[var(--border)]/70 hidden sm:block" />
-
-                    {/* Primary Actions Group */}
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPluginSubTab('marketplace')}
-                        className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title={t('plugin.marketplaceTitle')}
-                      >
-                        <ShoppingBag size={13} className="text-[var(--accent)]" />
-                        <span>{t('plugin.marketplaceBtn')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setShowScaffoldModal(true)}
-                        className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                        title={t('plugin.newPluginDesc')}
-                      >
-                        <Plus size={13} />
-                        <span>{t('plugin.newPlugin')}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Reload message alert */}
-                {(nativeReloadMsg || pluginReloadMsg || ocrReloadMsg || testAuditMsg) && (
-                  <div className="text-xs p-2.5 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/30 text-[var(--fg-heading)] flex items-center justify-between">
-                    <span>{testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}</span>
-                  </div>
-                )}
-
-                {/* Dropzone & Plugin Configuration Backup */}
-                <PluginDropzoneCard
+                {/* Header with Integrated Dropzone & Action Toolbar */}
+                <PluginHeaderDropzone
                   settings={formData}
                   onUpdateSettings={(updated) => {
                     setFormData(updated);
@@ -8424,6 +8088,18 @@ export const SettingsView = ({
                     handleReloadPlugins();
                     handleReloadOcr();
                   }}
+                  onReloadAll={() => {
+                    handleReloadNativePlugins();
+                    handleReloadPlugins();
+                    handleReloadOcr();
+                  }}
+                  isReloading={isReloadingNative || isReloadingPlugins || isReloadingOcr}
+                  onCheckUpdates={handleCheckPluginUpdates}
+                  isCheckingUpdates={isCheckingUpdates}
+                  onTestAllPlugins={handleTestAllPlugins}
+                  isTestingAll={isTestingAll}
+                  onOpenScaffoldModal={() => setShowScaffoldModal(true)}
+                  alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
                 />
 
                 {/* Primary Category Tabs (Full-width flat tabs, zero clipping) */}
@@ -8767,7 +8443,7 @@ export const SettingsView = ({
                         className={`p-3.5 px-4.5 flex items-center justify-between gap-4 transition-colors group cursor-pointer ${
                           plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
                         }`}
-                        onClick={() => setSelectedPluginKey(plugin.uniqueKey)}
+                        onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: plugin.uniqueKey, selectedPluginName: plugin.name })}
                       >
                         {/* Left: Avatar + Title & Description */}
                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
@@ -8914,7 +8590,7 @@ export const SettingsView = ({
                           {/* Chevron right - opens details */}
                           <button
                             type="button"
-                            onClick={() => setSelectedPluginKey(plugin.uniqueKey)}
+                            onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: plugin.uniqueKey, selectedPluginName: plugin.name })}
                             className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 cursor-pointer"
                             title="Pokaż szczegóły wtyczki"
                           >
