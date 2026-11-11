@@ -8105,11 +8105,11 @@ export const SettingsView = ({
                 {/* Primary Category Tabs (Full-width flat tabs, zero clipping) */}
                 <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
                   {[
-                    { id: 'all' as const, label: 'Wszystkie', count: pluginCounts.total },
-                    { id: 'ocr' as const, label: 'OCR', count: pluginCounts.ocr },
-                    { id: 'translator' as const, label: 'Tłumacze', count: pluginCounts.translator },
-                    { id: 'speech' as const, label: 'Mowa STT', count: pluginCounts.speech },
-                    { id: 'tts' as const, label: 'Synteza TTS', count: pluginCounts.tts },
+                    { id: 'all' as const, label: t('plugin.filterAll') || 'Wszystkie', count: pluginCounts.total },
+                    { id: 'ocr' as const, label: t('plugin.filterOcr') || 'OCR', count: pluginCounts.ocr },
+                    { id: 'translator' as const, label: t('plugin.filterTranslators') || 'Tłumacze', count: pluginCounts.translator },
+                    { id: 'speech' as const, label: t('plugin.filterSpeech') || 'Mowa STT', count: pluginCounts.speech },
+                    { id: 'tts' as const, label: t('plugin.filterTts') || 'Synteza TTS', count: pluginCounts.tts },
                   ].map((tab) => {
                     const isActive = pluginCategoryFilter === tab.id;
                     return (
@@ -8177,7 +8177,7 @@ export const SettingsView = ({
                             : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
                         }`}
                       >
-                        <span>Sposób</span>
+                        <span>{t('plugin.filterMethod') || 'Sposób'}</span>
                         <ChevronDown size={11} className={`opacity-60 transition-transform ${isMethodMenuOpen ? 'rotate-180' : ''}`} />
                       </button>
                     ) : (
@@ -8196,10 +8196,10 @@ export const SettingsView = ({
                           {pluginMethodFilter === 'scraper' && <Globe size={12} className="text-sky-400" />}
                           {pluginMethodFilter === 'llm' && <Bot size={12} className="text-purple-400" />}
                           <span>
-                            {pluginMethodFilter === 'local' && 'Lokalne'}
-                            {pluginMethodFilter === 'api' && 'Klucz API'}
-                            {pluginMethodFilter === 'scraper' && 'Web Scraper'}
-                            {pluginMethodFilter === 'llm' && 'AI / LLM'}
+                            {pluginMethodFilter === 'local' && (t('plugin.methodLocal') || 'Lokalne')}
+                            {pluginMethodFilter === 'api' && (t('plugin.methodApi') || 'Klucz API')}
+                            {pluginMethodFilter === 'scraper' && (t('plugin.methodScraper') || 'Web Scraper')}
+                            {pluginMethodFilter === 'llm' && (t('plugin.methodLlm') || 'AI / LLM')}
                           </span>
                           <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
                             {methodCounts[pluginMethodFilter]}
@@ -8236,15 +8236,15 @@ export const SettingsView = ({
                               : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
                           }`}
                         >
-                          <span>Wszystkie sposoby</span>
+                          <span>{t('plugin.allMethods') || 'Wszystkie sposoby'}</span>
                           <span className="text-[10px] font-mono text-[var(--fg-dim)]">{methodCounts.total}</span>
                         </button>
                         <div className="h-px bg-[var(--border)]/40 my-1" />
                         {[
-                          { id: 'local' as const, label: 'Lokalne', count: methodCounts.local, icon: <Cpu size={12} className="text-emerald-400" /> },
-                          { id: 'api' as const, label: 'Klucz API', count: methodCounts.api, icon: <KeyRound size={12} className="text-amber-400" /> },
-                          { id: 'scraper' as const, label: 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={12} className="text-sky-400" /> },
-                          { id: 'llm' as const, label: 'AI / LLM', count: methodCounts.llm, icon: <Bot size={12} className="text-purple-400" /> },
+                          { id: 'local' as const, label: t('plugin.methodLocal') || 'Lokalne', count: methodCounts.local, icon: <Cpu size={12} className="text-emerald-400" /> },
+                          { id: 'api' as const, label: t('plugin.methodApi') || 'Klucz API', count: methodCounts.api, icon: <KeyRound size={12} className="text-amber-400" /> },
+                          { id: 'scraper' as const, label: t('plugin.methodScraper') || 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={12} className="text-sky-400" /> },
+                          { id: 'llm' as const, label: t('plugin.methodLlm') || 'AI / LLM', count: methodCounts.llm, icon: <Bot size={12} className="text-purple-400" /> },
                         ].filter((item) => item.count > 0).map((item) => (
                           <button
                             key={item.id}
@@ -8285,7 +8285,7 @@ export const SettingsView = ({
                             : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
                         }`}
                       >
-                        <span>Format</span>
+                        <span>{t('plugin.filterFormat') || 'Format'}</span>
                         <ChevronDown size={11} className={`opacity-60 transition-transform ${isFormatMenuOpen ? 'rotate-180' : ''}`} />
                       </button>
                     ) : (
@@ -8339,7 +8339,7 @@ export const SettingsView = ({
                               : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
                           }`}
                         >
-                          <span>Wszystkie formaty</span>
+                          <span>{t('plugin.allFormats') || 'Wszystkie formaty'}</span>
                           <span className="text-[10px] font-mono text-[var(--fg-dim)]">{formatCounts.total}</span>
                         </button>
                         <div className="h-px bg-[var(--border)]/40 my-1" />
@@ -8381,7 +8381,7 @@ export const SettingsView = ({
                     title={onlyEnabledPlugins ? 'Pokaż wszystkie wtyczki' : 'Pokaż tylko aktywne wtyczki'}
                   >
                     <CheckCircle2 size={12} className={onlyEnabledPlugins ? 'text-emerald-400' : 'text-[var(--fg-dim)]'} />
-                    <span>Włączone</span>
+                    <span>{t('plugin.filterEnabled') || 'Włączone'}</span>
                     <span
                       className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
                         onlyEnabledPlugins
@@ -8398,10 +8398,10 @@ export const SettingsView = ({
                   <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
                     <span className="text-[11px] text-[var(--fg-dim)]">
                       {filteredPluginItems.length === categoryFilteredItems.length ? (
-                        <span>{filteredPluginItems.length} {filteredPluginItems.length === 1 ? 'wtyczka' : 'wtyczek'}</span>
+                        <span>{filteredPluginItems.length} {filteredPluginItems.length === 1 ? (t('plugin.singlePlugin') || 'wtyczka') : (t('plugin.manyPlugins') || 'wtyczek')}</span>
                       ) : (
                         <span>
-                          Pokazuję <strong className="text-[var(--fg-heading)]">{filteredPluginItems.length}</strong> z {categoryFilteredItems.length}
+                          {t('plugin.showing') || 'Pokazuję'} <strong className="text-[var(--fg-heading)]">{filteredPluginItems.length}</strong> {t('plugin.of') || 'z'} {categoryFilteredItems.length}
                         </span>
                       )}
                     </span>
@@ -8414,7 +8414,7 @@ export const SettingsView = ({
                         title="Zresetuj wszystkie filtry i wyszukiwanie"
                       >
                         <X size={12} className="shrink-0" />
-                        <span>Wyczyść filtry</span>
+                        <span>{t('plugin.clearFilters') || 'Wyczyść filtry'}</span>
                       </button>
                     )}
                   </div>

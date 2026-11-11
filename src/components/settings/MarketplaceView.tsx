@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search,
   Download,
@@ -10,10 +10,12 @@ import {
   Sparkles,
   Settings2,
   ChevronDown,
-  Info,
   X,
-  RotateCcw,
   ShoppingBag,
+  CheckCircle2,
+  Cpu,
+  KeyRound,
+  Bot,
 } from 'lucide-react';
 import { api } from '../../api/tauri';
 import { soundEffects } from '../../utils/soundEffects';
@@ -47,6 +49,31 @@ function getPluginRuntimeTag(plugin: MarketplacePluginItem): string {
   return 'JavaScript';
 }
 
+function getMarketplacePluginMethod(plugin: MarketplacePluginItem): 'local' | 'api' | 'scraper' | 'llm' {
+  const text = `${plugin.id} ${plugin.name} ${plugin.description} ${plugin.manifestUri || ''}`.toLowerCase();
+  if (text.includes('llm') || text.includes('gpt') || text.includes('gemini') || text.includes('claude') || text.includes('ai ') || text.includes('ollama')) {
+    return 'llm';
+  }
+  if (text.includes('scraper') || text.includes(' web') || text.includes('_web') || text.includes('stron') || text.includes('free web')) {
+    return 'scraper';
+  }
+  if (text.includes('api') || text.includes('cloud') || text.includes('chmur') || text.includes('token') || text.includes('key')) {
+    return 'api';
+  }
+  if (text.includes('offline') || text.includes('lokaln') || text.includes('local') || text.includes('.dll') || text.includes('onnx') || text.includes('native')) {
+    return 'local';
+  }
+  return 'scraper';
+}
+
+function getMarketplacePluginFormat(plugin: MarketplacePluginItem): 'native' | 'dynamic' {
+  const text = `${plugin.id} ${plugin.name} ${plugin.manifestUri || ''}`.toLowerCase();
+  if (text.includes('.dll') || text.includes('native') || text.includes('c-abi')) {
+    return 'native';
+  }
+  return 'dynamic';
+}
+
 export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   onPluginInstalledOrUpdated,
   className = '',
@@ -56,12 +83,40 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<MarketplaceIndexResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'translator' | 'ocr' | 'speech' | 'custom'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'ocr' | 'translator' | 'speech' | 'tts' | 'custom'>('all');
+  const [methodFilter, setMethodFilter] = useState<'all' | 'local' | 'api' | 'scraper' | 'llm'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'native' | 'dynamic'>('all');
   const [languageFilter, setLanguageFilter] = useState<string>('all');
+  const [onlyInstalled, setOnlyInstalled] = useState(false);
+
+  const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
+  const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
+  const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
+
+  const methodMenuRef = useRef<HTMLDivElement>(null);
+  const formatMenuRef = useRef<HTMLDivElement>(null);
+  const langMenuRef = useRef<HTMLDivElement>(null);
+
   const [customUrl, setCustomUrl] = useState('');
   const [isRepoModalOpen, setIsRepoModalOpen] = useState(false);
   const [repoInputUrl, setRepoInputUrl] = useState('');
   const [actionId, setActionId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (methodMenuRef.current && !methodMenuRef.current.contains(e.target as Node)) {
+        setIsMethodMenuOpen(false);
+      }
+      if (formatMenuRef.current && !formatMenuRef.current.contains(e.target as Node)) {
+        setIsFormatMenuOpen(false);
+      }
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setIsLangMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const loadMarketplace = useCallback(async (url?: string) => {
     setLoading(true);
@@ -101,14 +156,111 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     }
   };
 
-  const filteredPlugins = useMemo(() => {
+  const pluginCounts = useMemo(() => {
+    const list = data?.plugins || [];
+    return {
+      total: list.length,
+      ocr: list.filter((p) => p.category === 'ocr').length,
+      translator: list.filter((p) => p.category === 'translator').length,
+      speech: list.filter((p) => p.category === 'speech' || p.category === 'stt').length,
+      tts: list.filter((p) => p.category === 'tts').length,
+      custom: list.filter((p) => !['ocr', 'translator', 'speech', 'stt', 'tts'].includes(p.category)).length,
+    };
+  }, [data]);
+
+  const categoryFilteredPlugins = useMemo(() => {
     if (!data?.plugins) return [];
     return data.plugins.filter((p) => {
-      // Category filter
-      if (categoryFilter === 'translator' && p.category !== 'translator') return false;
-      if (categoryFilter === 'ocr' && p.category !== 'ocr') return false;
-      if (categoryFilter === 'speech' && p.category !== 'speech' && p.category !== 'tts') return false;
-      if (categoryFilter === 'custom' && (p.category === 'translator' || p.category === 'ocr')) return false;
+      if (categoryFilter === 'ocr') return p.category === 'ocr';
+      if (categoryFilter === 'translator') return p.category === 'translator';
+      if (categoryFilter === 'speech') return p.category === 'speech' || p.category === 'stt';
+      if (categoryFilter === 'tts') return p.category === 'tts';
+      if (categoryFilter === 'custom') return !['ocr', 'translator', 'speech', 'stt', 'tts'].includes(p.category);
+      return true;
+    });
+  }, [data, categoryFilter]);
+
+  const methodCounts = useMemo(() => {
+    const total = categoryFilteredPlugins.length;
+    const local = categoryFilteredPlugins.filter((p) => getMarketplacePluginMethod(p) === 'local').length;
+    const apiCount = categoryFilteredPlugins.filter((p) => getMarketplacePluginMethod(p) === 'api').length;
+    const scraper = categoryFilteredPlugins.filter((p) => getMarketplacePluginMethod(p) === 'scraper').length;
+    const llm = categoryFilteredPlugins.filter((p) => getMarketplacePluginMethod(p) === 'llm').length;
+    return { total, local, api: apiCount, scraper, llm };
+  }, [categoryFilteredPlugins]);
+
+  const formatCounts = useMemo(() => {
+    const total = categoryFilteredPlugins.length;
+    const native = categoryFilteredPlugins.filter((p) => getMarketplacePluginFormat(p) === 'native').length;
+    const dynamic = categoryFilteredPlugins.filter((p) => getMarketplacePluginFormat(p) === 'dynamic').length;
+    return { total, native, dynamic };
+  }, [categoryFilteredPlugins]);
+
+  const languageCounts = useMemo(() => {
+    const total = categoryFilteredPlugins.length;
+    const pl = categoryFilteredPlugins.filter((p) => {
+      const l = getPluginLanguageTag(p)?.toLowerCase();
+      return l === 'polski' || l === 'universal';
+    }).length;
+    const en = categoryFilteredPlugins.filter((p) => {
+      const l = getPluginLanguageTag(p)?.toLowerCase();
+      return l === 'english' || l === 'universal';
+    }).length;
+    const ja = categoryFilteredPlugins.filter((p) => {
+      const l = getPluginLanguageTag(p)?.toLowerCase();
+      return l === 'japanese' || l === 'universal';
+    }).length;
+    const zh = categoryFilteredPlugins.filter((p) => {
+      const l = getPluginLanguageTag(p)?.toLowerCase();
+      return l === 'chinese' || l === 'universal';
+    }).length;
+    const de = categoryFilteredPlugins.filter((p) => {
+      const l = getPluginLanguageTag(p)?.toLowerCase();
+      return l === 'deutsch' || l === 'universal';
+    }).length;
+    const multi = categoryFilteredPlugins.filter((p) => {
+      const l = getPluginLanguageTag(p)?.toLowerCase();
+      return l === 'universal';
+    }).length;
+    return { total, pl, en, ja, zh, de, multi };
+  }, [categoryFilteredPlugins]);
+
+  const installedCount = useMemo(() => {
+    return categoryFilteredPlugins.filter((p) => p.isInstalled).length;
+  }, [categoryFilteredPlugins]);
+
+  useEffect(() => {
+    if (methodFilter !== 'all' && methodCounts[methodFilter] === 0) {
+      setMethodFilter('all');
+    }
+  }, [methodCounts, methodFilter]);
+
+  useEffect(() => {
+    if (formatFilter !== 'all') {
+      const count = formatFilter === 'native' ? formatCounts.native : formatCounts.dynamic;
+      if (count === 0) {
+        setFormatFilter('all');
+      }
+    }
+  }, [formatCounts, formatFilter]);
+
+  useEffect(() => {
+    if (languageFilter !== 'all') {
+      const count = languageCounts[languageFilter as keyof typeof languageCounts] ?? 0;
+      if (count === 0) {
+        setLanguageFilter('all');
+      }
+    }
+  }, [languageCounts, languageFilter]);
+
+  const filteredPlugins = useMemo(() => {
+    return categoryFilteredPlugins.filter((p) => {
+      // Format filter
+      if (formatFilter === 'native' && getMarketplacePluginFormat(p) !== 'native') return false;
+      if (formatFilter === 'dynamic' && getMarketplacePluginFormat(p) !== 'dynamic') return false;
+
+      // Method filter
+      if (methodFilter !== 'all' && getMarketplacePluginMethod(p) !== methodFilter) return false;
 
       // Language filter
       if (languageFilter !== 'all') {
@@ -121,7 +273,10 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         if (languageFilter === 'multi' && lang !== 'universal') return false;
       }
 
-      // Search query filter
+      // Installed toggle filter
+      if (onlyInstalled && !p.isInstalled) return false;
+
+      // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesName = p.name.toLowerCase().includes(q);
@@ -130,41 +285,42 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         const matchesId = p.id.toLowerCase().includes(q);
         return matchesName || matchesDesc || matchesAuthor || matchesId;
       }
+
       return true;
     });
-  }, [data, categoryFilter, languageFilter, searchQuery]);
+  }, [categoryFilteredPlugins, formatFilter, methodFilter, languageFilter, onlyInstalled, searchQuery]);
 
-  // Dynamic section title and subtitle depending on active category
-  const sectionMeta = useMemo(() => {
-    switch (categoryFilter) {
-      case 'translator':
-        return {
-          title: t('plugin.categoryTranslators'),
-          description: 'Tłumacze online, lokalne modele LLM oraz silniki neuronowe do tłumaczenia tekstu na żywo.',
-        };
-      case 'ocr':
-        return {
-          title: t('plugin.categoryOcrEngines'),
-          description: 'Wysokowydajne silniki OCR offline oraz usługi chmurowe do wyodrębniania tekstu z obrazu.',
-        };
-      case 'speech':
-        return {
-          title: t('plugin.categorySpeechTts'),
-          description: 'Moduły rozpoznawania mowy (STT) i syntezy głosu (TTS) do dyktowania i odczytywania tekstu.',
-        };
-      case 'custom':
-        return {
-          title: t('plugin.categoryCustomScripts'),
-          description: 'Niestandardowe skrypty QuickJS i moduły rozszerzające możliwości Visiglot.',
-        };
-      case 'all':
-      default:
-        return {
-          title: t('plugin.customSources'),
-          description: t('plugin.customSourcesDesc'),
-        };
+  const isAnyFilterActive = useMemo(() => {
+    return (
+      categoryFilter !== 'all' ||
+      methodFilter !== 'all' ||
+      formatFilter !== 'all' ||
+      languageFilter !== 'all' ||
+      onlyInstalled ||
+      Boolean(searchQuery.trim())
+    );
+  }, [categoryFilter, methodFilter, formatFilter, languageFilter, onlyInstalled, searchQuery]);
+
+  const handleClearFilters = useCallback(() => {
+    setCategoryFilter('all');
+    setMethodFilter('all');
+    setFormatFilter('all');
+    setLanguageFilter('all');
+    setOnlyInstalled(false);
+    setSearchQuery('');
+  }, []);
+
+  const languageLabel = useMemo(() => {
+    switch (languageFilter) {
+      case 'pl': return 'Polski';
+      case 'en': return 'English';
+      case 'ja': return 'Japanese';
+      case 'zh': return 'Chinese';
+      case 'de': return 'Deutsch';
+      case 'multi': return 'Multilingual';
+      default: return '';
     }
-  }, [categoryFilter, t]);
+  }, [languageFilter]);
 
   const activeRepoUrl = customUrl.trim() || data?.url || DEFAULT_MARKETPLACE_REPO;
 
@@ -212,90 +368,428 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         </div>
       </div>
 
-      {/* 2. Category Pills Row (Row 1) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+      {/* Primary Category Tabs (Full-width flat tabs, unified with Installed plugins) */}
+      <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
         {[
-          { id: 'all' as const, label: t('plugin.categoryAll') },
-          { id: 'translator' as const, label: t('plugin.categoryTranslators') },
-          { id: 'ocr' as const, label: t('plugin.categoryOcrEngines') },
-          { id: 'speech' as const, label: t('plugin.categorySpeechTts') },
-          { id: 'custom' as const, label: t('plugin.categoryCustomScripts') },
-        ].map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => setCategoryFilter(cat.id)}
-            className={`px-3.5 py-1 text-xs rounded-full font-medium transition-all cursor-pointer whitespace-nowrap ${
-              categoryFilter === cat.id
-                ? 'bg-[var(--control-bg)] text-[var(--fg-heading)] border border-[var(--border-strong)] font-semibold shadow-xs'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--control-bg)]/40 border border-transparent'
-            }`}
-          >
-            {cat.label}
-          </button>
-        ))}
+          { id: 'all' as const, label: t('plugin.filterAll') || 'Wszystkie', count: pluginCounts.total },
+          { id: 'ocr' as const, label: t('plugin.filterOcr') || 'OCR', count: pluginCounts.ocr },
+          { id: 'translator' as const, label: t('plugin.filterTranslators') || 'Tłumacze', count: pluginCounts.translator },
+          { id: 'speech' as const, label: t('plugin.filterSpeech') || 'Mowa STT', count: pluginCounts.speech },
+          { id: 'tts' as const, label: t('plugin.filterTts') || 'Synteza TTS', count: pluginCounts.tts },
+          ...(pluginCounts.custom > 0
+            ? [{ id: 'custom' as const, label: t('plugin.filterScripts') || 'Skrypty', count: pluginCounts.custom }]
+            : []),
+        ].map((tab) => {
+          const isActive = categoryFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCategoryFilter(tab.id)}
+              className={`px-3.5 py-2 text-xs font-medium transition-all cursor-pointer flex items-center gap-2 border-b-2 -mb-px shrink-0 ${
+                isActive
+                  ? 'border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
+                  : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border)]'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
+                  isActive
+                    ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
+                    : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* 3. Filters & Search Row (Row 2) */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        {/* Language selector */}
-        <div className="relative shrink-0">
-          <select
-            value={languageFilter}
-            onChange={(e) => setLanguageFilter(e.target.value)}
-            className="appearance-none text-xs pl-3 pr-8 py-2 bg-[var(--control-bg)] border border-[var(--border)] rounded-lg text-[var(--fg)] focus:border-[var(--accent)] cursor-pointer transition-colors focus:outline-none"
-          >
-            <option value="all">{t('plugin.allLanguages')}</option>
-            <option value="en">English</option>
-            <option value="pl">Polski</option>
-            <option value="ja">Japanese</option>
-            <option value="zh">Chinese</option>
-            <option value="de">Deutsch</option>
-            <option value="multi">Multilingual</option>
-          </select>
-          <ChevronDown
-            size={13}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
-          />
-        </div>
-
-        {/* Search input */}
-        <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
+      {/* Compact 1-Line Toolbar (Search + Dropdown Filters + Status) */}
+      <div className="flex items-center gap-2 text-xs flex-wrap">
+        {/* Search input (flexible width) */}
+        <div className="relative flex-1 min-w-[180px]">
           <input
             type="text"
+            placeholder={t('plugin.marketplaceSearchPlaceholder') || 'Szukaj wtyczek w katalogu...'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('plugin.marketplaceSearchPlaceholder') || 'Search extensions...'}
-            className="text-xs w-full pl-9 pr-8 py-2 bg-[var(--control-bg)] border border-[var(--border)] rounded-lg text-[var(--fg)] placeholder:text-[var(--fg-dim)]/50 focus:border-[var(--accent)] transition-colors focus:outline-none"
+            className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
           />
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
+              title="Wyczyść wyszukiwanie"
             >
-              <X size={13} />
+              <X size={12} />
             </button>
           )}
         </div>
-      </div>
 
-      {/* 4. Section Header with Icon and Subtitle */}
-      <div className="pt-2">
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--fg-heading)]">
-          <span className="text-[var(--accent)]">⊕</span>
-          <span>{sectionMeta.title}</span>
-          <span title={sectionMeta.description} className="inline-flex cursor-help">
-            <Info
-              size={13}
-              className="text-[var(--fg-dim)]/70 hover:text-[var(--fg)] transition-colors"
-            />
-          </span>
+        {/* Sposób (Method) Dropdown */}
+        <div ref={methodMenuRef} className="relative shrink-0">
+          {methodFilter === 'all' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsMethodMenuOpen((prev) => !prev);
+                setIsFormatMenuOpen(false);
+                setIsLangMenuOpen(false);
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
+                isMethodMenuOpen
+                  ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
+                  : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+              }`}
+            >
+              <span>{t('plugin.filterMethod') || 'Sposób'}</span>
+              <ChevronDown size={11} className={`opacity-60 transition-transform ${isMethodMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+          ) : (
+            <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMethodMenuOpen((prev) => !prev);
+                  setIsFormatMenuOpen(false);
+                  setIsLangMenuOpen(false);
+                }}
+                className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
+                title="Zmień sposób działania"
+              >
+                {methodFilter === 'local' && <Cpu size={12} className="text-emerald-400" />}
+                {methodFilter === 'api' && <KeyRound size={12} className="text-amber-400" />}
+                {methodFilter === 'scraper' && <Globe size={12} className="text-sky-400" />}
+                {methodFilter === 'llm' && <Bot size={12} className="text-purple-400" />}
+                <span>
+                  {methodFilter === 'local' && (t('plugin.methodLocal') || 'Lokalne')}
+                  {methodFilter === 'api' && (t('plugin.methodApi') || 'Klucz API')}
+                  {methodFilter === 'scraper' && (t('plugin.methodScraper') || 'Web Scraper')}
+                  {methodFilter === 'llm' && (t('plugin.methodLlm') || 'AI / LLM')}
+                </span>
+                <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
+                  {methodCounts[methodFilter]}
+                </span>
+                <ChevronDown size={11} className="opacity-60" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMethodFilter('all');
+                  setIsMethodMenuOpen(false);
+                }}
+                className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
+                title="Wyczyść filtr sposobu"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* Sposób Menu Popover */}
+          {isMethodMenuOpen && (
+            <div className="absolute left-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setMethodFilter('all');
+                  setIsMethodMenuOpen(false);
+                }}
+                className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                  methodFilter === 'all'
+                    ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                    : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                }`}
+              >
+                <span>{t('plugin.allMethods') || 'Wszystkie sposoby'}</span>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">{methodCounts.total}</span>
+              </button>
+              <div className="h-px bg-[var(--border)]/40 my-1" />
+              {[
+                { id: 'local' as const, label: t('plugin.methodLocal') || 'Lokalne', count: methodCounts.local, icon: <Cpu size={12} className="text-emerald-400" /> },
+                { id: 'api' as const, label: t('plugin.methodApi') || 'Klucz API', count: methodCounts.api, icon: <KeyRound size={12} className="text-amber-400" /> },
+                { id: 'scraper' as const, label: t('plugin.methodScraper') || 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={12} className="text-sky-400" /> },
+                { id: 'llm' as const, label: t('plugin.methodLlm') || 'AI / LLM', count: methodCounts.llm, icon: <Bot size={12} className="text-purple-400" /> },
+              ].filter((item) => item.count > 0).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setMethodFilter(item.id);
+                    setIsMethodMenuOpen(false);
+                  }}
+                  className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                    methodFilter === item.id
+                      ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                      : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <p className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed">
-          {sectionMeta.description}
-        </p>
+
+        {/* Format Dropdown */}
+        <div ref={formatMenuRef} className="relative shrink-0">
+          {formatFilter === 'all' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsFormatMenuOpen((prev) => !prev);
+                setIsMethodMenuOpen(false);
+                setIsLangMenuOpen(false);
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
+                isFormatMenuOpen
+                  ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
+                  : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+              }`}
+            >
+              <span>{t('plugin.filterFormat') || 'Format'}</span>
+              <ChevronDown size={11} className={`opacity-60 transition-transform ${isFormatMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+          ) : (
+            <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFormatMenuOpen((prev) => !prev);
+                  setIsMethodMenuOpen(false);
+                  setIsLangMenuOpen(false);
+                }}
+                className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
+                title="Zmień format wtyczki"
+              >
+                <span>
+                  {formatFilter === 'native' && '.DLL'}
+                  {formatFilter === 'dynamic' && 'QuickJS'}
+                </span>
+                <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
+                  {formatFilter === 'native' ? formatCounts.native : formatCounts.dynamic}
+                </span>
+                <ChevronDown size={11} className="opacity-60" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFormatFilter('all');
+                  setIsFormatMenuOpen(false);
+                }}
+                className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
+                title="Wyczyść filtr formatu"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* Format Menu Popover */}
+          {isFormatMenuOpen && (
+            <div className="absolute left-0 top-full mt-1.5 w-44 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setFormatFilter('all');
+                  setIsFormatMenuOpen(false);
+                }}
+                className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                  formatFilter === 'all'
+                    ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                    : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                }`}
+              >
+                <span>{t('plugin.allFormats') || 'Wszystkie formaty'}</span>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">{formatCounts.total}</span>
+              </button>
+              <div className="h-px bg-[var(--border)]/40 my-1" />
+              {[
+                { id: 'native' as const, label: '.DLL', count: formatCounts.native },
+                { id: 'dynamic' as const, label: 'QuickJS', count: formatCounts.dynamic },
+              ].filter((item) => item.count > 0).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setFormatFilter(item.id);
+                    setIsFormatMenuOpen(false);
+                  }}
+                  className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                    formatFilter === item.id
+                      ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                      : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Język (Language) Dropdown */}
+        <div ref={langMenuRef} className="relative shrink-0">
+          {languageFilter === 'all' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsLangMenuOpen((prev) => !prev);
+                setIsMethodMenuOpen(false);
+                setIsFormatMenuOpen(false);
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
+                isLangMenuOpen
+                  ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
+                  : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+              }`}
+            >
+              <span>{t('plugin.filterLanguage') || 'Język'}</span>
+              <ChevronDown size={11} className={`opacity-60 transition-transform ${isLangMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+          ) : (
+            <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLangMenuOpen((prev) => !prev);
+                  setIsMethodMenuOpen(false);
+                  setIsFormatMenuOpen(false);
+                }}
+                className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
+                title="Zmień język"
+              >
+                <Globe size={12} className="text-[var(--accent)]" />
+                <span>{languageLabel}</span>
+                <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
+                  {languageCounts[languageFilter as keyof typeof languageCounts] ?? 0}
+                </span>
+                <ChevronDown size={11} className="opacity-60" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLanguageFilter('all');
+                  setIsLangMenuOpen(false);
+                }}
+                className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
+                title="Wyczyść filtr języka"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* Język Menu Popover */}
+          {isLangMenuOpen && (
+            <div className="absolute left-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setLanguageFilter('all');
+                  setIsLangMenuOpen(false);
+                }}
+                className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                  languageFilter === 'all'
+                    ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                    : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                }`}
+              >
+                <span>{t('plugin.allLanguages') || 'Wszystkie języki'}</span>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">{languageCounts.total}</span>
+              </button>
+              <div className="h-px bg-[var(--border)]/40 my-1" />
+              {[
+                { id: 'pl', label: 'Polski', count: languageCounts.pl },
+                { id: 'en', label: 'English', count: languageCounts.en },
+                { id: 'ja', label: 'Japanese', count: languageCounts.ja },
+                { id: 'zh', label: 'Chinese', count: languageCounts.zh },
+                { id: 'de', label: 'Deutsch', count: languageCounts.de },
+                { id: 'multi', label: 'Multilingual', count: languageCounts.multi },
+              ].filter((item) => item.count > 0).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setLanguageFilter(item.id);
+                    setIsLangMenuOpen(false);
+                  }}
+                  className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                    languageFilter === item.id
+                      ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
+                      : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Status: Only Installed Toggle */}
+        <button
+          type="button"
+          onClick={() => setOnlyInstalled((prev) => !prev)}
+          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border shrink-0 ${
+            onlyInstalled
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-semibold shadow-xs'
+              : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
+          }`}
+          title={onlyInstalled ? (t('plugin.showAllPlugins') || 'Pokaż wszystkie wtyczki') : (t('plugin.showOnlyInstalled') || 'Pokaż tylko zainstalowane wtyczki')}
+        >
+          <CheckCircle2 size={12} className={onlyInstalled ? 'text-emerald-400' : 'text-[var(--fg-dim)]'} />
+          <span>{t('plugin.filterInstalled') || 'Zainstalowane'}</span>
+          <span
+            className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
+              onlyInstalled
+                ? 'bg-emerald-500/25 text-emerald-300 font-bold'
+                : 'bg-[var(--bg)]/70 text-[var(--fg-dim)]'
+            }`}
+          >
+            {installedCount}
+          </span>
+          {onlyInstalled && <X size={11} className="opacity-70 hover:opacity-100 -mr-0.5" />}
+        </button>
+
+        {/* Right: Results summary & Clear Filters */}
+        <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
+          <span className="text-[11px] text-[var(--fg-dim)]">
+            {filteredPlugins.length === categoryFilteredPlugins.length ? (
+              <span>{filteredPlugins.length} {filteredPlugins.length === 1 ? (t('plugin.singlePlugin') || 'wtyczka') : (t('plugin.manyPlugins') || 'wtyczek')}</span>
+            ) : (
+              <span>
+                {t('plugin.showing') || 'Pokazuję'} <strong className="text-[var(--fg-heading)]">{filteredPlugins.length}</strong> {t('plugin.of') || 'z'} {categoryFilteredPlugins.length}
+              </span>
+            )}
+          </span>
+
+          {isAnyFilterActive && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ml-1"
+              title={t('plugin.resetAllFilters') || 'Zresetuj wszystkie filtry i wyszukiwanie'}
+            >
+              <X size={12} className="shrink-0" />
+              <span>{t('plugin.clearFilters') || 'Wyczyść filtry'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Error Alert */}
@@ -316,7 +810,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         </div>
       )}
 
-      {/* 5. 4-Column Extension Cards Grid (Seanime Style) */}
+      {/* 5. 4-Column Extension Cards Grid */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3 text-[var(--fg-dim)] bg-[var(--card-bg)] border border-[var(--border)] rounded-xl">
           <Loader2 size={32} className="animate-spin text-[var(--accent)]" />
@@ -325,8 +819,18 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       ) : filteredPlugins.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-2 text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-xl bg-[var(--card-bg)]/40">
           <ShoppingBag size={28} className="opacity-40 mb-1" />
-          <span className="text-sm font-semibold text-[var(--fg)]">Brak rozszerzeń w wybranej kategorii</span>
-          <span className="text-xs">Spróbuj zmienić kategorię, język lub wyczyścić wyszukiwarkę</span>
+          <span className="text-sm font-semibold text-[var(--fg)]">
+            {t('plugin.noMatchingPlugins') || 'Nie znaleziono wtyczek spełniających kryteria.'}
+          </span>
+          {isAnyFilterActive && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="text-xs text-[var(--accent)] hover:underline mt-1 cursor-pointer font-medium"
+            >
+              {t('plugin.clearFiltersAndSearch') || 'Wyczyść filtry i wyszukiwanie'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -448,56 +952,55 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         title={t('plugin.repoModalTitle')}
         subtitle={t('plugin.repoModalSubtitle')}
         icon={<Globe size={18} className="text-[var(--accent)]" />}
-        maxWidth={540}
         footer={
           <div className="flex items-center justify-between w-full">
             <button
               type="button"
-              onClick={() => setRepoInputUrl(DEFAULT_MARKETPLACE_REPO)}
-              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+              onClick={() => {
+                setRepoInputUrl(DEFAULT_MARKETPLACE_REPO);
+                setCustomUrl('');
+              }}
+              className="text-xs text-[var(--accent)] hover:underline flex items-center gap-1.5 font-medium cursor-pointer"
             >
-              <RotateCcw size={12} />
               <span>{t('plugin.repoResetDefault')}</span>
             </button>
-
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsRepoModalOpen(false)}
                 className="btn-secondary !py-1.5 !px-3 text-xs cursor-pointer"
               >
-                Anuluj
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  const nextUrl = repoInputUrl.trim();
-                  setCustomUrl(nextUrl);
+                  setCustomUrl(repoInputUrl.trim());
                   setIsRepoModalOpen(false);
-                  loadMarketplace(nextUrl || undefined);
                 }}
-                className="btn-primary !py-1.5 !px-3.5 text-xs flex items-center gap-1.5 cursor-pointer"
+                className="btn-primary !py-1.5 !px-3.5 text-xs font-semibold cursor-pointer shadow-xs"
               >
-                <Check size={12} />
-                <span>{t('plugin.repoSaveReload')}</span>
+                {t('plugin.repoSaveReload')}
               </button>
             </div>
           </div>
         }
       >
-        <div className="space-y-3 py-2">
-          <label className="text-xs font-semibold text-[var(--fg-heading)] block">
-            {t('plugin.repoUrlLabel')}
-          </label>
-          <input
-            type="url"
-            value={repoInputUrl}
-            onChange={(e) => setRepoInputUrl(e.target.value)}
-            placeholder="https://raw.githubusercontent.com/.../marketplace.json"
-            className="form-input text-xs w-full font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded-lg p-2.5 text-[var(--fg)] placeholder:text-[var(--fg-dim)]/50 focus:border-[var(--accent)] transition-colors"
-          />
+        <div className="space-y-3.5 text-xs">
+          <div>
+            <label className="block text-xs font-medium text-[var(--fg)] mb-1">
+              {t('plugin.repoUrlLabel')}
+            </label>
+            <input
+              type="url"
+              value={repoInputUrl}
+              onChange={(e) => setRepoInputUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] font-mono outline-none focus:border-[var(--accent)] transition-colors"
+            />
+          </div>
           <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
-            Domyślne repozytorium jest hostowane przez społeczność Visiglot i zawiera zweryfikowane rozszerzenia, skrypty QuickJS oraz moduły C-ABI (.DLL).
+            Wprowadź adres do pliku JSON o formacie indeksu rynku rozszerzeń Visiglot. Plik musi zawierać tablicę wtyczek wraz z ich metadanymi i adresami manifestów.
           </p>
         </div>
       </Modal>
