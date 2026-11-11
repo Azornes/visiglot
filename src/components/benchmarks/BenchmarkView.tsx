@@ -403,16 +403,20 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           const structured = await api.ocrImageStructured(base64Png, 'eng', engineId);
           const durationMs = Math.max(1, Math.round(performance.now() - t0));
 
-          if (!structured.lines || structured.lines.length === 0) {
-            throw new Error('Silnik OCR nie zwrócił żadnych linii tekstu');
+          const rawLines = Array.isArray(structured.lines) ? structured.lines : [];
+          const recognizedText = (
+            structured.recognized_text || rawLines.map((l) => l.text).join('\n')
+          ).trim();
+
+          if (rawLines.length === 0 && !recognizedText) {
+            throw new Error('Silnik OCR nie zwrócił żadnego tekstu ani linii');
           }
 
           existingScenes[scene.id] = {
             success: true,
             durationMs,
-            recognizedText:
-              structured.recognized_text || structured.lines.map((l) => l.text).join('\n'),
-            lines: structured.lines.map((l) => ({
+            recognizedText,
+            lines: rawLines.map((l) => ({
               text: l.text,
               x: l.x,
               y: l.y,
@@ -446,7 +450,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
 
       const succeededScenes = Object.values(existingScenes).filter(
-        (s) => s && s.success && s.lines && s.lines.length > 0
+        (s) =>
+          s &&
+          s.success &&
+          ((s.lines && s.lines.length > 0) || s.recognizedText.trim().length > 0)
       );
       const latencies = succeededScenes
         .map((s) => s.durationMs)
@@ -492,8 +499,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           }
         } else {
           soundEffects.playErrorTone();
+          const needsCfg = isBenchmarkConfigError(lastError);
           onShowToast?.(
-            `Silnik OCR ${engineId} niedostępny w tym środowisku: ${lastError?.slice(0, 90) || 'wymaga Windows / klucza'}`,
+            needsCfg
+              ? `Silnik OCR ${engineId} wymaga konfiguracji: ${lastError?.slice(0, 100)}`
+              : `Test OCR ${engineId} nie powiódł się na tym PC: ${lastError?.slice(0, 100) || 'brak wyniku'}`,
             'error'
           );
         }

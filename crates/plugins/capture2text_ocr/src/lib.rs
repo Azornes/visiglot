@@ -138,7 +138,10 @@ impl OcrEngine for Capture2TextOcrPlugin {
         }
 
         let mut cmd = Command::new(&exe);
-        cmd.arg("--image").arg(&temp_img);
+        if let Some(parent) = exe.parent() {
+            cmd.current_dir(parent);
+        }
+        cmd.arg("-b").arg("--image").arg(&temp_img);
 
         if !self.config.language.trim().is_empty() {
             cmd.arg("-l").arg(Self::map_language(&self.config.language));

@@ -11,6 +11,7 @@ import {
   getTopEnginesForUseCase,
   runLocalBenchmarkSuite,
   saveUserMeasuredTranslatorEngine,
+  saveUserMeasuredOcrEngine,
   isBenchmarkConfigError,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
@@ -179,4 +180,37 @@ test('failed user_pc_live measurement shows local error without stale cloud cont
   assert.equal(gem.pendingReason?.includes('Oczekuje na przetestowanie'), false);
   assert.equal(isBenchmarkConfigError(gem.pendingReason), true);
   assert.equal(isBenchmarkConfigError('Alibaba HTTP 403 WAF CAPTCHA'), false);
+});
+
+test('plain-text OCR engine without bounding boxes (capture2text) measures textAccuracy with 0 fake IoU', () => {
+  const menuScene = VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_game_main_menu')!;
+  const recognizedText = menuScene.blocks.map((b) => b.sourceText).join('\n');
+
+  saveUserMeasuredOcrEngine({
+    id: 'capture2text',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 1,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: 320,
+    p95LatencyMs: 320,
+    errorReason: null,
+    scenes: {
+      [menuScene.id]: {
+        success: true,
+        durationMs: 320,
+        recognizedText,
+        lines: [],
+      },
+    },
+  });
+
+  const c2t = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'capture2text')!;
+  assert.equal(c2t.tested, true);
+  assert.equal(c2t.avgLatencyMs, 320);
+  assert.equal(c2t.scores.textAccuracy, 100);
+  assert.equal(c2t.scores.boundsIoU, 0);
+  assert.equal(c2t.scores.ghostingFree, 0);
+  assert.ok(c2t.overallScore > 30 && c2t.overallScore < 65);
 });

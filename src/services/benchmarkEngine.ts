@@ -2675,6 +2675,53 @@ function findMatchingRealOcrLine(
   return bestLine;
 }
 
+/**
+ * Estimates text recognition accuracy (0..100) for plain-text OCR engines (such as
+ * Capture2Text CLI or Tesseract plain output) that return text without bounding boxes.
+ */
+function findBestPlainTextAccuracy(
+  targetText: string,
+  recognizedLines: string[],
+  fullText: string
+): number {
+  const normTarget = targetText.trim().replace(/\s+/g, ' ');
+  if (!normTarget) return 0;
+
+  let bestAcc = 0;
+  const consider = (candidate: string) => {
+    const clean = candidate.trim();
+    if (!clean) return;
+    const acc = Math.max(0, 100 - computeCer(clean, normTarget));
+    if (acc > bestAcc) bestAcc = acc;
+  };
+
+  const targetLineSpan = Math.max(1, targetText.split(/\r?\n/).filter((l) => l.trim()).length);
+  for (let i = 0; i < recognizedLines.length; i++) {
+    for (let span = 1; span <= Math.min(targetLineSpan + 1, recognizedLines.length - i); span++) {
+      consider(recognizedLines.slice(i, i + span).join(' '));
+    }
+  }
+
+  const fullNorm = fullText.trim().replace(/\s+/g, ' ');
+  if (fullNorm.toLowerCase().includes(normTarget.toLowerCase())) {
+    return 100;
+  }
+
+  const fullWords = fullNorm.split(/\s+/).filter(Boolean);
+  const targetWordCount = Math.max(1, normTarget.split(/\s+/).filter(Boolean).length);
+  if (fullWords.length > 0 && fullWords.length <= 250) {
+    const minWin = Math.max(1, targetWordCount - 1);
+    const maxWin = Math.min(fullWords.length, targetWordCount + 1);
+    for (let wLen = minWin; wLen <= maxWin; wLen++) {
+      for (let i = 0; i <= fullWords.length - wLen; i++) {
+        consider(fullWords.slice(i, i + wLen).join(' '));
+      }
+    }
+  }
+
+  return bestAcc;
+}
+
 function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngineBenchmarkProfile[] {
   return OCR_ENGINE_STATIC_META.map((meta) => {
     const raw = store.ocr[meta.id];
@@ -2728,6 +2775,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
 
     // Compute real empirical OCR metrics across all scenes that succeeded in `raw.scenes`!
     let totalBlocks = 0;
+    let boxedBlocks = 0;
     let sumTextAccuracy = 0;
     let sumIoU = 0;
     let sumPadX = 0;
@@ -2745,48 +2793,73 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       if (!rawScene || !rawScene.success) continue;
       testedScenesCount++;
 
+      const hasBoxLines = Array.isArray(rawScene.lines) && rawScene.lines.length > 0;
+      const plainLines = !hasBoxLines
+        ? (rawScene.recognizedText || '')
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+        : [];
+
       for (const gt of scene.blocks) {
         totalBlocks++;
-        const matched = findMatchingRealOcrLine(gt, rawScene.lines);
-        if (matched) {
-          const cer = computeCer(matched.text, gt.sourceText);
-          const acc = Math.max(0, 100 - cer);
-          const matchedRect: Rect = {
-            x: matched.x,
-            y: matched.y,
-            w: matched.width,
-            h: matched.height,
-          };
-          const iou = computeBoundingBoxIoU(matchedRect, gt.tightBounds);
-          sumTextAccuracy += acc;
-          sumIoU += iou;
-          sumPadX += (matched.width - gt.tightBounds.w) / 2;
-          sumPadY += (matched.height - gt.tightBounds.h) / 2;
+        let acc = 0;
+        let hasMatchedAcc = false;
 
-          if (gt.lang === 'ja' || gt.lang === 'zh' || gt.lang === 'ko') {
-            cjkAccSum += acc;
-            cjkCount++;
+        if (hasBoxLines) {
+          const matched = findMatchingRealOcrLine(gt, rawScene.lines);
+          if (matched) {
+            const cer = computeCer(matched.text, gt.sourceText);
+            acc = Math.max(0, 100 - cer);
+            hasMatchedAcc = true;
+            boxedBlocks++;
+            const matchedRect: Rect = {
+              x: matched.x,
+              y: matched.y,
+              w: matched.width,
+              h: matched.height,
+            };
+            const iou = computeBoundingBoxIoU(matchedRect, gt.tightBounds);
+            sumIoU += iou;
+            sumPadX += (matched.width - gt.tightBounds.w) / 2;
+            sumPadY += (matched.height - gt.tightBounds.h) / 2;
           }
-          if (scene.backgroundKind === 'dark_ui_cards') {
-            darkUiAccSum += acc;
-            darkUiCount++;
-          }
-          if (gt.hasDropShadow) {
-            shadowAccSum += acc;
-            shadowCount++;
-          }
+        } else if (rawScene.recognizedText.trim().length > 0) {
+          acc = findBestPlainTextAccuracy(gt.sourceText, plainLines, rawScene.recognizedText);
+          hasMatchedAcc = true;
+        }
+
+        if (hasMatchedAcc) {
+          sumTextAccuracy += acc;
+        }
+        if (gt.lang === 'ja' || gt.lang === 'zh' || gt.lang === 'ko') {
+          cjkAccSum += acc;
+          cjkCount++;
+        }
+        if (scene.backgroundKind === 'dark_ui_cards') {
+          darkUiAccSum += acc;
+          darkUiCount++;
+        }
+        if (gt.hasDropShadow) {
+          shadowAccSum += acc;
+          shadowCount++;
         }
       }
     }
 
     const avgLatencyMs = Math.round(raw.avgLatencyMs ?? 760);
     const p95LatencyMs = Math.round(raw.p95LatencyMs ?? avgLatencyMs);
+    const hasAnyBoxData = boxedBlocks > 0;
     const textAccuracy = totalBlocks > 0 ? Math.round(sumTextAccuracy / totalBlocks) : 0;
-    const boundsIoU = totalBlocks > 0 ? Math.round(sumIoU / totalBlocks) : 0;
-    const padX = totalBlocks > 0 ? Math.round(sumPadX / totalBlocks) : 0;
-    const padY = totalBlocks > 0 ? Math.round(sumPadY / totalBlocks) : 0;
-    const ghostingFree = Math.max(0, Math.min(100, Math.round(boundsIoU * 0.75 + textAccuracy * 0.25)));
-    const layoutFit = Math.max(0, Math.min(100, Math.round(textAccuracy * 0.55 + boundsIoU * 0.45)));
+    const boundsIoU = hasAnyBoxData ? Math.round(sumIoU / boxedBlocks) : 0;
+    const padX = hasAnyBoxData ? Math.round(sumPadX / boxedBlocks) : 0;
+    const padY = hasAnyBoxData ? Math.round(sumPadY / boxedBlocks) : 0;
+    const ghostingFree = hasAnyBoxData
+      ? Math.max(0, Math.min(100, Math.round(boundsIoU * 0.75 + textAccuracy * 0.25)))
+      : 0;
+    const layoutFit = hasAnyBoxData
+      ? Math.max(0, Math.min(100, Math.round(textAccuracy * 0.55 + boundsIoU * 0.45)))
+      : 0;
     const cjkSupport = cjkCount > 0 ? Math.round(cjkAccSum / cjkCount) : textAccuracy;
     const darkUiSmallText = darkUiCount > 0 ? Math.round(darkUiAccSum / darkUiCount) : textAccuracy;
     const stylizedShadowText = shadowCount > 0 ? Math.round(shadowAccSum / shadowCount) : textAccuracy;
