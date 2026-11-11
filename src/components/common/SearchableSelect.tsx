@@ -317,14 +317,24 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     return filteredGroups.flatMap((g) => g.options.filter((o) => !o.disabled));
   }, [filteredGroups]);
 
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const hideSearchRef = useRef(hideSearch);
+  hideSearchRef.current = hideSearch;
+  const allOptionsRef = useRef(allOptions);
+  allOptionsRef.current = allOptions;
+  const isValueMatchRef = useRef(isValueMatch);
+  isValueMatchRef.current = isValueMatch;
+
   // Auto-focus search input (or menu if hideSearch) when opening, and scroll to active item
   useEffect(() => {
     if (isOpen) {
       setSearchQuery('');
-      const currentIdx = visibleOptions.findIndex((o) => isValueMatch(o.value, value));
+      const opts = allOptionsRef.current.filter((o) => !o.disabled);
+      const currentIdx = opts.findIndex((o) => isValueMatchRef.current(o.value, valueRef.current));
       setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
       const timer = setTimeout(() => {
-        if (!hideSearch) {
+        if (!hideSearchRef.current) {
           searchInputRef.current?.focus();
         } else {
           menuRef.current?.focus();
@@ -338,7 +348,16 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, hideSearch, value, visibleOptions]);
+  }, [isOpen]);
+
+  // Keep highlighted option scrolled into view when navigating via keyboard
+  useEffect(() => {
+    if (!isOpen || !listRef.current) return;
+    const highlightedEl = listRef.current.querySelector('[data-highlighted="true"]') as HTMLElement | null;
+    if (highlightedEl) {
+      highlightedEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightedIndex, isOpen]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -682,7 +701,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                   {searchQuery ? (
                     <button
                       type="button"
-                      onClick={() => setSearchQuery('')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSearchQuery('');
+                        setHighlightedIndex(0);
+                        searchInputRef.current?.focus();
+                      }}
                       className="absolute right-2.5 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] p-1 rounded-md hover:bg-[var(--panel-hover)] cursor-pointer transition-colors"
                       title="Wyczyść wyszukiwanie"
                     >
@@ -747,6 +771,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                             type="button"
                             disabled={option.disabled}
                             data-selected={isSelected}
+                            data-highlighted={isHighlighted}
                             title={`${option.label}${option.badge ? ` [${option.badge}]` : ''}${option.description ? `\n${option.description}` : ''}`}
                             onClick={() => {
                               if (isMulti) {
