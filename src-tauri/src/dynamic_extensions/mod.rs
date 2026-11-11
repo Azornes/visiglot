@@ -10,8 +10,8 @@ pub use loader::{
 pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
     call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
-    extract_text_or_fields, js_error, resolve_possible_promise, setup_common_js_globals,
-    DEFAULT_USER_AGENT,
+    extract_text_or_fields, inject_plugin_config, js_error, resolve_possible_promise,
+    setup_common_js_globals, DEFAULT_USER_AGENT,
 };
 pub use store::DynamicExtensionStore;
 
@@ -158,5 +158,98 @@ mod tests {
             assert!(json_text.contains(r#"lines"#));
             assert!(json_text.contains(r#"Bar"#));
         });
+    }
+
+    #[test]
+    fn test_inject_plugin_config_sets_config_and_legacy_aliases() {
+        let rt = Runtime::new().unwrap();
+        let ctx = Context::full(&rt).unwrap();
+        let client = reqwest::Client::new();
+
+        ctx.with(|ctx| {
+            setup_common_js_globals(&ctx, &client, "TestCfg", &[], None).unwrap();
+            let cfg = serde_json::json!({
+                "api_key": "gem-test-123",
+                "model": "gemini-2.5-flash",
+                "app_id": "app-01",
+                "secret_key": "sec-02",
+                "client_id": "cid-03",
+                "client_secret": "csec-04"
+            });
+            inject_plugin_config(&ctx, &cfg).unwrap();
+
+            let res: String = ctx
+                .eval(
+                    "[context.config.api_key, context.apiKey, context.model, context.baiduAppId, context.baiduSecretKey, context.naverClientId, context.naverClientSecret, typeof context.fetch].join('|')",
+                )
+                .unwrap();
+            assert_eq!(
+                res,
+                "gem-test-123|gem-test-123|gemini-2.5-flash|app-01|sec-02|cid-03|csec-04|function"
+            );
+        });
+    }
+
+    #[tokio::test]
+    async fn test_quickjs_fetch_returns_headers_and_cookies() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server_handle = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let resp = concat!(
+                    "HTTP/1.1 200 OK\r\n",
+                    "Content-Type: application/json\r\n",
+                    "X-Vqd-4: vqd-token-xyz\r\n",
+                    "Set-Cookie: sess=abc123; Path=/; HttpOnly\r\n",
+                    "Set-Cookie: uid=999; Secure\r\n",
+                    "Content-Length: 11\r\n",
+                    "Connection: close\r\n\r\n",
+                    "{\"ok\":true}"
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            }
+        });
+
+        let client = reqwest::Client::new();
+        let url = format!("http://127.0.0.1:{port}/status");
+        let output = execute_quickjs_task(
+            client,
+            "TestFetchHeadersJS",
+            "fetch",
+            vec![],
+            None,
+            move |ctx| {
+                let js = format!(
+                    r#"
+                    (() => {{
+                        const r = context.fetch({url:?});
+                        return [
+                            r.status,
+                            r.headers.get("X-Vqd-4"),
+                            r.headers["x-vqd-4"],
+                            r.headers.has("content-type"),
+                            r.cookies,
+                            r.json().ok
+                        ].join("|");
+                    }})()
+                    "#
+                );
+                let val: String = ctx.eval(js)?;
+                Ok(val)
+            },
+        )
+        .await
+        .unwrap();
+
+        let _ = server_handle.join();
+        assert_eq!(
+            output,
+            "200|vqd-token-xyz|vqd-token-xyz|true|sess=abc123; uid=999|true"
+        );
     }
 }

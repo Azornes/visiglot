@@ -46,7 +46,8 @@ pub async fn test_plugin_health(
 
     match norm_kind.as_str() {
         "translator" | "translation" => {
-            let mut trans_settings = settings_state.get().translation;
+            let app_settings = settings_state.get();
+            let mut trans_settings = app_settings.translation.clone();
             let active_id = if !norm_id.starts_with("dynamic:")
                 && crate::translation::dynamic::get_manager().get_translator(norm_id).is_some()
             {
@@ -56,7 +57,16 @@ pub async fn test_plugin_health(
             };
             trans_settings.active_provider = active_id;
 
-            match TranslationManager::translate(&trans_settings, "Hello, world!", "en", "pl").await {
+            match TranslationManager::translate_for_app(
+                &app_settings,
+                &trans_settings,
+                "Hello, world!",
+                "en",
+                "pl",
+                None,
+            )
+            .await
+            {
                 Ok(res) => {
                     let duration_ms = start.elapsed().as_millis() as u64;
                     let msg = if res.trim().is_empty() {

@@ -18,7 +18,7 @@ pub struct DynamicExtensionManifest {
     pub priority: i32,
     #[serde(default)]
     pub supported_languages: Option<Vec<String>>,
-    #[serde(default)]
+    #[serde(default, alias = "config_schema")]
     pub config_schema: Option<Vec<serde_json::Value>>,
     #[serde(default)]
     pub permissions: Option<Vec<String>>,
@@ -53,7 +53,7 @@ pub struct DynamicExtensionInfo {
     pub enabled: bool,
     pub priority: i32,
     pub supported_languages: Option<Vec<String>>,
-    #[serde(default)]
+    #[serde(default, alias = "config_schema")]
     pub config_schema: Option<Vec<serde_json::Value>>,
     #[serde(default)]
     pub permissions: Option<Vec<String>>,

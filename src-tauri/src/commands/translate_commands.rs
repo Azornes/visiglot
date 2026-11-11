@@ -15,12 +15,14 @@ pub async fn translate_text(
     provider: Option<String>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
-    let mut settings = settings_state.get().translation;
+    let app_settings = settings_state.get();
+    let mut settings = app_settings.translation.clone();
     if let Some(prov) = provider {
         settings.active_provider = prov;
     }
 
-    TranslationManager::translate(&settings, &text, &from_lang, &to_lang).await
+    TranslationManager::translate_for_app(&app_settings, &settings, &text, &from_lang, &to_lang, None)
+        .await
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -40,10 +42,12 @@ pub async fn translate_text_multi(
     providers: Vec<String>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<MultiTranslationResult>, String> {
-    let base_settings = settings_state.get().translation;
+    let app_settings = settings_state.get();
+    let base_settings = app_settings.translation.clone();
     let mut tasks = Vec::new();
 
     for provider in providers {
+        let app_clone = app_settings.clone();
         let mut settings = base_settings.clone();
         settings.active_provider = provider.clone();
         let text_clone = text.clone();
@@ -52,7 +56,15 @@ pub async fn translate_text_multi(
 
         tasks.push(tokio::spawn(async move {
             let start = std::time::Instant::now();
-            let res = TranslationManager::translate(&settings, &text_clone, &from_clone, &to_clone).await;
+            let res = TranslationManager::translate_for_app(
+                &app_clone,
+                &settings,
+                &text_clone,
+                &from_clone,
+                &to_clone,
+                None,
+            )
+            .await;
             let elapsed = start.elapsed().as_millis() as u64;
             match res {
                 Ok(translated) => MultiTranslationResult {

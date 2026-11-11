@@ -568,11 +568,13 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
     let to_lang = trans_settings.target_language.clone();
 
     // 3. Translate the captured text
-    match crate::translation::TranslationManager::translate(
+    match crate::translation::TranslationManager::translate_for_app(
+        &settings,
         &trans_settings,
         &text,
         &from_lang,
         &to_lang,
+        None,
     )
     .await
     {

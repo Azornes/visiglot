@@ -101,7 +101,8 @@ pub async fn translate_subtitle_chunk(
     };
 
     // Delegate to unified TranslationManager with specialized subtitle prompt
-    let raw_response = TranslationManager::translate_with_prompt(
+    let raw_response = TranslationManager::translate_for_app(
+        &settings,
         &settings.translation,
         &numbered_input,
         &from_lang,

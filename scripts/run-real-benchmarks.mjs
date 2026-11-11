@@ -95,12 +95,39 @@ function createExtensionContext(extra = {}) {
           body: options.body,
           signal: controller.signal,
         });
+        const setCookies =
+          typeof resp.headers.getSetCookie === 'function'
+            ? resp.headers.getSetCookie()
+            : [resp.headers.get('set-cookie')].filter(Boolean);
+        const cookies = setCookies
+          .map((c) => String(c).split(';')[0].trim())
+          .filter(Boolean)
+          .join('; ');
+        const headersObj = {
+          get(name) {
+            return resp.headers.get(name);
+          },
+          has(name) {
+            return resp.headers.has(name);
+          },
+          entries() {
+            return [...resp.headers.entries()];
+          },
+        };
+        for (const [k, v] of resp.headers.entries()) {
+          const lk = k.toLowerCase();
+          if (lk !== 'get' && lk !== 'has' && lk !== 'entries') {
+            headersObj[lk] = v;
+          }
+        }
         const body = await resp.text();
         return {
           status: resp.status,
           ok: resp.status >= 200 && resp.status < 300,
           url: resp.url || fetchUrl,
           body,
+          headers: headersObj,
+          cookies,
           text() {
             return this.body;
           },
