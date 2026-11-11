@@ -52,8 +52,6 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
           : lang.englishName !== lang.name
           ? lang.englishName
           : undefined,
-      badge: lang.code.toUpperCase(),
-      badgeType: 'default',
       icon: getLocaleFlagIcon(lang.code, 16, 'circle'),
       keywords: [lang.code, lang.name, lang.englishName, 'auto', 'wykryj'],
     }));

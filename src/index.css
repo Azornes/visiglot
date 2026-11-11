@@ -313,98 +313,106 @@ code, pre, input, textarea {
    ========================================================================== */
 
 .select-badge-dll {
-  background: rgba(14, 165, 233, 0.08);
+  background: rgba(14, 165, 233, 0.12);
   color: #0369a1;
-  border: 1px solid rgba(14, 165, 233, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-dll,
 [data-theme="dark"] .select-badge-dll {
-  background: rgba(14, 165, 233, 0.12);
+  background: rgba(14, 165, 233, 0.18);
   color: #7dd3fc;
-  border-color: rgba(56, 189, 248, 0.25);
+  border: none;
 }
 
 .select-badge-free {
-  background: rgba(16, 185, 129, 0.08);
+  background: rgba(16, 185, 129, 0.12);
   color: #047857;
-  border: 1px solid rgba(16, 185, 129, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-free,
 [data-theme="dark"] .select-badge-free {
-  background: rgba(16, 185, 129, 0.12);
+  background: rgba(16, 185, 129, 0.18);
   color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.25);
+  border: none;
 }
 
 .select-badge-api {
-  background: rgba(245, 158, 11, 0.08);
+  background: rgba(245, 158, 11, 0.12);
   color: #b45309;
-  border: 1px solid rgba(245, 158, 11, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-api,
 [data-theme="dark"] .select-badge-api {
-  background: rgba(245, 158, 11, 0.12);
+  background: rgba(245, 158, 11, 0.18);
   color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.25);
+  border: none;
 }
 
 .select-badge-offline {
-  background: rgba(168, 85, 247, 0.08);
+  background: rgba(168, 85, 247, 0.12);
   color: #7e22ce;
-  border: 1px solid rgba(168, 85, 247, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-offline,
 [data-theme="dark"] .select-badge-offline {
-  background: rgba(168, 85, 247, 0.12);
+  background: rgba(168, 85, 247, 0.18);
   color: #d8b4fe;
-  border-color: rgba(192, 132, 252, 0.25);
+  border: none;
 }
 
 .select-badge-dynamic {
-  background: rgba(234, 179, 8, 0.08);
+  background: rgba(234, 179, 8, 0.12);
   color: #a16207;
-  border: 1px solid rgba(234, 179, 8, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-dynamic,
 [data-theme="dark"] .select-badge-dynamic {
-  background: rgba(234, 179, 8, 0.12);
+  background: rgba(234, 179, 8, 0.18);
   color: #fde047;
-  border-color: rgba(250, 204, 21, 0.25);
+  border: none;
 }
 
 .select-badge-ai {
-  background: rgba(168, 85, 247, 0.08);
+  background: rgba(168, 85, 247, 0.12);
   color: #7e22ce;
-  border: 1px solid rgba(168, 85, 247, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-ai,
 [data-theme="dark"] .select-badge-ai {
-  background: rgba(168, 85, 247, 0.14);
+  background: rgba(168, 85, 247, 0.20);
   color: #d8b4fe;
-  border-color: rgba(192, 132, 252, 0.28);
+  border: none;
 }
 
 .select-badge-neural {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(99, 102, 241, 0.12);
   color: #4338ca;
-  border: 1px solid rgba(99, 102, 241, 0.22);
+  border: none;
+  border-radius: 9999px;
 }
 :root:not([data-theme="light"]) .select-badge-neural,
 [data-theme="dark"] .select-badge-neural {
-  background: rgba(99, 102, 241, 0.14);
+  background: rgba(99, 102, 241, 0.20);
   color: #a5b4fc;
-  border-color: rgba(129, 140, 248, 0.28);
+  border: none;
 }
 
 .select-badge-default {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.08);
   color: #d4d4d8;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: none;
+  border-radius: 9999px;
 }
 :root[data-theme="light"] .select-badge-default {
-  background: rgba(0, 0, 0, 0.04);
+  background: rgba(0, 0, 0, 0.06);
   color: #52525b;
-  border-color: rgba(0, 0, 0, 0.1);
+  border: none;
 }
 
 .plugin-badge-neural {
@@ -2010,7 +2018,7 @@ body.resizing-sidebar .app-global-tooltip {
   align-items: center;
   justify-content: space-between;
   padding: 0 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-strong);
   background: var(--panel);
   border-radius: 0 0 8px 8px;
   min-height: 40px;
