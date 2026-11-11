@@ -344,17 +344,20 @@ export const OcrView = ({
     return (
       <div
         key={`ocr-model-${cfg.engineId}`}
-        className="flex flex-col gap-1.5 p-2 rounded-lg bg-[var(--control-bg)]/30 border border-[var(--border)]/70 transition-all min-w-0"
+        className="flex flex-col gap-1 w-full min-w-0"
       >
-        <div className="flex items-center justify-between gap-1.5 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-medium text-[var(--fg)]">
+        <div className="flex items-center justify-between gap-1.5 text-xs min-w-0">
+          <label
+            htmlFor={`ocr-model-select-${cfg.engineId}`}
+            className="flex items-center gap-1.5 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0"
+          >
             <Cpu size={12} className="text-[var(--accent)] shrink-0" />
             <span className="truncate">
               {isMulti
                 ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: `Wariant modelu (${cfg.engineTitle})` })
                 : t('ocr.modelVariant', { defaultValue: 'Wariant modelu' })}:
             </span>
-          </div>
+          </label>
 
           {/* Status Badge & Download Action */}
           <div className="flex items-center gap-1.5 shrink-0">
@@ -409,17 +412,17 @@ export const OcrView = ({
               hideSearch={cfg.options.length <= 4}
               placeholder={t('ocr.selectModel', { defaultValue: 'Wybierz model OCR...' })}
               className="w-full"
-              buttonClassName="!h-[32px] !py-1 text-xs"
+              buttonClassName="!h-[36px] !py-1 text-xs"
             />
           </div>
 
           {/* Hardware Device Toggle (CPU / GPU) */}
           {cfg.deviceFieldId && (
-            <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10px] shrink-0">
+            <div className="inline-flex h-[36px] p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0 items-center">
               <button
                 type="button"
                 onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'cpu')}
-                className={`px-1.5 py-0.5 rounded transition-all font-medium cursor-pointer ${
+                className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
                   cfg.currentDevice !== 'gpu'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -431,7 +434,7 @@ export const OcrView = ({
               <button
                 type="button"
                 onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'gpu')}
-                className={`px-1.5 py-0.5 rounded transition-all font-medium cursor-pointer ${
+                className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
                   cfg.currentDevice === 'gpu'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
