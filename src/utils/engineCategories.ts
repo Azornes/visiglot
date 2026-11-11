@@ -447,7 +447,18 @@ export function getTranslatorDisplayName(id: string): string {
 
 export function canonicalizeOcrId(id: string): string {
   const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  if (cleanId.startsWith('pp_ocrv6:') || cleanId.startsWith('ppocrv6:') || cleanId.startsWith('pp_ocr:')) {
+    const tier = cleanId.split(':')[1] || 'small';
+    const norm = tier === 'tiny' ? 'tiny' : tier === 'medium' || tier === 'base' ? 'medium' : 'small';
+    return `pp_ocrv6:${norm}`;
+  }
   switch (cleanId) {
+    case 'pp_ocrv6_tiny':
+      return 'pp_ocrv6:tiny';
+    case 'pp_ocrv6_small':
+      return 'pp_ocrv6:small';
+    case 'pp_ocrv6_medium':
+      return 'pp_ocrv6:medium';
     case 'windows_ocr':
     case 'windows_local':
     case 'windows':
@@ -497,7 +508,13 @@ export function getOcrDisplayName(id: string): string {
     case 'rapid_ocr':
       return 'RapidOCR';
     case 'pp_ocrv6':
-      return 'PP-OCRv6 (PaddlePaddle 2026)';
+      return 'PP-OCRv6 Small (PaddlePaddle 2026)';
+    case 'pp_ocrv6:tiny':
+      return 'PP-OCRv6 Tiny (Ultraszybki)';
+    case 'pp_ocrv6:small':
+      return 'PP-OCRv6 Small (Zbalansowany)';
+    case 'pp_ocrv6:medium':
+      return 'PP-OCRv6 Medium (Serwerowy)';
     case 'pp_doclayout':
       return 'PP-DocLayout-S (Analiza Układu)';
     case 'baidu':

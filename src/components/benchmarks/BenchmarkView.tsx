@@ -218,20 +218,34 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const handleApplyCombo = useCallback(
     (ocrId: string, translatorId: string) => {
+      let activeOcr = ocrId;
+      let ppocrTier = settings.ocr.pp_ocrv6_tier || 'small';
+      if (ocrId === 'pp_ocrv6:tiny') {
+        activeOcr = 'pp_ocrv6';
+        ppocrTier = 'tiny';
+      } else if (ocrId === 'pp_ocrv6:medium') {
+        activeOcr = 'pp_ocrv6';
+        ppocrTier = 'medium';
+      } else if (ocrId === 'pp_ocrv6:small' || ocrId === 'pp_ocrv6') {
+        activeOcr = 'pp_ocrv6';
+        ppocrTier = 'small';
+      }
+
       const updated: AppSettings = {
         ...settings,
         ocr: {
           ...settings.ocr,
-          active_engine: ocrId,
-          windows_local: ocrId === 'windows_ocr',
-          google_free: ocrId === 'google_free',
-          tesseract: ocrId === 'tesseract',
-          rapid_ocr: ocrId === 'rapid_ocr',
-          mirage_ocr: ocrId === 'mirage_ocr',
-          pp_ocrv6: ocrId === 'pp_ocrv6',
-          pp_doclayout: ocrId === 'pp_doclayout',
-          baidu: ocrId === 'baidu',
-          capture2text: ocrId === 'capture2text',
+          active_engine: activeOcr,
+          pp_ocrv6_tier: ppocrTier,
+          windows_local: activeOcr === 'windows_ocr',
+          google_free: activeOcr === 'google_free',
+          tesseract: activeOcr === 'tesseract',
+          rapid_ocr: activeOcr === 'rapid_ocr',
+          mirage_ocr: activeOcr === 'mirage_ocr',
+          pp_ocrv6: activeOcr === 'pp_ocrv6',
+          pp_doclayout: activeOcr === 'pp_doclayout',
+          baidu: activeOcr === 'baidu',
+          capture2text: activeOcr === 'capture2text',
         },
         translation: {
           ...settings.translation,
