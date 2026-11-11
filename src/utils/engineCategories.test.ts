@@ -46,6 +46,9 @@ test('canonicalizeOcrId normalizes other known engines', () => {
   assert.equal(canonicalizeOcrId('mirage'), 'mirage_ocr');
   assert.equal(canonicalizeOcrId('mirage_ocr'), 'mirage_ocr');
   assert.equal(canonicalizeOcrId('cactus_mirage'), 'mirage_ocr');
+  assert.equal(canonicalizeOcrId('pp_ocrv6:tiny'), 'pp_ocrv6:tiny');
+  assert.equal(canonicalizeOcrId('pp_ocrv6:medium'), 'pp_ocrv6:medium');
+  assert.equal(canonicalizeOcrId('pp_ocrv6_tiny'), 'pp_ocrv6:tiny');
 });
 
 test('areOcrIdsEquivalent matches different alias pairs', () => {
@@ -59,6 +62,8 @@ test('areOcrIdsEquivalent matches different alias pairs', () => {
 
 test('getOcrDisplayName returns unified display name for aliases', () => {
   assert.equal(getOcrDisplayName('windows_local'), 'Windows OCR');
+  assert.equal(getOcrDisplayName('pp_ocrv6:tiny'), 'PP-OCRv6 Tiny (Ultraszybki)');
+  assert.equal(getOcrDisplayName('pp_ocrv6:medium'), 'PP-OCRv6 Medium (Serwerowy)');
   assert.equal(getOcrDisplayName('windows_ocr'), 'Windows OCR');
   assert.equal(getOcrDisplayName('tesseract_ocr'), 'Tesseract');
   assert.equal(getOcrDisplayName('rapid'), 'RapidOCR');

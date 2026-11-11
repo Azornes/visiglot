@@ -36,7 +36,20 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
         .or_else(|| lower.strip_prefix("dynamic:"))
         .unwrap_or(&lower);
 
+    if clean.starts_with("pp_ocrv6:") || clean.starts_with("ppocrv6:") || clean.starts_with("pp_ocr:") {
+        let sub = clean.split(':').nth(1).unwrap_or("small");
+        let norm_tier = match sub {
+            "tiny" => "tiny",
+            "medium" | "base" => "medium",
+            _ => "small",
+        };
+        return Cow::Owned(format!("pp_ocrv6:{}", norm_tier));
+    }
+
     match clean {
+        "pp_ocrv6_tiny" => Cow::Borrowed("pp_ocrv6:tiny"),
+        "pp_ocrv6_small" => Cow::Borrowed("pp_ocrv6:small"),
+        "pp_ocrv6_medium" => Cow::Borrowed("pp_ocrv6:medium"),
         "windows_ocr" | "windows_local" | "windows" => Cow::Borrowed("windows_ocr"),
         "google_free" | "google_vision_free" => Cow::Borrowed("google_free"),
         "tesseract" | "tesseract_ocr" => Cow::Borrowed("tesseract"),
@@ -166,8 +179,7 @@ impl OcrEngineManager {
             }
         }
 
-        let tess_current = ocr.tesseract_exe_path.trim();
-        if tess_current.is_empty() || !std::path::Path::new(tess_current).is_file() {
+        if ocr.tesseract_exe_path.trim().is_empty() {
             let candidates = [
                 std::path::PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
                 std::path::PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
@@ -183,7 +195,7 @@ impl OcrEngineManager {
                     break;
                 }
             }
-            if !std::path::Path::new(ocr.tesseract_exe_path.trim()).is_file()
+            if ocr.tesseract_exe_path.trim().is_empty()
                 && let Some(local_data) = dirs::data_local_dir()
             {
                 for sub in [
@@ -197,7 +209,7 @@ impl OcrEngineManager {
                     }
                 }
             }
-            if !std::path::Path::new(ocr.tesseract_exe_path.trim()).is_file()
+            if ocr.tesseract_exe_path.trim().is_empty()
                 && let Ok(path_var) = std::env::var("PATH")
             {
                 for dir in std::env::split_paths(&path_var) {
@@ -220,6 +232,30 @@ impl OcrEngineManager {
         let native_mgr = crate::plugins::get_native_plugin_manager();
         let config_json = serde_json::to_string(settings).unwrap_or_default();
         let canonical = canonicalize_ocr_id(engine_id);
+
+        if canonical.starts_with("pp_ocrv6:") || canonical == "pp_ocrv6" {
+            let tier = if let Some(sub) = canonical.strip_prefix("pp_ocrv6:") {
+                sub
+            } else if !settings.pp_ocrv6_tier.trim().is_empty() {
+                settings.pp_ocrv6_tier.as_str()
+            } else {
+                "small"
+            };
+            let normalized_tier = match tier {
+                "tiny" => "tiny",
+                "medium" | "base" => "medium",
+                _ => "small",
+            };
+            let mut tier_settings = settings.clone();
+            tier_settings.pp_ocrv6_tier = normalized_tier.to_string();
+            let tier_config = serde_json::to_string(&tier_settings).unwrap_or_default();
+            let tier_display = match normalized_tier {
+                "tiny" => "PP-OCRv6 Tiny",
+                "medium" => "PP-OCRv6 Medium",
+                _ => "PP-OCRv6 Small",
+            };
+            return Some((tier_display.to_string(), Box::new(NativePluginOcr::new("pp_ocrv6", &tier_config))));
+        }
 
         match canonical.as_ref() {
             "windows_ocr" => {
@@ -249,9 +285,7 @@ impl OcrEngineManager {
             "mirage_ocr" => {
                 Some(("Mirage OCR".to_string(), Box::new(NativePluginOcr::new("mirage_ocr", &config_json))))
             }
-            "pp_ocrv6" => {
-                Some(("PP-OCRv6".to_string(), Box::new(NativePluginOcr::new("pp_ocrv6", &config_json))))
-            }
+
             "pp_doclayout" => {
                 Some(("PP-DocLayout-S".to_string(), Box::new(NativePluginOcr::new("pp_doclayout", &config_json))))
             }
@@ -472,6 +506,13 @@ mod tests {
         assert_eq!(canonicalize_ocr_id("google_vision"), "google_vision_ocr");
         assert_eq!(canonicalize_ocr_id("google_vision_ocr"), "google_vision_ocr");
 
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6"), "pp_ocrv6");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6:tiny"), "pp_ocrv6:tiny");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6:small"), "pp_ocrv6:small");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6:medium"), "pp_ocrv6:medium");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6_tiny"), "pp_ocrv6:tiny");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6_medium"), "pp_ocrv6:medium");
+
         assert_eq!(canonicalize_ocr_id("custom_plugin"), "custom_plugin");
     }
 
@@ -484,6 +525,14 @@ mod tests {
         assert!(OcrEngineManager::build_provider("google_vision_free", &settings).is_some());
         assert!(OcrEngineManager::build_provider("rapid_ocr", &settings).is_some());
         assert!(OcrEngineManager::build_provider("rapid", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("pp_ocrv6", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("pp_ocrv6:tiny", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("pp_ocrv6:small", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("pp_ocrv6:medium", &settings).is_some());
+        let (tiny_name, _) = OcrEngineManager::build_provider("pp_ocrv6:tiny", &settings).unwrap();
+        assert_eq!(tiny_name, "PP-OCRv6 Tiny");
+        let (med_name, _) = OcrEngineManager::build_provider("pp_ocrv6:medium", &settings).unwrap();
+        assert_eq!(med_name, "PP-OCRv6 Medium");
         assert!(OcrEngineManager::build_provider("non_existent_engine_xyz", &settings).is_none());
     }
 

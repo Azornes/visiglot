@@ -49,6 +49,7 @@ async fn extract_structured_lines_for_multi(
         canon == "google_free"
             || canon == "google_vision_ocr"
             || canon == "pp_ocrv6"
+            || canon.starts_with("pp_ocrv6:")
             || canon == "rapid_ocr"
     }) {
         if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
@@ -447,6 +448,9 @@ pub fn check_ocr_engines_availability(
         "tesseract",
         "rapid_ocr",
         "pp_ocrv6",
+        "pp_ocrv6:tiny",
+        "pp_ocrv6:small",
+        "pp_ocrv6:medium",
         "pp_doclayout",
         "mirage_ocr",
         "baidu",
@@ -454,7 +458,11 @@ pub fn check_ocr_engines_availability(
         "google_vision",
     ];
     for id in ids {
-        let is_disabled = disabled.iter().any(|d| d == id || d == &format!("{}_ocr", id));
+        let is_disabled = disabled.iter().any(|d| {
+            d == id
+                || d == &format!("{}_ocr", id)
+                || (id.starts_with("pp_ocrv6") && (d == "pp_ocrv6" || d == "pp_ocrv6_ocr"))
+        });
         if is_disabled {
             map.insert(id.to_string(), false);
             map.insert(format!("{}_ocr", id), false);

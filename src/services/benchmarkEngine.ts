@@ -2438,20 +2438,54 @@ const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     ],
   },
   {
-    id: 'pp_ocrv6',
-    name: 'PP-OCRv6 (PaddlePaddle 2026)',
+    id: 'pp_ocrv6:tiny',
+    name: 'PP-OCRv6 Tiny (~6 MB)',
     category: 'offline',
-    badge: 'LOKALNY ONNX',
-    vramOrDiskMb: 18,
+    badge: 'ULTRASZYBKI ONNX',
+    vramOrDiskMb: 6,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — lokalna wtyczka natywna ONNX (.dll) dla systemu Windows',
+      'Oczekuje na przetestowanie na Twoim PC — ultralekki model ONNX (~6 MB, minimalne zużycie CPU)',
     bestFor: [
-      'Lokalny silnik neuronowy ONNX (detekcja ramek słów + rozpoznawanie CJK/Latin)',
-      'Przeznaczony do przetestowania lokalnie na komputerze Windows po pobraniu modeli (~18 MB)',
+      'Błyskawiczny start i minimalne opóźnienie inferencji na CPU (~12 ms/ramkę)',
+      'Optymalny dla dynamicznych gier 120 FPS i słabszych procesorów',
     ],
     weaknesses: [
-      'Wymaga uruchomienia aplikacji desktopowej na systemie Windows (wtyczka .dll)',
+      'Niższa precyzja na bardzo małych lub ozdobnych czcionkach',
+    ],
+  },
+  {
+    id: 'pp_ocrv6',
+    name: 'PP-OCRv6 Small (~31 MB)',
+    category: 'offline',
+    badge: 'LOKALNY ONNX',
+    vramOrDiskMb: 31,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — zbalansowany model ONNX (~31 MB)',
+    bestFor: [
+      'Optymalny kompromis szybkości i precyzji w większości gier i programów',
+      'Wysoka precyzja dla znaków CJK i alfabetu łacińskiego',
+    ],
+    weaknesses: [
+      'Wymaga pobrania modelu Small (~31 MB)',
+    ],
+  },
+  {
+    id: 'pp_ocrv6:medium',
+    name: 'PP-OCRv6 Medium (~139 MB)',
+    category: 'offline',
+    badge: 'PRECYZJA ONNX',
+    vramOrDiskMb: 139,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — serwerowy model ONNX o wysokiej precyzji (~139 MB)',
+    bestFor: [
+      'Maksymalna precyzja rozpoznawania trudnych, drobnych lub zniekształconych czcionek',
+      'Świetny przy akceleracji GPU (DirectML)',
+    ],
+    weaknesses: [
+      'Większy rozmiar pliku (~139 MB) oraz dłuższy czas przetwarzania na CPU',
     ],
   },
   {

@@ -149,6 +149,42 @@ impl OcrProvider for NativePluginOcr {
                     false
                 }
             }
+            "pp_ocrv6" => {
+                #[derive(serde::Deserialize)]
+                struct PpCfg {
+                    #[serde(default)]
+                    pp_ocrv6_tier: String,
+                    #[serde(default)]
+                    pp_ocrv6_models_dir: String,
+                }
+                if let Ok(cfg) = serde_json::from_str::<PpCfg>(&self.config_json) {
+                    let tier = match cfg.pp_ocrv6_tier.trim().to_ascii_lowercase().as_str() {
+                        "tiny" => "tiny",
+                        "medium" | "base" => "medium",
+                        _ => "small",
+                    };
+                    let det_name = format!("PP-OCRv6_det_{}.onnx", tier);
+                    let det_alt = format!("ppocrv6_{}_det.onnx", tier);
+                    let custom_dir = std::path::PathBuf::from(cfg.pp_ocrv6_models_dir.trim());
+                    if !cfg.pp_ocrv6_models_dir.trim().is_empty()
+                        && (custom_dir.join(&det_name).is_file() || custom_dir.join(&det_alt).is_file())
+                    {
+                        true
+                    } else {
+                        let candidate_dirs = [
+                            std::path::PathBuf::from("models/pp_ocrv6"),
+                            std::path::PathBuf::from("src-tauri/models/pp_ocrv6"),
+                        ];
+                        candidate_dirs.iter().any(|d| d.join(&det_name).is_file() || d.join(&det_alt).is_file())
+                            || dirs::data_local_dir().map(|d| {
+                                let p = d.join("visiglot").join("models").join("pp_ocrv6");
+                                p.join(&det_name).is_file() || p.join(&det_alt).is_file()
+                            }).unwrap_or(false)
+                    }
+                } else {
+                    true
+                }
+            }
             _ => true,
         }
     }
