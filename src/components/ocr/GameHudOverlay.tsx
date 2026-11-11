@@ -3,7 +3,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { api } from '../../api/tauri';
-import { solveBlockLayout } from '../../layoutSolver';
+import { solveBlockLayout, buildGlyphStrokeTextShadow } from '../../layoutSolver';
 import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
 import { writeTextToClipboard } from '../../utils/clipboard';
 
@@ -133,14 +133,26 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       }
     }).catch(() => {});
 
-    // 2. Real-time update listener
-    listen<GameHudPayload>('game-hud-update', (event) => {
-      if (event.payload && (event.payload.text || (event.payload.lines && event.payload.lines.length > 0))) {
-        applyPayload(event.payload);
+    // 2. Real-time update listener (Tauri IPC + browser CustomEvent fallback)
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      listen<GameHudPayload>('game-hud-update', (event) => {
+        if (event.payload && (event.payload.text || (event.payload.lines && event.payload.lines.length > 0))) {
+          applyPayload(event.payload);
+        }
+      })
+        .then((un) => {
+          unlisten = un;
+        })
+        .catch(() => {});
+    }
+
+    const handleBrowserHudUpdate = (e: Event) => {
+      const custom = e as CustomEvent<GameHudPayload>;
+      if (custom.detail && (custom.detail.text || (custom.detail.lines && custom.detail.lines.length > 0))) {
+        applyPayload(custom.detail);
       }
-    }).then((un) => {
-      unlisten = un;
-    });
+    };
+    window.addEventListener('visiglot-game-hud-update', handleBrowserHudUpdate);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -154,6 +166,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       if (timerRef.current) clearTimeout(timerRef.current);
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      window.removeEventListener('visiglot-game-hud-update', handleBrowserHudUpdate);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [close]);
@@ -436,52 +449,31 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                 w: line.width,
                 h: line.height,
               };
-
-              const isBadgeOrPill =
-                line.block_kind === 'single_line_widget' &&
-                tight.h <= 40 &&
-                line.bg_color &&
-                line.bg_color !== bgColor &&
-                !lineText.includes(':') &&
-                !/^\d{4}-\d{2}-\d{2}/.test(lineText);
-
-              const safe = line.safe_bounds;
-              const backdropLeft = Math.max(
-                safe ? safe.x : 0,
-                Math.min(tight.x - 3, solved.renderBox.x - 3)
-              );
-              const backdropRight = Math.min(
-                safe ? safe.x + safe.w : Infinity,
-                Math.max(tight.x + tight.w + 3, solved.renderBox.x + solved.renderBox.w + 3)
-              );
-              const backdropTop = Math.max(
-                safe ? safe.y : 0,
-                Math.min(tight.y - 2, solved.renderBox.y)
-              );
-              const backdropBottom = Math.min(
-                safe ? safe.y + safe.h : Infinity,
-                Math.max(tight.y + tight.h + 2, solved.renderBox.y + solved.renderBox.h + 2)
-              );
-              const backdropW = Math.max(1, backdropRight - backdropLeft);
-              const backdropH = Math.max(1, backdropBottom - backdropTop);
+              const inpaintBounds = line.inpaint_bounds || tight;
+              const glyphHaloShadow = buildGlyphStrokeTextShadow(lineBg);
 
               return (
                 <React.Fragment key={idx}>
-                  {/* Layer 1: Solid Backdrop (cleanly occludes original text and accommodates translated text) */}
-                  <div
-                    data-tauri-drag-region
-                    className="absolute pointer-events-none select-none"
-                    style={{
-                      left: `${Math.max(0, backdropLeft)}px`,
-                      top: `${Math.max(0, backdropTop)}px`,
-                      width: `${backdropW}px`,
-                      height: `${backdropH}px`,
-                      backgroundColor: lineBg,
-                      borderRadius: isBadgeOrPill ? `${Math.round(backdropH / 2)}px` : '3px',
-                    }}
-                  />
+                  {/* Layer 1: Per-Letter Pixel-Exact Glyph Inpaint Mask (alpha=255 only on detected letter strokes, alpha=0 everywhere else) */}
+                  {line.inpainted_patch_url && (
+                    <img
+                      src={line.inpainted_patch_url}
+                      alt=""
+                      draggable={false}
+                      data-tauri-drag-region
+                      className="absolute pointer-events-none select-none"
+                      style={{
+                        left: `${Math.max(0, inpaintBounds.x)}px`,
+                        top: `${Math.max(0, inpaintBounds.y)}px`,
+                        width: `${Math.max(1, inpaintBounds.w)}px`,
+                        height: `${Math.max(1, inpaintBounds.h)}px`,
+                        background: 'transparent',
+                        imageRendering: 'pixelated',
+                      }}
+                    />
+                  )}
 
-                  {/* Layer 2: Typeset Translated Text with Container Bounds and Ellipsis */}
+                  {/* Layer 2: Typeset Translated Text with Per-Character Contour Halo (zero rectangular box) */}
                   <div
                     data-tauri-drag-region
                     className="absolute pointer-events-auto select-none"
@@ -491,7 +483,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                       width: solved.lines.length === 1 ? 'max-content' : `${solved.renderBox.w}px`,
                       maxWidth: `${solved.maxAllowedW}px`,
                       maxHeight: solved.lines.length === 1 ? `${solved.renderBox.h}px` : undefined,
-                      overflow: 'hidden',
+                      overflow: 'visible',
                       background: 'transparent',
                       fontFamily: '"Roboto Condensed", "Bahnschrift", "Segoe UI Variable Text", "Arial Narrow", -apple-system, system-ui, sans-serif',
                       fontVariationSettings: `'wdth' ${solved.fontStretchPct}`,
@@ -500,6 +492,9 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                       lineHeight: solved.lines.length > 1 ? `${solved.lineHeightPx}px` : 1.0,
                       fontWeight: lineBold ? 600 : 400,
                       textAlign: (line.alignment || 'left') as React.CSSProperties['textAlign'],
+                      WebkitTextStroke: `2.5px ${lineBg}`,
+                      paintOrder: 'stroke fill',
+                      textShadow: glyphHaloShadow,
                     }}
                   >
                     {solved.lines.map((lStr, lIdx) => (
@@ -510,7 +505,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                           whiteSpace: solved.lines.length > 1 ? 'pre-wrap' : 'nowrap',
                           wordBreak: solved.lines.length > 1 ? 'break-word' : 'normal',
                           textOverflow: 'ellipsis',
-                          overflow: 'hidden',
+                          overflow: 'visible',
                         }}
                       >
                         {renderLineWithColorSpans(lStr, lineTextCol, line.color_spans)}
