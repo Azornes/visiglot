@@ -1,2171 +1,2369 @@
 {
+  "CustomLLM": {
+    "avgLatencyMs": null,
+    "errorReason": "[CustomLLM] LLM API error (401 Unauthorized): {\n    \"error\": {\n        \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field (with blank username) if you're accessing the API from your browser and are prompted for a username and password. You can obtain an API key from https://platform.openai.com/account/api-keys.\",\n        \"type\": \"invalid_request_error\",\n        \"param\": null,\n        \"code\": null\n    }\n}",
+    "id": "CustomLLM",
+    "p95LatencyMs": null,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 203,
+        "error": "[CustomLLM] LLM API error (401 Unauthorized): {\n    \"error\": {\n        \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field (with blank username) if you're accessing the API from your browser and are prompted for a username and password. You can obtain an API key from https://platform.openai.com/account/api-keys.\",\n        \"type\": \"invalid_request_error\",\n        \"param\": null,\n        \"code\": null\n    }\n}",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 269,
+        "error": "[CustomLLM] LLM API error (401 Unauthorized): {\n    \"error\": {\n        \"message\": \"You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field (with blank username) if you're accessing the API from your browser and are prompted for a username and password. You can obtain an API key from https://platform.openai.com/account/api-keys.\",\n        \"type\": \"invalid_request_error\",\n        \"param\": null,\n        \"code\": null\n    }\n}",
+        "success": false,
+        "translatedText": ""
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:07.302Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
+  },
+  "DeepL": {
+    "avgLatencyMs": null,
+    "errorReason": "[DeepL] DeepL API Key is not configured in Settings",
+    "id": "DeepL",
+    "p95LatencyMs": null,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 10,
+        "error": "[DeepL] DeepL API Key is not configured in Settings",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 87,
+        "error": "[DeepL] DeepL API Key is not configured in Settings",
+        "success": false,
+        "translatedText": ""
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:06.576Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
+  },
   "GoogleFree": {
+    "avgLatencyMs": 410,
+    "errorReason": null,
     "id": "GoogleFree",
     "name": "Google Translate (Free .DLL)",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T20:00:09.477Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 410,
     "p95LatencyMs": 1397,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAM",
-        "durationMs": 1171
-      },
       "sample_dark_ui_action": {
+        "durationMs": 1067,
         "success": true,
-        "translatedText": "Przywróć domyślne skróty klawiszowe",
-        "durationMs": 1067
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!",
-        "durationMs": 1238
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!",
-        "durationMs": 1181
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]",
-        "durationMs": 1517
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń.",
-        "durationMs": 672
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!",
-        "durationMs": 644
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj osłony!",
-        "durationMs": 1397
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINT • NACIŚNIJ [E], ABY ZABRONIĆ",
-        "durationMs": 132
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: Stopienie rdzenia za 30 sekund — NATYCHMIAST EWAKUUJ",
-        "durationMs": 60
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 72
+        "translatedText": "Przywróć domyślne skróty klawiszowe"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 49,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 49
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 72,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 60,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: Stopienie rdzenia za 30 sekund — NATYCHMIAST EWAKUUJ"
+      },
+      "sample_hud_button": {
+        "durationMs": 1171,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 132,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINT • NACIŚNIJ [E], ABY ZABRONIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1238,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 50,
         "success": true,
-        "translatedText": "Cóż, nie zrobiłem tego tylko dla ciebie! Nie zrozum mnie źle!",
-        "durationMs": 50
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego „Demoniczny Król Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, teraz odrodził się...!? ?",
-        "durationMs": 49
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Jak śmiecie, zwykła mrówka na etapie budowania fundamentów, być tak arogancka w mojej obecności? sądowa śmierć!",
-        "durationMs": 50
+        "translatedText": "Cóż, nie zrobiłem tego tylko dla ciebie! Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 47,
         "success": true,
-        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę niebiańskiego prawa, która wystarczy, aby przebić się przez wąskie gardło półetapowej transformacji boga.",
-        "durationMs": 47
+        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę niebiańskiego prawa, która wystarczy, aby przebić się przez wąskie gardło półetapowej transformacji boga."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 50,
         "success": true,
-        "translatedText": "Nie wiedziałem o tym przed powrotem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców.",
-        "durationMs": 52
+        "translatedText": "Jak śmiecie, zwykła mrówka na etapie budowania fundamentów, być tak arogancka w mojej obecności? sądowa śmierć!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1181,
+        "success": true,
+        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 1517,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 49,
         "success": true,
-        "translatedText": "Dlaczego przywódca Niebiańskiego Kościoła Demonów pojawił się w pensjonacie na tak odległym terenie?",
-        "durationMs": 49
+        "translatedText": "Dlaczego przywódca Niebiańskiego Kościoła Demonów pojawił się w pensjonacie na tak odległym terenie?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 52,
         "success": true,
-        "translatedText": "(4) Bonus zestawu: Rzucenie Żądzy Krwi zwiększa prędkość ataku o 25% i skraca czasy odnowienia o 12 sek.",
-        "durationMs": 51
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: odrzucenie nieobsłużonej obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 49
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}",
-        "durationMs": 51
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Żartujesz? Nie ma szans, że przeżyjemy tę burzę!",
-        "durationMs": 94
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej.",
-        "durationMs": 52
+        "translatedText": "Nie wiedziałem o tym przed powrotem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
+        "durationMs": 44,
         "success": true,
-        "translatedText": "Ostrzeżenie systemowe: Na głównym serwerze wykryto naruszenie bezpieczeństwa. Proszę natychmiast zmienić hasło.",
-        "durationMs": 44
+        "translatedText": "Ostrzeżenie systemowe: Na głównym serwerze wykryto naruszenie bezpieczeństwa. Proszę natychmiast zmienić hasło."
+      },
+      "sample_regional_ru": {
+        "durationMs": 1397,
+        "success": true,
+        "translatedText": "Uwaga: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj osłony!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 52,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 51,
+        "success": true,
+        "translatedText": "(4) Bonus zestawu: Rzucenie Żądzy Krwi zwiększa prędkość ataku o 25% i skraca czasy odnowienia o 12 sek."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 672,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 644,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 94,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz? Nie ma szans, że przeżyjemy tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 51,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 49,
+        "success": true,
+        "translatedText": "Błąd krytyczny: odrzucenie nieobsłużonej obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 49,
+        "success": true,
+        "translatedText": "Dlaczego „Demoniczny Król Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, teraz odrodził się...!? ?"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T20:00:09.477Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
+  },
+  "Grok": {
+    "avgLatencyMs": 24,
+    "errorReason": null,
+    "id": "Grok",
+    "p95LatencyMs": 107,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: Restore Default Keybindings"
+      },
+      "sample_hud_button": {
+        "durationMs": 107,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: WISHLIST ON STEAM"
+      },
+      "sample_manga_ja": {
+        "durationMs": 10,
+        "success": true,
+        "translatedText": "[Grok AI (ja -> pl)]: 先輩、そんな無茶な戦い方をしたら命が持ちませんよ！"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 21,
+        "success": true,
+        "translatedText": "[Grok AI (zh -> pl)]: 他竟然在天劫之中凝聚了元婴，真气充盈整个丹田！"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (ko -> pl)]: [시스템 알림: S급 던전 보스를 처치하여 그림자 군주의 스킬을 획득했습니다.]"
+      },
+      "sample_regional_ru": {
+        "durationMs": 9,
+        "success": true,
+        "translatedText": "[Grok AI (ru -> pl)]: Внимание: выброс пси-энергии начнётся через две минуты. Ищите укрытие!"
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: Equip: Critical strikes with Frost spells shatter frozen targets for 45% bonus damage."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: 1. {\\an8}Cut the crap, Miller! We're walking straight into an ambush!"
+      }
+    },
+    "successCount": 8,
+    "tested": true,
+    "testedAt": "2026-11-11T19:47:16.080Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
+  },
+  "GrokWeb": {
+    "avgLatencyMs": null,
+    "errorReason": "[GrokWeb] Nie odnaleziono pola tekstowego na stronie Groka. Zaloguj się w oknie przeglądarki i spróbuj ponownie.",
+    "id": "GrokWeb",
+    "p95LatencyMs": null,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 40,
+        "error": "[GrokWeb] Nie odnaleziono pola tekstowego na stronie Groka. Zaloguj się w oknie przeglądarki i spróbuj ponownie.",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1854,
+        "error": "[GrokWeb] Nie odnaleziono pola tekstowego na stronie Groka. Zaloguj się w oknie przeglądarki i spróbuj ponownie.",
+        "success": false,
+        "translatedText": ""
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:18.209Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "alibaba": {
-    "id": "alibaba",
-    "name": "Alibaba Translate",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:05:23.585Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[alibaba] Błąd wykonania skryptu tłumacza: Error: unexpected token: '<'\n    at <input>:2:1\n    at parse (native)\n    at json (eval_script:21:58)\n    at translate (provider.js:29:26)",
+    "id": "alibaba",
     "p95LatencyMs": null,
-    "errorReason": "Unexpected token '<', \"\r\n<!DOCTYPE \"... is not valid JSON",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 3066,
-        "error": "Unexpected token '<', \"\r\n<!DOCTYPE \"... is not valid JSON"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 407,
+        "error": "[alibaba] Błąd wykonania skryptu tłumacza: Error: unexpected token: '<'\n    at <input>:2:1\n    at parse (native)\n    at json (eval_script:21:58)\n    at translate (provider.js:29:26)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 349,
-        "error": "Unexpected token '<', \"\r\n<!DOCTYPE \"... is not valid JSON"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1531,
+        "error": "[alibaba] Błąd wykonania skryptu tłumacza: Error: unexpected token: '<'\n    at <input>:2:1\n    at parse (native)\n    at json (eval_script:21:58)\n    at translate (provider.js:29:26)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:26.337Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "baidu": {
-    "id": "baidu",
-    "name": "Baidu Fanyi",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:05:26.349Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[baidu] Błąd wykonania skryptu tłumacza: Error: Baidu Fanyi: HTTP 200 - {\"errno\":1022,\"errmsg\":\"\\u8bbf\\u95ee\\u51fa\\u73b0\\u5f02\\u5e38\\uff0c\\u8bf7\\u5237\\u65b0\\u540e\\u91cd\\u8b\n    at translate (provider.js:73:71)",
+    "id": "baidu",
     "p95LatencyMs": null,
-    "errorReason": "Baidu Fanyi: HTTP 200 - {\"errno\":1022,\"errmsg\":\"\\u8bbf\\u95ee\\u51fa\\u73b0\\u5f02\\u5e38\\uff0c\\u8bf7\\u5237\\u65b0\\u540e\\u91cd\\u8b",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1808,
-        "error": "Baidu Fanyi: HTTP 200 - {\"errno\":1022,\"errmsg\":\"\\u8bbf\\u95ee\\u51fa\\u73b0\\u5f02\\u5e38\\uff0c\\u8bf7\\u5237\\u65b0\\u540e\\u91cd\\u8b"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 320,
+        "error": "[baidu] Błąd wykonania skryptu tłumacza: Error: Baidu Fanyi: HTTP 200 - {\"errno\":1022,\"errmsg\":\"\\u8bbf\\u95ee\\u51fa\\u73b0\\u5f02\\u5e38\\uff0c\\u8bf7\\u5237\\u65b0\\u540e\\u91cd\\u8b\n    at translate (provider.js:73:71)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 955,
-        "error": "Baidu Fanyi: HTTP 200 - {\"errno\":1000,\"errmsg\":\"\\u672a\\u77e5\\u9519\\u8bef\",\"logid\":326175719}"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1390,
+        "error": "[baidu] Błąd wykonania skryptu tłumacza: Error: Baidu Fanyi: HTTP 200 - {\"errno\":1022,\"errmsg\":\"\\u8bbf\\u95ee\\u51fa\\u73b0\\u5f02\\u5e38\\uff0c\\u8bf7\\u5237\\u65b0\\u540e\\u91cd\\u8b\n    at translate (provider.js:73:71)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:28.322Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "bing": {
+    "avgLatencyMs": 1046,
+    "errorReason": null,
     "id": "bing",
     "name": "Bing Translator",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T20:00:09.478Z",
-    "successCount": 23,
-    "totalSamples": 24,
-    "avgLatencyMs": 1046,
     "p95LatencyMs": 1350,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAM",
-        "durationMs": 747
-      },
       "sample_dark_ui_action": {
+        "durationMs": 935,
         "success": true,
-        "translatedText": "Przywróć domyślne przypisania klawiszy",
-        "durationMs": 935
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będziesz walczyć w tak nierozsądny sposób, twoje życie nie będzie bezpieczne!",
-        "durationMs": 1254
-      },
-      "sample_manhua_zh": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 150,
-        "error": "Nieoczekiwany format odpowiedzi z Bing Translator: {\"statusCode\":400,\"errorMessage\":\"\"}"
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Pokonano bosów lochu klasy S i zdobyto umiejętność Cienia Władcy.]",
-        "durationMs": 977
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Ekwipunek: Krytyczne trafienia zaklęciami lodu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń.",
-        "durationMs": 962
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Przestań gadać bzdury, Miller! Wchodzimy prosto w zasadzkę!",
-        "durationMs": 998
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: wypuszczenie psi-energii rozpocznie się za dwie minuty. Szukajcie schronienia!",
-        "durationMs": 979
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "TRZYMAJ [SHIFT], ABY BIEGAĆ SZYBKO • NACIŚNIJ [E], ABY ZABIĆ W CICHY SPOSÓB",
-        "durationMs": 916
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: STOPIENIOWE STOPIENIE RDZENIA W CIĄGU 30 SEKUND — NATYCHMIASTOWA EWAKUACJA",
-        "durationMs": 901
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 732
+        "translatedText": "Przywróć domyślne przypisania klawiszy"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 1309,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 1309
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 732,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 901,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIOWE STOPIENIE RDZENIA W CIĄGU 30 SEKUND — NATYCHMIASTOWA EWAKUACJA"
+      },
+      "sample_hud_button": {
+        "durationMs": 747,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 916,
+        "success": true,
+        "translatedText": "TRZYMAJ [SHIFT], ABY BIEGAĆ SZYBKO • NACIŚNIJ [E], ABY ZABIĆ W CICHY SPOSÓB"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1254,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczyć w tak nierozsądny sposób, twoje życie nie będzie bezpieczne!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 1000,
         "success": true,
-        "translatedText": "N-nie zrobiłem tego specjalnie dla ciebie! Nie myśl sobie niczego złego!",
-        "durationMs": 1000
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego 'Władca Ciemności z Otchłani', który miał zostać zapieczętowany tysiąc lat temu, odrodził się dopiero teraz...!?",
-        "durationMs": 1161
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Błahy żuk na etapie budowania fundamentów, ośmiela się być bezczelny przede mną? Szukasz śmierci!",
-        "durationMs": 1173
+        "translatedText": "N-nie zrobiłem tego specjalnie dla ciebie! Nie myśl sobie niczego złego!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 1155,
         "success": true,
-        "translatedText": "Ta dziewięciokrotna złota eliksir zawiera w sobie iskierkę prawa nieba, wystarczającą, by pół-bóstwo przekroczyło przeszkodę rozwoju.",
-        "durationMs": 1155
+        "translatedText": "Ta dziewięciokrotna złota eliksir zawiera w sobie iskierkę prawa nieba, wystarczającą, by pół-bóstwo przekroczyło przeszkodę rozwoju."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 1173,
         "success": true,
-        "translatedText": "Przed powrotem nie wiedziałem, ale ten artefakt to przedmiot mitologiczny klasy SSS ukryty przez przewodniczącego Stowarzyszenia Łowców.",
-        "durationMs": 1366
+        "translatedText": "Błahy żuk na etapie budowania fundamentów, ośmiela się być bezczelny przede mną? Szukasz śmierci!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 150,
+        "error": "Nieoczekiwany format odpowiedzi z Bing Translator: {\"statusCode\":400,\"errorMessage\":\"\"}",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 977,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Pokonano bosów lochu klasy S i zdobyto umiejętność Cienia Władcy.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 1007,
         "success": true,
-        "translatedText": "Dlaczego młodszy przywódca sekty Cheonma pojawił się w tak odległym zajazdu?",
-        "durationMs": 1007
+        "translatedText": "Dlaczego młodszy przywódca sekty Cheonma pojawił się w tak odległym zajazdu?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 1366,
         "success": true,
-        "translatedText": "(4) Bonus z zestawu: Rzucenie Krwawego Szału zwiększa szybkość ataku o 25% i zmniejsza czas odnowienia o 12 sek.",
-        "durationMs": 916
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: Nieobsłużone odrzucenie obietnicy w wątku roboczym #3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 967
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchajcie uważnie — gdy konwój przekroczy granicę, obowiązkowa jest cisza radiowa. {\\i0}",
-        "durationMs": 1148
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma szans, żebyśmy przeżyli tę burzę!",
-        "durationMs": 1083
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "Uwaga! Wykryto anomalną aktywność w sektorze Prypeć. Sprawdź filtry w maseczkach gazowych.",
-        "durationMs": 1029
+        "translatedText": "Przed powrotem nie wiedziałem, ale ten artefakt to przedmiot mitologiczny klasy SSS ukryty przez przewodniczącego Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
+        "durationMs": 1350,
         "success": true,
-        "translatedText": "Ostrzeżenie systemu: Wykryto naruszenie bezpieczeństwa na głównym serwerze, proszę natychmiast zmienić hasło.",
-        "durationMs": 1350
+        "translatedText": "Ostrzeżenie systemu: Wykryto naruszenie bezpieczeństwa na głównym serwerze, proszę natychmiast zmienić hasło."
+      },
+      "sample_regional_ru": {
+        "durationMs": 979,
+        "success": true,
+        "translatedText": "Uwaga: wypuszczenie psi-energii rozpocznie się za dwie minuty. Szukajcie schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 1029,
+        "success": true,
+        "translatedText": "Uwaga! Wykryto anomalną aktywność w sektorze Prypeć. Sprawdź filtry w maseczkach gazowych."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 916,
+        "success": true,
+        "translatedText": "(4) Bonus z zestawu: Rzucenie Krwawego Szału zwiększa szybkość ataku o 25% i zmniejsza czas odnowienia o 12 sek."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 962,
+        "success": true,
+        "translatedText": "Ekwipunek: Krytyczne trafienia zaklęciami lodu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 998,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań gadać bzdury, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 1083,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma szans, żebyśmy przeżyli tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 1148,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchajcie uważnie — gdy konwój przekroczy granicę, obowiązkowa jest cisza radiowa. {\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 967,
+        "success": true,
+        "translatedText": "Błąd krytyczny: Nieobsłużone odrzucenie obietnicy w wątku roboczym #3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 1161,
+        "success": true,
+        "translatedText": "Dlaczego 'Władca Ciemności z Otchłani', który miał zostać zapieczętowany tysiąc lat temu, odrodził się dopiero teraz...!?"
       }
-    }
+    },
+    "successCount": 23,
+    "tested": true,
+    "testedAt": "2026-11-11T20:00:09.478Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "caiyun": {
-    "id": "caiyun",
-    "name": "Caiyun (ColorfulClouds)",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:05:34.174Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[caiyun] Błąd wykonania skryptu tłumacza: Error: Caiyun HTTP 401: {\"message\": \"Invalid token\"}\n    at translate (provider.js:44:68)",
+    "id": "caiyun",
     "p95LatencyMs": null,
-    "errorReason": "Caiyun HTTP 401: {\"message\": \"Invalid token\"}",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 616,
-        "error": "Caiyun HTTP 401: {\"message\": \"Invalid token\"}"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 379,
+        "error": "[caiyun] Błąd wykonania skryptu tłumacza: Error: Caiyun HTTP 401: {\"message\": \"Invalid token\"}\n    at translate (provider.js:44:68)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 205,
-        "error": "Caiyun HTTP 401: {\"message\": \"Invalid token\"}"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 766,
+        "error": "[caiyun] Błąd wykonania skryptu tłumacza: Error: Caiyun HTTP 401: {\"message\": \"Invalid token\"}\n    at translate (provider.js:44:68)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:24.210Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "cambridge": {
+    "avgLatencyMs": null,
+    "errorReason": "Cambridge Dictionary nie posiada hasła dla tego słowa",
     "id": "cambridge",
     "name": "Cambridge Dictionary",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:05:34.740Z",
-    "successCount": 0,
-    "totalSamples": 24,
-    "avgLatencyMs": null,
     "p95LatencyMs": null,
-    "errorReason": "Cambridge Dictionary nie posiada hasła dla tego słowa",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 325,
-        "error": "Cambridge Dictionary nie posiada hasła dla tego słowa"
-      },
       "sample_dark_ui_action": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 241,
-        "error": "Cambridge Dictionary nie posiada hasła dla tego słowa"
+        "error": "Cambridge Dictionary nie posiada hasła dla tego słowa",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 325,
+        "error": "Cambridge Dictionary nie posiada hasła dla tego słowa",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:05:34.740Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 8
   },
   "cloudtranslation": {
+    "avgLatencyMs": 1338,
+    "errorReason": null,
     "id": "cloudtranslation",
     "name": "CloudTranslation",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:12.110Z",
-    "successCount": 7,
-    "totalSamples": 24,
-    "avgLatencyMs": 1338,
     "p95LatencyMs": 2042,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "WISHLIST na parze",
-        "durationMs": 1667
-      },
       "sample_dark_ui_action": {
+        "durationMs": 1111,
         "success": true,
-        "translatedText": "Przywrócenie domyślnych powiązań",
-        "durationMs": 1111
-      },
-      "sample_manga_ja": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 12003,
-        "error": "This operation was aborted"
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "On niespodziewanie skondensował dziecko juana w niebieskim rabunku, naprawdę wypełnił cały Dantian!",
-        "durationMs": 2042
-      },
-      "sample_manhwa_ko": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 12002,
-        "error": "This operation was aborted"
-      },
-      "sample_rpg_tooltip": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 742,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_subtitles_ass": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 240,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_regional_ru": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 260,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "• Wciśnij [E] do ASSASINATE",
-        "durationMs": 1771
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "Ostrzeżenie:  ⁇  Natychmiastowa ewakuacja",
-        "durationMs": 1228
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włączanie synchronizacji sprzętowej i potrójnego buforowania (wymaga ponownego uruchomienia)",
-        "durationMs": 773
+        "translatedText": "Przywrócenie domyślnych powiązań"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 772,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 772
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 773,
+        "success": true,
+        "translatedText": "Włączanie synchronizacji sprzętowej i potrójnego buforowania (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 1228,
+        "success": true,
+        "translatedText": "Ostrzeżenie:  ⁇  Natychmiastowa ewakuacja"
+      },
+      "sample_hud_button": {
+        "durationMs": 1667,
+        "success": true,
+        "translatedText": "WISHLIST na parze"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 1771,
+        "success": true,
+        "translatedText": "• Wciśnij [E] do ASSASINATE"
+      },
+      "sample_manga_ja": {
+        "durationMs": 12003,
+        "error": "This operation was aborted",
+        "success": false,
+        "translatedText": ""
       },
       "sample_manga_tsundere_ja": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 8002,
-        "error": "This operation was aborted"
-      },
-      "sample_vn_lore_ja": {
+        "error": "This operation was aborted",
         "success": false,
-        "translatedText": "",
-        "durationMs": 984,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_manhua_sect_zh": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 262,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
+        "translatedText": ""
       },
       "sample_manhua_alchemy_zh": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 258,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_manhwa_regression_ko": {
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
         "success": false,
-        "translatedText": "",
-        "durationMs": 344,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
+        "translatedText": ""
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 262,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhua_zh": {
+        "durationMs": 2042,
+        "success": true,
+        "translatedText": "On niespodziewanie skondensował dziecko juana w niebieskim rabunku, naprawdę wypełnił cały Dantian!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 12002,
+        "error": "This operation was aborted",
+        "success": false,
+        "translatedText": ""
       },
       "sample_manhwa_murim_ko": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 378,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_rpg_set_bonus": {
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
         "success": false,
-        "translatedText": "",
-        "durationMs": 263,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
+        "translatedText": ""
       },
-      "sample_tech_cli_error": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 344,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
         "success": false,
-        "translatedText": "",
-        "durationMs": 258,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_subtitles_italics_ass": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 264,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 256,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
-      },
-      "sample_regional_uk": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 261,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
+        "translatedText": ""
       },
       "sample_regional_ar": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 256,
-        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用"
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_ru": {
+        "durationMs": 260,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_uk": {
+        "durationMs": 261,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 263,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 742,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 240,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 256,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 264,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 258,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 984,
+        "error": "CloudTranslation błąd (41005): 翻译过于频繁，请稍后再试，如紧急翻译请登录使用",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 7,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:12.110Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "duckduckgo": {
-    "id": "duckduckgo",
-    "name": "DuckDuckGo LLM (Free)",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:04.869Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: Brak nagłówka x-vqd-4 w odpowiedzi DuckDuckGo status\n    at getVqd (provider.js:25:19)",
+    "id": "duckduckgo",
     "p95LatencyMs": null,
-    "errorReason": "fetch failed",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 33,
-        "error": "fetch failed"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 175,
+        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: Brak nagłówka x-vqd-4 w odpowiedzi DuckDuckGo status\n    at getVqd (provider.js:25:19)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 28,
-        "error": "fetch failed"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 150,
+        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://duckduckgo.com/duckchat/v1/status)\n    at fetch (eval_script:13:37)\n    at getVqd (provider.js:11:27)\n    at translate (provider.js:41:32)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:32.993Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "fallback": {
+    "avgLatencyMs": 911,
+    "errorReason": null,
     "id": "fallback",
     "name": "Fallback Multi-Engine",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:15.939Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 911,
     "p95LatencyMs": 2169,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAM",
-        "durationMs": 128
-      },
       "sample_dark_ui_action": {
+        "durationMs": 49,
         "success": true,
-        "translatedText": "Przywróć domyślne skróty klawiszowe",
-        "durationMs": 49
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!",
-        "durationMs": 43
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!",
-        "durationMs": 105
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]",
-        "durationMs": 50
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń.",
-        "durationMs": 88
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!",
-        "durationMs": 55
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: uwolnienie psi-energii rozpocznie się za dwie minuty. Szukaj osłony!",
-        "durationMs": 1170
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINT • NACIŚNIJ [E], ABY ZABRONIĆ",
-        "durationMs": 959
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: Stopienie rdzenia za 30 sekund — NATYCHMIAST EWAKUUJ",
-        "durationMs": 819
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 623
+        "translatedText": "Przywróć domyślne skróty klawiszowe"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 917,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 917
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 623,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 819,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: Stopienie rdzenia za 30 sekund — NATYCHMIAST EWAKUUJ"
+      },
+      "sample_hud_button": {
+        "durationMs": 128,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 959,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINT • NACIŚNIJ [E], ABY ZABRONIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 43,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 3250,
         "success": true,
-        "translatedText": "Cóż, nie zrobiłem tego tylko dla ciebie! Nie zrozum mnie źle!",
-        "durationMs": 3250
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego „Demoniczny Król Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, teraz odrodził się...!? ?",
-        "durationMs": 1385
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Jak śmiecie, zwykła mrówka na etapie budowania fundamentów, być tak arogancka w mojej obecności? sądowa śmierć!",
-        "durationMs": 1637
+        "translatedText": "Cóż, nie zrobiłem tego tylko dla ciebie! Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 1360,
         "success": true,
-        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę niebiańskiego prawa, która wystarczy, aby przebić się przez wąskie gardło półetapowej transformacji boga.",
-        "durationMs": 1360
+        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę niebiańskiego prawa, która wystarczy, aby przebić się przez wąskie gardło półetapowej transformacji boga."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 1637,
         "success": true,
-        "translatedText": "Nie wiedziałem o tym przed powrotem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców.",
-        "durationMs": 1468
+        "translatedText": "Jak śmiecie, zwykła mrówka na etapie budowania fundamentów, być tak arogancka w mojej obecności? sądowa śmierć!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 105,
+        "success": true,
+        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 50,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 1101,
         "success": true,
-        "translatedText": "Dlaczego przywódca Niebiańskiego Kościoła Demonów pojawił się w pensjonacie na tak odległym terenie?",
-        "durationMs": 1101
+        "translatedText": "Dlaczego przywódca Niebiańskiego Kościoła Demonów pojawił się w pensjonacie na tak odległym terenie?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 1468,
         "success": true,
-        "translatedText": "(4) Bonus zestawu: Rzucenie Żądzy Krwi zwiększa prędkość ataku o 25% i skraca czasy odnowienia o 12 sek.",
-        "durationMs": 487
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: odrzucenie nieobsłużonej obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 409
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}",
-        "durationMs": 349
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Żartujesz? Nie ma szans, że przeżyjemy tę burzę!",
-        "durationMs": 2169
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej.",
-        "durationMs": 1172
+        "translatedText": "Nie wiedziałem o tym przed powrotem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
+        "durationMs": 2066,
         "success": true,
-        "translatedText": "Ostrzeżenie systemowe: Na głównym serwerze wykryto naruszenie bezpieczeństwa. Proszę natychmiast zmienić hasło.",
-        "durationMs": 2066
+        "translatedText": "Ostrzeżenie systemowe: Na głównym serwerze wykryto naruszenie bezpieczeństwa. Proszę natychmiast zmienić hasło."
+      },
+      "sample_regional_ru": {
+        "durationMs": 1170,
+        "success": true,
+        "translatedText": "Uwaga: uwolnienie psi-energii rozpocznie się za dwie minuty. Szukaj osłony!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 1172,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 487,
+        "success": true,
+        "translatedText": "(4) Bonus zestawu: Rzucenie Żądzy Krwi zwiększa prędkość ataku o 25% i skraca czasy odnowienia o 12 sek."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 88,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 55,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 2169,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz? Nie ma szans, że przeżyjemy tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 349,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 409,
+        "success": true,
+        "translatedText": "Błąd krytyczny: odrzucenie nieobsłużonej obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 1385,
+        "success": true,
+        "translatedText": "Dlaczego „Demoniczny Król Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, teraz odrodził się...!? ?"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:15.939Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "gemini": {
-    "id": "gemini",
-    "name": "Google Gemini REST",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:06.041Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[gemini] Błąd wykonania skryptu tłumacza: Error: Google Gemini HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Method doesn't allow unregistered callers (callers without established i\n    at translate (provider.js:39:75)",
+    "id": "gemini",
     "p95LatencyMs": null,
-    "errorReason": "Google Gemini HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Permission denied on the service.\",\n    \"status\": \"PERMISSION_DENIED\",\n ",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 35,
-        "error": "Google Gemini HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Permission denied on the service.\",\n    \"status\": \"PERMISSION_DENIED\",\n "
-      },
       "sample_dark_ui_action": {
+        "durationMs": 59,
+        "error": "[gemini] Błąd wykonania skryptu tłumacza: Error: Google Gemini HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Method doesn't allow unregistered callers (callers without established i\n    at translate (provider.js:39:75)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 22,
-        "error": "Google Gemini HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Method doesn't allow unregistered callers (callers without established i"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 221,
+        "error": "[gemini] Błąd wykonania skryptu tłumacza: Error: Google Gemini HTTP 403: {\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Permission denied on the service.\",\n    \"status\": \"PERMISSION_DENIED\",\n \n    at translate (provider.js:39:75)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:18.787Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "itranslate": {
+    "avgLatencyMs": 363,
+    "errorReason": null,
     "id": "itranslate",
     "name": "iTranslate",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:00.644Z",
-    "successCount": 17,
-    "totalSamples": 24,
-    "avgLatencyMs": 363,
     "p95LatencyMs": 629,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 242,
-        "error": "Zwrócono nieprzetłumaczony tekst oryginalny"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 230,
         "success": true,
-        "translatedText": "Przywrócić domyślne przyłączanie kluczy",
-        "durationMs": 230
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Będziesz żył, jeśli walczysz z taką szaloną walką!",
-        "durationMs": 299
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "Zgromadził dziecko juanów pośród nieba, a prawdziwy gaz wypełnił cały Dandan!",
-        "durationMs": 369
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Traktuj szefa lochu klasy S, aby zdobyć umiejętności monarchy cienia.]",
-        "durationMs": 405
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Sprzęt: Krytyczne strajki z zaklęciami Frost rozbijają zamrożone cele dla 45% uszkodzeń bonusowych.",
-        "durationMs": 277
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\ Idziemy prosto do kamienicy!",
-        "durationMs": 629
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: Emisje energii psychicznej rozpoczną się w ciągu dwóch minut. Szukaj schronienia!",
-        "durationMs": 372
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "ZAŁĄCZNIA [SZYNA] DO SPRINTU • PRESS [E] ASSASSINATE",
-        "durationMs": 435
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "Ostrzeżenie: KORE MELTDOWN IN 30 SECONDS – IMMEDIATELIATELY",
-        "durationMs": 304
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzęt V-Sync & Triple Buffering (wymaga ponownego uruchomienia)",
-        "durationMs": 272
+        "translatedText": "Przywrócić domyślne przyłączanie kluczy"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 317,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 317
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 272,
+        "success": true,
+        "translatedText": "Włącz sprzęt V-Sync & Triple Buffering (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 304,
+        "success": true,
+        "translatedText": "Ostrzeżenie: KORE MELTDOWN IN 30 SECONDS – IMMEDIATELIATELY"
+      },
+      "sample_hud_button": {
+        "durationMs": 242,
+        "error": "Zwrócono nieprzetłumaczony tekst oryginalny",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 435,
+        "success": true,
+        "translatedText": "ZAŁĄCZNIA [SZYNA] DO SPRINTU • PRESS [E] ASSASSINATE"
+      },
+      "sample_manga_ja": {
+        "durationMs": 299,
+        "success": true,
+        "translatedText": "Będziesz żył, jeśli walczysz z taką szaloną walką!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 271,
         "success": true,
-        "translatedText": "Nie zrobiłem tego dla ciebie! Nie zrozum mnie źle!",
-        "durationMs": 271
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "\"Mistrz Funabuchi\" który miał zostać zamknięty tysiąc lat temu, dlaczego teraz wrócił? Co?",
-        "durationMs": 462
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Okres bazowy obszaru jest zbudowany, odważy się być niechciany przed tym siedzeniem? Znajdź śmierć!",
-        "durationMs": 376
+        "translatedText": "Nie zrobiłem tego dla ciebie! Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 444,
         "success": true,
-        "translatedText": "Ten dziewięcioprzelewny złoty Dan zawiera ślad niebiańskiej ścieżki, wystarczająco, aby umożliwić pół kroku Bogu przełamanie przez wąskie gardło.",
-        "durationMs": 444
+        "translatedText": "Ten dziewięcioprzelewny złoty Dan zawiera ślad niebiańskiej ścieżki, wystarczająco, aby umożliwić pół kroku Bogu przełamanie przez wąskie gardło."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 376,
         "success": true,
-        "translatedText": "Nie wiedziałem przed regresją, ale jest to mityczny przedmiot klasy SSS ukryty przez Stowarzyszenie Łowców.",
-        "durationMs": 393
+        "translatedText": "Okres bazowy obszaru jest zbudowany, odważy się być niechciany przed tym siedzeniem? Znajdź śmierć!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 369,
+        "success": true,
+        "translatedText": "Zgromadził dziecko juanów pośród nieba, a prawdziwy gaz wypełnił cały Dandan!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 405,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Traktuj szefa lochu klasy S, aby zdobyć umiejętności monarchy cienia.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 321,
         "success": true,
-        "translatedText": "Dlaczego kapłan Chennese pojawił się w tym obiekcie transformacji?",
-        "durationMs": 321
+        "translatedText": "Dlaczego kapłan Chennese pojawił się w tym obiekcie transformacji?"
       },
-      "sample_rpg_set_bonus": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 215,
-        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests"
-      },
-      "sample_tech_cli_error": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 212,
-        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests"
-      },
-      "sample_subtitles_italics_ass": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 214,
-        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests"
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 209,
-        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests"
-      },
-      "sample_regional_uk": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 212,
-        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests"
+      "sample_manhwa_regression_ko": {
+        "durationMs": 393,
+        "success": true,
+        "translatedText": "Nie wiedziałem przed regresją, ale jest to mityczny przedmiot klasy SSS ukryty przez Stowarzyszenie Łowców."
       },
       "sample_regional_ar": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 208,
-        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests"
+        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_ru": {
+        "durationMs": 372,
+        "success": true,
+        "translatedText": "Uwaga: Emisje energii psychicznej rozpoczną się w ciągu dwóch minut. Szukaj schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 212,
+        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 215,
+        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 277,
+        "success": true,
+        "translatedText": "Sprzęt: Krytyczne strajki z zaklęciami Frost rozbijają zamrożone cele dla 45% uszkodzeń bonusowych."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 629,
+        "success": true,
+        "translatedText": "1. {\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\ Idziemy prosto do kamienicy!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 209,
+        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 214,
+        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 212,
+        "error": "Błąd iTranslate (HTTP 429): <!doctype html><meta charset=\"utf-8\"><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>429</title>429 Too Many Requests",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 462,
+        "success": true,
+        "translatedText": "\"Mistrz Funabuchi\" który miał zostać zamknięty tysiąc lat temu, dlaczego teraz wrócił? Co?"
       }
-    }
+    },
+    "successCount": 17,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:00.644Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "lara": {
+    "avgLatencyMs": 602,
+    "errorReason": null,
     "id": "lara",
     "name": "Lara Translate",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:06.213Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 602,
     "p95LatencyMs": 913,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "DODAJ DO LISTY ŻYCZEŃ NA STEAMIE",
-        "durationMs": 502
-      },
       "sample_dark_ui_action": {
+        "durationMs": 420,
         "success": true,
-        "translatedText": "Przywróć domyślne skróty klawiaturowe",
-        "durationMs": 420
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będzie pan tak bezmyślnie walczył, to nie przetrwa pan długo!",
-        "durationMs": 527
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "Podczas Niebiańskiej Próby zdołał uformować Duszę niemowlęcia, a jego energia qi wypełniła całe jego dolne centrum energetyczne!",
-        "durationMs": 644
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Pokonałeś bossa lochu klasy S i zdobyłeś umiejętność Władcy Cieni.]",
-        "durationMs": 548
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Trafienia krytyczne zaklęciami mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń.",
-        "durationMs": 572
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Daj spokój z tymi bzdurami, Miller! Wpadamy prosto w zasadzkę!",
-        "durationMs": 404
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: wyrzut energii psi rozpocznie się za dwie minuty. Znajdź schronienie!",
-        "durationMs": 378
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY BIEGAĆ • NACIŚNIJ [E], ABY ZABIĆ",
-        "durationMs": 559
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND – NATYCHMIASTOWA EWAKUACJA",
-        "durationMs": 1812
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymagane ponowne uruchomienie)",
-        "durationMs": 606
+        "translatedText": "Przywróć domyślne skróty klawiaturowe"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 377,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 377
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 606,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymagane ponowne uruchomienie)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 1812,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND – NATYCHMIASTOWA EWAKUACJA"
+      },
+      "sample_hud_button": {
+        "durationMs": 502,
+        "success": true,
+        "translatedText": "DODAJ DO LISTY ŻYCZEŃ NA STEAMIE"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 559,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY BIEGAĆ • NACIŚNIJ [E], ABY ZABIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 527,
+        "success": true,
+        "translatedText": "Senpai, jeśli będzie pan tak bezmyślnie walczył, to nie przetrwa pan długo!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 524,
         "success": true,
-        "translatedText": "Przecież nie zrobiłam tego specjalnie dla ciebie!Nie zrozum mnie źle!",
-        "durationMs": 524
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego „Król Demonów z Otchłani”, który powinien był zostać zapieczętowany tysiąc lat temu, ożył właśnie teraz…?!",
-        "durationMs": 620
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Jakiś tam marny robaczek na etapie budowania fundamentu śmie zachowywać się tak bezczelnie w mojej obecności? Szukasz śmierci!",
-        "durationMs": 750
+        "translatedText": "Przecież nie zrobiłam tego specjalnie dla ciebie!Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 913,
         "success": true,
-        "translatedText": "Ta Złota Pigułka Dziewięciu Przemian zawiera w sobie odrobinę zasad Drogi Niebios, co wystarczy, by umożliwić komuś, kto jest o krok od osiągnięcia poziomu Boga, przełamanie bariery.",
-        "durationMs": 913
+        "translatedText": "Ta Złota Pigułka Dziewięciu Przemian zawiera w sobie odrobinę zasad Drogi Niebios, co wystarczy, by umożliwić komuś, kto jest o krok od osiągnięcia poziomu Boga, przełamanie bariery."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 750,
         "success": true,
-        "translatedText": "Nie wiedziałem o tym przed regresją, ale ten artefakt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców.",
-        "durationMs": 479
+        "translatedText": "Jakiś tam marny robaczek na etapie budowania fundamentu śmie zachowywać się tak bezczelnie w mojej obecności? Szukasz śmierci!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 644,
+        "success": true,
+        "translatedText": "Podczas Niebiańskiej Próby zdołał uformować Duszę niemowlęcia, a jego energia qi wypełniła całe jego dolne centrum energetyczne!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 548,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Pokonałeś bossa lochu klasy S i zdobyłeś umiejętność Władcy Cieni.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 716,
         "success": true,
-        "translatedText": "Dlaczego młody przywódca Kultu Niebiańskiego Demona pojawił się w zajeździe na takim odludziu?",
-        "durationMs": 716
+        "translatedText": "Dlaczego młody przywódca Kultu Niebiańskiego Demona pojawił się w zajeździe na takim odludziu?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 479,
         "success": true,
-        "translatedText": "(4) Bonus za zestaw: rzucenie zaklęcia Krwawa żądza zwiększa szybkość ataku o 25% i skraca czas odnowienia o 12 s.",
-        "durationMs": 709
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: Nieobsłużone odrzucenie obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 639
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchaj uważnie – po przekroczeniu granicy przez konwój obowiązuje cisza radiowa.{\\i0}",
-        "durationMs": 470
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Żartujesz sobie ze mnie? Nie ma szans, żebyśmy przeżyli tę burzę!",
-        "durationMs": 380
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "Uwaga! Wykryto nietypową aktywność w sektorze Prypeć. Sprawdź filtry masek przeciwgazowych.",
-        "durationMs": 457
+        "translatedText": "Nie wiedziałem o tym przed regresją, ale ten artefakt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
+        "durationMs": 431,
         "success": true,
-        "translatedText": "Ostrzeżenie systemowe: Wykryto naruszenie bezpieczeństwa na serwerze głównym. Prosimy o natychmiastową zmianę hasła.",
-        "durationMs": 431
+        "translatedText": "Ostrzeżenie systemowe: Wykryto naruszenie bezpieczeństwa na serwerze głównym. Prosimy o natychmiastową zmianę hasła."
+      },
+      "sample_regional_ru": {
+        "durationMs": 378,
+        "success": true,
+        "translatedText": "Uwaga: wyrzut energii psi rozpocznie się za dwie minuty. Znajdź schronienie!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 457,
+        "success": true,
+        "translatedText": "Uwaga! Wykryto nietypową aktywność w sektorze Prypeć. Sprawdź filtry masek przeciwgazowych."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 709,
+        "success": true,
+        "translatedText": "(4) Bonus za zestaw: rzucenie zaklęcia Krwawa żądza zwiększa szybkość ataku o 25% i skraca czas odnowienia o 12 s."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 572,
+        "success": true,
+        "translatedText": "Wyposażenie: Trafienia krytyczne zaklęciami mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 404,
+        "success": true,
+        "translatedText": "1. {\\an8}Daj spokój z tymi bzdurami, Miller! Wpadamy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 380,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz sobie ze mnie? Nie ma szans, żebyśmy przeżyli tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 470,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie – po przekroczeniu granicy przez konwój obowiązuje cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 639,
+        "success": true,
+        "translatedText": "Błąd krytyczny: Nieobsłużone odrzucenie obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 620,
+        "success": true,
+        "translatedText": "Dlaczego „Król Demonów z Otchłani”, który powinien był zostać zapieczętowany tysiąc lat temu, ożył właśnie teraz…?!"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:06.213Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "libretranslate": {
-    "id": "libretranslate",
-    "name": "LibreTranslate",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:13.762Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: Błąd sieci fetch: error sending request for url (http://127.0.0.1:5000/translate)\n    at translate (provider.js:48:111)",
+    "id": "libretranslate",
     "p95LatencyMs": null,
-    "errorReason": "Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: fetch failed",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 649,
-        "error": "Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: fetch failed"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 2265,
+        "error": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: Błąd sieci fetch: error sending request for url (http://127.0.0.1:5000/translate)\n    at translate (provider.js:48:111)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 253,
-        "error": "Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: fetch failed"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 6963,
+        "error": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: Błąd sieci fetch: error sending request for url (http://127.0.0.1:5000/translate)\n    at translate (provider.js:48:111)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:42.452Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "linguee": {
+    "avgLatencyMs": null,
+    "errorReason": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
     "id": "linguee",
     "name": "Linguee Context",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:14.079Z",
-    "successCount": 0,
-    "totalSamples": 24,
-    "avgLatencyMs": null,
     "p95LatencyMs": null,
-    "errorReason": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 225,
-        "error": "Linguee nie znalazło pasujących haseł dla podanego zapytania"
-      },
       "sample_dark_ui_action": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 92,
-        "error": "Linguee nie znalazło pasujących haseł dla podanego zapytania"
+        "error": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 225,
+        "error": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:06:14.079Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 8
   },
   "lingva": {
-    "id": "lingva",
-    "name": "Lingva Translate",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:14.324Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}\n    at translate (provider.js:18:59)",
+    "id": "lingva",
     "p95LatencyMs": null,
-    "errorReason": "Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 162,
-        "error": "Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 103,
+        "error": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}\n    at translate (provider.js:18:59)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 83,
-        "error": "Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 195,
+        "error": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}\n    at translate (provider.js:18:59)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:42.977Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "lingvanex": {
+    "avgLatencyMs": 434,
+    "errorReason": null,
     "id": "lingvanex",
     "name": "Lingvanex",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:02.250Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 434,
     "p95LatencyMs": 668,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE",
-        "durationMs": 645
-      },
       "sample_dark_ui_action": {
+        "durationMs": 324,
         "success": true,
-        "translatedText": "Przywróć domyślne powiązania klawiszy",
-        "durationMs": 324
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będziesz tak walczył, nie przeżyjesz!",
-        "durationMs": 668
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "On faktycznie skondensował Narodzoną Duszę w Niebiańskim Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!",
-        "durationMs": 502
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Zdobył umiejętność Władcy Cieni, pokonując bossa lochu klasy S.]",
-        "durationMs": 515
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń.",
-        "durationMs": 412
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Idziemy prosto w zasadzkę!",
-        "durationMs": 360
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Ostrzeżenie: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj schronienia!",
-        "durationMs": 525
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINTOWAĆ • NACIŚNIJ [E], ABY ZABIĆ",
-        "durationMs": 1064
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA W CIĄGU 30 SEKUND — NATYCHMIASTOWA EWAKUACJA",
-        "durationMs": 263
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację V i potrójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 276
+        "translatedText": "Przywróć domyślne powiązania klawiszy"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 339,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 339
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 276,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację V i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 263,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA W CIĄGU 30 SEKUND — NATYCHMIASTOWA EWAKUACJA"
+      },
+      "sample_hud_button": {
+        "durationMs": 645,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 1064,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINTOWAĆ • NACIŚNIJ [E], ABY ZABIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 668,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz tak walczył, nie przeżyjesz!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 345,
         "success": true,
-        "translatedText": "Cóż, nie zrobiłem tego dla ciebie! Nie zrozumcie mnie źle!",
-        "durationMs": 345
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego 『Król Demonów Otchłani』, który miał zostać zapieczętowany tysiąc lat temu, został wskrzeszony dopiero teraz...?!",
-        "durationMs": 428
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Nawet mrówki, które budują tylko fundamenty, ośmielają się zachowywać lekkomyślnie przed nami? Znajdź śmierć!",
-        "durationMs": 368
+        "translatedText": "Cóż, nie zrobiłem tego dla ciebie! Nie zrozumcie mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 466,
         "success": true,
-        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę prawa niebieskiego, co wystarczy, aby półetapowy bóg transformacji mógł przebić się przez wąskie gardło.",
-        "durationMs": 466
+        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę prawa niebieskiego, co wystarczy, aby półetapowy bóg transformacji mógł przebić się przez wąskie gardło."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 368,
         "success": true,
-        "translatedText": "Nie wiedziałem o tym przed regresją, ale ten artefakt to mitologiczny przedmiot na poziomie SSS ukryty przez szefa Stowarzyszenia Łowców.",
-        "durationMs": 432
+        "translatedText": "Nawet mrówki, które budują tylko fundamenty, ośmielają się zachowywać lekkomyślnie przed nami? Znajdź śmierć!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 502,
+        "success": true,
+        "translatedText": "On faktycznie skondensował Narodzoną Duszę w Niebiańskim Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 515,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Zdobył umiejętność Władcy Cieni, pokonując bossa lochu klasy S.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 492,
         "success": true,
-        "translatedText": "Dlaczego pomniejszy przywódca Kościoła Niebiańskich Demonów pojawił się w tym pensjonacie na obrzeżach?",
-        "durationMs": 492
+        "translatedText": "Dlaczego pomniejszy przywódca Kościoła Niebiańskich Demonów pojawił się w tym pensjonacie na obrzeżach?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 432,
         "success": true,
-        "translatedText": "(4) Ustaw bonus: Rzucanie żądzy krwi zwiększa prędkość ataku o 25% i skraca czas odnowienia o 12 sekund.",
-        "durationMs": 282
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: Nieobsługiwane odrzucenie obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 298
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchaj uważnie—po przekroczeniu granicy przez konwój obowiązkowa jest cisza radiowa.{\\i0}",
-        "durationMs": 332
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma szans na przetrwanie tej burzy!",
-        "durationMs": 351
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "Uwaga! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej.",
-        "durationMs": 322
+        "translatedText": "Nie wiedziałem o tym przed regresją, ale ten artefakt to mitologiczny przedmiot na poziomie SSS ukryty przez szefa Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
+        "durationMs": 416,
         "success": true,
-        "translatedText": "Ostrzeżenie systemowe: Na serwerze głównym wykryto naruszenie bezpieczeństwa. Prosimy o natychmiastową zmianę hasła.",
-        "durationMs": 416
+        "translatedText": "Ostrzeżenie systemowe: Na serwerze głównym wykryto naruszenie bezpieczeństwa. Prosimy o natychmiastową zmianę hasła."
+      },
+      "sample_regional_ru": {
+        "durationMs": 525,
+        "success": true,
+        "translatedText": "Ostrzeżenie: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 322,
+        "success": true,
+        "translatedText": "Uwaga! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 282,
+        "success": true,
+        "translatedText": "(4) Ustaw bonus: Rzucanie żądzy krwi zwiększa prędkość ataku o 25% i skraca czas odnowienia o 12 sekund."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 412,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 360,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Idziemy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 351,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma szans na przetrwanie tej burzy!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 332,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie—po przekroczeniu granicy przez konwój obowiązkowa jest cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 298,
+        "success": true,
+        "translatedText": "Błąd krytyczny: Nieobsługiwane odrzucenie obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 428,
+        "success": true,
+        "translatedText": "Dlaczego 『Król Demonów Otchłani』, który miał zostać zapieczętowany tysiąc lat temu, został wskrzeszony dopiero teraz...?!"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:02.250Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "modernmt": {
+    "avgLatencyMs": 285,
+    "errorReason": null,
     "id": "modernmt",
     "name": "ModernMT",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:00.847Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 285,
     "p95LatencyMs": 610,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE",
-        "durationMs": 173
-      },
       "sample_dark_ui_action": {
+        "durationMs": 125,
         "success": true,
-        "translatedText": "Przywróć domyślne skróty klawiszowe",
-        "durationMs": 125
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będziesz tak walczył, nie będziesz miał życia!",
-        "durationMs": 293
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "Właściwie skondensował Nascent Soul w Niebiańskim Ucisku i napełnił całego Dan Tian Prawdziwym Qi!",
-        "durationMs": 310
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Alarm systemowy: Zdobyłeś umiejętności Władcy Cieni, pokonując bossa lochów klasy S.]",
-        "durationMs": 279
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamrożone cele, zadając 45% obrażeń bonusowych.",
-        "durationMs": 148
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!",
-        "durationMs": 112
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: uwolnienie energii psychicznej rozpocznie się za dwie minuty. Poszukaj schronienia!",
-        "durationMs": 309
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY WYKONAĆ SPRINT • NACIŚNIJ [E], ABY DOKONAĆ ZAMACHU",
-        "durationMs": 270
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA W 30 SEKUND — NATYCHMIAST EWAKUOWAĆ",
-        "durationMs": 610
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację V i potrójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 213
+        "translatedText": "Przywróć domyślne skróty klawiszowe"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 293,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 293
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 213,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację V i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 610,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA W 30 SEKUND — NATYCHMIAST EWAKUOWAĆ"
+      },
+      "sample_hud_button": {
+        "durationMs": 173,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 270,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY WYKONAĆ SPRINT • NACIŚNIJ [E], ABY DOKONAĆ ZAMACHU"
+      },
+      "sample_manga_ja": {
+        "durationMs": 293,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz tak walczył, nie będziesz miał życia!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 317,
         "success": true,
-        "translatedText": "Hej, nie zrobiłem tego dla ciebie!Nie zrozum mnie źle!",
-        "durationMs": 317
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego Demoniczny Król Otchłani, który powinien był zostać zapieczętowany tysiąc lat temu, wrócił do życia teraz…!?",
-        "durationMs": 326
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "W okresie budowania fundacji dzielnicy mrówki również odważyły się zaszaleć przed tym stołkiem? Szukając śmierci!",
-        "durationMs": 295
+        "translatedText": "Hej, nie zrobiłem tego dla ciebie!Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 355,
         "success": true,
-        "translatedText": "Ta dziewiąta złota pigułka reinkarnacyjna zawierała ślad Niebiańskiego Prawa, które wystarczyło, aby przebić się przez wąskie gardło w pół kroku.",
-        "durationMs": 355
+        "translatedText": "Ta dziewiąta złota pigułka reinkarnacyjna zawierała ślad Niebiańskiego Prawa, które wystarczyło, aby przebić się przez wąskie gardło w pół kroku."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 295,
         "success": true,
-        "translatedText": "Nie wiedziałem o tym przed regresem, ale ten artefakt to mit klasy SSS ukryty przez prezydenta Huntera.",
-        "durationMs": 415
+        "translatedText": "W okresie budowania fundacji dzielnicy mrówki również odważyły się zaszaleć przed tym stołkiem? Szukając śmierci!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 310,
+        "success": true,
+        "translatedText": "Właściwie skondensował Nascent Soul w Niebiańskim Ucisku i napełnił całego Dan Tian Prawdziwym Qi!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 279,
+        "success": true,
+        "translatedText": "[Alarm systemowy: Zdobyłeś umiejętności Władcy Cieni, pokonując bossa lochów klasy S.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 625,
         "success": true,
-        "translatedText": "Dlaczego młody mistrz Niebiańskiego Demonizmu pojawił się w kezhanie pogranicza?",
-        "durationMs": 625
+        "translatedText": "Dlaczego młody mistrz Niebiańskiego Demonizmu pojawił się w kezhanie pogranicza?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 415,
         "success": true,
-        "translatedText": "(4) Ustaw premię: rzucanie żądzy krwi zwiększa szybkość ataku o 25% i zmniejsza czasy odnowienia o 12 sekund.",
-        "durationMs": 164
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: Nieobsługiwane odrzucenie obietnicy w wątku roboczym nr3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 170
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Posłuchaj uważnie - gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}",
-        "durationMs": 136
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma mowy, żebyśmy przetrwali tę burzę!",
-        "durationMs": 343
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "Uwaga! Wykryto nietypową aktywność w sektorze Prypeci. Sprawdź filtry maski przeciwgazowej.",
-        "durationMs": 275
+        "translatedText": "Nie wiedziałem o tym przed regresem, ale ten artefakt to mit klasy SSS ukryty przez prezydenta Huntera."
       },
       "sample_regional_ar": {
+        "durationMs": 272,
         "success": true,
-        "translatedText": "Ostrzeżenie systemowe: Na serwerze głównym wykryto naruszenie bezpieczeństwa, natychmiast zmień hasło.",
-        "durationMs": 272
+        "translatedText": "Ostrzeżenie systemowe: Na serwerze głównym wykryto naruszenie bezpieczeństwa, natychmiast zmień hasło."
+      },
+      "sample_regional_ru": {
+        "durationMs": 309,
+        "success": true,
+        "translatedText": "Uwaga: uwolnienie energii psychicznej rozpocznie się za dwie minuty. Poszukaj schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 275,
+        "success": true,
+        "translatedText": "Uwaga! Wykryto nietypową aktywność w sektorze Prypeci. Sprawdź filtry maski przeciwgazowej."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 164,
+        "success": true,
+        "translatedText": "(4) Ustaw premię: rzucanie żądzy krwi zwiększa szybkość ataku o 25% i zmniejsza czasy odnowienia o 12 sekund."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 148,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamrożone cele, zadając 45% obrażeń bonusowych."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 112,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 343,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma mowy, żebyśmy przetrwali tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 136,
+        "success": true,
+        "translatedText": "2. {\\i1}Posłuchaj uważnie - gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 170,
+        "success": true,
+        "translatedText": "Błąd krytyczny: Nieobsługiwane odrzucenie obietnicy w wątku roboczym nr3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 326,
+        "success": true,
+        "translatedText": "Dlaczego Demoniczny Król Otchłani, który powinien był zostać zapieczętowany tysiąc lat temu, wrócił do życia teraz…!?"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:00.847Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "mymemory": {
+    "avgLatencyMs": 929,
+    "errorReason": null,
     "id": "mymemory",
-    "name": "MyMemory Translated",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:20.124Z",
-    "successCount": 0,
-    "totalSamples": 24,
-    "avgLatencyMs": null,
-    "p95LatencyMs": null,
-    "errorReason": "MyMemory HTTP 403: <html>\r\n<head><title>403 Forbidden</title></head>\r\n<body>\r\n<center><h1>403 Forbidden</h1></center>\r\n</body>\r\n</html>\r\n<!-- a padding to disab",
+    "p95LatencyMs": 1735,
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 50,
-        "error": "MyMemory HTTP 403: <html>\r\n<head><title>403 Forbidden</title></head>\r\n<body>\r\n<center><h1>403 Forbidden</h1></center>\r\n</body>\r\n</html>\r\n<!-- a padding to disab"
-      },
       "sample_dark_ui_action": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 49,
-        "error": "MyMemory HTTP 403: <html>\r\n<head><title>403 Forbidden</title></head>\r\n<body>\r\n<center><h1>403 Forbidden</h1></center>\r\n</body>\r\n</html>\r\n<!-- a padding to disab"
+        "durationMs": 668,
+        "success": true,
+        "translatedText": "Przywróć domyślne skróty klawiaturowe"
+      },
+      "sample_hud_button": {
+        "durationMs": 935,
+        "success": true,
+        "translatedText": "DODAJ DO LISTY ŻYCZEŃ NA STEAMIE"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1218,
+        "success": true,
+        "translatedText": "Senpai, jeśli będzie pan tak bezmyślnie walczył, to nie przetrwa pan długo!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1735,
+        "success": true,
+        "translatedText": "Podczas Niebiańskiej Próby zdołał uformować Duszę niemowlęcia, a jego energia qi wypełniła całe jego dolne centrum energetyczne!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 809,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Pokonałeś bossa lochu klasy S i zdobyłeś umiejętność Władcy Cieni.]"
+      },
+      "sample_regional_ru": {
+        "durationMs": 631,
+        "success": true,
+        "translatedText": "Uwaga: wyrzut energii psi rozpocznie się za dwie minuty. Znajdź schronienie!"
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 806,
+        "success": true,
+        "translatedText": "Wyposażenie: Trafienia krytyczne zaklęciami mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 628,
+        "success": true,
+        "translatedText": "1. {\\an8}Daj spokój z tymi bzdurami, Miller! Wpadamy prosto w zasadzkę!"
       }
-    }
+    },
+    "successCount": 8,
+    "tested": true,
+    "testedAt": "2026-11-11T19:47:50.619Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "niutrans": {
-    "id": "niutrans",
-    "name": "NiuTrans",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:22.195Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak pola tgt_text w odpowiedzi NiuTrans\n    at translate (provider.js:40:19)",
+    "id": "niutrans",
     "p95LatencyMs": null,
-    "errorReason": "Brak pola tgt_text w odpowiedzi NiuTrans",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1184,
-        "error": "Brak pola tgt_text w odpowiedzi NiuTrans"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 257,
+        "error": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak pola tgt_text w odpowiedzi NiuTrans\n    at translate (provider.js:40:19)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 887,
-        "error": "Brak pola tgt_text w odpowiedzi NiuTrans"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 916,
+        "error": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak pola tgt_text w odpowiedzi NiuTrans\n    at translate (provider.js:40:19)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:51.945Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
+  },
+  "opus_mt": {
+    "avgLatencyMs": 1012,
+    "errorReason": null,
+    "id": "opus_mt",
+    "p95LatencyMs": 1687,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 655,
+        "success": true,
+        "translatedText": "Przywróć domyślne skróty klawiszowe"
+      },
+      "sample_hud_button": {
+        "durationMs": 178,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAM"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1289,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1135,
+        "success": true,
+        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 1140,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]"
+      },
+      "sample_regional_ru": {
+        "durationMs": 1687,
+        "success": true,
+        "translatedText": "Uwaga: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj schronienia!"
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 1424,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 585,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
+      }
+    },
+    "successCount": 8,
+    "tested": true,
+    "testedAt": "2026-11-11T19:47:15.631Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "papago": {
-    "id": "papago",
-    "name": "Naver Papago",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:24.405Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/\n    at translate (provider.js:91:72)",
+    "id": "papago",
     "p95LatencyMs": null,
-    "errorReason": "Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1752,
-        "error": "Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 537,
+        "error": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/\n    at translate (provider.js:91:72)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 457,
-        "error": "Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1952,
+        "error": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/\n    at translate (provider.js:91:72)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:21.571Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "pons": {
+    "avgLatencyMs": null,
+    "errorReason": "PONS HTTP 404",
     "id": "pons",
     "name": "PONS Translator",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:24.517Z",
-    "successCount": 0,
-    "totalSamples": 24,
-    "avgLatencyMs": null,
     "p95LatencyMs": null,
-    "errorReason": "PONS HTTP 404",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 82,
-        "error": "PONS HTTP 404"
-      },
       "sample_dark_ui_action": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 29,
-        "error": "PONS HTTP 404"
+        "error": "PONS HTTP 404",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 82,
+        "error": "PONS HTTP 404",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:06:24.517Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 8
   },
   "qcri": {
-    "id": "qcri",
-    "name": "QCRI Arabic MT",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:24.540Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=HOLD%20%5BSHIFT%5D%20TO%20SPRINT%20%E2%80%A2%20PRESS%20%5BE%5D%20TO%20ASSASSINATE)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+    "id": "qcri",
     "p95LatencyMs": null,
-    "errorReason": "fetch failed",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 18,
-        "error": "fetch failed"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 9,
+        "error": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=Restore%20Default%20Keybindings)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:17:31)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 5,
-        "error": "fetch failed"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 2851,
+        "error": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=WISHLIST%20ON%20STEAM)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 21,
+        "error": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=HOLD%20%5BSHIFT%5D%20TO%20SPRINT%20%E2%80%A2%20PRESS%20%5BE%5D%20TO%20ASSASSINATE)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T22:18:27.463Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
   },
   "reverso": {
-    "id": "reverso",
-    "name": "Reverso Context",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:24.607Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
+    "id": "reverso",
     "p95LatencyMs": null,
-    "errorReason": "Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 43,
-        "error": "Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 52,
+        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 24,
-        "error": "Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 171,
+        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:31.809Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "sogou": {
-    "id": "sogou",
-    "name": "Sogou Fanyi",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:28.601Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[sogou] Błąd wykonania skryptu tłumacza: Error: Sogou zwrócił kod błędu: s10\n    at translate (provider.js:79:61)",
+    "id": "sogou",
     "p95LatencyMs": null,
-    "errorReason": "Sogou zwrócił kod błędu: s10",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 2273,
-        "error": "Sogou zwrócił kod błędu: s10"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 563,
+        "error": "[sogou] Błąd wykonania skryptu tłumacza: Error: Sogou zwrócił kod błędu: s10\n    at translate (provider.js:79:61)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 1722,
-        "error": "Sogou zwrócił kod błędu: s10"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1666,
+        "error": "[sogou] Błąd wykonania skryptu tłumacza: Error: Sogou zwrócił kod błędu: s10\n    at translate (provider.js:79:61)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:54.320Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "systran": {
+    "avgLatencyMs": 2092,
+    "errorReason": null,
     "id": "systran",
     "name": "SYSTRAN",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:25.463Z",
-    "successCount": 12,
-    "totalSamples": 24,
-    "avgLatencyMs": 2092,
     "p95LatencyMs": 3167,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAM",
-        "durationMs": 1887
-      },
       "sample_dark_ui_action": {
+        "durationMs": 2031,
         "success": true,
-        "translatedText": "Przywróć domyślne powiązania kluczy",
-        "durationMs": 2031
-      },
-      "sample_manga_ja": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1618,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate"
-      },
-      "sample_manhua_zh": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1974,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate"
-      },
-      "sample_manhwa_ko": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1635,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate"
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia za pomocą czarów mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń.",
-        "durationMs": 1995
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Przestań, Miller! Idziemy prosto w zasadzkę!",
-        "durationMs": 1972
-      },
-      "sample_regional_ru": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1777,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate"
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY PRZESUNĄĆ · NACIŚNIJ [E], ABY ZAATAKOWAĆ",
-        "durationMs": 3167
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA W 30 SEKUND — NATYCHMIAST EWAKUOWAĆ",
-        "durationMs": 2232
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową V-Sync i potrójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 2218
+        "translatedText": "Przywróć domyślne powiązania kluczy"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 1664,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 1664
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 2218,
+        "success": true,
+        "translatedText": "Włącz sprzętową V-Sync i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 2232,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA W 30 SEKUND — NATYCHMIAST EWAKUOWAĆ"
+      },
+      "sample_hud_button": {
+        "durationMs": 1887,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 3167,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY PRZESUNĄĆ · NACIŚNIJ [E], ABY ZAATAKOWAĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1618,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate",
+        "success": false,
+        "translatedText": ""
       },
       "sample_manga_tsundere_ja": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 1456,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\"}}]}}}}"
-      },
-      "sample_vn_lore_ja": {
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\"}}]}}}}",
         "success": false,
-        "translatedText": "",
-        "durationMs": 1437,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\"}}]}}}}"
-      },
-      "sample_manhua_sect_zh": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1499,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\"}}]}}}}"
+        "translatedText": ""
       },
       "sample_manhua_alchemy_zh": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 2078,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\"}}]}}}}"
-      },
-      "sample_manhwa_regression_ko": {
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\"}}]}}}}",
         "success": false,
-        "translatedText": "",
-        "durationMs": 1444,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\"}}]}}}}"
+        "translatedText": ""
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 1499,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_zh_pl, selectors: {profileId: 0}\"}}]}}}}",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1974,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 1635,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate",
+        "success": false,
+        "translatedText": ""
       },
       "sample_manhwa_murim_ko": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 1443,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\"}}]}}}}"
-      },
-      "sample_rpg_set_bonus": {
-        "success": true,
-        "translatedText": "(4) Set Bonus: Casting Bloodlust zwiększa szybkość ataku o 25% i zmniejsza czas odnowień o 12 sekund.",
-        "durationMs": 2528
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd krytyczny: nieobsługiwane odrzucenie obietnicy w #3 wątku roboczego (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 1863
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}",
-        "durationMs": 1977
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Nie przejmujesz się mną? Nie ma szans, żebyśmy przeżyli tę burzę!",
-        "durationMs": 1567
-      },
-      "sample_regional_uk": {
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\"}}]}}}}",
         "success": false,
-        "translatedText": "",
-        "durationMs": 1587,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\"}}]}}}}"
+        "translatedText": ""
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 1444,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ko_pl, selectors: {profileId: 0}\"}}]}}}}",
+        "success": false,
+        "translatedText": ""
       },
       "sample_regional_ar": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 1526,
-        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\"}}]}}}}"
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ar_pl, selectors: {profileId: 0}\"}}]}}}}",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_ru": {
+        "durationMs": 1777,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_uk": {
+        "durationMs": 1587,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_uk_pl, selectors: {profileId: 0}\"}}]}}}}",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 2528,
+        "success": true,
+        "translatedText": "(4) Set Bonus: Casting Bloodlust zwiększa szybkość ataku o 25% i zmniejsza czas odnowień o 12 sekund."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 1995,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia za pomocą czarów mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 1972,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań, Miller! Idziemy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 1567,
+        "success": true,
+        "translatedText": "3. {\\an2}Nie przejmujesz się mną? Nie ma szans, żebyśmy przeżyli tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 1977,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 1863,
+        "success": true,
+        "translatedText": "Błąd krytyczny: nieobsługiwane odrzucenie obietnicy w #3 wątku roboczego (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 1437,
+        "error": "Błąd połączenia z SYSTRAN (HTTP 500): {\"error\":{\"statusCode\":500,\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"info\":{\"domain\":\"translation/systran_saas\",\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"response\":{\"outputs\":[{\"error\":{\"message\":\"Route not found for service: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\",\"domain\":\"translation/systran_saas\",\"statusCode\":500,\"details\":\"No Queue defined for Route: accountId: 6160614fdffc2f4c63a40fa1, service: Translate_ja_pl, selectors: {profileId: 0}\"}}]}}}}",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 12,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:25.463Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "tartunlp": {
+    "avgLatencyMs": 258,
+    "errorReason": null,
     "id": "tartunlp",
     "name": "TartuNLP (Nordic & Baltic)",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:57:59.942Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 258,
     "p95LatencyMs": 406,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "WISHLIST STEAMISEL",
-        "durationMs": 292
-      },
       "sample_dark_ui_action": {
+        "durationMs": 272,
         "success": true,
-        "translatedText": "Default Keybindingute taastamine",
-        "durationMs": 272
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": ", !",
-        "durationMs": 391
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": ", !",
-        "durationMs": 119
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[ : S   .]",
-        "durationMs": 194
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Varustus: Kriitilised löögid Frost loitsudega purustavad külmutatud sihtmärke 45% boonuskahjustuste eest.",
-        "durationMs": 266
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Lõika jama, Miller! Astume otse varitsusse!",
-        "durationMs": 263
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Tähelepanu: psy-energia väljalaskmine algab kahe minuti pärast. Otsi varjualust!",
-        "durationMs": 228
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "HOOLDUS [SHIFT] TO SPRINT • PRESS [E] TO ASSASSINATE",
-        "durationMs": 788
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "HOIATUS: KORRAL MELTDOWN 30 SECONDIS - EVACUATE IMMEDIATELIA",
-        "durationMs": 406
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Riistvara V-Sync & Triple Buffering lubamine (Nõuab taaskäivitamist)",
-        "durationMs": 242
+        "translatedText": "Default Keybindingute taastamine"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 145,
         "success": true,
-        "translatedText": "Muudatuste salvestamine ja seansi jätkamine taustal",
-        "durationMs": 145
+        "translatedText": "Muudatuste salvestamine ja seansi jätkamine taustal"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 242,
+        "success": true,
+        "translatedText": "Riistvara V-Sync & Triple Buffering lubamine (Nõuab taaskäivitamist)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 406,
+        "success": true,
+        "translatedText": "HOIATUS: KORRAL MELTDOWN 30 SECONDIS - EVACUATE IMMEDIATELIA"
+      },
+      "sample_hud_button": {
+        "durationMs": 292,
+        "success": true,
+        "translatedText": "WISHLIST STEAMISEL"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 788,
+        "success": true,
+        "translatedText": "HOOLDUS [SHIFT] TO SPRINT • PRESS [E] TO ASSASSINATE"
+      },
+      "sample_manga_ja": {
+        "durationMs": 391,
+        "success": true,
+        "translatedText": ", !"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 136,
         "success": true,
-        "translatedText": ", !",
-        "durationMs": 136
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": ", ...!?",
-        "durationMs": 131
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": ",?!",
-        "durationMs": 136
+        "translatedText": ", !"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 121,
         "success": true,
-        "translatedText": ",",
-        "durationMs": 121
+        "translatedText": ","
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 136,
         "success": true,
-        "translatedText": ",    SSS .",
-        "durationMs": 198
+        "translatedText": ",?!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 119,
+        "success": true,
+        "translatedText": ", !"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 194,
+        "success": true,
+        "translatedText": "[ : S   .]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 153,
         "success": true,
-        "translatedText": "?",
-        "durationMs": 153
+        "translatedText": "?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 198,
         "success": true,
-        "translatedText": "(4) Seadista boonus: Casting Bloodlust suurendab ründekiirust 25% ja vähendab Cooldowni 12 sek võrra.",
-        "durationMs": 274
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Fataalne viga: Käsitlemata lubaduse tagasilükkamine töölisniidis #3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 298
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Kuula hoolikalt - kui konvoi ületab piiri, on raadiovaikus kohustuslik.{\\i0}",
-        "durationMs": 318
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Tu te fices de moi? Il n'y a aucune cance qu'on ellu jääda à cette tempte!",
-        "durationMs": 392
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "Tähelepanu! Selgus ebanormaalne aktiivsus Pripjati sektoris. Kontrollige vastugaasifiltreid.",
-        "durationMs": 234
+        "translatedText": ",    SSS ."
       },
       "sample_regional_ar": {
+        "durationMs": 192,
         "success": true,
-        "translatedText": ":       .",
-        "durationMs": 192
+        "translatedText": ":       ."
+      },
+      "sample_regional_ru": {
+        "durationMs": 228,
+        "success": true,
+        "translatedText": "Tähelepanu: psy-energia väljalaskmine algab kahe minuti pärast. Otsi varjualust!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 234,
+        "success": true,
+        "translatedText": "Tähelepanu! Selgus ebanormaalne aktiivsus Pripjati sektoris. Kontrollige vastugaasifiltreid."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 274,
+        "success": true,
+        "translatedText": "(4) Seadista boonus: Casting Bloodlust suurendab ründekiirust 25% ja vähendab Cooldowni 12 sek võrra."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 266,
+        "success": true,
+        "translatedText": "Varustus: Kriitilised löögid Frost loitsudega purustavad külmutatud sihtmärke 45% boonuskahjustuste eest."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 263,
+        "success": true,
+        "translatedText": "1. {\\an8}Lõika jama, Miller! Astume otse varitsusse!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 392,
+        "success": true,
+        "translatedText": "3. {\\an2}Tu te fices de moi? Il n'y a aucune cance qu'on ellu jääda à cette tempte!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 318,
+        "success": true,
+        "translatedText": "2. {\\i1}Kuula hoolikalt - kui konvoi ületab piiri, on raadiovaikus kohustuslik.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 298,
+        "success": true,
+        "translatedText": "Fataalne viga: Käsitlemata lubaduse tagasilükkamine töölisniidis #3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 131,
+        "success": true,
+        "translatedText": ", ...!?"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T19:57:59.942Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "translatecom": {
+    "avgLatencyMs": 313,
+    "errorReason": null,
     "id": "translatecom",
     "name": "Translate.com",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:57:59.519Z",
-    "successCount": 20,
-    "totalSamples": 24,
-    "avgLatencyMs": 313,
     "p95LatencyMs": 476,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE",
-        "durationMs": 410
-      },
       "sample_dark_ui_action": {
+        "durationMs": 267,
         "success": true,
-        "translatedText": "Przywróć domyślne przypisania klawiszy",
-        "durationMs": 267
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Senpai, jeśli będziesz walczył tak lekkomyślnie, stracisz życie!",
-        "durationMs": 248
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "On faktycznie skondensował swoją Narodzoną Duszę podczas niebiańskiego ucisku, wypełniając cały swój dantian prawdziwą energią!",
-        "durationMs": 408
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Powiadomienie systemowe: Pokonałem bossa lochu rangi S i zdobyłem umiejętność Władcy Cienia.]",
-        "durationMs": 473
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia z zaklęciami Frost rozbijają zamrożone cele, dając 45% bonusu do obrażeń.",
-        "durationMs": 276
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1.{\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!",
-        "durationMs": 257
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Ostrzeżenie: Uwalnianie energii psi rozpocznie się za dwie minuty. Kryjcie się!",
-        "durationMs": 370
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT] DO SPRINTU • NACIŚNIJ [E], ABY ZABIĆ",
-        "durationMs": 292
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND — NATYCHMIAST EWAKUOWAĆ",
-        "durationMs": 204
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętowy V-Sync i potrójne buforowanie (wymaga restartu)",
-        "durationMs": 265
+        "translatedText": "Przywróć domyślne przypisania klawiszy"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 280,
         "success": true,
-        "translatedText": "Zapisz zmiany i wznow sesję w tle",
-        "durationMs": 280
+        "translatedText": "Zapisz zmiany i wznow sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 265,
+        "success": true,
+        "translatedText": "Włącz sprzętowy V-Sync i potrójne buforowanie (wymaga restartu)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 204,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND — NATYCHMIAST EWAKUOWAĆ"
+      },
+      "sample_hud_button": {
+        "durationMs": 410,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 292,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT] DO SPRINTU • NACIŚNIJ [E], ABY ZABIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 248,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczył tak lekkomyślnie, stracisz życie!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 282,
         "success": true,
-        "translatedText": "N-nie zrobiłem tego dla ciebie! Nie zrozum mnie źle!",
-        "durationMs": 282
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego &quot;Władca Demonów Otchłani&quot;, który miał zostać zapieczętowany tysiąc lat temu, wskrzeszył teraz...!?",
-        "durationMs": 281
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Zwykła mrówka z Fundacji, która śmie tak bezczelnie zachowywać się przede mną? Zabiegając o śmierć!",
-        "durationMs": 267
+        "translatedText": "N-nie zrobiłem tego dla ciebie! Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 283,
         "success": true,
-        "translatedText": "Ten dziewięcioobrotowy Złoty Rdzeń zawiera ślad praw Niebiańskiego Dao, wystarczający, by pomóc półstopniowej Boskiej Przemianie przełamać jego wąskie gardło.",
-        "durationMs": 283
+        "translatedText": "Ten dziewięcioobrotowy Złoty Rdzeń zawiera ślad praw Niebiańskiego Dao, wystarczający, by pomóc półstopniowej Boskiej Przemianie przełamać jego wąskie gardło."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 267,
         "success": true,
-        "translatedText": "Nie wiedziałem o nim przed wydarzeniem powrotnym, ale ten artefaktTo przedmiot mityczny na poziomie SSS ukryty przez prezesa Stowarzyszenia Łowców.",
-        "durationMs": 476
+        "translatedText": "Zwykła mrówka z Fundacji, która śmie tak bezczelnie zachowywać się przede mną? Zabiegając o śmierć!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 408,
+        "success": true,
+        "translatedText": "On faktycznie skondensował swoją Narodzoną Duszę podczas niebiańskiego ucisku, wypełniając cały swój dantian prawdziwą energią!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 473,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Pokonałem bossa lochu rangi S i zdobyłem umiejętność Władcy Cienia.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 369,
         "success": true,
-        "translatedText": "Dlaczego przywódca mniejszej sekty Boskiej Sekty Tianma pojawił się w tym odległym zajazdzie?",
-        "durationMs": 369
+        "translatedText": "Dlaczego przywódca mniejszej sekty Boskiej Sekty Tianma pojawił się w tym odległym zajazdzie?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 476,
         "success": true,
-        "translatedText": "(4) Bonus do zestawu: Rzucanie Bloodlust zwiększa szybkość ataku o 25% i skraca czas odnowienia o 12 sekund.",
-        "durationMs": 240
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd śmierci: Nieobsłużone odrzucenie obietnicy w wątku pracownika #3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 306
-      },
-      "sample_subtitles_italics_ass": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 44,
-        "error": "Unexpected end of JSON input"
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 42,
-        "error": "Unexpected end of JSON input"
-      },
-      "sample_regional_uk": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 67,
-        "error": "Unexpected end of JSON input"
+        "translatedText": "Nie wiedziałem o nim przed wydarzeniem powrotnym, ale ten artefaktTo przedmiot mityczny na poziomie SSS ukryty przez prezesa Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
-        "success": false,
-        "translatedText": "",
         "durationMs": 48,
-        "error": "Unexpected end of JSON input"
+        "error": "Unexpected end of JSON input",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_ru": {
+        "durationMs": 370,
+        "success": true,
+        "translatedText": "Ostrzeżenie: Uwalnianie energii psi rozpocznie się za dwie minuty. Kryjcie się!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 67,
+        "error": "Unexpected end of JSON input",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 240,
+        "success": true,
+        "translatedText": "(4) Bonus do zestawu: Rzucanie Bloodlust zwiększa szybkość ataku o 25% i skraca czas odnowienia o 12 sekund."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 276,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia z zaklęciami Frost rozbijają zamrożone cele, dając 45% bonusu do obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 257,
+        "success": true,
+        "translatedText": "1.{\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 42,
+        "error": "Unexpected end of JSON input",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 44,
+        "error": "Unexpected end of JSON input",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 306,
+        "success": true,
+        "translatedText": "Błąd śmierci: Nieobsłużone odrzucenie obietnicy w wątku pracownika #3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 281,
+        "success": true,
+        "translatedText": "Dlaczego &quot;Władca Demonów Otchłani&quot;, który miał zostać zapieczętowany tysiąc lat temu, wskrzeszył teraz...!?"
       }
-    }
+    },
+    "successCount": 20,
+    "tested": true,
+    "testedAt": "2026-11-11T19:57:59.519Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "transmart": {
-    "id": "transmart",
-    "name": "Tencent TranSmart",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:49.065Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:51:34)",
+    "id": "transmart",
     "p95LatencyMs": null,
-    "errorReason": "fetch failed",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 603,
-        "error": "fetch failed"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 367,
+        "error": "[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:51:34)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 238,
-        "error": "fetch failed"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 671,
+        "error": "[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:51:34)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:22.806Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "volcengine": {
-    "id": "volcengine",
-    "name": "ByteDance Volcano",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:06:49.866Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[volcengine] Błąd wykonania skryptu tłumacza: Error: ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n\n    at translate (provider.js:63:77)",
+    "id": "volcengine",
     "p95LatencyMs": null,
-    "errorReason": "ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 557,
-        "error": "ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 389,
+        "error": "[volcengine] Błąd wykonania skryptu tłumacza: Error: ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n\n    at translate (provider.js:63:77)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 244,
-        "error": "ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 620,
+        "error": "[volcengine] Błąd wykonania skryptu tłumacza: Error: ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n\n    at translate (provider.js:63:77)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:29.548Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "xunjie": {
+    "avgLatencyMs": 1449,
+    "errorReason": null,
     "id": "xunjie",
     "name": "Xunjie Fanyi",
-    "tested": true,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:58:17.784Z",
-    "successCount": 24,
-    "totalSamples": 24,
-    "avgLatencyMs": 1449,
     "p95LatencyMs": 2641,
-    "errorReason": null,
     "samples": {
-      "sample_hud_button": {
-        "success": true,
-        "translatedText": "LISTA ŻELAŃ W STEAMIE",
-        "durationMs": 4154
-      },
       "sample_dark_ui_action": {
+        "durationMs": 1946,
         "success": true,
-        "translatedText": "Przywróć domyślne skróty klawiszowe",
-        "durationMs": 1946
-      },
-      "sample_manga_ja": {
-        "success": true,
-        "translatedText": "Seniorze, jeśli tak nierozważnie będziesz walczyć, nie przetrwasz!",
-        "durationMs": 1119
-      },
-      "sample_manhua_zh": {
-        "success": true,
-        "translatedText": "Okazało się, że w trakcie niebiańskiej katuszy zdołał uformować pierwowzór duszy, a jego prawdziwy energia wypełniała całą jamę brzuszną!",
-        "durationMs": 1207
-      },
-      "sample_manhwa_ko": {
-        "success": true,
-        "translatedText": "[Alarm system: Zniszczyłeś bossa z podziemia klasy S i zdobyłeś umiejętność Pana Cieni.]",
-        "durationMs": 1049
-      },
-      "sample_rpg_tooltip": {
-        "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia czarami mrozu rozbijają zamrożone cele, zadając 45% dodatkowej szkody.",
-        "durationMs": 1154
-      },
-      "sample_subtitles_ass": {
-        "success": true,
-        "translatedText": "1. {\\an8}Daj spokój z tym bzdurami, Miller! Idziemy prosto w zasadzkę!",
-        "durationMs": 1028
-      },
-      "sample_regional_ru": {
-        "success": true,
-        "translatedText": "Uwaga: emisja energii psi rozpocznie się za dwie minuty. Szukajcie schronienia!",
-        "durationMs": 1104
-      },
-      "sample_hud_stealth_prompt": {
-        "success": true,
-        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY BIEGAĆ SZYBCIEJ • NACIŚNIJ [E], ABY ZABIĆ",
-        "durationMs": 2641
-      },
-      "sample_hud_boss_warning": {
-        "success": true,
-        "translatedText": "OSTRZEŻENIE: WYJĄTKOWE ZWALANIE JĄDRA W CIĄGU 30 SEKUND — NIEZWŁOCZNIE EWAKUACJA",
-        "durationMs": 1762
-      },
-      "sample_dark_ui_vsync": {
-        "success": true,
-        "translatedText": "Włącz sprzętową synchronizację vertikalną i podwójne buforowanie (wymaga ponownego uruchomienia)",
-        "durationMs": 1052
+        "translatedText": "Przywróć domyślne skróty klawiszowe"
       },
       "sample_dark_ui_de_tooltip": {
+        "durationMs": 1047,
         "success": true,
-        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle",
-        "durationMs": 1047
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 1052,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację vertikalną i podwójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 1762,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: WYJĄTKOWE ZWALANIE JĄDRA W CIĄGU 30 SEKUND — NIEZWŁOCZNIE EWAKUACJA"
+      },
+      "sample_hud_button": {
+        "durationMs": 4154,
+        "success": true,
+        "translatedText": "LISTA ŻELAŃ W STEAMIE"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 2641,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY BIEGAĆ SZYBCIEJ • NACIŚNIJ [E], ABY ZABIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1119,
+        "success": true,
+        "translatedText": "Seniorze, jeśli tak nierozważnie będziesz walczyć, nie przetrwasz!"
       },
       "sample_manga_tsundere_ja": {
+        "durationMs": 1128,
         "success": true,
-        "translatedText": "Nie, nie zrobiłem tego specjalnie dla ciebie! Nie wpadaj na głupie pomysły!",
-        "durationMs": 1128
-      },
-      "sample_vn_lore_ja": {
-        "success": true,
-        "translatedText": "Dlaczego „Król Demonów Zatoki”, który miał zostać zamknięty tysiąc lat temu, obudził się właśnie teraz…!?",
-        "durationMs": 1179
-      },
-      "sample_manhua_sect_zh": {
-        "success": true,
-        "translatedText": "Taki nic nie znaczący pchełka na poziomie budowania fundamentów śmie się wyzywać przed moją osobą? Szuka śmierci!",
-        "durationMs": 1094
+        "translatedText": "Nie, nie zrobiłem tego specjalnie dla ciebie! Nie wpadaj na głupie pomysły!"
       },
       "sample_manhua_alchemy_zh": {
+        "durationMs": 1148,
         "success": true,
-        "translatedText": "Ta dziewięciokrotnie przetworzona złota eliksir zawiera w sobie odrobinę praw natury nieba, co wystarczy, aby półkrokowy adept bóstwa przełamał swój blokadę.",
-        "durationMs": 1148
+        "translatedText": "Ta dziewięciokrotnie przetworzona złota eliksir zawiera w sobie odrobinę praw natury nieba, co wystarczy, aby półkrokowy adept bóstwa przełamał swój blokadę."
       },
-      "sample_manhwa_regression_ko": {
+      "sample_manhua_sect_zh": {
+        "durationMs": 1094,
         "success": true,
-        "translatedText": "Nie wiedziałem tego przed powrotem, ale ten artefakt to SSS-rzędowy mitologiczny przedmiot ukryty przez przewodniczącego Stowarzyszenia Łowców.",
-        "durationMs": 1066
+        "translatedText": "Taki nic nie znaczący pchełka na poziomie budowania fundamentów śmie się wyzywać przed moją osobą? Szuka śmierci!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1207,
+        "success": true,
+        "translatedText": "Okazało się, że w trakcie niebiańskiej katuszy zdołał uformować pierwowzór duszy, a jego prawdziwy energia wypełniała całą jamę brzuszną!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 1049,
+        "success": true,
+        "translatedText": "[Alarm system: Zniszczyłeś bossa z podziemia klasy S i zdobyłeś umiejętność Pana Cieni.]"
       },
       "sample_manhwa_murim_ko": {
+        "durationMs": 1109,
         "success": true,
-        "translatedText": "Dlaczego mały szaman Sekty Nieba Konia Południowego pojawił się w takim zaniedbanym karawanseraju na odludziu?",
-        "durationMs": 1109
+        "translatedText": "Dlaczego mały szaman Sekty Nieba Konia Południowego pojawił się w takim zaniedbanym karawanseraju na odludziu?"
       },
-      "sample_rpg_set_bonus": {
+      "sample_manhwa_regression_ko": {
+        "durationMs": 1066,
         "success": true,
-        "translatedText": "(4) Zestawowy bonus: Aktywacja Krwiobiegu zwiększa Szybkość Ataku o 25% i skraca Czas Odnowienia na 12 sekund.",
-        "durationMs": 1125
-      },
-      "sample_tech_cli_error": {
-        "success": true,
-        "translatedText": "Błąd fatalny: Nieobsłużone odrzucenie obiecanki w wątku roboczym #3 (ECONNREFUSED 127.0.0.1:5432).",
-        "durationMs": 1103
-      },
-      "sample_subtitles_italics_ass": {
-        "success": true,
-        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, cisza radiowa jest obowiązkowa.{\\i0}",
-        "durationMs": 1057
-      },
-      "sample_subtitles_fr_cinema": {
-        "success": true,
-        "translatedText": "3. {\\an2}Zabawisz się ze mną? Nie ma żadnych szans, że przeżyjemy tę burzę!",
-        "durationMs": 2164
-      },
-      "sample_regional_uk": {
-        "success": true,
-        "translatedText": "Uwaga! Wykryto nietypową aktywność w sektorze Prypiąć. Sprawdź filtry przeciwgazowe.",
-        "durationMs": 2206
+        "translatedText": "Nie wiedziałem tego przed powrotem, ale ten artefakt to SSS-rzędowy mitologiczny przedmiot ukryty przez przewodniczącego Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
+        "durationMs": 1127,
         "success": true,
-        "translatedText": "Ostrzeżenie systemowe: wykryto naruszenie bezpieczeństwa na serwerze głównym, prosimy o natychmiastową zmianę hasła.",
-        "durationMs": 1127
+        "translatedText": "Ostrzeżenie systemowe: wykryto naruszenie bezpieczeństwa na serwerze głównym, prosimy o natychmiastową zmianę hasła."
+      },
+      "sample_regional_ru": {
+        "durationMs": 1104,
+        "success": true,
+        "translatedText": "Uwaga: emisja energii psi rozpocznie się za dwie minuty. Szukajcie schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 2206,
+        "success": true,
+        "translatedText": "Uwaga! Wykryto nietypową aktywność w sektorze Prypiąć. Sprawdź filtry przeciwgazowe."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 1125,
+        "success": true,
+        "translatedText": "(4) Zestawowy bonus: Aktywacja Krwiobiegu zwiększa Szybkość Ataku o 25% i skraca Czas Odnowienia na 12 sekund."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 1154,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia czarami mrozu rozbijają zamrożone cele, zadając 45% dodatkowej szkody."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 1028,
+        "success": true,
+        "translatedText": "1. {\\an8}Daj spokój z tym bzdurami, Miller! Idziemy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 2164,
+        "success": true,
+        "translatedText": "3. {\\an2}Zabawisz się ze mną? Nie ma żadnych szans, że przeżyjemy tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 1057,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, cisza radiowa jest obowiązkowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 1103,
+        "success": true,
+        "translatedText": "Błąd fatalny: Nieobsłużone odrzucenie obiecanki w wątku roboczym #3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 1179,
+        "success": true,
+        "translatedText": "Dlaczego „Król Demonów Zatoki”, który miał zostać zamknięty tysiąc lat temu, obudził się właśnie teraz…!?"
       }
-    }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-11T19:58:17.784Z",
+    "testedInEnvironment": "linux_node_live",
+    "totalSamples": 24
   },
   "yandex": {
-    "id": "yandex",
-    "name": "Yandex Translate (Public)",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:07:02.947Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[yandex] Błąd wykonania skryptu tłumacza: Error: Nie udało się pobrać widgetu Yandex (HTTP 429)\n    at getSid (provider.js:19:73)",
+    "id": "yandex",
     "p95LatencyMs": null,
-    "errorReason": "Nie udało się pobrać widgetu Yandex (HTTP 429)",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 162,
-        "error": "Nie udało się pobrać widgetu Yandex (HTTP 429)"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 66,
+        "error": "[yandex] Błąd wykonania skryptu tłumacza: Error: Nie udało się pobrać widgetu Yandex (HTTP 429)\n    at getSid (provider.js:19:73)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 157,
-        "error": "Nie udało się pobrać widgetu Yandex (HTTP 429)"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 294,
+        "error": "[yandex] Błąd wykonania skryptu tłumacza: Error: Nie udało się pobrać widgetu Yandex (HTTP 429)\n    at getSid (provider.js:19:73)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:32.439Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   },
   "youdao": {
-    "id": "youdao",
-    "name": "NetEase Youdao",
-    "tested": false,
-    "testedInEnvironment": "linux_node_live",
-    "testedAt": "2026-11-11T19:07:04.836Z",
-    "successCount": 0,
-    "totalSamples": 24,
     "avgLatencyMs": null,
+    "errorReason": "[youdao] Błąd wykonania skryptu tłumacza: Error: Brak pola translation w odpowiedzi Youdao\n    at translate (provider.js:50:19)",
+    "id": "youdao",
     "p95LatencyMs": null,
-    "errorReason": "Brak pola translation w odpowiedzi Youdao",
     "samples": {
-      "sample_hud_button": {
-        "success": false,
-        "translatedText": "",
-        "durationMs": 1607,
-        "error": "Brak pola translation w odpowiedzi Youdao"
-      },
       "sample_dark_ui_action": {
+        "durationMs": 255,
+        "error": "[youdao] Błąd wykonania skryptu tłumacza: Error: Brak pola translation w odpowiedzi Youdao\n    at translate (provider.js:50:19)",
         "success": false,
-        "translatedText": "",
-        "durationMs": 283,
-        "error": "Brak pola translation w odpowiedzi Youdao"
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1263,
+        "error": "[youdao] Błąd wykonania skryptu tłumacza: Error: Brak pola translation w odpowiedzi Youdao\n    at translate (provider.js:50:19)",
+        "success": false,
+        "translatedText": ""
       }
-    }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:31.327Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 8
   }
 }
