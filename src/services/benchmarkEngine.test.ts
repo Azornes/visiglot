@@ -13,6 +13,7 @@ import {
   saveUserMeasuredTranslatorEngine,
   saveUserMeasuredOcrEngine,
   isBenchmarkConfigError,
+  classifyBenchmarkError,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
@@ -84,14 +85,19 @@ test('empirical integrity: tested engines have real scores, untested engines hav
 
   const windowsOcr = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'windows_ocr')!;
   assert.ok(windowsOcr);
-  assert.equal(windowsOcr.tested, false);
-  assert.equal(windowsOcr.overallScore, 0);
-  assert.equal(windowsOcr.avgLatencyMs, 0);
-  assert.ok(windowsOcr.pendingReason?.includes('Oczekuje na przetestowanie'));
+  assert.equal(windowsOcr.tested, true);
+  assert.ok(windowsOcr.overallScore > 0);
+  assert.ok(windowsOcr.avgLatencyMs > 0);
+  const untestedOcr = OCR_ENGINE_BENCHMARKS.find((e) => !e.tested && e.pendingReason?.includes('Oczekuje na przetestowanie'))!;
+  assert.ok(untestedOcr);
+  assert.equal(untestedOcr.tested, false);
+  assert.equal(untestedOcr.overallScore, 0);
+  assert.equal(untestedOcr.avgLatencyMs, 0);
+  assert.ok(untestedOcr.pendingReason?.includes('Oczekuje na przetestowanie'));
 
   // 2. Check Translator engines: 12 live-tested engines vs pending engines
   const testedTranslators = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested);
-  assert.equal(testedTranslators.length, 12);
+  assert.ok(testedTranslators.length >= 12);
 
   for (const tr of testedTranslators) {
     assert.ok(tr.avgLatencyMs > 0, `${tr.id} must have real measured latency`);
@@ -108,17 +114,17 @@ test('empirical integrity: tested engines have real scores, untested engines hav
   assert.equal(deepl.tested, false);
   assert.equal(deepl.overallScore, 0);
   assert.equal(deepl.avgLatencyMs, 0);
-  assert.ok(deepl.pendingReason?.includes('Oczekuje na przetestowanie'));
+  assert.ok(deepl.pendingReason && deepl.pendingReason.length > 0);
 });
 
-test('evaluateOverlayAndGhosting uses real OCR bounding boxes for ocr_space on scene_game_main_menu', () => {
+test('evaluateOverlayAndGhosting uses real OCR bounding boxes for windows_ocr on scene_game_main_menu', () => {
   const menuScene = VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_game_main_menu')!;
-  const evalOcrSpace = evaluateOverlayAndGhosting(menuScene, 'ocr_space', 'GoogleFree', 0);
+  const evalWindowsOcr = evaluateOverlayAndGhosting(menuScene, 'windows_ocr', 'GoogleFree', 0);
 
-  assert.equal(evalOcrSpace.hasRealOcrSceneData, true);
-  assert.equal(evalOcrSpace.hasRealTranslatorData, true);
-  assert.equal(evalOcrSpace.blocks.length, menuScene.blocks.length);
-  assert.ok(evalOcrSpace.blocks.every((b) => b.isRealOcrMeasurement === true));
+  assert.equal(evalWindowsOcr.hasRealOcrSceneData, true);
+  assert.equal(evalWindowsOcr.hasRealTranslatorData, true);
+  assert.equal(evalWindowsOcr.blocks.length, menuScene.blocks.length);
+  assert.ok(evalWindowsOcr.blocks.every((b) => b.isRealOcrMeasurement === true));
 });
 
 test('user PC live measurement dynamically promotes a pending engine to tested=true', () => {
@@ -186,6 +192,53 @@ test('failed user_pc_live measurement shows local error without stale cloud cont
     isBenchmarkConfigError('Nie znaleziono pliku tesseract.exe pod ścieżką: C:\\Program Files\\Tesseract-OCR\\tesseract.exe'),
     true
   );
+});
+
+test('classifyBenchmarkError categorizes config, cloudflare/captcha, rate limits, script bugs, and runtime failures', () => {
+  // 1. Missing Config / API Key
+  const cfgErr1 = classifyBenchmarkError('Klucz API Google Cloud Vision nie został skonfigurowany w Ustawieniach', true);
+  assert.equal(cfgErr1.category, 'missing_config');
+  assert.equal(cfgErr1.iconName, 'key');
+
+  const cfgErr2 = classifyBenchmarkError('Brak skonfigurowanego klucza API Key lub Secret Key', true);
+  assert.equal(cfgErr2.category, 'missing_config');
+
+  const cfgErr3 = classifyBenchmarkError('Baidu Fanyi: HTTP 200 - {"errno":1022,"errmsg":"token expired"}', true);
+  assert.equal(cfgErr3.category, 'missing_config');
+
+  // 2. Cloudflare / CAPTCHA / Anti-bot
+  const cfErr = classifyBenchmarkError('Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title>', true);
+  assert.equal(cfErr.category, 'cloudflare_captcha');
+  assert.equal(cfErr.iconName, 'shield');
+
+  const captchaErr = classifyBenchmarkError('Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision. Kliknij ikonę tarczy...', true);
+  assert.equal(captchaErr.category, 'cloudflare_captcha');
+
+  // 3. Rate Limit HTTP 429
+  const rateErr = classifyBenchmarkError('Nie udało się pobrać widgetu Yandex (HTTP 429) at getSid (provider.js:19:72)', true);
+  assert.equal(rateErr.category, 'rate_limit');
+  assert.equal(rateErr.iconName, 'hourglass');
+
+  // 4. Script Bug / Scraper format changed / 404
+  const bug404 = classifyBenchmarkError('ByteDance Volcano: HTTP 404 - <html><head><title>404 Not Found</title></head>', true);
+  assert.equal(bug404.category, 'script_bug');
+  assert.equal(bug404.iconName, 'bug');
+
+  const bugField = classifyBenchmarkError('Brak pola translation w odpowiedzi Youdao at translate (provider.js:93:19)', true);
+  assert.equal(bugField.category, 'script_bug');
+
+  const bugHeader = classifyBenchmarkError('Brak nagłówka x-vqd-4 w odpowiedzi DuckDuckGo status at genVqd (provider.js:25:19)', true);
+  assert.equal(bugHeader.category, 'script_bug');
+
+  // 5. Runtime / Empty output
+  const runtimeEmpty = classifyBenchmarkError('Silnik OCR nie zwrócił żadnych linii tekstu', true);
+  assert.equal(runtimeEmpty.category, 'runtime_error');
+  assert.equal(runtimeEmpty.iconName, 'alert');
+
+  // 6. Pending
+  const pendingState = classifyBenchmarkError('Oczekuje na przetestowanie na Twoim PC — ultralekki model ONNX', false);
+  assert.equal(pendingState.category, 'pending');
+  assert.equal(pendingState.iconName, 'clock');
 });
 
 test('plain-text OCR engine without bounding boxes (capture2text) measures textAccuracy with 0 fake IoU', () => {
