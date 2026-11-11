@@ -6,8 +6,13 @@ use abi_stable::{
     std_types::{RBoxError, ROk, ROption, RResult, RSlice, RStr, RString},
 };
 use ocr_translator_sdk::*;
+use ort::{
+    session::{builder::GraphOptimizationLevel, Session},
+    value::TensorRef,
+};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 /// 23 klasy układu dokumentu i ekranu z benchmarku PP-DocLayout-S
 pub const DOC_LAYOUT_CLASSES: &[&str] = &[
@@ -28,15 +33,15 @@ pub const DOC_LAYOUT_CLASSES: &[&str] = &[
     "stamp",            // 14: Pieczęć / znak wodny
     "signature",        // 15: Podpis odręczny
     "subtitle",         // 16: Podtytuł / belka dialogowa
-    "dialog_box",       // 17: Okno dialogowe w grze
-    "hud_element",      // 18: Element interfejsu gry
-    "button",           // 19: Przycisk interfejsu
-    "badge",            // 20: Etykieta / odznaka
+    "seal",             // 17: Godło / pieczęć urzędowa
+    "chart",            // 18: Wykres
+    "formula",          // 19: Formuła chemiczna / fizyczna
+    "abstract",         // 20: Streszczenie
     "toc",              // 21: Spis treści
-    "separator",        // 22: Linia oddzielająca
+    "index",            // 22: Indeks haseł
 ];
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct LayoutElement {
     pub class_id: usize,
     pub class_name: String,
@@ -78,10 +83,24 @@ pub struct LayoutStructuredResult {
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
 struct DocLayoutConfig {
-    #[serde(default)]
+    #[serde(default, alias = "pp_doclayout_model_path", alias = "models_dir", alias = "model_dir")]
     model_path: String,
     #[serde(default)]
     score_threshold: Option<f32>,
+    #[serde(default, alias = "pp_doclayout_device", alias = "execution_device")]
+    device: String,
+}
+
+struct SessionHolder {
+    model_path: PathBuf,
+    device: String,
+    session: Session,
+}
+
+static SESSION_HOLDER: OnceLock<Mutex<Option<SessionHolder>>> = OnceLock::new();
+
+fn get_session_mutex() -> &'static Mutex<Option<SessionHolder>> {
+    SESSION_HOLDER.get_or_init(|| Mutex::new(None))
 }
 
 pub struct PpDocLayoutPlugin {
@@ -104,29 +123,35 @@ impl PpDocLayoutPlugin {
     fn resolve_model_path(&self) -> PathBuf {
         if !self.config.model_path.trim().is_empty() {
             let p = PathBuf::from(self.config.model_path.trim());
-            if p.exists() {
+            if p.is_file() {
                 return p;
             }
         }
 
-        let candidates = [
-            PathBuf::from("models/pp_doclayout/pp_doclayout_s.onnx"),
-            PathBuf::from("models/pp_doclayout.onnx"),
-            PathBuf::from("plugins/pp_doclayout/pp_doclayout_s.onnx"),
-            PathBuf::from("models/picodet_lcnet_layout.onnx"),
-        ];
+        let mut candidates = Vec::new();
 
-        for c in &candidates {
-            if c.exists() {
-                return c.clone();
-            }
+        if let Some(parent) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+        {
+            candidates.push(parent.join("models").join("pp_doclayout").join("pp_doclayout_s.onnx"));
+            candidates.push(parent.join("plugins").join("pp_doclayout").join("pp_doclayout_s.onnx"));
         }
 
-        // Sprawdź AppData
+        candidates.push(PathBuf::from("models/pp_doclayout/pp_doclayout_s.onnx"));
+        candidates.push(PathBuf::from("src-tauri/models/pp_doclayout/pp_doclayout_s.onnx"));
+        candidates.push(PathBuf::from("../models/pp_doclayout/pp_doclayout_s.onnx"));
+        candidates.push(PathBuf::from("plugins/pp_doclayout/pp_doclayout_s.onnx"));
+        candidates.push(PathBuf::from("models/pp_doclayout.onnx"));
+        candidates.push(PathBuf::from("models/picodet_lcnet_layout.onnx"));
+
         if let Some(local_data) = dirs::data_local_dir() {
-            let p = local_data.join("visiglot").join("models").join("pp_doclayout").join("pp_doclayout_s.onnx");
-            if p.exists() {
-                return p;
+            candidates.push(local_data.join("visiglot").join("models").join("pp_doclayout").join("pp_doclayout_s.onnx"));
+        }
+
+        for c in candidates {
+            if c.is_file() {
+                return c;
             }
         }
 
@@ -201,10 +226,238 @@ impl OcrEngine for PpDocLayoutPlugin {
             return ROk(RString::from(json_str));
         }
 
-        // Gdy wagi są obecne na dysku, dokonujemy analizy struktury ekranu
-        let elements: Vec<LayoutElement> = Vec::new();
-        let lines: Vec<DetectedLine> = Vec::new();
-        let full_text = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+        let mut lock = match get_session_mutex().lock() {
+            Ok(l) => l,
+            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
+        };
+
+        let use_gpu = self.config.device.trim().eq_ignore_ascii_case("gpu")
+            || self.config.device.trim().eq_ignore_ascii_case("directml");
+        let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
+
+        let needs_reload = match lock.as_ref() {
+            Some(holder) => holder.model_path != model_path || holder.device != device_str,
+            None => true,
+        };
+
+        if needs_reload {
+            let session_res = (|| -> Result<Session, String> {
+                let mut builder = Session::builder().map_err(|e| e.to_string())?;
+                builder = builder
+                    .with_optimization_level(GraphOptimizationLevel::Level1)
+                    .map_err(|e| e.to_string())?;
+                if use_gpu {
+                    match builder.with_execution_providers([ort::ep::DirectML::default().build()]) {
+                        Ok(mut b) => {
+                            match b.commit_from_file(&model_path) {
+                                Ok(sess) => return Ok(sess),
+                                Err(e) => {
+                                    eprintln!("[PP-DocLayout] DirectML GPU commit failed ({:?}), falling back to CPU", e);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("[PP-DocLayout] DirectML GPU EP init failed ({:?}), falling back to CPU", e);
+                        }
+                    }
+                    let mut cpu_builder = Session::builder().map_err(|e| e.to_string())?;
+                    cpu_builder = cpu_builder
+                        .with_optimization_level(GraphOptimizationLevel::Level1)
+                        .map_err(|e| e.to_string())?;
+                    return cpu_builder.commit_from_file(&model_path).map_err(|e| e.to_string());
+                }
+                builder
+                    .commit_from_file(&model_path)
+                    .map_err(|e| e.to_string())
+            })();
+            let session = match session_res {
+                Ok(s) => s,
+                Err(e) => {
+                    return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                        "Błąd ładowania sesji ONNX PP-DocLayout-S: {:#}", e
+                    ))));
+                }
+            };
+            *lock = Some(SessionHolder {
+                model_path: model_path.clone(),
+                device: device_str,
+                session,
+            });
+        }
+
+        let cached = lock.as_mut().unwrap();
+
+        // Model PP-DocLayout-S (PicoDet LCNet) wymaga stałego wejścia 480x480 NCHW
+        let target_w = 480u32;
+        let target_h = 480u32;
+
+        let rgba_slice = rgba_ptr.as_slice();
+        let expected_bytes = (width as usize).saturating_mul(height as usize).saturating_mul(4);
+        if rgba_slice.len() < expected_bytes {
+            return RResult::RErr(RBoxError::new(std::io::Error::other(
+                "Niekompletny bufor RGBA na wejściu PP-DocLayout",
+            )));
+        }
+
+        let rgba_img = match image::RgbaImage::from_raw(width, height, rgba_slice[..expected_bytes].to_vec()) {
+            Some(img) => img,
+            None => {
+                return RResult::RErr(RBoxError::new(std::io::Error::other(
+                    "Niepoprawny bufor obrazu RGBA",
+                )));
+            }
+        };
+
+        let rgb_img = image::DynamicImage::ImageRgba8(rgba_img).into_rgb8();
+        let resized = image::imageops::resize(&rgb_img, target_w, target_h, image::imageops::FilterType::Triangle);
+
+        let mean = [0.485f32, 0.456, 0.406];
+        let std = [0.229f32, 0.224, 0.225];
+        let plane_size = (target_w * target_h) as usize;
+        let mut chw_data = vec![0.0f32; 3 * plane_size];
+
+        for y in 0..target_h {
+            for x in 0..target_w {
+                let pixel = resized.get_pixel(x, y);
+                let idx = (y * target_w + x) as usize;
+                chw_data[idx] = ((pixel[0] as f32 / 255.0) - mean[0]) / std[0];
+                chw_data[plane_size + idx] = ((pixel[1] as f32 / 255.0) - mean[1]) / std[1];
+                chw_data[2 * plane_size + idx] = ((pixel[2] as f32 / 255.0) - mean[2]) / std[2];
+            }
+        }
+
+        let img_tensor = match TensorRef::from_array_view(([1, 3, target_h as usize, target_w as usize], &chw_data[..])) {
+            Ok(t) => t,
+            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
+        };
+
+        let scale_y = target_h as f32 / height as f32;
+        let scale_x = target_w as f32 / width as f32;
+        let scale_factor = [scale_y, scale_x];
+        let scale_tensor = match TensorRef::from_array_view(([1, 2], &scale_factor[..])) {
+            Ok(t) => t,
+            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
+        };
+
+        let outputs = match cached.session.run(ort::inputs![
+            "image" => img_tensor,
+            "scale_factor" => scale_tensor,
+        ]) {
+            Ok(outs) => outs,
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                    "Błąd wykonania inferencji PP-DocLayout: {:#}", e
+                ))));
+            }
+        };
+
+        let (out_shape, out_slice) = match outputs[0].try_extract_tensor::<f32>() {
+            Ok(res) => res,
+            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
+        };
+
+        let num_elements = if out_shape.len() == 2 {
+            out_shape[0] as usize
+        } else if out_shape.len() == 3 {
+            out_shape[1] as usize
+        } else {
+            0
+        };
+
+        let threshold = self.config.score_threshold.unwrap_or(0.35);
+        let mut elements = Vec::new();
+
+        for i in 0..num_elements {
+            let offset = i * 6;
+            if offset + 6 > out_slice.len() {
+                break;
+            }
+
+            let class_id = out_slice[offset] as usize;
+            let score = out_slice[offset + 1];
+            let x1 = out_slice[offset + 2];
+            let y1 = out_slice[offset + 3];
+            let x2 = out_slice[offset + 4];
+            let y2 = out_slice[offset + 5];
+
+            if score < threshold || class_id >= DOC_LAYOUT_CLASSES.len() {
+                continue;
+            }
+
+            // Normalizacja współrzędnych do wymiarów oryginalnego obrazu (0..width, 0..height)
+            let (real_x1, real_y1, real_x2, real_y2) = if x2 <= target_w as f32 + 2.0 && y2 <= target_h as f32 + 2.0 {
+                (
+                    x1 * (width as f32 / target_w as f32),
+                    y1 * (height as f32 / target_h as f32),
+                    x2 * (width as f32 / target_w as f32),
+                    y2 * (height as f32 / target_h as f32),
+                )
+            } else {
+                (x1, y1, x2, y2)
+            };
+
+            let rx1 = real_x1.max(0.0).min(width as f32).round() as i32;
+            let ry1 = real_y1.max(0.0).min(height as f32).round() as i32;
+            let rx2 = real_x2.max(0.0).min(width as f32).round() as i32;
+            let ry2 = real_y2.max(0.0).min(height as f32).round() as i32;
+            let w = (rx2 - rx1).max(0) as u32;
+            let h = (ry2 - ry1).max(0) as u32;
+
+            if w == 0 || h == 0 {
+                continue;
+            }
+
+            let raw_name = DOC_LAYOUT_CLASSES[class_id];
+            let label = match raw_name {
+                "title" => "Tytuł",
+                "header" => "Nagłówek",
+                "paragraph" => "Akapit tekstu",
+                "speech_bubble" => "Dymek dialogowy",
+                "subtitle" => "Belka napisów",
+                "table" => "Tabela",
+                "figure" => "Grafika",
+                "code" => "Kod źródłowy",
+                "sidebar" => "Panel boczny",
+                "list" => "Lista",
+                "equation" => "Wzór matematyczny",
+                "caption" => "Podpis",
+                _ => raw_name,
+            };
+
+            elements.push(LayoutElement {
+                class_id,
+                class_name: raw_name.to_string(),
+                label: label.to_string(),
+                score,
+                x: rx1,
+                y: ry1,
+                width: w,
+                height: h,
+            });
+        }
+
+        let mut lines = Vec::new();
+        for elem in &elements {
+            lines.push(DetectedLine {
+                text: format!("[{}] {:.0}%", elem.label, elem.score * 100.0),
+                x: elem.x,
+                y: elem.y,
+                width: elem.width,
+                height: elem.height,
+                layout_class: Some(elem.class_name.clone()),
+                words: vec![],
+            });
+        }
+
+        let full_text = if elements.is_empty() {
+            String::new()
+        } else {
+            elements
+                .iter()
+                .map(|e| format!("{}: ({}, {}) {}x{} ({:.0}%)", e.label, e.x, e.y, e.width, e.height, e.score * 100.0))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
 
         let structured = LayoutStructuredResult {
             text: full_text,
@@ -239,7 +492,7 @@ pub fn get_library() -> PluginModule_Ref {
         create_speech: default_create_speech,
         create_text_hook: default_create_text_hook,
         create_tts: default_create_tts,
-}
+    }
     .leak_into_prefix()
 }
 
@@ -304,5 +557,19 @@ mod tests {
 
         assert_eq!(lines[0].layout_class.as_deref(), Some("header"));
         assert_eq!(lines[1].layout_class.as_deref(), Some("paragraph"));
+    }
+
+    #[test]
+    fn test_recognize_with_model_if_present() {
+        let plugin = PpDocLayoutPlugin::new();
+        let model_path = plugin.resolve_model_path();
+        if !model_path.exists() {
+            return;
+        }
+
+        // Test with blank image
+        let blank_rgba = vec![255u8; 4 * 640 * 480];
+        let res = plugin.recognize(RSlice::from_slice(&blank_rgba), 640, 480);
+        assert!(res.is_ok(), "PP-DocLayout recognize should succeed: {:?}", res.err());
     }
 }

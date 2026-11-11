@@ -7,31 +7,40 @@ import {
   Bot,
   History as HistoryIcon,
   Settings as SettingsIcon,
-  Command,
+  ChevronRight,
+  Sun,
+  Keyboard,
+  Languages,
+  Mic,
+  Volume2,
+  Cpu,
+  Activity,
+  ShoppingBag,
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useTranslation } from '../../i18n';
 import {
   type AppTab,
+  type NavLocation,
+  type SettingsTabId,
   type TabHistoryItem,
+  DEFAULT_SETTINGS_TAB,
   LONG_PRESS_MS,
   isEditableTarget,
 } from '../../utils/tabHistory';
-import { AppLogo } from './AppLogo';
 
 export interface TopNavigationProps {
-  activeTab: AppTab;
+  currentLocation: NavLocation;
   canGoBack: boolean;
   canGoForward: boolean;
   onGoBack: () => void;
   onGoForward: () => void;
   onJumpToHistoryIndex: (index: number) => void;
   onSelectTab?: (tab: AppTab) => void;
+  onNavigateSettingsRoot?: () => void;
+  onNavigateSettingsPluginsList?: () => void;
   backEntries: TabHistoryItem[];
   forwardEntries: TabHistoryItem[];
-  ocrStatus?: string;
-  activeProvider?: string;
-  globalHotkey?: string;
 }
 
 function getTauriWindow(): ReturnType<typeof getCurrentWindow> | null {
@@ -48,18 +57,17 @@ function getTauriWindow(): ReturnType<typeof getCurrentWindow> | null {
 }
 
 export const TopNavigation: React.FC<TopNavigationProps> = ({
-  activeTab,
+  currentLocation,
   canGoBack,
   canGoForward,
   onGoBack,
   onGoForward,
   onJumpToHistoryIndex,
   onSelectTab,
+  onNavigateSettingsRoot,
+  onNavigateSettingsPluginsList,
   backEntries,
   forwardEntries,
-  ocrStatus,
-  activeProvider,
-  globalHotkey,
 }) => {
   const { t } = useTranslation();
   const [historyMenu, setHistoryMenu] = useState<'back' | 'forward' | null>(null);
@@ -69,6 +77,9 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const backMenuId = useId();
   const forwardMenuId = useId();
+
+  const activeTab = currentLocation.tab;
+  const activeSettingsTab = currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB;
 
   // Listen for window maximize / restore state
   useEffect(() => {
@@ -135,6 +146,66 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         return <SettingsIcon size={size} />;
     }
   }, []);
+
+  const getSettingsTabLabel = useCallback((tab: SettingsTabId): string => {
+    return t(`nav.settingsTabs.${tab}`);
+  }, [t]);
+
+  const getSettingsTabIcon = useCallback((tab: SettingsTabId, size = 14) => {
+    switch (tab) {
+      case 'general':
+        return <SettingsIcon size={size} />;
+      case 'appearance':
+        return <Sun size={size} />;
+      case 'hotkeys':
+        return <Keyboard size={size} />;
+      case 'ocr':
+        return <Camera size={size} />;
+      case 'translation':
+        return <Languages size={size} />;
+      case 'llm':
+        return <Bot size={size} />;
+      case 'speech':
+        return <Mic size={size} />;
+      case 'tts':
+        return <Volume2 size={size} />;
+      case 'subtitles':
+        return <Subtitles size={size} />;
+      case 'plugins':
+        return <Cpu size={size} />;
+      case 'diagnostics':
+        return <Activity size={size} />;
+    }
+  }, []);
+
+  const getLocationIcon = useCallback((loc: NavLocation, size = 14) => {
+    if (loc.tab !== 'settings') {
+      return getTabIcon(loc.tab, size);
+    }
+    const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
+    if (sTab === 'plugins' && loc.pluginSubTab === 'marketplace') {
+      return <ShoppingBag size={size} />;
+    }
+    return getSettingsTabIcon(sTab, size);
+  }, [getSettingsTabIcon, getTabIcon]);
+
+  const formatLocationLabel = useCallback((loc: NavLocation): string => {
+    if (loc.tab !== 'settings') {
+      return getTabLabel(loc.tab);
+    }
+    const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
+    const base = `${t('nav.settings')} › ${getSettingsTabLabel(sTab)}`;
+    if (sTab !== 'plugins') {
+      return base;
+    }
+    if (loc.pluginSubTab === 'marketplace') {
+      return `${base} › ${t('plugin.tabMarketplace')}`;
+    }
+    if (loc.selectedPluginName || loc.selectedPluginKey) {
+      return `${base} › ${loc.selectedPluginName || loc.selectedPluginKey}`;
+    }
+    return base;
+  }, [getSettingsTabLabel, getTabLabel, t]);
 
   const clearHoldTimer = useCallback(() => {
     if (holdTimerRef.current) {
@@ -239,6 +310,43 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     return () => window.removeEventListener('mousedown', handlePointerDownOutside);
   }, [closeHistoryMenu, historyMenu]);
 
+  const renderHistoryDropdown = (
+    menuId: string,
+    title: string,
+    entries: TabHistoryItem[]
+  ) => (
+    <div
+      id={menuId}
+      className="absolute right-0 top-full mt-1.5 z-[150] min-w-64 max-w-sm rounded-xl border border-[var(--border)] bg-[var(--panel)] p-1.5 shadow-2xl animate-in fade-in zoom-in-95 duration-100"
+      role="menu"
+      tabIndex={-1}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] border-b border-[var(--border)]/40 mb-1 pb-1">
+        {title}
+      </div>
+      <div className="flex flex-col gap-0.5 max-h-64 overflow-y-auto custom-scrollbar">
+        {entries.map((item) => (
+          <button
+            key={item.index}
+            type="button"
+            className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
+            onClick={() => handleSelectHistoryEntry(item.index)}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[var(--accent)] shrink-0">{getLocationIcon(item.location, 14)}</span>
+              <span className="truncate font-medium">{formatLocationLabel(item.location)}</span>
+            </div>
+            <span className="text-[10px] font-mono text-[var(--fg-dim)] shrink-0 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
+              #{item.index + 1}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <header
       data-tauri-drag-region
@@ -246,31 +354,71 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       ref={containerRef}
       onDoubleClick={handleToggleMaximize}
     >
-      {/* Left: App Brand & Active Tab Breadcrumb */}
+      {/* Left: App Brand & Active Tab / Sub-view Breadcrumb */}
       <div
         data-tauri-drag-region="false"
-        className="flex items-center gap-2 pl-3 shrink-0 font-medium h-full"
+        className="flex items-center gap-2 pl-3 shrink-0 font-medium h-full min-w-0 max-w-[65%]"
       >
         <button
           type="button"
-          className="flex items-center gap-2 cursor-pointer select-none bg-transparent border-none p-0 text-left hover:opacity-85 transition-opacity"
+          className="flex items-center cursor-pointer select-none bg-transparent border-none p-0 text-left hover:opacity-85 transition-opacity shrink-0"
           onClick={() => onSelectTab?.('ocr')}
-          title="Visiglot - OCR & Subtitle Studio"
+          title={`${t('nav.brandTitle')} - ${t('nav.brandSubtitle')}`}
         >
-          <AppLogo size={20} className="shrink-0" />
-          <span className="font-bold text-sm tracking-tight text-[var(--fg-heading)]">Visiglot</span>
+          <span className="font-bold text-sm tracking-tight text-[var(--fg-heading)]">
+            {t('nav.brandTitle')}
+          </span>
         </button>
 
         <div className="w-px h-3.5 bg-[var(--border)] mx-1 shrink-0" />
 
         <div className="flex items-center gap-1.5 min-w-0 text-xs text-[var(--fg-dim)]">
           <span className="text-[var(--accent)] shrink-0 flex items-center">{getTabIcon(activeTab, 15)}</span>
-          <span className="font-medium text-[var(--fg)] truncate">{getTabLabel(activeTab)}</span>
-          {activeTab === 'ocr' && ocrStatus && (
-            <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] opacity-75 truncate max-w-xs pl-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-              <span className="truncate">{ocrStatus}</span>
-            </span>
+
+          {activeTab === 'settings' ? (
+            <>
+              <button
+                type="button"
+                onClick={onNavigateSettingsRoot}
+                className="font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer bg-transparent border-none p-0 truncate shrink-0"
+              >
+                {getTabLabel('settings')}
+              </button>
+
+              <ChevronRight size={12} className="opacity-50 shrink-0 rtl:rotate-180" />
+
+              {activeSettingsTab === 'plugins' &&
+              (currentLocation.pluginSubTab === 'marketplace' ||
+                currentLocation.selectedPluginKey) ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onNavigateSettingsPluginsList}
+                    className="inline-flex items-center gap-1 font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer bg-transparent border-none p-0 truncate shrink-0"
+                  >
+                    <span className="text-[var(--accent)] shrink-0 flex items-center">
+                      {getSettingsTabIcon('plugins', 13)}
+                    </span>
+                    <span className="truncate">{getSettingsTabLabel('plugins')}</span>
+                  </button>
+                  <ChevronRight size={12} className="opacity-50 shrink-0 rtl:rotate-180" />
+                  <span className="font-medium text-[var(--fg)] truncate">
+                    {currentLocation.pluginSubTab === 'marketplace'
+                      ? t('plugin.tabMarketplace')
+                      : currentLocation.selectedPluginName || currentLocation.selectedPluginKey}
+                  </span>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--fg)] truncate">
+                  <span className="text-[var(--accent)] shrink-0 flex items-center">
+                    {getSettingsTabIcon(activeSettingsTab, 13)}
+                  </span>
+                  <span className="truncate">{getSettingsTabLabel(activeSettingsTab)}</span>
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="font-medium text-[var(--fg)] truncate">{getTabLabel(activeTab)}</span>
           )}
         </div>
       </div>
@@ -278,33 +426,9 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       {/* Center: Draggable area */}
       <div data-tauri-drag-region className="flex-1 min-w-0 h-full cursor-default" />
 
-      {/* Right Side: Chips + Back/Forward Buttons + Windows Window Controls */}
+      {/* Right Side: Back/Forward Buttons + Windows Window Controls */}
       <div className="flex items-center h-full shrink-0">
-        {/* Active Provider Chip */}
-        {activeProvider && (
-          <div
-            data-tauri-drag-region="false"
-            className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 mr-2 rounded-full text-[11px] font-medium bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shadow-2xs"
-            title={`Aktywny dostawca: ${activeProvider}`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-            <span className="truncate max-w-[120px]">{activeProvider}</span>
-          </div>
-        )}
-
-        {/* Global Hotkey Chip */}
-        {globalHotkey && (
-          <div
-            data-tauri-drag-region="false"
-            className="hidden xl:flex items-center gap-1 px-2.5 py-0.5 mr-2 rounded-full text-[11px] font-mono bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shadow-2xs"
-            title="Globalny skrót klawiszowy OCR"
-          >
-            <Command size={11} className="text-[var(--accent)] shrink-0" />
-            <span>{globalHotkey}</span>
-          </div>
-        )}
-
-        {/* Navigation Buttons: Back and Forward (directly next to window controls, exactly like shinden-client) */}
+        {/* Navigation Buttons: Back and Forward (directly next to window controls) */}
         <div data-tauri-drag-region="false" className="flex items-center gap-0.5 pr-1.5">
           {/* Back Button with Chrome-style hold / right-click popup */}
           <div className="relative">
@@ -331,38 +455,8 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               <ArrowLeft size={15} />
             </button>
 
-            {historyMenu === 'back' && backEntries.length > 0 && (
-              <div
-                id={backMenuId}
-                className="absolute right-0 top-full mt-1.5 z-[150] min-w-60 max-w-xs rounded-xl border border-[var(--border)] bg-[var(--panel)] p-1.5 shadow-2xl animate-in fade-in zoom-in-95 duration-100"
-                role="menu"
-                tabIndex={-1}
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] border-b border-[var(--border)]/40 mb-1 pb-1">
-                  {t('nav.backHistoryTitle')}
-                </div>
-                <div className="flex flex-col gap-0.5 max-h-64 overflow-y-auto custom-scrollbar">
-                  {backEntries.map((item) => (
-                    <button
-                      key={item.index}
-                      type="button"
-                      className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
-                      onClick={() => handleSelectHistoryEntry(item.index)}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[var(--accent)] shrink-0">{getTabIcon(item.tab, 14)}</span>
-                        <span className="truncate font-medium">{getTabLabel(item.tab)}</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-[var(--fg-dim)] shrink-0 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
-                        #{item.index + 1}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {historyMenu === 'back' && backEntries.length > 0 &&
+              renderHistoryDropdown(backMenuId, t('nav.backHistoryTitle'), backEntries)}
           </div>
 
           {/* Forward Button with Chrome-style hold / right-click popup */}
@@ -390,38 +484,8 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               <ArrowRight size={15} />
             </button>
 
-            {historyMenu === 'forward' && forwardEntries.length > 0 && (
-              <div
-                id={forwardMenuId}
-                className="absolute right-0 top-full mt-1.5 z-[150] min-w-60 max-w-xs rounded-xl border border-[var(--border)] bg-[var(--panel)] p-1.5 shadow-2xl animate-in fade-in zoom-in-95 duration-100"
-                role="menu"
-                tabIndex={-1}
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fg-dim)] border-b border-[var(--border)]/40 mb-1 pb-1">
-                  {t('nav.forwardHistoryTitle')}
-                </div>
-                <div className="flex flex-col gap-0.5 max-h-64 overflow-y-auto custom-scrollbar">
-                  {forwardEntries.map((item) => (
-                    <button
-                      key={item.index}
-                      type="button"
-                      className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
-                      onClick={() => handleSelectHistoryEntry(item.index)}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[var(--accent)] shrink-0">{getTabIcon(item.tab, 14)}</span>
-                        <span className="truncate font-medium">{getTabLabel(item.tab)}</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-[var(--fg-dim)] shrink-0 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
-                        #{item.index + 1}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {historyMenu === 'forward' && forwardEntries.length > 0 &&
+              renderHistoryDropdown(forwardMenuId, t('nav.forwardHistoryTitle'), forwardEntries)}
           </div>
         </div>
 

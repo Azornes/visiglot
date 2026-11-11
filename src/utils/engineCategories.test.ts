@@ -439,7 +439,7 @@ test('buildSpeechSelectGroups includes external native speech plugins', () => {
   const whistleOpt = pluginGroup.options.find((o) => o.value === 'whistle_stt');
   assert.ok(whistleOpt);
   assert.equal(whistleOpt.iconId, 'whistle_stt');
-  assert.equal(whistleOpt.label, 'Whistle STT');
+  assert.equal(whistleOpt.label, 'Whistle Whisper STT (Lokalny 100% Offline)');
 });
 
 test('buildOcrSelectGroups builds standard OCR groups', () => {

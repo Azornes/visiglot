@@ -35,23 +35,34 @@ impl TranslatorEngine for GrokTranslator {
     fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
         let key = self.config.openai_api_key.trim();
 
-        // Jeśli klucz API do x.ai jest skonfigurowany, wysyłamy zapytanie do x.ai Grok API
         if !key.is_empty() {
+            let user_content = if !self.config.prompt_prefix.is_empty() {
+                format!("{}: {}", self.config.prompt_prefix, text.as_str())
+            } else {
+                text.as_str().to_string()
+            };
+
             let sys_prompt = "You are Grok, an intelligent AI translator. Translate the text accurately into the target language. Preserve line numbers and formatting exactly.";
-            if let Ok(translated) = execute_chat_completion(
+            match execute_chat_completion(
                 &self.client,
                 "https://api.x.ai/v1/chat/completions",
                 Some(key),
                 "grok-beta",
                 sys_prompt,
-                text.as_str(),
+                &user_content,
                 0.3,
             ) {
-                return ROk(RString::from(translated));
+                Ok(translated) => return ROk(RString::from(translated)),
+                Err(err) => {
+                    return RResult::RErr(RBoxError::new(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        format!("Błąd x.ai Grok API: {}", err),
+                    )));
+                }
             }
         }
 
-        // Tryb referencyjny / fallback
+        // Tryb referencyjny / testowy (gdy brak klucza API, np. podczas testów ABI i środowiska bez klucza)
         let prefix = if !self.config.prompt_prefix.is_empty() {
             format!("[{}] ", self.config.prompt_prefix)
         } else {

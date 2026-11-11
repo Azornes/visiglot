@@ -26,9 +26,14 @@ import type { OcrItemHistory } from './components/ocr/OcrView';
 import { TopNavigation } from './components/common/TopNavigation';
 import {
   type AppTab,
+  type NavLocation,
+  type SettingsTabId,
+  type PluginSubTabId,
+  DEFAULT_SETTINGS_TAB,
   isValidAppTab,
   createInitialTabHistory,
   pushTabHistory,
+  getCurrentLocation,
   goBack as goBackHistory,
   goForward as goForwardHistory,
   jumpToHistoryIndex,
@@ -70,11 +75,51 @@ export function App() {
     return createInitialTabHistory(initialTab);
   });
 
-  const activeTab: AppTab = tabHistoryState.history[tabHistoryState.index] || 'ocr';
+  const currentLocation = getCurrentLocation(tabHistoryState);
+  const activeTab: AppTab = currentLocation.tab;
+  const lastSettingsLocationRef = useRef<NavLocation>({
+    tab: 'settings',
+    settingsTab: DEFAULT_SETTINGS_TAB,
+  });
+
+  useEffect(() => {
+    if (currentLocation.tab === 'settings') {
+      lastSettingsLocationRef.current = currentLocation;
+    }
+  }, [currentLocation]);
 
   const handleSelectTab = useCallback((tab: AppTab) => {
-    setTabHistoryState((prev) => pushTabHistory(prev, tab));
+    setTabHistoryState((prev) => {
+      const current = getCurrentLocation(prev);
+      if (current.tab === tab) {
+        return prev;
+      }
+      if (tab === 'settings') {
+        return pushTabHistory(prev, lastSettingsLocationRef.current);
+      }
+      return pushTabHistory(prev, { tab });
+    });
   }, []);
+
+  const handleNavigateSettings = useCallback(
+    (next: {
+      settingsTab: SettingsTabId;
+      pluginSubTab?: PluginSubTabId;
+      selectedPluginKey?: string | null;
+      selectedPluginName?: string | null;
+    }) => {
+      setTabHistoryState((prev) =>
+        pushTabHistory(prev, {
+          tab: 'settings',
+          settingsTab: next.settingsTab,
+          pluginSubTab: next.pluginSubTab,
+          selectedPluginKey: next.selectedPluginKey,
+          selectedPluginName: next.selectedPluginName,
+        })
+      );
+    },
+    []
+  );
 
   const handleGoBack = useCallback(() => {
     setTabHistoryState((prev) => goBackHistory(prev));
@@ -179,10 +224,11 @@ export function App() {
     } else if (activeTab === 'history') {
       title = `Visiglot — ${t('nav.history')}`;
     } else if (activeTab === 'settings') {
-      title = `Visiglot — ${t('nav.settings')}`;
+      const sectionLabel = t(`nav.settingsTabs.${currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}`);
+      title = `Visiglot — ${t('nav.settings')} › ${sectionLabel}`;
     }
     api.setWindowTitle(title);
-  }, [activeTab, ocrStatus, t]);
+  }, [activeTab, currentLocation.settingsTab, ocrStatus, t]);
 
   // Draggable Edge to Collapse / Expand state (from agent-monitor)
   const [isDragging, setIsDragging] = useState(false);
@@ -820,18 +866,26 @@ export function App() {
 
       {/* Top Navigation & Window Titlebar (Full Width) */}
       <TopNavigation
-        activeTab={activeTab}
+        currentLocation={currentLocation}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={handleGoBack}
         onGoForward={handleGoForward}
         onJumpToHistoryIndex={handleJumpToHistoryIndex}
         onSelectTab={handleSelectTab}
+        onNavigateSettingsRoot={() =>
+          handleNavigateSettings({ settingsTab: DEFAULT_SETTINGS_TAB })
+        }
+        onNavigateSettingsPluginsList={() =>
+          handleNavigateSettings({
+            settingsTab: 'plugins',
+            pluginSubTab: 'installed',
+            selectedPluginKey: null,
+            selectedPluginName: null,
+          })
+        }
         backEntries={backEntries}
         forwardEntries={forwardEntries}
-        ocrStatus={ocrStatus}
-        activeProvider={settings.translation?.active_provider}
-        globalHotkey={settings.ui?.global_hotkey}
       />
 
       {/* Main App Body */}
@@ -1096,6 +1150,10 @@ export function App() {
               <SettingsView
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
+                activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
+                pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
+                selectedPluginKey={currentLocation.selectedPluginKey ?? null}
+                onNavigate={handleNavigateSettings}
                 onOpenLogViewer={() => {
                   setIsLogViewerOpen(true);
                   setLogViewerFilter('all');

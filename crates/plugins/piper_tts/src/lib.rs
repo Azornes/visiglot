@@ -15,8 +15,10 @@ use std::path::PathBuf;
 struct PiperConfig {
     #[serde(default = "default_voice")]
     voice: String, // np. "pl_PL-gosia-medium", "pl_PL-darkman-medium", "en_US-lessac-medium"
-    #[serde(default)]
+    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
     piper_models_dir: String,
+    #[serde(default, alias = "piper_device", alias = "execution_device")]
+    device: String,
     #[serde(default = "default_speed")]
     speed: f32, // 1.0 = normalna prędkość
 }
@@ -70,9 +72,12 @@ impl PiperTtsPlugin {
 
         let candidates = [
             PathBuf::from("models/piper"),
+            PathBuf::from("src-tauri/models/piper"),
             PathBuf::from("models/tts/piper"),
             PathBuf::from("plugins/piper"),
             PathBuf::from("../models/piper"),
+            PathBuf::from("../../models/piper"),
+            PathBuf::from("../../../models/piper"),
         ];
 
         for c in &candidates {
@@ -192,13 +197,20 @@ impl TtsEngine for PiperTtsPlugin {
 
         // Sprawdź czy dostępny jest plik wykonywalny piper.exe
         let models_dir = self.resolve_models_dir();
-        let piper_exe_candidates = [
+        let mut piper_exe_candidates = vec![
             models_dir.join("piper.exe"),
             models_dir.join("piper").join("piper.exe"),
             models_dir.join("bin").join("piper.exe"),
+            PathBuf::from("models/piper/piper.exe"),
+            PathBuf::from("models/piper/piper/piper.exe"),
             PathBuf::from("plugins_bin/piper/piper.exe"),
             PathBuf::from("plugins_bin/piper.exe"),
         ];
+        if let Some(local_data) = dirs::data_local_dir() {
+            let visiglot_piper = local_data.join("visiglot").join("models").join("piper");
+            piper_exe_candidates.push(visiglot_piper.join("piper.exe"));
+            piper_exe_candidates.push(visiglot_piper.join("piper").join("piper.exe"));
+        }
 
         let found_piper_exe = piper_exe_candidates.iter().find(|p| p.is_file()).cloned();
 
@@ -251,18 +263,19 @@ impl TtsEngine for PiperTtsPlugin {
             let _ = std::fs::remove_file(&temp_wav);
         }
 
-        // Kiedy model VITS ONNX jest dostępny na dysku, następuje synteza fonemów i wygenerowanie próbek audio PCM
-        let sample_rate = 22050;
-        let dummy_samples: Vec<i16> = Vec::new();
-        let wav_bytes = Self::create_wav_buffer(&dummy_samples, sample_rate);
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
+        let guide = format!(
+            "[Piper TTS] Model głosu '{}' jest dostępny, ale nie odnaleziono silnika 'piper.exe' w katalogu '{}'.\n\
+            Pobierz model w Ustawieniach aplikacji (aplikacja pobierze i rozpakuje piper_windows_amd64.zip automatycznie) lub umieść plik 'piper.exe' w folderze 'models/piper/'.",
+            voice_to_use,
+            models_dir.display()
+        );
 
         let resp = TtsAudioResponse {
             format: "wav".to_string(),
-            sample_rate,
+            sample_rate: 22050,
             channels: 1,
-            audio_base64: b64,
-            message: None,
+            audio_base64: String::new(),
+            message: Some(guide),
         };
 
         let json = serde_json::to_string(&resp).unwrap_or_default();
@@ -320,5 +333,21 @@ mod tests {
         assert!(plugin.init(RStr::from(cfg)).is_ok());
         assert_eq!(plugin.config.voice, "pl_PL-darkman-medium");
         assert_eq!(plugin.config.speed, 1.2);
+    }
+
+    #[test]
+    fn test_piper_synthesis_if_model_present() {
+        let plugin = PiperTtsPlugin::new();
+        let models_dir = plugin.resolve_models_dir();
+        if !models_dir.join("pl_PL-gosia-medium.onnx").exists() {
+            return;
+        }
+
+        let res = plugin.synthesize(RStr::from("Test syntezy mowy"), RStr::from("pl"), RStr::from("pl_PL-gosia-medium"));
+        assert!(res.is_ok(), "Piper synthesize failed: {:?}", res.err());
+        let json_str = res.unwrap().to_string();
+        let resp: TtsAudioResponse = serde_json::from_str(&json_str).unwrap();
+        assert!(!resp.audio_base64.is_empty(), "Audio base64 should not be empty, message: {:?}", resp.message);
+        assert_eq!(resp.format, "wav");
     }
 }

@@ -74,6 +74,19 @@
     }
   },
   "ocr": {
+    "middleCard": {
+      "voiceTitle": "Speech Engines (STT)",
+      "gameHookTitle": "Hooker Configuration",
+      "clipboardTitle": "Clipboard Monitor & Filters",
+      "textInputTitle": "Input Assistant",
+      "selectSpeechEngine": "Select speech engine...",
+      "selectMicrophone": "Select input microphone...",
+      "defaultMic": "🎙️ Default system microphone",
+      "micLevel": "Mic level:",
+      "activationMode": "Activation mode:",
+      "selectGameProcess": "Select game process (.exe):",
+      "glossary": "Glossary / Custom dictionary:"
+    },
     "title": "Screen OCR & Instant Translation",
     "captureFullScreen": "Full Screen Capture",
     "captureRegion": "Select Region",

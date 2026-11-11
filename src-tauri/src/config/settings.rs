@@ -119,10 +119,20 @@ pub struct OcrSettings {
     pub rapid_ocr_models_dir: String,
     #[serde(default = "default_ppocr_tier")]
     pub pp_ocrv6_tier: String,
+    #[serde(default = "default_device")]
+    pub pp_ocrv6_device: String,
+    #[serde(default = "default_device")]
+    pub rapid_ocr_device: String,
+    #[serde(default = "default_device")]
+    pub pp_doclayout_device: String,
     #[serde(default)]
     pub pp_doclayout_model_path: String,
     #[serde(default)]
     pub text_clean: TextCleanSettings,
+}
+
+fn default_device() -> String {
+    "cpu".to_string()
 }
 
 fn default_ppocr_tier() -> String {
@@ -161,6 +171,9 @@ impl Default for OcrSettings {
             pp_ocrv6_models_dir: "".to_string(),
             rapid_ocr_models_dir: "".to_string(),
             pp_ocrv6_tier: "small".to_string(),
+            pp_ocrv6_device: "cpu".to_string(),
+            rapid_ocr_device: "cpu".to_string(),
+            pp_doclayout_device: "cpu".to_string(),
             pp_doclayout_model_path: "".to_string(),
             text_clean: TextCleanSettings::default(),
         }
@@ -212,6 +225,26 @@ pub struct TranslationSettings {
     pub edge_gpt_cookies_path: String,
     #[serde(default)]
     pub opus_models_dir: String,
+    #[serde(default = "default_device")]
+    pub opus_device: String,
+    #[serde(default = "default_clipboard_reaction_mode")]
+    pub clipboard_reaction_mode: String,
+    #[serde(default = "default_clipboard_clean_rule")]
+    pub clipboard_clean_rule: String,
+    #[serde(default = "default_false")]
+    pub clipboard_ignore_code: bool,
+    #[serde(default = "default_true")]
+    pub clipboard_dedup: bool,
+    #[serde(default = "default_manual")]
+    pub text_translation_mode: String,
+    #[serde(default = "default_glossary")]
+    pub text_active_glossary: String,
+    #[serde(default = "default_auto")]
+    pub hook_thread_mode: String,
+    #[serde(default = "default_hook_delay")]
+    pub hook_delay_ms: u32,
+    #[serde(default)]
+    pub hook_selected_thread: String,
 }
 
 impl Default for TranslationSettings {
@@ -237,8 +270,50 @@ impl Default for TranslationSettings {
             grok_web_url: default_grok_web_url(),
             edge_gpt_cookies_path: "".to_string(),
             opus_models_dir: "".to_string(),
+            opus_device: "cpu".to_string(),
+            clipboard_reaction_mode: default_clipboard_reaction_mode(),
+            clipboard_clean_rule: default_clipboard_clean_rule(),
+            clipboard_ignore_code: false,
+            clipboard_dedup: true,
+            text_translation_mode: default_manual(),
+            text_active_glossary: default_glossary(),
+            hook_thread_mode: default_auto(),
+            hook_delay_ms: default_hook_delay(),
+            hook_selected_thread: "".to_string(),
         }
     }
+}
+
+fn default_clipboard_reaction_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_clipboard_clean_rule() -> String {
+    "join_broken_lines".to_string()
+}
+
+fn default_manual() -> String {
+    "manual".to_string()
+}
+
+fn default_glossary() -> String {
+    "none".to_string()
+}
+
+fn default_auto() -> String {
+    "auto".to_string()
+}
+
+fn default_hook_delay() -> u32 {
+    100
+}
+
+fn default_whisper_tier() -> String {
+    "base".to_string()
+}
+
+fn default_push_to_talk() -> String {
+    "push_to_talk".to_string()
 }
 
 fn default_llm_api_url() -> String {
@@ -453,6 +528,12 @@ pub struct SpeechSettings {
     pub whistle_model_path: String,
     #[serde(default)]
     pub whistle_dll_path: String,
+    #[serde(default = "default_whisper_tier")]
+    pub whisper_model_tier: String,
+    #[serde(default = "default_device")]
+    pub whisper_device: String,
+    #[serde(default = "default_push_to_talk")]
+    pub speech_trigger_mode: String,
 }
 
 fn default_mic_id() -> String {
@@ -499,6 +580,9 @@ impl Default for SpeechSettings {
             whistle_models_dir: "".to_string(),
             whistle_model_path: "".to_string(),
             whistle_dll_path: "".to_string(),
+            whisper_model_tier: default_whisper_tier(),
+            whisper_device: "gpu".to_string(),
+            speech_trigger_mode: default_push_to_talk(),
         }
     }
 }

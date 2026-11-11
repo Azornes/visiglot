@@ -18,8 +18,8 @@ type CactusLastErrorFn = unsafe extern "C" fn() -> *const c_char;
 type CactusTranscribeFn = unsafe extern "C" fn(
     audio_data: *const c_char,
     audio_len: u64,
-    options_json: *const c_char,
     language: *const c_char,
+    options_json: *const c_char,
     keywords: *const c_char,
     out_buffer: *mut c_char,
     out_buffer_len: c_int,
@@ -49,10 +49,13 @@ fn get_engine_mutex() -> &'static Mutex<Option<CactusWhistleEngine>> {
 struct WhistleConfig {
     #[serde(default)]
     language: String,
-    #[serde(default)]
+    #[serde(default, alias = "whistle_dll_path", alias = "dll_path")]
     cactus_dll_path: String,
-    #[serde(default)]
+    #[serde(default, alias = "model_path", alias = "whistle_model_path", alias = "models_dir", alias = "model_dir")]
     whistle_model_path: String,
+    #[allow(dead_code)]
+    #[serde(default, alias = "whistle_device", alias = "execution_device")]
+    device: String,
     #[serde(default)]
     return_timestamps: bool,
     #[serde(default)]
@@ -74,6 +77,35 @@ struct WhistleOutput {
     pub language: Option<String>,
     #[serde(default)]
     pub words: Vec<WhistleWordTimestamp>,
+}
+
+/// Normalizuje kod języka do obsługiwanych przez Whistle (Cactus Compute): pl, en, de, fr, es, it, nl.
+/// Cactus wymaga jawnego 2-literowego kodu ISO i nie obsługuje 'auto'.
+/// Jeśli podano 'auto', pusty ciąg lub nieobsługiwany język, używa języka z konfiguracji lub domyślnego "pl".
+pub fn normalize_whistle_lang(lang: &str, fallback_config_lang: &str) -> &'static str {
+    let clean = lang.trim().to_lowercase();
+    let candidate = if clean.is_empty() || clean == "auto" {
+        let cfg_clean = fallback_config_lang.trim().to_lowercase();
+        if cfg_clean.is_empty() || cfg_clean == "auto" {
+            "pl"
+        } else {
+            fallback_config_lang.trim()
+        }
+    } else {
+        clean.as_str()
+    };
+
+    let prefix = candidate.split(&['-', '_'][..]).next().unwrap_or("").trim().to_lowercase();
+    match prefix.as_str() {
+        "pl" | "pol" | "polish" => "pl",
+        "en" | "eng" | "english" => "en",
+        "de" | "ger" | "german" => "de",
+        "fr" | "fre" | "fra" | "french" => "fr",
+        "es" | "spa" | "spanish" => "es",
+        "it" | "ita" | "italian" => "it",
+        "nl" | "nld" | "dutch" => "nl",
+        _ => "pl",
+    }
 }
 
 pub struct WhistleSttPlugin {
@@ -188,7 +220,21 @@ impl WhistleSttPlugin {
         Self::find_file_in_candidates(
             &self.config.cactus_dll_path,
             "libcactus.dll",
-            &["models/whistle", "models", "plugins/whistle", "plugins", "bin"],
+            &[
+                "models/whistle",
+                "src-tauri/models/whistle",
+                "models/mirage",
+                "src-tauri/models/mirage",
+                "models",
+                "src-tauri/models",
+                "plugins/whistle",
+                "plugins",
+                "bin",
+                "../../models/whistle",
+                "../../../models/whistle",
+                "../../models/mirage",
+                "../../../models/mirage",
+            ],
         )
     }
 
@@ -204,7 +250,16 @@ impl WhistleSttPlugin {
         if let Some(p) = Self::find_file_in_candidates(
             &self.config.whistle_model_path,
             "whistle.cact",
-            &["models/whistle", "models", "plugins/whistle", "plugins"],
+            &[
+                "models/whistle",
+                "src-tauri/models/whistle",
+                "models",
+                "src-tauri/models",
+                "plugins/whistle",
+                "plugins",
+                "../../models/whistle",
+                "../../../models/whistle",
+            ],
         ) {
             return Some(p);
         }
@@ -212,7 +267,16 @@ impl WhistleSttPlugin {
         Self::find_file_in_candidates(
             &self.config.whistle_model_path,
             "whistle.safetensors",
-            &["models/whistle", "models", "plugins/whistle", "plugins"],
+            &[
+                "models/whistle",
+                "src-tauri/models/whistle",
+                "models",
+                "src-tauri/models",
+                "plugins/whistle",
+                "plugins",
+                "../../models/whistle",
+                "../../../models/whistle",
+            ],
         )
     }
 
@@ -337,13 +401,7 @@ impl SpeechEngine for WhistleSttPlugin {
         };
 
         // Przygotowanie języka transkrypcji (Whistle obsługuje: pl, en, de, fr, es, it, nl)
-        let target_lang = if !lang.trim().is_empty() {
-            lang.trim().to_lowercase()
-        } else if !self.config.language.trim().is_empty() {
-            self.config.language.trim().to_lowercase()
-        } else {
-            "pl".to_string()
-        };
+        let target_lang = normalize_whistle_lang(lang.as_str(), &self.config.language);
 
         let lang_c = CString::new(target_lang).unwrap_or_else(|_| CString::new("pl").unwrap());
         let keywords_c = CString::new(self.config.keywords.clone()).unwrap_or_else(|_| CString::new("").unwrap());
@@ -364,8 +422,8 @@ impl SpeechEngine for WhistleSttPlugin {
             (engine.fn_transcribe)(
                 audio_bytes.as_ptr() as *const c_char,
                 audio_bytes.len() as u64,
-                options_c.as_ptr(),
                 lang_c.as_ptr(),
+                options_c.as_ptr(),
                 keywords_c.as_ptr(),
                 out_buffer.as_mut_ptr() as *mut c_char,
                 out_buffer.len() as c_int,
@@ -430,6 +488,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_normalize_whistle_lang() {
+        assert_eq!(normalize_whistle_lang("auto", ""), "pl");
+        assert_eq!(normalize_whistle_lang("auto", "auto"), "pl");
+        assert_eq!(normalize_whistle_lang("auto", "en"), "en");
+        assert_eq!(normalize_whistle_lang("auto", "de-DE"), "de");
+        assert_eq!(normalize_whistle_lang("pl-PL", ""), "pl");
+        assert_eq!(normalize_whistle_lang("en-US", ""), "en");
+        assert_eq!(normalize_whistle_lang("de-DE", ""), "de");
+        assert_eq!(normalize_whistle_lang("polish", ""), "pl");
+        assert_eq!(normalize_whistle_lang("german", ""), "de");
+        assert_eq!(normalize_whistle_lang("spanish", ""), "es");
+        assert_eq!(normalize_whistle_lang("french", ""), "fr");
+        assert_eq!(normalize_whistle_lang("italian", ""), "it");
+        assert_eq!(normalize_whistle_lang("dutch", ""), "nl");
+        assert_eq!(normalize_whistle_lang("", ""), "pl");
+        assert_eq!(normalize_whistle_lang("unsupported", ""), "pl");
+    }
+
+    #[test]
     fn test_whistle_plugin_init() {
         let mut plugin = WhistleSttPlugin::new();
         let cfg = r#"{"language":"pl","return_timestamps":true}"#;
@@ -453,5 +530,38 @@ mod tests {
         let res = parsed.unwrap();
         assert_eq!(res.text, "Witaj świecie w Visiglot");
         assert_eq!(res.words.len(), 2);
+    }
+
+    #[test]
+    fn test_whistle_transcribe_if_present() {
+        let plugin = WhistleSttPlugin::new();
+        if plugin.find_cactus_dll().is_none() || plugin.find_whistle_weights().is_none() {
+            eprintln!("Whistle DLL or weights not found, skipping live inference test");
+            return;
+        }
+
+        // 16kHz mono 16-bit PCM (1 second of silence)
+        let sample_rate = 16000u32;
+        let num_samples = 16000;
+        let mut wav_data = Vec::with_capacity(44 + num_samples * 2);
+        wav_data.extend_from_slice(b"RIFF");
+        let chunk_size = (36 + num_samples * 2) as u32;
+        wav_data.extend_from_slice(&chunk_size.to_le_bytes());
+        wav_data.extend_from_slice(b"WAVEfmt ");
+        wav_data.extend_from_slice(&16u32.to_le_bytes()); // subchunk 1 size
+        wav_data.extend_from_slice(&1u16.to_le_bytes());  // PCM
+        wav_data.extend_from_slice(&1u16.to_le_bytes());  // mono
+        wav_data.extend_from_slice(&sample_rate.to_le_bytes());
+        wav_data.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // byte rate
+        wav_data.extend_from_slice(&2u16.to_le_bytes());  // block align
+        wav_data.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+        wav_data.extend_from_slice(b"data");
+        wav_data.extend_from_slice(&(num_samples as u32 * 2).to_le_bytes());
+        wav_data.resize(44 + num_samples * 2, 0);
+
+        let res = plugin.transcribe(RSlice::from_slice(&wav_data), RStr::from("wav"), RStr::from("pl"));
+        assert!(res.is_ok(), "Whistle transcribe failed: {:?}", res.err());
+        let res_str = res.unwrap().to_string();
+        eprintln!("Whistle transcribe response: {}", res_str);
     }
 }

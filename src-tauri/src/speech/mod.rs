@@ -33,6 +33,8 @@ impl SpeechManager {
         };
 
         let config_json = serde_json::json!({
+            "language": &speech_cfg.language,
+            "whistle_device": &speech_cfg.whisper_device,
             "groq_api_key": speech_cfg.groq_api_key,
             "openai_api_key": speech_cfg.openai_api_key,
             "custom_endpoint": speech_cfg.custom_endpoint,

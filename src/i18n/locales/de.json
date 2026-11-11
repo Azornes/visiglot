@@ -74,6 +74,19 @@
     }
   },
   "ocr": {
+    "middleCard": {
+      "voiceTitle": "Sprach-Engines (STT)",
+      "gameHookTitle": "Hooker-Konfiguration",
+      "clipboardTitle": "Zwischenablage-Monitor & Filter",
+      "textInputTitle": "Eingabe-Assistent",
+      "selectSpeechEngine": "Sprach-Engine auswählen...",
+      "selectMicrophone": "Eingabemikrofon auswählen...",
+      "defaultMic": "🎙️ Standard-Systemmikrofon",
+      "micLevel": "Mikrofonpegel:",
+      "activationMode": "Aktivierungsmodus:",
+      "selectGameProcess": "Spielprozess (.exe) auswählen:",
+      "glossary": "Glossar / Eigenes Wörterbuch:"
+    },
     "title": "Bildschirm-OCR & Sofortübersetzung",
     "captureFullScreen": "Vollbild erfassen",
     "captureRegion": "Bereich auswählen",

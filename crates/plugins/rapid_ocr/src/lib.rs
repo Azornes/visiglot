@@ -17,15 +17,24 @@ use std::sync::{Mutex, OnceLock};
 
 #[derive(Default, Deserialize, Clone)]
 struct RapidOcrConfig {
-    #[serde(default)]
+    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
     rapid_ocr_models_dir: String,
     #[serde(default)]
     model_set: String,
+    #[serde(default, alias = "rapid_ocr_device", alias = "execution_device")]
+    device: String,
 }
 
-static ENGINE_HOLDER: OnceLock<Mutex<Option<RapidOcr>>> = OnceLock::new();
+struct RapidEngineHolder {
+    model_set: String,
+    device: String,
+    models_dir: PathBuf,
+    engine: RapidOcr,
+}
 
-fn get_engine_mutex() -> &'static Mutex<Option<RapidOcr>> {
+static ENGINE_HOLDER: OnceLock<Mutex<Option<RapidEngineHolder>>> = OnceLock::new();
+
+fn get_engine_mutex() -> &'static Mutex<Option<RapidEngineHolder>> {
     ENGINE_HOLDER.get_or_init(|| Mutex::new(None))
 }
 
@@ -90,7 +99,9 @@ impl RapidOcrPlugin {
         // 2. Sprawdź katalog roboczy
         let candidates = [
             Path::new("models").join("rapid_ocr"),
+            Path::new("src-tauri/models").join("rapid_ocr"),
             Path::new("..").join("models").join("rapid_ocr"),
+            Path::new("../../..").join("models").join("rapid_ocr"),
             Path::new("plugins").join("rapid_ocr"),
         ];
         for c in &candidates {
@@ -130,13 +141,31 @@ impl RapidOcrPlugin {
             )
             .map_err(|e| format!("Błąd pobierania/weryfikacji modeli RapidOCR w {}: {}", models_dir.display(), e))?;
 
+        let use_gpu = self.config.device.trim().eq_ignore_ascii_case("gpu")
+            || self.config.device.trim().eq_ignore_ascii_case("directml");
+
+        let mut inf = InferenceOptions::default();
+        if use_gpu {
+            inf.execution_provider = rapidocr_core::config::ExecutionProvider::DirectMl;
+        }
+
         let cfg = cache
             .config_for(model_set)
             .with_pipeline(PipelineConfig::without_cls())
-            .with_inference_options(InferenceOptions::default());
+            .with_inference_options(inf);
 
-        RapidOcr::from_config(cfg)
-            .map_err(|e| format!("Błąd inicjalizacji sesji ONNX Runtime RapidOCR: {:#}", e))
+        match RapidOcr::from_config(cfg.clone()) {
+            Ok(e) => Ok(e),
+            Err(e) if use_gpu => {
+                eprintln!("[RapidOCR] DirectML GPU init failed ({:?}), falling back to CPU", e);
+                let mut inf_cpu = InferenceOptions::default();
+                inf_cpu.execution_provider = rapidocr_core::config::ExecutionProvider::Cpu;
+                let cfg_cpu = cfg.with_inference_options(inf_cpu);
+                RapidOcr::from_config(cfg_cpu)
+                    .map_err(|e2| format!("Błąd inicjalizacji sesji ONNX Runtime RapidOCR (CPU fallback): {:#}", e2))
+            }
+            Err(e) => Err(format!("Błąd inicjalizacji sesji ONNX Runtime RapidOCR: {:#}", e)),
+        }
     }
 }
 
@@ -160,14 +189,32 @@ impl OcrEngine for RapidOcrPlugin {
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
         };
 
-        if lock.is_none() {
+        let models_dir = self.resolve_models_dir();
+        let set_name = if self.config.model_set.trim().is_empty() {
+            "ppocrv6-small"
+        } else {
+            self.config.model_set.trim()
+        };
+        let device = self.config.device.trim().to_lowercase();
+
+        let needs_reload = match lock.as_ref() {
+            Some(h) => h.model_set != set_name || h.device != device || h.models_dir != models_dir,
+            None => true,
+        };
+
+        if needs_reload {
             match self.build_engine() {
-                Ok(engine) => *lock = Some(engine),
+                Ok(engine) => *lock = Some(RapidEngineHolder {
+                    model_set: set_name.to_string(),
+                    device,
+                    models_dir,
+                    engine,
+                }),
                 Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
             }
         }
 
-        let engine = lock.as_mut().unwrap();
+        let engine = &mut lock.as_mut().unwrap().engine;
 
         // Konwersja bufora RGBA do RgbImage w pamięci RAM (zero zapisu na dysk!)
         let slice = rgba_ptr.as_slice();

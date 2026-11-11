@@ -390,6 +390,7 @@ mod tests {
             "windows_ocr",
             "tesseract_ocr",
             "rapid_ocr",
+            "pp_ocrv6",
             "baidu_ocr",
             "capture2text_ocr",
             "google_vision_ocr",
