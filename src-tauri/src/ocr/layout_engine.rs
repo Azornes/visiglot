@@ -522,6 +522,51 @@ fn dilate_mask(mask: &[bool], w: u32, h: u32, r: i32) -> Vec<bool> {
     out
 }
 
+/// Removes isolated 1-pixel background texture flecks that have zero contrasting 8-neighbors
+/// while keeping true glyph strokes, serifs, and punctuation/diacritic dots.
+fn despeckle_stroke_mask(
+    mask: &[bool],
+    patch: &RgbaImage,
+    bg: &Rgba<u8>,
+    strong_dist_sq: f32,
+    w: u32,
+    h: u32,
+) -> Vec<bool> {
+    let mut out = mask.to_vec();
+    let wi = w as i32;
+    let hi = h as i32;
+
+    for y in 0..hi {
+        for x in 0..wi {
+            let idx = (y * wi + x) as usize;
+            if !mask[idx] {
+                continue;
+            }
+            let px = patch.get_pixel(x as u32, y as u32);
+            if color_delta_sq(px, bg) >= strong_dist_sq {
+                continue;
+            }
+            let mut neighbors = 0u32;
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let nx = x + dx;
+                    let ny = y + dy;
+                    if nx >= 0 && nx < wi && ny >= 0 && ny < hi && mask[(ny * wi + nx) as usize] {
+                        neighbors += 1;
+                    }
+                }
+            }
+            if neighbors == 0 {
+                out[idx] = false;
+            }
+        }
+    }
+    out
+}
+
 /// Smooths the inpainted region to eliminate boundary stepping.
 fn smooth_inpainted_region(patch: &mut RgbaImage, mask: &[bool], w: u32, h: u32) {
     let copy = patch.clone();
@@ -545,9 +590,11 @@ fn smooth_inpainted_region(patch: &mut RgbaImage, mask: &[bool], w: u32, h: u32)
     }
 }
 
-/// Pure-Rust Onion-Peel Stroke-Mask Inpainting with 4px margin.
-/// Propagates background inward from outside the letter mask so white strokes
-/// have 0% contamination, completely eliminating ghosting/blur smudges.
+/// Per-Letter Pixel-Exact Stroke-Mask Inpainting.
+/// Detects the exact contour of each individual letter (preserving gaps between letters and
+/// holes inside letters like 'O', 'g', 'ó', 'e'), replaces only the letter pixels with the
+/// local background color sampled immediately outside each stroke via Onion-Peel propagation,
+/// and sets `alpha = 0` (100% transparent) everywhere outside the detected letter strokes.
 pub fn inpaint_stroke_patch_clean(
     img: &RgbaImage,
     tight: &Rect,
@@ -559,8 +606,8 @@ pub fn inpaint_stroke_patch_clean(
         return (*tight, RgbaImage::new(1, 1));
     }
 
-    // 1. Add 4px safe margin around tight OCR bounds to encompass all glyph ascenders/descenders & AA
-    let pad = 4.0;
+    // 1. Add 3px safe margin around tight OCR bounds to encompass glyph ascenders/descenders/diacritics & AA
+    let pad = 3.0;
     let x0 = (tight.x - pad).clamp(0.0, (img_w.saturating_sub(1)) as f32).round() as u32;
     let y0 = (tight.y - pad).clamp(0.0, (img_h.saturating_sub(1)) as f32).round() as u32;
     let x1 = (tight.x + tight.w + pad).clamp(0.0, img_w as f32).round() as u32;
@@ -580,37 +627,78 @@ pub fn inpaint_stroke_patch_clean(
         h: h as f32,
     };
 
-    let mut patch = image::imageops::crop_imm(img, x0, y0, w, h).to_image();
-    let (pw, ph) = patch.dimensions();
+    let mut work_patch = image::imageops::crop_imm(img, x0, y0, w, h).to_image();
+    let (pw, ph) = work_patch.dimensions();
     if pw == 0 || ph == 0 {
         return (inpaint_rect, RgbaImage::new(1, 1));
     }
     let w = pw;
     let h = ph;
-    let mut raw_mask = vec![false; (w * h) as usize];
+    let total_px = (w * h) as usize;
+    let mut raw_mask = vec![false; total_px];
 
     let fg = Rgba(fg_color);
     let bg = Rgba(bg_color);
     let fg_bg_dist = color_delta_sq(&fg, &bg).max(1.0);
+    let stroke_thresh = (fg_bg_dist * 0.12).max(52.0);
+    let fringe_thresh = (fg_bg_dist * 0.045).max(24.0);
 
-    // 2. Identify text stroke pixels
+    // 2. Identify exact text stroke pixels for each individual letter
     for y in 0..h {
         for x in 0..w {
-            let px = patch.get_pixel(x, y);
+            let px = work_patch.get_pixel(x, y);
             let dist_bg = color_delta_sq(px, &bg);
-            if dist_bg > (fg_bg_dist * 0.08).max(75.0) {
+            let dist_fg = color_delta_sq(px, &fg);
+            if dist_bg > stroke_thresh && (dist_fg <= dist_bg * 3.0 || dist_bg > 110.0) {
                 raw_mask[(y * w + x) as usize] = true;
             }
         }
     }
 
-    // 3. Dilate stroke mask by 3px (fully covers subpixel anti-aliasing / ClearType fringe)
-    let mut active_mask = dilate_mask(&raw_mask, w, h, 3);
+    // Despeckle isolated 1-pixel background noise while keeping letter strokes and dots
+    let core_mask = despeckle_stroke_mask(
+        &raw_mask,
+        &work_patch,
+        &bg,
+        (fg_bg_dist * 0.45).max(180.0),
+        w,
+        h,
+    );
 
-    // 4. Onion-Peel Inpainting: fills strictly from unmasked background pixels
+    // 3. Tight per-letter halo:
+    // - 1px dilation covers immediate subpixel AA / ClearType edge without bridging gaps between letters
+    // - Selective 2nd pixel ring covers only pixels that still deviate from background
+    let inner_mask = dilate_mask(&core_mask, w, h, 1);
+    let outer_candidates = dilate_mask(&inner_mask, w, h, 1);
+    let mut outer_fringe_mask = vec![false; total_px];
+    let mut cover_mask = vec![false; total_px];
+
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y * w + x) as usize;
+            if inner_mask[idx] {
+                cover_mask[idx] = true;
+            } else if outer_candidates[idx] {
+                let px = work_patch.get_pixel(x, y);
+                if color_delta_sq(px, &bg) > fringe_thresh {
+                    outer_fringe_mask[idx] = true;
+                    cover_mask[idx] = true;
+                }
+            }
+        }
+    }
+
+    // 4. Onion-Peel Inpainting: propagates local background inward strictly from unmasked pixels around each letter
+    let mut active_mask = cover_mask.clone();
     let offsets = [
-        (-1i32, 0i32), (1, 0), (0, -1), (0, 1),
-        (-1, -1), (1, -1), (-1, 1), (1, 1),
+        (-1i32, 0i32, 2u32),
+        (1, 0, 2),
+        (0, -1, 2),
+        (0, 1, 2),
+        (-1, -1, 1),
+        (1, -1, 1),
+        (-1, 1, 1),
+        (1, 1, 1),
     ];
 
     for _layer in 0..16 {
@@ -627,31 +715,31 @@ pub fn inpaint_stroke_patch_clean(
                 let mut r_sum = 0u32;
                 let mut g_sum = 0u32;
                 let mut b_sum = 0u32;
-                let mut valid_neighbors = 0u32;
+                let mut weight_sum = 0u32;
 
-                for &(dx, dy) in &offsets {
+                for &(dx, dy, weight) in &offsets {
                     let nx = x as i32 + dx;
                     let ny = y as i32 + dy;
                     if nx >= 0 && nx < w as i32 && ny >= 0 && ny < h as i32 {
                         let n_idx = (ny as u32 * w + nx as u32) as usize;
                         if !active_mask[n_idx] {
-                            let p = patch.get_pixel(nx as u32, ny as u32);
-                            r_sum += p[0] as u32;
-                            g_sum += p[1] as u32;
-                            b_sum += p[2] as u32;
-                            valid_neighbors += 1;
+                            let p = work_patch.get_pixel(nx as u32, ny as u32);
+                            r_sum += (p[0] as u32) * weight;
+                            g_sum += (p[1] as u32) * weight;
+                            b_sum += (p[2] as u32) * weight;
+                            weight_sum += weight;
                         }
                     }
                 }
 
-                if valid_neighbors > 0 {
-                    patch.put_pixel(
+                if weight_sum > 0 {
+                    work_patch.put_pixel(
                         x,
                         y,
                         Rgba([
-                            (r_sum / valid_neighbors) as u8,
-                            (g_sum / valid_neighbors) as u8,
-                            (b_sum / valid_neighbors) as u8,
+                            (r_sum / weight_sum) as u8,
+                            (g_sum / weight_sum) as u8,
+                            (b_sum / weight_sum) as u8,
                             255,
                         ]),
                     );
@@ -667,10 +755,38 @@ pub fn inpaint_stroke_patch_clean(
         }
     }
 
-    // 5. Delicately smooth inside the masked area to blend perfectly
-    smooth_inpainted_region(&mut patch, &raw_mask, w, h);
+    // Fallback for any deep interior stroke pixels not reached by onion-peel
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y * w + x) as usize;
+            if active_mask[idx] {
+                work_patch.put_pixel(x, y, Rgba([bg_color[0], bg_color[1], bg_color[2], 255]));
+            }
+        }
+    }
 
-    (inpaint_rect, patch)
+    // 5. Smooth inside the covered letter strokes for seamless local blending
+    smooth_inpainted_region(&mut work_patch, &cover_mask, w, h);
+
+    // 6. Build alpha-masked output patch:
+    // ONLY detected letter pixels get covered (alpha 255 / 215); all background and inter-letter gaps get alpha = 0!
+    let mut out_patch = RgbaImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y * w + x) as usize;
+            if inner_mask[idx] {
+                let p = work_patch.get_pixel(x, y);
+                out_patch.put_pixel(x, y, Rgba([p[0], p[1], p[2], 255]));
+            } else if outer_fringe_mask[idx] {
+                let p = work_patch.get_pixel(x, y);
+                out_patch.put_pixel(x, y, Rgba([p[0], p[1], p[2], 215]));
+            } else {
+                out_patch.put_pixel(x, y, Rgba([0, 0, 0, 0]));
+            }
+        }
+    }
+
+    (inpaint_rect, out_patch)
 }
 
 /// Converts an in-memory RgbaImage patch into a base64 PNG data URL.
@@ -776,5 +892,66 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
         let (inpaint_rect, patch) = inpaint_stroke_patch_clean(img, &tight, fg, bg);
         block.inpaint_bounds = Some(inpaint_rect);
         block.inpainted_patch_url = patch_to_png_data_url(&patch);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_inpaint_stroke_patch_masks_only_individual_letters() {
+        let mut img = RgbaImage::from_pixel(80, 30, Rgba([28, 30, 34, 255]));
+        // Draw hollow letter 'O' from x=10..20, y=8..22 (hollow center x=13..17, y=11..19)
+        for y in 8..=22 {
+            for x in 10..=20 {
+                let is_border = x == 10 || x == 20 || y == 8 || y == 22;
+                if is_border {
+                    img.put_pixel(x, y, Rgba([245, 245, 250, 255]));
+                }
+            }
+        }
+        // Leave gap x=21..29 untouched, draw vertical stem 'l' at x=30, y=8..22
+        for y in 8..=22 {
+            img.put_pixel(30, y, Rgba([245, 245, 250, 255]));
+        }
+
+        let tight = Rect {
+            x: 8.0,
+            y: 6.0,
+            w: 30.0,
+            h: 20.0,
+        };
+        let (rect, patch) = inpaint_stroke_patch_clean(
+            &img,
+            &tight,
+            [245, 245, 250, 255],
+            [28, 30, 34, 255],
+        );
+
+        let ox = (10.0 - rect.x).round() as u32;
+        let oy = (8.0 - rect.y).round() as u32;
+        // Stroke pixel of 'O' must be covered with local background color and alpha = 255
+        let covered_stroke = patch.get_pixel(ox, oy);
+        assert_eq!(covered_stroke[3], 255, "Letter stroke pixel must be opaque");
+        assert!((covered_stroke[0] as i32 - 28).abs() <= 4);
+
+        // Center hole inside 'O' (x=15, y=15) must remain completely transparent (alpha = 0)
+        let hole_x = (15.0 - rect.x).round() as u32;
+        let hole_y = (15.0 - rect.y).round() as u32;
+        assert_eq!(
+            patch.get_pixel(hole_x, hole_y)[3],
+            0,
+            "Hollow interior of letter 'O' must have alpha = 0"
+        );
+
+        // Gap between 'O' and 'l' (x=25, y=15) must remain completely transparent (alpha = 0)
+        let gap_x = (25.0 - rect.x).round() as u32;
+        let gap_y = (15.0 - rect.y).round() as u32;
+        assert_eq!(
+            patch.get_pixel(gap_x, gap_y)[3],
+            0,
+            "Gap between individual letters must have alpha = 0"
+        );
     }
 }
