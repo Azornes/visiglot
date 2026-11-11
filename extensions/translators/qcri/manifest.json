@@ -5,5 +5,14 @@
   "description": "Wyspecjalizowany arabski instytut translacji neuronowej (Qatar Computing Research Institute)",
   "author": "QCRI / deep-translator",
   "enabled": true,
-  "priority": 76
+  "priority": 76,
+  "configSchema": [
+    {
+      "id": "api_key",
+      "label": "Klucz API QCRI Arabic MT",
+      "type": "secret",
+      "placeholder": "Wpisz klucz z mt.qcri.org...",
+      "hint": "Opcjonalny klucz API serwisu QCRI (https://mt.qcri.org)."
+    }
+  ]
 }

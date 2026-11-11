@@ -5,5 +5,20 @@
   "description": "Najlepszy na świecie silnik neuronowy dla języka japońskiego i koreańskiego od Naver",
   "author": "Naver / DeepTranslator",
   "enabled": true,
-  "priority": 90
+  "priority": 90,
+  "configSchema": [
+    {
+      "id": "client_id",
+      "label": "Naver Cloud Client ID",
+      "type": "text",
+      "placeholder": "Wpisz X-Naver-Client-Id...",
+      "hint": "Publiczny web endpoint Papago zwraca obecnie 404 — podaj klucze Naver Cloud Platform."
+    },
+    {
+      "id": "client_secret",
+      "label": "Naver Cloud Client Secret",
+      "type": "secret",
+      "placeholder": "Wpisz X-Naver-Client-Secret..."
+    }
+  ]
 }

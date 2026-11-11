@@ -5,5 +5,23 @@
   "description": "Natywny tłumacz Google Gemini API (używa oficjalnego endpointu generateContent)",
   "author": "Google / TranslateTools",
   "enabled": true,
-  "priority": 87
+  "priority": 87,
+  "configSchema": [
+    {
+      "id": "api_key",
+      "label": "Klucz Google Gemini API",
+      "type": "secret",
+      "required": true,
+      "placeholder": "AIzaSy...",
+      "hint": "Darmowy klucz API wygenerujesz w Google AI Studio (aistudio.google.com)."
+    },
+    {
+      "id": "model",
+      "label": "Model Gemini",
+      "type": "text",
+      "defaultValue": "gemini-2.5-flash",
+      "placeholder": "gemini-2.5-flash",
+      "hint": "Nazwa modelu Gemini (np. gemini-2.5-flash, gemini-2.5-pro)."
+    }
+  ]
 }

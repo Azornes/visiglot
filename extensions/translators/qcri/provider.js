@@ -7,7 +7,8 @@ export default {
         const rawFrom = (!fromLang || fromLang === "auto") ? "en" : fromLang.toLowerCase();
         const rawTo = (!toLang) ? "ar" : toLang.toLowerCase();
 
-        const apiKey = (context && context.qcriApiKey) || "free-api-key";
+        const cfg = (context && context.config) || {};
+        const apiKey = String(cfg.api_key || cfg.apiKey || (context && context.qcriApiKey) || "free-api-key").trim();
 
         const url = `https://mt.qcri.org/api/v1/translate?key=${encodeURIComponent(apiKey)}&langpair=${encodeURIComponent(rawFrom)}-${encodeURIComponent(rawTo)}&text=${encodeURIComponent(text)}`;
 

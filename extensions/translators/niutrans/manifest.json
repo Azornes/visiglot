@@ -5,5 +5,15 @@
   "description": "Wielojęzyczny neuronowy silnik tłumaczeń Northeastern University (ponad 300 par językowych)",
   "author": "NiuTrans / pot-desktop",
   "enabled": true,
-  "priority": 81
+  "priority": 81,
+  "configSchema": [
+    {
+      "id": "api_key",
+      "label": "Klucz API NiuTrans",
+      "type": "secret",
+      "required": true,
+      "placeholder": "Wklej apikey NiuTrans...",
+      "hint": "Wymagany przez publiczne API NiuTrans (niutrans.com)."
+    }
+  ]
 }

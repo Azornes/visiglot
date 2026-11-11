@@ -5,5 +5,15 @@
   "description": "Wyspecjalizowany neuronowy silnik tłumaczeń popularny wśród czytelników azjatyckich nowel i manhua",
   "author": "CaiyunAI / pot-desktop",
   "enabled": true,
-  "priority": 84
+  "priority": 84,
+  "configSchema": [
+    {
+      "id": "api_key",
+      "label": "Token API Caiyun (ColorfulClouds)",
+      "type": "secret",
+      "required": true,
+      "placeholder": "Wklej token Caiyun...",
+      "hint": "Wymaga aktywnego tokenu z panelu fanyi.caiyunapp.com."
+    }
+  ]
 }

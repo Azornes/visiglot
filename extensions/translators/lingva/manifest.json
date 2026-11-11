@@ -5,5 +5,16 @@
   "description": "Otwarty serwer proxy tłumaczeń Lingva (bezpłatny, bez logowania)",
   "author": "TheDavidDelta",
   "enabled": true,
-  "priority": 90
+  "priority": 90,
+  "configSchema": [
+    {
+      "id": "api_url",
+      "label": "Adres instancji Lingva (opcjonalnie)",
+      "type": "text",
+      "defaultValue": "https://lingva.ml",
+      "urlProtocol": true,
+      "placeholder": "https://lingva.ml",
+      "hint": "Możesz podać własny/lokalny serwer Lingva, gdy publiczna instancja lingva.ml zwraca HTTP 503."
+    }
+  ]
 }

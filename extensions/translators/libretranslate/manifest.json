@@ -5,5 +5,22 @@
   "description": "Wolny, otwartoźródłowy silnik LibreTranslate (obsługuje instancje publiczne oraz self-hosted na localhost)",
   "author": "LibreTranslate / TranslateTools",
   "enabled": true,
-  "priority": 80
+  "priority": 80,
+  "configSchema": [
+    {
+      "id": "api_url",
+      "label": "Adres instancji LibreTranslate",
+      "type": "text",
+      "defaultValue": "http://127.0.0.1:5000/translate",
+      "urlProtocol": true,
+      "placeholder": "http://127.0.0.1:5000/translate",
+      "hint": "URL własnej lub publicznej instancji LibreTranslate (endpoint /translate)."
+    },
+    {
+      "id": "api_key",
+      "label": "Klucz API (opcjonalnie)",
+      "type": "secret",
+      "placeholder": "Wymagane tylko przez wybrane serwery..."
+    }
+  ]
 }

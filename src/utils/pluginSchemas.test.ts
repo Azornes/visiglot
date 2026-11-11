@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PLUGIN_DESCRIPTORS,
+  normalizePluginId,
   getPluginDescriptor,
   getPluginDisplayMeta,
   getPluginFieldValue,
@@ -198,4 +199,15 @@ test('getOcrModelConfig resolves model and tier options for OCR engines', () => 
   assert.ok(docLayoutCfg);
   assert.equal(docLayoutCfg.currentValue, 'pp_doclayout_s');
   assert.equal(docLayoutCfg.deviceFieldId, 'device');
+});
+
+test('normalizePluginId separates dynamic baidu translator from baidu_ocr', () => {
+  assert.equal(normalizePluginId('baidu'), 'baidu_ocr');
+  assert.equal(normalizePluginId('baidu', 'ocr'), 'baidu_ocr');
+  assert.equal(normalizePluginId('baidu', 'translator'), 'baidu');
+  assert.equal(normalizePluginId('dynamic:baidu'), 'baidu');
+
+  const withBaiduTranslator = setPluginFieldValue('dynamic:baidu', 'app_id', 'app-123', baseSettings);
+  assert.equal(getPluginFieldValue('dynamic:baidu', 'app_id', withBaiduTranslator), 'app-123');
+  assert.equal(withBaiduTranslator.ocr.baidu_app_id ?? '', '');
 });

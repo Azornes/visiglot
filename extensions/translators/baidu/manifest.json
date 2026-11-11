@@ -5,5 +5,20 @@
   "description": "Największy chiński silnik translacji neuronowej Baidu (wspiera API oraz integrację z platformą)",
   "author": "Baidu / pot-desktop / deep-translator",
   "enabled": true,
-  "priority": 86
+  "priority": 86,
+  "configSchema": [
+    {
+      "id": "app_id",
+      "label": "Baidu Fanyi App ID",
+      "type": "text",
+      "placeholder": "Wpisz App ID z fanyi-api.baidu.com...",
+      "hint": "Opcjonalne — bez oficjalnego App ID/Secret Key endpoint webowy często blokuje zapytania (errno 1022)."
+    },
+    {
+      "id": "secret_key",
+      "label": "Baidu Fanyi Secret Key",
+      "type": "secret",
+      "placeholder": "Wpisz Secret Key..."
+    }
+  ]
 }

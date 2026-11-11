@@ -18,7 +18,11 @@ export default {
         const from = (rawFrom === "auto") ? "auto" : (langMap[rawFrom] || rawFrom);
         const to = langMap[rawTo] || rawTo;
 
-        const token = (context && context.caiyunToken) || "3975efa614264765ac37e15f94944d15";
+        const cfg = (context && context.config) || {};
+        const token = String(cfg.api_key || cfg.token || cfg.caiyunToken || (context && context.caiyunToken) || "").trim();
+        if (!token) {
+            throw new Error("Brak tokenu API Caiyun — wpisz własny token w Ustawieniach wtyczki");
+        }
 
         const transType = (from === "auto") ? `auto2${to}` : `${from}2${to}`;
 

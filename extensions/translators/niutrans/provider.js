@@ -7,16 +7,18 @@ export default {
         const rawFrom = (!fromLang || fromLang === "auto") ? "auto" : fromLang.toLowerCase();
         const rawTo = (!toLang) ? "pl" : toLang.toLowerCase();
 
-        const apikey = (context && context.niutransApiKey) || "";
+        const cfg = (context && context.config) || {};
+        const apikey = String(cfg.api_key || cfg.apikey || (context && context.niutransApiKey) || "").trim();
+        if (!apikey) {
+            throw new Error("Brak klucza API NiuTrans — wpisz go w Ustawieniach wtyczki (niutrans.com)");
+        }
 
         const payload = {
             from: rawFrom,
             to: rawTo,
-            src_text: text
+            src_text: text,
+            apikey: apikey
         };
-        if (apikey) {
-            payload.apikey = apikey;
-        }
 
         const res = await context.fetch("https://api.niutrans.com/NiuTransServer/translation", {
             method: "POST",
@@ -35,6 +37,9 @@ export default {
         const json = res.json();
         if (json && json.tgt_text) {
             return json.tgt_text.trim();
+        }
+        if (json && (json.error_msg || json.error_code)) {
+            throw new Error(`NiuTrans (${json.error_code || "err"}): ${json.error_msg || res.body.slice(0, 100)}`);
         }
 
         throw new Error("Brak pola tgt_text w odpowiedzi NiuTrans");

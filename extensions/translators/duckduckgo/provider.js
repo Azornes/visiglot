@@ -22,6 +22,12 @@ async function getVqd(context) {
         : (res.headers ? res.headers["x-vqd-4"] : null);
 
     if (!vqd) {
+        const vqdHash = (res.headers && typeof res.headers.get === "function")
+            ? res.headers.get("x-vqd-hash-1")
+            : (res.headers ? res.headers["x-vqd-hash-1"] : null);
+        if (vqdHash) {
+            throw new Error("DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS");
+        }
         throw new Error("Brak nagłówka x-vqd-4 w odpowiedzi DuckDuckGo status");
     }
 
