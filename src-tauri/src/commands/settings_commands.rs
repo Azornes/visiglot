@@ -27,20 +27,26 @@ pub fn save_settings(
 /// the repository's `src/data/measuredTranslatorRaw.json` and `src/data/measuredOcrRaw.json`
 /// files whenever running in a development / repository checkout.
 fn sync_measured_benchmarks_to_repo_files(settings: &AppSettings) {
-    let Some(raw_json) = settings
+    let Some(cfg) = settings
         .plugin_configs
         .get("visiglot_measured_benchmarks")
-        .and_then(|cfg| cfg.get("json"))
     else {
         return;
     };
 
-    if raw_json.trim().is_empty() {
-        return;
-    }
-
-    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(raw_json) else {
-        return;
+    let parsed: serde_json::Value = match cfg.get("json") {
+        Some(serde_json::Value::String(s)) => {
+            if s.trim().is_empty() {
+                return;
+            }
+            let Ok(val) = serde_json::from_str(s) else {
+                return;
+            };
+            val
+        }
+        Some(obj @ serde_json::Value::Object(_)) => obj.clone(),
+        None if cfg.is_object() => cfg.clone(),
+        _ => return,
     };
 
     let candidate_dirs = [
@@ -109,9 +115,9 @@ fn merge_and_write_benchmark_map(
                     continue;
                 }
 
-                let should_update = if incoming_tested && !existing_tested {
-                    true
-                } else if is_user_pc && !existing_is_user_pc {
+                let should_update = if (incoming_tested && !existing_tested)
+                    || (is_user_pc && !existing_is_user_pc)
+                {
                     true
                 } else if is_user_pc == existing_is_user_pc {
                     let existing_count = existing_obj
