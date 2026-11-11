@@ -29,7 +29,6 @@ import {
   ScrollText,
   MessageSquare,
   ArrowRight,
-  Cpu,
   Download,
   RefreshCw,
 } from 'lucide-react';
@@ -351,7 +350,6 @@ export const OcrView = ({
             htmlFor={`ocr-model-select-${cfg.engineId}`}
             className="flex items-center gap-1.5 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0"
           >
-            <Cpu size={12} className="text-[var(--accent)] shrink-0" />
             <span className="truncate">
               {isMulti
                 ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: `Wariant modelu (${cfg.engineTitle})` })
