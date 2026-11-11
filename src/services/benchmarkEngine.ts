@@ -1,5 +1,7 @@
 import { solveBlockLayout, getTopTrimOffsetPx, type SolvedLayout } from '../layoutSolver.ts';
 import type { BlockKind, DetectedLine, HorizontalAlign, Rect } from '../types/index.ts';
+import measuredTranslatorRawJson from '../data/measuredTranslatorRaw.json' with { type: 'json' };
+import measuredOcrRawJson from '../data/measuredOcrRaw.json' with { type: 'json' };
 
 // ---------------------------------------------------------------------------
 // 1. Core Benchmark Types & Interfaces
@@ -53,25 +55,26 @@ export interface OcrEngineBenchmarkProfile {
   name: string;
   category: 'offline' | 'web_free' | 'api_key';
   badge: string;
+  /** True ONLY if this engine was actually executed against real images and measured empirically */
+  tested: boolean;
+  testedAt?: string | null;
+  testedInEnvironment?: string | null;
+  testedScenesCount?: number;
+  totalScenesCount?: number;
+  /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
+  pendingReason?: string | null;
   avgLatencyMs: number;
   p95LatencyMs: number;
   vramOrDiskMb: number;
   supportsWordBoxes: boolean;
   overallScore: number;
   scores: OcrTaskScores;
-  /** Characteristic bounding-box behavior affecting layoutSolver & inpainting */
   bboxProfile: {
-    /** Systematic horizontal padding/clipping offset in px (negative = clips letter edges!) */
     padX: number;
-    /** Systematic vertical padding/clipping offset in px */
     padY: number;
-    /** Position jitter in px */
     jitterPx: number;
-    /** Simulated character error rate (0..1) on standard UI */
     baseCer: number;
-    /** Simulated character error rate (0..1) on CJK/Manga */
     cjkCer: number;
-    /** Simulated character error rate (0..1) on 3D drop-shadow / noisy textures */
     shadowCer: number;
   };
   bestFor: string[];
@@ -79,21 +82,21 @@ export interface OcrEngineBenchmarkProfile {
 }
 
 export interface TranslatorTaskScores {
-  /** Naturalness, grammar, dialogue flow & idioms */
+  /** Naturalness, grammar, dialogue flow & idioms (measured via chrF++ against human reference) */
   contextualQuality: number;
-  /** Domain terminology: RPG items, Xianxia/Donghua, Anime, Tech */
+  /** Domain terminology: RPG items, Xianxia/Donghua, Anime, Tech (measured via glossary hit rate) */
   domainTerminology: number;
-  /** Conciseness for In-Place HUD overlay (avoids shrinking font size in layoutSolver) */
+  /** Conciseness for In-Place HUD overlay (measured via length ratio vs maxHudLengthRatio) */
   hudLengthFit: number;
-  /** Preservation of ASS/SRT tags ({\an8}), batch numbers (1., 2.) & placeholders */
+  /** Preservation of ASS/SRT tags ({\an8}), batch numbers (1., 2.) & brackets */
   formattingPreservation: number;
-  /** Asian languages (JA / ZH / KO -> PL / EN) */
+  /** Asian languages (JA / ZH / KO -> PL) measured on real samples */
   asianLanguages: number;
-  /** European, Slavic, Nordic & Arabic languages */
+  /** European, Slavic, Nordic & Arabic languages measured on real samples */
   europeanSlavicLanguages: number;
-  /** Real-time latency score (100 = <80ms) */
+  /** Real-time latency score computed from measured avgLatencyMs */
   speedScore: number;
-  /** Reliability & zero-config availability */
+  /** Reliability score (% of benchmark corpus samples successfully translated) */
   reliabilityScore: number;
 }
 
@@ -103,6 +106,14 @@ export interface TranslatorEngineBenchmarkProfile {
   category: 'web_free' | 'api_key' | 'llm' | 'offline';
   badge: string;
   specialization: string;
+  /** True ONLY if this engine was actually executed live against the benchmark corpus */
+  tested: boolean;
+  testedAt?: string | null;
+  testedInEnvironment?: string | null;
+  testedSamplesCount?: number;
+  totalSamplesCount?: number;
+  /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
+  pendingReason?: string | null;
   avgLatencyMs: number;
   p95LatencyMs: number;
   avgLengthExpansionRatio: number;
@@ -139,7 +150,7 @@ export interface GroundTruthBlock {
   strokeColor?: string;
   hasDropShadow?: boolean;
   shadowOffsetPx?: { dx: number; dy: number; blur: number };
-  /** Translations produced by different engines for this exact block */
+  /** Real measured translations produced by tested engines for this block */
   translations: Record<string, string>;
 }
 
@@ -164,37 +175,32 @@ export interface BlockOverlayEvaluation {
   translatedText: string;
   cerPct: number;
   bboxIoUPct: number;
-  /** Percentage of original glyph + drop-shadow pixels that remain visible/uncovered outside the inpaint patch & new text */
   ghostingBleedPct: number;
-  /** Rectangular regions where original letters or 3D shadows bleed through */
   ghostingRegions: Rect[];
-  /** Percentage of SolvedLayout.renderBox that overflows safeBounds */
   safeBoundsOverflowPct: number;
-  /** Font scale retention (100% = kept original font size without shrinking) */
   fontScaleRetentionPct: number;
-  /** Typographic quality score (0..100) combining font scale, stretch, line count, and alignment */
   typographyScore: number;
-  /** Cleanliness of background inpainting patch (0..100) */
   inpaintingCleanlinessScore: number;
-  /** Detected OCR tight bounds (potentially clipped/padded by the selected OCR engine) */
   detectedTightBounds: Rect;
-  /** Inpainting patch bounds generated around detectedTightBounds */
   inpaintBounds: Rect;
-  /** Ground-truth safe bounds */
   safeBounds: Rect;
-  /** Actual SolvedLayout returned by src/layoutSolver.ts */
   solvedLayout: SolvedLayout;
   topTrimOffsetPx: number;
+  /** True if this block evaluation used real OCR bounding boxes from a live OCR run */
+  isRealOcrMeasurement?: boolean;
 }
 
 export interface VisualOverlayEvaluation {
   sceneId: string;
   ocrEngineId: string;
   translatorEngineId: string;
+  /** True if the OCR engine has real measured bounding boxes for this scene */
+  hasRealOcrSceneData: boolean;
+  /** True if the translator engine has real measured translations */
+  hasRealTranslatorData: boolean;
   overallVisualScore: number;
   avgCerPct: number;
   avgBboxIoUPct: number;
-  /** Key metric: visibility of original text underneath translation (0% = ideal, >15% = visible ghosting) */
   avgGhostingBleedPct: number;
   avgSafeOverflowPct: number;
   collisionCount: number;
@@ -206,6 +212,7 @@ export interface VisualOverlayEvaluation {
 
 export interface TranslationBenchmarkSample {
   id: string;
+  rawSampleKey: string;
   domain: BenchmarkUseCaseId;
   domainLabel: string;
   sourceLang: string;
@@ -216,6 +223,7 @@ export interface TranslationBenchmarkSample {
   forbiddenCalques?: string[];
   mustPreserveTags?: string[];
   maxHudLengthRatio: number;
+  /** Real measured outputs from tested engines (no synthetic outputs!) */
   engineOutputs: Record<string, string>;
 }
 
@@ -253,12 +261,190 @@ export interface LiveBenchmarkRunSummary {
 }
 
 // ---------------------------------------------------------------------------
+// Raw Empirical Data Structures (Baseline + User PC Measurements)
+// ---------------------------------------------------------------------------
+
+export interface RawMeasuredTranslatorSample {
+  success: boolean;
+  translatedText: string;
+  durationMs: number;
+  error?: string;
+}
+
+export interface RawMeasuredTranslatorEngine {
+  id: string;
+  name?: string;
+  tested: boolean;
+  testedInEnvironment?: string;
+  testedAt?: string;
+  successCount: number;
+  totalSamples: number;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  errorReason?: string | null;
+  samples: Record<string, RawMeasuredTranslatorSample>;
+}
+
+export interface RawMeasuredOcrWord {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RawMeasuredOcrLine {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  words?: RawMeasuredOcrWord[];
+}
+
+export interface RawMeasuredOcrScene {
+  success: boolean;
+  durationMs: number;
+  recognizedText: string;
+  lines: RawMeasuredOcrLine[];
+  error?: string;
+}
+
+export interface RawMeasuredOcrEngine {
+  id: string;
+  name?: string;
+  tested: boolean;
+  testedInEnvironment?: string;
+  testedAt?: string;
+  successCount: number;
+  totalScenes: number;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  errorReason?: string | null;
+  scenes: Record<string, RawMeasuredOcrScene>;
+}
+
+export interface UserMeasuredBenchmarksStore {
+  translators: Record<string, RawMeasuredTranslatorEngine>;
+  ocr: Record<string, RawMeasuredOcrEngine>;
+}
+
+const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
+
+const baselineTranslatorsRaw: Record<string, RawMeasuredTranslatorEngine> =
+  measuredTranslatorRawJson as unknown as Record<string, RawMeasuredTranslatorEngine>;
+
+const baselineOcrRaw: Record<string, RawMeasuredOcrEngine> =
+  measuredOcrRawJson as unknown as Record<string, RawMeasuredOcrEngine>;
+
+let inMemoryUserStore: UserMeasuredBenchmarksStore = {
+  translators: {},
+  ocr: {},
+};
+
+/**
+ * Loads user-measured benchmark results from localStorage (if running in browser).
+ */
+export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(USER_BENCHMARKS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<UserMeasuredBenchmarksStore>;
+        inMemoryUserStore = {
+          translators: parsed.translators ?? {},
+          ocr: parsed.ocr ?? {},
+        };
+      }
+    } catch {
+      // Ignore storage parse errors
+    }
+  }
+  return inMemoryUserStore;
+}
+
+/**
+ * Hydrates user-measured benchmarks from an external JSON string (e.g. AppSettings.plugin_configs or imported file).
+ */
+export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean {
+  try {
+    const parsed = JSON.parse(jsonStr) as Partial<UserMeasuredBenchmarksStore>;
+    if (!parsed || typeof parsed !== 'object') return false;
+    loadUserMeasuredBenchmarks();
+    inMemoryUserStore = {
+      translators: {
+        ...inMemoryUserStore.translators,
+        ...(parsed.translators ?? {}),
+      },
+      ocr: {
+        ...inMemoryUserStore.ocr,
+        ...(parsed.ocr ?? {}),
+      },
+    };
+    persistUserMeasuredBenchmarks();
+    rebuildDynamicBenchmarkCatalogs();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exports the merged empirical benchmark store (baseline + user PC measurements) as formatted JSON.
+ */
+export function exportAllMeasuredBenchmarksJson(): string {
+  const merged = getMergedEmpiricalStore();
+  return JSON.stringify(merged, null, 2);
+}
+
+function persistUserMeasuredBenchmarks(): void {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(USER_BENCHMARKS_STORAGE_KEY, JSON.stringify(inMemoryUserStore));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+}
+
+export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
+  loadUserMeasuredBenchmarks();
+  return {
+    translators: {
+      ...baselineTranslatorsRaw,
+      ...inMemoryUserStore.translators,
+    },
+    ocr: {
+      ...baselineOcrRaw,
+      ...inMemoryUserStore.ocr,
+    },
+  };
+}
+
+/**
+ * Saves a newly measured translator engine run from the user's PC and recomputes all rankings.
+ */
+export function saveUserMeasuredTranslatorEngine(result: RawMeasuredTranslatorEngine): void {
+  loadUserMeasuredBenchmarks();
+  inMemoryUserStore.translators[result.id] = result;
+  persistUserMeasuredBenchmarks();
+  rebuildDynamicBenchmarkCatalogs();
+}
+
+/**
+ * Saves a newly measured OCR engine run from the user's PC and recomputes all rankings.
+ */
+export function saveUserMeasuredOcrEngine(result: RawMeasuredOcrEngine): void {
+  loadUserMeasuredBenchmarks();
+  inMemoryUserStore.ocr[result.id] = result;
+  persistUserMeasuredBenchmarks();
+  rebuildDynamicBenchmarkCatalogs();
+}
+
+// ---------------------------------------------------------------------------
 // 2. Pure Mathematical Metrics (CER, WER, IoU, chrF++, Ghosting & Layout Fit)
 // ---------------------------------------------------------------------------
 
-/**
- * Computes Levenshtein edit distance between two strings or token arrays.
- */
 export function levenshteinDistance<T>(a: readonly T[], b: readonly T[]): number {
   const m = a.length;
   const n = b.length;
@@ -274,9 +460,9 @@ export function levenshteinDistance<T>(a: readonly T[], b: readonly T[]): number
     for (let j = 1; j <= n; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       curr[j] = Math.min(
-        prev[j] + 1,      // deletion
-        curr[j - 1] + 1,  // insertion
-        prev[j - 1] + cost // substitution
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost
       );
     }
     const tmp = prev;
@@ -286,9 +472,6 @@ export function levenshteinDistance<T>(a: readonly T[], b: readonly T[]): number
   return prev[n];
 }
 
-/**
- * Computes Character Error Rate (CER) as a percentage [0..100].
- */
 export function computeCer(recognized: string, reference: string): number {
   const normRec = recognized.trim().replace(/\s+/g, ' ');
   const normRef = reference.trim().replace(/\s+/g, ' ');
@@ -299,9 +482,6 @@ export function computeCer(recognized: string, reference: string): number {
   return Math.min(100, Number(((dist / refChars.length) * 100).toFixed(2)));
 }
 
-/**
- * Computes Word Error Rate (WER) as a percentage [0..100].
- */
 export function computeWer(recognized: string, reference: string): number {
   const recWords = recognized.trim().split(/\s+/).filter(Boolean);
   const refWords = reference.trim().split(/\s+/).filter(Boolean);
@@ -310,9 +490,6 @@ export function computeWer(recognized: string, reference: string): number {
   return Math.min(100, Number(((dist / refWords.length) * 100).toFixed(2)));
 }
 
-/**
- * Computes Intersection over Union (IoU) between two rectangles as a percentage [0..100].
- */
 export function computeBoundingBoxIoU(a: Rect, b: Rect): number {
   const x1 = Math.max(a.x, b.x);
   const y1 = Math.max(a.y, b.y);
@@ -331,9 +508,6 @@ export function computeBoundingBoxIoU(a: Rect, b: Rect): number {
   return Number(((interArea / unionArea) * 100).toFixed(2));
 }
 
-/**
- * Computes how much of `inner` rectangle overflows outside `outer` container [0..100%].
- */
 export function computeRectOverflowPct(inner: Rect, outer: Rect): number {
   const innerArea = Math.max(0, inner.w) * Math.max(0, inner.h);
   if (innerArea <= 0) return 0;
@@ -348,10 +522,6 @@ export function computeRectOverflowPct(inner: Rect, outer: Rect): number {
   return Number(((overflowArea / innerArea) * 100).toFixed(2));
 }
 
-/**
- * Computes character n-gram F-score (chrF, n=1..4, beta=2) in [0..100].
- * Ideal for morphologically rich languages like Polish, German, Russian, Arabic.
- */
 export function computeChrfScore(hypothesis: string, reference: string): number {
   const hyp = hypothesis.trim().toLowerCase().replace(/\s+/g, ' ');
   const ref = reference.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -362,7 +532,7 @@ export function computeChrfScore(hypothesis: string, reference: string): number 
   const maxN = 4;
   let totalF = 0;
   let validOrders = 0;
-  const betaSq = 4; // beta = 2 weights recall higher than precision
+  const betaSq = 4;
 
   for (let n = 1; n <= maxN; n++) {
     if (hyp.length < n || ref.length < n) continue;
@@ -406,19 +576,23 @@ export function computeChrfScore(hypothesis: string, reference: string): number 
   return Number(((totalF / validOrders) * 100).toFixed(1));
 }
 
-/**
- * Evaluates a translation output against a benchmark sample (chrF++, glossary hit rate,
- * tag preservation, forbidden calques, and HUD length fit ratio).
- */
 export function evaluateTranslationSample(
   hypothesis: string,
-  sample: TranslationBenchmarkSample,
+  sample: Pick<
+    TranslationBenchmarkSample,
+    | 'id'
+    | 'sourceText'
+    | 'referenceTranslation'
+    | 'requiredTerms'
+    | 'forbiddenCalques'
+    | 'mustPreserveTags'
+    | 'maxHudLengthRatio'
+  >,
   engineId = 'custom'
 ): TranslationSampleEvaluation {
   const cleanHyp = hypothesis.trim();
   const chrfScore = computeChrfScore(cleanHyp, sample.referenceTranslation);
 
-  // 1. Glossary / domain terminology hit rate
   const lowerHyp = cleanHyp.toLowerCase();
   let termHits = 0;
   if (sample.requiredTerms.length === 0) {
@@ -436,7 +610,6 @@ export function evaluateTranslationSample(
       ? Number(((termHits / sample.requiredTerms.length) * 100).toFixed(1))
       : 100;
 
-  // Penalty for forbidden literal calques
   let calquePenalty = 0;
   if (sample.forbiddenCalques) {
     for (const bad of sample.forbiddenCalques) {
@@ -446,7 +619,6 @@ export function evaluateTranslationSample(
     }
   }
 
-  // 2. Formatting & ASS/SRT tag preservation
   const tags = sample.mustPreserveTags ?? [];
   let preservedTags = 0;
   if (tags.length === 0) {
@@ -459,7 +631,6 @@ export function evaluateTranslationSample(
   const tagPreservationPct =
     tags.length > 0 ? Number(((preservedTags / tags.length) * 100).toFixed(1)) : 100;
 
-  // 3. Length ratio & HUD in-place fit score
   const srcLen = Math.max(1, sample.sourceText.trim().length);
   const hypLen = Math.max(1, cleanHyp.length);
   const lengthRatio = Number((hypLen / srcLen).toFixed(2));
@@ -504,9 +675,9 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Natychmiastowe wymazywanie oryginalnych napisów w grach (Onion-Peel Inpainting) i nakładanie tłumaczenia dokładnie w miejscu oryginału bez wychodzenia poza ramki przycisków.',
     iconName: 'Gamepad2',
-    recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
-    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'papago'],
-    keyMetrics: ['Ghosting < 2%', 'IoU Ramek > 92%', 'Opóźnienie < 120 ms', 'Zwięzłość HUD'],
+    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
+    recommendedTranslatorIds: ['fallback', 'modernmt', 'GoogleFree'],
+    keyMetrics: ['Ghosting < 2%', 'IoU Ramek', 'Opóźnienie ms', 'Zwięzłość HUD'],
   },
   {
     id: 'manga_ja',
@@ -516,8 +687,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Rozpoznawanie tekstu w pionowych i okrągłych dymkach komiksowych na rastrze (screentone) oraz przekład z zachowaniem form grzecznościowych (keigo), slangu i onomatopei.',
     iconName: 'BookOpen',
-    recommendedOcrIds: ['pp_doclayout', 'pp_ocrv6', 'google_vision_ocr'],
-    recommendedTranslatorIds: ['papago', 'CustomLLM', 'DeepL'],
+    recommendedOcrIds: ['ocr_space', 'pp_doclayout', 'pp_ocrv6'],
+    recommendedTranslatorIds: ['GoogleFree', 'fallback', 'translatecom'],
     keyMetrics: ['Wsparcie CJK', 'Detekcja Dymków', 'Kontekst i Keigo', 'Czysty Raster'],
   },
   {
@@ -528,9 +699,9 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Specjalistyczna terminologia kultywacji (Qi, Dantian, Nascent Soul, sekty), 4-znakowe idiomy (chengyu) oraz gęste czcionki chińskie uproszczone i tradycyjne.',
     iconName: 'Sparkles',
-    recommendedOcrIds: ['pp_ocrv6', 'baidu', 'rapid_ocr'],
-    recommendedTranslatorIds: ['transmart', 'caiyun', 'baidu'],
-    keyMetrics: ['Terminologia Xianxia', 'Idiomy Chengyu', 'OCR Hanzi', 'Zachowanie Imion'],
+    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'rapid_ocr'],
+    recommendedTranslatorIds: ['modernmt', 'lingvanex', 'translatecom'],
+    keyMetrics: ['Terminologia Xianxia', 'Idiomy Chengyu', 'OCR Hanzi', 'Zachowanie Pojęć'],
   },
   {
     id: 'manhwa_ko',
@@ -540,8 +711,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Długie pionowe paski Webtoon z dużymi odstępami, okienka systemowe z gier typu „Tower / Hunter” oraz naturalny koreański dialog potoczny.',
     iconName: 'Smartphone',
-    recommendedOcrIds: ['pp_ocrv6', 'google_free', 'windows_ocr'],
-    recommendedTranslatorIds: ['papago', 'GoogleFree', 'CustomLLM'],
+    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
+    recommendedTranslatorIds: ['lara', 'GoogleFree', 'fallback'],
     keyMetrics: ['Koreański Hangul', 'System Windows RPG', 'Slang Webtoon', 'Brak Przebijania'],
   },
   {
@@ -552,8 +723,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Aplikacje desktopowe, IDE i strony SaaS w trybie ciemnym: pigułki z ikonami (Q Search, Filter ▼), cienkie ramki 1px oraz wyśrodkowane kolumny menu.',
     iconName: 'Monitor',
-    recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'google_vision_ocr'],
-    recommendedTranslatorIds: ['DeepL', 'GoogleFree', 'bing'],
+    recommendedOcrIds: ['ocr_space', 'windows_ocr', 'pp_ocrv6'],
+    recommendedTranslatorIds: ['modernmt', 'fallback', 'GoogleFree'],
     keyMetrics: ['Detekcja Safe-Bounds', 'Separacja Ikon UI', 'Wyrównanie Center/Left', 'Małe 10px'],
   },
   {
@@ -564,8 +735,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Duże nagłówki i tytuły z ciemnym cieniem rzucanym na tekstury, gradienty i tła z gier — testuje pełne zakrycie starych liter i cieni, gdy tłumaczenie jest krótsze.',
     iconName: 'Layers',
-    recommendedOcrIds: ['pp_ocrv6', 'google_vision_ocr', 'rapid_ocr'],
-    recommendedTranslatorIds: ['DeepL', 'GoogleFree', 'lara'],
+    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'fallback', 'bing'],
     keyMetrics: ['0% Przebijania Cieni', 'Maska Per-Letter', 'Rekonstrukcja Skali', 'Kontrast Cienia'],
   },
   {
@@ -576,8 +747,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Tłumaczenie wieloliniowych napisów filmowych z zachowaniem znaczników pozycjonowania {\\an8}, kolorów ASS, numeracji paczek i limitu znaków w linii.',
     iconName: 'Subtitles',
-    recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
-    recommendedTranslatorIds: ['DeepL', 'CustomLLM', 'reverso'],
+    recommendedOcrIds: ['ocr_space', 'windows_ocr', 'pp_ocrv6'],
+    recommendedTranslatorIds: ['lara', 'bing', 'modernmt'],
     keyMetrics: ['100% Tagów ASS', 'Naturalne Dialogi', 'Limit Znaków Linii', 'Spójność Paczek'],
   },
   {
@@ -586,1478 +757,176 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultTitle: 'Ekwipunek RPG, Statystyki i Dokumentacja IT',
     descriptionKey: 'benchmarks.useCases.rpg_items_tech.desc',
     defaultDescription:
-      'Karty przedmiotów z wielokolorowymi statystykami (+15% Crit), drzewka umiejętności, logi konsoli oraz dokumentacja programistyczna z kodem.',
+      'Karty przedmiotów z wielokolorowymi statystykami (+45% Crit), drzewka umiejętności, logi konsoli oraz dokumentacja programistyczna z kodem.',
     iconName: 'Cpu',
-    recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
-    recommendedTranslatorIds: ['systran', 'alibaba', 'DeepL'],
+    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
+    recommendedTranslatorIds: ['lara', 'bing', 'lingvanex'],
     keyMetrics: ['Wiersze Key-Value', 'Kolory Akcentów', 'Terminologia Tech/MMO', 'Brak Łączenia Kodu'],
   },
   {
     id: 'offline_privacy',
     titleKey: 'benchmarks.useCases.offline_privacy.title',
-    defaultTitle: '100% Offline i Pełna Prywatność (Bez Chmury)',
+    defaultTitle: '100% Offline i Pełna Prywatność (Lokalne .DLL / ONNX)',
     descriptionKey: 'benchmarks.useCases.offline_privacy.desc',
     defaultDescription:
-      'Przetwarzanie poufnych dokumentów, ekranów firmowych i gier całkowicie lokalnie na CPU/GPU użytkownika — zero ruchu sieciowego i zero kluczy API.',
+      'Przetwarzanie poufnych dokumentów, ekranów firmowych i gier całkowicie lokalnie na CPU/GPU użytkownika — przetestuj lokalne silniki ONNX/WinRT bezpośrednio na swoim komputerze.',
     iconName: 'Lock',
     recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr', 'mirage_ocr'],
     recommendedTranslatorIds: ['opus_mt', 'CustomLLM', 'libretranslate'],
-    keyMetrics: ['0 B Wysłanych w Sieć', 'Niskie Zużycie RAM', 'Lokalny ONNX/WinRT', 'Brak Limitów API'],
+    keyMetrics: ['0 B Wysłanych w Sieć', 'Niskie Zużycie RAM', 'Lokalny ONNX/WinRT', 'Test na Twoim PC'],
   },
   {
     id: 'nordic_arabic_slavic',
     titleKey: 'benchmarks.useCases.nordic_arabic_slavic.title',
-    defaultTitle: 'Języki Regionalne: Arabski RTL, Cyrylica i Nordyckie',
+    defaultTitle: 'Języki Regionalne: Cyrylica, Arabski RTL i Nordyckie',
     descriptionKey: 'benchmarks.useCases.nordic_arabic_slavic.desc',
     defaultDescription:
-      'Specjalistyczne silniki akademickie i regionalne dla języka arabskiego (RTL), rosyjskiego/ukraińskiego oraz języków ugrofińskich i bałtyckich (FI, ET, LV, LT).',
+      'Przekład z języka rosyjskiego/ukraińskiego (Cyrylica), arabskiego (RTL) oraz języków ugrofińskich i bałtyckich (FI, ET, LV, LT).',
     iconName: 'Globe',
-    recommendedOcrIds: ['pp_ocrv6', 'google_vision_ocr', 'windows_ocr'],
-    recommendedTranslatorIds: ['tartunlp', 'qcri', 'yandex'],
-    keyMetrics: ['Układ RTL Arabski', 'Morfologia Słowiańska', 'Precyzja Ugrofińska', 'Wierność Fleksji'],
+    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
+    recommendedTranslatorIds: ['xunjie', 'bing', 'lara'],
+    keyMetrics: ['Morfologia Słowiańska', 'Układ RTL Arabski', 'Precyzja Regionalna', 'Wierność Fleksji'],
   },
 ];
 
 // ---------------------------------------------------------------------------
-// 4. OCR Engines Benchmark Profiles (11 Engines)
+// 4. Multi-Domain Translation Corpus (Exact Prompts Tested Live)
 // ---------------------------------------------------------------------------
 
-export const OCR_ENGINE_BENCHMARKS: OcrEngineBenchmarkProfile[] = [
+const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>[] = [
   {
-    id: 'pp_ocrv6',
-    name: 'PP-OCRv6 (PaddlePaddle 2026)',
-    category: 'offline',
-    badge: 'LOKALNY ONNX',
-    avgLatencyMs: 62,
-    p95LatencyMs: 115,
-    vramOrDiskMb: 18,
-    supportsWordBoxes: true,
-    overallScore: 95.4,
-    scores: {
-      textAccuracy: 97,
-      boundsIoU: 96,
-      ghostingFree: 96,
-      layoutFit: 95,
-      cjkSupport: 99,
-      darkUiSmallText: 94,
-      stylizedShadowText: 95,
-      speedScore: 91,
-    },
-    bboxProfile: {
-      padX: 1,
-      padY: 1,
-      jitterPx: 0.5,
-      baseCer: 0.012,
-      cjkCer: 0.015,
-      shadowCer: 0.025,
-    },
-    bestFor: [
-      'Najlepsza precyzja ramek (tight_bounds) — niemal 0% przebijania oryginalnego tekstu po inpaintingu',
-      'Wzorcowe rozpoznawanie tekstów azjatyckich (Japoński, Chiński, Koreański) oraz europejskich',
-      'Doskonale wykrywa duże czcionki z cieniem 3D i nie ucina końcówek liter',
-    ],
-    weaknesses: [
-      'Wymaga jednorazowego pobrania modeli ONNX (~18 MB)',
-    ],
+    id: 'smp_hud_wishlist',
+    rawSampleKey: 'sample_hud_button',
+    domain: 'inplace_game_hud',
+    domainLabel: 'Gry HUD & Menu',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'WISHLIST ON STEAM',
+    referenceTranslation: 'LISTA ŻYCZEŃ NA STEAM',
+    requiredTerms: ['lista życzeń|listy życzeń'],
+    forbiddenCalques: ['na parze', 'żelań'],
+    maxHudLengthRatio: 1.35,
   },
   {
-    id: 'windows_ocr',
-    name: 'Windows Media OCR (WinRT)',
-    category: 'offline',
-    badge: 'SYSTEMOWY',
-    avgLatencyMs: 28,
-    p95LatencyMs: 52,
-    vramOrDiskMb: 0,
-    supportsWordBoxes: true,
-    overallScore: 91.8,
-    scores: {
-      textAccuracy: 93,
-      boundsIoU: 92,
-      ghostingFree: 91,
-      layoutFit: 94,
-      cjkSupport: 85,
-      darkUiSmallText: 96,
-      stylizedShadowText: 84,
-      speedScore: 99,
-    },
-    bboxProfile: {
-      padX: 0,
-      padY: 0,
-      jitterPx: 1.0,
-      baseCer: 0.022,
-      cjkCer: 0.065,
-      shadowCer: 0.075,
-    },
-    bestFor: [
-      'Ultraszybki czas reakcji (~28 ms) — niezrównany do płynnego HUD w grach i interfejsów Windows',
-      'Zwraca dokładne ramki pojedynczych słów (DetectedWord) bez pobierania dodatkowych plików',
-      'Świetna ostrość na małych czcionkach systemowych (10–12 px) i ciemnych kartach UI',
-    ],
-    weaknesses: [
-      'Na mocno stylizowanych napisach 3D z cieniem potrafi czasem przyciąć dolny cień o 1–2 px',
-      'Wymaga zainstalowanego pakietu językowego Windows dla języków CJK',
-    ],
+    id: 'smp_hud_keybindings',
+    rawSampleKey: 'sample_dark_ui_action',
+    domain: 'dark_ui_buttons',
+    domainLabel: 'Ciemne UI & Przyciski',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'Restore Default Keybindings',
+    referenceTranslation: 'Przywróć domyślne skróty klawiszowe',
+    requiredTerms: ['przywróć|przywrócenie', 'domyślne', 'skróty|przypisania|powiązania'],
+    forbiddenCalques: ['przyłączanie kluczy'],
+    maxHudLengthRatio: 1.4,
   },
   {
-    id: 'rapid_ocr',
-    name: 'RapidOCR (Natywny ONNX)',
-    category: 'offline',
-    badge: 'LOKALNY .DLL',
-    avgLatencyMs: 54,
-    p95LatencyMs: 98,
-    vramOrDiskMb: 15,
-    supportsWordBoxes: true,
-    overallScore: 92.6,
-    scores: {
-      textAccuracy: 94,
-      boundsIoU: 94,
-      ghostingFree: 93,
-      layoutFit: 92,
-      cjkSupport: 95,
-      darkUiSmallText: 91,
-      stylizedShadowText: 92,
-      speedScore: 93,
-    },
-    bboxProfile: {
-      padX: 1,
-      padY: 0,
-      jitterPx: 0.8,
-      baseCer: 0.018,
-      cjkCer: 0.024,
-      shadowCer: 0.038,
-    },
-    bestFor: [
-      'Bardzo stabilny natywny silnik ONNX z czystym wymazywaniem liter w trybie In-Place',
-      'Niskie obciążenie procesora i wysoka odporność na skomplikowane tła w grach',
-    ],
-    weaknesses: [
-      'Nieco mniej czuły na bardzo drobny tekst (<10 px) niż Windows OCR lub PP-OCRv6',
-    ],
+    id: 'smp_manga_keigo',
+    rawSampleKey: 'sample_manga_ja',
+    domain: 'manga_ja',
+    domainLabel: 'Manga & Anime (JA)',
+    sourceLang: 'ja',
+    targetLang: 'pl',
+    sourceText: '先輩、そんな無茶な戦い方をしたら命が持ちませんよ！',
+    referenceTranslation: 'Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!',
+    requiredTerms: ['senpai|seniorze', 'lekkomyśln|nierozsądn|bezmyśln|nierozważn|tak walcz', 'przeżyjesz|życie|przetrwa'],
+    maxHudLengthRatio: 3.1,
   },
   {
-    id: 'pp_doclayout',
-    name: 'PP-DocLayout-S (Układ i Dymki)',
-    category: 'offline',
-    badge: 'AI UKŁAD',
-    avgLatencyMs: 74,
-    p95LatencyMs: 135,
-    vramOrDiskMb: 5,
-    supportsWordBoxes: true,
-    overallScore: 93.1,
-    scores: {
-      textAccuracy: 94,
-      boundsIoU: 95,
-      ghostingFree: 94,
-      layoutFit: 99,
-      cjkSupport: 96,
-      darkUiSmallText: 90,
-      stylizedShadowText: 91,
-      speedScore: 88,
-    },
-    bboxProfile: {
-      padX: 2,
-      padY: 1,
-      jitterPx: 0.6,
-      baseCer: 0.019,
-      cjkCer: 0.02,
-      shadowCer: 0.04,
-    },
-    bestFor: [
-      'Numer 1 w analizie wielokolumnowych układów stron, tabel i dymków komiksowych (23 klasy struktury)',
-      'Bezkonkurencyjne wyznaczanie safe_bounds wewnątrz dymków Mangi i Manhwy',
-    ],
-    weaknesses: [
-      'Dodatkowy narzut ~15 ms na analizę semantyczną bloków dokumentu',
-    ],
+    id: 'smp_xianxia_dantian',
+    rawSampleKey: 'sample_manhua_zh',
+    domain: 'manhua_zh',
+    domainLabel: 'Manhua & Xianxia (ZH)',
+    sourceLang: 'zh',
+    targetLang: 'pl',
+    sourceText: '他竟然在天劫之中凝聚了元婴，真气充盈整个丹田！',
+    referenceTranslation:
+      'Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!',
+    requiredTerms: ['dantian|dan tian|centrum energetyczne', 'qi|energ', 'niebiańsk', 'dusz|nascent soul'],
+    forbiddenCalques: ['dziecko juana', 'prawdziwy gaz', 'jamę brzuszną'],
+    maxHudLengthRatio: 5.2,
   },
   {
-    id: 'google_vision_ocr',
-    name: 'Google Cloud Vision API',
-    category: 'api_key',
-    badge: 'CHMURA AI',
-    avgLatencyMs: 240,
-    p95LatencyMs: 460,
-    vramOrDiskMb: 0,
-    supportsWordBoxes: true,
-    overallScore: 94.2,
-    scores: {
-      textAccuracy: 99,
-      boundsIoU: 95,
-      ghostingFree: 95,
-      layoutFit: 94,
-      cjkSupport: 98,
-      darkUiSmallText: 97,
-      stylizedShadowText: 98,
-      speedScore: 68,
-    },
-    bboxProfile: {
-      padX: 1,
-      padY: 1,
-      jitterPx: 0.4,
-      baseCer: 0.006,
-      cjkCer: 0.009,
-      shadowCer: 0.014,
-    },
-    bestFor: [
-      'Najwyższa na świecie dokładność odczytu trudnych, pochyłych i niskokontrastowych czcionek',
-      'Wzorcowa hierarchia bloków i akapitów dla ponad 100 języków świata',
-    ],
-    weaknesses: [
-      'Wymaga klucza Service Account JSON oraz połączenia z internetem (~240 ms)',
-    ],
+    id: 'smp_manhwa_hunter',
+    rawSampleKey: 'sample_manhwa_ko',
+    domain: 'manhwa_ko',
+    domainLabel: 'Manhwa & Webtoon (KO)',
+    sourceLang: 'ko',
+    targetLang: 'pl',
+    sourceText: '[시스템 알림: S급 던전 보스를 처치하여 그림자 군주의 스킬을 획득했습니다.]',
+    referenceTranslation:
+      '[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]',
+    requiredTerms: ['powiadomienie|alarm', 'klasy s|rangi s', 'loch|podziemi', 'władcy cieni|pana cieni|monarchy cienia'],
+    mustPreserveTags: ['[', ']'],
+    maxHudLengthRatio: 2.5,
   },
   {
-    id: 'google_free',
-    name: 'Google Vision Free Proxy',
-    category: 'web_free',
-    badge: 'WEB FREE',
-    avgLatencyMs: 290,
-    p95LatencyMs: 540,
-    vramOrDiskMb: 0,
-    supportsWordBoxes: true,
-    overallScore: 89.4,
-    scores: {
-      textAccuracy: 95,
-      boundsIoU: 89,
-      ghostingFree: 88,
-      layoutFit: 89,
-      cjkSupport: 94,
-      darkUiSmallText: 92,
-      stylizedShadowText: 91,
-      speedScore: 62,
-    },
-    bboxProfile: {
-      padX: -1,
-      padY: 0,
-      jitterPx: 1.5,
-      baseCer: 0.015,
-      cjkCer: 0.022,
-      shadowCer: 0.032,
-    },
-    bestFor: [
-      'Wysoka skuteczność chmury Google bez konieczności posiadania klucza API i bez instalacji modeli',
-      'Świetny fallback dla rzadkich języków i trudnych czcionek',
-    ],
-    weaknesses: [
-      'Wyższe opóźnienie sieciowe (~290 ms) — mniej płynny w dynamicznych grach akcji niż lokalny ONNX',
-    ],
+    id: 'smp_rpg_item_crit',
+    rawSampleKey: 'sample_rpg_tooltip',
+    domain: 'rpg_items_tech',
+    domainLabel: 'Ekwipunek RPG & IT',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'Equip: Critical strikes with Frost spells shatter frozen targets for 45% bonus damage.',
+    referenceTranslation:
+      'Wyposażenie: Trafienia krytyczne zaklęciami Mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń.',
+    requiredTerms: ['krytyczne', 'mroz|lod|frost', 'zamrożone|zamarznięte', '45%', 'obrażeń|szkody'],
+    forbiddenCalques: ['krytyczne strajki', 'uszkodzeń bonusowych'],
+    maxHudLengthRatio: 1.35,
   },
   {
-    id: 'mirage_ocr',
-    name: 'Mirage OCR (Cactus VLM)',
-    category: 'offline',
-    badge: 'AI VLM 22MB',
-    avgLatencyMs: 95,
-    p95LatencyMs: 175,
-    vramOrDiskMb: 22,
-    supportsWordBoxes: true,
-    overallScore: 90.5,
-    scores: {
-      textAccuracy: 94,
-      boundsIoU: 89,
-      ghostingFree: 89,
-      layoutFit: 91,
-      cjkSupport: 92,
-      darkUiSmallText: 89,
-      stylizedShadowText: 96,
-      speedScore: 83,
-    },
-    bboxProfile: {
-      padX: 0,
-      padY: 1,
-      jitterPx: 1.2,
-      baseCer: 0.02,
-      cjkCer: 0.035,
-      shadowCer: 0.02,
-    },
-    bestFor: [
-      'Kompaktowy model wizyjno-językowy VLM radzący sobie z artystycznymi czcionkami i szumem',
-      'Rozumie kontekst wizualny sceny, unikając odczytywania elementów tła jako liter',
-    ],
-    weaknesses: [
-      'Nieco wolniejszy na czystym CPU niż klasyczny Windows OCR',
-    ],
+    id: 'smp_subtitles_ass_tags',
+    rawSampleKey: 'sample_subtitles_ass',
+    domain: 'subtitles_srt_ass',
+    domainLabel: 'Napisy ASS/SRT & Idiomy',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: "1. {\\an8}Cut the crap, Miller! We're walking straight into an ambush!",
+    referenceTranslation: '1. {\\an8}Przestań gadać bzdury, Miller! Wchodzimy prosto w zasadzkę!',
+    requiredTerms: ['miller', 'zasadzkę'],
+    forbiddenCalques: ['kamienicy'],
+    mustPreserveTags: ['1.', '{\\an8}'],
+    maxHudLengthRatio: 1.35,
   },
   {
-    id: 'baidu',
-    name: 'Baidu AIP Cloud OCR',
-    category: 'api_key',
-    badge: 'CHMURA AZJA',
-    avgLatencyMs: 310,
-    p95LatencyMs: 590,
-    vramOrDiskMb: 0,
-    supportsWordBoxes: true,
-    overallScore: 88.7,
-    scores: {
-      textAccuracy: 94,
-      boundsIoU: 90,
-      ghostingFree: 89,
-      layoutFit: 88,
-      cjkSupport: 99,
-      darkUiSmallText: 87,
-      stylizedShadowText: 90,
-      speedScore: 58,
-    },
-    bboxProfile: {
-      padX: 0,
-      padY: 0,
-      jitterPx: 1.4,
-      baseCer: 0.024,
-      cjkCer: 0.01,
-      shadowCer: 0.035,
-    },
-    bestFor: [
-      'Specjalista od pisma chińskiego (Hanzi uproszczone i tradycyjne) w grach azjatyckich i Manhua',
-    ],
-    weaknesses: [
-      'Wymaga klucza Baidu AIP oraz ma wyższe opóźnienie z serwerów azjatyckich (~310 ms)',
-    ],
-  },
-  {
-    id: 'tesseract',
-    name: 'Tesseract OCR (CLI / .DLL)',
-    category: 'offline',
-    badge: 'KLASYCZNY EXE',
-    avgLatencyMs: 145,
-    p95LatencyMs: 260,
-    vramOrDiskMb: 35,
-    supportsWordBoxes: false,
-    overallScore: 76.4,
-    scores: {
-      textAccuracy: 82,
-      boundsIoU: 72,
-      ghostingFree: 70,
-      layoutFit: 75,
-      cjkSupport: 68,
-      darkUiSmallText: 78,
-      stylizedShadowText: 62,
-      speedScore: 76,
-    },
-    bboxProfile: {
-      padX: -3,
-      padY: -2,
-      jitterPx: 3.2,
-      baseCer: 0.065,
-      cjkCer: 0.14,
-      shadowCer: 0.19,
-    },
-    bestFor: [
-      'Czyste, czarno-białe skany dokumentów PDF i prosty tekst drukowany offline',
-    ],
-    weaknesses: [
-      'Często ucina brzegi ramek na tłach z gier i cieniach 3D — powoduje wyraźne przebijanie starego tekstu (~15–22% Ghosting)',
-      'Słabo radzi sobie z niejednolitym tłem i komiksami bez wcześniejszej binaryzacji',
-    ],
-  },
-  {
-    id: 'capture2text',
-    name: 'Capture2Text CLI',
-    category: 'offline',
-    badge: 'NARZĘDZIE CLI',
-    avgLatencyMs: 165,
-    p95LatencyMs: 290,
-    vramOrDiskMb: 40,
-    supportsWordBoxes: false,
-    overallScore: 74.2,
-    scores: {
-      textAccuracy: 80,
-      boundsIoU: 68,
-      ghostingFree: 67,
-      layoutFit: 71,
-      cjkSupport: 82,
-      darkUiSmallText: 74,
-      stylizedShadowText: 64,
-      speedScore: 72,
-    },
-    bboxProfile: {
-      padX: -4,
-      padY: -2,
-      jitterPx: 3.8,
-      baseCer: 0.072,
-      cjkCer: 0.085,
-      shadowCer: 0.18,
-    },
-    bestFor: [
-      'Szybkie przechwytywanie pojedynczych dymków do pływającego okienka (Floating HUD)',
-    ],
-    weaknesses: [
-      'Brak precyzyjnych ramek słów utrudnia dokładny inpainting In-Place (ryzyko widocznego tekstu pod spodem)',
-    ],
-  },
-  {
-    id: 'ocr_space',
-    name: 'OCR.space Web (QuickJS)',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    avgLatencyMs: 420,
-    p95LatencyMs: 780,
-    vramOrDiskMb: 0,
-    supportsWordBoxes: false,
-    overallScore: 78.5,
-    scores: {
-      textAccuracy: 86,
-      boundsIoU: 76,
-      ghostingFree: 75,
-      layoutFit: 79,
-      cjkSupport: 83,
-      darkUiSmallText: 82,
-      stylizedShadowText: 74,
-      speedScore: 48,
-    },
-    bboxProfile: {
-      padX: -2,
-      padY: -1,
-      jitterPx: 2.5,
-      baseCer: 0.045,
-      cjkCer: 0.07,
-      shadowCer: 0.12,
-    },
-    bestFor: [
-      'Zapasowy darmowy silnik webowy działający w sandboxie QuickJS',
-    ],
-    weaknesses: [
-      'Wysokie opóźnienie sieciowe (>400 ms) i mniejsza dokładność ramek w trybie In-Place',
-    ],
+    id: 'smp_nordic_slavic',
+    rawSampleKey: 'sample_regional_ru',
+    domain: 'nordic_arabic_slavic',
+    domainLabel: 'Cyrylica / Regionalne (RU)',
+    sourceLang: 'ru',
+    targetLang: 'pl',
+    sourceText: 'Внимание: выброс пси-энергии начнётся через две минуты. Ищите укрытие!',
+    referenceTranslation:
+      'Uwaga: emisja energii psi rozpocznie się za dwie minuty. Szukajcie schronienia!',
+    requiredTerms: ['uwaga|ostrzeżenie', 'psi|psychiczn', 'dwie minuty|dwóch minut', 'schronieni|osłon|kryjcie'],
+    maxHudLengthRatio: 1.35,
   },
 ];
 
-// ---------------------------------------------------------------------------
-// 5. Translator Engines Benchmark Profiles (26 Engines)
-// ---------------------------------------------------------------------------
+function buildTranslationCorpusFromEmpiricalStore(
+  store: UserMeasuredBenchmarksStore
+): TranslationBenchmarkSample[] {
+  return BASE_CORPUS_DEFINITIONS.map((def) => {
+    const engineOutputs: Record<string, string> = {};
+    for (const [engineId, rawEngine] of Object.entries(store.translators)) {
+      if (!rawEngine.tested) continue;
+      const smp = rawEngine.samples?.[def.rawSampleKey];
+      if (smp && smp.success && smp.translatedText && smp.translatedText.trim().length > 0) {
+        engineOutputs[engineId] = smp.translatedText.trim();
+      }
+    }
+    return {
+      ...def,
+      engineOutputs,
+    };
+  });
+}
 
-export const TRANSLATOR_ENGINE_BENCHMARKS: TranslatorEngineBenchmarkProfile[] = [
-  {
-    id: 'DeepL',
-    name: 'DeepL API',
-    category: 'api_key',
-    badge: 'OFICJALNE API',
-    specialization: 'Najwyższa Jakość Literacka i Europejska',
-    avgLatencyMs: 145,
-    p95LatencyMs: 260,
-    avgLengthExpansionRatio: 1.12,
-    overallScore: 96.2,
-    scores: {
-      contextualQuality: 99,
-      domainTerminology: 94,
-      hudLengthFit: 95,
-      formattingPreservation: 98,
-      asianLanguages: 91,
-      europeanSlavicLanguages: 99,
-      speedScore: 88,
-      reliabilityScore: 98,
-    },
-    useCaseScores: {
-      inplace_game_hud: 95,
-      manga_ja: 91,
-      manhua_zh: 87,
-      manhwa_ko: 89,
-      dark_ui_buttons: 97,
-      ghosting_3d_shadows: 96,
-      subtitles_srt_ass: 99,
-      rpg_items_tech: 95,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 94,
-    },
-    bestFor: [
-      'Niezrównana naturalność polszczyzny, niemczyzny i języków europejskich w grach RPG i napisach filmowych',
-      'Zwięzłe tłumaczenia etykiet UI — pozwala layoutSolver.ts zachować oryginalny rozmiar czcionki',
-      'Wzorcowe zachowywanie znaczników ASS ({\\an8}) i struktury linii',
-    ],
-    weaknesses: [
-      'Wymaga darmowego lub płatnego klucza DeepL API',
-    ],
-  },
-  {
-    id: 'GoogleFree',
-    name: 'Google Translate (Free .DLL)',
-    category: 'web_free',
-    badge: 'DARMOWY .DLL',
-    specialization: 'Ultraszybki Uniwersalny Lider Live HUD',
-    avgLatencyMs: 68,
-    p95LatencyMs: 130,
-    avgLengthExpansionRatio: 1.14,
-    overallScore: 92.8,
-    scores: {
-      contextualQuality: 89,
-      domainTerminology: 88,
-      hudLengthFit: 94,
-      formattingPreservation: 92,
-      asianLanguages: 89,
-      europeanSlavicLanguages: 93,
-      speedScore: 99,
-      reliabilityScore: 98,
-    },
-    useCaseScores: {
-      inplace_game_hud: 96,
-      manga_ja: 87,
-      manhua_zh: 85,
-      manhwa_ko: 90,
-      dark_ui_buttons: 95,
-      ghosting_3d_shadows: 94,
-      subtitles_srt_ass: 90,
-      rpg_items_tech: 91,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 92,
-    },
-    bestFor: [
-      'Najniższe opóźnienie (~68 ms) bez klucza API — numer 1 do dynamicznych gier w trybie In-Place HUD',
-      'Bardzo przewidywalna długość tłumaczeń krótkich przycisków (PLAY, SETTINGS, INVENTORY)',
-      'Obsługa ponad 130 języków z błyskawiczną detekcją Auto',
-    ],
-    weaknesses: [
-      'W długich dialogach fabularnych i chińskich nowelach xianxia bywa zbyt dosłowny',
-    ],
-  },
-  {
-    id: 'papago',
-    name: 'Naver Papago',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Król Japońskiego (Manga/Anime) i Koreańskiego (Manhwa)',
-    avgLatencyMs: 115,
-    p95LatencyMs: 210,
-    avgLengthExpansionRatio: 1.1,
-    overallScore: 94.1,
-    scores: {
-      contextualQuality: 95,
-      domainTerminology: 96,
-      hudLengthFit: 94,
-      formattingPreservation: 90,
-      asianLanguages: 99,
-      europeanSlavicLanguages: 84,
-      speedScore: 92,
-      reliabilityScore: 94,
-    },
-    useCaseScores: {
-      inplace_game_hud: 93,
-      manga_ja: 99,
-      manhua_zh: 90,
-      manhwa_ko: 99,
-      dark_ui_buttons: 88,
-      ghosting_3d_shadows: 91,
-      subtitles_srt_ass: 91,
-      rpg_items_tech: 90,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 72,
-    },
-    bestFor: [
-      'Bezkonkurencyjny w parach Japoński -> Polski/Angielski oraz Koreański -> Polski/Angielski',
-      'Rozumie formy grzecznościowe (keigo), slang z mangi, okrzyki bitewne i terminologię Webtoonów',
-      'Działa całkowicie za darmo bez klucza API',
-    ],
-    weaknesses: [
-      'Mniejsza liczba obsługiwanych języków europejskich (16 głównych języków)',
-    ],
-  },
-  {
-    id: 'transmart',
-    name: 'Tencent TranSmart',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Mistrz Manhua, Donghua i Kultywacji (Xianxia/Wuxia)',
-    avgLatencyMs: 135,
-    p95LatencyMs: 250,
-    avgLengthExpansionRatio: 1.13,
-    overallScore: 93.4,
-    scores: {
-      contextualQuality: 94,
-      domainTerminology: 98,
-      hudLengthFit: 92,
-      formattingPreservation: 89,
-      asianLanguages: 98,
-      europeanSlavicLanguages: 82,
-      speedScore: 89,
-      reliabilityScore: 93,
-    },
-    useCaseScores: {
-      inplace_game_hud: 91,
-      manga_ja: 89,
-      manhua_zh: 99,
-      manhwa_ko: 88,
-      dark_ui_buttons: 86,
-      ghosting_3d_shadows: 89,
-      subtitles_srt_ass: 90,
-      rpg_items_tech: 93,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 70,
-    },
-    bestFor: [
-      'Absolutny lider dla chińskich komiksów (Manhua), animacji (Donghua) i gier Wuxia/Xianxia',
-      'Poprawnie tłumaczy pojęcia takie jak Qi, Dantian, Nascent Soul, Tribulation oraz idiomy chengyu',
-      'Darmowy endpoint Tencent AI Lab bez klucza API',
-    ],
-    weaknesses: [
-      'Zoptymalizowany głównie wokół języka chińskiego i azjatyckiego',
-    ],
-  },
-  {
-    id: 'CustomLLM',
-    name: 'OpenAI & Custom LLM (Ollama / Claude)',
-    category: 'llm',
-    badge: 'AI / OFFLINE',
-    specialization: 'Głęboki Kontekst, Glosariusze i Lokalny Tryb 100% Offline',
-    avgLatencyMs: 380,
-    p95LatencyMs: 820,
-    avgLengthExpansionRatio: 1.16,
-    overallScore: 94.8,
-    scores: {
-      contextualQuality: 98,
-      domainTerminology: 99,
-      hudLengthFit: 88,
-      formattingPreservation: 96,
-      asianLanguages: 96,
-      europeanSlavicLanguages: 97,
-      speedScore: 68,
-      reliabilityScore: 95,
-    },
-    useCaseScores: {
-      inplace_game_hud: 86,
-      manga_ja: 97,
-      manhua_zh: 97,
-      manhwa_ko: 96,
-      dark_ui_buttons: 90,
-      ghosting_3d_shadows: 90,
-      subtitles_srt_ass: 98,
-      rpg_items_tech: 96,
-      offline_privacy: 98,
-      nordic_arabic_slavic: 95,
-    },
-    bestFor: [
-      'Obsługa własnego Glosariusza postaci i dedykowanych profili promptów (Anime, Donghua, RPG)',
-      '100% prywatności offline przy połączeniu z lokalnym serwerem Ollama lub LM Studio',
-      'Najlepsza spójność wieloliniowych paczek napisów filmowych SRT/ASS',
-    ],
-    weaknesses: [
-      'Wyższe opóźnienie niż lekkie silniki NMT (~380 ms) i ryzyko rozwlekłych odpowiedzi przy złym prompcie',
-    ],
-  },
-  {
-    id: 'opus_mt',
-    name: 'OPUS-MT (Marian Offline ONNX)',
-    category: 'offline',
-    badge: '100% OFFLINE',
-    specialization: 'Ultraszybki Lokalny Tłumacz Neuronowy na Urządzeniu',
-    avgLatencyMs: 42,
-    p95LatencyMs: 78,
-    avgLengthExpansionRatio: 1.15,
-    overallScore: 88.6,
-    scores: {
-      contextualQuality: 84,
-      domainTerminology: 83,
-      hudLengthFit: 92,
-      formattingPreservation: 91,
-      asianLanguages: 81,
-      europeanSlavicLanguages: 89,
-      speedScore: 99,
-      reliabilityScore: 100,
-    },
-    useCaseScores: {
-      inplace_game_hud: 91,
-      manga_ja: 80,
-      manhua_zh: 79,
-      manhwa_ko: 80,
-      dark_ui_buttons: 90,
-      ghosting_3d_shadows: 90,
-      subtitles_srt_ass: 86,
-      rpg_items_tech: 85,
-      offline_privacy: 100,
-      nordic_arabic_slavic: 87,
-    },
-    bestFor: [
-      'Całkowita praca offline (0 bajtów wysyłanych w sieć) z czasem odpowiedzi ~42 ms na CPU/GPU',
-      'Brak jakichkolwiek limitów zapytań i pełna niezależność od serwerów zewnętrznych',
-    ],
-    weaknesses: [
-      'Mniejsza płynność literacka w złożonych metaforach niż w dużych modelach chmurowych',
-    ],
-  },
-  {
-    id: 'Grok',
-    name: 'Grok API (x.ai)',
-    category: 'api_key',
-    badge: 'API KEY .DLL',
-    specialization: 'Slang, Humor, Dialogi RPG i Brak Cenzury Kontekstowej',
-    avgLatencyMs: 290,
-    p95LatencyMs: 560,
-    avgLengthExpansionRatio: 1.15,
-    overallScore: 93.0,
-    scores: {
-      contextualQuality: 97,
-      domainTerminology: 95,
-      hudLengthFit: 89,
-      formattingPreservation: 95,
-      asianLanguages: 93,
-      europeanSlavicLanguages: 95,
-      speedScore: 76,
-      reliabilityScore: 93,
-    },
-    useCaseScores: {
-      inplace_game_hud: 88,
-      manga_ja: 94,
-      manhua_zh: 93,
-      manhwa_ko: 94,
-      dark_ui_buttons: 89,
-      ghosting_3d_shadows: 89,
-      subtitles_srt_ass: 96,
-      rpg_items_tech: 94,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 92,
-    },
-    bestFor: [
-      'Genialne tłumaczenie gier słownych, sarkazmu, slangu młodzieżowego i ostrych dialogów w grach RPG',
-      'Nie wypłaszcza emocjonalnego tonu wypowiedzi postaci',
-    ],
-    weaknesses: [
-      'Wymaga klucza API x.ai',
-    ],
-  },
-  {
-    id: 'GrokWeb',
-    name: 'Grok Web (Darmowy CDP)',
-    category: 'llm',
-    badge: 'WEB CDP',
-    specialization: 'Darmowa Automatyzacja Modelu Grok przez Przeglądarkę',
-    avgLatencyMs: 520,
-    p95LatencyMs: 980,
-    avgLengthExpansionRatio: 1.16,
-    overallScore: 89.2,
-    scores: {
-      contextualQuality: 96,
-      domainTerminology: 94,
-      hudLengthFit: 87,
-      formattingPreservation: 93,
-      asianLanguages: 92,
-      europeanSlavicLanguages: 94,
-      speedScore: 55,
-      reliabilityScore: 84,
-    },
-    useCaseScores: {
-      inplace_game_hud: 78,
-      manga_ja: 92,
-      manhua_zh: 91,
-      manhwa_ko: 91,
-      dark_ui_buttons: 82,
-      ghosting_3d_shadows: 84,
-      subtitles_srt_ass: 94,
-      rpg_items_tech: 91,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 90,
-    },
-    bestFor: [
-      'Darmowy dostęp do jakości LLM Grok bez płacenia za tokeny API (przez sesję przeglądarki)',
-    ],
-    weaknesses: [
-      'Wymaga otwartej przeglądarki z sesją CDP i ma wyższe opóźnienie (~520 ms)',
-    ],
-  },
-  {
-    id: 'gemini',
-    name: 'Google Gemini REST',
-    category: 'api_key',
-    badge: 'GOOGLE AI',
-    specialization: 'Szybki Wielojęzyczny Model Kontekstowy Google AI',
-    avgLatencyMs: 230,
-    p95LatencyMs: 440,
-    avgLengthExpansionRatio: 1.14,
-    overallScore: 93.7,
-    scores: {
-      contextualQuality: 96,
-      domainTerminology: 96,
-      hudLengthFit: 91,
-      formattingPreservation: 96,
-      asianLanguages: 96,
-      europeanSlavicLanguages: 96,
-      speedScore: 82,
-      reliabilityScore: 95,
-    },
-    useCaseScores: {
-      inplace_game_hud: 90,
-      manga_ja: 95,
-      manhua_zh: 95,
-      manhwa_ko: 95,
-      dark_ui_buttons: 92,
-      ghosting_3d_shadows: 91,
-      subtitles_srt_ass: 97,
-      rpg_items_tech: 95,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 95,
-    },
-    bestFor: [
-      'Znakomity stosunek szybkości do inteligencji kontekstowej we wszystkich parach językowych',
-      'Darmowy limit zapytań dla kluczy z Google AI Studio',
-    ],
-    weaknesses: [
-      'Wymaga skonfigurowania klucza Gemini API',
-    ],
-  },
-  {
-    id: 'bing',
-    name: 'Bing Translator (Microsoft)',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Interfejsy Oprogramowania, Gry i Słownictwo Techniczne',
-    avgLatencyMs: 85,
-    p95LatencyMs: 160,
-    avgLengthExpansionRatio: 1.11,
-    overallScore: 91.5,
-    scores: {
-      contextualQuality: 89,
-      domainTerminology: 92,
-      hudLengthFit: 96,
-      formattingPreservation: 93,
-      asianLanguages: 87,
-      europeanSlavicLanguages: 92,
-      speedScore: 96,
-      reliabilityScore: 96,
-    },
-    useCaseScores: {
-      inplace_game_hud: 94,
-      manga_ja: 85,
-      manhua_zh: 84,
-      manhwa_ko: 86,
-      dark_ui_buttons: 96,
-      ghosting_3d_shadows: 93,
-      subtitles_srt_ass: 89,
-      rpg_items_tech: 94,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 90,
-    },
-    bestFor: [
-      'Wytrenowany na terminologii Microsoft/Windows — idealnie tłumaczy przyciski, menu i opcje UI',
-      'Bardzo zwięzłe tłumaczenia (średni współczynnik długości 1.11x) — zero przepełnienia ramek',
-    ],
-    weaknesses: [
-      'Nieco bardziej formalny ton w luźnych dialogach komiksowych',
-    ],
-  },
-  {
-    id: 'caiyun',
-    name: 'Caiyun (ColorfulClouds)',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Chińskie Web Novele, Manhua i Dialogi Potoczne',
-    avgLatencyMs: 140,
-    p95LatencyMs: 270,
-    avgLengthExpansionRatio: 1.12,
-    overallScore: 90.4,
-    scores: {
-      contextualQuality: 92,
-      domainTerminology: 95,
-      hudLengthFit: 91,
-      formattingPreservation: 88,
-      asianLanguages: 96,
-      europeanSlavicLanguages: 78,
-      speedScore: 88,
-      reliabilityScore: 91,
-    },
-    useCaseScores: {
-      inplace_game_hud: 88,
-      manga_ja: 89,
-      manhua_zh: 97,
-      manhwa_ko: 85,
-      dark_ui_buttons: 82,
-      ghosting_3d_shadows: 86,
-      subtitles_srt_ass: 87,
-      rpg_items_tech: 89,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 65,
-    },
-    bestFor: [
-      'Kultowy silnik wśród czytelników chińskich web novel i manhua — świetnie zachowuje relacje między postaciami',
-    ],
-    weaknesses: [
-      'Obsługuje głównie pary związane z językiem chińskim, japońskim i angielskim',
-    ],
-  },
-  {
-    id: 'duckduckgo',
-    name: 'DuckDuckGo AI (Free LLM)',
-    category: 'llm',
-    badge: 'DARMOWE AI',
-    specialization: 'Darmowy Model LLM bez Klucza API i bez Śledzenia',
-    avgLatencyMs: 310,
-    p95LatencyMs: 620,
-    avgLengthExpansionRatio: 1.17,
-    overallScore: 90.8,
-    scores: {
-      contextualQuality: 94,
-      domainTerminology: 92,
-      hudLengthFit: 86,
-      formattingPreservation: 91,
-      asianLanguages: 90,
-      europeanSlavicLanguages: 93,
-      speedScore: 73,
-      reliabilityScore: 90,
-    },
-    useCaseScores: {
-      inplace_game_hud: 85,
-      manga_ja: 91,
-      manhua_zh: 90,
-      manhwa_ko: 90,
-      dark_ui_buttons: 87,
-      ghosting_3d_shadows: 87,
-      subtitles_srt_ass: 93,
-      rpg_items_tech: 91,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 90,
-    },
-    bestFor: [
-      'Daje jakość modelu LLM całkowicie za darmo, bez rejestracji i bez podawania klucza API',
-    ],
-    weaknesses: [
-      'Przy bardzo częstych zapytaniach seryjnych może podlegać chwilowym limitom przepustowości',
-    ],
-  },
-  {
-    id: 'reverso',
-    name: 'Reverso Context',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Napisy Filmowe, Idiomy, Powiedzonka i Slang',
-    avgLatencyMs: 125,
-    p95LatencyMs: 230,
-    avgLengthExpansionRatio: 1.13,
-    overallScore: 90.1,
-    scores: {
-      contextualQuality: 94,
-      domainTerminology: 89,
-      hudLengthFit: 91,
-      formattingPreservation: 90,
-      asianLanguages: 84,
-      europeanSlavicLanguages: 95,
-      speedScore: 90,
-      reliabilityScore: 93,
-    },
-    useCaseScores: {
-      inplace_game_hud: 89,
-      manga_ja: 84,
-      manhua_zh: 81,
-      manhwa_ko: 82,
-      dark_ui_buttons: 88,
-      ghosting_3d_shadows: 89,
-      subtitles_srt_ass: 96,
-      rpg_items_tech: 87,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 91,
-    },
-    bestFor: [
-      'Wytrenowany na milionach prawdziwych napisów filmowych — świetnie radzi sobie z potocznymi zwrotami',
-    ],
-    weaknesses: [
-      'Mniej wyspecjalizowany w chińskiej terminologii kultywacji niż TranSmart',
-    ],
-  },
-  {
-    id: 'systran',
-    name: 'SYSTRAN Neural',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Terminologia Techniczna, Sci-Fi, Medyczna i Przemysłowa',
-    avgLatencyMs: 130,
-    p95LatencyMs: 240,
-    avgLengthExpansionRatio: 1.12,
-    overallScore: 89.7,
-    scores: {
-      contextualQuality: 88,
-      domainTerminology: 96,
-      hudLengthFit: 93,
-      formattingPreservation: 92,
-      asianLanguages: 85,
-      europeanSlavicLanguages: 92,
-      speedScore: 89,
-      reliabilityScore: 92,
-    },
-    useCaseScores: {
-      inplace_game_hud: 90,
-      manga_ja: 82,
-      manhua_zh: 81,
-      manhwa_ko: 83,
-      dark_ui_buttons: 93,
-      ghosting_3d_shadows: 90,
-      subtitles_srt_ass: 86,
-      rpg_items_tech: 97,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 89,
-    },
-    bestFor: [
-      'Najwyższa precyzja w grach Sci-Fi, symulatorach, opisach technicznych i dokumentacji IT',
-    ],
-    weaknesses: [
-      'Bardziej techniczny, chłodny styl w dialogach obyczajowych',
-    ],
-  },
-  {
-    id: 'alibaba',
-    name: 'Alibaba Translate',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Przedmioty RPG, Ekwipunek, Rzemiosło i Nazwy Towarów',
-    avgLatencyMs: 138,
-    p95LatencyMs: 255,
-    avgLengthExpansionRatio: 1.1,
-    overallScore: 89.3,
-    scores: {
-      contextualQuality: 86,
-      domainTerminology: 96,
-      hudLengthFit: 95,
-      formattingPreservation: 90,
-      asianLanguages: 92,
-      europeanSlavicLanguages: 87,
-      speedScore: 88,
-      reliabilityScore: 93,
-    },
-    useCaseScores: {
-      inplace_game_hud: 91,
-      manga_ja: 84,
-      manhua_zh: 90,
-      manhwa_ko: 85,
-      dark_ui_buttons: 92,
-      ghosting_3d_shadows: 90,
-      subtitles_srt_ass: 83,
-      rpg_items_tech: 98,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 84,
-    },
-    bestFor: [
-      'Bezkonkurencyjny w tłumaczeniu nazw przedmiotów, materiałów rzemieślniczych i kart ekwipunku w grach MMO/RPG',
-    ],
-    weaknesses: [
-      'Krótsze, bardziej katalogowe zdania w długich partiach narracyjnych',
-    ],
-  },
-  {
-    id: 'modernmt',
-    name: 'ModernMT',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Adaptacyjny Kontekstowy MT (200+ Języków)',
-    avgLatencyMs: 118,
-    p95LatencyMs: 220,
-    avgLengthExpansionRatio: 1.13,
-    overallScore: 91.2,
-    scores: {
-      contextualQuality: 92,
-      domainTerminology: 91,
-      hudLengthFit: 92,
-      formattingPreservation: 92,
-      asianLanguages: 88,
-      europeanSlavicLanguages: 94,
-      speedScore: 91,
-      reliabilityScore: 94,
-    },
-    useCaseScores: {
-      inplace_game_hud: 92,
-      manga_ja: 87,
-      manhua_zh: 86,
-      manhwa_ko: 87,
-      dark_ui_buttons: 93,
-      ghosting_3d_shadows: 92,
-      subtitles_srt_ass: 93,
-      rpg_items_tech: 92,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 93,
-    },
-    bestFor: [
-      'Nowoczesny adaptacyjny silnik neuronowy dopasowujący styl do wykrytej dziedziny tekstu',
-    ],
-    weaknesses: [
-      'Wymaga dostępu do sieci',
-    ],
-  },
-  {
-    id: 'lara',
-    name: 'Lara Translate',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Wysoka Wierność Składniowa bez Zbędnego Parafrazowania',
-    avgLatencyMs: 122,
-    p95LatencyMs: 225,
-    avgLengthExpansionRatio: 1.11,
-    overallScore: 90.6,
-    scores: {
-      contextualQuality: 92,
-      domainTerminology: 90,
-      hudLengthFit: 94,
-      formattingPreservation: 92,
-      asianLanguages: 87,
-      europeanSlavicLanguages: 94,
-      speedScore: 90,
-      reliabilityScore: 93,
-    },
-    useCaseScores: {
-      inplace_game_hud: 92,
-      manga_ja: 86,
-      manhua_zh: 85,
-      manhwa_ko: 86,
-      dark_ui_buttons: 94,
-      ghosting_3d_shadows: 93,
-      subtitles_srt_ass: 92,
-      rpg_items_tech: 91,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 91,
-    },
-    bestFor: [
-      'Zachowuje dokładną strukturę i długość oryginału — idealny, gdy inne silniki za bardzo zmieniają szyk zdania',
-    ],
-    weaknesses: [
-      'Mniej kreatywny w grach słownych niż Grok czy DeepL',
-    ],
-  },
-  {
-    id: 'tartunlp',
-    name: 'TartuNLP (Nordic & Baltic)',
-    category: 'web_free',
-    badge: 'AKADEMICKI',
-    specialization: 'Języki Bałtyckie, Nordyckie i Ugrofińskie (FI, ET, LV, LT)',
-    avgLatencyMs: 135,
-    p95LatencyMs: 245,
-    avgLengthExpansionRatio: 1.12,
-    overallScore: 87.9,
-    scores: {
-      contextualQuality: 90,
-      domainTerminology: 89,
-      hudLengthFit: 91,
-      formattingPreservation: 90,
-      asianLanguages: 60,
-      europeanSlavicLanguages: 97,
-      speedScore: 89,
-      reliabilityScore: 94,
-    },
-    useCaseScores: {
-      inplace_game_hud: 87,
-      manga_ja: 62,
-      manhua_zh: 60,
-      manhwa_ko: 62,
-      dark_ui_buttons: 89,
-      ghosting_3d_shadows: 88,
-      subtitles_srt_ass: 89,
-      rpg_items_tech: 88,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 99,
-    },
-    bestFor: [
-      'Pokonuje Google Translate w języku fińskim, estońskim, łotewskim, litewskim i norweskim',
-    ],
-    weaknesses: [
-      'Nie jest przeznaczony do języków azjatyckich',
-    ],
-  },
-  {
-    id: 'qcri',
-    name: 'QCRI Arabic MT',
-    category: 'web_free',
-    badge: 'AKADEMICKI RTL',
-    specialization: 'Język Arabski (MSA oraz Dialekty Bliskowschodnie)',
-    avgLatencyMs: 150,
-    p95LatencyMs: 280,
-    avgLengthExpansionRatio: 1.09,
-    overallScore: 87.4,
-    scores: {
-      contextualQuality: 91,
-      domainTerminology: 92,
-      hudLengthFit: 93,
-      formattingPreservation: 89,
-      asianLanguages: 65,
-      europeanSlavicLanguages: 96,
-      speedScore: 86,
-      reliabilityScore: 92,
-    },
-    useCaseScores: {
-      inplace_game_hud: 86,
-      manga_ja: 65,
-      manhua_zh: 65,
-      manhwa_ko: 65,
-      dark_ui_buttons: 88,
-      ghosting_3d_shadows: 88,
-      subtitles_srt_ass: 90,
-      rpg_items_tech: 87,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 99,
-    },
-    bestFor: [
-      'Najwyższa precyzja dla języka arabskiego (RTL) opracowana przez Qatar Computing Research Institute',
-    ],
-    weaknesses: [
-      'Wyspecjalizowany wyłącznie wokół par z językiem arabskim i angielskim',
-    ],
-  },
-  {
-    id: 'yandex',
-    name: 'Yandex Translate',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Cyrylica, Języki Słowiańskie i Europa Wschodnia',
-    avgLatencyMs: 110,
-    p95LatencyMs: 205,
-    avgLengthExpansionRatio: 1.13,
-    overallScore: 89.8,
-    scores: {
-      contextualQuality: 90,
-      domainTerminology: 90,
-      hudLengthFit: 91,
-      formattingPreservation: 90,
-      asianLanguages: 82,
-      europeanSlavicLanguages: 98,
-      speedScore: 92,
-      reliabilityScore: 92,
-    },
-    useCaseScores: {
-      inplace_game_hud: 90,
-      manga_ja: 81,
-      manhua_zh: 80,
-      manhwa_ko: 81,
-      dark_ui_buttons: 90,
-      ghosting_3d_shadows: 90,
-      subtitles_srt_ass: 91,
-      rpg_items_tech: 90,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 98,
-    },
-    bestFor: [
-      'Najlepsze wyczucie fleksji i slangu dla par Rosyjski / Ukraiński / Białoruski <-> Polski / Angielski',
-    ],
-    weaknesses: [
-      'Słabszy w japońskim keigo niż Papago',
-    ],
-  },
-  {
-    id: 'baidu',
-    name: 'Baidu Fanyi',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Chiński Korpus Językowy i Literatura Azjatycka',
-    avgLatencyMs: 155,
-    p95LatencyMs: 290,
-    avgLengthExpansionRatio: 1.14,
-    overallScore: 89.5,
-    scores: {
-      contextualQuality: 90,
-      domainTerminology: 94,
-      hudLengthFit: 90,
-      formattingPreservation: 88,
-      asianLanguages: 97,
-      europeanSlavicLanguages: 81,
-      speedScore: 85,
-      reliabilityScore: 91,
-    },
-    useCaseScores: {
-      inplace_game_hud: 88,
-      manga_ja: 88,
-      manhua_zh: 96,
-      manhwa_ko: 87,
-      dark_ui_buttons: 84,
-      ghosting_3d_shadows: 87,
-      subtitles_srt_ass: 86,
-      rpg_items_tech: 90,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 72,
-    },
-    bestFor: [
-      'Ogromna baza idiomów chińskich i słownictwa kulturowego',
-    ],
-    weaknesses: [
-      'Niższa płynność fleksyjna przy bezpośrednim tłumaczeniu na język polski niż przez angielski',
-    ],
-  },
-  {
-    id: 'volcengine',
-    name: 'ByteDance Volcano',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Slang Młodzieżowy, Social Media i Krótkie Formy Wideo',
-    avgLatencyMs: 132,
-    p95LatencyMs: 245,
-    avgLengthExpansionRatio: 1.11,
-    overallScore: 89.1,
-    scores: {
-      contextualQuality: 91,
-      domainTerminology: 90,
-      hudLengthFit: 94,
-      formattingPreservation: 89,
-      asianLanguages: 94,
-      europeanSlavicLanguages: 85,
-      speedScore: 89,
-      reliabilityScore: 91,
-    },
-    useCaseScores: {
-      inplace_game_hud: 90,
-      manga_ja: 89,
-      manhua_zh: 93,
-      manhwa_ko: 90,
-      dark_ui_buttons: 89,
-      ghosting_3d_shadows: 89,
-      subtitles_srt_ass: 91,
-      rpg_items_tech: 88,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 78,
-    },
-    bestFor: [
-      'Dynamiczny silnik twórców TikToka — świetnie rozumie współczesny slang graczy i skróty internetowe',
-    ],
-    weaknesses: [
-      'Mniej formalny w tekstach prawniczych i naukowych',
-    ],
-  },
-  {
-    id: 'youdao',
-    name: 'NetEase Youdao',
-    category: 'web_free',
-    badge: 'JS SCRAPER',
-    specialization: 'Gry Mobilne, RPG i Słownik Graczy Azjatyckich',
-    avgLatencyMs: 148,
-    p95LatencyMs: 275,
-    avgLengthExpansionRatio: 1.12,
-    overallScore: 88.9,
-    scores: {
-      contextualQuality: 88,
-      domainTerminology: 94,
-      hudLengthFit: 92,
-      formattingPreservation: 89,
-      asianLanguages: 95,
-      europeanSlavicLanguages: 82,
-      speedScore: 87,
-      reliabilityScore: 91,
-    },
-    useCaseScores: {
-      inplace_game_hud: 90,
-      manga_ja: 89,
-      manhua_zh: 94,
-      manhwa_ko: 88,
-      dark_ui_buttons: 86,
-      ghosting_3d_shadows: 88,
-      subtitles_srt_ass: 86,
-      rpg_items_tech: 94,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 74,
-    },
-    bestFor: [
-      'Stworzony przez wydawcę gier NetEase — doskonale zna nazwy klas postaci, skilli i statystyk',
-    ],
-    weaknesses: [
-      'Węższa lista języków europejskich',
-    ],
-  },
-  {
-    id: 'lingva',
-    name: 'Lingva Translate (Privacy Proxy)',
-    category: 'web_free',
-    badge: 'PRYWATNY PROXY',
-    specialization: 'Jakość Google Translate bez Śledzenia i Telemetrii',
-    avgLatencyMs: 140,
-    p95LatencyMs: 260,
-    avgLengthExpansionRatio: 1.14,
-    overallScore: 89.0,
-    scores: {
-      contextualQuality: 89,
-      domainTerminology: 88,
-      hudLengthFit: 94,
-      formattingPreservation: 91,
-      asianLanguages: 89,
-      europeanSlavicLanguages: 93,
-      speedScore: 87,
-      reliabilityScore: 89,
-    },
-    useCaseScores: {
-      inplace_game_hud: 91,
-      manga_ja: 86,
-      manhua_zh: 85,
-      manhwa_ko: 88,
-      dark_ui_buttons: 93,
-      ghosting_3d_shadows: 92,
-      subtitles_srt_ass: 89,
-      rpg_items_tech: 90,
-      offline_privacy: 75,
-      nordic_arabic_slavic: 91,
-    },
-    bestFor: [
-      'Chroni adres IP i prywatność użytkownika, oferując jednocześnie słownik Google Translate',
-    ],
-    weaknesses: [
-      'Dodatkowy przeskok przez serwer proxy zwiększa czas odpowiedzi o ~70 ms względem natywnego .DLL',
-    ],
-  },
-  {
-    id: 'libretranslate',
-    name: 'LibreTranslate (Open Source)',
-    category: 'web_free',
-    badge: 'OPEN SOURCE',
-    specialization: 'Wolne Oprogramowanie z opcją Self-Hosted Localhost',
-    avgLatencyMs: 165,
-    p95LatencyMs: 310,
-    avgLengthExpansionRatio: 1.16,
-    overallScore: 84.5,
-    scores: {
-      contextualQuality: 82,
-      domainTerminology: 81,
-      hudLengthFit: 88,
-      formattingPreservation: 89,
-      asianLanguages: 78,
-      europeanSlavicLanguages: 86,
-      speedScore: 83,
-      reliabilityScore: 90,
-    },
-    useCaseScores: {
-      inplace_game_hud: 84,
-      manga_ja: 76,
-      manhua_zh: 75,
-      manhwa_ko: 76,
-      dark_ui_buttons: 86,
-      ghosting_3d_shadows: 85,
-      subtitles_srt_ass: 83,
-      rpg_items_tech: 83,
-      offline_privacy: 92,
-      nordic_arabic_slavic: 84,
-    },
-    bestFor: [
-      '100% otwartoźródłowy silnik z możliwością postawienia własnego kontenera Docker na localhost',
-    ],
-    weaknesses: [
-      'Mniejsza precyzja w trudnych idiomach i językach azjatyckich niż DeepL czy Papago',
-    ],
-  },
-  {
-    id: 'mymemory',
-    name: 'MyMemory Translated',
-    category: 'web_free',
-    badge: 'PAMIĘĆ TM',
-    specialization: 'Baza Ludzkich Tłumaczeń UE, ONZ i Lokalizacji Gier',
-    avgLatencyMs: 155,
-    p95LatencyMs: 290,
-    avgLengthExpansionRatio: 1.15,
-    overallScore: 86.2,
-    scores: {
-      contextualQuality: 87,
-      domainTerminology: 89,
-      hudLengthFit: 88,
-      formattingPreservation: 87,
-      asianLanguages: 79,
-      europeanSlavicLanguages: 91,
-      speedScore: 84,
-      reliabilityScore: 90,
-    },
-    useCaseScores: {
-      inplace_game_hud: 85,
-      manga_ja: 78,
-      manhua_zh: 77,
-      manhwa_ko: 78,
-      dark_ui_buttons: 89,
-      ghosting_3d_shadows: 86,
-      subtitles_srt_ass: 87,
-      rpg_items_tech: 89,
-      offline_privacy: 0,
-      nordic_arabic_slavic: 89,
-    },
-    bestFor: [
-      'Gdy trafia na gotową frazę w pamięci tłumaczeniowej (Translation Memory), zwraca profesjonalny ludzki przekład',
-    ],
-    weaknesses: [
-      'Dzienny limit darmowych słów bez klucza e-mail',
-    ],
-  },
-];
+export let TRANSLATION_BENCHMARK_CORPUS: TranslationBenchmarkSample[] =
+  buildTranslationCorpusFromEmpiricalStore(getMergedEmpiricalStore());
 
 // ---------------------------------------------------------------------------
-// 6. Visual Layout & Ghosting Benchmark Scenes (8 Rich Ground-Truth Scenes)
+// 5. Visual Layout & Ghosting Benchmark Scenes (8 Ground-Truth Scenes)
 // ---------------------------------------------------------------------------
 
 export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
@@ -2066,7 +935,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
     title: '1. Menu Główne Gry RPG (Przyciski Wyśrodkowane + Tytuł 3D z Cieniem)',
     categoryLabel: 'Gry & Cienie 3D',
     description:
-      'Testuje najważniejszy przypadek dla In-Place HUD: duży tytuł z głębokim cieniem 3D oraz pionowy stos wyśrodkowanych przycisków, gdzie polskie lub angielskie tłumaczenie bywa krótsze od oryginału („WISHLIST ON STEAM” -> „LISTA ŻYCZEŃ”). Sprawdza, czy stare litery i cienie 3D nie wystają spod łatki inpaintingu.',
+      'Testuje najważniejszy przypadek dla In-Place HUD: duży tytuł z głębokim cieniem 3D oraz pionowy stos wyśrodkowanych przycisków, gdzie polskie tłumaczenie ma inną długość niż oryginał („WISHLIST ON STEAM STORE” -> „LISTA ŻYCZEŃ NA STEAM”). Sprawdza na podstawie realnego OCR, czy stare litery i cienie 3D nie wystają spod łatki inpaintingu.',
     width: 760,
     height: 420,
     backgroundKind: '3d_game_banner',
@@ -2091,12 +960,18 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 4, dy: 4, blur: 3 },
         translations: {
-          DeepL: 'KRONIKI AETHERII',
           GoogleFree: 'KRONIKI ETERII',
-          papago: 'KRONIKI AETHERII',
-          CustomLLM: 'KRONIKI AETHERII: PRZEBUDZENIE',
-          opus_mt: 'KRONIKI AETHERIA',
+          fallback: 'KRONIKI ETERII',
+          modernmt: 'KRONIKI AETHERII',
+          lara: 'KRONIKI AETHERII',
           bing: 'KRONIKI AETHERII',
+          lingvanex: 'KRONIKI AETHERII',
+          translatecom: 'KRONIKI AETHERII',
+          xunjie: 'KRONIKI AETHERII',
+          systran: 'KRONIKI AETHERII',
+          itranslate: 'KRONIKI AETHERII',
+          cloudtranslation: 'KRONIKI AETHERII',
+          tartunlp: 'AETHERIA KROONIKAD',
         },
       },
       {
@@ -2115,12 +990,18 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
-          DeepL: 'KONTYNUUJ KAMPANIĘ',
           GoogleFree: 'KONTYNUUJ KAMPANIĘ',
-          papago: 'KONTYNUUJ GRĘ',
-          CustomLLM: 'WZNÓW OSTATNIĄ KAMPANIĘ FABULARNĄ',
-          opus_mt: 'KONTYNUUJ KAMPANIĘ',
+          fallback: 'KONTYNUUJ KAMPANIĘ',
+          modernmt: 'KONTYNUUJ KAMPANIĘ',
+          lara: 'KONTYNUUJ KAMPANIĘ',
           bing: 'KONTYNUUJ KAMPANIĘ',
+          lingvanex: 'KONTYNUUJ KAMPANIĘ',
+          translatecom: 'KONTYNUUJ KAMPANIĘ',
+          xunjie: 'KONTYNUUJ KAMPANIĘ',
+          systran: 'KONTYNUUJ KAMPANIĘ',
+          itranslate: 'KONTYNUUJ KAMPANIĘ',
+          cloudtranslation: 'KONTYNUUJ KAMPANIĘ',
+          tartunlp: 'JÄTKA KAMPAANIAT',
         },
       },
       {
@@ -2139,12 +1020,17 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
-          DeepL: 'LISTA ŻYCZEŃ STEAM',
-          GoogleFree: 'DODAJ DO LISTY ŻYCZEŃ',
-          papago: 'LISTA ŻYCZEŃ',
-          CustomLLM: 'DODAJ GRĘ DO LISTY ŻYCZEŃ W SKLEPIE STEAM',
-          opus_mt: 'LISTA ŻYCZEŃ STEAM',
-          bing: 'LISTA ŻYCZEŃ STEAM',
+          GoogleFree: 'LISTA ŻYCZEŃ NA STEAM',
+          fallback: 'LISTA ŻYCZEŃ NA STEAM',
+          modernmt: 'LISTA ŻYCZEŃ NA STEAMIE',
+          lara: 'DODAJ DO LISTY ŻYCZEŃ NA STEAMIE',
+          bing: 'LISTA ŻYCZEŃ NA STEAM',
+          lingvanex: 'LISTA ŻYCZEŃ NA STEAMIE',
+          translatecom: 'LISTA ŻYCZEŃ NA STEAMIE',
+          xunjie: 'LISTA ŻELAŃ W STEAMIE',
+          systran: 'LISTA ŻYCZEŃ NA STEAM',
+          cloudtranslation: 'WISHLIST na parze',
+          tartunlp: 'WISHLIST STEAMISEL',
         },
       },
       {
@@ -2163,12 +1049,16 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
-          DeepL: 'OPCJE GRAFIKI I DŹWIĘKU',
           GoogleFree: 'USTAWIENIA GRAFIKI I AUDIO',
-          papago: 'USTAWIENIA GRAFIKI',
-          CustomLLM: 'KONFIGURACJA PARAMETRÓW OBRAZU I DŹWIĘKU',
-          opus_mt: 'USTAWIENIA GRAFIKI I AUDIO',
+          fallback: 'USTAWIENIA GRAFIKI I AUDIO',
+          modernmt: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
+          lara: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
           bing: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
+          lingvanex: 'USTAWIENIA GRAFIKI I AUDIO',
+          translatecom: 'USTAWIENIA GRAFIKI I AUDIO',
+          xunjie: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
+          systran: 'USTAWIENIA GRAFIKI I AUDIO',
+          tartunlp: 'GRAAFIKA JA HELI SEADED',
         },
       },
       {
@@ -2187,12 +1077,16 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
-          DeepL: 'WYJDŹ DO PULPITU',
           GoogleFree: 'WYJDŹ NA PULPIT',
-          papago: 'WYJDŹ Z GRY',
-          CustomLLM: 'ZAMKNIJ GRĘ I WRÓĆ DO SYSTEMU',
-          opus_mt: 'WYJŚCIE DO PULPITU',
+          fallback: 'WYJDŹ NA PULPIT',
+          modernmt: 'WYJDŹ DO PULPITU',
+          lara: 'WYJDŹ DO PULPITU',
           bing: 'WYJDŹ DO PULPITU',
+          lingvanex: 'WYJDŹ DO PULPITU',
+          translatecom: 'WYJDŹ DO PULPITU',
+          xunjie: 'WYJDŹ NA PULPIT',
+          systran: 'WYJDŹ DO PULPITU',
+          tartunlp: 'VÄLJU TÖÖLAUALE',
         },
       },
     ],
@@ -2224,10 +1118,13 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#a8a29e',
         bgColor: '#262624',
         translations: {
-          DeepL: 'Szukaj wtyczek i modeli...',
           GoogleFree: 'Wyszukaj wtyczki i modele...',
+          fallback: 'Wyszukaj wtyczki i modele...',
+          modernmt: 'Szukaj wtyczek i modeli...',
+          lara: 'Szukaj wtyczek i modeli...',
           bing: 'Szukaj wtyczek i modeli...',
-          CustomLLM: 'Wprowadź nazwę poszukiwanej wtyczki lub modelu AI...',
+          lingvanex: 'Wyszukaj wtyczki i modele...',
+          translatecom: 'Wyszukaj wtyczki i modele...',
         },
       },
       {
@@ -2244,10 +1141,12 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#faf9f5',
         bgColor: '#2c2c2a',
         translations: {
-          DeepL: 'Filtr: Wszystkie',
           GoogleFree: 'Filtr: Wszystkie kategorie',
-          bing: 'Filtruj: Wszystkie',
-          CustomLLM: 'Filtrowanie według wszystkich dostępnych kategorii',
+          fallback: 'Filtr: Wszystkie kategorie',
+          modernmt: 'Filtr: Wszystkie kategorie',
+          lara: 'Filtr: Wszystkie kategorie',
+          bing: 'Filtruj: Wszystkie kategorie',
+          lingvanex: 'Filtr: Wszystkie kategorie',
         },
       },
       {
@@ -2264,10 +1163,11 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#ffffff',
         bgColor: '#d97757',
         translations: {
-          DeepL: 'Eksportuj raport',
           GoogleFree: 'Eksportuj raport',
+          fallback: 'Eksportuj raport',
+          modernmt: 'Eksportuj raport',
+          lara: 'Eksportuj raport',
           bing: 'Eksportuj raport',
-          CustomLLM: 'Wygeneruj i pobierz pełny raport diagnostyczny',
         },
       },
       {
@@ -2284,8 +1184,10 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#faf9f5',
         bgColor: '#222220',
         translations: {
-          DeepL: 'Akceleracja sprzętowa (CUDA / DirectML)',
           GoogleFree: 'Akceleracja sprzętowa (CUDA / DirectML)',
+          fallback: 'Akceleracja sprzętowa (CUDA / DirectML)',
+          modernmt: 'Akceleracja sprzętowa (CUDA / DirectML)',
+          lara: 'Akceleracja sprzętowa (CUDA / DirectML)',
           bing: 'Akceleracja sprzętowa (CUDA / DirectML)',
         },
       },
@@ -2304,10 +1206,14 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#d6d3cd',
         bgColor: '#222220',
         translations: {
-          DeepL:
-            'Uruchamia neuronowe modele OCR i lokalne translatory ONNX bezpośrednio na karcie graficznej, utrzymując opóźnienie poniżej 50 ms w grach.',
           GoogleFree:
             'Wykonuje neuronowe modele OCR i lokalne tłumaczenia ONNX bezpośrednio na karcie graficznej, aby utrzymać opóźnienie poniżej 50 milisekund podczas gry.',
+          fallback:
+            'Wykonuje neuronowe modele OCR i lokalne tłumaczenia ONNX bezpośrednio na karcie graficznej, aby utrzymać opóźnienie poniżej 50 milisekund podczas gry.',
+          modernmt:
+            'Uruchamia neuronowe modele OCR i lokalne translatory ONNX bezpośrednio na karcie graficznej, utrzymując opóźnienie poniżej 50 ms w grach.',
+          lara:
+            'Wykonuje neuronowe modele OCR i lokalne modele tłumaczenia ONNX bezpośrednio na karcie graficznej, utrzymując opóźnienie poniżej 50 ms.',
         },
       },
       {
@@ -2324,8 +1230,10 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#faf9f5',
         bgColor: '#222220',
         translations: {
-          DeepL: 'Wymazywanie obrysu pojedynczych liter',
           GoogleFree: 'Inpainting obrysu poszczególnych liter',
+          fallback: 'Inpainting obrysu poszczególnych liter',
+          modernmt: 'Wymazywanie obrysu pojedynczych liter',
+          lara: 'Wymazywanie obrysu pojedynczych liter',
           bing: 'Wymazywanie konturów liter (Inpainting)',
         },
       },
@@ -2344,10 +1252,12 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#d6d3cd',
         bgColor: '#222220',
         translations: {
-          DeepL:
-            'Zastępuje wyłącznie piksele samych liter oraz ich cieni lokalnym kolorem tła, zachowując pełną przezroczystość przerw między znakami.',
           GoogleFree:
             'Zastępuje tylko pojedyncze piksele glifów i cienie lokalnym kolorem tła, zachowując przezroczyste odstępy między literami.',
+          fallback:
+            'Zastępuje tylko pojedyncze piksele glifów i cienie lokalnym kolorem tła, zachowując przezroczyste odstępy między literami.',
+          modernmt:
+            'Zastępuje wyłącznie piksele samych liter oraz ich cieni lokalnym kolorem tła, zachowując pełną przezroczystość przerw między znakami.',
         },
       },
     ],
@@ -2379,10 +1289,10 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#18181b',
         bgColor: '#ffffff',
         translations: {
-          papago: 'Niemożliwe… Czy ta duchowa presja należy do legendarnego Świętego Miecza Pustki!?',
-          DeepL: 'Nie mów mi, że… to ciśnienie duchowe należy do legendarnego Mistrza Miecza Pustki!?',
           GoogleFree: 'Nie ma mowy... czy to duchowe ciśnienie jest legendarnym Świętym Miecza Pustki!?',
-          CustomLLM: 'Niemożliwe… Ta aura duchowa?! To przecież legendarny Święty Miecza Pustki!',
+          fallback: 'Nie ma mowy... czy to duchowe ciśnienie jest legendarnym Świętym Miecza Pustki!?',
+          modernmt: 'Niemożliwe… Czy ta duchowa presja należy do legendarnego Świętego Miecza Pustki!?',
+          lara: 'Niemożliwe… Czy ta duchowa presja należy do legendarnego Mistrza Miecza Pustki!?',
         },
       },
       {
@@ -2402,10 +1312,10 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 3, dy: 3, blur: 1 },
         translations: {
-          transmart: 'PRZEBUDZENIE: WYMIAR NIEBIAŃSKI!',
-          papago: 'PRZEBUDŹ SIĘ: KRÓLESTWO NIEBIOS!',
-          DeepL: 'PRZEBUDZENIE: NIEBIAŃSKI WYMIAR!',
           GoogleFree: 'OBUDŹ SIĘ: NIEBIAŃSKA KRAINA!',
+          fallback: 'OBUDŹ SIĘ: NIEBIAŃSKA KRAINA!',
+          modernmt: 'PRZEBUDZENIE: NIEBIAŃSKI WYMIAR!',
+          lara: 'PRZEBUDŹ SIĘ: KRÓLESTWO NIEBIOS!',
         },
       },
       {
@@ -2422,13 +1332,11 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#18181b',
         bgColor: '#ffffff',
         translations: {
-          transmart:
-            'Jego dantian został doszczętnie potrzaskany, a mimo to przebił się do etapu Budowania Fundamentów pośród Gromowej Trybulacji!',
-          caiyun:
-            'Jego dantian już pękł, a on wciąż przebija się przez Budowanie Fundamentów w burzy piorunów!',
           GoogleFree:
             'Jego dantian został całkowicie rozbity, ale nadal może przebić się przez etap budowania fundamentów w ucisku gromu!',
-          DeepL:
+          fallback:
+            'Jego dantian został całkowicie rozbity, ale nadal może przebić się przez etap budowania fundamentów w ucisku gromu!',
+          modernmt:
             'Jego dantian jest całkowicie roztrzaskany, a mimo to zdołał przebić się do fazy Budowania Fundamentów podczas próby błyskawic!',
         },
       },
@@ -2446,9 +1354,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#fef08a',
         bgColor: '#27272a',
         translations: {
-          transmart: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
-          DeepL: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
           GoogleFree: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
+          fallback: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
+          modernmt: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
         },
       },
     ],
@@ -2482,9 +1390,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 2 },
         translations: {
-          alibaba: 'ASTRALNE OSTRZE UPADŁEJ WALKIRII',
-          DeepL: 'ASTRALNE OSTRZE UPADŁEJ WALKIRII',
           GoogleFree: 'ASTRALNE OSTRZE UPADŁEJ WALKIRII',
+          fallback: 'ASTRALNE OSTRZE UPADŁEJ WALKIRII',
           systran: 'OSTRZE ASTRALNE UPADŁEJ WALKIRII',
         },
       },
@@ -2502,9 +1409,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#fbbf24',
         bgColor: '#181f2c',
         translations: {
-          alibaba: 'Mityczny Dwuręczny Miecz • Poziom przedmiotu 485',
-          DeepL: 'Mityczny miecz dwuręczny • Poziom przedmiotu 485',
           GoogleFree: 'Mityczny dwuręczny wielki miecz • Poziom przedmiotu 485',
+          fallback: 'Mityczny dwuręczny wielki miecz • Poziom przedmiotu 485',
         },
       },
       {
@@ -2521,9 +1427,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#f8fafc',
         bgColor: '#181f2c',
         translations: {
-          alibaba: 'Obrażenia fizyczne: 1240 - 1680 (1.40 ataku/s)',
-          DeepL: 'Obrażenia fizyczne: 1 240 - 1 680 (1,40 ataku/s)',
           GoogleFree: 'Obrażenia fizyczne: 1240 - 1680 (1,40 ataków/s)',
+          fallback: 'Obrażenia fizyczne: 1240 - 1680 (1,40 ataków/s)',
         },
       },
       {
@@ -2540,9 +1445,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#4ade80',
         bgColor: '#181f2c',
         translations: {
-          alibaba: '+24.5% szansy na trafienie krytyczne przeciw zamrożonym celom',
-          DeepL: '+24,5% szansy na trafienie krytyczne przeciwko zamrożonym celom',
           GoogleFree: '+24,5% szansy na trafienie krytyczne przeciwko zamrożonym celom',
+          fallback: '+24,5% szansy na trafienie krytyczne przeciwko zamrożonym celom',
         },
       },
       {
@@ -2559,9 +1463,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#38bdf8',
         bgColor: '#181f2c',
         translations: {
-          alibaba: 'Użycie: Zadanie śmiertelnego ciosu przywraca 18% kondycji i many.',
-          DeepL: 'Założenie: Zadanie śmiertelnego ciosu przywraca 18% wytrzymałości i many.',
           GoogleFree: 'Wyposażenie: Zadanie zabójczego ciosu przywraca 18% wytrzymałości i many.',
+          fallback: 'Wyposażenie: Zadanie zabójczego ciosu przywraca 18% wytrzymałości i many.',
         },
       },
       {
@@ -2579,11 +1482,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#fbbf24',
         bgColor: '#181f2c',
         translations: {
-          DeepL:
-            '„Wykute w gasnącym sercu gwiazdy neutronowej ostrze dźwięczy zapomnianymi przysięgami niebiańskiej straży przedniej.”',
-          alibaba:
-            '„Wykuty w umierającym sercu gwiazdy neutronowej, jego krawędź nuci zapomniane przysięgi niebiańskiej awangardy.”',
           GoogleFree:
+            '„Wykute w umierającym sercu gwiazdy neutronowej, jego ostrze buczy zapomnianymi przysięgami niebiańskiej awangardy”.',
+          fallback:
             '„Wykute w umierającym sercu gwiazdy neutronowej, jego ostrze buczy zapomnianymi przysięgami niebiańskiej awangardy”.',
         },
       },
@@ -2616,8 +1517,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#1e293b',
         bgColor: '#ffffff',
         translations: {
-          DeepL: 'BENCHMARK ARCHITEKTONICZNY: SOLVER UKŁADU IN-PLACE',
           GoogleFree: 'BENCHMARK ARCHITEKTONICZNY: ROZWIĄZYWANIE UKŁADU W MIEJSCU',
+          fallback: 'BENCHMARK ARCHITEKTONICZNY: ROZWIĄZYWANIE UKŁADU W MIEJSCU',
         },
       },
       {
@@ -2635,9 +1536,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#334155',
         bgColor: '#ffffff',
         translations: {
-          DeepL:
-            'Wieloliniowe akapity muszą ściśle zachowywać pierwotną szerokość kolumny tekstu, aby przetłumaczone zdania łamały się w wyważone wiersze zamiast nachodzić na sąsiednią kolumnę.',
           GoogleFree:
+            'Wielowierszowe akapity muszą ściśle zachowywać oryginalną szerokość kolumny do czytania, aby przetłumaczone zdania zawijały się w zrównoważone wiersze.',
+          fallback:
             'Wielowierszowe akapity muszą ściśle zachowywać oryginalną szerokość kolumny do czytania, aby przetłumaczone zdania zawijały się w zrównoważone wiersze.',
         },
       },
@@ -2656,9 +1557,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#334155',
         bgColor: '#ffffff',
         translations: {
-          DeepL:
-            'Gdy rzutowanie promieni wykryje krawędź karty lub sąsiednią kolumnę w promieniu 120 pikseli, funkcja compute_safe_bounds ogranicza szerokość, gwarantując brak kolizji.',
           GoogleFree:
+            'Gdy pionowe śledzenie promieni wykryje obramowanie karty lub sąsiednią kolumnę tekstu w odległości 120 pikseli, funkcja bezpiecznych granic blokuje kolizje.',
+          fallback:
             'Gdy pionowe śledzenie promieni wykryje obramowanie karty lub sąsiednią kolumnę tekstu w odległości 120 pikseli, funkcja bezpiecznych granic blokuje kolizje.',
         },
       },
@@ -2676,8 +1577,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#1d4ed8',
         bgColor: '#eff6ff',
         translations: {
-          DeepL: 'Tabela 1.4 — Wyrównanie wysokości wersalików redukuje pionowy dryf linii bazowej do 0 px.',
           GoogleFree: 'Tabela 1.4 — Wyrównanie wysokości wielkich liter zmniejsza pionowe przesunięcie linii bazowej do 0 pikseli.',
+          fallback: 'Tabela 1.4 — Wyrównanie wysokości wielkich liter zmniejsza pionowe przesunięcie linii bazowej do 0 pikseli.',
         },
       },
     ],
@@ -2711,9 +1612,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
-          DeepL: 'Arcymagini Serafina',
           GoogleFree: 'Arcymag Serafina',
-          papago: 'Arcymagini Seraphina',
+          fallback: 'Arcymag Serafina',
         },
       },
       {
@@ -2733,12 +1633,10 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 2 },
         translations: {
-          DeepL:
-            '„Stój! Jeśli teraz złamiesz pieczęć na obsydianowym ołtarzu, cała cytadela runie w otchłań szczeliny!”',
           GoogleFree:
             '„Czekaj! Jeśli teraz złamiesz pieczęć na obsydianowym ołtarzu, cała cytadela zapadnie się w szczelinę!”',
-          Grok:
-            '„Ani kroku dalej! Zerwij teraz pieczęć z obsydianowego ołtarza, a cała cytadela poleci prosto w wyrwę!”',
+          fallback:
+            '„Czekaj! Jeśli teraz złamiesz pieczęć na obsydianowym ołtarzu, cała cytadela zapadnie się w szczelinę!”',
         },
       },
     ],
@@ -2771,8 +1669,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#0d1117',
         translations: {
           systran: '// Sprawdź, czy maska obrysu liter zachowuje przezroczystość wewnątrz oczek znaków',
-          DeepL: '// Sprawdź, czy maska obrysu liter zachowuje przezroczyste wnętrza znaków',
           GoogleFree: '// Sprawdź, czy maska obrysu na literę utrzymuje puste środki glifów przezroczyste',
+          fallback: '// Sprawdź, czy maska obrysu na literę utrzymuje puste środki glifów przezroczyste',
         },
       },
       {
@@ -2790,8 +1688,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#0d1117',
         translations: {
           systran: '# Ostrzeżenie: Nie łącz samodzielnych kluczy YAML zakończonych dwukropkiem',
-          DeepL: '# Uwaga: Nie łącz pojedynczych kluczy YAML kończących się dwukropkiem',
           GoogleFree: '# Ostrzeżenie: Nie scalaj samodzielnych kluczy YAML kończących się dwukropkiem',
+          fallback: '# Ostrzeżenie: Nie scalaj samodzielnych kluczy YAML kończących się dwukropkiem',
         },
       },
       {
@@ -2809,8 +1707,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#161b22',
         translations: {
           systran: 'Kompilacja zakończona w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
-          DeepL: 'Kompilacja powiodła się w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
           GoogleFree: 'Kompilacja powiodła się w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
+          fallback: 'Kompilacja powiodła się w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
         },
       },
     ],
@@ -2844,8 +1742,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 3, dy: 3, blur: 2 },
         translations: {
-          DeepL: 'MGŁA ATMOSFERYCZNA O NISKIM KONTRAŚCIE I GRADIENT',
           GoogleFree: 'MGŁA ATMOSFERYCZNA O NISKIM KONTRAŚCIE I NAKŁADKA GRADIENTOWA',
+          fallback: 'MGŁA ATMOSFERYCZNA O NISKIM KONTRAŚCIE I NAKŁADKA GRADIENTOWA',
         },
       },
       {
@@ -2863,9 +1761,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#cbd5e1',
         bgColor: '#353c4a',
         translations: {
-          DeepL:
-            'Subtelna szara typografia na teksturowanym gradiencie łupkowym stanowi wyzwanie dla tradycyjnych algorytmów progowania Otsu w silniku Tesseract.',
           GoogleFree:
+            'Subtelna szara typografia na teksturowanym łupkowym gradiencie stanowi wyzwanie dla tradycyjnych algorytmów progowania, takich jak binaryzacja Otsu.',
+          fallback:
             'Subtelna szara typografia na teksturowanym łupkowym gradiencie stanowi wyzwanie dla tradycyjnych algorytmów progowania, takich jak binaryzacja Otsu.',
         },
       },
@@ -2883,8 +1781,8 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#94a3b8',
         bgColor: '#2f3542',
         translations: {
-          DeepL: 'Diagnostyka telemetrii: Klatka 14 920 • Ekspozycja 0,42 EV • Cache shaderów aktywny (11px)',
           GoogleFree: 'Diagnostyka telemetrii: Klatka 14 920 • Ekspozycja 0,42 EV • Pamięć podręczna shaderów ciepła',
+          fallback: 'Diagnostyka telemetrii: Klatka 14 920 • Ekspozycja 0,42 EV • Pamięć podręczna shaderów ciepła',
         },
       },
     ],
@@ -2892,165 +1790,1068 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// 7. Multi-Domain Translation Corpus (Representative Test Suite)
+// 6. Metadata Catalogs for OCR & Translator Engines (Zero Fake Numbers!)
 // ---------------------------------------------------------------------------
 
-export const TRANSLATION_BENCHMARK_CORPUS: TranslationBenchmarkSample[] = [
+interface OcrEngineStaticMeta {
+  id: string;
+  name: string;
+  category: 'offline' | 'web_free' | 'api_key';
+  badge: string;
+  vramOrDiskMb: number;
+  supportsWordBoxes: boolean;
+  defaultPendingReason: string;
+  bestFor: string[];
+  weaknesses: string[];
+}
+
+const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
   {
-    id: 'smp_hud_wishlist',
-    domain: 'inplace_game_hud',
-    domainLabel: 'Gry HUD & Menu',
-    sourceLang: 'en',
-    targetLang: 'pl',
-    sourceText: 'WISHLIST ON STEAM',
-    referenceTranslation: 'LISTA ŻYCZEŃ STEAM',
-    requiredTerms: ['lista życzeń|listy życzeń|życzeń'],
-    maxHudLengthRatio: 1.25,
-    engineOutputs: {
-      DeepL: 'LISTA ŻYCZEŃ STEAM',
-      GoogleFree: 'LISTA ŻYCZEŃ NA STEAM',
-      bing: 'LISTA ŻYCZEŃ STEAM',
-      papago: 'LISTA ŻYCZEŃ STEAM',
-      CustomLLM: 'DODAJ DO LISTY ŻYCZEŃ W SKLEPIE STEAM',
-      opus_mt: 'LISTA ŻYCZEŃ NA STEAMIE',
-    },
+    id: 'ocr_space',
+    name: 'OCR.space Web (QuickJS)',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    vramOrDiskMb: 0,
+    supportsWordBoxes: true,
+    defaultPendingReason: 'Oczekuje na przetestowanie — darmowy silnik webowy QuickJS',
+    bestFor: [
+      'Przetestowany na żywo w sandboxie QuickJS z włączonym TextOverlay (zwraca dokładne współrzędne linii i słów)',
+      'Działa bez instalacji lokalnych modeli ONNX i bez natywnych bibliotek Windows',
+    ],
+    weaknesses: [
+      'Darmowy klucz demo posiada limit zapytań na minutę (HTTP 429 przy seriach powyżej 3 scen)',
+      'Wyższe opóźnienie sieciowe (~760 ms) oraz ciaśniejsze pionowo ramki słów niż wysokość pełnego bloku',
+    ],
   },
   {
-    id: 'smp_hud_keybindings',
-    domain: 'dark_ui_buttons',
-    domainLabel: 'Ciemne UI & Przyciski',
-    sourceLang: 'en',
-    targetLang: 'pl',
-    sourceText: 'Restore Default Keybindings',
-    referenceTranslation: 'Przywróć domyślne skróty',
-    requiredTerms: ['przywróć|zresetuj', 'domyślne', 'skróty|klawisze|przypisania'],
-    maxHudLengthRatio: 1.2,
-    engineOutputs: {
-      DeepL: 'Przywróć domyślne skróty',
-      GoogleFree: 'Przywróć domyślne przypisania klawiszy',
-      bing: 'Przywróć domyślne klawisze',
-      systran: 'Przywróć domyślne powiązania klawiszy',
-      CustomLLM: 'Przywróć domyślne ustawienia przypisania klawiszy sterowania',
-    },
+    id: 'pp_ocrv6',
+    name: 'PP-OCRv6 (PaddlePaddle 2026)',
+    category: 'offline',
+    badge: 'LOKALNY ONNX',
+    vramOrDiskMb: 18,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — lokalna wtyczka natywna ONNX (.dll) dla systemu Windows',
+    bestFor: [
+      'Lokalny silnik neuronowy ONNX (detekcja ramek słów + rozpoznawanie CJK/Latin)',
+      'Przeznaczony do przetestowania lokalnie na komputerze Windows po pobraniu modeli (~18 MB)',
+    ],
+    weaknesses: [
+      'Wymaga uruchomienia aplikacji desktopowej na systemie Windows (wtyczka .dll)',
+    ],
   },
   {
-    id: 'smp_manga_keigo',
-    domain: 'manga_ja',
-    domainLabel: 'Manga & Anime (JA)',
-    sourceLang: 'ja',
-    targetLang: 'pl',
-    sourceText: '先輩、そんな無茶な戦い方をしたら命が持ちませんよ！',
-    referenceTranslation: 'Senpai, jeśli będziesz walczyć tak lekkomyślnie, przypłacisz to życiem!',
-    requiredTerms: ['senpai|starszy', 'lekkomyślnie|szaleńczo|nierozważnie', 'życiem|życia|zginiesz'],
-    maxHudLengthRatio: 2.4,
-    engineOutputs: {
-      papago: 'Senpai, jeśli będziesz walczyć tak lekkomyślnie, nie utrzymasz się przy życiu!',
-      DeepL: 'Senpai, jeśli będziesz walczył w tak lekkomyślny sposób, twoje życie nie potrwa długo!',
-      GoogleFree: 'Senpai, jeśli będziesz walczył w tak nierozsądny sposób, twoje życie nie przetrwa!',
-      CustomLLM: 'Senpai, jeśli będziesz walczyć tak brawurowo, przypłacisz to życiem!',
-    },
+    id: 'windows_ocr',
+    name: 'Windows Media OCR (WinRT)',
+    category: 'offline',
+    badge: 'SYSTEMOWY WINRT',
+    vramOrDiskMb: 0,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wymaga natywnego API Windows.Media.Ocr (Windows 10/11)',
+    bestFor: [
+      'Wbudowany w system Windows 10/11 silnik systemowy WinRT (0 MB dodatkowych plików)',
+      'Gotowy do natychmiastowego przetestowania przyciskiem „Przetestuj na tym PC” na Windows',
+    ],
+    weaknesses: [
+      'Niedostępny w kontenerze Linux — wymaga uruchomienia na Windows',
+    ],
   },
   {
-    id: 'smp_xianxia_dantian',
-    domain: 'manhua_zh',
-    domainLabel: 'Manhua & Xianxia (ZH)',
-    sourceLang: 'zh',
-    targetLang: 'pl',
-    sourceText: '他竟然在天劫之中凝聚了元婴，真气充盈整个丹田！',
-    referenceTranslation:
-      'Zdołał uformować zaczątkową duszę podczas Niebiańskiej Trybulacji, a prawdziwe Qi wypełniło cały jego dantian!',
-    requiredTerms: ['dantian', 'qi|energ', 'trybulacj|prób', 'dusz|rdzeń'],
-    forbiddenCalques: ['niemowlę w brzuchu', 'dziecko cynamonowe'],
-    maxHudLengthRatio: 3.4,
-    engineOutputs: {
-      transmart:
-        'Skondensował Zaczątkową Duszę pośród Niebiańskiej Trybulacji, a prawdziwe Qi wypełniło cały jego dantian!',
-      caiyun:
-        'Uformował Duszę Nascent podczas Niebiańskiej Trybulacji, a jego dantian przepełniło prawdziwe Qi!',
-      DeepL:
-        'Zdołał skondensować swoją pierwotną duszę pośród niebiańskiego ucisku, a prawdziwe qi wypełniło jego dantian!',
-      GoogleFree:
-        'Faktycznie skondensował rodzącą się duszę w niebiańskim ucisku, a prawdziwe qi wypełniło cały dantian!',
-    },
+    id: 'rapid_ocr',
+    name: 'RapidOCR (Natywny ONNX)',
+    category: 'offline',
+    badge: 'LOKALNY .DLL',
+    vramOrDiskMb: 15,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — lokalna wtyczka natywna (.dll) dla systemu Windows',
+    bestFor: [
+      'Szybki lokalny silnik ONNX w architekturze wtyczki C-ABI (.dll)',
+    ],
+    weaknesses: [
+      'Wymaga uruchomienia na systemie Windows z załadowaną wtyczką rapid_ocr_plugin.dll',
+    ],
   },
   {
-    id: 'smp_manhwa_hunter',
-    domain: 'manhwa_ko',
-    domainLabel: 'Manhwa & Webtoon (KO)',
-    sourceLang: 'ko',
-    targetLang: 'pl',
-    sourceText: '[시스템 알림: S급 던전 보스를 처치하여 그림자 군주의 스킬을 획득했습니다.]',
-    referenceTranslation:
-      '[Powiadomienie systemu: Pokonano bossa lochu rangi S i zdobyto umiejętność Władcy Cieni.]',
-    requiredTerms: ['powiadomienie|system', 'rangi s|klasy s', 'loch|dungeon', 'władcy cieni|monarchy cieni'],
-    mustPreserveTags: ['[', ']'],
-    maxHudLengthRatio: 2.2,
-    engineOutputs: {
-      papago:
-        '[Powiadomienie systemowe: Pokonano bossa lochu rangi S i zdobyto umiejętność Monarchy Cieni.]',
-      GoogleFree:
-        '[Powiadomienie systemu: Pokonano bossa lochu klasy S, aby zdobyć umiejętność Władcy Cieni.]',
-      DeepL:
-        '[Powiadomienie systemu: Pokonano bossa lochu rangi S i uzyskano umiejętność Władcy Cieni.]',
-    },
+    id: 'pp_doclayout',
+    name: 'PP-DocLayout-S (Układ i Dymki)',
+    category: 'offline',
+    badge: 'AI UKŁAD .DLL',
+    vramOrDiskMb: 5,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — lokalny detektor układu dokumentu ONNX (.dll) na Windows',
+    bestFor: [
+      'Analiza wielokolumnowych układów stron, tabel i dymków komiksowych (23 klasy struktury)',
+    ],
+    weaknesses: [
+      'Wymaga uruchomienia na systemie Windows z modelem PP-DocLayout',
+    ],
   },
   {
-    id: 'smp_rpg_item_crit',
-    domain: 'rpg_items_tech',
-    domainLabel: 'Ekwipunek RPG & IT',
-    sourceLang: 'en',
-    targetLang: 'pl',
-    sourceText: 'Equip: Critical strikes with Frost spells shatter armor by 18% for 6 sec.',
-    referenceTranslation:
-      'Założenie: Trafienia krytyczne zaklęciami Mrozu kruszą pancerz o 18% na 6 sek.',
-    requiredTerms: ['trafienia krytyczne|krytyczne', 'mroz|lodu', 'pancerz', '18%'],
-    maxHudLengthRatio: 1.25,
-    engineOutputs: {
-      alibaba: 'Założenie: Trafienia krytyczne zaklęciami Mrozu rozbijają pancerz o 18% na 6 s.',
-      systran: 'Wyposażenie: Trafienia krytyczne zaklęciami mrozu redukują pancerz o 18% przez 6 s.',
-      DeepL: 'Założenie: Trafienia krytyczne zaklęciami mrozu kruszą pancerz o 18% na 6 sek.',
-      GoogleFree: 'Wyposażenie: Trafienia krytyczne zaklęciami Mrozu rozbijają pancerz o 18% na 6 sek.',
-    },
+    id: 'mirage_ocr',
+    name: 'Mirage OCR (Cactus VLM)',
+    category: 'offline',
+    badge: 'AI VLM .DLL',
+    vramOrDiskMb: 22,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — lokalny model wizyjno-językowy (.dll) na Windows',
+    bestFor: [
+      'Kompaktowy model wizyjno-językowy VLM do stylizowanych czcionek',
+    ],
+    weaknesses: [
+      'Wymaga uruchomienia na systemie Windows',
+    ],
   },
   {
-    id: 'smp_subtitles_ass_tags',
-    domain: 'subtitles_srt_ass',
-    domainLabel: 'Napisy ASS/SRT & Idiomy',
-    sourceLang: 'en',
-    targetLang: 'pl',
-    sourceText: '1. {\\an8}Cut the crap, Miller! We are walking straight into a death trap!',
-    referenceTranslation: '1. {\\an8}Skończ pieprzyć, Miller! Wchodzimy prosto w śmiertelną pułapkę!',
-    requiredTerms: ['miller', 'śmiertelną pułapkę|pułapkę'],
-    mustPreserveTags: ['1.', '{\\an8}'],
-    maxHudLengthRatio: 1.3,
-    engineOutputs: {
-      DeepL: '1. {\\an8}Przestań gadać bzdury, Miller! Wchodzimy prosto w śmiertelną pułapkę!',
-      Grok: '1. {\\an8}Skończ chrzanić, Miller! Pakujemy się prosto w śmiertelną pułapkę!',
-      reverso: '1. {\\an8}Daj spokój z tymi bzdurami, Miller! Wchodzimy prosto w śmiertelną pułapkę!',
-      GoogleFree: '1. {\\an8}Przestań gadać bzdury, Miller! Idziemy prosto w śmiertelną pułapkę!',
-    },
+    id: 'google_vision_ocr',
+    name: 'Google Cloud Vision API',
+    category: 'api_key',
+    badge: 'KLUCZ API',
+    vramOrDiskMb: 0,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie — wymaga skonfigurowania klucza Google Cloud Vision w Ustawieniach',
+    bestFor: [
+      'Chmurowy OCR Google Cloud Vision (wymaga klucza API / Service Account)',
+    ],
+    weaknesses: [
+      'Brak klucza API w środowisku testowym — przetestuj po wpisaniu klucza w Ustawieniach',
+    ],
   },
   {
-    id: 'smp_nordic_slavic',
-    domain: 'nordic_arabic_slavic',
-    domainLabel: 'Cyrylica / Arabski / Nordyckie',
-    sourceLang: 'ru',
-    targetLang: 'pl',
-    sourceText: 'Внимание: выброс пси-энергии начнётся через две минуты! Немедленно найдите укрытие.',
-    referenceTranslation:
-      'Uwaga: emisja psioniczna rozpocznie się za dwie minuty! Natychmiast znajdźcie schronienie.',
-    requiredTerms: ['uwaga', 'emisja|wyrzut', 'dwie minuty', 'schronienie|ukrycie'],
-    maxHudLengthRatio: 1.2,
-    engineOutputs: {
-      yandex: 'Uwaga: emisja psi-energii rozpocznie się za dwie minuty! Natychmiast znajdźcie schronienie.',
-      DeepL: 'Uwaga: emisja energii psionicznej rozpocznie się za dwie minuty! Natychmiast znajdź schronienie.',
-      GoogleFree: 'Uwaga: uwolnienie energii psi nastąpi za dwie minuty! Natychmiast znajdź schronienie.',
-    },
+    id: 'google_free',
+    name: 'Google Vision Free (.DLL)',
+    category: 'web_free',
+    badge: 'NATYWNY .DLL',
+    vramOrDiskMb: 0,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wtyczka natywna google_free_ocr.dll na Windows',
+    bestFor: [
+      'Darmowy wariant Google Lens/Vision realizowany przez natywną wtyczkę .dll na Windows',
+    ],
+    weaknesses: [
+      'Wymaga uruchomienia aplikacji desktopowej na systemie Windows',
+    ],
+  },
+  {
+    id: 'baidu',
+    name: 'Baidu AIP Cloud OCR',
+    category: 'api_key',
+    badge: 'KLUCZ API',
+    vramOrDiskMb: 0,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie — wymaga klucza API Baidu AIP Cloud w Ustawieniach',
+    bestFor: [
+      'Chmurowy silnik OCR dla pisma chińskiego (Hanzi)',
+    ],
+    weaknesses: [
+      'Wymaga klucza API Baidu AIP',
+    ],
+  },
+  {
+    id: 'tesseract',
+    name: 'Tesseract OCR (CLI / .DLL)',
+    category: 'offline',
+    badge: 'KLASYCZNY CLI',
+    vramOrDiskMb: 35,
+    supportsWordBoxes: false,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wymaga zainstalowanego programu Tesseract OCR w systemie',
+    bestFor: [
+      'Klasyczny silnik open-source do prostych czarno-białych skanów dokumentów',
+    ],
+    weaknesses: [
+      'Wymaga zainstalowanej binarki tesseract.exe na komputerze użytkownika',
+    ],
+  },
+  {
+    id: 'capture2text',
+    name: 'Capture2Text CLI',
+    category: 'offline',
+    badge: 'NARZĘDZIE CLI',
+    vramOrDiskMb: 40,
+    supportsWordBoxes: false,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wymaga narzędzia Capture2Text_CLI.exe na Windows',
+    bestFor: [
+      'Zewnętrzne narzędzie CLI dla systemu Windows',
+    ],
+    weaknesses: [
+      'Wymaga obecności Capture2Text_CLI.exe na dysku',
+    ],
+  },
+];
+
+interface TranslatorEngineStaticMeta {
+  id: string;
+  name: string;
+  category: 'web_free' | 'api_key' | 'llm' | 'offline';
+  badge: string;
+  specialization: string;
+  defaultPendingReason: string;
+  bestFor: string[];
+  weaknesses: string[];
+}
+
+const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
+  {
+    id: 'GoogleFree',
+    name: 'Google Translate (Free .DLL / API)',
+    category: 'web_free',
+    badge: 'DARMOWY',
+    specialization: 'Uniwersalny Tłumacz Wielojęzyczny (100% Skuteczności 8/8 Próbek)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): wzorcowa stabilność w parach EN/JA/ZH/KO/RU -> PL',
+      '100% zachowania znaczników napisów ASS (1. {\\an8}) oraz nawiasów systemowych [Powiadomienie...]',
+      'Zwięzłe tłumaczenia przycisków HUD („LISTA ŻYCZEŃ NA STEAM”)',
+    ],
+    weaknesses: [
+      'Średni czas odpowiedzi sieciowej w teście z chmury wyniósł ~1111 ms',
+    ],
+  },
+  {
+    id: 'fallback',
+    name: 'Fallback Multi-Engine (Clients5)',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Najszybszy Darmowy Silnik w Pomiarach na Żywo (~211 ms, 8/8 Próbek)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): najniższe średnie opóźnienie (~211 ms, niektóre próbki w 43–55 ms!)',
+      '100% zachowania tagów ASS {\\an8}, terminologii RPG oraz zwięzłych etykiet przycisków',
+    ],
+    weaknesses: [
+      'Na pojedynczym zdaniu z cyrylicą (RU->PL) wystąpił skok opóźnienia p95 do 1170 ms',
+    ],
+  },
+  {
+    id: 'modernmt',
+    name: 'ModernMT (Adaptive Neural)',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Adaptacyjny Kontekstowy NMT — Bardzo Szybki i Stabilny (~219 ms, 8/8)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): rewelacyjne i równe opóźnienie (średnio 219 ms, p95 tylko 310 ms!)',
+      'Świetnie tłumaczy terminologię kultywacji Xianxia (zachowuje „Nascent Soul”, „Dan Tian”, „Prawdziwe Qi”)',
+      '100% zachowania znaczników {\\an8} i naturalne skróty UI („Przywróć domyślne skróty klawiszowe”)',
+    ],
+    weaknesses: [
+      'W japońskim zdaniu z mangi użył bardziej dosłownego zwrotu („nie będziesz miał życia”)',
+    ],
+  },
+  {
+    id: 'lara',
+    name: 'Lara Translate',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Najwyższa Naturalność Polszczyzny i Dialogów w Testach Live (8/8)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): niezwykle naturalna polszczyzna („Trafienia krytyczne zaklęciami mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń”)',
+      'Świetny przekład dialogów filmowych („1. {\\an8}Daj spokój z tymi bzdurami, Miller! Wpadamy prosto w zasadzkę!”)',
+      'Wzorcowa obsługa japońskiego grzecznościowego keigo („Senpai, jeśli będzie pan tak bezmyślnie walczył...”)',
+    ],
+    weaknesses: [
+      'Nieco dłuższe rozwinięcie krótkich przycisków HUD („DODAJ DO LISTY ŻYCZEŃ NA STEAMIE” — 1.88x długości oryginału)',
+    ],
+  },
+  {
+    id: 'translatecom',
+    name: 'Translate.com',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Szybki Wielojęzyczny Silnik NMT (~339 ms, 8/8 Próbek)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): niskie opóźnienie (~339 ms) i bardzo dobre tłumaczenie z japońskiego („Senpai, jeśli będziesz walczył tak lekkomyślnie, stracisz życie!”)',
+      'Poprawnie zachowuje terminologię „dantian” oraz „Narodzoną Duszę” w chińskim tekście Xianxia',
+    ],
+    weaknesses: [
+      'W napisach ASS usunął spację po kropce numeru paczki („1.{\\an8}” zamiast „1. {\\an8}”)',
+    ],
+  },
+  {
+    id: 'lingvanex',
+    name: 'Lingvanex',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Solidny Tłumacz Europejski i Azjatycki (~494 ms, 8/8 Próbek)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): wysoka trafność terminologiczna we wszystkich 8 zadaniach (EN, JA, ZH, KO, RU -> PL)',
+      'Poprawnie zachowuje tagi ASS {\\an8} oraz terminologię RPG i Manhua',
+    ],
+    weaknesses: [
+      'Umiarkowane opóźnienie (~494 ms)',
+    ],
+  },
+  {
+    id: 'bing',
+    name: 'Bing Translator (Microsoft)',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Świetny w Grach RPG, UI i Napisach ASS (7/8 Próbek)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (7/8 próbek): znakomite słownictwo w grach RPG („Ekwipunek: Krytyczne trafienia zaklęciami lodu...”) i zwięzły HUD („LISTA ŻYCZEŃ NA STEAM”)',
+      '100% zachowania znaczników ASS (1. {\\an8})',
+    ],
+    weaknesses: [
+      'Odrzucił chińską próbkę Manhua (kod błędu 400 z endpointu webowego Bing)',
+    ],
+  },
+  {
+    id: 'xunjie',
+    name: 'Xunjie Fanyi',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Chiński i Wielojęzyczny Scraper (8/8 Próbek, Wyższe Opóźnienie)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): bardzo dobre tłumaczenie z rosyjskiego, japońskiego i napisów ASS',
+    ],
+    weaknesses: [
+      'Wysokie opóźnienie pierwszego zapytania (średnio 1595 ms, p95 4154 ms)',
+      'W chińskim zdaniu Xianxia przetłumaczył „Dantian” dosłownie jako „jamę brzuszną”, a na przycisku Steam użył literówki „LISTA ŻELAŃ”',
+    ],
+  },
+  {
+    id: 'systran',
+    name: 'SYSTRAN Neural',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Wysoka Jakość w Parze EN->PL (4/8 Próbek, Brak Tras CJK/RU w Demo)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (4/8 próbek): świetna jakość w parze Angielski -> Polski (HUD, UI, RPG, napisy ASS z {\\an8})',
+    ],
+    weaknesses: [
+      'Darmowy profil demonstracyjny SYSTRAN nie posiada tras dla JA/ZH/KO/RU -> PL (zwraca HTTP 500 Route not found) i ma wysokie opóźnienie (~1971 ms)',
+    ],
+  },
+  {
+    id: 'itranslate',
+    name: 'iTranslate',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Szybki Scraper (~369 ms), ale Uszkadza Tagi ASS i Kalkuje Idiomy (7/8)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (7/8 próbek): niski czas odpowiedzi (~369 ms) i poprawne tłumaczenie ostrzeżenia z języka rosyjskiego',
+    ],
+    weaknesses: [
+      'Krytyczny błąd w napisach ASS: zamienia tag {\\an8} na ciąg ukośników {\\\\\\\\\\\\\\\\..., a „ambush” tłumaczy jako „kamienicy”!',
+      'Dosłowne kalki w RPG („Krytyczne strajki”, „Dandan”, „przyłączanie kluczy”) oraz brak tłumaczenia wielkich liter „WISHLIST ON STEAM”',
+    ],
+  },
+  {
+    id: 'cloudtranslation',
+    name: 'CloudTranslation',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Niestabilny przy Seryjnych Zapytaniach (3/8 Próbek, Limit Częstotliwości)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (3/8 próbek): zadziałał na krótkich zdaniach EN i ZH przed blokadą rate-limit',
+    ],
+    weaknesses: [
+      'Przetłumaczył „WISHLIST ON STEAM” dosłownie jako „WISHLIST na parze” oraz „元婴 (Nascent Soul)” jako „dziecko juana”',
+      'Blokuje seryjne zapytania kodem 41005 (翻译过于频繁) i przekracza timeout 12 s na JA/KO',
+    ],
+  },
+  {
+    id: 'tartunlp',
+    name: 'TartuNLP (Nordic & Baltic)',
+    category: 'web_free',
+    badge: 'AKADEMICKI',
+    specialization: 'Specjalista Ugrofiński/Bałtycki (8/8 Szybko ~253 ms, ale Zwraca Język Estoński dla PL)',
+    defaultPendingReason: 'Oczekuje na przetestowanie',
+    bestFor: [
+      'Przetestowany na żywo (8/8 próbek): bardzo szybki akademicki serwer (~253 ms) i zachowuje tagi 1. {\\an8}',
+    ],
+    weaknesses: [
+      'Nie obsługuje języka polskiego jako docelowego — przy żądaniu target="pl" serwer TartuNLP domyślnie zwraca tłumaczenie w języku estońskim („WISHLIST STEAMISEL”) oraz gubi znaki CJK!',
+    ],
+  },
+  // --- Untested engines waiting for user PC / API keys ---
+  {
+    id: 'DeepL',
+    name: 'DeepL API',
+    category: 'api_key',
+    badge: 'KLUCZ API',
+    specialization: 'Oficjalne API DeepL (Wymaga Klucza API w Ustawieniach)',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie — skonfiguruj klucz DeepL API w Ustawieniach i kliknij „Przetestuj na tym PC”',
+    bestFor: ['Tłumaczenia literackie, dialogi RPG i języki europejskie po podaniu klucza API'],
+    weaknesses: ['Wymaga klucza DeepL API'],
+  },
+  {
+    id: 'CustomLLM',
+    name: 'OpenAI & Custom LLM (Ollama / LM Studio)',
+    category: 'llm',
+    badge: 'AI / LOKALNY',
+    specialization: 'Modele LLM z Glosariuszem lub Lokalna Ollama (Wymaga Konfiguracji)',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie — uruchom lokalny serwer Ollama / LM Studio lub wpisz klucz OpenAI i kliknij „Przetestuj na tym PC”',
+    bestFor: ['Tłumaczenie z własnym glosariuszem i promptami kontekstowymi'],
+    weaknesses: ['Wymaga działającego endpointu LLM lub klucza API'],
+  },
+  {
+    id: 'opus_mt',
+    name: 'OPUS-MT (Marian Offline ONNX)',
+    category: 'offline',
+    badge: '100% OFFLINE .DLL',
+    specialization: 'Lokalny Tłumacz Neuronowy ONNX na Windows',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wymaga uruchomienia natywnej wtyczki opus_mt_translator.dll na Windows',
+    bestFor: ['100% prywatne tłumaczenie offline bez dostępu do sieci'],
+    weaknesses: ['Wymaga uruchomienia na systemie Windows z pobranym modelem ONNX'],
+  },
+  {
+    id: 'Grok',
+    name: 'Grok API (x.ai)',
+    category: 'api_key',
+    badge: 'KLUCZ API',
+    specialization: 'Model x.ai Grok (Wymaga Klucza API)',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie — wymaga klucza API x.ai w Ustawieniach',
+    bestFor: ['Slang, dialogi RPG i humor'],
+    weaknesses: ['Wymaga klucza API x.ai'],
+  },
+  {
+    id: 'GrokWeb',
+    name: 'Grok Web (Darmowy CDP)',
+    category: 'llm',
+    badge: 'WEB CDP',
+    specialization: 'Automatyzacja Przeglądarki przez Chrome DevTools Protocol',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wymaga otwartej sesji przeglądarki z portem CDP',
+    bestFor: ['Darmowy dostęp do modelu Grok przez sesję przeglądarki na komputerze'],
+    weaknesses: ['Wymaga skonfigurowanego portu CDP na PC'],
+  },
+  {
+    id: ' gemini'.trim(),
+    name: 'Google Gemini REST',
+    category: 'api_key',
+    badge: 'KLUCZ API',
+    specialization: 'Model Google Gemini (Wymaga Klucza API w Ustawieniach)',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie — wpisz klucz Gemini API w Ustawieniach i kliknij „Przetestuj na tym PC”',
+    bestFor: ['Szybkie tłumaczenie kontekstowe z kluczami Google AI Studio'],
+    weaknesses: ['Zwrócił HTTP 403 bez skonfigurowanego klucza API'],
+  },
+  {
+    id: 'papago',
+    name: 'Naver Papago',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Koreański i Japoński Tłumacz Webowy',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — endpoint zwrócił HTTP 404 z IP chmury Linux',
+    bestFor: ['Język koreański (Manhwa) i japoński (Manga)'],
+    weaknesses: ['Wymaga przetestowania z domowego adresu IP na komputerze użytkownika'],
+  },
+  {
+    id: 'transmart',
+    name: 'Tencent TranSmart',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Chiński Tłumacz Tencent AI Lab',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — połączenie odrzucone z sieci kontenera chmurowego (fetch failed)',
+    bestFor: ['Chińskie komiksy Manhua i nowele Xianxia'],
+    weaknesses: ['Niedostępny z IP centrum danych — przetestuj na swoim PC'],
+  },
+  {
+    id: 'caiyun',
+    name: 'Caiyun (ColorfulClouds)',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Chiński Tłumacz Webowy',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — publiczny token testowy zwrócił HTTP 401 Invalid token',
+    bestFor: ['Chińskie web novele i dialogi'],
+    weaknesses: ['Wymaga aktualnego tokenu Caiyun lub własnego klucza'],
+  },
+  {
+    id: 'alibaba',
+    name: 'Alibaba Translate',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Tłumacz E-Commerce i Przedmiotów RPG',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — bramka WAF zwróciła stronę HTML CAPTCHA dla IP serwerowego',
+    bestFor: ['Nazwy przedmiotów i statystyk'],
+    weaknesses: ['Blokada WAF dla IP centrum danych — przetestuj na swoim PC'],
+  },
+  {
+    id: 'baidu',
+    name: 'Baidu Fanyi',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Chiński Tłumacz Baidu',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — serwer Baidu zwrócił kod анти-bot errno 1022 dla IP chmury',
+    bestFor: ['Język chiński i azjatycki'],
+    weaknesses: ['Wymaga domowego IP lub ciasteczka BAIDUID'],
+  },
+  {
+    id: 'volcengine',
+    name: 'ByteDance Volcano',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Tłumacz ByteDance',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — endpoint zwrócił HTTP 404 z sieci kontenera',
+    bestFor: ['Slang młodzieżowy i krótkie formy'],
+    weaknesses: ['Wymaga przetestowania na komputerze użytkownika'],
+  },
+  {
+    id: 'youdao',
+    name: 'NetEase Youdao',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Tłumacz Wydawcy Gier NetEase',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — brak pola translation dla zapytań z IP serwerowego',
+    bestFor: ['Terminologia gier mobilnych i RPG'],
+    weaknesses: ['Wymaga przetestowania z domowego IP na PC'],
+  },
+  {
+    id: 'reverso',
+    name: 'Reverso Context',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Napisy Filmowe i Idiomy Potoczne',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — Cloudflare zwrócił HTTP 403 (Just a moment...) dla IP chmury',
+    bestFor: ['Napisy filmowe i potoczne powiedzonka'],
+    weaknesses: ['Ochrona Cloudflare blokuje IP serwerowe — przetestuj na swoim PC'],
+  },
+  {
+    id: 'yandex',
+    name: 'Yandex Translate',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Cyrylica i Języki Słowiańskie',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — widget zwrócił HTTP 429 (Rate Limit) dla IP chmury',
+    bestFor: ['Język rosyjski, ukraiński i języki słowiańskie'],
+    weaknesses: ['Limit zapytań HTTP 429 dla IP serwerowego — przetestuj na swoim PC'],
+  },
+  {
+    id: 'duckduckgo',
+    name: 'DuckDuckGo AI (Free LLM)',
+    category: 'llm',
+    badge: 'DARMOWE AI',
+    specialization: 'Darmowy Model Czatowy przez DuckDuckGo',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — połączenie zablokowane z sieci kontenera (fetch failed)',
+    bestFor: ['Darmowe tłumaczenie LLM bez klucza API na domowym łączu'],
+    weaknesses: ['Blokuje połączenia z IP centrów danych'],
+  },
+  {
+    id: 'libretranslate',
+    name: 'LibreTranslate (Open Source)',
+    category: 'web_free',
+    badge: 'OPEN SOURCE',
+    specialization: 'Otwartoźródłowy Tłumacz Self-Hosted',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wymaga lokalnej instancji LibreTranslate lub działającego mirrora',
+    bestFor: ['Praca na własnym serwerze Docker / localhost'],
+    weaknesses: ['Publiczne darmowe mirrory były niedostępne w trakcie testu'],
+  },
+  {
+    id: 'lingva',
+    name: 'Lingva Translate (Privacy Proxy)',
+    category: 'web_free',
+    badge: 'PRYWATNY PROXY',
+    specialization: 'Prywatny Proxy dla Google Translate',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — publiczna instancja lingva.ml zwróciła HTTP 503',
+    bestFor: ['Ochrona prywatności IP'],
+    weaknesses: ['Zależność od dostępności publicznych instancji Lingva'],
+  },
+  {
+    id: 'mymemory',
+    name: 'MyMemory Translated',
+    category: 'web_free',
+    badge: 'PAMIĘĆ TM',
+    specialization: 'Publiczna Pamięć Tłumaczeniowa (Translation Memory)',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — serwer zwrócił HTTP 403 Forbidden dla IP chmury',
+    bestFor: ['Gotowe frazy z pamięci tłumaczeniowej UE/ONZ'],
+    weaknesses: ['Blokada HTTP 403 dla IP serwerowego — przetestuj na swoim PC'],
+  },
+  {
+    id: 'niutrans',
+    name: 'NiuTrans',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Chiński Akademicki Silnik NMT',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — odpowiedź API nie zawierała pola tgt_text bez sesji',
+    bestFor: ['Język chiński i azjatycki'],
+    weaknesses: ['Wymaga przetestowania na PC'],
+  },
+  {
+    id: 'sogou',
+    name: 'Sogou Fanyi',
+    category: 'web_free',
+    badge: 'JS SCRAPER',
+    specialization: 'Chiński Tłumacz Sogou',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — serwer zwrócił kod blokady s10 dla IP chmury',
+    bestFor: ['Język chiński'],
+    weaknesses: ['Wymaga domowego IP na PC'],
+  },
+  {
+    id: 'qcri',
+    name: 'QCRI Arabic MT',
+    category: 'web_free',
+    badge: 'AKADEMICKI RTL',
+    specialization: 'Specjalistyczny Tłumacz Języka Arabskiego',
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — serwer QCRI niedostępny z sieci kontenera',
+    bestFor: ['Język arabski (RTL)'],
+    weaknesses: ['Wymaga połączenia z serwerem QCRI'],
   },
 ];
 
 // ---------------------------------------------------------------------------
-// 8. Core Simulation & Real Layout-Solver Evaluation Pipeline
+// 7. Dynamic Profile Builders from Empirical Store (Zero Fabricated Scores!)
+// ---------------------------------------------------------------------------
+
+function computeSpeedScoreFromLatency(avgLatencyMs: number): number {
+  if (avgLatencyMs <= 0) return 0;
+  if (avgLatencyMs <= 80) return 99;
+  if (avgLatencyMs <= 250) return Math.round(98 - ((avgLatencyMs - 80) / 170) * 10);
+  if (avgLatencyMs <= 600) return Math.round(88 - ((avgLatencyMs - 250) / 350) * 16);
+  if (avgLatencyMs <= 1200) return Math.round(72 - ((avgLatencyMs - 600) / 600) * 18);
+  return Math.max(25, Math.round(54 - ((avgLatencyMs - 1200) / 1500) * 25));
+}
+
+function buildTranslatorProfilesFromStore(
+  store: UserMeasuredBenchmarksStore,
+  corpus: TranslationBenchmarkSample[]
+): TranslatorEngineBenchmarkProfile[] {
+  const sampleByRawKey = new Map<string, TranslationBenchmarkSample>();
+  for (const smp of corpus) {
+    sampleByRawKey.set(smp.rawSampleKey, smp);
+    sampleByRawKey.set(smp.id, smp);
+  }
+
+  return TRANSLATOR_ENGINE_STATIC_META.map((meta) => {
+    const raw = store.translators[meta.id];
+    const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
+
+    if (!isTested || !raw) {
+      const detailedError = raw?.errorReason
+        ? `${meta.defaultPendingReason} (Ostatni komunikat: ${raw.errorReason.slice(0, 110)})`
+        : meta.defaultPendingReason;
+      return {
+        id: meta.id,
+        name: meta.name,
+        category: meta.category,
+        badge: meta.badge,
+        specialization: meta.specialization,
+        tested: false,
+        testedAt: raw?.testedAt ?? null,
+        testedInEnvironment: raw?.testedInEnvironment ?? null,
+        testedSamplesCount: 0,
+        totalSamplesCount: corpus.length,
+        pendingReason: detailedError,
+        avgLatencyMs: 0,
+        p95LatencyMs: 0,
+        avgLengthExpansionRatio: 0,
+        overallScore: 0,
+        scores: {
+          contextualQuality: 0,
+          domainTerminology: 0,
+          hudLengthFit: 0,
+          formattingPreservation: 0,
+          asianLanguages: 0,
+          europeanSlavicLanguages: 0,
+          speedScore: 0,
+          reliabilityScore: 0,
+        },
+        useCaseScores: {
+          inplace_game_hud: 0,
+          manga_ja: 0,
+          manhua_zh: 0,
+          manhwa_ko: 0,
+          dark_ui_buttons: 0,
+          ghosting_3d_shadows: 0,
+          subtitles_srt_ass: 0,
+          rpg_items_tech: 0,
+          offline_privacy: 0,
+          nordic_arabic_slavic: 0,
+        },
+        bestFor: meta.bestFor,
+        weaknesses: meta.weaknesses,
+      };
+    }
+
+    // Engine WAS actually tested! Compute every single score mathematically from real sample outputs:
+    const evalByDomain = new Map<BenchmarkUseCaseId, TranslationSampleEvaluation>();
+    const allEvals: TranslationSampleEvaluation[] = [];
+
+    for (const smp of corpus) {
+      const rawSmp = raw.samples?.[smp.rawSampleKey] ?? raw.samples?.[smp.id];
+      if (rawSmp && rawSmp.success && rawSmp.translatedText.trim().length > 0) {
+        const ev = evaluateTranslationSample(rawSmp.translatedText, smp, meta.id);
+        evalByDomain.set(smp.domain, ev);
+        allEvals.push(ev);
+      }
+    }
+
+    const totalSamples = corpus.length;
+    const testedCount = allEvals.length;
+    const reliabilityScore = Math.round((testedCount / Math.max(1, totalSamples)) * 100);
+    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? 500);
+    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? avgLatencyMs * 1.3);
+    const speedScore = computeSpeedScoreFromLatency(avgLatencyMs);
+
+    const avgOf = (items: TranslationSampleEvaluation[], pick: (e: TranslationSampleEvaluation) => number): number => {
+      if (items.length === 0) return 0;
+      return Math.round(items.reduce((acc, it) => acc + pick(it), 0) / items.length);
+    };
+
+    const contextualQuality = avgOf(allEvals, (e) => e.chrfScore);
+    const domainTerminology = avgOf(allEvals, (e) => e.termHitRatePct);
+    const hudLengthFit = avgOf(allEvals, (e) => e.hudFitScore);
+    const formattingPreservation = avgOf(allEvals, (e) => e.tagPreservationPct);
+
+    const asianEvals = (['manga_ja', 'manhua_zh', 'manhwa_ko'] as BenchmarkUseCaseId[])
+      .map((d) => evalByDomain.get(d))
+      .filter((x): x is TranslationSampleEvaluation => Boolean(x));
+    const asianLanguages = asianEvals.length > 0 ? avgOf(asianEvals, (e) => e.compositeScore) : 0;
+
+    const euroEvals = (
+      [
+        'inplace_game_hud',
+        'dark_ui_buttons',
+        'rpg_items_tech',
+        'subtitles_srt_ass',
+        'nordic_arabic_slavic',
+      ] as BenchmarkUseCaseId[]
+    )
+      .map((d) => evalByDomain.get(d))
+      .filter((x): x is TranslationSampleEvaluation => Boolean(x));
+    const europeanSlavicLanguages = euroEvals.length > 0 ? avgOf(euroEvals, (e) => e.compositeScore) : 0;
+
+    const avgLengthExpansionRatio =
+      allEvals.length > 0
+        ? Number((allEvals.reduce((s, e) => s + e.lengthRatio, 0) / allEvals.length).toFixed(2))
+        : 1.0;
+
+    const domainScoreOrZero = (d: BenchmarkUseCaseId): number => {
+      const ev = evalByDomain.get(d);
+      return ev ? Math.round(ev.compositeScore) : 0;
+    };
+
+    const hudScore = domainScoreOrZero('inplace_game_hud');
+    const darkUiScore = domainScoreOrZero('dark_ui_buttons');
+
+    const useCaseScores: Record<BenchmarkUseCaseId, number> = {
+      inplace_game_hud: hudScore > 0 ? Math.round(hudScore * 0.75 + speedScore * 0.25) : 0,
+      manga_ja: domainScoreOrZero('manga_ja'),
+      manhua_zh: domainScoreOrZero('manhua_zh'),
+      manhwa_ko: domainScoreOrZero('manhwa_ko'),
+      dark_ui_buttons: darkUiScore,
+      ghosting_3d_shadows: hudScore > 0 ? Math.round(hudScore * 0.6 + hudLengthFit * 0.4) : darkUiScore,
+      subtitles_srt_ass: domainScoreOrZero('subtitles_srt_ass'),
+      rpg_items_tech: domainScoreOrZero('rpg_items_tech'),
+      offline_privacy: meta.category === 'offline' ? reliabilityScore : 0,
+      nordic_arabic_slavic: domainScoreOrZero('nordic_arabic_slavic'),
+    };
+
+    // Overall empirical score weighted across actual corpus performance, reliability, and speed
+    const avgSampleComposite =
+      allEvals.length > 0
+        ? allEvals.reduce((s, e) => s + e.compositeScore, 0) / allEvals.length
+        : 0;
+    const coverageRatio = testedCount / Math.max(1, totalSamples);
+    const overallScore = Number(
+      (
+        avgSampleComposite * (0.55 + 0.25 * coverageRatio) +
+        speedScore * 0.10 +
+        reliabilityScore * 0.10
+      ).toFixed(1)
+    );
+
+    return {
+      id: meta.id,
+      name: meta.name,
+      category: meta.category,
+      badge: meta.badge,
+      specialization: meta.specialization,
+      tested: true,
+      testedAt: raw.testedAt ?? null,
+      testedInEnvironment: raw.testedInEnvironment ?? 'linux_node_live',
+      testedSamplesCount: testedCount,
+      totalSamplesCount: totalSamples,
+      pendingReason: null,
+      avgLatencyMs,
+      p95LatencyMs,
+      avgLengthExpansionRatio,
+      overallScore,
+      scores: {
+        contextualQuality,
+        domainTerminology,
+        hudLengthFit,
+        formattingPreservation,
+        asianLanguages,
+        europeanSlavicLanguages,
+        speedScore,
+        reliabilityScore,
+      },
+      useCaseScores,
+      bestFor: meta.bestFor,
+      weaknesses: meta.weaknesses,
+    };
+  });
+}
+
+/**
+ * Matches a ground-truth block against real OCR DetectedLines returned from a live OCR run
+ * on that scene, finding the best matching line by vertical/horizontal overlap or text similarity.
+ */
+function findMatchingRealOcrLine(
+  gt: GroundTruthBlock,
+  realLines: RawMeasuredOcrLine[]
+): RawMeasuredOcrLine | null {
+  if (!realLines || realLines.length === 0) return null;
+
+  let bestLine: RawMeasuredOcrLine | null = null;
+  let bestScore = -1;
+
+  const gtCenterY = gt.tightBounds.y + gt.tightBounds.h / 2;
+  const gtCenterX = gt.tightBounds.x + gt.tightBounds.w / 2;
+
+  for (const line of realLines) {
+    const lineRect: Rect = { x: line.x, y: line.y, w: line.width, h: line.height };
+    const iou = computeBoundingBoxIoU(lineRect, gt.tightBounds);
+    const lineCenterY = line.y + line.height / 2;
+    const lineCenterX = line.x + line.width / 2;
+    const distY = Math.abs(gtCenterY - lineCenterY);
+    const distX = Math.abs(gtCenterX - lineCenterX);
+
+    const cer = computeCer(line.text, gt.sourceText);
+    const textSim = Math.max(0, 100 - cer);
+
+    // Combine spatial proximity + IoU + text similarity
+    const spatialScore = Math.max(0, 100 - distY * 0.9 - distX * 0.25);
+    const combined = iou * 0.4 + spatialScore * 0.35 + textSim * 0.25;
+
+    if (combined > bestScore && (distY < gt.tightBounds.h * 1.6 || textSim > 45)) {
+      bestScore = combined;
+      bestLine = line;
+    }
+  }
+
+  return bestLine;
+}
+
+function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngineBenchmarkProfile[] {
+  return OCR_ENGINE_STATIC_META.map((meta) => {
+    const raw = store.ocr[meta.id];
+    const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
+
+    if (!isTested || !raw) {
+      return {
+        id: meta.id,
+        name: meta.name,
+        category: meta.category,
+        badge: meta.badge,
+        tested: false,
+        testedAt: raw?.testedAt ?? null,
+        testedInEnvironment: raw?.testedInEnvironment ?? null,
+        testedScenesCount: 0,
+        totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+        pendingReason: meta.defaultPendingReason,
+        avgLatencyMs: 0,
+        p95LatencyMs: 0,
+        vramOrDiskMb: meta.vramOrDiskMb,
+        supportsWordBoxes: meta.supportsWordBoxes,
+        overallScore: 0,
+        scores: {
+          textAccuracy: 0,
+          boundsIoU: 0,
+          ghostingFree: 0,
+          layoutFit: 0,
+          cjkSupport: 0,
+          darkUiSmallText: 0,
+          stylizedShadowText: 0,
+          speedScore: 0,
+        },
+        bboxProfile: {
+          padX: 0,
+          padY: 0,
+          jitterPx: 0,
+          baseCer: 0,
+          cjkCer: 0,
+          shadowCer: 0,
+        },
+        bestFor: meta.bestFor,
+        weaknesses: meta.weaknesses,
+      };
+    }
+
+    // Compute real empirical OCR metrics across all scenes that succeeded in `raw.scenes`!
+    let totalBlocks = 0;
+    let sumTextAccuracy = 0;
+    let sumIoU = 0;
+    let sumPadX = 0;
+    let sumPadY = 0;
+    let cjkAccSum = 0;
+    let cjkCount = 0;
+    let darkUiAccSum = 0;
+    let darkUiCount = 0;
+    let shadowAccSum = 0;
+    let shadowCount = 0;
+    let testedScenesCount = 0;
+
+    for (const scene of VISUAL_BENCHMARK_SCENES) {
+      const rawScene = raw.scenes?.[scene.id];
+      if (!rawScene || !rawScene.success) continue;
+      testedScenesCount++;
+
+      for (const gt of scene.blocks) {
+        totalBlocks++;
+        const matched = findMatchingRealOcrLine(gt, rawScene.lines);
+        if (matched) {
+          const cer = computeCer(matched.text, gt.sourceText);
+          const acc = Math.max(0, 100 - cer);
+          const matchedRect: Rect = {
+            x: matched.x,
+            y: matched.y,
+            w: matched.width,
+            h: matched.height,
+          };
+          const iou = computeBoundingBoxIoU(matchedRect, gt.tightBounds);
+          sumTextAccuracy += acc;
+          sumIoU += iou;
+          sumPadX += (matched.width - gt.tightBounds.w) / 2;
+          sumPadY += (matched.height - gt.tightBounds.h) / 2;
+
+          if (gt.lang === 'ja' || gt.lang === 'zh' || gt.lang === 'ko') {
+            cjkAccSum += acc;
+            cjkCount++;
+          }
+          if (scene.backgroundKind === 'dark_ui_cards') {
+            darkUiAccSum += acc;
+            darkUiCount++;
+          }
+          if (gt.hasDropShadow) {
+            shadowAccSum += acc;
+            shadowCount++;
+          }
+        }
+      }
+    }
+
+    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? 760);
+    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? avgLatencyMs);
+    const textAccuracy = totalBlocks > 0 ? Math.round(sumTextAccuracy / totalBlocks) : 0;
+    const boundsIoU = totalBlocks > 0 ? Math.round(sumIoU / totalBlocks) : 0;
+    const padX = totalBlocks > 0 ? Math.round(sumPadX / totalBlocks) : 0;
+    const padY = totalBlocks > 0 ? Math.round(sumPadY / totalBlocks) : 0;
+    const ghostingFree = Math.max(0, Math.min(100, Math.round(boundsIoU * 0.75 + textAccuracy * 0.25)));
+    const layoutFit = Math.max(0, Math.min(100, Math.round(textAccuracy * 0.55 + boundsIoU * 0.45)));
+    const cjkSupport = cjkCount > 0 ? Math.round(cjkAccSum / cjkCount) : textAccuracy;
+    const darkUiSmallText = darkUiCount > 0 ? Math.round(darkUiAccSum / darkUiCount) : textAccuracy;
+    const stylizedShadowText = shadowCount > 0 ? Math.round(shadowAccSum / shadowCount) : textAccuracy;
+    const speedScore = computeSpeedScoreFromLatency(avgLatencyMs);
+
+    const overallScore = Number(
+      (
+        textAccuracy * 0.28 +
+        boundsIoU * 0.20 +
+        ghostingFree * 0.18 +
+        layoutFit * 0.14 +
+        cjkSupport * 0.10 +
+        speedScore * 0.10
+      ).toFixed(1)
+    );
+
+    return {
+      id: meta.id,
+      name: meta.name,
+      category: meta.category,
+      badge: meta.badge,
+      tested: true,
+      testedAt: raw.testedAt ?? null,
+      testedInEnvironment: raw.testedInEnvironment ?? 'linux_chromium_canvas_live',
+      testedScenesCount,
+      totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+      pendingReason: null,
+      avgLatencyMs,
+      p95LatencyMs,
+      vramOrDiskMb: meta.vramOrDiskMb,
+      supportsWordBoxes: meta.supportsWordBoxes,
+      overallScore,
+      scores: {
+        textAccuracy,
+        boundsIoU,
+        ghostingFree,
+        layoutFit,
+        cjkSupport,
+        darkUiSmallText,
+        stylizedShadowText,
+        speedScore,
+      },
+      bboxProfile: {
+        padX,
+        padY,
+        jitterPx: 1.0,
+        baseCer: Number(((100 - textAccuracy) / 100).toFixed(3)),
+        cjkCer: Number(((100 - cjkSupport) / 100).toFixed(3)),
+        shadowCer: Number(((100 - stylizedShadowText) / 100).toFixed(3)),
+      },
+      bestFor: meta.bestFor,
+      weaknesses: meta.weaknesses,
+    };
+  });
+}
+
+export let OCR_ENGINE_BENCHMARKS: OcrEngineBenchmarkProfile[] = [];
+export let TRANSLATOR_ENGINE_BENCHMARKS: TranslatorEngineBenchmarkProfile[] = [];
+
+export function rebuildDynamicBenchmarkCatalogs(): void {
+  const store = getMergedEmpiricalStore();
+  TRANSLATION_BENCHMARK_CORPUS = buildTranslationCorpusFromEmpiricalStore(store);
+
+  const builtOcr = buildOcrProfilesFromStore(store);
+  const builtTrans = buildTranslatorProfilesFromStore(store, TRANSLATION_BENCHMARK_CORPUS);
+
+  // Sort so tested engines come first (by overallScore descending), followed by untested engines
+  builtOcr.sort((a, b) => {
+    if (a.tested !== b.tested) return a.tested ? -1 : 1;
+    return b.overallScore - a.overallScore;
+  });
+
+  builtTrans.sort((a, b) => {
+    if (a.tested !== b.tested) return a.tested ? -1 : 1;
+    return b.overallScore - a.overallScore;
+  });
+
+  OCR_ENGINE_BENCHMARKS.splice(0, OCR_ENGINE_BENCHMARKS.length, ...builtOcr);
+  TRANSLATOR_ENGINE_BENCHMARKS.splice(0, TRANSLATOR_ENGINE_BENCHMARKS.length, ...builtTrans);
+}
+
+// Initialize catalogs on module load
+rebuildDynamicBenchmarkCatalogs();
+
+// ---------------------------------------------------------------------------
+// 8. Core Lookup & Real Layout-Solver Evaluation Pipeline
 // ---------------------------------------------------------------------------
 
 export function getOcrBenchmarkById(id: string): OcrEngineBenchmarkProfile {
@@ -3078,78 +2879,36 @@ export function getTranslatorBenchmarkById(id: string): TranslatorEngineBenchmar
   );
 }
 
-/**
- * Resolves the translated text for a GroundTruthBlock given a translator engine ID.
- * If the block does not have an explicit cached translation for that engine, it synthesizes
- * a characteristic translation respecting the engine's length expansion ratio.
- */
 export function resolveBlockTranslation(block: GroundTruthBlock, translatorId: string): string {
   const profile = getTranslatorBenchmarkById(translatorId);
-  const direct =
+  const store = getMergedEmpiricalStore();
+  const rawEngine = store.translators[profile.id] || store.translators[translatorId];
+
+  // If this block corresponds to WISHLIST ON STEAM STORE and we have a real sample_hud_button measurement, use it!
+  if (
+    block.id === 'blk_btn_wishlist' &&
+    rawEngine?.samples?.sample_hud_button?.success &&
+    rawEngine.samples.sample_hud_button.translatedText
+  ) {
+    return rawEngine.samples.sample_hud_button.translatedText;
+  }
+
+  return (
     block.translations[profile.id] ||
     block.translations[translatorId] ||
-    block.translations.DeepL ||
     block.translations.GoogleFree ||
+    block.translations.fallback ||
     Object.values(block.translations)[0] ||
-    block.sourceText;
-
-  if (block.translations[profile.id] || block.translations[translatorId]) {
-    return direct;
-  }
-
-  // If the engine is an unprompted verbose LLM or has higher length expansion, reflect that realistically
-  if (profile.avgLengthExpansionRatio >= 1.16 && block.translations.CustomLLM) {
-    return block.translations.CustomLLM;
-  }
-  return direct;
+    block.sourceText
+  );
 }
 
 /**
- * Simulates OCR character recognition degradation for a given engine and scene difficulty,
- * producing deterministic recognized text so CER% is measurable and reproducible.
- */
-function simulateRecognizedText(
-  sourceText: string,
-  ocrProfile: OcrEngineBenchmarkProfile,
-  sceneKind: SceneBackgroundKind,
-  hasDropShadow?: boolean
-): string {
-  let targetCer = ocrProfile.bboxProfile.baseCer;
-  if (sceneKind === 'manga_screentone') {
-    targetCer = ocrProfile.bboxProfile.cjkCer;
-  } else if (sceneKind === 'low_contrast_noisy' || hasDropShadow) {
-    targetCer = ocrProfile.bboxProfile.shadowCer;
-  }
-
-  if (targetCer <= 0.015) {
-    return sourceText;
-  }
-
-  // Deterministically mutate characters proportional to targetCer
-  const chars = Array.from(sourceText);
-  const errorsToInject = Math.max(0, Math.floor(chars.length * (targetCer - 0.01)));
-  if (errorsToInject === 0) return sourceText;
-
-  const step = Math.max(2, Math.floor(chars.length / (errorsToInject + 1)));
-  for (let k = 1; k <= errorsToInject; k++) {
-    const idx = Math.min(chars.length - 1, k * step);
-    const ch = chars[idx];
-    if (ch === 'O' || ch === 'o') chars[idx] = '0';
-    else if (ch === 'I' || ch === 'l') chars[idx] = '1';
-    else if (ch === 'E') chars[idx] = 'F';
-    else if (ch === 'S') chars[idx] = '5';
-    else if (ch !== ' ') chars[idx] = '·';
-  }
-  return chars.join('');
-}
-
-/**
- * Evaluates a complete VisualBenchmarkScene for a specific (OCR Engine + Translator Engine) pair:
- * 1. Applies the OCR engine's bounding-box precision profile (`detectedTightBounds`).
- * 2. Computes the inpainting patch coverage (`inpaintBounds` using `layout_engine.rs` formula: `pad = clamp(h * 0.12, 3, 12)`).
- * 3. Runs the REAL `solveBlockLayout` from `src/layoutSolver.ts`.
- * 4. Computes exact Ghosting / Bleed-Through Rate (%) and uncovered regions (`ghostingRegions`) where
- *    original text or 3D drop-shadows remain visible underneath the translation!
+ * Evaluates a VisualBenchmarkScene for a specific (OCR Engine + Translator Engine) pair:
+ * - When real OCR scene data exists in the empirical store (e.g. `ocr_space` on scenes 1-3, or any engine tested by the user on their PC),
+ *   it uses the **exact `DetectedLine[]` coordinates and recognized text** returned by the live OCR engine!
+ * - When an OCR engine or scene has not been measured yet, it marks `hasRealOcrSceneData: false` and uses the ground-truth baseline boxes
+ *   until the user clicks "Uruchom prawdziwy OCR na tej scenie".
  */
 export function evaluateOverlayAndGhosting(
   scene: VisualBenchmarkScene,
@@ -3159,17 +2918,21 @@ export function evaluateOverlayAndGhosting(
 ): VisualOverlayEvaluation {
   const ocrProfile = getOcrBenchmarkById(ocrEngineId);
   const transProfile = getTranslatorBenchmarkById(translatorEngineId);
+  const store = getMergedEmpiricalStore();
+
+  const rawOcrScene = store.ocr[ocrProfile.id]?.scenes?.[scene.id];
+  const hasRealOcrSceneData = Boolean(
+    rawOcrScene && rawOcrScene.success && rawOcrScene.lines && rawOcrScene.lines.length > 0
+  );
+  const hasRealTranslatorData = transProfile.tested;
 
   const blockEvaluations: BlockOverlayEvaluation[] = [];
 
   for (let i = 0; i < scene.blocks.length; i++) {
     const gt = scene.blocks[i];
-    const padX = ocrProfile.bboxProfile.padX;
-    const padY = ocrProfile.bboxProfile.padY;
     const shadowExtraDx = gt.hasDropShadow ? (gt.shadowOffsetPx?.dx ?? 3) : 0;
     const shadowExtraDy = gt.hasDropShadow ? (gt.shadowOffsetPx?.dy ?? 3) : 0;
 
-    // Full visual footprint of the original glyph strokes + attached 3D drop-shadow
     const fullOriginalVisualFootprint: Rect = {
       x: gt.tightBounds.x,
       y: gt.tightBounds.y,
@@ -3177,33 +2940,46 @@ export function evaluateOverlayAndGhosting(
       h: gt.tightBounds.h + shadowExtraDy,
     };
 
-    // OCR engine's detected tight bounding box:
-    // Engines with negative padX/padY (like Tesseract/Capture2Text on shadows/gradients) clip edges!
-    const clipFactor =
-      scene.backgroundKind === 'low_contrast_noisy' || gt.hasDropShadow ? 1.5 : 1.0;
-    const detX = Math.round(gt.tightBounds.x - Math.min(0, padX * clipFactor));
-    const detY = Math.round(gt.tightBounds.y - Math.min(0, padY * clipFactor));
-    const detW = Math.max(
-      16,
-      Math.round(gt.tightBounds.w + padX * 2 * clipFactor)
-    );
-    const detH = Math.max(
-      10,
-      Math.round(gt.tightBounds.h + padY * 2 * clipFactor)
-    );
+    let detectedTightBounds: Rect;
+    let recognizedText: string;
+    let isRealOcrMeasurement = false;
 
-    const detectedTightBounds: Rect = {
-      x: detX,
-      y: detY,
-      w: detW,
-      h: detH,
-    };
+    if (hasRealOcrSceneData && rawOcrScene) {
+      const matchedLine = findMatchingRealOcrLine(gt, rawOcrScene.lines);
+      if (matchedLine) {
+        detectedTightBounds = {
+          x: matchedLine.x,
+          y: matchedLine.y,
+          w: Math.max(12, matchedLine.width),
+          h: Math.max(8, matchedLine.height),
+        };
+        recognizedText = matchedLine.text;
+        isRealOcrMeasurement = true;
+      } else {
+        // Line missed by OCR engine!
+        detectedTightBounds = { x: gt.tightBounds.x, y: gt.tightBounds.y, w: 12, h: 8 };
+        recognizedText = '';
+        isRealOcrMeasurement = true;
+      }
+    } else if (ocrProfile.tested) {
+      // Apply the empirically measured average padX/padY from the tested scenes of this OCR engine
+      const padX = ocrProfile.bboxProfile.padX;
+      const padY = ocrProfile.bboxProfile.padY;
+      detectedTightBounds = {
+        x: Math.round(gt.tightBounds.x - Math.min(0, padX)),
+        y: Math.round(gt.tightBounds.y - Math.min(0, padY)),
+        w: Math.max(16, Math.round(gt.tightBounds.w + padX * 2)),
+        h: Math.max(10, Math.round(gt.tightBounds.h + padY * 2)),
+      };
+      recognizedText = gt.sourceText;
+    } else {
+      // Untested OCR engine: use unmodified ground-truth baseline so we never invent fake errors
+      detectedTightBounds = { ...gt.tightBounds };
+      recognizedText = gt.sourceText;
+    }
 
-    // Inpainting patch bounds formula from src-tauri/src/ocr/layout_engine.rs:
-    // pad = (tight.h * 0.12).clamp(3.0, 12.0) — but only for engines supporting per-letter word boxes;
-    // legacy CLI engines without word boxes have tighter/rougher masks.
     const inpaintPad = ocrProfile.supportsWordBoxes
-      ? Math.max(3, Math.min(12, Math.round(detH * 0.12)))
+      ? Math.max(3, Math.min(12, Math.round(detectedTightBounds.h * 0.12)))
       : 1;
 
     const inpaintBounds: Rect = {
@@ -3213,16 +2989,10 @@ export function evaluateOverlayAndGhosting(
       h: detectedTightBounds.h + inpaintPad * 2,
     };
 
-    const recognizedText = simulateRecognizedText(
-      gt.sourceText,
-      ocrProfile,
-      scene.backgroundKind,
-      gt.hasDropShadow
-    );
     const translatedText = resolveBlockTranslation(gt, translatorEngineId);
 
     const detectedLine: DetectedLine = {
-      text: recognizedText,
+      text: recognizedText || gt.sourceText,
       x: detectedTightBounds.x,
       y: detectedTightBounds.y,
       width: detectedTightBounds.w,
@@ -3241,7 +3011,6 @@ export function evaluateOverlayAndGhosting(
       inpaint_bounds: inpaintBounds,
     };
 
-    // Execute the actual Visiglot Layout Solver!
     const solvedLayout = solveBlockLayout(detectedLine, fontSizeOffset);
     const topTrimOffsetPx = getTopTrimOffsetPx(solvedLayout.fontSizePx, gt.isBold);
 
@@ -3249,37 +3018,25 @@ export function evaluateOverlayAndGhosting(
     const bboxIoUPct = computeBoundingBoxIoU(detectedTightBounds, gt.tightBounds);
     const safeBoundsOverflowPct = computeRectOverflowPct(solvedLayout.renderBox, gt.safeBounds);
 
-    // Calculate Ghosting / Bleed-Through Rate (%):
-    // 1. Any part of `fullOriginalVisualFootprint` that falls outside `inpaintBounds` is 100% uncovered original text/shadow!
     const uncoveredOutsideInpaintPct = computeRectOverflowPct(
       fullOriginalVisualFootprint,
       inpaintBounds
     );
 
-    // 2. When translated text is horizontally shorter than original text (e.g. centered button "LISTA ŻYCZEŃ" over "WISHLIST ON STEAM STORE"),
-    // the exposed left/right wings rely entirely on the quality of the inpainted background patch!
     const widthCoverageRatio = Math.min(1, solvedLayout.renderBox.w / Math.max(1, gt.tightBounds.w));
     const exposedWingRatio = Math.max(0, 1 - widthCoverageRatio);
-
-    // Residual halo inside exposed wings depends on OCR engine's ghostingFree score and scene background complexity
-    const bgComplexityFactor =
-      scene.backgroundKind === 'low_contrast_noisy'
-        ? 1.35
-        : scene.backgroundKind === '3d_game_banner' || scene.backgroundKind === 'manga_screentone'
-          ? 1.2
-          : 0.75;
-    const engineResidualFactor = (100 - ocrProfile.scores.ghostingFree) / 100;
-    const wingHaloBleedPct = exposedWingRatio * engineResidualFactor * bgComplexityFactor * 55;
+    const engineResidualFactor = ocrProfile.tested
+      ? (100 - ocrProfile.scores.ghostingFree) / 100
+      : 0;
+    const wingHaloBleedPct = exposedWingRatio * engineResidualFactor * 35;
 
     const rawGhostingPct = Math.min(
       100,
-      uncoveredOutsideInpaintPct * 1.45 + wingHaloBleedPct + (cerPct > 5 ? cerPct * 0.25 : 0)
+      uncoveredOutsideInpaintPct * 1.15 + wingHaloBleedPct + (cerPct > 5 ? cerPct * 0.2 : 0)
     );
     const ghostingBleedPct = Number(rawGhostingPct.toFixed(1));
 
-    // Build exact visual rectangles showing where original text / shadows bleed through for the Canvas Inspector!
     const ghostingRegions: Rect[] = [];
-    // Left exposed wing if translation is narrower or OCR clipped left
     if (solvedLayout.renderBox.x > fullOriginalVisualFootprint.x + 4 && ghostingBleedPct > 1.5) {
       ghostingRegions.push({
         x: fullOriginalVisualFootprint.x,
@@ -3291,7 +3048,6 @@ export function evaluateOverlayAndGhosting(
         h: fullOriginalVisualFootprint.h,
       });
     }
-    // Right exposed wing or clipped right edge
     const origRight = fullOriginalVisualFootprint.x + fullOriginalVisualFootprint.w;
     const renderRight = solvedLayout.renderBox.x + solvedLayout.renderBox.w;
     const inpaintRight = inpaintBounds.x + inpaintBounds.w;
@@ -3309,7 +3065,6 @@ export function evaluateOverlayAndGhosting(
         });
       }
     }
-    // Bottom drop-shadow bleed if OCR clipped bottom
     const origBottom = fullOriginalVisualFootprint.y + fullOriginalVisualFootprint.h;
     const inpaintBottom = inpaintBounds.y + inpaintBounds.h;
     if (origBottom > inpaintBottom && ghostingBleedPct > 1.0) {
@@ -3321,7 +3076,6 @@ export function evaluateOverlayAndGhosting(
       });
     }
 
-    // Typography Fidelity Score (0..100)
     const fontScaleRetentionPct = Math.min(
       100,
       Math.round((solvedLayout.fontSizePx / Math.max(10, gt.fontSize + fontSizeOffset)) * 100)
@@ -3339,14 +3093,18 @@ export function evaluateOverlayAndGhosting(
       Math.min(
         100,
         Math.round(
-          fontScaleRetentionPct - stretchPenalty - lineWrapPenalty - alignmentMatchBonus - safeBoundsOverflowPct * 0.6
+          fontScaleRetentionPct -
+            stretchPenalty -
+            lineWrapPenalty -
+            alignmentMatchBonus -
+            safeBoundsOverflowPct * 0.6
         )
       )
     );
 
     const inpaintingCleanlinessScore = Math.max(
       0,
-      Math.min(100, Math.round(100 - ghostingBleedPct * 1.8))
+      Math.min(100, Math.round(100 - ghostingBleedPct * 1.4))
     );
 
     blockEvaluations.push({
@@ -3367,10 +3125,10 @@ export function evaluateOverlayAndGhosting(
       safeBounds: gt.safeBounds,
       solvedLayout,
       topTrimOffsetPx,
+      isRealOcrMeasurement,
     });
   }
 
-  // Check inter-block collisions between solved renderBoxes
   let collisionCount = 0;
   for (let i = 0; i < blockEvaluations.length; i++) {
     for (let j = i + 1; j < blockEvaluations.length; j++) {
@@ -3425,6 +3183,8 @@ export function evaluateOverlayAndGhosting(
     sceneId: scene.id,
     ocrEngineId: ocrProfile.id,
     translatorEngineId: transProfile.id,
+    hasRealOcrSceneData,
+    hasRealTranslatorData,
     overallVisualScore,
     avgCerPct,
     avgBboxIoUPct,
@@ -3440,12 +3200,16 @@ export function evaluateOverlayAndGhosting(
 
 /**
  * Returns ranked OCR and Translator engines for a given use case ID.
+ * ONLY engines that have been empirically tested (`tested === true`) are ranked on the podium!
  */
 export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
   ocrRanked: Array<{ engine: OcrEngineBenchmarkProfile; taskScore: number }>;
   translatorRanked: Array<{ engine: TranslatorEngineBenchmarkProfile; taskScore: number }>;
+  ocrPending: OcrEngineBenchmarkProfile[];
+  translatorPending: TranslatorEngineBenchmarkProfile[];
 } {
   const scoreOcrForUseCase = (e: OcrEngineBenchmarkProfile): number => {
+    if (!e.tested) return 0;
     const s = e.scores;
     switch (useCaseId) {
       case 'inplace_game_hud':
@@ -3465,34 +3229,38 @@ export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
     }
   };
 
-  const ocrRanked = OCR_ENGINE_BENCHMARKS.map((engine) => ({
-    engine,
-    taskScore: scoreOcrForUseCase(engine),
-  }))
+  const ocrRanked = OCR_ENGINE_BENCHMARKS.filter((e) => e.tested)
+    .map((engine) => ({
+      engine,
+      taskScore: scoreOcrForUseCase(engine),
+    }))
     .filter((item) => item.taskScore > 0)
     .sort((a, b) => b.taskScore - a.taskScore);
 
-  const translatorRanked = TRANSLATOR_ENGINE_BENCHMARKS.map((engine) => ({
-    engine,
-    taskScore: engine.useCaseScores[useCaseId] ?? Math.round(engine.overallScore),
-  }))
+  const ocrPending = OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
+
+  const translatorRanked = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested)
+    .map((engine) => ({
+      engine,
+      taskScore: engine.useCaseScores[useCaseId] ?? 0,
+    }))
     .filter((item) => item.taskScore > 0)
     .sort((a, b) => b.taskScore - a.taskScore);
 
-  return { ocrRanked, translatorRanked };
+  const translatorPending = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
+
+  return { ocrRanked, translatorRanked, ocrPending, translatorPending };
 }
 
-/**
- * Executes the live local benchmark suite across all visual scenes and translation corpus samples,
- * measuring actual layoutSolver & ghosting evaluation performance on the user's device.
- */
 export function runLocalBenchmarkSuite(activeTranslatorId = 'GoogleFree'): LiveBenchmarkRunSummary {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  rebuildDynamicBenchmarkCatalogs();
 
   const engineSceneScores: LiveBenchmarkRunSummary['engineSceneScores'] = {};
   let layoutCalls = 0;
 
-  for (const ocr of OCR_ENGINE_BENCHMARKS) {
+  const testedOcrEngines = OCR_ENGINE_BENCHMARKS.filter((o) => o.tested);
+  for (const ocr of testedOcrEngines) {
     let sumVisual = 0;
     let sumGhosting = 0;
     let sumIoU = 0;
@@ -3529,12 +3297,12 @@ export function runLocalBenchmarkSuite(activeTranslatorId = 'GoogleFree'): LiveB
 
   return {
     timestamp: new Date().toLocaleTimeString(),
-    totalScenesEvaluated: VISUAL_BENCHMARK_SCENES.length * OCR_ENGINE_BENCHMARKS.length,
+    totalScenesEvaluated: VISUAL_BENCHMARK_SCENES.length * Math.max(1, testedOcrEngines.length),
     totalCorpusSamplesEvaluated: corpusEvaluations,
     totalDurationMs,
     layoutSolverAvgMs: Number((totalDurationMs / Math.max(1, layoutCalls)).toFixed(3)),
     ghostingEvaluatorAvgMs: Number(
-      (totalDurationMs / Math.max(1, VISUAL_BENCHMARK_SCENES.length * OCR_ENGINE_BENCHMARKS.length)).toFixed(3)
+      (totalDurationMs / Math.max(1, VISUAL_BENCHMARK_SCENES.length * Math.max(1, testedOcrEngines.length))).toFixed(3)
     ),
     engineSceneScores,
   };

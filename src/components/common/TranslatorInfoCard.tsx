@@ -231,39 +231,52 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
               <BarChart3 size={12} className="text-[var(--accent)]" />
               <span>Benchmark Visiglot</span>
             </span>
-            <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30">
-              Wynik: {benchmark.overallScore}/100 • {benchmark.avgLatencyMs} ms
-            </span>
+            {benchmark.tested ? (
+              <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                Pomiar: {benchmark.overallScore}/100 • {benchmark.avgLatencyMs} ms
+              </span>
+            ) : (
+              <span className="font-mono font-bold text-[9.5px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                Oczekuje na przetestowanie
+              </span>
+            )}
           </div>
-          <div className="grid grid-cols-3 gap-1.5 text-[9.5px]">
-            <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
-              <div className="flex justify-between text-[var(--fg-dim)]">
-                <span>Jakość</span>
-                <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.contextualQuality}%</span>
+          {benchmark.tested ? (
+            <div className="grid grid-cols-3 gap-1.5 text-[9.5px]">
+              <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
+                <div className="flex justify-between text-[var(--fg-dim)]">
+                  <span>Jakość</span>
+                  <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.contextualQuality}%</span>
+                </div>
+                <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
+                  <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${benchmark.scores.contextualQuality}%` }} />
+                </div>
               </div>
-              <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
-                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${benchmark.scores.contextualQuality}%` }} />
+              <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
+                <div className="flex justify-between text-[var(--fg-dim)]">
+                  <span>HUD Fit</span>
+                  <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.hudLengthFit}%</span>
+                </div>
+                <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
+                  <div className="h-full bg-amber-400 rounded-full" style={{ width: `${benchmark.scores.hudLengthFit}%` }} />
+                </div>
+              </div>
+              <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
+                <div className="flex justify-between text-[var(--fg-dim)]">
+                  <span>Napisy/Tagi</span>
+                  <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.formattingPreservation}%</span>
+                </div>
+                <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
+                  <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${benchmark.scores.formattingPreservation}%` }} />
+                </div>
               </div>
             </div>
-            <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
-              <div className="flex justify-between text-[var(--fg-dim)]">
-                <span>HUD Fit</span>
-                <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.hudLengthFit}%</span>
-              </div>
-              <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
-                <div className="h-full bg-amber-400 rounded-full" style={{ width: `${benchmark.scores.hudLengthFit}%` }} />
-              </div>
-            </div>
-            <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
-              <div className="flex justify-between text-[var(--fg-dim)]">
-                <span>Napisy/Tagi</span>
-                <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.formattingPreservation}%</span>
-              </div>
-              <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
-                <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${benchmark.scores.formattingPreservation}%` }} />
-              </div>
-            </div>
-          </div>
+          ) : (
+            <p className="text-[10px] text-[var(--fg-dim)] leading-snug">
+              {benchmark.pendingReason ||
+                'Silnik oczekuje na przetestowanie na Twoim komputerze w zakładce Benchmarki.'}
+            </p>
+          )}
         </div>
       )}
 

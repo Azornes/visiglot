@@ -1,0 +1,1014 @@
+{
+  "ocr_space": {
+    "id": "ocr_space",
+    "name": "OCR.space Web (QuickJS)",
+    "tested": true,
+    "testedInEnvironment": "linux_chromium_canvas_live",
+    "testedAt": "2026-11-11T19:12:04.144Z",
+    "successCount": 3,
+    "totalScenes": 8,
+    "avgLatencyMs": 760,
+    "p95LatencyMs": 828,
+    "errorReason": null,
+    "scenes": {
+      "scene_game_main_menu": {
+        "success": true,
+        "durationMs": 828,
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "lines": [
+          {
+            "text": "CHRONICLES OF AETHERIA",
+            "x": 107,
+            "y": 48,
+            "width": 549,
+            "height": 30,
+            "words": [
+              {
+                "text": "CHRONICLES",
+                "x": 107,
+                "y": 48,
+                "width": 263,
+                "height": 30
+              },
+              {
+                "text": "OF",
+                "x": 385,
+                "y": 48,
+                "width": 52,
+                "height": 30
+              },
+              {
+                "text": "AETHERIA",
+                "x": 450,
+                "y": 48,
+                "width": 206,
+                "height": 30
+              }
+            ]
+          },
+          {
+            "text": "CONTINUE CAMPAIGN",
+            "x": 271,
+            "y": 146,
+            "width": 218,
+            "height": 14,
+            "words": [
+              {
+                "text": "CONTINUE",
+                "x": 271,
+                "y": 146,
+                "width": 104,
+                "height": 14
+              },
+              {
+                "text": "CAMPAIGN",
+                "x": 382,
+                "y": 146,
+                "width": 107,
+                "height": 14
+              }
+            ]
+          },
+          {
+            "text": "WISHLIST ON STEAM STORE",
+            "x": 244,
+            "y": 208,
+            "width": 271,
+            "height": 14,
+            "words": [
+              {
+                "text": "WISHLIST",
+                "x": 244,
+                "y": 208,
+                "width": 95,
+                "height": 14
+              },
+              {
+                "text": "ON",
+                "x": 346,
+                "y": 208,
+                "width": 29,
+                "height": 14
+              },
+              {
+                "text": "STEAM",
+                "x": 383,
+                "y": 208,
+                "width": 63,
+                "height": 14
+              },
+              {
+                "text": "STORE",
+                "x": 454,
+                "y": 208,
+                "width": 61,
+                "height": 14
+              }
+            ]
+          },
+          {
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "x": 234,
+            "y": 270,
+            "width": 292,
+            "height": 14,
+            "words": [
+              {
+                "text": "GRAPHICS",
+                "x": 234,
+                "y": 270,
+                "width": 99,
+                "height": 14
+              },
+              {
+                "text": "&",
+                "x": 340,
+                "y": 270,
+                "width": 14,
+                "height": 14
+              },
+              {
+                "text": "AUDIO",
+                "x": 359,
+                "y": 270,
+                "width": 67,
+                "height": 14
+              },
+              {
+                "text": "SETTINGS",
+                "x": 433,
+                "y": 270,
+                "width": 93,
+                "height": 14
+              }
+            ]
+          },
+          {
+            "text": "EXIT TO DESKTOP",
+            "x": 296,
+            "y": 332,
+            "width": 169,
+            "height": 14,
+            "words": [
+              {
+                "text": "EXIT",
+                "x": 296,
+                "y": 332,
+                "width": 42,
+                "height": 14
+              },
+              {
+                "text": "TO",
+                "x": 344,
+                "y": 332,
+                "width": 25,
+                "height": 14
+              },
+              {
+                "text": "DESKTOP",
+                "x": 377,
+                "y": 332,
+                "width": 88,
+                "height": 14
+              }
+            ]
+          }
+        ]
+      },
+      "scene_dark_saas_toolbar": {
+        "success": true,
+        "durationMs": 765,
+        "recognizedText": "Search plugins & models...\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep later\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservin",
+        "lines": [
+          {
+            "text": "Search plugins & models...",
+            "x": 65,
+            "y": 41,
+            "width": 184,
+            "height": 15,
+            "words": [
+              {
+                "text": "Search",
+                "x": 65,
+                "y": 41,
+                "width": 45,
+                "height": 11
+              },
+              {
+                "text": "plugins",
+                "x": 117,
+                "y": 41,
+                "width": 50,
+                "height": 15
+              },
+              {
+                "text": "&",
+                "x": 172,
+                "y": 42,
+                "width": 10,
+                "height": 10
+              },
+              {
+                "text": "models...",
+                "x": 187,
+                "y": 41,
+                "width": 62,
+                "height": 11
+              }
+            ]
+          },
+          {
+            "text": "Filter: All Categories",
+            "x": 333,
+            "y": 41,
+            "width": 150,
+            "height": 14,
+            "words": [
+              {
+                "text": "Filter:",
+                "x": 333,
+                "y": 41,
+                "width": 42,
+                "height": 11
+              },
+              {
+                "text": "All",
+                "x": 380,
+                "y": 41,
+                "width": 18,
+                "height": 11
+              },
+              {
+                "text": "Categories",
+                "x": 404,
+                "y": 41,
+                "width": 79,
+                "height": 14
+              }
+            ]
+          },
+          {
+            "text": "Export Report",
+            "x": 567,
+            "y": 42,
+            "width": 103,
+            "height": 13,
+            "words": [
+              {
+                "text": "Export",
+                "x": 567,
+                "y": 42,
+                "width": 48,
+                "height": 13
+              },
+              {
+                "text": "Report",
+                "x": 620,
+                "y": 42,
+                "width": 50,
+                "height": 13
+              }
+            ]
+          },
+          {
+            "text": "Hardware Acceleration (CUDA / DirectML)",
+            "x": 60,
+            "y": 120,
+            "width": 369,
+            "height": 17,
+            "words": [
+              {
+                "text": "Hardware",
+                "x": 60,
+                "y": 120,
+                "width": 86,
+                "height": 14
+              },
+              {
+                "text": "Acceleration",
+                "x": 151,
+                "y": 120,
+                "width": 112,
+                "height": 14
+              },
+              {
+                "text": "(CUDA",
+                "x": 269,
+                "y": 121,
+                "width": 56,
+                "height": 16
+              },
+              {
+                "text": "/",
+                "x": 330,
+                "y": 121,
+                "width": 7,
+                "height": 13
+              },
+              {
+                "text": "DirectML)",
+                "x": 344,
+                "y": 120,
+                "width": 85,
+                "height": 17
+              }
+            ]
+          },
+          {
+            "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep later",
+            "x": 59,
+            "y": 167,
+            "width": 700,
+            "height": 15,
+            "words": [
+              {
+                "text": "Executes",
+                "x": 59,
+                "y": 168,
+                "width": 60,
+                "height": 10
+              },
+              {
+                "text": "neural",
+                "x": 125,
+                "y": 167,
+                "width": 43,
+                "height": 11
+              },
+              {
+                "text": "OCR",
+                "x": 174,
+                "y": 168,
+                "width": 29,
+                "height": 10
+              },
+              {
+                "text": "and",
+                "x": 208,
+                "y": 167,
+                "width": 25,
+                "height": 11
+              },
+              {
+                "text": "local",
+                "x": 239,
+                "y": 167,
+                "width": 31,
+                "height": 11
+              },
+              {
+                "text": "ONNX",
+                "x": 275,
+                "y": 168,
+                "width": 43,
+                "height": 10
+              },
+              {
+                "text": "translation",
+                "x": 322,
+                "y": 167,
+                "width": 75,
+                "height": 11
+              },
+              {
+                "text": "models",
+                "x": 403,
+                "y": 167,
+                "width": 50,
+                "height": 11
+              },
+              {
+                "text": "directly",
+                "x": 458,
+                "y": 167,
+                "width": 51,
+                "height": 15
+              },
+              {
+                "text": "on",
+                "x": 514,
+                "y": 170,
+                "width": 16,
+                "height": 8
+              },
+              {
+                "text": "your",
+                "x": 535,
+                "y": 170,
+                "width": 32,
+                "height": 12
+              },
+              {
+                "text": "graphics",
+                "x": 572,
+                "y": 167,
+                "width": 59,
+                "height": 15
+              },
+              {
+                "text": "card",
+                "x": 636,
+                "y": 167,
+                "width": 29,
+                "height": 11
+              },
+              {
+                "text": "to",
+                "x": 670,
+                "y": 168,
+                "width": 14,
+                "height": 10
+              },
+              {
+                "text": "keep",
+                "x": 690,
+                "y": 167,
+                "width": 32,
+                "height": 15
+              },
+              {
+                "text": "later",
+                "x": 728,
+                "y": 167,
+                "width": 31,
+                "height": 11
+              }
+            ]
+          },
+          {
+            "text": "Per-Letter Stroke Inpainting",
+            "x": 60,
+            "y": 268,
+            "width": 251,
+            "height": 18,
+            "words": [
+              {
+                "text": "Per-Letter",
+                "x": 60,
+                "y": 269,
+                "width": 89,
+                "height": 13
+              },
+              {
+                "text": "Stroke",
+                "x": 154,
+                "y": 268,
+                "width": 58,
+                "height": 14
+              },
+              {
+                "text": "Inpainting",
+                "x": 217,
+                "y": 268,
+                "width": 94,
+                "height": 18
+              }
+            ]
+          },
+          {
+            "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preservin",
+            "x": 59,
+            "y": 315,
+            "width": 698,
+            "height": 15,
+            "words": [
+              {
+                "text": "Replaces",
+                "x": 59,
+                "y": 315,
+                "width": 61,
+                "height": 15
+              },
+              {
+                "text": "only",
+                "x": 125,
+                "y": 315,
+                "width": 29,
+                "height": 15
+              },
+              {
+                "text": "individual",
+                "x": 159,
+                "y": 315,
+                "width": 66,
+                "height": 11
+              },
+              {
+                "text": "glyph",
+                "x": 231,
+                "y": 315,
+                "width": 37,
+                "height": 15
+              },
+              {
+                "text": "pixels",
+                "x": 274,
+                "y": 315,
+                "width": 39,
+                "height": 15
+              },
+              {
+                "text": "and",
+                "x": 318,
+                "y": 315,
+                "width": 25,
+                "height": 11
+              },
+              {
+                "text": "drop-shadows",
+                "x": 349,
+                "y": 315,
+                "width": 99,
+                "height": 11
+              },
+              {
+                "text": "with",
+                "x": 452,
+                "y": 315,
+                "width": 30,
+                "height": 11
+              },
+              {
+                "text": "local",
+                "x": 488,
+                "y": 315,
+                "width": 30,
+                "height": 11
+              },
+              {
+                "text": "background",
+                "x": 524,
+                "y": 315,
+                "width": 83,
+                "height": 15
+              },
+              {
+                "text": "color",
+                "x": 612,
+                "y": 315,
+                "width": 35,
+                "height": 11
+              },
+              {
+                "text": "while",
+                "x": 651,
+                "y": 315,
+                "width": 37,
+                "height": 11
+              },
+              {
+                "text": "preservin",
+                "x": 693,
+                "y": 315,
+                "width": 64,
+                "height": 15
+              }
+            ]
+          }
+        ]
+      },
+      "scene_manga_bubbles": {
+        "success": true,
+        "durationMs": 687,
+        "recognizedText": "AWAKEN: CELESTIAL REA\nこの圧は伝説の「虚空の剣」なのか！マ\n他的丹田已经彻感碎裂，居然还能在雷劫中强行乡\nAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
+        "lines": [
+          {
+            "text": "AWAKEN: CELESTIAL REA",
+            "x": 243,
+            "y": 67,
+            "width": 271,
+            "height": 26,
+            "words": [
+              {
+                "text": "AWAKEN:",
+                "x": 243,
+                "y": 67,
+                "width": 100,
+                "height": 26
+              },
+              {
+                "text": "CELESTIAL",
+                "x": 351,
+                "y": 71,
+                "width": 110,
+                "height": 15
+              },
+              {
+                "text": "REA",
+                "x": 469,
+                "y": 67,
+                "width": 45,
+                "height": 26
+              }
+            ]
+          },
+          {
+            "text": "この圧は伝説の「虚空の剣」なのか！マ",
+            "x": 19,
+            "y": 125,
+            "width": 356,
+            "height": 28,
+            "words": [
+              {
+                "text": "こ",
+                "x": 19,
+                "y": 131,
+                "width": 12,
+                "height": 14
+              },
+              {
+                "text": "の",
+                "x": 37,
+                "y": 125,
+                "width": 33,
+                "height": 28
+              },
+              {
+                "text": "圧",
+                "x": 71,
+                "y": 130,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "は",
+                "x": 91,
+                "y": 130,
+                "width": 13,
+                "height": 15
+              },
+              {
+                "text": "伝",
+                "x": 107,
+                "y": 129,
+                "width": 17,
+                "height": 19
+              },
+              {
+                "text": "説",
+                "x": 125,
+                "y": 129,
+                "width": 17,
+                "height": 19
+              },
+              {
+                "text": "の",
+                "x": 145,
+                "y": 132,
+                "width": 13,
+                "height": 13
+              },
+              {
+                "text": "「",
+                "x": 170,
+                "y": 129,
+                "width": 6,
+                "height": 19
+              },
+              {
+                "text": "虚",
+                "x": 179,
+                "y": 129,
+                "width": 21,
+                "height": 19
+              },
+              {
+                "text": "空",
+                "x": 197,
+                "y": 129,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "の",
+                "x": 217,
+                "y": 132,
+                "width": 13,
+                "height": 13
+              },
+              {
+                "text": "剣",
+                "x": 233,
+                "y": 125,
+                "width": 35,
+                "height": 28
+              },
+              {
+                "text": "」",
+                "x": 272,
+                "y": 133,
+                "width": 7,
+                "height": 14
+              },
+              {
+                "text": "な",
+                "x": 289,
+                "y": 130,
+                "width": 13,
+                "height": 17
+              },
+              {
+                "text": "の",
+                "x": 307,
+                "y": 132,
+                "width": 13,
+                "height": 13
+              },
+              {
+                "text": "か",
+                "x": 324,
+                "y": 131,
+                "width": 14,
+                "height": 14
+              },
+              {
+                "text": "！",
+                "x": 348,
+                "y": 133,
+                "width": 17,
+                "height": 12
+              },
+              {
+                "text": "マ",
+                "x": 362,
+                "y": 133,
+                "width": 13,
+                "height": 12
+              }
+            ]
+          },
+          {
+            "text": "他的丹田已经彻感碎裂，居然还能在雷劫中强行乡",
+            "x": 370,
+            "y": 151,
+            "width": 390,
+            "height": 30,
+            "words": [
+              {
+                "text": "他",
+                "x": 370,
+                "y": 154,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "的",
+                "x": 389,
+                "y": 154,
+                "width": 21,
+                "height": 18
+              },
+              {
+                "text": "丹",
+                "x": 406,
+                "y": 155,
+                "width": 17,
+                "height": 17
+              },
+              {
+                "text": "田",
+                "x": 426,
+                "y": 155,
+                "width": 13,
+                "height": 16
+              },
+              {
+                "text": "已",
+                "x": 444,
+                "y": 155,
+                "width": 14,
+                "height": 16
+              },
+              {
+                "text": "经",
+                "x": 460,
+                "y": 154,
+                "width": 17,
+                "height": 17
+              },
+              {
+                "text": "彻",
+                "x": 478,
+                "y": 154,
+                "width": 22,
+                "height": 18
+              },
+              {
+                "text": "感",
+                "x": 496,
+                "y": 151,
+                "width": 17,
+                "height": 30
+              },
+              {
+                "text": "碎",
+                "x": 514,
+                "y": 154,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "裂",
+                "x": 532,
+                "y": 154,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "，",
+                "x": 557,
+                "y": 168,
+                "width": 4,
+                "height": 4
+              },
+              {
+                "text": "居",
+                "x": 568,
+                "y": 155,
+                "width": 17,
+                "height": 17
+              },
+              {
+                "text": "然",
+                "x": 586,
+                "y": 154,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "还",
+                "x": 604,
+                "y": 155,
+                "width": 17,
+                "height": 17
+              },
+              {
+                "text": "能",
+                "x": 622,
+                "y": 154,
+                "width": 22,
+                "height": 18
+              },
+              {
+                "text": "在",
+                "x": 640,
+                "y": 154,
+                "width": 17,
+                "height": 18
+              },
+              {
+                "text": "雷",
+                "x": 658,
+                "y": 155,
+                "width": 17,
+                "height": 17
+              },
+              {
+                "text": "劫",
+                "x": 676,
+                "y": 154,
+                "width": 16,
+                "height": 18
+              },
+              {
+                "text": "中",
+                "x": 696,
+                "y": 154,
+                "width": 13,
+                "height": 18
+              },
+              {
+                "text": "强",
+                "x": 712,
+                "y": 151,
+                "width": 19,
+                "height": 30
+              },
+              {
+                "text": "行",
+                "x": 727,
+                "y": 154,
+                "width": 20,
+                "height": 18
+              },
+              {
+                "text": "乡",
+                "x": 748,
+                "y": 154,
+                "width": 12,
+                "height": 18
+              }
+            ]
+          },
+          {
+            "text": "APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
+            "x": 102,
+            "y": 332,
+            "width": 558,
+            "height": 18,
+            "words": [
+              {
+                "text": "APTER",
+                "x": 102,
+                "y": 332,
+                "width": 61,
+                "height": 18
+              },
+              {
+                "text": "142:",
+                "x": 165,
+                "y": 332,
+                "width": 43,
+                "height": 18
+              },
+              {
+                "text": "THE",
+                "x": 210,
+                "y": 332,
+                "width": 43,
+                "height": 18
+              },
+              {
+                "text": "FORBIDDEN",
+                "x": 255,
+                "y": 332,
+                "width": 119,
+                "height": 18
+              },
+              {
+                "text": "TECHNIQUE",
+                "x": 377,
+                "y": 332,
+                "width": 122,
+                "height": 18
+              },
+              {
+                "text": "OF",
+                "x": 500,
+                "y": 332,
+                "width": 29,
+                "height": 18
+              },
+              {
+                "text": "THE",
+                "x": 532,
+                "y": 332,
+                "width": 41,
+                "height": 18
+              },
+              {
+                "text": "NINE",
+                "x": 575,
+                "y": 332,
+                "width": 54,
+                "height": 18
+              },
+              {
+                "text": "SU",
+                "x": 631,
+                "y": 332,
+                "width": 29,
+                "height": 18
+              }
+            ]
+          }
+        ]
+      },
+      "scene_rpg_item_tooltip": {
+        "success": false,
+        "durationMs": 57,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_two_column_article": {
+        "success": false,
+        "durationMs": 57,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_visual_novel_subtitles": {
+        "success": false,
+        "durationMs": 39,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_code_editor_docs": {
+        "success": false,
+        "durationMs": 21,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_low_contrast_stress": {
+        "success": false,
+        "durationMs": 48,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      }
+    }
+  }
+}

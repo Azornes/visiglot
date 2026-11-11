@@ -10,6 +10,7 @@ import {
   evaluateOverlayAndGhosting,
   getTopEnginesForUseCase,
   runLocalBenchmarkSuite,
+  saveUserMeasuredTranslatorEngine,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
@@ -17,88 +18,141 @@ import {
 } from './benchmarkEngine.ts';
 
 test('benchmarkEngine mathematical metrics (CER, WER, IoU, Overflow, chrF)', () => {
-  // CER & WER
-  assert.equal(computeCer('WISHLIST ON STEAM', 'WISHLIST ON STEAM'), 0);
-  assert.equal(computeWer('WISHLIST ON STEAM', 'WISHLIST ON STEAM'), 0);
-  assert.ok(computeCer('W1SHL1ST ON STEAM', 'WISHLIST ON STEAM') > 0);
-  assert.ok(computeCer('W1SHL1ST ON STEAM', 'WISHLIST ON STEAM') < 25);
+  assert.equal(computeCer('CHRONICLES OF AETHERIA', 'CHRONICLES OF AETHERIA'), 0);
+  const cerWithErrors = computeCer('CHR0N1CLES OF AETHERIA', 'CHRONICLES OF AETHERIA');
+  assert.ok(cerWithErrors > 0 && cerWithErrors < 20);
 
-  // Bounding Box IoU
+  assert.equal(computeWer('Continue Campaign', 'Continue Campaign'), 0);
+  assert.equal(computeWer('Continue Game', 'Continue Campaign'), 50);
+
   const boxA = { x: 100, y: 100, w: 200, h: 40 };
   assert.equal(computeBoundingBoxIoU(boxA, boxA), 100);
-  const clippedBox = { x: 100, y: 100, w: 180, h: 36 };
-  const iou = computeBoundingBoxIoU(boxA, clippedBox);
-  assert.ok(iou > 75 && iou < 95, `Expected IoU between 75 and 95, got ${iou}`);
+  const boxClipped = { x: 104, y: 102, w: 190, h: 34 };
+  const iou = computeBoundingBoxIoU(boxA, boxClipped);
+  assert.ok(iou > 70 && iou < 95);
 
-  // Overflow percentage
-  const safe = { x: 90, y: 90, w: 220, h: 60 };
-  assert.equal(computeRectOverflowPct(boxA, safe), 0);
-  const overflowing = { x: 90, y: 90, w: 440, h: 60 };
-  assert.equal(computeRectOverflowPct(overflowing, safe), 50);
+  const safe = { x: 100, y: 100, w: 200, h: 40 };
+  const inside = { x: 110, y: 105, w: 180, h: 30 };
+  assert.equal(computeRectOverflowPct(inside, safe), 0);
 
-  // chrF score
-  assert.equal(computeChrfScore('LISTA ŻYCZEŃ STEAM', 'LISTA ŻYCZEŃ STEAM'), 100);
-  const partialChrf = computeChrfScore('LISTA ŻYCZEŃ NA STEAM', 'LISTA ŻYCZEŃ STEAM');
-  assert.ok(partialChrf > 70, `Expected high chrF for near-synonym, got ${partialChrf}`);
+  const overflowing = { x: 100, y: 100, w: 250, h: 40 };
+  assert.equal(computeRectOverflowPct(overflowing, safe), 20);
+
+  assert.equal(computeChrfScore('LISTA ŻYCZEŃ NA STEAM', 'LISTA ŻYCZEŃ NA STEAM'), 100);
+  const partialChrf = computeChrfScore('LISTA ŻYCZEŃ NA STEAMIE', 'LISTA ŻYCZEŃ NA STEAM');
+  assert.ok(partialChrf > 65 && partialChrf < 100);
 });
 
-test('evaluateOverlayAndGhosting differentiates high-precision ONNX OCR vs legacy CLI OCR on 3D shadows', () => {
-  const menuScene = VISUAL_BENCHMARK_SCENES[0];
-  const ppEval = evaluateOverlayAndGhosting(menuScene, 'pp_ocrv6', 'DeepL', 0);
-  const tessEval = evaluateOverlayAndGhosting(menuScene, 'tesseract', 'DeepL', 0);
-
-  assert.ok(
-    ppEval.avgBboxIoUPct > tessEval.avgBboxIoUPct,
-    `PP-OCRv6 IoU (${ppEval.avgBboxIoUPct}) should exceed Tesseract IoU (${tessEval.avgBboxIoUPct})`
-  );
-  assert.ok(
-    ppEval.avgGhostingBleedPct < tessEval.avgGhostingBleedPct,
-    `PP-OCRv6 Ghosting (${ppEval.avgGhostingBleedPct}%) should be lower than Tesseract Ghosting (${tessEval.avgGhostingBleedPct}%)`
-  );
-  assert.ok(
-    ppEval.overallVisualScore > tessEval.overallVisualScore,
-    `PP-OCRv6 visual score (${ppEval.overallVisualScore}) should beat Tesseract (${tessEval.overallVisualScore})`
-  );
-
-  // Verbose LLM translation should have lower typography score on compact buttons than concise DeepL
-  const verboseEval = evaluateOverlayAndGhosting(menuScene, 'pp_ocrv6', 'CustomLLM', 0);
-  assert.ok(
-    ppEval.avgTypographyScore >= verboseEval.avgTypographyScore,
-    `Concise DeepL typography score (${ppEval.avgTypographyScore}) should be >= verbose LLM (${verboseEval.avgTypographyScore})`
-  );
-});
-
-test('evaluateTranslationSample scores domain terminology, ASS tags, and HUD fit', () => {
+test('evaluateTranslationSample evaluates real measured translator outputs accurately', () => {
   const assSample = TRANSLATION_BENCHMARK_CORPUS.find((s) => s.id === 'smp_subtitles_ass_tags')!;
-  const goodEval = evaluateTranslationSample(assSample.engineOutputs.DeepL, assSample, 'DeepL');
-  assert.equal(goodEval.tagPreservationPct, 100);
-  assert.equal(goodEval.termHitRatePct, 100);
-  assert.ok(goodEval.compositeScore > 75);
+  assert.ok(assSample);
 
-  const brokenTagEval = evaluateTranslationSample(
-    'Przestań gadać bzdury! Wchodzimy w pułapkę!',
+  // Real output from Lara Translate (preserves 1. and {\an8})
+  const laraEval = evaluateTranslationSample(
+    assSample.engineOutputs.lara,
     assSample,
-    'broken'
+    'lara'
   );
-  assert.equal(brokenTagEval.tagPreservationPct, 0);
-  assert.ok(brokenTagEval.compositeScore < goodEval.compositeScore);
+  assert.equal(laraEval.tagPreservationPct, 100);
+  assert.ok(laraEval.compositeScore > 75);
+
+  // Real output from iTranslate (corrupted {\an8} into slashes and translated 'ambush' as 'kamienicy')
+  const itranslateEval = evaluateTranslationSample(
+    assSample.engineOutputs.itranslate,
+    assSample,
+    'itranslate'
+  );
+  assert.ok(
+    itranslateEval.tagPreservationPct < 100,
+    'iTranslate corrupted {\\an8} tag in real live test'
+  );
+  assert.ok(
+    itranslateEval.compositeScore < laraEval.compositeScore,
+    'Lara must score significantly higher than iTranslate on ASS subtitles'
+  );
 });
 
-test('getTopEnginesForUseCase and runLocalBenchmarkSuite return valid rankings and metrics', () => {
-  assert.ok(OCR_ENGINE_BENCHMARKS.length >= 10);
-  assert.ok(TRANSLATOR_ENGINE_BENCHMARKS.length >= 20);
+test('empirical integrity: tested engines have real scores, untested engines have tested=false and zero fake numbers', () => {
+  // 1. Check OCR engines: only ocr_space was tested in Linux Chromium; Windows .dll engines are pending
+  const ocrSpace = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'ocr_space')!;
+  assert.ok(ocrSpace);
+  assert.equal(ocrSpace.tested, true);
+  assert.ok(ocrSpace.avgLatencyMs > 0);
+  assert.ok(ocrSpace.overallScore > 0);
 
-  const mangaRanking = getTopEnginesForUseCase('manga_ja');
-  assert.equal(mangaRanking.translatorRanked[0].engine.id, 'papago');
+  const windowsOcr = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'windows_ocr')!;
+  assert.ok(windowsOcr);
+  assert.equal(windowsOcr.tested, false);
+  assert.equal(windowsOcr.overallScore, 0);
+  assert.equal(windowsOcr.avgLatencyMs, 0);
+  assert.ok(windowsOcr.pendingReason?.includes('Oczekuje na przetestowanie'));
 
-  const xianxiaRanking = getTopEnginesForUseCase('manhua_zh');
-  assert.equal(xianxiaRanking.translatorRanked[0].engine.id, 'transmart');
+  // 2. Check Translator engines: 12 live-tested engines vs pending engines
+  const testedTranslators = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested);
+  assert.equal(testedTranslators.length, 12);
 
-  const offlineRanking = getTopEnginesForUseCase('offline_privacy');
-  assert.ok(offlineRanking.ocrRanked.every((r) => r.engine.category === 'offline'));
+  for (const tr of testedTranslators) {
+    assert.ok(tr.avgLatencyMs > 0, `${tr.id} must have real measured latency`);
+    assert.ok(tr.overallScore > 0, `${tr.id} must have computed score`);
+  }
 
-  const summary = runLocalBenchmarkSuite('DeepL');
-  assert.ok(summary.totalScenesEvaluated >= VISUAL_BENCHMARK_SCENES.length * OCR_ENGINE_BENCHMARKS.length);
-  assert.ok(summary.totalCorpusSamplesEvaluated > 0);
-  assert.ok(summary.engineSceneScores.pp_ocrv6.visualScore > 80);
+  // TartuNLP returned Estonian for target='pl' in live test, so its Polish score must naturally be lower than Lara/ModernMT
+  const lara = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'lara')!;
+  const tartu = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'tartunlp')!;
+  assert.ok(lara.overallScore > tartu.overallScore);
+
+  // Untested translator (e.g. DeepL without API key) must be marked tested=false with 0 fake scores
+  const deepl = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'DeepL')!;
+  assert.equal(deepl.tested, false);
+  assert.equal(deepl.overallScore, 0);
+  assert.equal(deepl.avgLatencyMs, 0);
+  assert.ok(deepl.pendingReason?.includes('Oczekuje na przetestowanie'));
+});
+
+test('evaluateOverlayAndGhosting uses real OCR bounding boxes for ocr_space on scene_game_main_menu', () => {
+  const menuScene = VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_game_main_menu')!;
+  const evalOcrSpace = evaluateOverlayAndGhosting(menuScene, 'ocr_space', 'GoogleFree', 0);
+
+  assert.equal(evalOcrSpace.hasRealOcrSceneData, true);
+  assert.equal(evalOcrSpace.hasRealTranslatorData, true);
+  assert.equal(evalOcrSpace.blocks.length, menuScene.blocks.length);
+  assert.ok(evalOcrSpace.blocks.every((b) => b.isRealOcrMeasurement === true));
+});
+
+test('user PC live measurement dynamically promotes a pending engine to tested=true', () => {
+  const rankingBefore = getTopEnginesForUseCase('inplace_game_hud');
+  assert.ok(rankingBefore.translatorPending.some((e) => e.id === 'DeepL'));
+
+  // Simulate user completing a real test of DeepL on their PC
+  saveUserMeasuredTranslatorEngine({
+    id: 'DeepL',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 2,
+    totalSamples: 8,
+    avgLatencyMs: 142,
+    p95LatencyMs: 190,
+    errorReason: null,
+    samples: {
+      sample_hud_button: {
+        success: true,
+        translatedText: 'LISTA ŻYCZEŃ NA STEAM',
+        durationMs: 135,
+      },
+      sample_dark_ui_action: {
+        success: true,
+        translatedText: 'Przywróć domyślne skróty klawiszowe',
+        durationMs: 149,
+      },
+    },
+  });
+
+  const deeplAfter = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'DeepL')!;
+  assert.equal(deeplAfter.tested, true);
+  assert.equal(deeplAfter.avgLatencyMs, 142);
+  assert.ok(deeplAfter.overallScore > 60);
+
+  const summary = runLocalBenchmarkSuite('GoogleFree');
+  assert.ok(summary.totalScenesEvaluated >= VISUAL_BENCHMARK_SCENES.length);
 });

@@ -315,6 +315,19 @@ pub async fn ocr_image_base64(
 }
 
 #[tauri::command]
+pub async fn ocr_image_structured(
+    image_base64: String,
+    lang: String,
+    engine: Option<String>,
+    settings_state: State<'_, Arc<SettingsManager>>,
+) -> Result<OcrResultPayload, String> {
+    let bytes = super::decode_base64_payload(&image_base64)?;
+    let settings = settings_state.get();
+    let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
+    process_captured_region_ocr(&bytes, &lang, engine, None, &effective_ocr).await
+}
+
+#[tauri::command]
 pub async fn clean_text(
     text: String,
     settings: Option<crate::config::TextCleanSettings>,
