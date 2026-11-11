@@ -6,7 +6,7 @@
     "testedInEnvironment": "linux_chromium_canvas_live",
     "testedAt": "2026-11-11T19:12:04.144Z",
     "successCount": 3,
-    "totalScenes": 8,
+    "totalScenes": 12,
     "avgLatencyMs": 760,
     "p95LatencyMs": 828,
     "errorReason": null,
@@ -976,35 +976,63 @@
       },
       "scene_rpg_item_tooltip": {
         "success": false,
-        "durationMs": 57,
+        "durationMs": 146,
         "recognizedText": "",
         "lines": [],
         "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
       },
       "scene_two_column_article": {
         "success": false,
-        "durationMs": 57,
+        "durationMs": 60,
         "recognizedText": "",
         "lines": [],
         "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
       },
       "scene_visual_novel_subtitles": {
         "success": false,
-        "durationMs": 39,
+        "durationMs": 41,
         "recognizedText": "",
         "lines": [],
         "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
       },
       "scene_code_editor_docs": {
         "success": false,
-        "durationMs": 21,
+        "durationMs": 56,
         "recognizedText": "",
         "lines": [],
         "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
       },
       "scene_low_contrast_stress": {
         "success": false,
-        "durationMs": 48,
+        "durationMs": 61,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_arpg_loot_drops": {
+        "success": false,
+        "durationMs": 58,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_manhwa_system_window": {
+        "success": false,
+        "durationMs": 58,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_fps_tactical_hud": {
+        "success": false,
+        "durationMs": 57,
+        "recognizedText": "",
+        "lines": [],
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+      },
+      "scene_table_patch_notes": {
+        "success": false,
+        "durationMs": 59,
         "recognizedText": "",
         "lines": [],
         "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
