@@ -25,8 +25,15 @@ export default {
         const from = (rawFrom === "auto") ? "auto" : (langMap[rawFrom] || rawFrom);
         const to = langMap[rawTo] || rawTo;
 
-        const appid = (context && context.baiduAppId) || "";
-        const secret = (context && context.baiduSecretKey) || (context && context.baiduApiKey) || "";
+        const cfg = (context && context.config) || {};
+        const appid = String(cfg.app_id || cfg.baiduAppId || (context && context.baiduAppId) || "").trim();
+        const secret = String(
+            cfg.secret_key ||
+                cfg.baiduSecretKey ||
+                cfg.api_key ||
+                (context && (context.baiduSecretKey || context.baiduApiKey)) ||
+                ""
+        ).trim();
 
         // 1. Jeśli podano klucze w ustawieniach Baidu
         if (appid && secret) {
@@ -67,6 +74,9 @@ export default {
             const json = res.json();
             if (json && Array.isArray(json.data) && json.data.length > 0) {
                 return json.data.map(item => item.dst || "").join("\n").trim();
+            }
+            if (json && json.errno) {
+                throw new Error(`Baidu Fanyi zablokował zapytanie webowe (errno ${json.errno}) — podaj App ID i Secret Key w Ustawieniach wtyczki`);
             }
         }
 

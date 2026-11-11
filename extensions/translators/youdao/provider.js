@@ -46,6 +46,9 @@ export default {
         if (json && Array.isArray(json.translation) && json.translation.length > 0) {
             return json.translation.join("\n").trim();
         }
+        if (json && json.errorCode && String(json.errorCode) !== "0") {
+            throw new Error(`Youdao API errorCode ${json.errorCode} (para ${from} -> ${to} nie jest obsługiwana przez darmowy endpoint demo)`);
+        }
 
         throw new Error("Brak pola translation w odpowiedzi Youdao");
     }

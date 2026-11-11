@@ -3,9 +3,20 @@ import type { AppSettings, PluginDescriptor, PluginConfigField } from '../types'
 /**
  * Clean plugin ID by removing common prefixes.
  */
-export function normalizePluginId(id: string): string {
-  const base = id.replace(/^(plugin|dynamic|builtin):/, '').trim();
+export function normalizePluginId(
+  id: string,
+  kind?: 'ocr' | 'translator' | 'speech' | 'tts'
+): string {
+  const trimmed = id.trim();
+  const hasDynamicPrefix = trimmed.toLowerCase().startsWith('dynamic:');
+  const base = trimmed.replace(/^(plugin|dynamic|builtin):/i, '').trim();
   const lower = base.toLowerCase();
+  if (lower === 'baidu') {
+    if (kind === 'translator' || (hasDynamicPrefix && kind !== 'ocr')) {
+      return 'baidu';
+    }
+    return 'baidu_ocr';
+  }
   switch (lower) {
     case 'deepl':
       return 'deepl_translator';
@@ -19,8 +30,6 @@ export function normalizePluginId(id: string): string {
       return 'tesseract_ocr';
     case 'capture2text':
       return 'capture2text_ocr';
-    case 'baidu':
-      return 'baidu_ocr';
     case 'google_vision':
       return 'google_vision_ocr';
     case 'opus_mt':

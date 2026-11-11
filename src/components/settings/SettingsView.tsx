@@ -5796,8 +5796,13 @@ export const SettingsView = ({
                 {(() => {
                   const p = formData.translation.active_provider || 'GoogleFree';
                   const isGoogleFree = p === 'GoogleFree' || p === 'google_free';
-                  const cleanTransId = normalizePluginId(p.replace(/^plugin:/, ''));
-                  const dynamicTrans = dynamicTranslators.find((d) => normalizePluginId(d.id) === cleanTransId);
+                  const rawTransId = p.replace(/^(plugin|dynamic|builtin):/i, '').trim();
+                  const dynamicTrans = dynamicTranslators.find(
+                    (d) => d.id.toLowerCase() === rawTransId.toLowerCase()
+                  );
+                  const cleanTransId = dynamicTrans
+                    ? dynamicTrans.id
+                    : normalizePluginId(p.replace(/^plugin:/, ''), 'translator');
                   const transDesc = getPluginDescriptor(cleanTransId, dynamicTrans?.configSchema);
                   const hasConfig = transDesc.schema.length > 0 || Boolean(transDesc.capabilities?.modelRequirement);
 
@@ -5848,7 +5853,7 @@ export const SettingsView = ({
 
                   if (hasConfig) {
                     return renderActiveEngineCard({
-                      cleanId: cleanTransId,
+                      cleanId: dynamicTrans ? `dynamic:${dynamicTrans.id}` : cleanTransId,
                       titleName: dynamicTrans?.name,
                       icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
                       dynamicSchema: dynamicTrans?.configSchema,
@@ -8019,7 +8024,14 @@ export const SettingsView = ({
 
                   <div className="chatgpt-card">
                     {(() => {
-                      const cleanDetailId = normalizePluginId(activePluginDetail.id);
+                      const isDynamicDetail = activePluginDetail.type === 'dynamic';
+                      const configTargetId = isDynamicDetail
+                        ? `dynamic:${activePluginDetail.id}`
+                        : activePluginDetail.id;
+                      const cleanDetailId = normalizePluginId(
+                        configTargetId,
+                        activePluginDetail.category === 'translator' ? 'translator' : undefined
+                      );
                       const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
                       const req = desc.capabilities?.modelRequirement;
                       const resolvedModelId = resolvePluginModelId(cleanDetailId, desc, formData);
@@ -8027,12 +8039,12 @@ export const SettingsView = ({
 
                       return (
                         <PluginConfigRenderer
-                          pluginId={activePluginDetail.id}
+                          pluginId={configTargetId}
                           descriptor={desc}
                           formData={formData}
                           flat
                           onUpdateField={(fieldId, val) => {
-                            const updated = setPluginFieldValue(activePluginDetail.id, fieldId, val, formData);
+                            const updated = setPluginFieldValue(configTargetId, fieldId, val, formData);
                             setFormData(updated);
                             onUpdateSettings(updated);
                           }}
@@ -8043,7 +8055,7 @@ export const SettingsView = ({
                           onDownloadModel={handleDownloadModel}
                           onResetDefaults={() => {
                             const reset = resetPluginConfig(
-                              activePluginDetail.id,
+                              configTargetId,
                               formData,
                               activePluginDetail.configSchema
                             );

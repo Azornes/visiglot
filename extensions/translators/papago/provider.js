@@ -32,8 +32,9 @@ export default {
         const to = langMap[rawTo] || rawTo;
 
         // 1. Sprawdź czy podano oficjalne klucze Naver Cloud
-        const clientId = (context && context.naverClientId) || "";
-        const clientSecret = (context && context.naverClientSecret) || "";
+        const cfg = (context && context.config) || {};
+        const clientId = String(cfg.client_id || cfg.naverClientId || (context && context.naverClientId) || "").trim();
+        const clientSecret = String(cfg.client_secret || cfg.naverClientSecret || (context && context.naverClientSecret) || "").trim();
 
         if (clientId && clientSecret) {
             const res = await context.fetch("https://openapi.naver.com/v1/papago/n2mt", {
@@ -87,7 +88,10 @@ export default {
             }
         }
 
-        // 3. Fallback do kaskady azjatyckiej jeśli web endpoint zwróci limit
+        // 3. Fallback informujący o wymaganym kluczu jeśli endpoint webowy zwraca 404
+        if (res.status === 404 && (!clientId || !clientSecret)) {
+            throw new Error("Naver Papago wyłączył publiczny web endpoint (HTTP 404) — podaj Client ID i Secret Naver Cloud w Ustawieniach wtyczki");
+        }
         throw new Error(`Naver Papago: HTTP ${res.status} - ${res.body.slice(0, 100)}`);
     }
 };

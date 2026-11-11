@@ -7,15 +7,17 @@ export default {
         const from = (!fromLang || fromLang === "auto") ? "any source language" : fromLang;
         const to = (!toLang) ? "Polish" : toLang;
 
-        // Klucz API Gemini - może być podany w konfiguracji lub zmiennej środowiskowej
-        const apiKey = (context && context.apiKey) || "";
+        const cfg = (context && context.config) || {};
+        // Klucz API Gemini - z konfiguracji wtyczki lub kontekstu
+        const apiKey = String(cfg.api_key || cfg.apiKey || (context && context.apiKey) || "").trim();
+        if (!apiKey) {
+            throw new Error("Brak klucza API Google Gemini — wpisz go w Ustawieniach wtyczki (aistudio.google.com)");
+        }
 
         const prompt = `Translate the following text into ${to} (from ${from}). Return ONLY the translated text without commentary, quotes or formatting:\n\n${text}`;
 
-        const model = "gemini-2.5-flash";
-        const url = apiKey 
-            ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
-            : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const model = String(cfg.model || (context && context.model) || "gemini-2.5-flash").trim() || "gemini-2.5-flash";
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
         const res = await context.fetch(url, {
             method: "POST",
