@@ -2,9 +2,9 @@
   "id": "qcri",
   "name": "QCRI Arabic MT",
   "version": "1.0.0",
-  "description": "Wyspecjalizowany arabski instytut translacji neuronowej (Qatar Computing Research Institute)",
+  "description": "Archiwalny arabski instytut translacji (Qatar Computing Research Institute). Oficjalny serwer mt.qcri.org został trwale wyłączony przez instytut.",
   "author": "QCRI / deep-translator",
-  "enabled": true,
+  "enabled": false,
   "priority": 76,
   "configSchema": [
     {
@@ -12,7 +12,7 @@
       "label": "Klucz API QCRI Arabic MT",
       "type": "secret",
       "placeholder": "Wpisz klucz z mt.qcri.org...",
-      "hint": "Opcjonalny klucz API serwisu QCRI (https://mt.qcri.org)."
+      "hint": "Archiwalny klucz API serwisu QCRI (https://mt.qcri.org — serwer trwale wyłączony)."
     }
   ]
 }

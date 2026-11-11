@@ -1506,7 +1506,7 @@
   },
   "niutrans": {
     "avgLatencyMs": null,
-    "errorReason": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak pola tgt_text w odpowiedzi NiuTrans\n    at translate (provider.js:40:19)",
+    "errorReason": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak klucza API NiuTrans — wpisz go w Ustawieniach wtyczki (niutrans.com)\n    at translate (provider.js:13:23)",
     "id": "niutrans",
     "p95LatencyMs": null,
     "samples": {
@@ -1517,17 +1517,23 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 916,
-        "error": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak pola tgt_text w odpowiedzi NiuTrans\n    at translate (provider.js:40:19)",
+        "durationMs": 61,
+        "error": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak klucza API NiuTrans — wpisz go w Ustawieniach wtyczki (niutrans.com)\n    at translate (provider.js:13:23)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 38,
+        "error": "[niutrans] Błąd wykonania skryptu tłumacza: Error: Brak klucza API NiuTrans — wpisz go w Ustawieniach wtyczki (niutrans.com)\n    at translate (provider.js:13:23)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:51.945Z",
+    "testedAt": "2026-11-11T22:19:06.928Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "opus_mt": {
     "avgLatencyMs": 1012,
@@ -1635,7 +1641,7 @@
   },
   "qcri": {
     "avgLatencyMs": null,
-    "errorReason": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=HOLD%20%5BSHIFT%5D%20TO%20SPRINT%20%E2%80%A2%20PRESS%20%5BE%5D%20TO%20ASSASSINATE)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+    "errorReason": "[qcri] Serwer mt.qcri.org został zlikwidowany przez Qatar Computing Research Institute (brak rekordu DNS NXDOMAIN) — silnik archiwalny",
     "id": "qcri",
     "p95LatencyMs": null,
     "samples": {
@@ -1690,29 +1696,138 @@
     "totalSamples": 8
   },
   "sogou": {
-    "avgLatencyMs": null,
-    "errorReason": "[sogou] Błąd wykonania skryptu tłumacza: Error: Sogou zwrócił kod błędu: s10\n    at translate (provider.js:79:61)",
+    "avgLatencyMs": 740,
+    "errorReason": null,
     "id": "sogou",
-    "p95LatencyMs": null,
+    "p95LatencyMs": 1393,
     "samples": {
       "sample_dark_ui_action": {
-        "durationMs": 563,
-        "error": "[sogou] Błąd wykonania skryptu tłumacza: Error: Sogou zwrócił kod błędu: s10\n    at translate (provider.js:79:61)",
+        "durationMs": 674,
+        "success": true,
+        "translatedText": "Przywróć domyślne przyciski"
+      },
+      "sample_dark_ui_de_tooltip": {
+        "durationMs": 733,
+        "success": true,
+        "translatedText": "Zapisz zmiany i przywróć rozmowy w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 734,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację pionową i buforowanie trójwymiarowe (konieczne jest ponowne uruchomienie komputera)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 704,
+        "success": true,
+        "translatedText": "Ostrzeżenie: 30 sekund do stopienia rdzenia-natychmiastowe wycofanie"
+      },
+      "sample_hud_button": {
+        "durationMs": 1801,
+        "success": true,
+        "translatedText": "Życzenia STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 625,
+        "error": "[sogou] Błąd wykonania skryptu tłumacza: Error: Nieoczekiwana odpowiedź Sogou: {\"status\":-1,\"info\":\"success\",\"zly\":\"zly\",\"node\":\"1\",\"data\":{\"sgtkn\":\"2DA158B95D06A9B2D6D0B6D140360F1FD77D401A6AF4E9F4\",\"sentencesData\":{\"status\":1,\"info\":\"notZh2En\",\"data\":{}},\"isAutoMatch\":false,\"Zh2En\":false}}\n    at translate (provider.js:82:62)",
         "success": false,
         "translatedText": ""
       },
-      "sample_hud_button": {
-        "durationMs": 1666,
-        "error": "[sogou] Błąd wykonania skryptu tłumacza: Error: Sogou zwrócił kod błędu: s10\n    at translate (provider.js:79:61)",
-        "success": false,
-        "translatedText": ""
+      "sample_manga_ja": {
+        "durationMs": 1393,
+        "success": true,
+        "translatedText": "Jeśli zrobisz coś takiego, zginiesz"
+      },
+      "sample_manga_tsundere_ja": {
+        "durationMs": 1100,
+        "success": true,
+        "translatedText": "a9inkvbxiulg8x83ebf8"
+      },
+      "sample_manhua_alchemy_zh": {
+        "durationMs": 566,
+        "success": true,
+        "translatedText": "jygu4po0jae1vp2dfez1"
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 751,
+        "success": true,
+        "translatedText": "t8995n66kzhr5tsosjnt"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 748,
+        "success": true,
+        "translatedText": "5p83yw1ds6wv3pdmvtgv"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 570,
+        "success": true,
+        "translatedText": "vjztr2b7ivprq2lkk7x8"
+      },
+      "sample_manhwa_murim_ko": {
+        "durationMs": 564,
+        "success": true,
+        "translatedText": "xcx33oud679p8w2fndy3"
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 562,
+        "success": true,
+        "translatedText": "9pef3mzbp04uijfwesfy"
+      },
+      "sample_regional_ar": {
+        "durationMs": 562,
+        "success": true,
+        "translatedText": "8zisuv6pyi90m6kn3mug"
+      },
+      "sample_regional_ru": {
+        "durationMs": 563,
+        "success": true,
+        "translatedText": "2lnvjfo9kugs5bkb3idk"
+      },
+      "sample_regional_uk": {
+        "durationMs": 570,
+        "success": true,
+        "translatedText": "mpqsejoqmwnxp4ysh0d5"
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 566,
+        "success": true,
+        "translatedText": "helua1qol99sxctfk3eg"
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 559,
+        "success": true,
+        "translatedText": "p3fitn3p1zmcvghdd5l3"
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 581,
+        "success": true,
+        "translatedText": "103j0tqlgqlrii2jpx7t"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 575,
+        "success": true,
+        "translatedText": "rs1foszp5v0eze0k5qe7"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 572,
+        "success": true,
+        "translatedText": "8goikmhp9b3tjg834vrq"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 573,
+        "success": true,
+        "translatedText": "5b1kla01xuldbmvk0jgf"
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 1000,
+        "success": true,
+        "translatedText": "2afa5caisccnfz0f2kqo"
       }
     },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-11T19:47:54.320Z",
+    "successCount": 23,
+    "tested": true,
+    "testedAt": "2026-11-11T22:19:43.147Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "systran": {
     "avgLatencyMs": 2092,

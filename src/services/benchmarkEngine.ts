@@ -50,6 +50,28 @@ export interface OcrTaskScores {
   speedScore: number;
 }
 
+export type BenchmarkErrorCategory =
+  | 'missing_config'       // Brak konfiguracji / brak klucza API / brak pliku
+  | 'cloudflare_captcha'   // Blokada Cloudflare / CAPTCHA / WAF / bot challenge
+  | 'rate_limit'           // Limit zapytań (HTTP 429)
+  | 'script_bug'           // Błąd skryptu / scrapera / 404 / zmiana struktury (do poprawki w kodzie)
+  | 'runtime_error'        // Błąd wykonania / pusty wynik / błąd połączenia
+  | 'pending';             // Oczekuje na przetestowanie na tym PC
+
+export interface BenchmarkErrorClassification {
+  category: BenchmarkErrorCategory;
+  label: string;
+  badgeLabel: string;
+  shortHint: string;
+  description: string;
+  actionHint: string;
+  colorClass: string;
+  borderClass: string;
+  bgClass: string;
+  badgeClass: string;
+  iconName: 'key' | 'shield' | 'hourglass' | 'bug' | 'alert' | 'clock';
+}
+
 export interface OcrEngineBenchmarkProfile {
   id: string;
   name: string;
@@ -65,6 +87,10 @@ export interface OcrEngineBenchmarkProfile {
   totalScenesCount?: number;
   /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
   pendingReason?: string | null;
+  /** Categorized cause when tested === false or failed on user PC */
+  errorCategory?: BenchmarkErrorCategory;
+  /** Full classification details (labels, diagnosis hints, badge colors) */
+  errorClassification?: BenchmarkErrorClassification;
   avgLatencyMs: number;
   p95LatencyMs: number;
   vramOrDiskMb: number;
@@ -118,6 +144,10 @@ export interface TranslatorEngineBenchmarkProfile {
   totalSamplesCount?: number;
   /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
   pendingReason?: string | null;
+  /** Categorized cause when tested === false or failed on user PC */
+  errorCategory?: BenchmarkErrorCategory;
+  /** Full classification details (labels, diagnosis hints, badge colors) */
+  errorClassification?: BenchmarkErrorClassification;
   avgLatencyMs: number;
   p95LatencyMs: number;
   avgLengthExpansionRatio: number;
@@ -411,11 +441,146 @@ function persistUserMeasuredBenchmarks(): void {
   }
 }
 
+/**
+ * Classifies benchmark execution failures, pending states, and configuration blockers
+ * into clear diagnosis categories for user filtering and actionable hints.
+ */
+export function classifyBenchmarkError(
+  reason?: string | null,
+  failedOnUserPc = false
+): BenchmarkErrorClassification {
+  const text = (reason || '').trim();
+
+  // If not explicitly marked as failed on user PC, or has default pending description
+  if (
+    !failedOnUserPc &&
+    (!text ||
+      /^oczekuje na przetestowanie/i.test(text) ||
+      text.includes('Wymaga przetestowania na Twoim PC') ||
+      text.includes('brak pomiaru na Twoim PC'))
+  ) {
+    return {
+      category: 'pending',
+      label: 'Oczekuje na przetestowanie',
+      badgeLabel: 'Oczekuje na test',
+      shortHint: 'Jeszcze nie przetestowano na Twoim PC',
+      description: text || 'Silnik oczekuje na pierwsze uruchomienie testu na Twoim komputerze.',
+      actionHint: 'Kliknij przycisk „Testuj”, aby zmierzyć rzeczywistą wydajność.',
+      colorClass: 'text-amber-400',
+      borderClass: 'border-amber-500/30',
+      bgClass: 'bg-amber-500/10',
+      badgeClass: 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
+      iconName: 'clock',
+    };
+  }
+
+  // 1. Cloudflare / CAPTCHA / Anti-bot / WAF / Challenge (403 forbidden / Just a moment)
+  const isCloudflareCaptcha =
+    /cloudflare|just a moment|recaptcha|captcha|tokena? recaptcha|403 forbidden|\b403\b|status http 403|waf\b|challenge|human verification|hcaptcha|turnstile|ikona tarczy/i.test(
+      text
+    );
+
+  if (isCloudflareCaptcha) {
+    return {
+      category: 'cloudflare_captcha',
+      label: 'Blokada Cloudflare / CAPTCHA',
+      badgeLabel: 'Cloudflare / CAPTCHA',
+      shortHint: 'Zabezpieczenie antybotowe lub wymagana weryfikacja',
+      description: text,
+      actionHint: 'Zablokowane przez Cloudflare/WAF lub wymaga rozwiązania reCAPTCHA w przeglądarce.',
+      colorClass: 'text-purple-300',
+      borderClass: 'border-purple-500/35',
+      bgClass: 'bg-purple-500/15',
+      badgeClass: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
+      iconName: 'shield',
+    };
+  }
+
+  // 2. Missing Configuration / API key / Local binary / Token / Auth 401
+  const isMissingConfig =
+    /brak.*klucz|brak.*token|not configured|skonfigurowan|unauthorized|requires.*key|apikey|api_key|secret.*key|app.*id|client.*id|podaj.*klucz|podaj.*token|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|errno["']?:\s*1022/i.test(
+      text
+    ) || (/\b401\b/i.test(text) && !/\b(403|404|429)\b/i.test(text));
+
+  if (isMissingConfig) {
+    return {
+      category: 'missing_config',
+      label: 'Brak klucza API / Konfiguracja',
+      badgeLabel: 'Wymaga konfiguracji',
+      shortHint: 'Brak klucza API, tokenu lub ścieżki do programu',
+      description: text,
+      actionHint: 'Wpisz klucz API lub wskaż ścieżkę w Ustawieniach Visiglot.',
+      colorClass: 'text-amber-300',
+      borderClass: 'border-amber-500/35',
+      bgClass: 'bg-amber-500/15',
+      badgeClass: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+      iconName: 'key',
+    };
+  }
+
+  // 3. Rate Limit / Quota Exceeded (HTTP 429)
+  const isRateLimit =
+    /\b429\b|too many requests|rate limit|quota exceeded|przekroczono limit|zbyt wiele zapytań/i.test(
+      text
+    );
+
+  if (isRateLimit) {
+    return {
+      category: 'rate_limit',
+      label: 'Limit zapytań (HTTP 429)',
+      badgeLabel: 'Limit zapytań (429)',
+      shortHint: 'Tymczasowa blokada częstotliwości zapytań',
+      description: text,
+      actionHint: 'Serwis nałożył tymczasowy limit (HTTP 429) — odczekaj kilka minut.',
+      colorClass: 'text-orange-400',
+      borderClass: 'border-orange-500/35',
+      bgClass: 'bg-orange-500/15',
+      badgeClass: 'bg-orange-500/20 text-orange-400 border border-orange-500/40',
+      iconName: 'hourglass',
+    };
+  }
+
+  // 4. Script Bug / Scraper broken / 404 / Missing JSON field / Upstream changed
+  const isScriptBug =
+    /\b404\b|not found|brak pola .* w odpowiedzi|brak nagłówka|nieoczekiwana odpowiedź|syntaxerror|unexpected token|is not valid json|nie można sparsować|cannot read propert|undefined is not|at (translate|genvqd|getsid|recognize) \(/i.test(
+      text
+    );
+
+  if (isScriptBug) {
+    return {
+      category: 'script_bug',
+      label: 'Błąd skryptu / API (Do poprawy)',
+      badgeLabel: 'Błąd skryptu (Do poprawy)',
+      shortHint: 'Zmiana protokołu strony lub 404 — wymaga aktualizacji wtyczki',
+      description: text,
+      actionHint: 'Serwis zmienił strukturę strony lub endpoint — skrypt wymaga aktualizacji w kodzie.',
+      colorClass: 'text-rose-400',
+      borderClass: 'border-rose-500/35',
+      bgClass: 'bg-rose-500/15',
+      badgeClass: 'bg-rose-500/20 text-rose-400 border border-rose-500/40',
+      iconName: 'bug',
+    };
+  }
+
+  // 5. Runtime / Empty output / Network timeout
+  return {
+    category: 'runtime_error',
+    label: 'Błąd wykonania / Pusty wynik',
+    badgeLabel: 'Błąd testu na PC',
+    shortHint: 'Pusty wynik detekcji tekstu lub błąd połączenia',
+    description: text || 'Błąd wykonania na tym PC',
+    actionHint: 'Silnik nie zwrócił żadnego tekstu lub wystąpił błąd sieci / timeout.',
+    colorClass: 'text-red-400',
+    borderClass: 'border-red-500/35',
+    bgClass: 'bg-red-500/15',
+    badgeClass: 'bg-red-500/20 text-red-400 border border-red-500/40',
+    iconName: 'alert',
+  };
+}
+
 export function isBenchmarkConfigError(reason?: string | null): boolean {
   if (!reason) return false;
-  return /brak klucza|brak tokenu|not configured|401|unauthorized|zaloguj|requires.*key|apikey|libretranslate.*niedost|wymaga klucza|wymaga.*cdp|wymaga lokalnej|podaj.*klucz|podaj.*app id|podaj.*client id|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki/i.test(
-    reason
-  );
+  return classifyBenchmarkError(reason, true).category === 'missing_config';
 }
 
 export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
@@ -3065,11 +3230,14 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'QCRI Arabic MT',
     category: 'web_free',
     badge: 'AKADEMICKI RTL',
-    specialization: 'Specjalistyczny Tłumacz Języka Arabskiego',
+    specialization: 'Specjalistyczny Tłumacz Języka Arabskiego (Archiwalny)',
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — serwer QCRI niedostępny z sieci kontenera',
+      'Serwer mt.qcri.org został trwale wyłączony przez instytut (brak DNS NXDOMAIN) — silnik archiwalny',
     bestFor: ['Język arabski (RTL)'],
-    weaknesses: ['Wymaga połączenia z serwerem QCRI'],
+    weaknesses: [
+      'Oficjalny serwer mt.qcri.org został wyłączony przez instytut',
+      'Obsługiwał wyłącznie język arabski (ar)',
+    ],
   },
 ];
 
@@ -3106,6 +3274,7 @@ function buildTranslatorProfilesFromStore(
       const pendingReason = testedOnUserPc
         ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
         : meta.defaultPendingReason;
+      const errorClassification = classifyBenchmarkError(pendingReason, testedOnUserPc);
       return {
         id: meta.id,
         name: meta.name,
@@ -3119,6 +3288,8 @@ function buildTranslatorProfilesFromStore(
         testedSamplesCount: 0,
         totalSamplesCount: corpus.length,
         pendingReason,
+        errorCategory: errorClassification.category,
+        errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
         avgLengthExpansionRatio: 0,
@@ -3371,6 +3542,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       const pendingReason = testedOnUserPc
         ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
         : meta.defaultPendingReason;
+      const errorClassification = classifyBenchmarkError(pendingReason, testedOnUserPc);
       return {
         id: meta.id,
         name: meta.name,
@@ -3383,6 +3555,8 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         testedScenesCount: 0,
         totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
         pendingReason,
+        errorCategory: errorClassification.category,
+        errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
         vramOrDiskMb: meta.vramOrDiskMb,
