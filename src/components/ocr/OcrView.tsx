@@ -357,8 +357,17 @@ export const OcrView = ({
             </span>
           </label>
 
-          {/* Status Badge & Download Action */}
+          {/* Status Badge & Download Action & In-Place Indicator */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {isCurrentInPlaceSupported && (
+              <span
+                className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium mr-1"
+                title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Silnik wspiera nakładanie tekstu bezpośrednio na obraz (In-Place)' })}
+              >
+                <Gamepad2 size={12} />
+                <span>Wspiera In-Place</span>
+              </span>
+            )}
             {isDownloading ? (
               <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] font-medium animate-pulse">
                 <RefreshCw size={10} className="animate-spin" />
@@ -1891,26 +1900,21 @@ export const OcrView = ({
                 }
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all cursor-pointer ${
                   settings.translation.results_to_clipboard
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
-                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] shadow-2xs ring-1 ring-[var(--accent)]/30'
+                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
                 }`}
                 title={t('tooltips.autoCopyTranslation')}
               >
                 <Clipboard size={11} className={settings.translation.results_to_clipboard ? 'text-[var(--accent)]' : 'opacity-60'} />
                 <span>Schowek</span>
-                <span
-                  className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                    settings.translation.results_to_clipboard ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
-                  }`}
-                />
               </button>
 
               {/* Game HUD toggle */}
               <div
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all ${
                   settings.translation.game_mode
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
-                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] shadow-2xs ring-1 ring-[var(--accent)]/30'
+                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
                 }`}
                 title={t('tooltips.floatingHudOcrView')}
               >
@@ -1933,11 +1937,6 @@ export const OcrView = ({
                 >
                   <Gamepad2 size={11} className={settings.translation.game_mode ? 'text-[var(--accent)]' : 'opacity-60'} />
                   <span>Game HUD</span>
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                      settings.translation.game_mode ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
-                    }`}
-                  />
                 </button>
 
                 {settings.translation.game_mode && (
@@ -2143,23 +2142,6 @@ export const OcrView = ({
                   {/* OCR Engine Model Selector (Direct Model Switching) */}
                   {!isMultiOcr && ocrModelConfig && renderOcrModelSelector(ocrModelConfig, false)}
                   {isMultiOcr && multiModelConfigs.map((cfg) => renderOcrModelSelector(cfg, true))}
-
-                  {/* In-Place / HUD Presentation Info Badge Row */}
-                  {!isMultiOcr && (
-                    <div className="flex items-center gap-1.5 text-[11px] px-2 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
-                      {isCurrentInPlaceSupported ? (
-                        <span className="inline-flex items-center gap-1 text-purple-400 font-medium">
-                          <Gamepad2 size={13} />
-                          <span>Wspiera In-Place (W obrazie)</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[var(--fg-dim)] font-medium">
-                          <MessageSquare size={13} />
-                          <span>Prezentacja w dymku HUD</span>
-                        </span>
-                      )}
-                    </div>
-                  )}
 
                   {/* Captcha Resolver action banner if active engine needs captcha */}
                   {activeEngineHasCaptcha && (
