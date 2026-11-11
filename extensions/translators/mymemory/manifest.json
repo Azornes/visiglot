@@ -2,8 +2,20 @@
   "id": "mymemory",
   "name": "MyMemory Translated",
   "version": "1.0.0",
-  "description": "Darmowe otwarte API pamięci tłumaczeniowej MyMemory",
+  "description": "Darmowe otwarte API pamięci tłumaczeniowej MyMemory — największa baza zdań przetłumaczonych przez ludzi.",
   "author": "Translated",
   "enabled": true,
-  "priority": 100
+  "priority": 100,
+  "specialization": "Ludzkie Tłumaczenia",
+  "proTip": "Świetny w dokumentach, oficjalnych komunikatach i grach fabularnych.",
+  "highlights": [
+    "Zawiera miliony autentycznych tłumaczeń z archiwów Unii Europejskiej i ONZ",
+    "Często trafia na idealne gotowe tłumaczenia całych fraz"
+  ],
+  "bestFor": [
+    "Gotowe frazy z pamięci tłumaczeniowej UE/ONZ"
+  ],
+  "weaknesses": [
+    "Blokada HTTP 403 dla IP serwerowego — przetestuj na swoim PC"
+  ]
 }

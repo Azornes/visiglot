@@ -55,6 +55,7 @@ import {
   saveUserMeasuredTranslatorEngine,
   saveUserMeasuredOcrEngine,
   hydrateUserMeasuredBenchmarksFromJson,
+  registerDynamicExtensionMetadata,
   exportAllMeasuredBenchmarksJson,
   getMergedEmpiricalStore,
   isBenchmarkConfigError,
@@ -153,6 +154,23 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [testingEngineId, setTestingEngineId] = useState<string | null>(null);
   const [testingProgressText, setTestingProgressText] = useState<string>('');
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
+
+  // Sync dynamic extensions into benchmark engine so standalone manifests appear automatically
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      api.getDynamicTranslators().catch(() => []),
+      api.getDynamicOcrEngines().catch(() => []),
+    ]).then(([trans, ocr]) => {
+      if (!cancelled && (trans.length > 0 || ocr.length > 0)) {
+        registerDynamicExtensionMetadata(trans, ocr);
+        setCatalogRevision((r) => r + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [liveSummary, setLiveSummary] = useState<LiveBenchmarkRunSummary | null>(() =>
     runLocalBenchmarkSuite('GoogleFree')
   );

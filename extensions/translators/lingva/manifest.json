@@ -2,7 +2,7 @@
   "id": "lingva",
   "name": "Lingva Translate",
   "version": "1.0.0",
-  "description": "Otwarty serwer proxy tłumaczeń Lingva (bezpłatny, bez logowania)",
+  "description": "Otwarty serwer proxy tłumaczeń Lingva (bezpłatny, bez logowania i bez śledzenia użytkownika).",
   "author": "TheDavidDelta",
   "enabled": true,
   "priority": 90,
@@ -16,5 +16,17 @@
       "placeholder": "https://lingva.ml",
       "hint": "Możesz podać własny/lokalny serwer Lingva, gdy publiczna instancja lingva.ml zwraca HTTP 503."
     }
+  ],
+  "specialization": "Otwarty Proxy",
+  "proTip": "Wybierz, jeśli cenisz prywatność, ale lubisz jakość Google Translate.",
+  "highlights": [
+    "Darmowy proxy do bazy Google Translate bez cookies i telemetrii",
+    "Wysoka ochrona prywatności"
+  ],
+  "bestFor": [
+    "Ochrona prywatności IP"
+  ],
+  "weaknesses": [
+    "Zależność od dostępności publicznych instancji Lingva"
   ]
 }

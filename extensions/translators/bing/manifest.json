@@ -2,8 +2,22 @@
   "id": "bing",
   "name": "Bing Translator",
   "version": "1.0.0",
-  "description": "Dynamiczny tłumacz Microsoft Bing z automatycznym pobieraniem tokenów sesyjnych",
+  "description": "Oficjalny silnik translacji neuronowej Microsoft Translator z automatycznym pobieraniem tokenów sesyjnych.",
   "author": "Community",
   "enabled": true,
-  "priority": 120
+  "priority": 120,
+  "specialization": "Microsoft Neural",
+  "proTip": "Znakomita alternatywa dla Google Translate o nieco innym, bardziej stonowanym stylu zdań.",
+  "highlights": [
+    "Oficjalna sieć neuronowa Microsoftu o wysokiej precyzji gramatycznej",
+    "Dynamiczne generowanie bezpiecznych tokenów sesyjnych — wysoka stabilność",
+    "Świetny w słownictwie technicznym, grach i interfejsach oprogramowania"
+  ],
+  "bestFor": [
+    "Przetestowany na żywo (23/24 próbki): znakomite słownictwo w grach RPG, logach IT i zwięzły HUD („LISTA ŻYCZEŃ NA STEAM”)",
+    "100% zachowania znaczników ASS (1. {\\\\an8}, 2. {\\\\i1}, 3. {\\\\an2})"
+  ],
+  "weaknesses": [
+    "Wymaga sesyjnych ciasteczek Bing i odrzucił 1 z 24 próbek kodem 400"
+  ]
 }

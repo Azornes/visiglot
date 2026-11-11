@@ -20,5 +20,17 @@
       "type": "secret",
       "placeholder": "Wpisz Secret Key..."
     }
+  ],
+  "specialization": "Chiński Gigant",
+  "proTip": "Niezbędny do chińskich gier i literatury.",
+  "highlights": [
+    "Największa baza korpusowa języka chińskiego na świecie",
+    "Znakomite tłumaczenie idiomów i pojęć kulturowych"
+  ],
+  "bestFor": [
+    "Chmurowy silnik OCR dla pisma chińskiego (Hanzi)"
+  ],
+  "weaknesses": [
+    "Wymaga klucza API Baidu AIP"
   ]
 }

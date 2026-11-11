@@ -2,8 +2,20 @@
   "id": "systran",
   "name": "SYSTRAN",
   "version": "1.0.0",
-  "description": "Profesjonalny silnik neuronowy SYSTRAN z automatycznym uwierzytelnianiem sesji OIDC",
+  "description": "Profesjonalny silnik neuronowy SYSTRAN z automatycznym uwierzytelnianiem sesji OIDC.",
   "author": "Community",
   "enabled": true,
-  "priority": 111
+  "priority": 111,
+  "specialization": "Przemysłowy / Tech",
+  "proTip": "Doskonały do instrukcji, opisów technicznych i gier sci-fi.",
+  "highlights": [
+    "Legendarny pionier tłumaczeń maszynowych",
+    "Wysoka dokładność terminologii technicznej i naukowej"
+  ],
+  "bestFor": [
+    "Przetestowany na żywo (12/24 próbek): świetna jakość w parach Angielski/Niemiecki/Francuski -> Polski (HUD, UI, RPG, napisy ASS)"
+  ],
+  "weaknesses": [
+    "Darmowy profil demonstracyjny SYSTRAN nie posiada tras dla JA/ZH/KO/RU/UK/AR -> PL (zwraca HTTP 500 Route not found) i ma wysokie opóźnienie (~2092 ms)"
+  ]
 }

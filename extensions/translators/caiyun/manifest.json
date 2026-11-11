@@ -2,7 +2,7 @@
   "id": "caiyun",
   "name": "Caiyun (ColorfulClouds)",
   "version": "1.0.0",
-  "description": "Wyspecjalizowany neuronowy silnik tłumaczeń popularny wśród czytelników azjatyckich nowel i manhua",
+  "description": "Wyspecjalizowany neuronowy silnik tłumaczeń popularny wśród czytelników azjatyckich nowel i manhua.",
   "author": "CaiyunAI / pot-desktop",
   "enabled": true,
   "priority": 84,
@@ -15,5 +15,18 @@
       "placeholder": "Wklej token Caiyun...",
       "hint": "Wymaga aktywnego tokenu z panelu fanyi.caiyunapp.com."
     }
+  ],
+  "specialization": "Web Novels & Manhua",
+  "proTip": "Wyspecjalizowany pod czytanie chińskich nowel w tandemie ZH → EN / PL.",
+  "highlights": [
+    "Kultowy silnik w społeczności tłumaczy chińskich web novel",
+    "Zoptymalizowany pod kątem dynamicznych dialogów i języka potocznego",
+    "Bardzo dobrze zachowuje imiona postaci i relacje rodzinne"
+  ],
+  "bestFor": [
+    "Chińskie web novele i dialogi"
+  ],
+  "weaknesses": [
+    "Wymaga aktualnego tokenu Caiyun lub własnego klucza"
   ]
 }

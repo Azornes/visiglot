@@ -2,8 +2,14 @@
   "id": "linguee",
   "name": "Linguee Context",
   "version": "1.0.0",
-  "description": "Dwujęzyczny słownik korpusowy Linguee (kontekstowe przykłady użycia fraz)",
+  "description": "Dwujęzyczny słownik korpusowy Linguee. Pokazuje słowa i zwroty w autentycznych kontekstach przetłumaczonych tekstów.",
   "author": "Linguee / deep-translator",
   "enabled": true,
-  "priority": 77
+  "priority": 77,
+  "specialization": "Słownik Korpusowy",
+  "proTip": "Wybierz, gdy tłumacz maszynowy podaje dziwne znaczenie i chcesz zobaczyć przykłady użycia frazy.",
+  "highlights": [
+    "Baza milionów profesjonalnie przetłumaczonych zdań dwujęzycznych",
+    "Pozwala zobaczyć, jak dane słowo funkcjonuje w realnym kontekście"
+  ]
 }

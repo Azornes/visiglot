@@ -2,8 +2,20 @@
   "id": "reverso",
   "name": "Reverso Context",
   "version": "1.0.0",
-  "description": "Kontekstowy silnik tłumaczeń Reverso (wysoka jakość tłumaczeń idiomów i zwrotów)",
+  "description": "Kontekstowy silnik tłumaczeń Reverso oparty o bazę napisów filmowych i literatury współczesnej.",
   "author": "Reverso / TranslateTools",
   "enabled": true,
-  "priority": 85
+  "priority": 85,
+  "specialization": "Dialogi & Idiomy",
+  "proTip": "Świetny do dialogów potocznych i gier z ciętym językiem.",
+  "highlights": [
+    "Niezrównany w tłumaczeniu idiomów, powiedzonek i slangu filmowego",
+    "Zbudowany na bazie dialogów z filmów i seriali"
+  ],
+  "bestFor": [
+    "Napisy filmowe i potoczne powiedzonka"
+  ],
+  "weaknesses": [
+    "Ochrona Cloudflare blokuje IP serwerowe — przetestuj na swoim PC"
+  ]
 }

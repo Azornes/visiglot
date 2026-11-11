@@ -2,8 +2,22 @@
   "id": "lara",
   "name": "Lara Translate",
   "version": "1.0.0",
-  "description": "Nowoczesny, szybki silnik neuronowy Lara Translate z wiernym stylem tłumaczenia",
+  "description": "Nowoczesny, szybki silnik neuronowy Lara Translate z wiernym stylem tłumaczenia.",
   "author": "Community",
   "enabled": true,
-  "priority": 114
+  "priority": 114,
+  "specialization": "Wierne Tłumaczenie",
+  "proTip": "Wybierz, gdy inne translatory zbytnio parafrazują tekst.",
+  "highlights": [
+    "Wierne oddanie struktury zdań złożonych",
+    "Krótki czas oczekiwania na odpowiedź"
+  ],
+  "bestFor": [
+    "Przetestowany na żywo (24/24 próbki): niezwykle naturalna polszczyzna w RPG, mandze (tsundere/keigo) i manhwie",
+    "Świetny przekład dialogów filmowych EN i FR („1. {\\\\an8}Daj spokój z tymi bzdurami, Miller!”)",
+    "Wzorcowa obsługa japońskiego, koreańskiego, ukraińskiego i arabskiego (RTL)"
+  ],
+  "weaknesses": [
+    "Nieco dłuższe rozwinięcie krótkich przycisków HUD („DODAJ DO LISTY ŻYCZEŃ NA STEAMIE” — 1.88x długości oryginału)"
+  ]
 }

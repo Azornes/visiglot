@@ -5,5 +5,16 @@
   "description": "Inteligentny kaskadowy agregator tłumaczeń: automatycznie przełącza na kolejny silnik w razie błędu sieci lub limitu zapytań",
   "author": "TranslateTools / Visiglot",
   "enabled": true,
-  "priority": 95
+  "priority": 95,
+  "specialization": "Inteligentny Fallback",
+  "highlights": [
+    "Gwarancja ciągłości tłumaczenia bez przestojów"
+  ],
+  "bestFor": [
+    "Przetestowany na żywo (24/24 próbki): 100% niezawodności we wszystkich 9 językach źródłowych",
+    "100% zachowania tagów ASS {\\\\an8}, {\\\\i1}, kodów błędów IT (ECONNREFUSED) oraz etykiet przycisków"
+  ],
+  "weaknesses": [
+    "Na dłuższych zdaniach wielojęzycznych średnie opóźnienie wzrosło do ~911 ms"
+  ]
 }

@@ -2,7 +2,7 @@
   "id": "niutrans",
   "name": "NiuTrans",
   "version": "1.0.0",
-  "description": "Wielojęzyczny neuronowy silnik tłumaczeń Northeastern University (ponad 300 par językowych)",
+  "description": "Wielojęzyczny neuronowy silnik tłumaczeń Northeastern University (ponad 300 par językowych).",
   "author": "NiuTrans / pot-desktop",
   "enabled": true,
   "priority": 81,
@@ -15,5 +15,15 @@
       "placeholder": "Wklej apikey NiuTrans...",
       "hint": "Wymagany przez publiczne API NiuTrans (niutrans.com)."
     }
+  ],
+  "specialization": "300+ Par Językowych",
+  "highlights": [
+    "Olbrzymia liczba rzadkich dialektów i języków mniejszościowych Azji"
+  ],
+  "bestFor": [
+    "Język chiński i azjatycki"
+  ],
+  "weaknesses": [
+    "Wymaga przetestowania na PC"
   ]
 }
