@@ -10,31 +10,90 @@ import {
   jumpToHistoryIndex,
   getBackHistoryEntries,
   getForwardHistoryEntries,
+  getCurrentLocation,
+  normalizeNavLocation,
+  areNavLocationsEqual,
   MAX_TAB_HISTORY,
   isValidAppTab,
+  isValidSettingsTab,
 } from './tabHistory.ts';
 
 test('createInitialTabHistory creates valid initial state', () => {
   const initial = createInitialTabHistory('ocr');
-  assert.deepStrictEqual(initial.history, ['ocr']);
+  assert.deepStrictEqual(initial.history, [{ tab: 'ocr' }]);
   assert.strictEqual(initial.index, 0);
   assert.strictEqual(canGoBack(initial), false);
   assert.strictEqual(canGoForward(initial), false);
 });
 
-test('pushTabHistory appends new tab and updates index', () => {
+test('createInitialTabHistory normalizes settings initial location', () => {
+  const initial = createInitialTabHistory({ tab: 'settings' });
+  assert.deepStrictEqual(initial.history, [{ tab: 'settings', settingsTab: 'appearance' }]);
+});
+
+test('pushTabHistory appends new tab and deduplicates identical targets', () => {
   let state = createInitialTabHistory('ocr');
   state = pushTabHistory(state, 'subtitles');
 
-  assert.deepStrictEqual(state.history, ['ocr', 'subtitles']);
+  assert.deepStrictEqual(state.history, [{ tab: 'ocr' }, { tab: 'subtitles' }]);
   assert.strictEqual(state.index, 1);
   assert.strictEqual(canGoBack(state), true);
   assert.strictEqual(canGoForward(state), false);
 
   // Pushing the same active tab does nothing
   state = pushTabHistory(state, 'subtitles');
-  assert.deepStrictEqual(state.history, ['ocr', 'subtitles']);
+  state = pushTabHistory(state, { tab: 'subtitles' });
+  assert.strictEqual(state.history.length, 2);
   assert.strictEqual(state.index, 1);
+});
+
+test('pushTabHistory tracks view changes inside settings and plugin sub-views', () => {
+  let state = createInitialTabHistory('ocr');
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'appearance' });
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'general' });
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'plugins', pluginSubTab: 'installed' });
+  state = pushTabHistory(state, {
+    tab: 'settings',
+    settingsTab: 'plugins',
+    pluginSubTab: 'installed',
+    selectedPluginKey: 'native:deepl',
+    selectedPluginName: 'DeepL',
+  });
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'plugins', pluginSubTab: 'marketplace' });
+
+  assert.strictEqual(state.history.length, 6);
+  assert.strictEqual(state.index, 5);
+  assert.deepStrictEqual(getCurrentLocation(state), {
+    tab: 'settings',
+    settingsTab: 'plugins',
+    pluginSubTab: 'marketplace',
+    selectedPluginKey: null,
+    selectedPluginName: null,
+  });
+
+  // Back goes to plugin detail -> plugins list -> general -> appearance -> ocr
+  state = goBack(state);
+  assert.strictEqual(getCurrentLocation(state).selectedPluginKey, 'native:deepl');
+
+  state = goBack(state);
+  assert.strictEqual(getCurrentLocation(state).selectedPluginKey, null);
+  assert.strictEqual(getCurrentLocation(state).pluginSubTab, 'installed');
+
+  state = goBack(state);
+  assert.strictEqual(getCurrentLocation(state).settingsTab, 'general');
+
+  state = goBack(state);
+  assert.strictEqual(getCurrentLocation(state).settingsTab, 'appearance');
+
+  state = goBack(state);
+  assert.strictEqual(getCurrentLocation(state).tab, 'ocr');
+  assert.strictEqual(canGoBack(state), false);
+
+  // Forward restores through settings subviews again
+  state = goForward(state);
+  assert.strictEqual(getCurrentLocation(state).settingsTab, 'appearance');
+  state = goForward(state);
+  assert.strictEqual(getCurrentLocation(state).settingsTab, 'general');
 });
 
 test('goBack and goForward move index within bounds', () => {
@@ -48,13 +107,13 @@ test('goBack and goForward move index within bounds', () => {
 
   state = goBack(state);
   assert.strictEqual(state.index, 1);
-  assert.strictEqual(state.history[state.index], 'subtitles');
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'subtitles' });
   assert.strictEqual(canGoBack(state), true);
   assert.strictEqual(canGoForward(state), true);
 
   state = goBack(state);
   assert.strictEqual(state.index, 0);
-  assert.strictEqual(state.history[state.index], 'ocr');
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'ocr' });
   assert.strictEqual(canGoBack(state), false);
   assert.strictEqual(canGoForward(state), true);
 
@@ -64,11 +123,11 @@ test('goBack and goForward move index within bounds', () => {
 
   state = goForward(state);
   assert.strictEqual(state.index, 1);
-  assert.strictEqual(state.history[state.index], 'subtitles');
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'subtitles' });
 
   state = goForward(state);
   assert.strictEqual(state.index, 2);
-  assert.strictEqual(state.history[state.index], 'settings');
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'settings', settingsTab: 'appearance' });
 
   // Calling goForward at boundary returns state untouched
   const unchangedFwd = goForward(state);
@@ -77,12 +136,16 @@ test('goBack and goForward move index within bounds', () => {
 
 test('pushTabHistory truncates future history when in the middle of stack', () => {
   let state = createInitialTabHistory('ocr');
-  state = pushTabHistory(state, 'subtitles');
-  state = pushTabHistory(state, 'settings');
-  state = goBack(state); // now at 'subtitles' (index 1)
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'general' });
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'llm' });
+  state = goBack(state); // now at settings -> general (index 1)
 
-  state = pushTabHistory(state, 'chat');
-  assert.deepStrictEqual(state.history, ['ocr', 'subtitles', 'chat']);
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'hotkeys' });
+  assert.deepStrictEqual(state.history, [
+    { tab: 'ocr' },
+    { tab: 'settings', settingsTab: 'general' },
+    { tab: 'settings', settingsTab: 'hotkeys' },
+  ]);
   assert.strictEqual(state.index, 2);
   assert.strictEqual(canGoForward(state), false);
 });
@@ -90,41 +153,41 @@ test('pushTabHistory truncates future history when in the middle of stack', () =
 test('jumpToHistoryIndex jumps to target index', () => {
   let state = createInitialTabHistory('ocr');
   state = pushTabHistory(state, 'subtitles');
-  state = pushTabHistory(state, 'history');
-  state = pushTabHistory(state, 'settings');
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'ocr' });
+  state = pushTabHistory(state, 'chat');
 
-  state = jumpToHistoryIndex(state, 1);
-  assert.strictEqual(state.index, 1);
-  assert.strictEqual(state.history[state.index], 'subtitles');
+  state = jumpToHistoryIndex(state, 2);
+  assert.strictEqual(state.index, 2);
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'settings', settingsTab: 'ocr' });
 
   // Invalid index does nothing
   const invalid = jumpToHistoryIndex(state, 99);
-  assert.strictEqual(invalid.index, 1);
+  assert.strictEqual(invalid.index, 2);
 });
 
 test('getBackHistoryEntries returns entries in reverse order', () => {
   let state = createInitialTabHistory('ocr');
   state = pushTabHistory(state, 'subtitles');
-  state = pushTabHistory(state, 'settings');
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'general' });
 
   const backEntries = getBackHistoryEntries(state);
   assert.deepStrictEqual(backEntries, [
-    { index: 1, tab: 'subtitles' },
-    { index: 0, tab: 'ocr' },
+    { index: 1, location: { tab: 'subtitles' } },
+    { index: 0, location: { tab: 'ocr' } },
   ]);
 });
 
 test('getForwardHistoryEntries returns future entries in chronological order', () => {
   let state = createInitialTabHistory('ocr');
   state = pushTabHistory(state, 'subtitles');
-  state = pushTabHistory(state, 'history');
-  state = pushTabHistory(state, 'settings');
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'general' });
+  state = pushTabHistory(state, { tab: 'settings', settingsTab: 'llm' });
 
   state = jumpToHistoryIndex(state, 1); // at subtitles
   const forwardEntries = getForwardHistoryEntries(state);
   assert.deepStrictEqual(forwardEntries, [
-    { index: 2, tab: 'history' },
-    { index: 3, tab: 'settings' },
+    { index: 2, location: { tab: 'settings', settingsTab: 'general' } },
+    { index: 3, location: { tab: 'settings', settingsTab: 'llm' } },
   ]);
 });
 
@@ -139,7 +202,31 @@ test('history stack is capped at MAX_TAB_HISTORY', () => {
   assert.strictEqual(state.index, MAX_TAB_HISTORY - 1);
 });
 
-test('isValidAppTab validates tabs properly', () => {
+test('normalizeNavLocation & areNavLocationsEqual handle edge cases', () => {
+  assert.deepStrictEqual(
+    normalizeNavLocation({ tab: 'ocr', settingsTab: 'llm' }),
+    { tab: 'ocr' }
+  );
+  assert.deepStrictEqual(
+    normalizeNavLocation({ tab: 'settings', settingsTab: 'plugins', pluginSubTab: 'marketplace', selectedPluginKey: 'foo' }),
+    {
+      tab: 'settings',
+      settingsTab: 'plugins',
+      pluginSubTab: 'marketplace',
+      selectedPluginKey: null,
+      selectedPluginName: null,
+    }
+  );
+  assert.strictEqual(
+    areNavLocationsEqual(
+      { tab: 'settings', settingsTab: 'plugins', selectedPluginKey: 'a', selectedPluginName: 'A1' },
+      { tab: 'settings', settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: 'a', selectedPluginName: 'A2' }
+    ),
+    true
+  );
+});
+
+test('validators check AppTab and SettingsTabId accurately', () => {
   assert.strictEqual(isValidAppTab('ocr'), true);
   assert.strictEqual(isValidAppTab('subtitles'), true);
   assert.strictEqual(isValidAppTab('chat'), true);
@@ -148,4 +235,9 @@ test('isValidAppTab validates tabs properly', () => {
   assert.strictEqual(isValidAppTab('invalid'), false);
   assert.strictEqual(isValidAppTab(null), false);
   assert.strictEqual(isValidAppTab(123), false);
+
+  assert.strictEqual(isValidSettingsTab('general'), true);
+  assert.strictEqual(isValidSettingsTab('plugins'), true);
+  assert.strictEqual(isValidSettingsTab('diagnostics'), true);
+  assert.strictEqual(isValidSettingsTab('unknown'), false);
 });

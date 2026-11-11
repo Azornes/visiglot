@@ -60,6 +60,72 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
 pub struct OcrEngineManager;
 
 impl OcrEngineManager {
+    /// Resolves effective `OcrSettings` by applying `plugin_configs` overrides and `global_models_dir` fallback.
+    pub fn effective_ocr_settings(app_settings: &crate::config::AppSettings) -> OcrSettings {
+        let mut ocr = app_settings.ocr.clone();
+
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("pp_ocrv6") {
+            if let Some(tier) = map.get("tier").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                ocr.pp_ocrv6_tier = if tier.eq_ignore_ascii_case("base") {
+                    "medium".to_string()
+                } else {
+                    tier.to_string()
+                };
+            }
+            if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                ocr.pp_ocrv6_device = dev.to_string();
+            }
+            for key in &["models_dir", "models_path", "model_dir"] {
+                if let Some(dir) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.pp_ocrv6_models_dir = dir.to_string();
+                    break;
+                }
+            }
+        }
+
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("rapid_ocr") {
+            if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                ocr.rapid_ocr_device = dev.to_string();
+            }
+            for key in &["models_dir", "models_path", "model_dir"] {
+                if let Some(dir) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.rapid_ocr_models_dir = dir.to_string();
+                    break;
+                }
+            }
+        }
+
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("pp_doclayout") {
+            if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                ocr.pp_doclayout_device = dev.to_string();
+            }
+            for key in &["model_path", "pp_doclayout_model_path", "models_dir"] {
+                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.pp_doclayout_model_path = p.to_string();
+                    break;
+                }
+            }
+        }
+
+        let global_dir = app_settings.global_models_dir.trim();
+        if !global_dir.is_empty() {
+            if ocr.pp_ocrv6_models_dir.trim().is_empty() {
+                let candidate = std::path::PathBuf::from(global_dir).join("pp_ocrv6");
+                if candidate.exists() {
+                    ocr.pp_ocrv6_models_dir = candidate.to_string_lossy().to_string();
+                }
+            }
+            if ocr.rapid_ocr_models_dir.trim().is_empty() {
+                let candidate = std::path::PathBuf::from(global_dir).join("rapid_ocr");
+                if candidate.exists() {
+                    ocr.rapid_ocr_models_dir = candidate.to_string_lossy().to_string();
+                }
+            }
+        }
+
+        ocr
+    }
+
     pub fn build_provider(
         engine_id: &str,
         settings: &OcrSettings,
@@ -341,5 +407,25 @@ mod tests {
         assert!(!settings.is_multi_engine);
         assert!(settings.selected_multi_engines.contains(&"windows_ocr".to_string()));
         assert!(settings.selected_multi_engines.contains(&"google_free".to_string()));
+    }
+
+    #[test]
+    fn test_effective_ocr_settings_applies_plugin_configs_and_global_dir() {
+        let tmp_global = std::env::temp_dir().join(format!("visiglot_global_ocr_{}", std::process::id()));
+        let pp_dir = tmp_global.join("pp_ocrv6");
+        let _ = std::fs::create_dir_all(&pp_dir);
+
+        let mut app_settings = crate::config::AppSettings::default();
+        app_settings.global_models_dir = tmp_global.to_string_lossy().to_string();
+        app_settings.plugin_configs.insert(
+            "pp_ocrv6".to_string(),
+            serde_json::json!({ "tier": "base" }),
+        );
+
+        let resolved = OcrEngineManager::effective_ocr_settings(&app_settings);
+        let _ = std::fs::remove_dir_all(&tmp_global);
+
+        assert_eq!(resolved.pp_ocrv6_tier, "medium");
+        assert_eq!(resolved.pp_ocrv6_models_dir, pp_dir.to_string_lossy().to_string());
     }
 }

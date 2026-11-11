@@ -423,6 +423,7 @@ impl TtsManager {
 
                 let plugin_key = plugin_id.to_string();
                 let piper_dir = tts_cfg.piper_models_dir.clone();
+                let pocket_dir = tts_cfg.pocket_models_dir.clone();
                 let pocket_tier = tts_cfg.pocket_tier.clone();
 
                 tokio::task::spawn_blocking(move || {
@@ -441,6 +442,7 @@ impl TtsManager {
                         "voice": voice_owned,
                         "speed": speed,
                         "piper_models_dir": piper_dir,
+                        "pocket_models_dir": pocket_dir,
                         "model_tier": pocket_tier,
                     })
                     .to_string();

@@ -65,7 +65,10 @@ export interface OcrSettings {
   mirage_dll_path?: string;
   pp_ocrv6_models_dir?: string;
   rapid_ocr_models_dir?: string;
-  pp_ocrv6_tier?: string;
+  pp_ocrv6_tier?: 'tiny' | 'small' | 'medium' | 'base' | string;
+  pp_ocrv6_device?: 'cpu' | 'gpu' | string;
+  rapid_ocr_device?: 'cpu' | 'gpu' | string;
+  pp_doclayout_device?: 'cpu' | 'gpu' | string;
   pp_doclayout_model_path?: string;
   text_clean?: TextCleanSettings;
 }
@@ -101,6 +104,16 @@ export interface TranslationSettings {
   grok_web_url?: string;
   edge_gpt_cookies_path: string;
   opus_models_dir?: string;
+  opus_device?: 'cpu' | 'gpu' | string;
+  clipboard_reaction_mode?: 'auto' | 'hotkey' | string;
+  clipboard_clean_rule?: 'join_broken_lines' | 'keep_paragraphs' | 'clean_spaces' | 'raw' | string;
+  clipboard_ignore_code?: boolean;
+  clipboard_dedup?: boolean;
+  text_translation_mode?: 'live' | 'manual' | string;
+  text_active_glossary?: string;
+  hook_thread_mode?: 'auto' | 'manual' | string;
+  hook_delay_ms?: number;
+  hook_selected_thread?: string;
 }
 
 export interface LlmProviderProfile {
@@ -190,6 +203,9 @@ export interface SpeechSettings {
   whistle_models_dir?: string;
   whistle_model_path?: string;
   whistle_dll_path?: string;
+  whisper_model_tier?: 'tiny' | 'base' | 'small' | 'medium' | 'large' | string;
+  whisper_device?: 'cpu' | 'gpu' | string;
+  speech_trigger_mode?: 'push_to_talk' | 'vad' | string;
 }
 
 export interface ChromeSpeechEvent {
@@ -241,6 +257,7 @@ export interface ModelStatus {
   total_size_bytes: number;
   has_binary: boolean;
   binary_name?: string | null;
+  resolved_binary_path?: string | null;
 }
 
 export interface ModelDownloadProgress {
@@ -371,10 +388,14 @@ export interface PluginCapabilityInfo {
     canDownload?: boolean;
     modelsDirSettingKey?: string;
     tierSettingKey?: string;
+    downloadLabelKey?: string;
+    isBinaryTool?: boolean;
   };
 }
 
 export interface PluginDescriptor {
+  title?: string;
+  description?: string;
   schema: PluginConfigField[];
   capabilities?: PluginCapabilityInfo;
 }

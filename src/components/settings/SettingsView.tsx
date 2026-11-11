@@ -6598,8 +6598,9 @@ export const SettingsView = ({
                   description="Język, w którym wypowiadane są słowa"
                   control={
                     <LanguageSelect
-                      value={formData.speech.language || 'pl'}
+                      value={formData.speech.language || 'auto'}
                       onChange={(lang) => updateSetting('speech', 'language', lang)}
+                      includeAuto={true}
                       className="w-36"
                     />
                   }

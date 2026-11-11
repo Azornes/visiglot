@@ -74,6 +74,19 @@
     }
   },
   "ocr": {
+    "middleCard": {
+      "voiceTitle": "محركات الكلام (STT)",
+      "gameHookTitle": "إعدادات الهوكر",
+      "clipboardTitle": "مراقب وتصفية الحافظة",
+      "textInputTitle": "مساعد الإدخال",
+      "selectSpeechEngine": "اختر محرك الكلام...",
+      "selectMicrophone": "اختر ميكروفون الإدخال...",
+      "defaultMic": "🎙️ ميكروفون النظام الافتراضي",
+      "micLevel": "مستوى الميكروفون:",
+      "activationMode": "وضع التنشيط:",
+      "selectGameProcess": "اختر عملية اللعبة (.exe):",
+      "glossary": "مسرد المصطلحات / القاموس المخصص:"
+    },
     "title": "التعرف على النص والترجمة الفورية",
     "captureFullScreen": "التقاط الشاشة كاملة",
     "captureRegion": "تحديد منطقة",

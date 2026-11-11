@@ -46,7 +46,10 @@ async fn extract_structured_lines_for_multi(
         }
     } else if let Some(struct_eng) = engines.iter().find(|e| {
         let canon = crate::ocr::canonicalize_ocr_id(e);
-        canon == "google_free" || canon == "google_vision_ocr"
+        canon == "google_free"
+            || canon == "google_vision_ocr"
+            || canon == "pp_ocrv6"
+            || canon == "rapid_ocr"
     }) {
         if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
             provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
@@ -189,8 +192,9 @@ async fn capture_process_and_save_bounds(
     }
 
     let settings = settings_manager.get();
+    let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
     let mut payload =
-        process_captured_region_ocr(&bytes, lang, engine, multi_engines, &settings.ocr).await?;
+        process_captured_region_ocr(&bytes, lang, engine, multi_engines, &effective_ocr).await?;
     payload.bounds = Some(normalize_bounds(x1, y1, x2, y2));
     Ok(payload)
 }
@@ -298,12 +302,13 @@ pub async fn ocr_image_base64(
     let bytes = super::decode_base64_payload(&image_base64)?;
 
     let settings = settings_state.get();
+    let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
     let text = if let Some((_name, provider)) =
-        engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, &settings.ocr))
+        engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, &effective_ocr))
     {
         provider.recognize(&bytes, &lang).await?
     } else {
-        OcrEngineManager::run_ocr(&settings.ocr, &bytes, &lang).await?
+        OcrEngineManager::run_ocr(&effective_ocr, &bytes, &lang).await?
     };
 
     Ok(crate::ocr::clean_ocr_text(&text, &settings.ocr.text_clean))
@@ -329,7 +334,8 @@ pub async fn ocr_image_multi(
     let bytes = super::decode_base64_payload(&image_base64)?;
 
     let settings = settings_state.get();
-    let results = OcrEngineManager::run_ocr_multi(&engines, &settings.ocr, &bytes, &lang).await;
+    let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
+    let results = OcrEngineManager::run_ocr_multi(&engines, &effective_ocr, &bytes, &lang).await;
     Ok(results)
 }
 
@@ -419,6 +425,7 @@ pub fn check_ocr_engines_availability(
     settings: State<'_, Arc<SettingsManager>>,
 ) -> Result<std::collections::HashMap<String, bool>, String> {
     let current_settings = settings.get();
+    let effective_ocr = OcrEngineManager::effective_ocr_settings(&current_settings);
     let mut map = std::collections::HashMap::new();
     let disabled = &current_settings.disabled_plugins;
     let ids = [
@@ -441,7 +448,7 @@ pub fn check_ocr_engines_availability(
             continue;
         }
 
-        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider(id, &current_settings.ocr) {
+        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider(id, &effective_ocr) {
             provider.is_available()
         } else {
             false

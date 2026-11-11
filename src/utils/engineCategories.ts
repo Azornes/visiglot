@@ -1119,16 +1119,36 @@ export function buildSpeechSelectGroups(
     },
   ];
 
-  const pluginOptions: SearchableSelectOption[] = externalSpeechPlugins.map((p) => ({
-    value: p.id,
-    label: cleanPluginName(p.name),
-    description: 'Natywna wtyczka Speech-to-Text (.DLL C-ABI)',
-    badge: '.DLL',
-    badgeType: 'dll' as const,
-    iconId: p.id,
-    keywords: [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
-    readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
-  }));
+  const pluginOptions: SearchableSelectOption[] = externalSpeechPlugins.map((p) => {
+    const isWhistle = p.id.includes('whistle');
+    const label = isWhistle
+      ? 'Whistle Whisper STT (Lokalny 100% Offline)'
+      : cleanPluginName(p.name);
+    return {
+      value: p.id,
+      label,
+      description: isWhistle
+        ? 'Lokalny neuronowy model Whisper (~17.9 MB, Cactus Compute), 100% offline bez wysyłania danych do chmury'
+        : 'Natywna wtyczka Speech-to-Text (.DLL C-ABI)',
+      badge: isWhistle ? '100% OFFLINE' : '.DLL',
+      badgeType: isWhistle ? ('offline' as const) : ('dll' as const),
+      badges: isWhistle
+        ? [
+            { text: '.DLL', type: 'dll' as const },
+            { text: '100% OFFLINE', type: 'offline' as const },
+            { text: 'WHISPER AI', type: 'neural' as const },
+          ]
+        : undefined,
+      iconId: p.id,
+      keywords: isWhistle
+        ? [p.id, p.name, 'whistle', 'whisper', 'stt', 'speech', 'lokalny', 'offline', 'cactus', 'ai', 'mowa']
+        : [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
+      readiness: createReadiness(
+        'ready',
+        isWhistle ? 'Lokalny model Whisper (Whistle STT)' : `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`
+      ),
+    };
+  });
 
   const groups: SearchableSelectGroup[] = [];
 

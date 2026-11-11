@@ -74,6 +74,19 @@
     }
   },
   "ocr": {
+    "middleCard": {
+      "voiceTitle": "Silniki Mowy (STT)",
+      "gameHookTitle": "Konfiguracja Hookera",
+      "clipboardTitle": "Monitor i Filtry Schowka",
+      "textInputTitle": "Asystent Wprowadzania",
+      "selectSpeechEngine": "Wybierz silnik mowy...",
+      "selectMicrophone": "Wybierz mikrofon wejściowy...",
+      "defaultMic": "🎙️ Domyślny mikrofon systemowy",
+      "micLevel": "Poziom mic:",
+      "activationMode": "Tryb aktywacji:",
+      "selectGameProcess": "Wybór procesu gry (.exe):",
+      "glossary": "Słownik terminów / Glosariusz:"
+    },
     "title": "Rozpoznawanie tekstu OCR i tłumaczenie",
     "captureFullScreen": "Przechwyć cały ekran",
     "captureRegion": "Zaznacz obszar",

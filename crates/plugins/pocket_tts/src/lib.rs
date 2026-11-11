@@ -13,10 +13,12 @@ use std::path::PathBuf;
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
 struct PocketTtsConfig {
-    #[serde(default = "default_tier")]
-    model_tier: String, // "18.2m", "6.9m", "1.9m"
-    #[serde(default)]
+    #[serde(default = "default_tier", alias = "tier")]
+    model_tier: String, // "18.2m", "7.8m", "6.9m", "3.8m", "1.9m"
+    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
     pocket_models_dir: String,
+    #[serde(default, alias = "pocket_device", alias = "execution_device")]
+    device: String,
     #[serde(default = "default_sample_rate")]
     sample_rate: u32,
 }
@@ -70,9 +72,12 @@ impl PocketTtsPlugin {
 
         let candidates = [
             PathBuf::from("models/pocket_tts"),
+            PathBuf::from("src-tauri/models/pocket_tts"),
             PathBuf::from("models/pocket"),
             PathBuf::from("plugins/pocket_tts"),
             PathBuf::from("../models/pocket_tts"),
+            PathBuf::from("../../models/pocket_tts"),
+            PathBuf::from("../../../models/pocket_tts"),
         ];
 
         for c in &candidates {
@@ -94,7 +99,9 @@ impl PocketTtsPlugin {
     fn get_model_filename(&self) -> String {
         match self.config.model_tier.to_lowercase().as_str() {
             "1.9m" => "pocket_1.9m.safetensors".to_string(),
+            "3.8m" => "pocket_3.8m.safetensors".to_string(),
             "6.9m" => "pocket_6.9m.safetensors".to_string(),
+            "7.8m" => "pocket_7.8m.safetensors".to_string(),
             _ => "pocket_18.2m.safetensors".to_string(),
         }
     }
@@ -182,16 +189,58 @@ impl TtsEngine for PocketTtsPlugin {
             return ROk(RString::from(json));
         }
 
-        let dummy_samples: Vec<i16> = Vec::new();
-        let wav_bytes = Self::create_wav_buffer(&dummy_samples, self.config.sample_rate);
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
+        // Próba uruchomienia syntezy przez narzędzie CLI pocket-tts (jeśli zainstalowane w systemie lub venv)
+        let temp_wav = std::env::temp_dir().join(format!("visiglot_pocket_{}.wav", std::process::id()));
+        let mut cmd = std::process::Command::new("pocket-tts");
+        cmd.args(&[
+            "generate",
+            "--model",
+            model_path.to_str().unwrap_or_default(),
+            "--text",
+            text_str,
+            "--output",
+            temp_wav.to_str().unwrap_or_default(),
+        ]);
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+
+        if let Ok(mut child) = cmd.spawn() {
+            if let Ok(output) = child.wait() {
+                if output.success() && temp_wav.is_file() {
+                    if let Ok(wav_bytes) = std::fs::read(&temp_wav) {
+                        let _ = std::fs::remove_file(&temp_wav);
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
+                        let resp = PocketTtsResponse {
+                            format: "wav".to_string(),
+                            sample_rate: self.config.sample_rate,
+                            channels: 1,
+                            audio_base64: b64,
+                            message: None,
+                        };
+                        let json = serde_json::to_string(&resp).unwrap_or_default();
+                        return ROk(RString::from(json));
+                    }
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&temp_wav);
+
+        let guide = format!(
+            "[Pocket TTS] Wagi modelu '{}' są obecne na dysku.\n\
+            Do uruchomienia inferencji Kyutai Pocket TTS wymagane jest środowisko CLI: zainstaluj 'pip install pocket-tts' w systemie lub wybierz rekomendowany w pełni offline silnik 'Piper TTS' w Ustawieniach.",
+            filename
+        );
 
         let resp = PocketTtsResponse {
             format: "wav".to_string(),
             sample_rate: self.config.sample_rate,
             channels: 1,
-            audio_base64: b64,
-            message: None,
+            audio_base64: String::new(),
+            message: Some(guide),
         };
 
         let json = serde_json::to_string(&resp).unwrap_or_default();

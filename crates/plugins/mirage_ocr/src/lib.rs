@@ -50,10 +50,12 @@ fn get_engine_mutex() -> &'static Mutex<Option<CactusEngine>> {
 struct MirageConfig {
     #[serde(default)]
     language: String,
-    #[serde(default)]
+    #[serde(default, alias = "dll_path", alias = "mirage_dll", alias = "cactus_dll")]
     mirage_dll_path: String,
-    #[serde(default)]
+    #[serde(default, alias = "model_path", alias = "mirage_model", alias = "weights_path", alias = "models_dir", alias = "model_dir", alias = "models_path")]
     mirage_model_path: String,
+    #[serde(default, alias = "mirage_device", alias = "execution_device")]
+    device: String,
 }
 
 pub struct MirageOcrPlugin {
@@ -168,7 +170,7 @@ impl MirageOcrPlugin {
         Self::find_file_in_candidates(
             &self.config.mirage_dll_path,
             "libcactus.dll",
-            &["models/mirage", "models", "plugins/mirage", "plugins", "bin"],
+            &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "bin", "../../models/mirage"],
         )
     }
 
@@ -183,7 +185,7 @@ impl MirageOcrPlugin {
         Self::find_file_in_candidates(
             &self.config.mirage_model_path,
             "mirage.cact",
-            &["models/mirage", "models", "plugins/mirage", "plugins"],
+            &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "../../models/mirage"],
         )
     }
 

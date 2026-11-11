@@ -1,8 +1,8 @@
 import React from 'react';
-import { CheckCircle2, Download, FolderOpen, RefreshCw, AlertCircle } from 'lucide-react';
+import { Download, FolderOpen, RefreshCw } from 'lucide-react';
 import type { ModelStatus, ModelDownloadProgress } from '../../types';
 import { useTranslation } from '../../i18n';
-import { PathInput } from './PathInput';
+import { EngineStatusBanner } from './ActiveEngineConfigCard';
 
 interface ModelStatusCardProps {
   engine: string;
@@ -13,13 +13,13 @@ interface ModelStatusCardProps {
   isDownloading?: boolean;
   progress?: ModelDownloadProgress | null;
   canDownload?: boolean;
+  isBinaryTool?: boolean;
   downloadLabel?: string;
+  variantControl?: React.ReactNode;
+  showOpenFolderAction?: boolean;
   onDownload?: () => void;
   onOpenFolder?: () => void;
-  modelsDir?: string;
-  onModelsDirChange?: (val: string) => void;
-  dirLabel?: string;
-  dirPlaceholder?: string;
+  flat?: boolean;
 }
 
 export const ModelStatusCard: React.FC<ModelStatusCardProps> = ({
@@ -31,13 +31,13 @@ export const ModelStatusCard: React.FC<ModelStatusCardProps> = ({
   isDownloading,
   progress,
   canDownload = true,
+  isBinaryTool = false,
   downloadLabel,
+  variantControl,
+  showOpenFolderAction = false,
   onDownload,
   onOpenFolder,
-  modelsDir,
-  onModelsDirChange,
-  dirLabel,
-  dirPlaceholder,
+  flat = true,
 }) => {
   const { t } = useTranslation();
   const isInstalled = status?.installed ?? false;
@@ -45,126 +45,107 @@ export const ModelStatusCard: React.FC<ModelStatusCardProps> = ({
 
   if (isDownloading) {
     return (
-      <div className="p-4 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-xs space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <RefreshCw size={14} className="animate-spin text-[var(--accent)]" />
-            <span className="font-medium text-[var(--fg-heading)]">
-              {title}...
+      <div className={flat ? 'px-4 py-3.5 space-y-3' : 'space-y-3'}>
+        <div>
+          <div className="text-[13px] font-bold text-[var(--fg-heading)] leading-snug">{title}</div>
+          {description && (
+            <p className="text-[11.5px] text-[var(--fg-dim)] mt-0.5 leading-relaxed">
+              {description}
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/[0.06] p-3.5 text-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <RefreshCw size={14} className="animate-spin text-[var(--accent)] shrink-0" />
+              <span className="font-medium text-[var(--fg-heading)] truncate">
+                {progress?.file_name || `${title}...`}
+              </span>
+            </div>
+            <span className="font-mono text-xs text-[var(--fg-heading)] font-medium shrink-0">
+              {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
             </span>
           </div>
-          <span className="font-mono text-xs text-[var(--fg-dim)]">
-            {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
-          </span>
-        </div>
-        <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
-          <div
-            className="h-full bg-[var(--accent)] transition-all duration-200"
-            style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-          <span className="truncate max-w-[280px]">{progress?.file_name || '...'}</span>
+          <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
+            <div
+              className="h-full bg-[var(--accent)] transition-all duration-200"
+              style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
+            />
+          </div>
           {progress && progress.total_bytes > 0 && (
-            <span>
-              {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB / {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
-            </span>
+            <div className="flex items-center justify-end text-[11px] font-mono text-[var(--fg-dim)]">
+              <span>
+                {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB /{' '}
+                {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
+              </span>
+            </div>
           )}
         </div>
       </div>
     );
   }
 
+  const statusText = isInstalled
+    ? String(
+        isBinaryTool
+          ? t('settings.toolInstalledReady', { size: sizeMb })
+          : t('settings.modelInstalledReady', { size: sizeMb })
+      )
+    : isBinaryTool
+    ? String(t('settings.toolDownloadRequired'))
+    : variantControl
+    ? String(t('settings.modelDownloadRequiredWithVariant'))
+    : String(t('settings.modelDownloadRequiredNoVariant'));
+
+  const hasActions = Boolean(
+    variantControl || (canDownload && onDownload) || (showOpenFolderAction && onOpenFolder)
+  );
+
   return (
-    <div
-      className={`p-4 rounded-lg border transition-colors space-y-3 ${
-        isInstalled
-          ? 'border-emerald-500/30 bg-emerald-500/5'
-          : 'border-[var(--border)] bg-[var(--control-bg)]'
-      }`}
-    >
-      <div className="flex items-start gap-2.5">
-        <div
-          className={`p-1.5 rounded shrink-0 mt-0.5 ${
-            isInstalled
-              ? 'bg-emerald-500/15 text-emerald-400'
-              : 'bg-amber-500/15 text-amber-400'
-          }`}
-        >
-          {isInstalled ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-        </div>
-        <div className="space-y-1 flex-1 min-w-0">
-          <div className="font-semibold flex items-center gap-2 flex-wrap">
-            <span className="text-[var(--fg-heading)] text-xs">{title}</span>
-            {isInstalled ? (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-                {t('settings.modelInstalled')} ({sizeMb} MB)
-              </span>
-            ) : (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 font-medium">
-                {t('settings.modelMissing')}
-              </span>
+    <EngineStatusBanner
+      flat={flat}
+      summary={{
+        sectionTitle: title,
+        sectionDescription: description,
+        title: statusText,
+        description: status?.destination_dir || undefined,
+        tone: isInstalled ? 'ready' : 'warning',
+        actions: hasActions ? (
+          <>
+            {variantControl}
+            {canDownload && onDownload && (
+              <button
+                type="button"
+                onClick={onDownload}
+                className={
+                  isInstalled
+                    ? 'btn-secondary !py-2 !px-3.5 text-xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer font-medium'
+                    : 'px-4 py-2 rounded-md text-xs font-medium bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-all'
+                }
+                title={isInstalled ? String(t('settings.downloadAgain')) : String(t('settings.downloadModel'))}
+              >
+                <Download size={14} />
+                <span>
+                  {downloadLabel ||
+                    (isInstalled ? t('settings.downloadAgain') : t('settings.downloadModel'))}
+                </span>
+              </button>
             )}
-          </div>
-          {description && (
-            <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
-              {description}
-            </p>
-          )}
-          {status?.destination_dir && (
-            <p className="text-[10.5px] font-mono text-[var(--fg-dim)] opacity-80 truncate" title={status.destination_dir}>
-              {status.destination_dir}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Opcjonalne pole własnej ścieżki */}
-      {onModelsDirChange !== undefined && (
-        <div className="pt-2 border-t border-[var(--border)]/30 space-y-1">
-          <label className="text-[11px] font-medium text-[var(--fg-heading)] block">
-            {dirLabel || t('settings.globalModelsDir')}
-          </label>
-          <PathInput
-            value={modelsDir || ''}
-            onChange={onModelsDirChange}
-            placeholder={dirPlaceholder || 'models/'}
-            mode="directory"
-            dialogTitle={dirLabel || t('settings.globalModelsDir')}
-          />
-        </div>
-      )}
-
-      {/* Pasek akcji */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]/30">
-        {canDownload && onDownload && (
-          <button
-            type="button"
-            onClick={onDownload}
-            className={`!py-1.5 !px-3 text-xs flex items-center gap-1.5 rounded font-medium transition-colors ${
-              isInstalled
-                ? 'btn-secondary text-[var(--fg)]'
-                : 'bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs'
-            }`}
-            title={isInstalled ? t('settings.downloadAgain') : t('settings.downloadModel')}
-          >
-            <Download size={13} />
-            <span>{downloadLabel || (isInstalled ? t('settings.downloadAgain') : t('settings.downloadModel'))}</span>
-          </button>
-        )}
-        {onOpenFolder && (
-          <button
-            type="button"
-            onClick={onOpenFolder}
-            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-            title={t('settings.openModelsFolder')}
-          >
-            <FolderOpen size={13} />
-            <span>{t('settings.openModelsFolder')}</span>
-          </button>
-        )}
-      </div>
-    </div>
+            {showOpenFolderAction && onOpenFolder && (
+              <button
+                type="button"
+                onClick={onOpenFolder}
+                className="btn-secondary !py-2 !px-3.5 text-xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer font-medium"
+                title={String(t('settings.openFolderShort') || t('settings.openModelsFolder'))}
+              >
+                <FolderOpen size={13} className="text-[var(--accent)]" />
+                <span>{t('settings.openFolderShort') || t('settings.openModelsFolder')}</span>
+              </button>
+            )}
+          </>
+        ) : undefined,
+      }}
+    />
   );
 };
-

@@ -17,6 +17,7 @@ export interface PathInputProps {
   className?: string;
   inputClassName?: string;
   buttonLabel?: string;
+  extraActions?: React.ReactNode;
 }
 
 export const PathInput: React.FC<PathInputProps> = ({
@@ -32,6 +33,7 @@ export const PathInput: React.FC<PathInputProps> = ({
   className = '',
   inputClassName = '',
   buttonLabel,
+  extraActions,
 }) => {
   const { t } = useTranslation();
 
@@ -83,6 +85,8 @@ export const PathInput: React.FC<PathInputProps> = ({
           </button>
         )}
       </div>
+
+      {extraActions}
 
       <button
         type="button"
