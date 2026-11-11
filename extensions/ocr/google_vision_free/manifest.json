@@ -5,5 +5,18 @@
   "description": "Bezpłatne rozpoznawanie tekstu przez proxy Google Cloud Vision (nie wymaga własnego klucza API)",
   "author": "Community",
   "enabled": true,
-  "priority": 110
+  "priority": 110,
+  "specialization": "Google Cloud Vision (Darmowy Token Web)",
+  "highlights": [
+    "Precyzyjne rozpoznawanie tekstu wielojęzycznego i azjatyckiego (CJK)",
+    "Dokładne ramki bounding box dla poszczególnych linii tekstu",
+    "Darmowy webowy endpoint bez płatnego konta GCP"
+  ],
+  "proTip": "Wymaga okazjonalnego rozwiązania captcha w oknie weryfikacji.",
+  "bestFor": [
+    "Manga, Manhua, zrzuty ekranu o wysokiej rozdzielczości"
+  ],
+  "weaknesses": [
+    "Wymaga sesyjnego tokenu reCAPTCHA"
+  ]
 }

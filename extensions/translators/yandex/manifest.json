@@ -2,8 +2,19 @@
   "id": "yandex",
   "name": "Yandex Translate (Public)",
   "version": "1.0.0",
-  "description": "Publiczny widget tłumaczeń Yandex z automatycznym pobieraniem tokenu sesji SID",
+  "description": "Publiczny widget tłumaczeń Yandex z automatycznym pobieraniem tokenu sesji SID.",
   "author": "Yandex / TranslateTools",
   "enabled": true,
-  "priority": 70
+  "priority": 70,
+  "specialization": "Cyrylica & Wschód",
+  "proTip": "Najlepszy do gier tworzonych w Europie Wschodniej i rosyjskojęzycznych forów.",
+  "highlights": [
+    "Najwyższa jakość dla języków słowiańskich, cyrylicy i Europy Wschodniej"
+  ],
+  "bestFor": [
+    "Język rosyjski, ukraiński i języki słowiańskie"
+  ],
+  "weaknesses": [
+    "Limit zapytań HTTP 429 dla IP serwerowego — przetestuj na swoim PC"
+  ]
 }

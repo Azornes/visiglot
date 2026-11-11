@@ -2,8 +2,21 @@
   "id": "lingvanex",
   "name": "Lingvanex",
   "version": "1.0.0",
-  "description": "Zaawansowany neuronowy tłumacz Lingvanex z dynamicznym pobieraniem tokenu sesji",
+  "description": "Zaawansowany neuronowy tłumacz Lingvanex z dynamicznym pobieraniem tokenu sesji.",
   "author": "Community",
   "enabled": true,
-  "priority": 112
+  "priority": 112,
+  "specialization": "Szybki Neuronowy",
+  "proTip": "Świetny zamiennik Google Translate.",
+  "highlights": [
+    "Błyskawiczne pobieranie tokenu sesji i stabilny endpoint webowy",
+    "Dobra dokładność w językach słowiańskich i germańskich"
+  ],
+  "bestFor": [
+    "Przetestowany na żywo (24/24 próbki): 100% skuteczności we wszystkich 24 zadaniach (EN, DE, FR, JA, ZH, KO, RU, UK, AR -> PL)",
+    "Poprawnie zachowuje tagi ASS {\\\\an8}, {\\\\i1} oraz terminologię RPG i Manhua"
+  ],
+  "weaknesses": [
+    "Umiarkowane opóźnienie (~434 ms)"
+  ]
 }

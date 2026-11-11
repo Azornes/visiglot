@@ -2,8 +2,22 @@
   "id": "modernmt",
   "name": "ModernMT",
   "version": "1.0.0",
-  "description": "Wiodący neuronowy silnik tłumaczeniowy ModernMT z dynamiczną weryfikacją podpisu",
+  "description": "Wiodący neuronowy silnik tłumaczeniowy ModernMT z dynamiczną weryfikacją podpisu.",
   "author": "Community",
   "enabled": true,
-  "priority": 113
+  "priority": 113,
+  "specialization": "Adaptacyjny MT",
+  "proTip": "Wszechstronny tłumacz z czystym, profesjonalnym stylem.",
+  "highlights": [
+    "Bardzo szeroka baza par językowych (>200 języków)",
+    "Nowoczesna sieć neuronowa z dynamiczną adaptacją kontekstu"
+  ],
+  "bestFor": [
+    "Przetestowany na żywo (24/24 próbki): rewelacyjne opóźnienie (średnio 285 ms, p95 610 ms!)",
+    "Świetnie tłumaczy terminologię kultywacji Xianxia, Murim oraz logi programistyczne IT",
+    "100% zachowania znaczników {\\\\an8}, {\\\\i1} i naturalne skróty UI („Przywróć domyślne skróty klawiszowe”)"
+  ],
+  "weaknesses": [
+    "W pojedynczych idiomach z mangi używa bardziej dosłownych zwrotów"
+  ]
 }

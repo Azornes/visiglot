@@ -6,5 +6,18 @@
   "author": "a9t9",
   "enabled": true,
   "priority": 90,
-  "supportedLanguages": null
+  "supportedLanguages": null,
+  "specialization": "OCR.Space Free Cloud API",
+  "highlights": [
+    "Silnik OCR w chmurze z obsługą ponad 25 języków",
+    "Wsparcie dla darmowego klucza demonstracyjnego",
+    "Automatyczna orientacja i wstępne odszumianie"
+  ],
+  "proTip": "Najlepiej zarejestrować darmowy klucz na ocr.space dla wyższych limitów.",
+  "bestFor": [
+    "Standardowy tekst dialogów i menu gier"
+  ],
+  "weaknesses": [
+    "Limit zapytań dla klucza demo (kod 429)"
+  ]
 }

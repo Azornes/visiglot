@@ -2,8 +2,18 @@
   "id": "volcengine",
   "name": "ByteDance Volcano",
   "version": "1.0.0",
-  "description": "Nowoczesny silnik neuronowy ByteDance (twórców TikToka)",
+  "description": "Nowoczesny silnik neuronowy ByteDance (twórców TikToka).",
   "author": "ByteDance / pot-desktop",
   "enabled": true,
-  "priority": 82
+  "priority": 82,
+  "specialization": "ByteDance / TikTok",
+  "highlights": [
+    "Nowatorskie podejście do slangu internetowego i młodzieżowego"
+  ],
+  "bestFor": [
+    "Slang młodzieżowy i krótkie formy"
+  ],
+  "weaknesses": [
+    "Wymaga przetestowania na komputerze użytkownika"
+  ]
 }

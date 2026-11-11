@@ -2,7 +2,7 @@
   "id": "libretranslate",
   "name": "LibreTranslate",
   "version": "1.0.0",
-  "description": "Wolny, otwartoźródłowy silnik LibreTranslate (obsługuje instancje publiczne oraz self-hosted na localhost)",
+  "description": "Wolny, otwartoźródłowy silnik LibreTranslate (obsługuje instancje publiczne oraz self-hosted na localhost).",
   "author": "LibreTranslate / TranslateTools",
   "enabled": true,
   "priority": 80,
@@ -22,5 +22,16 @@
       "type": "secret",
       "placeholder": "Wymagane tylko przez wybrane serwery..."
     }
+  ],
+  "specialization": "Wolne Oprogramowanie",
+  "highlights": [
+    "100% wolne i otwarte oprogramowanie",
+    "Możliwość uruchomienia własnego serwera na localhost"
+  ],
+  "bestFor": [
+    "Praca na własnym serwerze Docker / localhost"
+  ],
+  "weaknesses": [
+    "Publiczne darmowe mirrory były niedostępne w trakcie testu"
   ]
 }

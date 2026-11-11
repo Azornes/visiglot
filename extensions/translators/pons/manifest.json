@@ -5,5 +5,11 @@
   "description": "Renomowany europejski słownik i tłumacz kontekstowy (języki germańskie, romańskie i słowiańskie)",
   "author": "PONS / deep-translator",
   "enabled": true,
-  "priority": 78
+  "priority": 78,
+  "specialization": "Europejski Słownik",
+  "proTip": "Polecany do gier w języku niemieckim i francuskim.",
+  "highlights": [
+    "Wyjątkowo wysoka dokładność dla par PL-DE, PL-EN i języków romańskich",
+    "Drobiazgowa redakcja leksykograficzna"
+  ]
 }

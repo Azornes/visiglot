@@ -2,8 +2,19 @@
   "id": "alibaba",
   "name": "Alibaba Translate",
   "version": "1.0.0",
-  "description": "Silnik tłumaczeń e-commerce i dokumentacji wielojęzycznej grupy Alibaba",
+  "description": "Silnik tłumaczeń e-commerce i dokumentacji wielojęzycznej grupy Alibaba.",
   "author": "Alibaba / pot-desktop",
   "enabled": true,
-  "priority": 79
+  "priority": 79,
+  "specialization": "E-Commerce & Tech",
+  "proTip": "Polecany do gier MMO i RPG z bogatym systemem przedmiotów.",
+  "highlights": [
+    "Świetny w opisach przedmiotów, ekwipunku w grach i nazwach materiałów"
+  ],
+  "bestFor": [
+    "Nazwy przedmiotów i statystyk"
+  ],
+  "weaknesses": [
+    "Blokada WAF dla IP centrum danych — przetestuj na swoim PC"
+  ]
 }

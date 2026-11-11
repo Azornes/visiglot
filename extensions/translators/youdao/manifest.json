@@ -5,5 +5,15 @@
   "description": "Popularny silnik słownikowo-translacyjny NetEase Youdao (wysoka jakość tłumaczeń fraz azjatyckich i angielskich)",
   "author": "NetEase / pot-desktop",
   "enabled": true,
-  "priority": 83
+  "priority": 83,
+  "specialization": "Słownik & Gry",
+  "highlights": [
+    "Bardzo popularny w środowisku graczy i fanów anime w Azji"
+  ],
+  "bestFor": [
+    "Terminologia gier mobilnych i RPG"
+  ],
+  "weaknesses": [
+    "Wymaga przetestowania z domowego IP na PC"
+  ]
 }

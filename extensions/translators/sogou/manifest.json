@@ -2,8 +2,19 @@
   "id": "sogou",
   "name": "Sogou Fanyi",
   "version": "1.0.0",
-  "description": "Chiński silnik tłumaczeń Tencent Sogou Fanyi z dynamicznymi ciasteczkami sesyjnymi i podpisem MD5",
+  "description": "Chiński silnik tłumaczeń Tencent Sogou Fanyi z dynamicznymi ciasteczkami sesyjnymi i podpisem MD5.",
   "author": "Community",
   "enabled": true,
-  "priority": 110
+  "priority": 110,
+  "specialization": "Tencent Sogou",
+  "highlights": [
+    "Wysoka płynność stylu w parze Chiński → Angielski / Polski",
+    "Pochodzi z ekosystemu Tencent"
+  ],
+  "bestFor": [
+    "Język chiński"
+  ],
+  "weaknesses": [
+    "Wymaga domowego IP na PC"
+  ]
 }
