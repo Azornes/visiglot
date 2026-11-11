@@ -10,16 +10,18 @@ Always run verification before committing:
   `cargo test --manifest-path src-tauri/Cargo.toml --lib`
   `cargo check --manifest-path src-tauri/Cargo.toml`
   `cargo clippy --manifest-path src-tauri/Cargo.toml`
-- **Frontend Lint & Build (~1.5s)**:
-  `npm run lint && npm run build`
+- **Frontend Test, Lint & Build (~2.5s)**:
+  `npm test && npm run lint && npm run build`
 - **Dev / Release**:
   `npm run tauri dev` | `npm run tauri build` | `cargo build --manifest-path src-tauri/Cargo.toml [--release]`
 - **Launchers (Human CLI/GUI)**: `START_MENU.bat [dev|build|test|diag|clean]` and `START_DEV_GUI.bat`.
 
 ## Git Policy
-- Make atomic, incremental commits after each working milestone, feature, fix, or test addition.
-- Use Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`.
-- **Gate**: Both `npm run build` and `cargo test --manifest-path src-tauri/Cargo.toml --lib` must pass before committing.
+- **ALWAYS commit automatically** upon completing any code change, feature, fix, or refactor — **do NOT leave completed work uncommitted or wait for the user to ask**.
+- Make atomic, incremental commits using Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`).
+- Stage only files belonging to your task (never run blind `git add -A` if unrelated user changes exist in the working tree), and never `git push` unless asked.
+- **Gate**: Run `npm test && npm run lint && npm run build` and `cargo test --manifest-path src-tauri/Cargo.toml --lib` and verify all pass before committing.
+- **Exceptions (do not commit)**: only when the user explicitly asks not to commit, or when the verification gate fails.
 
 ## Architecture & File Map
 
