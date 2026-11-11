@@ -1957,7 +1957,7 @@ body.resizing-sidebar .app-global-tooltip {
    ========================================================================== */
 
 .dense-card {
-  background: var(--bg);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 9px;
   overflow: hidden;
@@ -2002,7 +2002,7 @@ body.resizing-sidebar .app-global-tooltip {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  background: var(--bg);
+  background: var(--panel);
 }
 
 .dense-card-footer {
