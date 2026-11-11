@@ -1747,7 +1747,266 @@ export const OcrView = ({
 
       {/* Top 3 Cards in High-Density Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 items-stretch">
-        {/* Card 1: OCR Engines */}
+        {/* Card 1: Input Mode & HUD Presentation */}
+        <div className="dense-card flex flex-col h-full min-w-0">
+          <div className="dense-card-header">
+            <div className="dense-card-title">
+              <Monitor size={15} color="var(--accent)" />
+              <h3>Źródło i Prezentacja</h3>
+            </div>
+          </div>
+
+          <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
+            {/* Input Mode Grid */}
+            <div className="grid grid-cols-2 gap-1.5 text-xs">
+              {[
+                {
+                  id: 'screen' as const,
+                  label: 'Ekran (ROI)',
+                  desc: 'Zrzut celownikiem',
+                  icon: <Monitor size={13} />,
+                  title: 'Ekran (ROI)\nZaznacz myszą obszar na ekranie lub użyj zapisanego profilu współrzędnych.',
+                },
+                {
+                  id: 'game_hook' as const,
+                  label: 'Gra / Text Hooker',
+                  desc: hookStatus.is_attached
+                    ? (hookStatus.process_name || 'Podłączono')
+                    : 'Zamiast OCR',
+                  icon: <Gamepad2 size={13} color={hookStatus.is_attached ? '#10b981' : undefined} />,
+                  title: hookStatus.is_attached
+                    ? `Gra / Text Hooker (Połączono)\nPodłączono do procesu: ${hookStatus.process_name || `PID ${hookStatus.pid}`}`
+                    : 'Gra / Text Hooker\nPrzechwytywanie tekstu bezpośrednio z silnika gry przez wstrzyknięcie DLL / Named Pipe (bez potrzeby OCR).',
+                },
+                {
+                  id: 'clipboard' as const,
+                  label: 'Schowek',
+                  desc: 'Ze schowka Windows',
+                  icon: <Clipboard size={13} />,
+                  title: 'Schowek Windows\nAutomatyczne pobranie tekstu lub obrazu ze schowka systemowego i natychmiastowe przetłumaczenie.',
+                },
+                {
+                  id: 'voice' as const,
+                  label: 'Głos / Mikrofon',
+                  desc: isRecording ? `Nagrywa: ${recordingSeconds}s` : 'Speech-to-Text',
+                  icon: <Mic size={13} color={isRecording ? '#ef4444' : undefined} />,
+                  title: 'Głos / Mikrofon (Speech-to-Text)\nMów do mikrofonu – zamiana mowy na tekst przez silnik Whisper AI oraz tłumaczenie na żywo.',
+                },
+                {
+                  id: 'text' as const,
+                  label: 'Pole tekstu',
+                  desc: 'Wpisz lub wklej',
+                  icon: <Radio size={13} />,
+                  title: 'Pole tekstu\nRęczne wpisywanie lub wklejanie tekstu bezpośrednio do tłumaczenia (bez robienia zrzutu ekranu).',
+                },
+              ].map((mode) => {
+                const isSelected = inputMode === mode.id;
+                const isVoiceActive = mode.id === 'voice' && isRecording;
+
+                return (
+                  <div
+                    key={mode.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setInputMode(mode.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setInputMode(mode.id);
+                      }
+                    }}
+                    title={mode.title}
+                    className={`group relative flex items-center gap-2 p-1.5 min-h-[44px] rounded-lg border transition-all cursor-pointer select-none text-left ${
+                      mode.id === 'text' ? 'col-span-2' : ''
+                    } ${
+                      isVoiceActive
+                        ? 'bg-red-500/15 border-red-500/60 ring-1 ring-red-500/40'
+                        : isSelected
+                        ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
+                        : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--bg)]/80'
+                    }`}
+                  >
+                    <div
+                      className={`w-6 h-6 rounded flex items-center justify-center shrink-0 border shadow-xs transition-colors ${
+                        isVoiceActive
+                          ? 'bg-red-500 border-red-400 text-white animate-pulse'
+                          : isSelected
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                          : 'bg-[var(--panel)] border-[var(--border)] text-[var(--accent)]'
+                      }`}
+                    >
+                      {mode.icon}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1 leading-tight">
+                        <span className="font-semibold text-[11.5px] text-[var(--fg-heading)] truncate">
+                          {mode.label}
+                        </span>
+                        {isVoiceActive && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping shrink-0" />}
+                      </div>
+                      <span
+                        className={`text-[9.5px] block truncate mt-0.5 ${
+                          isVoiceActive ? 'text-red-400 font-mono font-medium' : 'text-[var(--fg-dim)] opacity-80'
+                        }`}
+                      >
+                        {mode.desc}
+                      </span>
+                    </div>
+
+                    <div className="shrink-0 pl-0.5">
+                      <div
+                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs'
+                            : 'border-[var(--border-strong)] bg-transparent opacity-40 group-hover:opacity-70'
+                        }`}
+                      >
+                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Card 1 Footer */}
+          <div className="dense-card-footer">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg-dim)] shrink-0">
+              <Sliders size={12} color="var(--accent)" />
+              <span>Opcje wyjścia:</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {/* Schowek toggle */}
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    translation: {
+                      ...settings.translation,
+                      results_to_clipboard: !settings.translation.results_to_clipboard,
+                    },
+                  })
+                }
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all cursor-pointer ${
+                  settings.translation.results_to_clipboard
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
+                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title={t('tooltips.autoCopyTranslation')}
+              >
+                <Clipboard size={11} className={settings.translation.results_to_clipboard ? 'text-[var(--accent)]' : 'opacity-60'} />
+                <span>Schowek</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                    settings.translation.results_to_clipboard ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+                  }`}
+                />
+              </button>
+
+              {/* Game HUD toggle */}
+              <div
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all ${
+                  settings.translation.game_mode
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
+                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title={t('tooltips.floatingHudOcrView')}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextState = !settings.translation.game_mode;
+                    if (!nextState) {
+                      api.hideGameHud().catch(() => {});
+                    }
+                    onUpdateSettings({
+                      ...settings,
+                      translation: {
+                        ...settings.translation,
+                        game_mode: nextState,
+                      },
+                    });
+                  }}
+                  className="flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Gamepad2 size={11} className={settings.translation.game_mode ? 'text-[var(--accent)]' : 'opacity-60'} />
+                  <span>Game HUD</span>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                      settings.translation.game_mode ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+                    }`}
+                  />
+                </button>
+
+                {settings.translation.game_mode && (
+                  <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[9px] ml-0.5">
+                    <button
+                      type="button"
+                      title={t('tooltips.inPlaceOcrRequires')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onUpdateSettings({
+                          ...settings,
+                          translation: {
+                            ...settings.translation,
+                            game_hud_mode: 'inplace',
+                          },
+                        });
+                      }}
+                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
+                        (settings.translation.game_hud_mode || 'inplace') === 'inplace'
+                          ? 'bg-[var(--accent)] text-white shadow-2xs'
+                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      <Gamepad2 size={9} />
+                      <span>Wklej</span>
+                    </button>
+                    <button
+                      type="button"
+                      title={t('tooltips.floatingHudBubble')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onUpdateSettings({
+                          ...settings,
+                          translation: {
+                            ...settings.translation,
+                            game_hud_mode: 'floating',
+                          },
+                        });
+                      }}
+                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
+                        settings.translation.game_hud_mode === 'floating'
+                          ? 'bg-[var(--accent)] text-white shadow-2xs'
+                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      <MessageSquare size={9} />
+                      <span>Dymek</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Warning / indicator if In-Place mode selected but active OCR engine does not support it */}
+                {settings.translation.game_mode && (settings.translation.game_hud_mode || 'inplace') === 'inplace' && !isCurrentInPlaceSupported && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-[8.5px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded cursor-help font-mono"
+                    title={t('tooltips.ocrNoCoordsWarning')}
+                  >
+                    <AlertTriangle size={8.5} className="text-amber-400 shrink-0" />
+                    <span>Dymek (brak koord.)</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: OCR Engines */}
         <div className="dense-card flex flex-col h-full min-w-0">
           <div className="dense-card-header">
             <div className="dense-card-title">
@@ -1936,7 +2195,7 @@ export const OcrView = ({
                 </div>
               </div>
 
-              {/* Card 1 Footer */}
+              {/* Card 2 Footer */}
               <div className="dense-card-footer">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg)] shrink-0">
                   <Crop size={13} color="var(--accent)" />
@@ -1972,265 +2231,6 @@ export const OcrView = ({
                 </div>
               </div>
             </div>
-
-        {/* Card 2: Input Mode & HUD Presentation */}
-        <div className="dense-card flex flex-col h-full min-w-0">
-          <div className="dense-card-header">
-            <div className="dense-card-title">
-              <Monitor size={15} color="var(--accent)" />
-              <h3>Źródło i Prezentacja</h3>
-            </div>
-          </div>
-
-          <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
-            {/* Input Mode Grid */}
-            <div className="grid grid-cols-2 gap-1.5 text-xs">
-              {[
-                {
-                  id: 'screen' as const,
-                  label: 'Ekran (ROI)',
-                  desc: 'Zrzut celownikiem',
-                  icon: <Monitor size={13} />,
-                  title: 'Ekran (ROI)\nZaznacz myszą obszar na ekranie lub użyj zapisanego profilu współrzędnych.',
-                },
-                {
-                  id: 'game_hook' as const,
-                  label: 'Gra / Text Hooker',
-                  desc: hookStatus.is_attached
-                    ? (hookStatus.process_name || 'Podłączono')
-                    : 'Zamiast OCR',
-                  icon: <Gamepad2 size={13} color={hookStatus.is_attached ? '#10b981' : undefined} />,
-                  title: hookStatus.is_attached
-                    ? `Gra / Text Hooker (Połączono)\nPodłączono do procesu: ${hookStatus.process_name || `PID ${hookStatus.pid}`}`
-                    : 'Gra / Text Hooker\nPrzechwytywanie tekstu bezpośrednio z silnika gry przez wstrzyknięcie DLL / Named Pipe (bez potrzeby OCR).',
-                },
-                {
-                  id: 'clipboard' as const,
-                  label: 'Schowek',
-                  desc: 'Ze schowka Windows',
-                  icon: <Clipboard size={13} />,
-                  title: 'Schowek Windows\nAutomatyczne pobranie tekstu lub obrazu ze schowka systemowego i natychmiastowe przetłumaczenie.',
-                },
-                {
-                  id: 'voice' as const,
-                  label: 'Głos / Mikrofon',
-                  desc: isRecording ? `Nagrywa: ${recordingSeconds}s` : 'Speech-to-Text',
-                  icon: <Mic size={13} color={isRecording ? '#ef4444' : undefined} />,
-                  title: 'Głos / Mikrofon (Speech-to-Text)\nMów do mikrofonu – zamiana mowy na tekst przez silnik Whisper AI oraz tłumaczenie na żywo.',
-                },
-                {
-                  id: 'text' as const,
-                  label: 'Pole tekstu',
-                  desc: 'Wpisz lub wklej',
-                  icon: <Radio size={13} />,
-                  title: 'Pole tekstu\nRęczne wpisywanie lub wklejanie tekstu bezpośrednio do tłumaczenia (bez robienia zrzutu ekranu).',
-                },
-              ].map((mode) => {
-                const isSelected = inputMode === mode.id;
-                const isVoiceActive = mode.id === 'voice' && isRecording;
-
-                return (
-                  <div
-                    key={mode.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setInputMode(mode.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setInputMode(mode.id);
-                      }
-                    }}
-                    title={mode.title}
-                    className={`group relative flex items-center gap-2 p-1.5 min-h-[44px] rounded-lg border transition-all cursor-pointer select-none text-left ${
-                      mode.id === 'text' ? 'col-span-2' : ''
-                    } ${
-                      isVoiceActive
-                        ? 'bg-red-500/15 border-red-500/60 ring-1 ring-red-500/40'
-                        : isSelected
-                        ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
-                        : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--bg)]/80'
-                    }`}
-                  >
-                    <div
-                      className={`w-6 h-6 rounded flex items-center justify-center shrink-0 border shadow-xs transition-colors ${
-                        isVoiceActive
-                          ? 'bg-red-500 border-red-400 text-white animate-pulse'
-                          : isSelected
-                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                          : 'bg-[var(--panel)] border-[var(--border)] text-[var(--accent)]'
-                      }`}
-                    >
-                      {mode.icon}
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1 leading-tight">
-                        <span className="font-semibold text-[11.5px] text-[var(--fg-heading)] truncate">
-                          {mode.label}
-                        </span>
-                        {isVoiceActive && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping shrink-0" />}
-                      </div>
-                      <span
-                        className={`text-[9.5px] block truncate mt-0.5 ${
-                          isVoiceActive ? 'text-red-400 font-mono font-medium' : 'text-[var(--fg-dim)] opacity-80'
-                        }`}
-                      >
-                        {mode.desc}
-                      </span>
-                    </div>
-
-                    <div className="shrink-0 pl-0.5">
-                      <div
-                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
-                          isSelected
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs'
-                            : 'border-[var(--border-strong)] bg-transparent opacity-40 group-hover:opacity-70'
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Card 2 Footer */}
-          <div className="dense-card-footer">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg-dim)] shrink-0">
-              <Sliders size={12} color="var(--accent)" />
-              <span>Opcje wyjścia:</span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Schowek toggle */}
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    translation: {
-                      ...settings.translation,
-                      results_to_clipboard: !settings.translation.results_to_clipboard,
-                    },
-                  })
-                }
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all cursor-pointer ${
-                  settings.translation.results_to_clipboard
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
-                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('tooltips.autoCopyTranslation')}
-              >
-                <Clipboard size={11} className={settings.translation.results_to_clipboard ? 'text-[var(--accent)]' : 'opacity-60'} />
-                <span>Schowek</span>
-                <span
-                  className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                    settings.translation.results_to_clipboard ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
-                  }`}
-                />
-              </button>
-
-              {/* Game HUD toggle */}
-              <div
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all ${
-                  settings.translation.game_mode
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--fg-heading)] shadow-2xs'
-                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('tooltips.floatingHudOcrView')}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextState = !settings.translation.game_mode;
-                    if (!nextState) {
-                      api.hideGameHud().catch(() => {});
-                    }
-                    onUpdateSettings({
-                      ...settings,
-                      translation: {
-                        ...settings.translation,
-                        game_mode: nextState,
-                      },
-                    });
-                  }}
-                  className="flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Gamepad2 size={11} className={settings.translation.game_mode ? 'text-[var(--accent)]' : 'opacity-60'} />
-                  <span>Game HUD</span>
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                      settings.translation.game_mode ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
-                    }`}
-                  />
-                </button>
-
-                {settings.translation.game_mode && (
-                  <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[9px] ml-0.5">
-                    <button
-                      type="button"
-                      title={t('tooltips.inPlaceOcrRequires')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUpdateSettings({
-                          ...settings,
-                          translation: {
-                            ...settings.translation,
-                            game_hud_mode: 'inplace',
-                          },
-                        });
-                      }}
-                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
-                        (settings.translation.game_hud_mode || 'inplace') === 'inplace'
-                          ? 'bg-[var(--accent)] text-white shadow-2xs'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      <Gamepad2 size={9} />
-                      <span>Wklej</span>
-                    </button>
-                    <button
-                      type="button"
-                      title={t('tooltips.floatingHudBubble')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUpdateSettings({
-                          ...settings,
-                          translation: {
-                            ...settings.translation,
-                            game_hud_mode: 'floating',
-                          },
-                        });
-                      }}
-                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
-                        settings.translation.game_hud_mode === 'floating'
-                          ? 'bg-[var(--accent)] text-white shadow-2xs'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      <MessageSquare size={9} />
-                      <span>Dymek</span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Warning / indicator if In-Place mode selected but active OCR engine does not support it */}
-                {settings.translation.game_mode && (settings.translation.game_hud_mode || 'inplace') === 'inplace' && !isCurrentInPlaceSupported && (
-                  <span
-                    className="inline-flex items-center gap-0.5 text-[8.5px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded cursor-help font-mono"
-                    title={t('tooltips.ocrNoCoordsWarning')}
-                  >
-                    <AlertTriangle size={8.5} className="text-amber-400 shrink-0" />
-                    <span>Dymek (brak koord.)</span>
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* Card 3: Translation Provider & Language Selection */}
         <div className="dense-card flex flex-col h-full min-w-0">
