@@ -1,0 +1,465 @@
+import React, { useEffect, useRef } from 'react';
+import type {
+  BlockOverlayEvaluation,
+  VisualBenchmarkScene,
+  VisualOverlayEvaluation,
+} from '../../services/benchmarkEngine';
+
+export type InspectorLayerMode =
+  | 'final_overlay'
+  | 'ghosting_heatmap'
+  | 'bounds_geometry'
+  | 'original_source';
+
+export interface OverlayInspectorCanvasProps {
+  scene: VisualBenchmarkScene;
+  evaluation: VisualOverlayEvaluation;
+  layerMode: InspectorLayerMode;
+  selectedBlockId: string | null;
+  onSelectBlock: (blockId: string) => void;
+}
+
+export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
+  scene,
+  evaluation,
+  layerMode,
+  selectedBlockId,
+  onSelectBlock,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const w = scene.width;
+    const h = scene.height;
+
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // 1. Draw Scene Background (I_clean)
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, scene.primaryBgHex);
+    grad.addColorStop(1, scene.secondaryBgHex);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw scene-specific structural decorations (buttons, cards, screentone, code gutter, etc.)
+    if (scene.backgroundKind === '3d_game_banner') {
+      // Decorative fantasy banner & button frames
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(64, 24, 632, 78);
+
+      for (const blk of scene.blocks) {
+        if (blk.blockKind === 'single_line_widget') {
+          ctx.fillStyle = blk.bgColor;
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h, 8);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    } else if (scene.backgroundKind === 'dark_ui_cards') {
+      // Top toolbar pills with icons & 2 dark mode cards
+      for (const blk of scene.blocks) {
+        if (blk.blockKind === 'single_line_widget') {
+          ctx.fillStyle = blk.bgColor;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(blk.safeBounds.x - 24, blk.safeBounds.y, blk.safeBounds.w + 34, blk.safeBounds.h, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          // Draw UI icon inside pill (magnifying glass or chevron) to verify icon protection!
+          ctx.fillStyle = '#d97757';
+          ctx.font = 'bold 12px sans-serif';
+          if (blk.id.includes('search')) {
+            ctx.fillText('🔍', blk.safeBounds.x - 16, blk.safeBounds.y + 23);
+          } else if (blk.id.includes('filter')) {
+            ctx.fillText('▼', blk.safeBounds.x + blk.safeBounds.w - 4, blk.safeBounds.y + 23);
+          }
+        }
+      }
+      // Card 1 & Card 2 containers
+      ctx.fillStyle = '#222220';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(38, 100, 684, 130, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.roundRect(38, 248, 684, 134, 10);
+      ctx.fill();
+      ctx.stroke();
+    } else if (scene.backgroundKind === 'manga_screentone') {
+      // Draw comic screentone dot pattern on background
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+      for (let y = 8; y < h; y += 10) {
+        for (let x = 8; x < w; x += 10) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Draw speech bubbles around bubble blocks
+      for (const blk of scene.blocks) {
+        if (blk.id.includes('bubble')) {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#18181b';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(
+            blk.safeBounds.x + blk.safeBounds.w / 2,
+            blk.safeBounds.y + blk.safeBounds.h / 2,
+            blk.safeBounds.w / 2 + 12,
+            blk.safeBounds.h / 2 + 14,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+          ctx.stroke();
+        } else if (blk.id.includes('narrator')) {
+          ctx.fillStyle = '#27272a';
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2;
+          ctx.fillRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
+          ctx.strokeRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
+        }
+      }
+    } else if (scene.backgroundKind === 'rpg_tooltip') {
+      ctx.fillStyle = '#181f2c';
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(156, 20, 448, 355, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Horizontal dividers inside tooltip
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(172, 108);
+      ctx.lineTo(588, 108);
+      ctx.moveTo(172, 252);
+      ctx.lineTo(588, 252);
+      ctx.stroke();
+    } else if (scene.backgroundKind === 'two_column_doc') {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.fillRect(32, 18, 696, 384);
+      ctx.strokeRect(32, 18, 696, 384);
+
+      // Column divider line
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(380, 90);
+      ctx.lineTo(380, 275);
+      ctx.stroke();
+    } else if (scene.backgroundKind === 'visual_novel_hud') {
+      // Atmospheric background rays
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.08)';
+      ctx.beginPath();
+      ctx.arc(380, 140, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nameplate & Dialogue box
+      ctx.fillStyle = 'rgba(31, 25, 48, 0.94)';
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(58, 230, 224, 44, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(19, 17, 28, 0.92)';
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
+      ctx.beginPath();
+      ctx.roundRect(52, 278, 656, 112, 10);
+      ctx.fill();
+      ctx.stroke();
+    } else if (scene.backgroundKind === 'code_editor') {
+      // Line numbers gutter (must never merge with code!)
+      ctx.fillStyle = '#161b22';
+      ctx.fillRect(0, 0, 56, h);
+      ctx.fillStyle = '#484f58';
+      ctx.font = '13px monospace';
+      const linesY = [72, 104, 136, 168, 200, 232, 288];
+      linesY.forEach((ly, idx) => {
+        ctx.fillText(String(idx + 10), 20, ly);
+      });
+    } else if (scene.backgroundKind === 'low_contrast_noisy') {
+      // Subtle diagonal noise bands
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+      for (let i = 0; i < w; i += 24) {
+        ctx.fillRect(i, 0, 12, h);
+      }
+    }
+
+    // Helper to draw original source text for a block (simulating I_text)
+    const drawOriginalBlockText = (blkIdx: number, alpha = 1.0) => {
+      const gt = scene.blocks[blkIdx];
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const weight = gt.isBold ? 700 : 400;
+      ctx.font = `${weight} ${gt.fontSize}px "Roboto Condensed", system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
+
+      // Break original text into gt.lineCount lines inside gt.tightBounds
+      const words = gt.sourceText.split(' ');
+      const lines: string[] = [];
+      if (gt.lineCount <= 1 || words.length <= 1) {
+        lines.push(gt.sourceText);
+      } else {
+        const perLine = Math.ceil(words.length / gt.lineCount);
+        for (let i = 0; i < words.length; i += perLine) {
+          lines.push(words.slice(i, i + perLine).join(' '));
+        }
+      }
+
+      const lh = gt.tightBounds.h / Math.max(1, lines.length);
+      lines.forEach((lineStr, idx) => {
+        const ly = gt.tightBounds.y + idx * lh;
+        let lx = gt.tightBounds.x;
+        if (gt.alignment === 'center') {
+          const mw = ctx.measureText(lineStr).width;
+          lx = gt.tightBounds.x + (gt.tightBounds.w - mw) / 2;
+        }
+
+        if (gt.hasDropShadow) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+          const dx = gt.shadowOffsetPx?.dx ?? 3;
+          const dy = gt.shadowOffsetPx?.dy ?? 3;
+          ctx.fillText(lineStr, lx + dx, ly + dy);
+        }
+        ctx.fillStyle = gt.textColor;
+        ctx.fillText(lineStr, lx, ly);
+      });
+      ctx.restore();
+    };
+
+    // 2. Render according to selected diagnostic layerMode
+    for (let i = 0; i < scene.blocks.length; i++) {
+      const gt = scene.blocks[i];
+      const ev: BlockOverlayEvaluation | undefined = evaluation.blocks[i];
+      if (!ev) continue;
+
+      if (layerMode === 'original_source') {
+        drawOriginalBlockText(i, 1.0);
+        continue;
+      }
+
+      // First draw the original source text on the canvas (so any un-inpainted edge or shadow naturally bleeds through!)
+      drawOriginalBlockText(i, 1.0);
+
+      // Next, apply the Inpainting Patch inside `ev.inpaintBounds`
+      ctx.save();
+      ctx.fillStyle = gt.bgColor;
+      // If the OCR engine has low ghostingFree score, leave a slight residual shadow/alpha so user sees realistic ghosting
+      const patchOpacity = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
+      ctx.globalAlpha = patchOpacity;
+      ctx.fillRect(
+        ev.inpaintBounds.x,
+        ev.inpaintBounds.y,
+        ev.inpaintBounds.w,
+        ev.inpaintBounds.h
+      );
+      ctx.restore();
+
+      // If in Ghosting Heatmap mode, highlight all regions where original text/shadows bleed through!
+      if (layerMode === 'ghosting_heatmap') {
+        // Draw faint translated text so user sees how translation sits relative to bleeding regions
+        drawSolvedTranslation(ctx, gt, ev, 0.45);
+
+        if (ev.ghostingRegions.length > 0 || ev.ghostingBleedPct > 1.0) {
+          for (const reg of ev.ghostingRegions) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(reg.x, reg.y, reg.w, reg.h);
+            ctx.strokeRect(reg.x, reg.y, reg.w, reg.h);
+            ctx.restore();
+          }
+
+          // Badge showing exact bleed-through percentage on block
+          ctx.save();
+          const badgeText = `Przebijanie: ${ev.ghostingBleedPct}%`;
+          ctx.font = 'bold 10px monospace';
+          const bw = ctx.measureText(badgeText).width + 10;
+          const bx = ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw;
+          const by = Math.max(4, ev.detectedTightBounds.y - 16);
+          ctx.fillStyle = ev.ghostingBleedPct > 6 ? '#dc2626' : '#d97706';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, 15, 4);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(badgeText, bx + 5, by + 11);
+          ctx.restore();
+        } else {
+          // 0% Ghosting clean badge
+          ctx.save();
+          const badgeText = `Czysto (${ev.ghostingBleedPct}%)`;
+          ctx.font = 'bold 10px monospace';
+          const bw = ctx.measureText(badgeText).width + 10;
+          const bx = ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw;
+          const by = Math.max(4, ev.detectedTightBounds.y - 16);
+          ctx.fillStyle = '#059669';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, 15, 4);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(badgeText, bx + 5, by + 11);
+          ctx.restore();
+        }
+        continue;
+      }
+
+      // Draw solved translated text (for 'final_overlay' and 'bounds_geometry')
+      drawSolvedTranslation(ctx, gt, ev, 1.0);
+
+      // If in Bounds Geometry mode, overlay tight_bounds, safe_bounds, and solved renderBox
+      if (layerMode === 'bounds_geometry') {
+        ctx.save();
+        // 1. Safe bounds (Emerald dashed)
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(ev.safeBounds.x, ev.safeBounds.y, ev.safeBounds.w, ev.safeBounds.h);
+
+        // 2. Detected OCR Tight bounds (Cyan solid)
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+        ctx.strokeRect(
+          ev.detectedTightBounds.x,
+          ev.detectedTightBounds.y,
+          ev.detectedTightBounds.w,
+          ev.detectedTightBounds.h
+        );
+
+        // 3. Solved Layout RenderBox (Amber solid)
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(
+          ev.solvedLayout.renderBox.x,
+          ev.solvedLayout.renderBox.y,
+          ev.solvedLayout.renderBox.w,
+          ev.solvedLayout.renderBox.h
+        );
+        ctx.restore();
+      }
+
+      // Highlight currently selected block
+      if (selectedBlockId === gt.id) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 2]);
+        ctx.strokeRect(
+          ev.solvedLayout.renderBox.x - 4,
+          ev.solvedLayout.renderBox.y - 4,
+          ev.solvedLayout.renderBox.w + 8,
+          ev.solvedLayout.renderBox.h + 8
+        );
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }, [scene, evaluation, layerMode, selectedBlockId]);
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = scene.width / rect.width;
+    const scaleY = scene.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    for (const blk of evaluation.blocks) {
+      const s = blk.safeBounds;
+      if (x >= s.x - 8 && x <= s.x + s.w + 8 && y >= s.y - 8 && y <= s.y + s.h + 8) {
+        onSelectBlock(blk.blockId);
+        return;
+      }
+    }
+  };
+
+  return (
+    <div className="relative w-full overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-lg">
+      <canvas
+        ref={canvasRef}
+        onClick={handleCanvasClick}
+        data-testid="benchmark-inspector-canvas"
+        aria-label={`Wizualny inspektor nakładania tekstu: ${scene.title}`}
+        className="w-full h-auto block cursor-pointer"
+        style={{ aspectRatio: `${scene.width} / ${scene.height}` }}
+      />
+    </div>
+  );
+};
+
+function drawSolvedTranslation(
+  ctx: CanvasRenderingContext2D,
+  gt: VisualBenchmarkScene['blocks'][number],
+  ev: BlockOverlayEvaluation,
+  alpha: number
+) {
+  const { solvedLayout, topTrimOffsetPx } = ev;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  const stretchScaleX = (solvedLayout.fontStretchPct || 100) / 100;
+  ctx.font = `${solvedLayout.fontWeight} ${solvedLayout.fontSizePx}px "Roboto Condensed", system-ui, sans-serif`;
+  ctx.textBaseline = 'top';
+
+  solvedLayout.lines.forEach((lineStr, idx) => {
+    const lineY =
+      solvedLayout.renderBox.y - topTrimOffsetPx + idx * solvedLayout.lineHeightPx;
+    const rawLineW = ctx.measureText(lineStr).width * stretchScaleX;
+
+    let lineX = solvedLayout.renderBox.x;
+    if (solvedLayout.alignment === 'center') {
+      lineX = solvedLayout.renderBox.x + (solvedLayout.renderBox.w - rawLineW) / 2;
+    } else if (solvedLayout.alignment === 'right') {
+      lineX = solvedLayout.renderBox.x + solvedLayout.renderBox.w - rawLineW;
+    }
+
+    ctx.save();
+    ctx.translate(lineX, lineY);
+    if (stretchScaleX !== 1) {
+      ctx.scale(stretchScaleX, 1);
+    }
+
+    // Contrast stroke halo around translated glyphs (mirrors buildGlyphStrokeTextShadow in layoutSolver.ts)
+    ctx.strokeStyle = gt.strokeColor || gt.bgColor;
+    ctx.lineWidth = gt.hasDropShadow ? 3.2 : 2.2;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(lineStr, 0, 0);
+
+    ctx.fillStyle = gt.textColor;
+    ctx.fillText(lineStr, 0, 0);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}

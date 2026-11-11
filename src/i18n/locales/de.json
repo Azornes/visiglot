@@ -38,6 +38,7 @@
     "ocr": "OCR Übersetzer",
     "subtitles": "Untertitel",
     "chat": "KI-Assistent",
+    "benchmarks": "Benchmarks & Berater",
     "history": "Verlauf",
     "settings": "Einstellungen",
     "brandTitle": "Visiglot",
@@ -608,5 +609,29 @@
     "copied": "Kopiert",
     "closeWindow": "Fenster schließen",
     "technicalDetails": "Technische Details"
+  },
+  "benchmarks": {
+    "title": "Engine-Benchmarks & Berater",
+    "subtitle": "Umfassender Vergleich von OCR- und Übersetzungs-Engines: Layout-Präzision, Inpainting-Durchscheinen (Ghosting), Latenz und Übersetzungsqualität",
+    "ocrEnginesCount": "OCR-Engines",
+    "translatorsCount": "Übersetzer",
+    "corpusSize": "Testproben",
+    "tabAdvisor": "Einsatz-Berater & Podium",
+    "tabCharts": "Diagramme & Aufgabenmatrix",
+    "tabInspector": "Overlay- & Ghosting-Inspektor",
+    "tabRunner": "Live-Benchmark & Korpus",
+    "selectScenario": "1. Aufgabe / Anwendungsszenario wählen",
+    "topOcrTitle": "Beste OCR-Engines für diese Aufgabe",
+    "topTranslatorTitle": "Beste Übersetzer für diese Aufgabe",
+    "enableOcr": "OCR-Engine aktivieren",
+    "setActiveTranslator": "Als aktiv setzen",
+    "activeLabel": "Aktiv",
+    "inspectOverlayBtn": "Overlay prüfen",
+    "radarOcrTitle": "Mehrdimensionaler OCR-Vergleich (6 Achsen)",
+    "radarTranslatorTitle": "Mehrdimensionaler Übersetzer-Vergleich (6 Achsen)",
+    "scatterTitle": "Latenz (ms) vs. Gesamtqualität (Pareto)",
+    "heatmapTitle": "Vollständige Leistungsmatrix nach Szenarien (0–100%)",
+    "exportJson": "JSON-Bericht exportieren"
   }
 }
+

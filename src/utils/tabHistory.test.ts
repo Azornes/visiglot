@@ -230,6 +230,7 @@ test('validators check AppTab and SettingsTabId accurately', () => {
   assert.strictEqual(isValidAppTab('ocr'), true);
   assert.strictEqual(isValidAppTab('subtitles'), true);
   assert.strictEqual(isValidAppTab('chat'), true);
+  assert.strictEqual(isValidAppTab('benchmarks'), true);
   assert.strictEqual(isValidAppTab('history'), true);
   assert.strictEqual(isValidAppTab('settings'), true);
   assert.strictEqual(isValidAppTab('invalid'), false);
