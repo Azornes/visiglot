@@ -57,6 +57,8 @@ export interface OcrEngineBenchmarkProfile {
   badge: string;
   /** True ONLY if this engine was actually executed against real images and measured empirically */
   tested: boolean;
+  /** True when the user already executed a test on their PC (user_pc_live) and it failed */
+  failedOnUserPc?: boolean;
   testedAt?: string | null;
   testedInEnvironment?: string | null;
   testedScenesCount?: number;
@@ -108,6 +110,8 @@ export interface TranslatorEngineBenchmarkProfile {
   specialization: string;
   /** True ONLY if this engine was actually executed live against the benchmark corpus */
   tested: boolean;
+  /** True when the user already executed a test on their PC (user_pc_live) and it failed */
+  failedOnUserPc?: boolean;
   testedAt?: string | null;
   testedInEnvironment?: string | null;
   testedSamplesCount?: number;
@@ -405,6 +409,13 @@ function persistUserMeasuredBenchmarks(): void {
       // Ignore quota errors
     }
   }
+}
+
+export function isBenchmarkConfigError(reason?: string | null): boolean {
+  if (!reason) return false;
+  return /brak klucza|brak tokenu|not configured|401|unauthorized|zaloguj|requires.*key|apikey|libretranslate.*niedost|wymaga klucza|wymaga.*cdp|wymaga lokalnej|podaj.*klucz|podaj.*app id|podaj.*client id|własny token/i.test(
+    reason
+  );
 }
 
 export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
@@ -2453,8 +2464,10 @@ function buildTranslatorProfilesFromStore(
     const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
 
     if (!isTested || !raw) {
-      const detailedError = raw?.errorReason
-        ? `${meta.defaultPendingReason} (Ostatni komunikat: ${raw.errorReason.slice(0, 110)})`
+      const testedOnUserPc = raw?.testedInEnvironment === 'user_pc_live';
+      const cleanLocalError = raw?.errorReason?.trim() || '';
+      const pendingReason = testedOnUserPc
+        ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
         : meta.defaultPendingReason;
       return {
         id: meta.id,
@@ -2463,11 +2476,12 @@ function buildTranslatorProfilesFromStore(
         badge: meta.badge,
         specialization: meta.specialization,
         tested: false,
+        failedOnUserPc: testedOnUserPc,
         testedAt: raw?.testedAt ?? null,
         testedInEnvironment: raw?.testedInEnvironment ?? null,
         testedSamplesCount: 0,
         totalSamplesCount: corpus.length,
-        pendingReason: detailedError,
+        pendingReason,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
         avgLengthExpansionRatio: 0,
@@ -2594,6 +2608,7 @@ function buildTranslatorProfilesFromStore(
       badge: meta.badge,
       specialization: meta.specialization,
       tested: true,
+      failedOnUserPc: false,
       testedAt: raw.testedAt ?? null,
       testedInEnvironment: raw.testedInEnvironment ?? 'linux_node_live',
       testedSamplesCount: testedCount,
@@ -2666,17 +2681,23 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
     const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
 
     if (!isTested || !raw) {
+      const testedOnUserPc = raw?.testedInEnvironment === 'user_pc_live';
+      const cleanLocalError = raw?.errorReason?.trim() || '';
+      const pendingReason = testedOnUserPc
+        ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
+        : meta.defaultPendingReason;
       return {
         id: meta.id,
         name: meta.name,
         category: meta.category,
         badge: meta.badge,
         tested: false,
+        failedOnUserPc: testedOnUserPc,
         testedAt: raw?.testedAt ?? null,
         testedInEnvironment: raw?.testedInEnvironment ?? null,
         testedScenesCount: 0,
         totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
-        pendingReason: meta.defaultPendingReason,
+        pendingReason,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
         vramOrDiskMb: meta.vramOrDiskMb,
@@ -2788,6 +2809,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       category: meta.category,
       badge: meta.badge,
       tested: true,
+      failedOnUserPc: false,
       testedAt: raw.testedAt ?? null,
       testedInEnvironment: raw.testedInEnvironment ?? 'linux_chromium_canvas_live',
       testedScenesCount,

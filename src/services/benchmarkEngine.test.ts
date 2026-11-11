@@ -11,6 +11,7 @@ import {
   getTopEnginesForUseCase,
   runLocalBenchmarkSuite,
   saveUserMeasuredTranslatorEngine,
+  isBenchmarkConfigError,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
@@ -155,4 +156,27 @@ test('user PC live measurement dynamically promotes a pending engine to tested=t
 
   const summary = runLocalBenchmarkSuite('GoogleFree');
   assert.ok(summary.totalScenesEvaluated >= VISUAL_BENCHMARK_SCENES.length);
+});
+
+test('failed user_pc_live measurement shows local error without stale cloud container reason', () => {
+  saveUserMeasuredTranslatorEngine({
+    id: 'gemini',
+    tested: false,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 0,
+    totalSamples: 8,
+    avgLatencyMs: null,
+    p95LatencyMs: null,
+    errorReason: '[gemini] Brak klucza API Google Gemini — wpisz go w Ustawieniach wtyczki',
+    samples: {},
+  });
+
+  const gem = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'gemini')!;
+  assert.equal(gem.tested, false);
+  assert.equal(gem.failedOnUserPc, true);
+  assert.ok(gem.pendingReason?.includes('Brak klucza API Google Gemini'));
+  assert.equal(gem.pendingReason?.includes('Oczekuje na przetestowanie'), false);
+  assert.equal(isBenchmarkConfigError(gem.pendingReason), true);
+  assert.equal(isBenchmarkConfigError('Alibaba HTTP 403 WAF CAPTCHA'), false);
 });
