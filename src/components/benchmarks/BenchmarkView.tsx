@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Award,
   BarChart3,
@@ -24,6 +24,10 @@ import {
   CheckCircle2,
   Clock,
   ArrowUpDown,
+  RefreshCw,
+  Download,
+  Upload,
+  FlaskConical,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
@@ -31,6 +35,7 @@ import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../utils/soundEffects';
 import { EngineIcon } from '../common/EngineIcons';
+import { renderSceneSourceToBase64Png } from '../../services/sceneCanvasRenderer';
 import {
   BENCHMARK_USE_CASES,
   OCR_ENGINE_BENCHMARKS,
@@ -41,10 +46,17 @@ import {
   evaluateTranslationSample,
   getTopEnginesForUseCase,
   runLocalBenchmarkSuite,
+  saveUserMeasuredTranslatorEngine,
+  saveUserMeasuredOcrEngine,
+  hydrateUserMeasuredBenchmarksFromJson,
+  exportAllMeasuredBenchmarksJson,
+  getMergedEmpiricalStore,
   type BenchmarkUseCaseId,
   type LiveBenchmarkRunSummary,
   type OcrEngineBenchmarkProfile,
   type TranslatorEngineBenchmarkProfile,
+  type RawMeasuredTranslatorSample,
+  type RawMeasuredOcrScene,
 } from '../../services/benchmarkEngine';
 import {
   EngineRadarChart,
@@ -72,52 +84,92 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 }) => {
   const { t } = useTranslation();
 
+  // Revision counter incremented whenever new empirical measurements are saved
+  const [catalogRevision, setCatalogRevision] = useState<number>(0);
+
+  // Hydrate any saved measurements from AppSettings.plugin_configs on mount
+  useEffect(() => {
+    const savedJson = settings.plugin_configs?.visiglot_measured_benchmarks?.json;
+    if (typeof savedJson === 'string' && savedJson) {
+      if (hydrateUserMeasuredBenchmarksFromJson(savedJson)) {
+        setCatalogRevision((r) => r + 1);
+      }
+    }
+  }, [settings.plugin_configs?.visiglot_measured_benchmarks?.json]);
+
   const [activeSubTab, setActiveSubTab] = useState<BenchmarkSubTab>('advisor');
   const [selectedUseCaseId, setSelectedUseCaseId] =
     useState<BenchmarkUseCaseId>('inplace_game_hud');
 
   // Charts & Matrix states
-  const [matrixMode, setMatrixMode] = useState<MatrixDomainMode>('ocr');
+  const [matrixMode, setMatrixMode] = useState<MatrixDomainMode>('translator');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'tested' | 'pending'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortColumn, setSortColumn] = useState<string>('overallScore');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
-  const [comparedOcrIds, setComparedOcrIds] = useState<string[]>([
-    'pp_ocrv6',
-    'windows_ocr',
-    'tesseract',
-  ]);
+  const [comparedOcrIds, setComparedOcrIds] = useState<string[]>(['ocr_space']);
   const [comparedTranslatorIds, setComparedTranslatorIds] = useState<string[]>([
-    'DeepL',
+    'lara',
+    'modernmt',
+    'fallback',
     'GoogleFree',
-    'papago',
-    'transmart',
   ]);
 
-  // Visual Overlay & Ghosting Inspector states
+  // Visual Overlay & Ghosting Inspector states (defaults to real measured ocr_space + GoogleFree)
   const [selectedSceneId, setSelectedSceneId] = useState<string>(
     VISUAL_BENCHMARK_SCENES[0].id
   );
-  const [inspectorOcrId, setInspectorOcrId] = useState<string>(
-    settings.ocr.active_engine || 'pp_ocrv6'
-  );
-  const [inspectorTranslatorId, setInspectorTranslatorId] = useState<string>(
-    settings.translation.active_provider &&
-      settings.translation.active_provider !== 'Disabled'
-      ? settings.translation.active_provider
-      : 'DeepL'
-  );
+  const [inspectorOcrId, setInspectorOcrId] = useState<string>('ocr_space');
+  const [inspectorTranslatorId, setInspectorTranslatorId] =
+    useState<string>('GoogleFree');
   const [layerMode, setLayerMode] = useState<InspectorLayerMode>('final_overlay');
   const [fontSizeOffset, setFontSizeOffset] = useState<number>(0);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
 
   // Live Benchmark Runner states
-  const [isRunningLive, setIsRunningLive] = useState<boolean>(false);
+  const [testingEngineId, setTestingEngineId] = useState<string | null>(null);
+  const [testingProgressText, setTestingProgressText] = useState<string>('');
+  const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
   const [liveSummary, setLiveSummary] = useState<LiveBenchmarkRunSummary | null>(() =>
-    runLocalBenchmarkSuite(settings.translation.active_provider || 'GoogleFree')
+    runLocalBenchmarkSuite('GoogleFree')
   );
   const [selectedCorpusSampleId, setSelectedCorpusSampleId] = useState<string>(
     TRANSLATION_BENCHMARK_CORPUS[0].id
+  );
+
+  // Sync current empirical store to AppSettings.plugin_configs
+  const syncEmpiricalStoreToSettings = useCallback(() => {
+    try {
+      const jsonStr = exportAllMeasuredBenchmarksJson();
+      const updated: AppSettings = {
+        ...settings,
+        plugin_configs: {
+          ...(settings.plugin_configs || {}),
+          visiglot_measured_benchmarks: { json: jsonStr },
+        },
+      };
+      onUpdateSettings(updated);
+    } catch {
+      // Ignore settings sync error if offline
+    }
+  }, [settings, onUpdateSettings]);
+
+  const testedOcrCount = useMemo(
+    () => OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).length,
+    [catalogRevision]
+  );
+  const pendingOcrCount = useMemo(
+    () => OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested).length,
+    [catalogRevision]
+  );
+  const testedTranslatorCount = useMemo(
+    () => TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested).length,
+    [catalogRevision]
+  );
+  const pendingTranslatorCount = useMemo(
+    () => TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested).length,
+    [catalogRevision]
   );
 
   const selectedUseCase = useMemo(
@@ -129,7 +181,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const useCaseRanking = useMemo(
     () => getTopEnginesForUseCase(selectedUseCaseId),
-    [selectedUseCaseId]
+    [selectedUseCaseId, catalogRevision]
   );
 
   const selectedScene = useMemo(
@@ -147,7 +199,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         inspectorTranslatorId,
         fontSizeOffset
       ),
-    [selectedScene, inspectorOcrId, inspectorTranslatorId, fontSizeOffset]
+    [selectedScene, inspectorOcrId, inspectorTranslatorId, fontSizeOffset, catalogRevision]
   );
 
   const activeBlockEval = useMemo(() => {
@@ -186,7 +238,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       soundEffects.playSuccessChime();
       logger.info(
         'Benchmark',
-        `Zastosowano rekomendowany zestaw: OCR=${ocrId}, Translator=${translatorId}`
+        `Zastosowano zestaw z benchmarku: OCR=${ocrId}, Translator=${translatorId}`
       );
       onShowToast?.(
         t('benchmarks.appliedComboToast', {
@@ -200,7 +252,325 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     [settings, onUpdateSettings, onShowToast, t]
   );
 
+  // -------------------------------------------------------------------------
+  // Real On-Demand Testing Functions (Executes Real Engines on User's PC!)
+  // -------------------------------------------------------------------------
+
+  const handleTestSingleTranslator = useCallback(
+    async (engineId: string, silentToast = false): Promise<boolean> => {
+      setTestingEngineId(engineId);
+      setTestingProgressText(`Testowanie tłumacza ${engineId} (0/${TRANSLATION_BENCHMARK_CORPUS.length})...`);
+
+      const samplesResult: Record<string, RawMeasuredTranslatorSample> = {};
+      const latencies: number[] = [];
+      let successCount = 0;
+      let lastError: string | null = null;
+
+      for (let i = 0; i < TRANSLATION_BENCHMARK_CORPUS.length; i++) {
+        const sample = TRANSLATION_BENCHMARK_CORPUS[i];
+        setTestingProgressText(
+          `Testowanie ${engineId}: próbka ${i + 1}/${TRANSLATION_BENCHMARK_CORPUS.length} (${sample.domainLabel})...`
+        );
+
+        const t0 = performance.now();
+        try {
+          const out = await api.translateText(
+            sample.sourceText,
+            sample.sourceLang,
+            sample.targetLang,
+            engineId
+          );
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          const cleanOut = (out || '').trim();
+
+          if (
+            !cleanOut ||
+            cleanOut.toLowerCase() === sample.sourceText.trim().toLowerCase()
+          ) {
+            throw new Error('Zwrócono nieprzetłumaczony lub pusty tekst');
+          }
+
+          samplesResult[sample.rawSampleKey] = {
+            success: true,
+            translatedText: cleanOut,
+            durationMs,
+          };
+          latencies.push(durationMs);
+          successCount++;
+        } catch (err) {
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          const msg = err instanceof Error ? err.message : String(err);
+          lastError = msg;
+          samplesResult[sample.rawSampleKey] = {
+            success: false,
+            translatedText: '',
+            durationMs,
+            error: msg,
+          };
+          // If first 2 samples fail with connection/auth error, stop early to save time
+          if (i === 1 && successCount === 0) {
+            break;
+          }
+        }
+      }
+
+      latencies.sort((a, b) => a - b);
+      const avgLatencyMs =
+        latencies.length > 0
+          ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+          : null;
+      const p95LatencyMs =
+        latencies.length > 0
+          ? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
+          : null;
+
+      const tested = successCount > 0;
+      saveUserMeasuredTranslatorEngine({
+        id: engineId,
+        tested,
+        testedInEnvironment: 'user_pc_live',
+        testedAt: new Date().toISOString(),
+        successCount,
+        totalSamples: TRANSLATION_BENCHMARK_CORPUS.length,
+        avgLatencyMs,
+        p95LatencyMs,
+        errorReason: tested ? null : lastError,
+        samples: samplesResult,
+      });
+
+      setCatalogRevision((r) => r + 1);
+      setLiveSummary(runLocalBenchmarkSuite(engineId));
+      syncEmpiricalStoreToSettings();
+      setTestingEngineId(null);
+      setTestingProgressText('');
+
+      if (!silentToast) {
+        if (tested) {
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `Przetestowano ${engineId}: ${successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${avgLatencyMs} ms)`,
+            'success'
+          );
+          if (!comparedTranslatorIds.includes(engineId)) {
+            setComparedTranslatorIds((prev) => [...prev.slice(-3), engineId]);
+          }
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            `Silnik ${engineId} nadal oczekuje na konfigurację: ${lastError?.slice(0, 90) || 'błąd połączenia'}`,
+            'error'
+          );
+        }
+      }
+      return tested;
+    },
+    [comparedTranslatorIds, onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleTestSingleOcr = useCallback(
+    async (
+      engineId: string,
+      onlySceneId?: string,
+      silentToast = false
+    ): Promise<boolean> => {
+      setTestingEngineId(engineId);
+      const store = getMergedEmpiricalStore();
+      const existingScenes: Record<string, RawMeasuredOcrScene> = {
+        ...(store.ocr[engineId]?.scenes || {}),
+      };
+
+      const scenesToRun = onlySceneId
+        ? VISUAL_BENCHMARK_SCENES.filter((s) => s.id === onlySceneId)
+        : VISUAL_BENCHMARK_SCENES;
+
+      let lastError: string | null = null;
+
+      for (let i = 0; i < scenesToRun.length; i++) {
+        const scene = scenesToRun[i];
+        setTestingProgressText(
+          `Renderowanie PNG i OCR (${engineId}): scena ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})...`
+        );
+
+        const t0 = performance.now();
+        try {
+          const base64Png = renderSceneSourceToBase64Png(scene);
+          const structured = await api.ocrImageStructured(base64Png, 'eng', engineId);
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+
+          if (!structured.lines || structured.lines.length === 0) {
+            throw new Error('Silnik OCR nie zwrócił żadnych linii tekstu');
+          }
+
+          existingScenes[scene.id] = {
+            success: true,
+            durationMs,
+            recognizedText:
+              structured.recognized_text || structured.lines.map((l) => l.text).join('\n'),
+            lines: structured.lines.map((l) => ({
+              text: l.text,
+              x: l.x,
+              y: l.y,
+              width: l.width,
+              height: l.height,
+              words: (l.words || []).map((w) => ({
+                text: w.text,
+                x: w.x,
+                y: w.y,
+                width: w.width,
+                height: w.height,
+              })),
+            })),
+          };
+        } catch (err) {
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          const msg = err instanceof Error ? err.message : String(err);
+          lastError = msg;
+          existingScenes[scene.id] = {
+            success: false,
+            durationMs,
+            recognizedText: '',
+            lines: [],
+            error: msg,
+          };
+          if (i === 0 && !onlySceneId) {
+            // If the very first scene fails (e.g. plugin not available on this OS), break early
+            break;
+          }
+        }
+      }
+
+      const succeededScenes = Object.values(existingScenes).filter(
+        (s) => s && s.success && s.lines && s.lines.length > 0
+      );
+      const latencies = succeededScenes
+        .map((s) => s.durationMs)
+        .sort((a, b) => a - b);
+      const avgLatencyMs =
+        latencies.length > 0
+          ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+          : null;
+      const p95LatencyMs =
+        latencies.length > 0
+          ? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
+          : null;
+
+      const tested = succeededScenes.length > 0;
+      saveUserMeasuredOcrEngine({
+        id: engineId,
+        tested,
+        testedInEnvironment: 'user_pc_live',
+        testedAt: new Date().toISOString(),
+        successCount: succeededScenes.length,
+        totalScenes: VISUAL_BENCHMARK_SCENES.length,
+        avgLatencyMs,
+        p95LatencyMs,
+        errorReason: tested ? null : lastError,
+        scenes: existingScenes,
+      });
+
+      setCatalogRevision((r) => r + 1);
+      setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
+      syncEmpiricalStoreToSettings();
+      setTestingEngineId(null);
+      setTestingProgressText('');
+
+      if (!silentToast) {
+        if (tested) {
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length}/${VISUAL_BENCHMARK_SCENES.length} scen (śr. ${avgLatencyMs} ms)`,
+            'success'
+          );
+          if (!comparedOcrIds.includes(engineId)) {
+            setComparedOcrIds((prev) => [...prev.slice(-3), engineId]);
+          }
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            `Silnik OCR ${engineId} niedostępny w tym środowisku: ${lastError?.slice(0, 90) || 'wymaga Windows / klucza'}`,
+            'error'
+          );
+        }
+      }
+      return tested;
+    },
+    [comparedOcrIds, inspectorTranslatorId, onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleBatchTestPendingOnPc = useCallback(async () => {
+    setIsBatchRunning(true);
+    let newlyTestedCount = 0;
+    try {
+      const pendingOcr = OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
+      for (const ocr of pendingOcr) {
+        const ok = await handleTestSingleOcr(ocr.id, undefined, true);
+        if (ok) newlyTestedCount++;
+      }
+
+      const pendingTrans = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
+      for (const tr of pendingTrans) {
+        const ok = await handleTestSingleTranslator(tr.id, true);
+        if (ok) newlyTestedCount++;
+      }
+
+      setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
+      if (newlyTestedCount > 0) {
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Pomyślnie przetestowano ${newlyTestedCount} nowych silników na tym komputerze!`,
+          'success'
+        );
+      } else {
+        onShowToast?.(
+          'Żaden z oczekujących silników nie odpowiedział w tym środowisku (uruchom aplikację na Windows lub dodaj klucze API).',
+          'info'
+        );
+      }
+    } finally {
+      setIsBatchRunning(false);
+      setTestingEngineId(null);
+      setTestingProgressText('');
+    }
+  }, [handleTestSingleOcr, handleTestSingleTranslator, inspectorTranslatorId, onShowToast]);
+
+  const handleExportBenchmarksJson = useCallback(() => {
+    const json = exportAllMeasuredBenchmarksJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `visiglot-measured-benchmarks-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onShowToast?.('Wyeksportowano plik z rzeczywistymi pomiarami JSON', 'success');
+  }, [onShowToast]);
+
+  const handleImportBenchmarksJson = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const content = String(reader.result || '');
+        if (hydrateUserMeasuredBenchmarksFromJson(content)) {
+          setCatalogRevision((r) => r + 1);
+          syncEmpiricalStoreToSettings();
+          soundEffects.playSuccessChime();
+          onShowToast?.('Zaimportowano wyniki benchmarków z pliku JSON!', 'success');
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.('Nieprawidłowy format pliku JSON z benchmarkami', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
   const toggleComparedOcr = (id: string) => {
+    const profile = OCR_ENGINE_BENCHMARKS.find((e) => e.id === id);
+    if (!profile?.tested) return;
     setComparedOcrIds((prev) => {
       if (prev.includes(id)) {
         return prev.length <= 1 ? prev : prev.filter((item) => item !== id);
@@ -211,6 +581,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   };
 
   const toggleComparedTranslator = (id: string) => {
+    const profile = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === id);
+    if (!profile?.tested) return;
     setComparedTranslatorIds((prev) => {
       if (prev.includes(id)) {
         return prev.length <= 1 ? prev : prev.filter((item) => item !== id);
@@ -218,76 +590,6 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       const next = [...prev, id];
       return next.length > 4 ? next.slice(next.length - 4) : next;
     });
-  };
-
-  const handleRunLiveBenchmark = async () => {
-    setIsRunningLive(true);
-    try {
-      const activeProvider =
-        settings.translation.active_provider &&
-        settings.translation.active_provider !== 'Disabled'
-          ? settings.translation.active_provider
-          : 'GoogleFree';
-
-      const baseSummary = runLocalBenchmarkSuite(activeProvider);
-
-      // Test live translation via Tauri / Web fallback API
-      const testSample = TRANSLATION_BENCHMARK_CORPUS[0];
-      const tStart = performance.now();
-      let liveSampleOutput = '';
-      let liveScore = 0;
-
-      try {
-        liveSampleOutput = await api.translateText(
-          testSample.sourceText,
-          'en',
-          'pl',
-          activeProvider
-        );
-        const evalRes = evaluateTranslationSample(
-          liveSampleOutput,
-          testSample,
-          activeProvider
-        );
-        liveScore = evalRes.compositeScore;
-      } catch {
-        liveSampleOutput =
-          testSample.engineOutputs[activeProvider] ||
-          testSample.referenceTranslation;
-        const evalRes = evaluateTranslationSample(
-          liveSampleOutput,
-          testSample,
-          activeProvider
-        );
-        liveScore = evalRes.compositeScore;
-      }
-
-      const liveLatencyMs = Math.max(1, Math.round(performance.now() - tStart));
-      const fullSummary: LiveBenchmarkRunSummary = {
-        ...baseSummary,
-        liveTranslatorTested: {
-          provider: activeProvider,
-          latencyMs: liveLatencyMs,
-          sampleOutput: liveSampleOutput,
-          score: liveScore,
-        },
-      };
-
-      setLiveSummary(fullSummary);
-      soundEffects.playSuccessChime();
-      logger.info(
-        'Benchmark',
-        `Zakończono lokalny benchmark (${fullSummary.totalScenesEvaluated} scen, ${fullSummary.totalDurationMs} ms)`
-      );
-      onShowToast?.(
-        t('benchmarks.liveRunCompletedToast', {
-          defaultValue: `Benchmark zakończony w ${fullSummary.totalDurationMs} ms`,
-        }),
-        'success'
-      );
-    } finally {
-      setIsRunningLive(false);
-    }
   };
 
   const getUseCaseIcon = (iconName: string, size = 16) => {
@@ -316,10 +618,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   };
 
   const getScoreCellColor = (score: number): string => {
-    if (score >= 94)
+    if (score >= 88)
       return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/35';
-    if (score >= 88) return 'bg-sky-500/20 text-sky-400 border-sky-500/35';
-    if (score >= 78)
+    if (score >= 75) return 'bg-sky-500/20 text-sky-400 border-sky-500/35';
+    if (score >= 55)
       return 'bg-amber-500/20 text-amber-400 border-amber-500/35';
     return 'bg-red-500/20 text-red-400 border-red-500/35';
   };
@@ -329,10 +631,15 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return OCR_ENGINE_BENCHMARKS.filter((e) => {
       if (categoryFilter !== 'all' && e.category !== categoryFilter) return false;
+      if (statusFilter === 'tested' && !e.tested) return false;
+      if (statusFilter === 'pending' && e.tested) return false;
       if (q && !e.name.toLowerCase().includes(q) && !e.id.toLowerCase().includes(q))
         return false;
       return true;
     }).sort((a, b) => {
+      // Tested engines always come before untested engines
+      if (a.tested !== b.tested) return a.tested ? -1 : 1;
+      if (!a.tested && !b.tested) return a.name.localeCompare(b.name);
       const getVal = (item: OcrEngineBenchmarkProfile) => {
         if (sortColumn === 'avgLatencyMs') return item.avgLatencyMs;
         if (sortColumn in item.scores) {
@@ -343,12 +650,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       const diff = getVal(a) - getVal(b);
       return sortAsc ? diff : -diff;
     });
-  }, [categoryFilter, searchQuery, sortColumn, sortAsc]);
+  }, [categoryFilter, statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision]);
 
   const filteredTranslatorList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => {
       if (categoryFilter !== 'all' && e.category !== categoryFilter) return false;
+      if (statusFilter === 'tested' && !e.tested) return false;
+      if (statusFilter === 'pending' && e.tested) return false;
       if (
         q &&
         !e.name.toLowerCase().includes(q) &&
@@ -358,6 +667,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         return false;
       return true;
     }).sort((a, b) => {
+      // Tested engines always come before untested engines
+      if (a.tested !== b.tested) return a.tested ? -1 : 1;
+      if (!a.tested && !b.tested) return a.name.localeCompare(b.name);
       const getVal = (item: TranslatorEngineBenchmarkProfile) => {
         if (sortColumn === 'avgLatencyMs') return item.avgLatencyMs;
         if (sortColumn in item.scores) {
@@ -370,7 +682,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       const diff = getVal(a) - getVal(b);
       return sortAsc ? diff : -diff;
     });
-  }, [categoryFilter, searchQuery, sortColumn, sortAsc]);
+  }, [categoryFilter, statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision]);
 
   const handleSort = (col: string) => {
     if (sortColumn === col) {
@@ -381,7 +693,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     }
   };
 
-  // Build Radar chart series
+  // Build Radar chart series (ONLY tested engines)
   const radarAxes =
     matrixMode === 'ocr'
       ? [
@@ -393,7 +705,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           'Szybkość Live',
         ]
       : [
-          'Jakość Dialogów',
+          'Jakość (chrF++)',
           'Terminologia',
           'Zwięzłość HUD',
           'Tagi ASS/SRT',
@@ -405,7 +717,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     if (matrixMode === 'ocr') {
       return comparedOcrIds
         .map((id, idx) => {
-          const found = OCR_ENGINE_BENCHMARKS.find((e) => e.id === id);
+          const found = OCR_ENGINE_BENCHMARKS.find((e) => e.id === id && e.tested);
           if (!found) return null;
           return {
             id: found.id,
@@ -426,7 +738,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
     return comparedTranslatorIds
       .map((id, idx) => {
-        const found = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === id);
+        const found = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === id && e.tested);
         if (!found) return null;
         return {
           id: found.id,
@@ -443,11 +755,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [matrixMode, comparedOcrIds, comparedTranslatorIds]);
+  }, [matrixMode, comparedOcrIds, comparedTranslatorIds, catalogRevision]);
 
   const scatterPoints = useMemo(() => {
     if (matrixMode === 'ocr') {
-      return OCR_ENGINE_BENCHMARKS.map((e) => ({
+      return OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => ({
         id: e.id,
         name: e.name,
         latencyMs: e.avgLatencyMs,
@@ -456,7 +768,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         isSelected: comparedOcrIds.includes(e.id),
       }));
     }
-    return TRANSLATOR_ENGINE_BENCHMARKS.map((e) => ({
+    return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => ({
       id: e.id,
       name: e.name,
       latencyMs: e.avgLatencyMs,
@@ -464,13 +776,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       category: e.category,
       isSelected: comparedTranslatorIds.includes(e.id),
     }));
-  }, [matrixMode, comparedOcrIds, comparedTranslatorIds]);
+  }, [matrixMode, comparedOcrIds, comparedTranslatorIds, catalogRevision]);
 
   const selectedCorpusSample = useMemo(
     () =>
       TRANSLATION_BENCHMARK_CORPUS.find((s) => s.id === selectedCorpusSampleId) ||
       TRANSLATION_BENCHMARK_CORPUS[0],
-    [selectedCorpusSampleId]
+    [selectedCorpusSampleId, catalogRevision]
   );
 
   const corpusSampleEvaluations = useMemo(() => {
@@ -489,25 +801,24 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0">
             <BarChart3 size={22} />
           </div>
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-[16px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.title', {
                   defaultValue:
-                    'Centrum Benchmarków i Porównywarka Silników (OCR, Układ In-Place & Translatory)',
+                    'Centrum Rzeczywistych Benchmarków (OCR, Układ In-Place & Translatory)',
                 })}
               </h1>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 uppercase">
-                {OCR_ENGINE_BENCHMARKS.length} OCR •{' '}
-                {TRANSLATOR_ENGINE_BENCHMARKS.length} Tłumaczy •{' '}
-                {VISUAL_BENCHMARK_SCENES.length} Scen In-Place
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                PRZETESTOWANE NA ŻYWO: {testedOcrCount} OCR • {testedTranslatorCount} TŁUMACZY
+              </span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                OCZEKUJE NA TEST NA TWOIM PC: {pendingOcrCount} OCR • {pendingTranslatorCount} TŁUMACZY
               </span>
             </div>
             <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed">
-              {t('benchmarks.subtitle', {
-                defaultValue:
-                  'Sprawdź, który silnik najlepiej radzi sobie w konkretnych zastosowaniach: od precyzji nakładania tekstu (solveBlockLayout) i wymazywania cieni 3D bez przebijania oryginału, po tłumaczenie Mangi, Manhua i napisów ASS.',
-              })}
+              Wszystkie wyniki liczbowe pochodzą wyłącznie z <strong>rzeczywistych uruchomień silników</strong>. Silniki wymagające systemu Windows (wtyczki .dll / WinRT), kluczy API lub domowego IP mają status{' '}
+              <span className="text-amber-400 font-semibold">„Oczekuje na przetestowanie”</span> — po pobraniu zmian (<code className="font-mono">git pull</code>) uruchomisz ich test jednym kliknięciem na swoim komputerze.
             </p>
           </div>
         </div>
@@ -600,6 +911,19 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         </div>
       </div>
 
+      {/* Live Progress Banner when an engine is currently being tested */}
+      {testingProgressText && (
+        <div className="bg-[var(--accent)]/15 border border-[var(--accent)] rounded-xl p-3 flex items-center justify-between gap-3 animate-pulse">
+          <div className="flex items-center gap-2.5 text-[12.5px] font-bold text-[var(--fg-heading)]">
+            <RefreshCw size={16} className="animate-spin text-[var(--accent)]" />
+            <span>{testingProgressText}</span>
+          </div>
+          <span className="text-[11px] font-mono text-[var(--accent)]">
+            Wykonywanie prawdziwego pomiaru...
+          </span>
+        </div>
+      )}
+
       {/* ===================================================================
           TAB 1: DORADCA I PODIUM ZADAŃ (USE-CASE ADVISOR & PODIUM)
       =================================================================== */}
@@ -613,7 +937,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 <h2 className="text-[13px] font-bold text-[var(--fg-heading)]">
                   {t('benchmarks.selectUseCaseTitle', {
                     defaultValue:
-                      '1. Wybierz zadanie lub scenariusz, aby zobaczyć najlepsze silniki:',
+                      '1. Wybierz zadanie lub scenariusz, aby zobaczyć wyniki przetestowanych silników:',
                   })}
                 </h2>
               </div>
@@ -666,15 +990,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             </div>
           </div>
 
-          {/* Selected Use Case Details & Recommended Combo Banner */}
-          {useCaseRanking.ocrRanked[0] && useCaseRanking.translatorRanked[0] && (
+          {/* Selected Use Case Details & Recommended Tested Combo Banner */}
+          {useCaseRanking.ocrRanked[0] && useCaseRanking.translatorRanked[0] ? (
             <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-col gap-1.5 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    {t('benchmarks.bestComboBadge', {
-                      defaultValue: 'REKOMENDOWANY ZESTAW #1 DLA TEGO ZADANIA',
-                    })}
+                    NAJLEPSZY PRZETESTOWANY ZESTAW W TYM ZADANIU
                   </span>
                   <h3 className="text-[15px] font-bold text-[var(--fg-heading)]">
                     {t(selectedUseCase.titleKey, {
@@ -709,7 +1031,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)]">
-                      Najlepszy OCR ({useCaseRanking.ocrRanked[0].taskScore}/100)
+                      Przetestowany OCR ({useCaseRanking.ocrRanked[0].taskScore}/100)
                     </span>
                     <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
                       {useCaseRanking.ocrRanked[0].engine.name}
@@ -730,7 +1052,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)]">
-                      Najlepszy Tłumacz (
+                      Przetestowany Tłumacz (
                       {useCaseRanking.translatorRanked[0].taskScore}/100)
                     </span>
                     <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
@@ -759,28 +1081,49 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 </button>
               </div>
             </div>
+          ) : (
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    Ta kategoria ({selectedUseCase.defaultTitle}) wymaga przetestowania lokalnych silników Offline (.DLL / ONNX) na Twoim komputerze
+                  </span>
+                  <span className="text-[11.5px] text-[var(--fg-dim)]">
+                    W środowisku chmurowym Linux lokalne wtyczki Windows (.dll) nie mogły zostać uruchomione. Kliknij przycisk obok po uruchomieniu aplikacji na Windows, aby zmierzyć ich realne wyniki.
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isBatchRunning || Boolean(testingEngineId)}
+                onClick={handleBatchTestPendingOnPc}
+                className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-bold text-[12px] flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <FlaskConical size={14} />
+                <span>Przetestuj lokalne silniki na tym PC</span>
+              </button>
+            </div>
           )}
 
-          {/* Two-Column Podium: Top 4 OCR Engines vs Top 4 Translator Engines */}
+          {/* Two-Column Podium: Tested OCR Engines vs Tested Translator Engines */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* OCR Podium Column */}
+            {/* OCR Column */}
             <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
                 <div className="flex items-center gap-2">
                   <Eye size={16} className="text-[var(--accent)]" />
                   <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
-                    {t('benchmarks.topOcrForTask', {
-                      defaultValue: 'Ranking Silników OCR w tym zadaniu',
-                    })}
+                    Przetestowane Silniki OCR ({useCaseRanking.ocrRanked.length})
                   </h3>
                 </div>
-                <span className="text-[10.5px] text-[var(--fg-dim)]">
-                  Tekst • Ramki IoU • Brak Przebijania
+                <span className="text-[10.5px] text-emerald-400 font-mono font-bold">
+                  ✓ POMIAR RZECZYWISTY
                 </span>
               </div>
 
               <div className="flex flex-col gap-2.5">
-                {useCaseRanking.ocrRanked.slice(0, 4).map((item, idx) => {
+                {useCaseRanking.ocrRanked.map((item, idx) => {
                   const { engine, taskScore } = item;
                   const isCurrent =
                     (settings.ocr.active_engine || 'windows_ocr') === engine.id;
@@ -791,36 +1134,28 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={`w-6 h-6 rounded-lg font-mono font-bold text-[11px] flex items-center justify-center shrink-0 ${
-                              idx === 0
-                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                                : 'bg-[var(--panel)] text-[var(--fg-dim)] border border-[var(--border)]'
-                            }`}
-                          >
+                          <span className="w-6 h-6 rounded-lg font-mono font-bold text-[11px] flex items-center justify-center shrink-0 bg-amber-500/20 text-amber-400 border border-amber-500/40">
                             #{idx + 1}
                           </span>
                           <div className="w-7 h-7 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
                             <EngineIcon id={engine.id} size={16} />
                           </div>
                           <div className="flex flex-col min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-[12.5px] font-bold text-[var(--fg-heading)] truncate">
                                 {engine.name}
                               </span>
-                              <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-[var(--panel)] border border-[var(--border)] text-[var(--fg-dim)]">
-                                {engine.badge}
+                              <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                PRZETESTOWANO ({engine.testedScenesCount}/{engine.totalScenesCount} scen)
                               </span>
                               {isCurrent && (
-                                <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-[var(--accent)]/20 text-[var(--accent)] border border-[var(--accent)]/30">
                                   AKTYWNY
                                 </span>
                               )}
                             </div>
                             <span className="text-[10.5px] text-[var(--fg-dim)]">
-                              Opóźnienie P50: ~{engine.avgLatencyMs} ms • Ramki
-                              IoU: {engine.scores.boundsIoU}% • Czysty Inpainting:{' '}
-                              {engine.scores.ghostingFree}%
+                              Zmierzony czas: {engine.avgLatencyMs} ms (p95: {engine.p95LatencyMs} ms) • Tekst (100-CER): {engine.scores.textAccuracy}% • Ramki IoU: {engine.scores.boundsIoU}%
                             </span>
                           </div>
                         </div>
@@ -859,27 +1194,67 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     </div>
                   );
                 })}
+
+                {/* Pending OCR Engines Box */}
+                <div className="mt-2 pt-2 border-t border-[var(--border)] flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
+                      Silniki OCR oczekujące na przetestowanie na Twoim PC ({useCaseRanking.ocrPending.length})
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {useCaseRanking.ocrPending.map((eng) => (
+                      <div
+                        key={eng.id}
+                        className="p-2.5 rounded-lg bg-[var(--control-bg)]/40 border border-dashed border-[var(--border)] flex flex-col justify-between gap-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <EngineIcon id={eng.id} size={15} />
+                            <div className="flex flex-col min-w-0">
+                              <span className="text-[11.5px] font-bold text-[var(--fg-heading)] truncate">
+                                {eng.name}
+                              </span>
+                              <span className="text-[9.5px] font-mono text-amber-400">
+                                Oczekuje na przetestowanie
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={Boolean(testingEngineId) || isBatchRunning}
+                            onClick={() => handleTestSingleOcr(eng.id)}
+                            className="px-2 py-1 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+                          >
+                            Testuj na PC
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-[var(--fg-dim)] leading-snug">
+                          {eng.pendingReason}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Translator Podium Column */}
+            {/* Translator Column */}
             <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-2.5">
                 <div className="flex items-center gap-2">
                   <Globe size={16} className="text-[var(--accent)]" />
                   <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
-                    {t('benchmarks.topTranslatorsForTask', {
-                      defaultValue: 'Ranking Silników Tłumaczy w tym zadaniu',
-                    })}
+                    Ranking Przetestowanych Tłumaczy w tym zadaniu ({useCaseRanking.translatorRanked.length})
                   </h3>
                 </div>
-                <span className="text-[10.5px] text-[var(--fg-dim)]">
-                  Jakość • Terminologia • Dopasowanie HUD
+                <span className="text-[10.5px] text-emerald-400 font-mono font-bold">
+                  ✓ POMIAR RZECZYWISTY
                 </span>
               </div>
 
               <div className="flex flex-col gap-2.5">
-                {useCaseRanking.translatorRanked.slice(0, 4).map((item, idx) => {
+                {useCaseRanking.translatorRanked.slice(0, 6).map((item, idx) => {
                   const { engine, taskScore } = item;
                   const isCurrent =
                     (settings.translation.active_provider || 'GoogleFree')
@@ -905,22 +1280,21 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                             <EngineIcon id={engine.id} size={16} />
                           </div>
                           <div className="flex flex-col min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-[12.5px] font-bold text-[var(--fg-heading)] truncate">
                                 {engine.name}
                               </span>
-                              <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-[var(--panel)] border border-[var(--border)] text-[var(--fg-dim)]">
-                                {engine.badge}
+                              <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                {engine.testedSamplesCount}/{engine.totalSamplesCount} próbek
                               </span>
                               {isCurrent && (
-                                <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-[var(--accent)]/20 text-[var(--accent)] border border-[var(--accent)]/30">
                                   AKTYWNY
                                 </span>
                               )}
                             </div>
                             <span className="text-[10.5px] text-[var(--fg-dim)] truncate">
-                              {engine.specialization} • ~{engine.avgLatencyMs} ms
-                              • HUD Fit: {engine.scores.hudLengthFit}%
+                              Śr. czas: {engine.avgLatencyMs} ms (p95: {engine.p95LatencyMs} ms) • chrF++: {engine.scores.contextualQuality}% • HUD Fit: {engine.scores.hudLengthFit}%
                             </span>
                           </div>
                         </div>
@@ -959,6 +1333,41 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     </div>
                   );
                 })}
+
+                {/* Pending Translators Summary */}
+                <div className="mt-2 pt-2 border-t border-[var(--border)] flex flex-col gap-2">
+                  <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
+                    Tłumacze oczekujący na przetestowanie na Twoim PC ({useCaseRanking.translatorPending.length})
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[240px] overflow-y-auto pr-1">
+                    {useCaseRanking.translatorPending.map((eng) => (
+                      <div
+                        key={eng.id}
+                        className="p-2 rounded-lg bg-[var(--control-bg)]/40 border border-dashed border-[var(--border)] flex flex-col justify-between gap-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <EngineIcon id={eng.id} size={14} />
+                            <span className="text-[11px] font-bold text-[var(--fg-heading)] truncate">
+                              {eng.name}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={Boolean(testingEngineId) || isBatchRunning}
+                            onClick={() => handleTestSingleTranslator(eng.id)}
+                            className="px-2 py-0.5 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[9.5px] font-bold transition-colors cursor-pointer shrink-0"
+                          >
+                            Testuj
+                          </button>
+                        </div>
+                        <span className="text-[9.5px] text-[var(--fg-dim)] line-clamp-2">
+                          {eng.pendingReason}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -988,7 +1397,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 }`}
               >
                 <Eye size={14} />
-                <span>Silniki OCR ({OCR_ENGINE_BENCHMARKS.length})</span>
+                <span>
+                  Silniki OCR ({testedOcrCount} przetestowanych / {OCR_ENGINE_BENCHMARKS.length} łącznie)
+                </span>
               </button>
 
               <button
@@ -1007,40 +1418,33 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               >
                 <Globe size={14} />
                 <span>
-                  Silniki Tłumaczy ({TRANSLATOR_ENGINE_BENCHMARKS.length})
+                  Silniki Tłumaczy ({testedTranslatorCount} przetestowanych / {TRANSLATOR_ENGINE_BENCHMARKS.length} łącznie)
                 </span>
               </button>
             </div>
 
-            {/* Category filter & search */}
+            {/* Status Filter + Category filter + Search */}
             <div className="flex flex-wrap items-center gap-2">
-              {['all', 'offline', 'web_free', 'llm', 'api_key'].map((cat) => {
-                if (matrixMode === 'ocr' && cat === 'llm') return null;
-                const label =
-                  cat === 'all'
-                    ? 'Wszystkie'
-                    : cat === 'offline'
-                      ? '100% Offline'
-                      : cat === 'web_free'
-                        ? 'Darmowe Web'
-                        : cat === 'llm'
-                          ? 'Modele AI / LLM'
-                          : 'Klucz API';
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                      categoryFilter === cat
-                        ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-bold'
-                        : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+              {(
+                [
+                  { id: 'all', label: 'Wszystkie' },
+                  { id: 'tested', label: '✓ Przetestowane' },
+                  { id: 'pending', label: '⏳ Oczekujące na test' },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setStatusFilter(st.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+                    statusFilter === st.id
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold'
+                      : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
 
               <div className="relative">
                 <Search
@@ -1066,11 +1470,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 <div className="flex items-center gap-2">
                   <Radar size={16} className="text-[var(--accent)]" />
                   <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                    Wykres Radarowy (Porównanie Wielowymiarowe)
+                    Wykres Radarowy (Tylko Przetestowane Silniki)
                   </h3>
                 </div>
                 <span className="text-[10px] text-[var(--fg-dim)]">
-                  Kliknij wiersz w tabeli, aby dodać/usunąć (max 4)
+                  Kliknij przetestowany wiersz (max 4)
                 </span>
               </div>
 
@@ -1082,27 +1486,12 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 <div className="flex items-center gap-2">
                   <Clock size={16} className="text-[var(--accent)]" />
                   <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                    Granica Pareto: Jakość Ogólna vs Czas Odpowiedzi (P50 ms)
+                    Pomiar Rzeczywisty: Jakość vs Zmierzony Czas Odpowiedzi (ms)
                   </h3>
                 </div>
-                <div className="flex items-center gap-2 text-[10px] text-[var(--fg-dim)]">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    Offline
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-sky-400" />
-                    Web Free
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-purple-400" />
-                    AI/LLM
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    API Key
-                  </span>
-                </div>
+                <span className="text-[10px] font-mono text-emerald-400">
+                  Punkty na wykresie = silniki przetestowane na żywo
+                </span>
               </div>
 
               <LatencyQualityScatterChart
@@ -1118,14 +1507,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
           {/* Heatmap Matrix Table */}
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 overflow-x-auto">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
                 {matrixMode === 'ocr'
-                  ? 'Macierz Zadań OCR: Precyzja Tekstu, Ramek (IoU), Brak Przebijania (Ghosting) i Układ'
-                  : 'Macierz Zadań Translatorów: Kontekst, Terminologia, Zwięzłość HUD, Tagi ASS i Języki'}
+                  ? 'Tabela Silników OCR (Zmierzone wyniki + Silniki oczekujące na test na Twoim PC)'
+                  : 'Tabela Silników Tłumaczy (Zmierzone wyniki na 8 próbkach + Silniki oczekujące na test na Twoim PC)'}
               </h3>
               <span className="text-[11px] text-[var(--fg-dim)]">
-                Kliknij nagłówek kolumny, aby posortować
+                Dla silników nieprzetestowanych nie wyświetlamy sztucznych liczb — kliknij „Przetestuj na tym PC”
               </span>
             </div>
 
@@ -1164,26 +1553,21 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => handleSort('layoutFit')}
                     >
-                      Układ & Kolumny
+                      Układ
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => handleSort('cjkSupport')}
                     >
-                      Manga / CJK
-                    </th>
-                    <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
-                      onClick={() => handleSort('stylizedShadowText')}
-                    >
-                      Cienie 3D
+                      CJK
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => handleSort('avgLatencyMs')}
                     >
-                      Czas P50
+                      Zmierzony Czas
                     </th>
+                    <th className="py-2 px-2 text-right">Akcja</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
@@ -1192,8 +1576,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     return (
                       <tr
                         key={e.id}
-                        onClick={() => toggleComparedOcr(e.id)}
-                        className={`cursor-pointer transition-colors ${
+                        onClick={() => e.tested && toggleComparedOcr(e.id)}
+                        className={`transition-colors ${
+                          e.tested ? 'cursor-pointer' : ''
+                        } ${
                           isCompared
                             ? 'bg-[var(--accent)]/10 hover:bg-[var(--accent)]/15'
                             : 'hover:bg-[var(--panel-hover)]'
@@ -1203,10 +1589,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           <div className="flex items-center gap-2">
                             <input
                               type="checkbox"
-                              checked={isCompared}
+                              disabled={!e.tested}
+                              checked={e.tested && isCompared}
                               onChange={() => {}}
                               aria-label={`Porównaj ${e.name} na wykresie radarowym`}
-                              className="accent-[var(--accent)] cursor-pointer"
+                              className="accent-[var(--accent)] cursor-pointer disabled:opacity-30"
                             />
                             <EngineIcon id={e.id} size={16} />
                             <div className="flex flex-col">
@@ -1219,71 +1606,97 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                             </div>
                           </div>
                         </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] border ${getScoreCellColor(
-                              e.overallScore
-                            )}`}
+
+                        {e.tested ? (
+                          <>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] border ${getScoreCellColor(
+                                  e.overallScore
+                                )}`}
+                              >
+                                {e.overallScore}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.textAccuracy
+                                )}`}
+                              >
+                                {e.scores.textAccuracy}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.boundsIoU
+                                )}`}
+                              >
+                                {e.scores.boundsIoU}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.ghostingFree
+                                )}`}
+                              >
+                                {e.scores.ghostingFree}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.layoutFit
+                                )}`}
+                              >
+                                {e.scores.layoutFit}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.cjkSupport
+                                )}`}
+                              >
+                                {e.scores.cjkSupport}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)]">
+                              {e.avgLatencyMs} ms
+                            </td>
+                          </>
+                        ) : (
+                          <td colSpan={7} className="py-2 px-2">
+                            <div className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1">
+                              <Clock size={13} className="shrink-0" />
+                              <span className="font-semibold">
+                                Oczekuje na przetestowanie:
+                              </span>
+                              <span className="text-[var(--fg-dim)] truncate">
+                                {e.pendingReason}
+                              </span>
+                            </div>
+                          </td>
+                        )}
+
+                        <td
+                          className="py-2 px-2 text-right"
+                          onClick={(ev) => ev.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={Boolean(testingEngineId) || isBatchRunning}
+                            onClick={() => handleTestSingleOcr(e.id)}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer"
                           >
-                            {e.overallScore}
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.textAccuracy
-                            )}`}
-                          >
-                            {e.scores.textAccuracy}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.boundsIoU
-                            )}`}
-                          >
-                            {e.scores.boundsIoU}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.ghostingFree
-                            )}`}
-                          >
-                            {e.scores.ghostingFree}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.layoutFit
-                            )}`}
-                          >
-                            {e.scores.layoutFit}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.cjkSupport
-                            )}`}
-                          >
-                            {e.scores.cjkSupport}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.stylizedShadowText
-                            )}`}
-                          >
-                            {e.scores.stylizedShadowText}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)]">
-                          {e.avgLatencyMs} ms
+                            {testingEngineId === e.id
+                              ? 'Testowanie...'
+                              : e.tested
+                                ? 'Odśwież pomiar'
+                                : 'Przetestuj na tym PC'}
+                          </button>
                         </td>
                       </tr>
                     );
@@ -1307,7 +1720,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => handleSort('contextualQuality')}
                     >
-                      Kontekst & Styl
+                      chrF++
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
@@ -1335,16 +1748,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
-                      onClick={() => handleSort('europeanSlavicLanguages')}
-                    >
-                      EU / Słowiańskie
-                    </th>
-                    <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => handleSort('avgLatencyMs')}
                     >
-                      Czas P50
+                      Zmierzony Czas
                     </th>
+                    <th className="py-2 px-2 text-right">Akcja</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
@@ -1353,8 +1761,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     return (
                       <tr
                         key={e.id}
-                        onClick={() => toggleComparedTranslator(e.id)}
-                        className={`cursor-pointer transition-colors ${
+                        onClick={() => e.tested && toggleComparedTranslator(e.id)}
+                        className={`transition-colors ${
+                          e.tested ? 'cursor-pointer' : ''
+                        } ${
                           isCompared
                             ? 'bg-[var(--accent)]/10 hover:bg-[var(--accent)]/15'
                             : 'hover:bg-[var(--panel-hover)]'
@@ -1364,87 +1774,121 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           <div className="flex items-center gap-2">
                             <input
                               type="checkbox"
-                              checked={isCompared}
+                              disabled={!e.tested}
+                              checked={e.tested && isCompared}
                               onChange={() => {}}
                               aria-label={`Porównaj ${e.name} na wykresie radarowym`}
-                              className="accent-[var(--accent)] cursor-pointer"
+                              className="accent-[var(--accent)] cursor-pointer disabled:opacity-30"
                             />
                             <EngineIcon id={e.id} size={16} />
                             <div className="flex flex-col">
-                              <span className="font-bold text-[var(--fg-heading)]">
-                                {e.name}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-[var(--fg-heading)]">
+                                  {e.name}
+                                </span>
+                                {e.tested && (
+                                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                    {e.testedSamplesCount}/{e.totalSamplesCount}
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-[10px] text-[var(--fg-dim)]">
                                 {e.specialization}
                               </span>
                             </div>
                           </div>
                         </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] border ${getScoreCellColor(
-                              e.overallScore
-                            )}`}
+
+                        {e.tested ? (
+                          <>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] border ${getScoreCellColor(
+                                  e.overallScore
+                                )}`}
+                              >
+                                {e.overallScore}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.contextualQuality
+                                )}`}
+                              >
+                                {e.scores.contextualQuality}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.domainTerminology
+                                )}`}
+                              >
+                                {e.scores.domainTerminology}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.hudLengthFit
+                                )}`}
+                              >
+                                {e.scores.hudLengthFit}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.formattingPreservation
+                                )}`}
+                              >
+                                {e.scores.formattingPreservation}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
+                                  e.scores.asianLanguages
+                                )}`}
+                              >
+                                {e.scores.asianLanguages}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)]">
+                              {e.avgLatencyMs} ms
+                            </td>
+                          </>
+                        ) : (
+                          <td colSpan={7} className="py-2 px-2">
+                            <div className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1">
+                              <Clock size={13} className="shrink-0" />
+                              <span className="font-semibold shrink-0">
+                                Oczekuje na przetestowanie:
+                              </span>
+                              <span className="text-[var(--fg-dim)] truncate">
+                                {e.pendingReason}
+                              </span>
+                            </div>
+                          </td>
+                        )}
+
+                        <td
+                          className="py-2 px-2 text-right"
+                          onClick={(ev) => ev.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={Boolean(testingEngineId) || isBatchRunning}
+                            onClick={() => handleTestSingleTranslator(e.id)}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer"
                           >
-                            {e.overallScore}
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.contextualQuality
-                            )}`}
-                          >
-                            {e.scores.contextualQuality}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.domainTerminology
-                            )}`}
-                          >
-                            {e.scores.domainTerminology}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.hudLengthFit
-                            )}`}
-                          >
-                            {e.scores.hudLengthFit}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.formattingPreservation
-                            )}`}
-                          >
-                            {e.scores.formattingPreservation}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.asianLanguages
-                            )}`}
-                          >
-                            {e.scores.asianLanguages}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${getScoreCellColor(
-                              e.scores.europeanSlavicLanguages
-                            )}`}
-                          >
-                            {e.scores.europeanSlavicLanguages}%
-                          </span>
-                        </td>
-                        <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)]">
-                          {e.avgLatencyMs} ms
+                            {testingEngineId === e.id
+                              ? 'Testowanie...'
+                              : e.tested
+                                ? 'Odśwież pomiar'
+                                : 'Przetestuj na tym PC'}
+                          </button>
                         </td>
                       </tr>
                     );
@@ -1504,7 +1948,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               >
                 {OCR_ENGINE_BENCHMARKS.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.name} (IoU: {o.scores.boundsIoU}%)
+                    {o.name}{' '}
+                    {o.tested
+                      ? `[PRZETESTOWANO — IoU: ${o.scores.boundsIoU}%]`
+                      : '[Oczekuje na przetestowanie na PC]'}
                   </option>
                 ))}
               </select>
@@ -1526,7 +1973,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               >
                 {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
                   <option key={tr.id} value={tr.id}>
-                    {tr.name} (HUD Fit: {tr.scores.hudLengthFit}%)
+                    {tr.name}{' '}
+                    {tr.tested
+                      ? `[PRZETESTOWANO — HUD Fit: ${tr.scores.hudLengthFit}%]`
+                      : '[Oczekuje na przetestowanie]'}
                   </option>
                 ))}
               </select>
@@ -1553,6 +2003,54 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 className="accent-[var(--accent)] mt-1.5 cursor-pointer"
               />
             </div>
+          </div>
+
+          {/* Empirical Measurement Status Banner for Selected Scene */}
+          <div
+            className={`rounded-xl p-3 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              inspectorEvaluation.hasRealOcrSceneData
+                ? 'bg-emerald-500/10 border-emerald-500/30'
+                : 'bg-amber-500/10 border-amber-500/30'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 text-[12px]">
+              {inspectorEvaluation.hasRealOcrSceneData ? (
+                <>
+                  <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+                  <span>
+                    <strong className="text-emerald-400">
+                      Rzeczywisty Pomiar OCR Aktywny:
+                    </strong>{' '}
+                    Ramki słów i linii na tej scenie pochodzą z realnego zrzutu Canvas PNG przepuszczonego przez silnik{' '}
+                    <code className="font-mono font-bold">{inspectorOcrId}</code>.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Clock size={16} className="text-amber-400 shrink-0" />
+                  <span>
+                    <strong className="text-amber-400">
+                      Ta scena oczekuje na skan przez silnik {inspectorOcrId}:
+                    </strong>{' '}
+                    Kliknij przycisk obok, aby wyrenderować tę scenę do obrazu PNG i uruchomić na niej prawdziwy silnik OCR.
+                  </span>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={Boolean(testingEngineId) || isBatchRunning}
+              onClick={() => handleTestSingleOcr(inspectorOcrId, selectedScene.id)}
+              className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-bold text-[11.5px] flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Eye size={14} />
+              <span>
+                {testingEngineId === inspectorOcrId
+                  ? 'Wykonywanie OCR...'
+                  : `Uruchom prawdziwy OCR (${inspectorOcrId}) na tej scenie`}
+              </span>
+            </button>
           </div>
 
           {/* 4 Live KPI Metric Cards for Selected Scene & Engine Pair */}
@@ -1626,7 +2124,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                   {inspectorEvaluation.overallVisualScore} pkt
                 </span>
                 <span className="text-[10.5px] text-[var(--fg-dim)]">
-                  ~{inspectorEvaluation.estimatedTotalLatencyMs} ms łącznie
+                  {inspectorEvaluation.estimatedTotalLatencyMs > 0
+                    ? `~${inspectorEvaluation.estimatedTotalLatencyMs} ms łącznie`
+                    : 'Oczekuje na pomiar ms'}
                 </span>
               </div>
             </div>
@@ -1737,7 +2237,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       </div>
 
                       <div className="text-[11px] text-[var(--fg-dim)] truncate">
-                        Oryginał: &ldquo;{blk.sourceText}&rdquo;
+                        Odczyt OCR: &ldquo;{blk.recognizedText || '(brak)'}&rdquo;
                       </div>
                       <div className="text-[11.5px] font-bold text-[var(--fg-heading)] leading-snug">
                         Tłumaczenie: &ldquo;{blk.translatedText}&rdquo;
@@ -1745,8 +2245,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
                       <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[var(--border)]/60 text-[10px] font-mono text-[var(--fg-dim)]">
                         <span>IoU: {blk.bboxIoUPct}%</span>
-                        <span>Skala: {blk.fontScaleRetentionPct}%</span>
-                        <span>TopTrim: -{blk.topTrimOffsetPx}px</span>
+                        <span>CER: {blk.cerPct}%</span>
+                        <span>
+                          Ramka: {blk.detectedTightBounds.w}x{blk.detectedTightBounds.h}
+                        </span>
                       </div>
                     </button>
                   );
@@ -1768,72 +2270,88 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={17} className="text-emerald-400" />
                 <h2 className="text-[14px] font-bold text-[var(--fg-heading)]">
-                  Lokalny Benchmark Pipeline&apos;u Visiglot (Layout Solver +
-                  Inpainting + Translatory)
+                  Prawdziwy Tester Silników na Twoim Komputerze (Windows .DLL / WinRT / API / Web)
                 </h2>
               </div>
               <p className="text-[12px] text-[var(--fg-dim)]">
-                Przepuszcza wszystkie {VISUAL_BENCHMARK_SCENES.length} scen
-                wizualnych przez algorytm{' '}
-                <code className="font-mono text-[var(--fg)]">
-                  solveBlockLayout
-                </code>
-                , oblicza wskaźniki przebijania tekstu (Ghosting), mierzy czas
-                wykonania na Twoim procesorze oraz testuje aktywny tłumacz.
+                Uruchamia prawdziwe silniki OCR (generując obrazy PNG z 8 scen testowych) oraz tłumaczy (8 różnorodnych próbek: Gry HUD, Ciemne UI, Manga JA, Manhua ZH, Manhwa KO, RPG, Napisy ASS, Cyrylica RU). Wyniki są zapisywane w pamięci aplikacji i możesz je wyeksportować do pliku JSON.
               </p>
             </div>
 
-            <button
-              type="button"
-              data-testid="run-live-benchmark-btn"
-              disabled={isRunningLive}
-              onClick={handleRunLiveBenchmark}
-              className="px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[12.5px] flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-xs"
-            >
-              <Play size={15} />
-              <span>
-                {isRunningLive
-                  ? 'Wykonywanie testów...'
-                  : 'Uruchom Benchmark na tym PC'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-testid="run-live-benchmark-btn"
+                disabled={isBatchRunning || Boolean(testingEngineId)}
+                onClick={handleBatchTestPendingOnPc}
+                className="px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[12px] flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <Play size={15} />
+                <span>
+                  {isBatchRunning
+                    ? 'Testowanie oczekujących silników...'
+                    : `Przetestuj oczekujące silniki na tym PC (${pendingOcrCount + pendingTranslatorCount})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportBenchmarksJson}
+                className="px-3 py-2.5 rounded-xl bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer"
+                title="Pobierz plik JSON ze wszystkimi zmierzonymi wynikami"
+              >
+                <Download size={14} />
+                <span>Eksportuj JSON</span>
+              </button>
+
+              <label className="px-3 py-2.5 rounded-xl bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer">
+                <Upload size={14} />
+                <span>Importuj JSON</span>
+                <input
+                  type="file"
+                  accept=".json"
+                  onChange={handleImportBenchmarksJson}
+                  className="hidden"
+                />
+              </label>
+            </div>
           </div>
 
           {liveSummary && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
                 <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                  Przetestowane Kombinacje Scen
+                  Przetestowane Silniki Tłumaczy
                 </span>
                 <span
                   data-testid="live-scenes-count"
-                  className="text-[19px] font-mono font-bold text-[var(--fg-heading)]"
+                  className="text-[19px] font-mono font-bold text-emerald-400"
                 >
-                  {liveSummary.totalScenesEvaluated} scen
+                  {testedTranslatorCount} / {TRANSLATOR_ENGINE_BENCHMARKS.length}
                 </span>
                 <span className="text-[10px] text-[var(--fg-dim)]">
-                  Ostatni pomiar: {liveSummary.timestamp}
+                  Oczekuje na Twój PC: {pendingTranslatorCount}
                 </span>
               </div>
 
               <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
                 <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                  Średni Czas solveBlockLayout
-                </span>
-                <span className="text-[19px] font-mono font-bold text-emerald-400">
-                  {liveSummary.layoutSolverAvgMs} ms / blok
-                </span>
-                <span className="text-[10px] text-[var(--fg-dim)]">
-                  Całkowity czas: {liveSummary.totalDurationMs} ms
-                </span>
-              </div>
-
-              <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
-                <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                  Próbki Korpusu Translacji
+                  Przetestowane Silniki OCR
                 </span>
                 <span className="text-[19px] font-mono font-bold text-sky-400">
-                  {liveSummary.totalCorpusSamplesEvaluated} przekładów
+                  {testedOcrCount} / {OCR_ENGINE_BENCHMARKS.length}
+                </span>
+                <span className="text-[10px] text-[var(--fg-dim)]">
+                  Oczekuje na Twój PC (Windows .dll): {pendingOcrCount}
+                </span>
+              </div>
+
+              <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
+                <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
+                  Rzeczywiste Przekłady w Korpusie
+                </span>
+                <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)]">
+                  {liveSummary.totalCorpusSamplesEvaluated} próbek
                 </span>
                 <span className="text-[10px] text-[var(--fg-dim)]">
                   Metryki: chrF++ • Glosariusz • HUD Fit
@@ -1842,17 +2360,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
               <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
                 <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                  Test Aktywnego Tłumacza
+                  Średni Czas solveBlockLayout
                 </span>
                 <span className="text-[19px] font-mono font-bold text-[var(--accent)]">
-                  {liveSummary.liveTranslatorTested
-                    ? `${liveSummary.liveTranslatorTested.score} pkt (${liveSummary.liveTranslatorTested.latencyMs} ms)`
-                    : `${settings.translation.active_provider || 'GoogleFree'} Gotowy`}
+                  {liveSummary.layoutSolverAvgMs} ms / blok
                 </span>
-                <span className="text-[10px] text-[var(--fg-dim)] truncate">
-                  {liveSummary.liveTranslatorTested
-                    ? `Wynik: "${liveSummary.liveTranslatorTested.sampleOutput}"`
-                    : 'Kliknij „Uruchom Benchmark”, aby zmierzyć ping'}
+                <span className="text-[10px] text-[var(--fg-dim)]">
+                  Ostatni pomiar: {liveSummary.timestamp}
                 </span>
               </div>
             </div>
@@ -1863,10 +2377,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
               <div>
                 <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
-                  Eksplorator Korpusu Zadań Translacyjnych (chrF++, Słownictwo Domenowe i Zwięzłość HUD)
+                  Rzeczywiste Wyniki Tłumaczeń z Korpusu Testowego ({corpusSampleEvaluations.length} przetestowanych silników)
                 </h3>
                 <p className="text-[11px] text-[var(--fg-dim)]">
-                  Porównaj, jak poszczególne silniki tłumaczą to samo zdanie i jak ich długość wpływa na nakładkę ekranową
+                  Poniższa tabela prezentuje wyłącznie autentyczne odpowiedzi zwrócone przez przetestowane silniki podczas testu na żywo
                 </p>
               </div>
 
@@ -1910,12 +2424,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                    <th className="py-2 px-2">Silnik</th>
-                    <th className="py-2 px-2">Przetłumaczony Tekst</th>
-                    <th className="py-2 px-2">Wynik Łączny</th>
+                    <th className="py-2 px-2">Przetestowany Silnik</th>
+                    <th className="py-2 px-2">Rzeczywista Odpowiedź Silnika</th>
+                    <th className="py-2 px-2">Wynik Próbki</th>
                     <th className="py-2 px-2">chrF++</th>
                     <th className="py-2 px-2">Terminologia</th>
-                    <th className="py-2 px-2">Stosunek Długości (HUD Fit)</th>
+                    <th className="py-2 px-2">Tagi ASS</th>
+                    <th className="py-2 px-2">Długość (HUD Fit)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
@@ -1927,7 +2442,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           <span>{ev.engineId}</span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 select-text text-[var(--fg)]">
+                      <td className="py-2.5 px-2 select-text text-[var(--fg)] font-medium">
                         {ev.outputText}
                       </td>
                       <td className="py-2.5 px-2">
@@ -1944,6 +2459,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       </td>
                       <td className="py-2.5 px-2 font-mono text-[11px]">
                         {ev.termHitRatePct}%
+                      </td>
+                      <td className="py-2.5 px-2 font-mono text-[11px]">
+                        {ev.tagPreservationPct}%
                       </td>
                       <td className="py-2.5 px-2 font-mono text-[11px]">
                         {ev.lengthRatio}x ({ev.hudFitScore}% Fit)

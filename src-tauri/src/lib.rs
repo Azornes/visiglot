@@ -239,6 +239,7 @@ pub fn run() {
             commands::capture_and_ocr,
             commands::ocr_last_saved_area,
             commands::ocr_image_base64,
+            commands::ocr_image_structured,
             commands::ocr_image_multi,
             commands::clean_text,
             commands::get_dynamic_ocr_engines,

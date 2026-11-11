@@ -11,7 +11,7 @@ export default {
 
         // 1. Google Translate (Tokenless client)
         try {
-            const googleUrl = `https://translate.googleapis.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&q=${encodeURIComponent(text)}`;
+            const googleUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&q=${encodeURIComponent(text)}`;
             const res = await context.fetch(googleUrl, {
                 headers: {
                     "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -21,7 +21,12 @@ export default {
             if (res.ok) {
                 const json = res.json();
                 if (typeof json === "string" && json.trim()) return json.trim();
-                if (Array.isArray(json) && json.length > 0 && typeof json[0] === "string") return json[0].trim();
+                if (Array.isArray(json) && json.length > 0) {
+                    if (typeof json[0] === "string" && json[0].trim()) return json[0].trim();
+                    if (Array.isArray(json[0]) && typeof json[0][0] === "string" && json[0][0].trim()) {
+                        return json[0][0].trim();
+                    }
+                }
             }
         } catch (e) {
             errors.push(`Google: ${e.message}`);

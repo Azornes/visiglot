@@ -93,6 +93,18 @@ export const api = {
     });
   },
 
+  async ocrImageStructured(
+    imageBase64: string,
+    lang: string = 'auto',
+    engine?: string
+  ): Promise<OcrResultPayload> {
+    return await invoke<OcrResultPayload>('ocr_image_structured', {
+      imageBase64,
+      lang,
+      engine: engine || null,
+    });
+  },
+
   async ocrImageMulti(
     imageBase64: string,
     lang: string = 'auto',
