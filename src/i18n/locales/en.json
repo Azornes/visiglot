@@ -631,7 +631,20 @@
     "radarTranslatorTitle": "Multi-Dimensional Translator Comparison (6 Axes)",
     "scatterTitle": "Latency (ms) vs Overall Quality (Pareto Frontier)",
     "heatmapTitle": "Full Engine Performance Matrix Across Scenarios (0–100%)",
-    "exportJson": "Export Report JSON"
+    "exportJson": "Export Report JSON",
+    "filterAll": "All",
+    "filterConfig": "Needs Configuration",
+    "filterCloudflare": "Cloudflare / CAPTCHA",
+    "filterRateLimit": "Rate Limit (429)",
+    "filterScriptBug": "Script Bug (Fix Needed)",
+    "filterRuntime": "Runtime Error",
+    "filterPending": "Pending Test",
+    "filterFailed": "All Failed Tests",
+    "copyError": "Copy error",
+    "errorCopied": "Error message copied to clipboard",
+    "goToSettings": "Settings",
+    "diagnosis": "Diagnosis:",
+    "filterErrorsPlaceholder": "Filter errors or engine name..."
   }
 }
 
