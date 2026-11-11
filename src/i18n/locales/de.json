@@ -631,7 +631,20 @@
     "radarTranslatorTitle": "Mehrdimensionaler Übersetzer-Vergleich (6 Achsen)",
     "scatterTitle": "Latenz (ms) vs. Gesamtqualität (Pareto)",
     "heatmapTitle": "Vollständige Leistungsmatrix nach Szenarien (0–100%)",
-    "exportJson": "JSON-Bericht exportieren"
+    "exportJson": "JSON-Bericht exportieren",
+    "filterAll": "Alle",
+    "filterConfig": "Konfiguration erforderlich",
+    "filterCloudflare": "Cloudflare / CAPTCHA",
+    "filterRateLimit": "Ratenbegrenzung (429)",
+    "filterScriptBug": "Skriptfehler (Korrektur nötig)",
+    "filterRuntime": "Laufzeitfehler",
+    "filterPending": "Wartet auf Test",
+    "filterFailed": "Alle fehlgeschlagenen Tests",
+    "copyError": "Fehler kopieren",
+    "errorCopied": "Fehlermeldung in die Zwischenablage kopiert",
+    "goToSettings": "Einstellungen",
+    "diagnosis": "Diagnose:",
+    "filterErrorsPlaceholder": "Fehler oder Namen filtern..."
   }
 }
 

@@ -631,7 +631,20 @@
     "radarTranslatorTitle": "Porównanie wielowymiarowe Tłumaczy (6 osi)",
     "scatterTitle": "Relacja Opóźnienia (ms) do Jakości Ogólnej (Pareto)",
     "heatmapTitle": "Pełna Macierz Skuteczności Silników w Zastosowaniach (0–100%)",
-    "exportJson": "Eksportuj raport JSON"
+    "exportJson": "Eksportuj raport JSON",
+    "filterAll": "Wszystkie",
+    "filterConfig": "Wymaga konfiguracji / klucza",
+    "filterCloudflare": "Cloudflare / CAPTCHA",
+    "filterRateLimit": "Limit zapytań (429)",
+    "filterScriptBug": "Błąd skryptu (Do poprawy)",
+    "filterRuntime": "Błąd wykonania",
+    "filterPending": "Oczekujące na test",
+    "filterFailed": "Wszystkie z błędami",
+    "copyError": "Kopiuj błąd",
+    "errorCopied": "Skopiowano treść błędu do schowka",
+    "goToSettings": "Ustawienia",
+    "diagnosis": "Diagnoza:",
+    "filterErrorsPlaceholder": "Filtruj błędy lub nazwę silnika..."
   }
 }
 
