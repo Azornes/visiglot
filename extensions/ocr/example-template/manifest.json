@@ -5,5 +5,25 @@
   "description": "Szablon do tworzenia własnych wtyczek rozpoznawania tekstu bez rekompilacji aplikacji",
   "author": "Twoje Imię / Społeczność",
   "enabled": false,
-  "priority": 50
+  "priority": 50,
+  "specialization": "Własny Silnik OCR",
+  "highlights": [
+    "Działa w bezpiecznym sandboxie QuickJS bez rekompilacji",
+    "Możliwość integracji dowolnego OCR w chmurze lub lokalnego serwera",
+    "Obsługa zwracania tekstu lub szczegółowych ramek bounding box"
+  ],
+  "proTip": "W metodzie recognize w provider.js możesz zwrócić string lub obiekt z pozycjami linii i słów.",
+  "bestFor": [
+    "Prywatne serwery PaddleOCR, Tesseract HTTP API, chmurowe usługi OCR"
+  ],
+  "weaknesses": [
+    "Wymaga implementacji logiki zapytań w pliku provider.js"
+  ],
+  "supportedLanguages": [
+    "en",
+    "pl",
+    "de",
+    "ja",
+    "zh"
+  ]
 }

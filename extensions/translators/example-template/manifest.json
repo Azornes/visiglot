@@ -5,5 +5,36 @@
   "description": "Szablon do tworzenia własnych wtyczek tłumaczy bez rekompilacji aplikacji",
   "author": "Twoje Imię / Społeczność",
   "enabled": false,
-  "priority": 50
+  "priority": 50,
+  "specialization": "Własny Serwis Tłumaczeniowy",
+  "highlights": [
+    "Działa w bezpiecznym sandboxie QuickJS bez rekompilacji",
+    "Możliwość integracji dowolnego API HTTP lub scrapera",
+    "Pełne wsparcie dla własnych pól konfiguracyjnych i kluczy API"
+  ],
+  "proTip": "Skopiuj ten folder, zmień id na unikalną nazwę i zaimplementuj metodę translate w provider.js.",
+  "bestFor": [
+    "Własne modele LLM, prywatne serwery LibreTranslate, niszowe translatory"
+  ],
+  "weaknesses": [
+    "Wymaga implementacji logiki zapytań w pliku provider.js"
+  ],
+  "supportedLanguages": [
+    "en",
+    "pl",
+    "de",
+    "fr",
+    "es",
+    "ja",
+    "zh"
+  ],
+  "configSchema": [
+    {
+      "id": "api_key",
+      "label": "Klucz API (Opcjonalny)",
+      "type": "secret",
+      "placeholder": "Wpisz klucz jeśli serwis go wymaga...",
+      "hint": "Klucz zostanie bezpiecznie przekazany do context.config.api_key"
+    }
+  ]
 }
