@@ -373,13 +373,13 @@ pub fn setup_common_js_globals<'js>(
     let client_clone = client.clone();
     let raw_fetch_fn = Function::new(
         ctx.clone(),
-        move |url: String, options: Opt<Object<'_>>| -> QResult<Vec<String>> {
+        move |url: String, options: Opt<Value<'_>>| -> QResult<Vec<String>> {
             let mut method = reqwest::Method::GET;
             let mut headers_map: HashMap<String, String> = HashMap::new();
             let mut body_str: Option<String> = None;
             let mut timeout_secs: u64 = 60;
 
-            if let Some(opts) = options.0 {
+            if let Some(opts) = options.0.and_then(|v| v.into_object()) {
                 if let Ok(m) = opts.get::<_, String>("method") {
                     if let Ok(parsed_method) = reqwest::Method::from_bytes(m.to_uppercase().as_bytes()) {
                         method = parsed_method;
@@ -424,19 +424,43 @@ pub fn setup_common_js_globals<'js>(
 
                 let status = resp.status().as_u16();
                 let final_url = resp.url().to_string();
+                let mut header_pairs: Vec<(String, String)> = Vec::new();
+                let mut cookie_parts: Vec<String> = Vec::new();
+                for (name, value) in resp.headers().iter() {
+                    let key = name.as_str().to_ascii_lowercase();
+                    if let Ok(val_str) = value.to_str() {
+                        header_pairs.push((key.clone(), val_str.to_string()));
+                        if key == "set-cookie" {
+                            if let Some(pair) = val_str.split(';').next().map(str::trim) {
+                                if !pair.is_empty() {
+                                    cookie_parts.push(pair.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+                let headers_json =
+                    serde_json::to_string(&header_pairs).unwrap_or_else(|_| "[]".to_string());
+                let cookies_str = cookie_parts.join("; ");
                 let text = resp
                     .text()
                     .await
                     .map_err(|e| format!("Błąd odczytu odpowiedzi: {e}"))?;
 
-                Ok::<_, String>((status, final_url, text))
+                Ok::<_, String>((status, final_url, text, headers_json, cookies_str))
             });
 
             match res {
-                Ok((status, final_url, text)) => {
-                    Ok(vec![status.to_string(), final_url, text])
+                Ok((status, final_url, text, headers_json, cookies_str)) => {
+                    Ok(vec![status.to_string(), final_url, text, headers_json, cookies_str])
                 }
-                Err(err) => Ok(vec!["0".to_string(), url, err]),
+                Err(err) => Ok(vec![
+                    "0".to_string(),
+                    url,
+                    err,
+                    "[]".to_string(),
+                    String::new(),
+                ]),
             }
         },
     )?;
@@ -448,16 +472,48 @@ pub fn setup_common_js_globals<'js>(
         r#"
             userAgent: {user_agent:?},
             fetch: function(fetchUrl, options) {{
-                const [statusStr, finalUrl, body] = globalThis.__rawFetch(fetchUrl, options);
+                const [statusStr, finalUrl, body, headersJson, cookiesStr] = globalThis.__rawFetch(fetchUrl, options || {{}});
                 const status = parseInt(statusStr, 10);
                 if (status === 0) {{
                     throw new Error(body);
+                }}
+                const headerMap = Object.create(null);
+                try {{
+                    const pairs = JSON.parse(headersJson || "[]");
+                    for (let i = 0; i < pairs.length; i++) {{
+                        const k = String(pairs[i][0] || "").toLowerCase();
+                        const v = String(pairs[i][1] || "");
+                        if (!k) continue;
+                        headerMap[k] = headerMap[k] !== undefined ? (headerMap[k] + ", " + v) : v;
+                    }}
+                }} catch (_e) {{}}
+                const headersObj = {{
+                    get: function(name) {{
+                        const key = String(name || "").toLowerCase();
+                        return Object.prototype.hasOwnProperty.call(headerMap, key) ? headerMap[key] : null;
+                    }},
+                    has: function(name) {{
+                        const key = String(name || "").toLowerCase();
+                        return Object.prototype.hasOwnProperty.call(headerMap, key);
+                    }},
+                    entries: function() {{
+                        return Object.keys(headerMap).map(function(k) {{ return [k, headerMap[k]]; }});
+                    }}
+                }};
+                const headerKeys = Object.keys(headerMap);
+                for (let i = 0; i < headerKeys.length; i++) {{
+                    const hk = headerKeys[i];
+                    if (hk !== "get" && hk !== "has" && hk !== "entries") {{
+                        headersObj[hk] = headerMap[hk];
+                    }}
                 }}
                 return {{
                     status: status,
                     ok: status >= 200 && status < 300,
                     url: finalUrl,
                     body: body,
+                    headers: headersObj,
+                    cookies: cookiesStr || "",
                     text: function() {{ return this.body; }},
                     json: function() {{ return JSON.parse(this.body); }}
                 }};
@@ -508,7 +564,33 @@ pub fn inject_plugin_config<'js>(ctx: &Ctx<'js>, config: &serde_json::Value) -> 
         globalThis.__CONFIG__ = JSON.parse({json_str:?});
         globalThis.pluginConfig = globalThis.__CONFIG__;
         if (globalThis.context) {{
-            globalThis.context.config = globalThis.__CONFIG__;
+            const cfg = (globalThis.__CONFIG__ && typeof globalThis.__CONFIG__ === "object") ? globalThis.__CONFIG__ : {{}};
+            globalThis.context.config = cfg;
+            const aliasMap = {{
+                api_key: ["apiKey", "niutransApiKey", "qcriApiKey", "baiduApiKey"],
+                apiKey: ["apiKey", "niutransApiKey", "qcriApiKey", "baiduApiKey"],
+                api_url: ["apiUrl"],
+                model: ["model"],
+                token: ["caiyunToken"],
+                caiyunToken: ["caiyunToken"],
+                app_id: ["appId", "baiduAppId", "volcengineAppId"],
+                secret_key: ["secretKey", "baiduSecretKey", "volcengineSecret"],
+                client_id: ["naverClientId"],
+                client_secret: ["naverClientSecret"]
+            }};
+            for (const srcKey of Object.keys(aliasMap)) {{
+                const val = cfg[srcKey];
+                if (typeof val === "string" && val.trim().length > 0) {{
+                    for (const dstKey of aliasMap[srcKey]) {{
+                        if (!globalThis.context[dstKey]) {{
+                            globalThis.context[dstKey] = val.trim();
+                        }}
+                    }}
+                }}
+            }}
+            if (typeof cfg.api_key === "string" && cfg.api_key.trim().length > 0 && !globalThis.context.caiyunToken) {{
+                globalThis.context.caiyunToken = cfg.api_key.trim();
+            }}
         }}
         "#
     );

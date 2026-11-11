@@ -74,6 +74,18 @@ impl DynamicTranslatorManager {
         from_lang: &str,
         to_lang: &str,
     ) -> Result<String, String> {
+        self.translate_with_config(id, text, from_lang, to_lang, None)
+            .await
+    }
+
+    pub async fn translate_with_config(
+        &self,
+        id: &str,
+        text: &str,
+        from_lang: &str,
+        to_lang: &str,
+        plugin_config: Option<serde_json::Value>,
+    ) -> Result<String, String> {
         let provider = self
             .get_translator(id)
             .ok_or_else(|| format!("Nie znaleziono wtyczki tłumacza o ID '{id}'"))?;
@@ -83,12 +95,13 @@ impl DynamicTranslatorManager {
         }
 
         self.engine
-            .execute_translate(
+            .execute_translate_with_config(
                 provider.script_code,
                 text.to_string(),
                 from_lang.to_string(),
                 to_lang.to_string(),
                 self.client.clone(),
+                plugin_config,
             )
             .await
     }
@@ -383,6 +396,40 @@ mod tests {
         let deleted = mgr.delete("custom-mock");
         assert!(deleted.is_ok());
         assert!(mgr.get_translator("custom-mock").is_none());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn test_bundled_keyed_extensions_validate_missing_keys_and_parse_in_quickjs() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp_dir = std::env::temp_dir().join(format!("test_ext_keys_{nonce}"));
+        let mgr = DynamicTranslatorManager::init_with_dir(temp_dir.clone()).unwrap();
+
+        for (id, expected_substr) in [
+            ("gemini", "Brak klucza API Google Gemini"),
+            ("niutrans", "Brak klucza API NiuTrans"),
+            ("caiyun", "Brak tokenu API Caiyun"),
+        ] {
+            let err = mgr
+                .translate_with_config(id, "Hello", "en", "pl", None)
+                .await
+                .expect_err(&format!("{id} without key should return clear error"));
+            assert!(
+                err.contains(expected_substr),
+                "Expected '{expected_substr}' for {id}, got: {err}"
+            );
+        }
+
+        // Verify configSchema loaded from manifest.json
+        let gem = mgr.list().into_iter().find(|e| e.id == "gemini").unwrap();
+        assert!(
+            gem.config_schema.as_ref().map(|s| !s.is_empty()).unwrap_or(false),
+            "gemini manifest should expose configSchema"
+        );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

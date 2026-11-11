@@ -1,6 +1,6 @@
 use crate::dynamic_extensions::{
     call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
-    extract_text_or_fields,
+    extract_text_or_fields, inject_plugin_config,
 };
 use rquickjs::{Ctx, Result as QResult, Value};
 
@@ -20,6 +20,19 @@ impl DynamicScriptEngine {
         to_lang: String,
         client: reqwest::Client,
     ) -> Result<String, String> {
+        self.execute_translate_with_config(script_code, text, from_lang, to_lang, client, None)
+            .await
+    }
+
+    pub async fn execute_translate_with_config(
+        &self,
+        script_code: String,
+        text: String,
+        from_lang: String,
+        to_lang: String,
+        client: reqwest::Client,
+        plugin_config: Option<serde_json::Value>,
+    ) -> Result<String, String> {
         let from_lang_clone = from_lang.clone();
         let to_lang_clone = to_lang.clone();
         execute_quickjs_task(
@@ -32,7 +45,12 @@ impl DynamicScriptEngine {
                 ("lang", to_lang_clone),
             ],
             None,
-            move |ctx| evaluate_translate_script(ctx, &script_code, &text, &from_lang, &to_lang),
+            move |ctx| {
+                if let Some(cfg) = plugin_config.as_ref() {
+                    inject_plugin_config(ctx, cfg)?;
+                }
+                evaluate_translate_script(ctx, &script_code, &text, &from_lang, &to_lang)
+            },
         )
         .await
     }

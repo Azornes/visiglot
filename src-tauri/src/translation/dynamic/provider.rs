@@ -6,10 +6,15 @@ use std::pin::Pin;
 pub struct DynamicTranslatorProvider {
     pub id: String,
     pub name: String,
+    pub plugin_config: Option<serde_json::Value>,
 }
 
 impl DynamicTranslatorProvider {
     pub fn new(id: &str) -> Self {
+        Self::with_config(id, None)
+    }
+
+    pub fn with_config(id: &str, plugin_config: Option<serde_json::Value>) -> Self {
         let name = if let Some(p) = get_manager().get_translator(id) {
             p.manifest.name
         } else {
@@ -19,6 +24,7 @@ impl DynamicTranslatorProvider {
         Self {
             id: id.to_string(),
             name,
+            plugin_config,
         }
     }
 }
@@ -42,7 +48,9 @@ impl TranslationProvider for DynamicTranslatorProvider {
         to_lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            get_manager().translate(&self.id, text, from_lang, to_lang).await
+            get_manager()
+                .translate_with_config(&self.id, text, from_lang, to_lang, self.plugin_config.clone())
+                .await
         })
     }
 }

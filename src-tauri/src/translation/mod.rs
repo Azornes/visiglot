@@ -8,16 +8,100 @@ pub use languages::{get_available_languages, normalize_canonical_code};
 pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
 
-use crate::config::TranslationSettings;
+use crate::config::{AppSettings, TranslationSettings};
 
 pub struct TranslationManager;
 
 impl TranslationManager {
+    /// Resolves per-plugin configuration for dynamic JS translators from `AppSettings.plugin_configs`
+    /// (with fallback to matching LLM provider profiles such as `gemini`).
+    pub fn resolve_dynamic_translator_config(
+        app_settings: &AppSettings,
+        plugin_id: &str,
+    ) -> Option<serde_json::Value> {
+        let lower = plugin_id.trim().to_ascii_lowercase();
+        let mut merged = serde_json::Map::new();
+
+        for key in [
+            plugin_id,
+            lower.as_str(),
+            &format!("dynamic:{plugin_id}"),
+            &format!("dynamic:{lower}"),
+        ] {
+            if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(key) {
+                for (k, v) in map {
+                    merged.insert(k.clone(), v.clone());
+                }
+            }
+        }
+
+        if lower == "gemini" {
+            let has_key = merged
+                .get("api_key")
+                .and_then(|v| v.as_str())
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            if !has_key {
+                if let Some(profile) = app_settings.llm.providers.get("gemini") {
+                    if !profile.api_key.trim().is_empty() {
+                        merged.insert(
+                            "api_key".to_string(),
+                            serde_json::Value::String(profile.api_key.trim().to_string()),
+                        );
+                    }
+                    let model = if !profile.translation_model.trim().is_empty() {
+                        profile.translation_model.trim()
+                    } else {
+                        profile.model.trim()
+                    };
+                    if !model.is_empty() && !merged.contains_key("model") {
+                        merged.insert(
+                            "model".to_string(),
+                            serde_json::Value::String(model.to_string()),
+                        );
+                    }
+                } else if app_settings
+                    .llm
+                    .api_url
+                    .contains("generativelanguage.googleapis.com")
+                    && !app_settings.llm.api_key.trim().is_empty()
+                {
+                    merged.insert(
+                        "api_key".to_string(),
+                        serde_json::Value::String(app_settings.llm.api_key.trim().to_string()),
+                    );
+                }
+            }
+        }
+
+        if merged.is_empty() {
+            None
+        } else {
+            Some(serde_json::Value::Object(merged))
+        }
+    }
+
     pub fn get_provider(settings: &TranslationSettings) -> Box<dyn TranslationProvider> {
-        Self::get_provider_with_prompt(settings, None)
+        Self::build_provider(None, settings, None)
     }
 
     pub fn get_provider_with_prompt(
+        settings: &TranslationSettings,
+        system_prompt: Option<String>,
+    ) -> Box<dyn TranslationProvider> {
+        Self::build_provider(None, settings, system_prompt)
+    }
+
+    pub fn get_provider_for_app(
+        app_settings: &AppSettings,
+        trans_settings: &TranslationSettings,
+        system_prompt: Option<String>,
+    ) -> Box<dyn TranslationProvider> {
+        Self::build_provider(Some(app_settings), trans_settings, system_prompt)
+    }
+
+    fn build_provider(
+        app_settings: Option<&AppSettings>,
         settings: &TranslationSettings,
         system_prompt: Option<String>,
     ) -> Box<dyn TranslationProvider> {
@@ -42,7 +126,8 @@ impl TranslationManager {
 
         // 1. Sprawdź, czy to wtyczka dynamiczna JS z prefiksem (np. "dynamic:bing")
         if let Some(stripped) = active.strip_prefix("dynamic:") {
-            return Box::new(DynamicTranslatorProvider::new(stripped));
+            let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_translator_config(app, stripped));
+            return Box::new(DynamicTranslatorProvider::with_config(stripped, dyn_cfg));
         }
 
         match active {
@@ -64,7 +149,8 @@ impl TranslationManager {
             other => {
                 let lower = other.to_ascii_lowercase();
                 if dynamic::get_manager().get_translator(&lower).is_some() {
-                    Box::new(DynamicTranslatorProvider::new(&lower))
+                    let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_translator_config(app, &lower));
+                    Box::new(DynamicTranslatorProvider::with_config(&lower, dyn_cfg))
                 } else if native_mgr.has_translator(other) {
                     Box::new(NativePluginTranslator::new(other, config_json))
                 } else {
@@ -80,10 +166,40 @@ impl TranslationManager {
         from_lang: &str,
         to_lang: &str,
     ) -> Result<String, String> {
-        Self::translate_with_prompt(settings, text, from_lang, to_lang, None).await
+        Self::translate_internal(None, settings, text, from_lang, to_lang, None).await
     }
 
     pub async fn translate_with_prompt(
+        settings: &TranslationSettings,
+        text: &str,
+        from_lang: &str,
+        to_lang: &str,
+        system_prompt: Option<String>,
+    ) -> Result<String, String> {
+        Self::translate_internal(None, settings, text, from_lang, to_lang, system_prompt).await
+    }
+
+    pub async fn translate_for_app(
+        app_settings: &AppSettings,
+        trans_settings: &TranslationSettings,
+        text: &str,
+        from_lang: &str,
+        to_lang: &str,
+        system_prompt: Option<String>,
+    ) -> Result<String, String> {
+        Self::translate_internal(
+            Some(app_settings),
+            trans_settings,
+            text,
+            from_lang,
+            to_lang,
+            system_prompt,
+        )
+        .await
+    }
+
+    async fn translate_internal(
+        app_settings: Option<&AppSettings>,
         settings: &TranslationSettings,
         text: &str,
         from_lang: &str,
@@ -95,7 +211,7 @@ impl TranslationManager {
             return Ok(text.to_string());
         }
 
-        let provider = Self::get_provider_with_prompt(settings, system_prompt);
+        let provider = Self::build_provider(app_settings, settings, system_prompt);
         match provider.translate(text, from_lang, to_lang).await {
             Ok(res) => Ok(res),
             Err(err) => {
@@ -169,5 +285,30 @@ mod tests {
             "Expected GrokWeb or grok_web_translator, got: {}",
             provider.name()
         );
+    }
+
+    #[test]
+    fn test_resolve_dynamic_translator_config_reads_plugin_configs_and_gemini_fallback() {
+        let mut app = AppSettings::default();
+        app.plugin_configs.insert(
+            "niutrans".to_string(),
+            serde_json::json!({ "api_key": "niu-secret" }),
+        );
+        let niu = TranslationManager::resolve_dynamic_translator_config(&app, "niutrans")
+            .expect("niutrans config should be resolved");
+        assert_eq!(niu["api_key"], "niu-secret");
+
+        app.llm.providers.insert(
+            "gemini".to_string(),
+            crate::config::settings::LlmProviderProfile {
+                api_key: "gem-llm-key".to_string(),
+                translation_model: "gemini-2.5-flash".to_string(),
+                ..Default::default()
+            },
+        );
+        let gem = TranslationManager::resolve_dynamic_translator_config(&app, "gemini")
+            .expect("gemini fallback config should resolve from llm.providers");
+        assert_eq!(gem["api_key"], "gem-llm-key");
+        assert_eq!(gem["model"], "gemini-2.5-flash");
     }
 }
