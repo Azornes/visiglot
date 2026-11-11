@@ -2394,7 +2394,7 @@ export const OcrView = ({
                       <button
                         type="button"
                         onClick={swapLanguages}
-                        className="w-8 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
+                        className="w-9 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
                         title={t('tooltips.swapLanguages')}
                       >
                         <ArrowRightLeft size={13} />
