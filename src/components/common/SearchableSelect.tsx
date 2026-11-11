@@ -547,44 +547,16 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 pl-1">
-            {selectedOption?.infoData && (
-              <span
-                role="button"
-                tabIndex={0}
-                aria-label={`Informacje o ${selectedOption.label}`}
-                onMouseEnter={(e) => handleOpenInfo(selectedOption.infoData!, e.currentTarget)}
-                onMouseLeave={handleCloseInfo}
-                onFocus={(e) => handleOpenInfo(selectedOption.infoData!, e.currentTarget)}
-                onBlur={handleCloseInfo}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (activeInfo?.info.id === selectedOption.infoData?.id) {
-                    setActiveInfo(null);
-                  } else {
-                    handleOpenInfo(selectedOption.infoData!, e.currentTarget);
-                  }
-                }}
-                className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/15 border border-transparent hover:border-[var(--accent)]/30 transition-all cursor-help shrink-0"
-                title=""
-              >
-                <Info size={14} className="shrink-0" />
-              </span>
-            )}
-            <span className="text-[10.5px] font-semibold text-[var(--accent)] flex items-center gap-1 bg-[var(--accent)]/15 px-2 py-0.5 rounded border border-[var(--accent)]/30 group-hover:bg-[var(--accent)] group-hover:text-white transition-all">
-              <span>Zmień</span>
-              <ChevronDown
-                size={12}
-                className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-              />
-            </span>
+          <div className="flex items-center gap-2 shrink-0 pl-1">
             <div className="w-3.5 h-3.5 rounded-full border border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs flex items-center justify-center shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-white" />
             </div>
+            <ChevronDown
+              size={14}
+              className={`text-[var(--fg-dim)] group-hover:text-[var(--fg)] transition-transform duration-200 shrink-0 ${
+                isOpen ? 'rotate-180 text-[var(--accent)]' : ''
+              }`}
+            />
           </div>
         </button>
       ) : (
@@ -840,7 +812,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                             </div>
 
                             {/* Right: Info Icon + Badge + Selection Indicator */}
-                            <div className="flex items-center gap-1.5 shrink-0 pl-1">
+                            <div className="flex items-center gap-2 shrink-0 pl-1">
                               {option.infoData && (
                                 <span
                                   role="button"
