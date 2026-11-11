@@ -28,10 +28,12 @@ import {
   HeartHandshake,
   GraduationCap,
   Cpu,
+  BarChart3,
 } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
 import { LocaleFlagIcon } from '../FlagIcons';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
+import { getTranslatorBenchmarkById } from '../../services/benchmarkEngine';
 
 const getSpecializationIcon = (badge: string): React.ReactNode => {
   const b = badge.toLowerCase();
@@ -144,6 +146,8 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
     return null;
   }
 
+  const benchmark = getTranslatorBenchmarkById(info.id);
+
   const getBadgeStyle = (type?: TranslatorEngineInfo['badgeType']) => {
     switch (type) {
       case 'dll':
@@ -218,6 +222,50 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
       <p className="text-[11px] text-[var(--fg)]/90 leading-relaxed font-normal">
         {info.description}
       </p>
+
+      {/* Benchmark Performance Snapshot */}
+      {benchmark && (
+        <div className="flex flex-col gap-1.5 bg-[var(--control-bg)]/50 border border-[var(--border)] rounded-lg p-2">
+          <div className="flex items-center justify-between text-[10.5px] font-semibold text-[var(--fg-heading)]">
+            <span className="flex items-center gap-1.5">
+              <BarChart3 size={12} className="text-[var(--accent)]" />
+              <span>Benchmark Visiglot</span>
+            </span>
+            <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30">
+              Wynik: {benchmark.overallScore}/100 • {benchmark.avgLatencyMs} ms
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-[9.5px]">
+            <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
+              <div className="flex justify-between text-[var(--fg-dim)]">
+                <span>Jakość</span>
+                <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.contextualQuality}%</span>
+              </div>
+              <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
+                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${benchmark.scores.contextualQuality}%` }} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
+              <div className="flex justify-between text-[var(--fg-dim)]">
+                <span>HUD Fit</span>
+                <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.hudLengthFit}%</span>
+              </div>
+              <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
+                <div className="h-full bg-amber-400 rounded-full" style={{ width: `${benchmark.scores.hudLengthFit}%` }} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
+              <div className="flex justify-between text-[var(--fg-dim)]">
+                <span>Napisy/Tagi</span>
+                <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.formattingPreservation}%</span>
+              </div>
+              <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
+                <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${benchmark.scores.formattingPreservation}%` }} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Supported Languages Section */}
       <div className="flex flex-col gap-1.5 bg-[var(--control-bg)]/40 border border-[var(--border)] rounded-lg p-2.5">

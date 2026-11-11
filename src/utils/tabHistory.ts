@@ -1,4 +1,4 @@
-export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'history' | 'settings';
+export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'benchmarks' | 'history' | 'settings';
 
 export type SettingsTabId =
   | 'general'
@@ -38,7 +38,7 @@ export interface TabHistoryItem {
 export const MAX_TAB_HISTORY = 50;
 export const LONG_PRESS_MS = 400;
 
-export const VALID_APP_TABS: AppTab[] = ['ocr', 'subtitles', 'chat', 'history', 'settings'];
+export const VALID_APP_TABS: AppTab[] = ['ocr', 'subtitles', 'chat', 'benchmarks', 'history', 'settings'];
 
 export const VALID_SETTINGS_TABS: SettingsTabId[] = [
   'general',

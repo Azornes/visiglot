@@ -38,6 +38,7 @@
     "ocr": "OCR Translator",
     "subtitles": "Subtitles",
     "chat": "AI Assistant",
+    "benchmarks": "Benchmarks & Advisor",
     "history": "History",
     "settings": "Settings",
     "brandTitle": "Visiglot",
@@ -608,5 +609,29 @@
     "copied": "Copied",
     "closeWindow": "Close window",
     "technicalDetails": "Technical details"
+  },
+  "benchmarks": {
+    "title": "Engine Benchmarks & Advisor",
+    "subtitle": "Comprehensive evaluation of OCR and translation engines: layout precision, inpainting bleed-through (ghosting), latency, and domain translation quality",
+    "ocrEnginesCount": "OCR Engines",
+    "translatorsCount": "Translators",
+    "corpusSize": "Test Samples",
+    "tabAdvisor": "Use-Case Advisor & Podium",
+    "tabCharts": "Charts & Task Matrix",
+    "tabInspector": "Overlay & Ghosting Inspector",
+    "tabRunner": "Live Benchmark & Corpus",
+    "selectScenario": "1. Select Task / Application Scenario",
+    "topOcrTitle": "Best OCR Engines for Task",
+    "topTranslatorTitle": "Best Translators for Task",
+    "enableOcr": "Enable OCR Engine",
+    "setActiveTranslator": "Set Active",
+    "activeLabel": "Active",
+    "inspectOverlayBtn": "Inspect Overlay",
+    "radarOcrTitle": "Multi-Dimensional OCR Comparison (6 Axes)",
+    "radarTranslatorTitle": "Multi-Dimensional Translator Comparison (6 Axes)",
+    "scatterTitle": "Latency (ms) vs Overall Quality (Pareto Frontier)",
+    "heatmapTitle": "Full Engine Performance Matrix Across Scenarios (0–100%)",
+    "exportJson": "Export Report JSON"
   }
 }
+

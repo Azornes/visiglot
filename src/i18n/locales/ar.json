@@ -38,6 +38,7 @@
     "ocr": "مترجم OCR",
     "subtitles": "الترجمات",
     "chat": "مساعد الذكاء الاصطناعي",
+    "benchmarks": "المعايير والمستشار",
     "history": "السجل",
     "settings": "الإعدادات",
     "brandTitle": "Visiglot",
@@ -608,5 +609,29 @@
     "copied": "تم النسخ",
     "closeWindow": "إغلاق النافذة",
     "technicalDetails": "التفاصيل التقنية"
+  },
+  "benchmarks": {
+    "title": "مركز معايير الأداء ومستشار المحركات",
+    "subtitle": "تقييم شامل لمحركات OCR والترجمة: دقة التخطيط، تراكب النصوص، ظهور النص الأصلي (Ghosting)، وجودة الترجمة",
+    "ocrEnginesCount": "محركات OCR",
+    "translatorsCount": "المترجمات",
+    "corpusSize": "عينات الاختبار",
+    "tabAdvisor": "مستشار المهام والمنصة",
+    "tabCharts": "الرسوم البيانية ومصفوفة المهام",
+    "tabInspector": "فاحص التراكب والظهور الخلفي",
+    "tabRunner": "الاختبار المباشر ومجموعة البيانات",
+    "selectScenario": "1. اختر المهمة / سيناريو الاستخدام",
+    "topOcrTitle": "أفضل محركات OCR للمهمة",
+    "topTranslatorTitle": "أفضل المترجمات للمهمة",
+    "enableOcr": "تفعيل محرك OCR",
+    "setActiveTranslator": "تعيين كمحرك نشط",
+    "activeLabel": "نشط",
+    "inspectOverlayBtn": "فحص التراكب",
+    "radarOcrTitle": "مقارنة متعددة الأبعاد لمحركات OCR (6 محاور)",
+    "radarTranslatorTitle": "مقارنة متعددة الأبعاد للمترجمات (6 محاور)",
+    "scatterTitle": "زمن الاستجابة (ms) مقابل الجودة الشاملة",
+    "heatmapTitle": "مصفوفة أداء المحركات الكاملة عبر السيناريوهات (0–100%)",
+    "exportJson": "تصدير تقرير JSON"
   }
 }
+

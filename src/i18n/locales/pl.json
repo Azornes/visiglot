@@ -38,6 +38,7 @@
     "ocr": "OCR Translator",
     "subtitles": "Napisy",
     "chat": "Asystent AI",
+    "benchmarks": "Benchmarki i Doradca",
     "history": "Historia",
     "settings": "Ustawienia",
     "brandTitle": "Visiglot",
@@ -608,5 +609,29 @@
     "copied": "Skopiowano",
     "closeWindow": "Zamknij okno",
     "technicalDetails": "Szczegóły techniczne"
+  },
+  "benchmarks": {
+    "title": "Centrum Benchmarków i Doradca Silników",
+    "subtitle": "Kompleksowe porównanie silników OCR i tłumaczy: dokładność układów tekstu, nakładanie tłumaczeń, przebijanie oryginału (ghosting) oraz jakość przekładu",
+    "ocrEnginesCount": "Silniki OCR",
+    "translatorsCount": "Tłumacze",
+    "corpusSize": "Próbki testowe",
+    "tabAdvisor": "Doradca i Podium Zadań",
+    "tabCharts": "Wykresy i Macierz Zadań",
+    "tabInspector": "Inspektor Nakładania i Przebijania",
+    "tabRunner": "Tester na Żywo i Korpus",
+    "selectScenario": "1. Wybierz zadanie / scenariusz użycia",
+    "topOcrTitle": "Najlepsze silniki OCR do zadania",
+    "topTranslatorTitle": "Najlepsze tłumacze do zadania",
+    "enableOcr": "Włącz silnik OCR",
+    "setActiveTranslator": "Ustaw jako aktywny",
+    "activeLabel": "Aktywny",
+    "inspectOverlayBtn": "Zbadaj nakładanie",
+    "radarOcrTitle": "Porównanie wielowymiarowe OCR (6 osi)",
+    "radarTranslatorTitle": "Porównanie wielowymiarowe Tłumaczy (6 osi)",
+    "scatterTitle": "Relacja Opóźnienia (ms) do Jakości Ogólnej (Pareto)",
+    "heatmapTitle": "Pełna Macierz Skuteczności Silników w Zastosowaniach (0–100%)",
+    "exportJson": "Eksportuj raport JSON"
   }
 }
+

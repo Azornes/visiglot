@@ -17,6 +17,7 @@ import {
   Copy,
   Check,
   X,
+  BarChart3,
 } from 'lucide-react';
 import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types';
 import { api } from './api/tauri';
@@ -65,6 +66,10 @@ const HistoryView = lazyWithRetry(
 const SettingsView = lazyWithRetry(
   () => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })),
   { label: 'SettingsView', reloadPath: '/src/components/settings/SettingsView.tsx' }
+);
+const BenchmarkView = lazyWithRetry(
+  () => import('./components/benchmarks/BenchmarkView').then((m) => ({ default: m.BenchmarkView })),
+  { label: 'BenchmarkView', reloadPath: '/src/components/benchmarks/BenchmarkView.tsx' }
 );
 import {
   calculateSidebarDragWidth,
@@ -238,6 +243,8 @@ export function App() {
       title = `Visiglot — ${t('nav.subtitles')}`;
     } else if (activeTab === 'chat') {
       title = `Visiglot — ${t('nav.chat')}`;
+    } else if (activeTab === 'benchmarks') {
+      title = `Visiglot — ${t('nav.benchmarks')}`;
     } else if (activeTab === 'history') {
       title = `Visiglot — ${t('nav.history')}`;
     } else if (activeTab === 'settings') {
@@ -999,6 +1006,19 @@ export function App() {
 
             <button
               type="button"
+              data-testid="sidebar-nav-benchmarks"
+              className={`sidebar-nav-item ${activeTab === 'benchmarks' ? 'active' : ''}`}
+              onClick={() => handleSelectTab('benchmarks')}
+              title={isEffectiveCollapsed ? t('nav.benchmarks') : undefined}
+            >
+              <span className="nav-item-icon">
+                <BarChart3 size={18} />
+              </span>
+              <span className="nav-item-label">{t('nav.benchmarks')}</span>
+            </button>
+
+            <button
+              type="button"
               className={`sidebar-nav-item ${activeTab === 'history' ? 'active' : ''}`}
               onClick={() => handleSelectTab('history')}
               title={isEffectiveCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
@@ -1148,6 +1168,14 @@ export function App() {
 
               {activeTab === 'chat' && (
                 <ChatView settings={settings} />
+              )}
+
+              {activeTab === 'benchmarks' && (
+                <BenchmarkView
+                  settings={settings}
+                  onUpdateSettings={handleUpdateSettings}
+                  onShowToast={showToast}
+                />
               )}
 
               {activeTab === 'history' && (

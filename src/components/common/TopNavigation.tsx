@@ -16,6 +16,7 @@ import {
   Cpu,
   Activity,
   ShoppingBag,
+  BarChart3,
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useTranslation } from '../../i18n';
@@ -125,6 +126,8 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         return t('nav.subtitles');
       case 'chat':
         return t('nav.chat');
+      case 'benchmarks':
+        return t('nav.benchmarks');
       case 'history':
         return t('nav.history');
       case 'settings':
@@ -140,6 +143,8 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         return <Subtitles size={size} />;
       case 'chat':
         return <Bot size={size} />;
+      case 'benchmarks':
+        return <BarChart3 size={size} />;
       case 'history':
         return <HistoryIcon size={size} />;
       case 'settings':
