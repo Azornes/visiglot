@@ -130,6 +130,35 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
   opus_mt_translator: {
     schema: [
       {
+        id: 'pair',
+        label: 'Para językowa modelu Opus-MT',
+        type: 'select',
+        defaultValue: 'pl-en',
+        options: [
+          { value: 'pl-en', label: 'Polski → Angielski (opus-mt-pl-en, ~106 MB)' },
+          { value: 'de-en', label: 'Niemiecki → Angielski (opus-mt-de-en, ~101 MB)' },
+          { value: 'en-de', label: 'Angielski → Niemiecki (opus-mt-en-de, ~101 MB)' },
+          { value: 'fr-en', label: 'Francuski → Angielski (opus-mt-fr-en, ~102 MB)' },
+          { value: 'en-fr', label: 'Angielski → Francuski (opus-mt-en-fr, ~102 MB)' },
+          { value: 'es-en', label: 'Hiszpański → Angielski (opus-mt-es-en, ~108 MB)' },
+          { value: 'en-es', label: 'Angielski → Hiszpański (opus-mt-en-es, ~108 MB)' },
+          { value: 'ja-en', label: 'Japoński → Angielski (opus-mt-ja-en, ~104 MB)' },
+          { value: 'zh-en', label: 'Chiński → Angielski (opus-mt-zh-en, ~108 MB)' },
+          { value: 'ru-en', label: 'Rosyjski → Angielski (opus-mt-ru-en, ~105 MB)' },
+          { value: 'mul-en', label: 'Wielojęzyczny → Angielski (opus-mt-mul-en, ~107 MB)' },
+        ],
+      },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
+          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (NVIDIA, AMD Radeon, Intel Arc/Iris)' },
+        ],
+      },
+      {
         id: 'models_dir',
         label: 'Katalog modeli Opus-MT (opcjonalnie)',
         type: 'directory_path',
@@ -142,10 +171,10 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
       requiresNetwork: false,
       modelRequirement: {
         engine: 'opus_mt_translator',
-        modelId: 'opus-mt',
+        modelId: 'dynamic_pair',
         title: 'Opus-MT (Helsinki-NLP ONNX)',
         description: 'Lokalne tłumaczenie maszynowe offline oparte na modelach ONNX MarianMT.',
-        canDownload: false,
+        canDownload: true,
         modelsDirSettingKey: 'opus_models_dir',
       },
     },
@@ -161,12 +190,22 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         required: true,
         fileFilter: { name: 'Tesseract OCR', extensions: ['exe'] },
         placeholder: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe',
-        hint: 'Wymaga zainstalowanego pakietu Tesseract-OCR dla systemu Windows.',
+        hint: 'Możesz wskazać własny plik tesseract.exe lub pobrać instalator automatycznie powyżej.',
       },
     ],
     capabilities: {
       isLocal: true,
       requiresNetwork: false,
+      modelRequirement: {
+        engine: 'tesseract_ocr',
+        modelId: 'tesseract',
+        title: 'Tesseract OCR (Instalator Windows .exe)',
+        description:
+          'Pobiera oficjalny instalator UB-Mannheim (.exe, ~48 MB), instaluje go cicho do katalogu modeli oraz dołącza dane językowe (eng, pol).',
+        canDownload: true,
+        isBinaryTool: true,
+        downloadLabelKey: 'settings.downloadInstallerExe',
+      },
     },
   },
 
@@ -179,17 +218,36 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         required: true,
         fileFilter: { name: 'Capture2Text CLI', extensions: ['exe'] },
         placeholder: 'D:\\Capture2Text\\Capture2Text_CLI.exe',
-        hint: 'Narzędzie CLI do szybkiego przechwytywania i rozpoznawania tekstu na ekranie.',
+        hint: 'Narzędzie CLI do szybkiego przechwytywania tekstu — możesz je pobrać automatycznie powyżej.',
       },
     ],
     capabilities: {
       isLocal: true,
       requiresNetwork: false,
+      modelRequirement: {
+        engine: 'capture2text_ocr',
+        modelId: 'capture2text',
+        title: 'Capture2Text CLI (Paczka Portable .zip)',
+        description:
+          'Pobiera i rozpakowuje przenośną paczkę Capture2Text (~64 MB) z plikiem Capture2Text_CLI.exe — bez instalacji w systemie.',
+        canDownload: true,
+        isBinaryTool: true,
+        downloadLabelKey: 'settings.downloadArchiveZip',
+      },
     },
   },
 
   mirage_ocr: {
     schema: [
+      {
+        id: 'tier',
+        label: 'Wariant modelu Mirage OCR',
+        type: 'select',
+        defaultValue: 'mirage',
+        options: [
+          { value: 'mirage', label: 'Mirage Vision-Language (~22 MB)', hint: 'Wielozadaniowy lokalny model wizyjny Cactus VLM' },
+        ],
+      },
       {
         id: 'model_path',
         label: 'Ścieżka do wag mirage.cact (opcjonalnie)',
@@ -206,6 +264,16 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         placeholder: 'Automatycznie: models/mirage/libcactus.dll',
         hint: 'Biblioteka wykonawcza akceleratora Cactus Compute VLM.',
       },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Zoptymalizowany x86_64 SIMD)', hint: 'Natywna inferencja CPU Cactus Compute' },
+          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba odciążenia procesora' },
+        ],
+      },
     ],
     capabilities: {
       isLocal: true,
@@ -215,8 +283,8 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         engine: 'mirage_ocr',
         modelId: 'mirage',
         title: 'Mirage OCR (Cactus Compute)',
-        description: 'Lokalne rozpoznawanie oparte na architekturze Cactus Vision-Language.',
-        canDownload: false,
+        description: 'Lokalne rozpoznawanie oparte na architekturze Cactus Vision-Language (~21 MB + libcactus.dll).',
+        canDownload: true,
       },
     },
   },
@@ -229,8 +297,19 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         type: 'select',
         defaultValue: 'small',
         options: [
-          { value: 'small', label: 'PP-OCRv6 Small (Mobilny / Ultralekki ~15 MB)', hint: 'Optymalny do gier i tłumaczeń live' },
-          { value: 'base', label: 'PP-OCRv6 Server (Większy / Wysoka dokładność ~90 MB)', hint: 'Wyższa dokładność dla małych i ozdobnych czcionek' },
+          { value: 'tiny', label: 'PP-OCRv6 Tiny (Ultraszybki ~6 MB)', hint: 'Minimalne zużycie CPU, błyskawiczny start' },
+          { value: 'small', label: 'PP-OCRv6 Small (Mobilny / Zbalansowany ~31 MB)', hint: 'Optymalny do gier i tłumaczeń live' },
+          { value: 'medium', label: 'PP-OCRv6 Medium (Serwerowy / Wysoka dokładność ~139 MB)', hint: 'Najwyższa dokładność dla małych i ozdobnych czcionek' },
+        ],
+      },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
+          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (DirectX 12)' },
         ],
       },
       {
@@ -260,6 +339,25 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
   rapid_ocr: {
     schema: [
       {
+        id: 'tier',
+        label: 'Wariant modelu RapidOCR',
+        type: 'select',
+        defaultValue: 'ppocrv6-small',
+        options: [
+          { value: 'ppocrv6-small', label: 'PP-OCRv6 Small (ONNX Runtime ~31 MB)', hint: 'Natywny zestaw modeli detektora i rozpoznawania RapidOCR' },
+        ],
+      },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
+          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (DirectX 12)' },
+        ],
+      },
+      {
         id: 'models_dir',
         label: 'Katalog modeli RapidOCR (opcjonalnie)',
         type: 'directory_path',
@@ -285,6 +383,25 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
   pp_doclayout: {
     schema: [
       {
+        id: 'tier',
+        label: 'Wariant modelu PP-DocLayout',
+        type: 'select',
+        defaultValue: 'pp_doclayout_s',
+        options: [
+          { value: 'pp_doclayout_s', label: 'PP-DocLayout-S (PicoDet LCNet ~4.8 MB)', hint: 'Segmentacja dymków komiksowych i analizy układu' },
+        ],
+      },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
+          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (DirectX 12)' },
+        ],
+      },
+      {
         id: 'model_path',
         label: 'Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie)',
         type: 'file_path',
@@ -301,8 +418,8 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         engine: 'pp_doclayout',
         modelId: 'pp_doclayout_s',
         title: 'PP-DocLayout-S (Segmentacja ONNX)',
-        description: 'Wykrywanie struktury tekstu, dymków i kolumn w trudnych układach graficznych.',
-        canDownload: false,
+        description: 'Wykrywanie struktury tekstu, dymków i kolumn w trudnych układach graficznych (~4.7 MB).',
+        canDownload: true,
       },
     },
   },
@@ -400,6 +517,14 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         hint: 'Kompatybilne z lokalnymi instancjami Faster-Whisper, Whisper.cpp lub serwerami REST.',
       },
       {
+        id: 'model',
+        label: 'Model Whisper',
+        type: 'text',
+        defaultValue: 'whisper-large-v3',
+        placeholder: 'whisper-large-v3',
+        hint: 'Nazwa modelu przekazywana w żądaniu HTTP (np. whisper-large-v3, whisper-1).',
+      },
+      {
         id: 'api_key',
         label: 'Klucz autoryzacyjny Bearer (opcjonalnie)',
         type: 'secret',
@@ -434,6 +559,16 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         fileFilter: { name: 'Biblioteka DLL', extensions: ['dll'] },
         placeholder: 'Automatycznie: models/whistle/libcactus.dll',
       },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Zoptymalizowany x86_64 SIMD)', hint: 'Natywna inferencja Cactus STT' },
+          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba akceleracji GPU' },
+        ],
+      },
     ],
     capabilities: {
       isLocal: true,
@@ -443,8 +578,8 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         engine: 'whistle_stt',
         modelId: 'whistle',
         title: 'Whistle Whisper STT (Cactus Compute)',
-        description: 'Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus.',
-        canDownload: false,
+        description: 'Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus (~17 MB + libcactus.dll).',
+        canDownload: true,
         modelsDirSettingKey: 'whistle_models_dir',
       },
     },
@@ -467,7 +602,7 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         engine: 'whistle_stt',
         modelId: 'whistle',
         title: 'Whistle Whisper STT (Cactus Compute)',
-        canDownload: false,
+        canDownload: true,
         modelsDirSettingKey: 'whistle_models_dir',
       },
     },
@@ -489,6 +624,16 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
           { value: 'en_US-ryan-medium', label: 'Angielski: Ryan (Męski)' },
           { value: 'de_DE-thorsten-medium', label: 'Niemiecki: Thorsten (Męski)' },
           { value: 'uk_UA-ukrainian_tts-medium', label: 'Ukraiński: Lada (Żeński)' },
+        ],
+      },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Zoptymalizowany ONNX CPU)', hint: 'Niezwykle szybka synteza mowy na rdzeniach CPU' },
+          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba syntezy z użyciem karty graficznej' },
         ],
       },
       {
@@ -523,10 +668,20 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         type: 'select',
         defaultValue: '18.2m',
         options: [
-          { value: '1.9m', label: 'Pocket TTS Nano (1.9M ~7.6 MB)' },
-          { value: '3.8m', label: 'Pocket TTS Micro (3.8M ~15 MB)' },
-          { value: '7.8m', label: 'Pocket TTS Mini (7.8M ~31 MB)' },
-          { value: '18.2m', label: 'Pocket TTS Base (18.2M ~73 MB)' },
+          { value: '1.9m', label: 'Pocket TTS Nano (2M ~45 MB)' },
+          { value: '3.8m', label: 'Pocket TTS Micro (7M ~63 MB)' },
+          { value: '7.8m', label: 'Pocket TTS Mini (7M ~63 MB)' },
+          { value: '18.2m', label: 'Pocket TTS Base (18M ~107 MB)' },
+        ],
+      },
+      {
+        id: 'device',
+        label: 'Urządzenie obliczeniowe (Hardware)',
+        type: 'select',
+        defaultValue: 'cpu',
+        options: [
+          { value: 'cpu', label: 'CPU (Wielowątkowy)', hint: 'Inferencja PocketTTS na procesorze' },
+          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba akceleracji GPU' },
         ],
       },
       {
@@ -555,6 +710,20 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
   openai_tts: {
     schema: [
       {
+        id: 'voice',
+        label: 'Głos AI OpenAI',
+        type: 'select',
+        defaultValue: 'alloy',
+        options: [
+          { value: 'alloy', label: 'Alloy (Neutralny, zrównoważony)' },
+          { value: 'echo', label: 'Echo (Męski, ciepły)' },
+          { value: 'fable', label: 'Fable (Brytyjski, ekspresyjny)' },
+          { value: 'onyx', label: 'Onyx (Męski, głęboki)' },
+          { value: 'nova', label: 'Nova (Kobiecy, energiczny)' },
+          { value: 'shimmer', label: 'Shimmer (Kobiecy, czysty)' },
+        ],
+      },
+      {
         id: 'api_key',
         label: 'Klucz OpenAI API',
         type: 'secret',
@@ -580,6 +749,14 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         urlProtocol: true,
         hint: 'Kompatybilne z lokalnymi serwerami Kokoro TTS, Ollama, ElevenLabs-compatible.',
       },
+      {
+        id: 'model',
+        label: 'Model TTS',
+        type: 'text',
+        defaultValue: 'kokoro',
+        placeholder: 'kokoro',
+        hint: 'Identyfikator modelu na docelowym serwerze HTTP TTS.',
+      },
     ],
     capabilities: {
       isAi: true,
@@ -587,6 +764,185 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
     },
   },
 };
+
+export interface PluginDisplayMeta {
+  headerTitle: string;
+  title: string;
+  description: string;
+}
+
+const PLUGIN_DISPLAY_META: Record<string, PluginDisplayMeta> = {
+  // Translators
+  deepl_translator: {
+    headerTitle: 'DeepL Translator',
+    title: 'DeepL Translator (API)',
+    description: 'Profesjonalny tłumacz neuronowy wspierający darmowe konta Free (:fx) oraz plany DeepL Pro.',
+  },
+  custom_llm_translator: {
+    headerTitle: 'Custom LLM / OpenAI',
+    title: 'Własny punkt końcowy LLM (OpenAI-compatible)',
+    description: 'Tłumaczenie kontekstowe przez OpenAI API, Ollama, LM Studio, OpenRouter, Groq lub własny serwer.',
+  },
+  grok_translator: {
+    headerTitle: 'Grok Web Scraper',
+    title: 'Grok AI (Automatyzacja Chrome)',
+    description: 'Darmowe tłumaczenie kontekstowe wykorzystujące sesję przeglądarki Chrome z debugowaniem CDP.',
+  },
+  grok_translator_plugin: {
+    headerTitle: 'Grok Web Scraper',
+    title: 'Grok AI (Automatyzacja Chrome)',
+    description: 'Darmowe tłumaczenie kontekstowe wykorzystujące sesję przeglądarki Chrome z debugowaniem CDP.',
+  },
+  opus_mt_translator: {
+    headerTitle: 'Opus-MT',
+    title: 'Opus-MT (Helsinki-NLP ONNX)',
+    description: 'Lokalne tłumaczenie maszynowe offline oparte na modelach ONNX MarianMT.',
+  },
+  google_free_translator: {
+    headerTitle: 'Google Translate',
+    title: 'Google Translate (Web Scraper)',
+    description: 'W 100% bezpłatny i nielimitowany tłumacz online działający bez kluczy API i bez rejestracji.',
+  },
+  multi: {
+    headerTitle: 'Multi-Translators',
+    title: 'Multi-Translators Pool (Równoległy)',
+    description: 'Równoległe zapytania do wielu dostawców tłumaczeń z automatycznym fallbackiem w razie błędu.',
+  },
+  disabled: {
+    headerTitle: 'Wyłączone',
+    title: 'Tłumaczenie wyłączone',
+    description: 'Aplikacja działa w trybie samego rozpoznawania tekstu (OCR) bez wysyłania zapytań tłumaczących.',
+  },
+
+  // OCR Engines
+  pp_ocrv6: {
+    headerTitle: 'PP-OCRv6',
+    title: 'PP-OCRv6 (PaddleOCR)',
+    description: 'Nowoczesny silnik OCR offline o wysokiej precyzji znaków łacińskich, azjatyckich i cyfr.',
+  },
+  rapid_ocr: {
+    headerTitle: 'RapidOCR',
+    title: 'RapidOCR (ONNX Runtime)',
+    description: 'Kompaktowy silnik ONNX Runtime zoptymalizowany pod kątem niskiego zużycia CPU/RAM.',
+  },
+  pp_doclayout: {
+    headerTitle: 'PP-DocLayout-S',
+    title: 'PP-DocLayout-S (Segmentacja ONNX)',
+    description: 'Wykrywanie struktury tekstu, dymków i kolumn w trudnych układach graficznych.',
+  },
+  mirage_ocr: {
+    headerTitle: 'Mirage OCR',
+    title: 'Mirage OCR (Cactus Compute)',
+    description: 'Lokalne rozpoznawanie oparte na architekturze Cactus Vision-Language (~21 MB + libcactus.dll).',
+  },
+  tesseract_ocr: {
+    headerTitle: 'Tesseract OCR',
+    title: 'Tesseract OCR (Silnik CLI)',
+    description: 'Lokalny silnik OCR oparty na pliku wykonywalnym tesseract.exe z automatycznym instalatorem Windows.',
+  },
+  capture2text_ocr: {
+    headerTitle: 'Capture2Text CLI',
+    title: 'Capture2Text CLI (Paczka Portable)',
+    description: 'Narzędzie wiersza poleceń Capture2Text_CLI.exe do szybkiego rozpoznawania tekstu z ekranu.',
+  },
+  baidu_ocr: {
+    headerTitle: 'Baidu AI Cloud',
+    title: 'Baidu AI Cloud OCR',
+    description: 'Rozpoznawanie pisma chińskiego, japońskiego i łacińskiego przez chmurowe API Baidu AIP.',
+  },
+  google_vision_ocr: {
+    headerTitle: 'Google Cloud Vision',
+    title: 'Google Cloud Vision API',
+    description: 'Zaawansowane chmurowe OCR od Google Cloud wymagające poświadczeń Service Account JSON.',
+  },
+  windows_ocr: {
+    headerTitle: 'Windows Media OCR',
+    title: 'Windows Media OCR (WinRT)',
+    description: 'Wbudowany w system Windows 10/11. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms).',
+  },
+  google_free: {
+    headerTitle: 'Google Vision Free',
+    title: 'Google Vision Free Proxy',
+    description: 'Darmowy odczyt tekstu bez kluczy API z obsługą ramek słownych oraz automatycznego inpaintingu.',
+  },
+
+  // Speech (STT)
+  chrome_speech: {
+    headerTitle: 'Chrome Speech',
+    title: 'Rozpoznawanie mowy Chromium / WebView2',
+    description: 'Wbudowany silnik STT gotowy do pracy od zaraz. Działa bezpłatnie, bez limitów i kluczy API.',
+  },
+  edge: {
+    headerTitle: 'Edge On-Device',
+    title: 'Modele mowy Edge On-Device',
+    description: 'Lokalne rozpoznawanie mowy wbudowane w silnik Microsoft Edge WebView2.',
+  },
+  whistle_speech: {
+    headerTitle: 'Whistle STT',
+    title: 'Whistle Whisper STT (Cactus Compute)',
+    description: 'Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus.',
+  },
+  groq_whisper: {
+    headerTitle: 'Groq Whisper',
+    title: 'Groq Whisper Cloud (Ultraszybki)',
+    description: 'Ekstremalnie szybka transkrypcja w chmurze Groq za pomocą modelu whisper-large-v3-turbo.',
+  },
+  openai_whisper: {
+    headerTitle: 'OpenAI Whisper',
+    title: 'OpenAI Whisper Cloud (whisper-1)',
+    description: 'Chmurowa transkrypcja mowy z wykorzystaniem oficjalnego interfejsu OpenAI Audio API.',
+  },
+  custom_whisper: {
+    headerTitle: 'Custom Whisper HTTP',
+    title: 'Własny serwer Whisper (Faster-Whisper / REST)',
+    description: 'Połączenie z lokalną instancją Faster-Whisper, Whisper.cpp lub kompatybilnym serwerem REST.',
+  },
+
+  // TTS
+  web_speech: {
+    headerTitle: 'Web Speech API',
+    title: 'Web Speech API (Syntezator systemowy)',
+    description: 'Wbudowany syntezator systemu Windows / Chromium. Działa lokalnie, bezpłatnie i bez modeli (0 ms).',
+  },
+  piper_tts: {
+    headerTitle: 'Piper TTS',
+    title: 'Piper Neural TTS (ONNX VITS)',
+    description: 'Lokalna synteza mowy neuronowej offline o bardzo niskim opóźnieniu i naturalnej barwie głosu.',
+  },
+  pocket_tts: {
+    headerTitle: 'Pocket TTS',
+    title: 'Pocket TTS (Kyutai Labs)',
+    description: 'Ultralekki neuronowy generator mowy offline o minimalnym zużyciu zasobów pamięciowych.',
+  },
+  openai_tts: {
+    headerTitle: 'OpenAI TTS',
+    title: 'OpenAI Generative TTS (API)',
+    description: 'Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd).',
+  },
+  custom_http_tts: {
+    headerTitle: 'Custom HTTP TTS',
+    title: 'Własny serwer HTTP TTS (Kokoro / Coqui / OpenAI)',
+    description: 'Synteza mowy przez lokalny lub zdalny serwer HTTP kompatybilny ze standardem OpenAI Audio.',
+  },
+};
+
+export function getPluginDisplayMeta(
+  pluginId: string,
+  fallbackName?: string,
+  fallbackDescription?: string
+): PluginDisplayMeta {
+  const cleanId = normalizePluginId(pluginId);
+  const direct = PLUGIN_DISPLAY_META[cleanId] || PLUGIN_DISPLAY_META[cleanId.toLowerCase()];
+  if (direct) return direct;
+
+  const req = PLUGIN_DESCRIPTORS[cleanId]?.capabilities?.modelRequirement;
+  const headerTitle = fallbackName || req?.title || cleanId;
+  return {
+    headerTitle,
+    title: req?.title || fallbackName || cleanId,
+    description: req?.description || fallbackDescription || '',
+  };
+}
 
 /**
  * Returns descriptor for a plugin ID, or an empty zero-config descriptor if unknown.
@@ -596,13 +952,24 @@ export function getPluginDescriptor(
   dynamicSchema?: PluginConfigField[]
 ): PluginDescriptor {
   const cleanId = normalizePluginId(pluginId);
+  const meta = PLUGIN_DISPLAY_META[cleanId];
   if (dynamicSchema && dynamicSchema.length > 0) {
     return {
+      title: meta?.title,
+      description: meta?.description,
       schema: dynamicSchema,
       capabilities: PLUGIN_DESCRIPTORS[cleanId]?.capabilities || { isLocal: false },
     };
   }
-  return PLUGIN_DESCRIPTORS[cleanId] || { schema: [] };
+  const base = PLUGIN_DESCRIPTORS[cleanId];
+  if (!base) {
+    return { title: meta?.title, description: meta?.description, schema: [] };
+  }
+  return {
+    ...base,
+    title: base.title || meta?.title || base.capabilities?.modelRequirement?.title,
+    description: base.description || meta?.description || base.capabilities?.modelRequirement?.description,
+  };
 }
 
 /**
@@ -618,6 +985,9 @@ export function getPluginFieldValue(
   // 1. Direct plugin_configs lookup
   const fromPluginConfigs = settings.plugin_configs?.[cleanId]?.[fieldId];
   if (fromPluginConfigs !== undefined && fromPluginConfigs !== null && fromPluginConfigs !== '') {
+    if (cleanId === 'pp_ocrv6' && fieldId === 'tier' && fromPluginConfigs === 'base') {
+      return 'medium';
+    }
     return fromPluginConfigs;
   }
 
@@ -642,14 +1012,28 @@ export function getPluginFieldValue(
       return settings.ocr.mirage_model_path || '';
     case 'mirage_ocr.dll_path':
       return settings.ocr.mirage_dll_path || '';
+    case 'mirage_ocr.tier':
+      return 'mirage';
     case 'pp_ocrv6.tier':
-      return settings.ocr.pp_ocrv6_tier || 'small';
+      return settings.ocr.pp_ocrv6_tier === 'base'
+        ? 'medium'
+        : settings.ocr.pp_ocrv6_tier || 'small';
     case 'pp_ocrv6.models_dir':
       return settings.ocr.pp_ocrv6_models_dir || '';
+    case 'pp_ocrv6.device':
+      return settings.ocr.pp_ocrv6_device || 'cpu';
+    case 'rapid_ocr.tier':
+      return 'ppocrv6-small';
     case 'rapid_ocr.models_dir':
       return settings.ocr.rapid_ocr_models_dir || '';
+    case 'rapid_ocr.device':
+      return settings.ocr.rapid_ocr_device || 'cpu';
+    case 'pp_doclayout.tier':
+      return 'pp_doclayout_s';
     case 'pp_doclayout.model_path':
       return settings.ocr.pp_doclayout_model_path || '';
+    case 'pp_doclayout.device':
+      return settings.ocr.pp_doclayout_device || 'cpu';
     case 'baidu_ocr.app_id':
       return settings.ocr.baidu_app_id || '';
     case 'baidu_ocr.api_key':
@@ -664,6 +1048,8 @@ export function getPluginFieldValue(
       return settings.speech.openai_api_key || settings.llm?.api_key || '';
     case 'custom_whisper.endpoint':
       return settings.speech.custom_endpoint || '';
+    case 'custom_whisper.model':
+      return settings.speech.custom_model || 'whisper-large-v3';
     case 'custom_whisper.api_key':
       return settings.speech.openai_api_key || '';
     case 'whistle_speech.models_dir':
@@ -681,15 +1067,46 @@ export function getPluginFieldValue(
       return settings.tts.pocket_tier || '18.2m';
     case 'pocket_tts.models_dir':
       return settings.tts.pocket_models_dir || '';
+    case 'opus_mt_translator.pair':
+      return 'pl-en';
     case 'opus_mt_translator.models_dir':
       return settings.translation.opus_models_dir || '';
+    case 'opus_mt_translator.device':
+      return settings.translation.opus_device || 'cpu';
+    case 'openai_tts.voice':
+      return settings.tts.openai_voice || 'alloy';
     case 'openai_tts.api_key':
       return settings.tts.openai_api_key || settings.llm?.api_key || '';
     case 'custom_http_tts.endpoint':
       return settings.tts.custom_endpoint || '';
+    case 'custom_http_tts.model':
+      return settings.tts.custom_model || 'kokoro';
     default:
       return '';
   }
+}
+
+/**
+ * Resolves the concrete modelId for a plugin's modelRequirement (e.g. tier, voice, or language pair).
+ */
+export function resolvePluginModelId(
+  pluginId: string,
+  descriptor: PluginDescriptor,
+  settings: AppSettings
+): string {
+  const req = descriptor.capabilities?.modelRequirement;
+  if (!req) return '';
+  if (req.modelId === 'dynamic_tier') {
+    const defaultTier = normalizePluginId(pluginId) === 'pocket_tts' ? '18.2m' : 'small';
+    return String(getPluginFieldValue(pluginId, 'tier', settings) || defaultTier);
+  }
+  if (req.modelId === 'dynamic_voice') {
+    return String(getPluginFieldValue(pluginId, 'voice', settings) || 'pl_PL-gosia-medium');
+  }
+  if (req.modelId === 'dynamic_pair') {
+    return String(getPluginFieldValue(pluginId, 'pair', settings) || 'pl-en');
+  }
+  return req.modelId;
 }
 
 /**
@@ -744,16 +1161,28 @@ export function setPluginFieldValue(
       next.ocr = { ...next.ocr, mirage_dll_path: strVal };
       break;
     case 'pp_ocrv6.tier':
-      next.ocr = { ...next.ocr, pp_ocrv6_tier: strVal as 'small' | 'base' };
+      next.ocr = {
+        ...next.ocr,
+        pp_ocrv6_tier: (strVal === 'base' ? 'medium' : strVal) as 'tiny' | 'small' | 'medium',
+      };
       break;
     case 'pp_ocrv6.models_dir':
       next.ocr = { ...next.ocr, pp_ocrv6_models_dir: strVal };
       break;
+    case 'pp_ocrv6.device':
+      next.ocr = { ...next.ocr, pp_ocrv6_device: strVal };
+      break;
     case 'rapid_ocr.models_dir':
       next.ocr = { ...next.ocr, rapid_ocr_models_dir: strVal };
       break;
+    case 'rapid_ocr.device':
+      next.ocr = { ...next.ocr, rapid_ocr_device: strVal };
+      break;
     case 'pp_doclayout.model_path':
       next.ocr = { ...next.ocr, pp_doclayout_model_path: strVal };
+      break;
+    case 'pp_doclayout.device':
+      next.ocr = { ...next.ocr, pp_doclayout_device: strVal };
       break;
     case 'baidu_ocr.app_id':
       next.ocr = { ...next.ocr, baidu_app_id: strVal };
@@ -775,6 +1204,12 @@ export function setPluginFieldValue(
       break;
     case 'custom_whisper.endpoint':
       next.speech = { ...next.speech, custom_endpoint: strVal };
+      break;
+    case 'custom_whisper.model':
+      next.speech = { ...next.speech, custom_model: strVal };
+      break;
+    case 'custom_whisper.api_key':
+      next.speech = { ...next.speech, openai_api_key: strVal };
       break;
     case 'whistle_speech.models_dir':
     case 'whistle_stt.models_dir':
@@ -801,11 +1236,20 @@ export function setPluginFieldValue(
     case 'opus_mt_translator.models_dir':
       next.translation = { ...next.translation, opus_models_dir: strVal };
       break;
+    case 'opus_mt_translator.device':
+      next.translation = { ...next.translation, opus_device: strVal };
+      break;
+    case 'openai_tts.voice':
+      next.tts = { ...next.tts, openai_voice: strVal };
+      break;
     case 'openai_tts.api_key':
       next.tts = { ...next.tts, openai_api_key: strVal };
       break;
     case 'custom_http_tts.endpoint':
       next.tts = { ...next.tts, custom_endpoint: strVal };
+      break;
+    case 'custom_http_tts.model':
+      next.tts = { ...next.tts, custom_model: strVal };
       break;
   }
 
@@ -929,4 +1373,93 @@ export function parsePluginConfigsBackup(
     console.error('Failed to parse plugin configs backup:', err);
   }
   return null;
+}
+
+export interface OcrModelOption {
+  value: string;
+  label: string;
+  hint?: string;
+  badge?: string;
+}
+
+export interface OcrModelConfig {
+  engineId: string;
+  engineTitle: string;
+  fieldId: string;
+  label: string;
+  currentValue: string;
+  options: OcrModelOption[];
+  canDownload: boolean;
+  modelId: string;
+  deviceFieldId?: string;
+  currentDevice?: 'cpu' | 'gpu' | string;
+}
+
+/**
+ * Resolves OCR engine model configuration for direct UI switching from the OCR card.
+ * Returns null if the given engine has no selectable model/tier options.
+ */
+export function getOcrModelConfig(engineId: string, settings: AppSettings): OcrModelConfig | null {
+  const cleanId = normalizePluginId(engineId);
+  const descriptor = getPluginDescriptor(cleanId);
+  if (!descriptor || !descriptor.schema || descriptor.schema.length === 0) {
+    return null;
+  }
+
+  // Find model / tier / variant field
+  const modelField = descriptor.schema.find((f) => {
+    if (f.type !== 'select' || !f.options || f.options.length === 0) return false;
+    const lowerId = f.id.toLowerCase();
+    const lowerLabel = (f.label || '').toLowerCase();
+    return (
+      lowerId === 'tier' ||
+      lowerId === 'model' ||
+      lowerId === 'model_id' ||
+      lowerId === 'model_set' ||
+      lowerId === 'model_variant' ||
+      lowerId.includes('model') ||
+      lowerId.includes('tier') ||
+      lowerLabel.includes('model') ||
+      lowerLabel.includes('wariant')
+    );
+  });
+
+  if (!modelField || !modelField.options || modelField.options.length === 0) {
+    return null;
+  }
+
+  const rawVal = String(
+    getPluginFieldValue(cleanId, modelField.id, settings) ||
+      modelField.defaultValue ||
+      modelField.options[0].value
+  );
+  const currentValue = cleanId === 'pp_ocrv6' && rawVal === 'base' ? 'medium' : rawVal;
+
+  // Find device field (cpu/gpu) if present
+  const deviceField = descriptor.schema.find(
+    (f) => f.id === 'device' && f.type === 'select'
+  );
+  const currentDevice = deviceField
+    ? String(getPluginFieldValue(cleanId, 'device', settings) || deviceField.defaultValue || 'cpu')
+    : undefined;
+
+  const req = descriptor.capabilities?.modelRequirement;
+  const modelId = req ? resolvePluginModelId(cleanId, descriptor, settings) : currentValue;
+
+  return {
+    engineId: cleanId,
+    engineTitle: descriptor.title || cleanId,
+    fieldId: modelField.id,
+    label: modelField.label || 'Wariant modelu',
+    currentValue,
+    options: modelField.options.map((opt) => ({
+      value: opt.value,
+      label: opt.label,
+      hint: opt.hint,
+    })),
+    canDownload: Boolean(req?.canDownload),
+    modelId,
+    deviceFieldId: deviceField?.id,
+    currentDevice,
+  };
 }

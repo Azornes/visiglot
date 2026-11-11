@@ -133,7 +133,16 @@
     "presentation": "Prezentacja",
     "presentationInPlaceOrBubble": "Wklejanie w miejsce tekstu (In-Place) lub pływający dymek HUD",
     "presentationBubbleOnly": "Pływający dymek HUD",
-    "missingBadge": "Brak"
+    "missingBadge": "Brak",
+    "modelVariant": "Wariant modelu",
+    "modelVariantForEngine": "Wariant modelu ({{engine}})",
+    "selectModel": "Wybierz model OCR...",
+    "modelReady": "Gotowy",
+    "needsDownload": "Wymaga pobrania",
+    "downloadModel": "Pobierz",
+    "downloadModelTooltip": "Pobierz wagi wybranego modelu",
+    "hardwareCpuTooltip": "CPU (Wielowątkowy, bezpieczny dla gier — 0% obciążenia karty graficznej)",
+    "hardwareGpuTooltip": "GPU (DirectML — Akceleracja DirectX 12)"
   },
   "subtitles": {
     "title": "Studio napisów",
