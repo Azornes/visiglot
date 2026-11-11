@@ -547,17 +547,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 pl-1">
-            <div className="w-3.5 h-3.5 rounded-full border border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs flex items-center justify-center shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-white" />
-            </div>
-            <ChevronDown
-              size={14}
-              className={`text-[var(--fg-dim)] group-hover:text-[var(--fg)] transition-transform duration-200 shrink-0 ${
-                isOpen ? 'rotate-180 text-[var(--accent)]' : ''
-              }`}
-            />
-          </div>
+          <ChevronDown
+            size={15}
+            className={`text-[var(--fg-dim)] group-hover:text-[var(--fg)] transition-transform duration-200 shrink-0 ${
+              isOpen ? 'rotate-180 text-[var(--accent)]' : ''
+            }`}
+          />
         </button>
       ) : (
         <button
