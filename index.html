@@ -51,6 +51,11 @@
         window.addEventListener('error', (e) => {
           logStage('WINDOW_ERROR', `${e.message} at ${e.filename}:${e.lineno}`);
         });
+
+        window.addEventListener('unhandledrejection', (e) => {
+          const reason = e.reason instanceof Error ? e.reason.message : String(e.reason);
+          logStage('UNHANDLED_REJECTION', reason);
+        });
       })();
 
       try {

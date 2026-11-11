@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -22,6 +22,8 @@ import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types
 import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import { LogViewerModal } from './components/common/LogViewerModal';
+import { AppErrorBoundary } from './components/common/AppErrorBoundary';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import type { OcrItemHistory } from './components/ocr/OcrView';
 import { TopNavigation } from './components/common/TopNavigation';
 import {
@@ -44,11 +46,26 @@ import {
   type TabHistoryState,
 } from './utils/tabHistory';
 
-const OcrView = lazy(() => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })));
-const SubtitleView = lazy(() => import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView })));
-const ChatView = lazy(() => import('./components/chat/ChatView').then((m) => ({ default: m.ChatView })));
-const HistoryView = lazy(() => import('./components/history/HistoryView').then((m) => ({ default: m.HistoryView })));
-const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const OcrView = lazyWithRetry(
+  () => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })),
+  { label: 'OcrView', reloadPath: '/src/components/ocr/OcrView.tsx' }
+);
+const SubtitleView = lazyWithRetry(
+  () => import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView })),
+  { label: 'SubtitleView', reloadPath: '/src/components/subtitles/SubtitleView.tsx' }
+);
+const ChatView = lazyWithRetry(
+  () => import('./components/chat/ChatView').then((m) => ({ default: m.ChatView })),
+  { label: 'ChatView', reloadPath: '/src/components/chat/ChatView.tsx' }
+);
+const HistoryView = lazyWithRetry(
+  () => import('./components/history/HistoryView').then((m) => ({ default: m.HistoryView })),
+  { label: 'HistoryView', reloadPath: '/src/components/history/HistoryView.tsx' }
+);
+const SettingsView = lazyWithRetry(
+  () => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })),
+  { label: 'SettingsView', reloadPath: '/src/components/settings/SettingsView.tsx' }
+);
 import {
   calculateSidebarDragWidth,
   shouldCommitSidebarToggle,
@@ -1104,62 +1121,64 @@ export function App() {
       <div className="main-viewport">
         {/* View Component Content */}
         <main className="flex-1 overflow-hidden flex flex-col relative">
-          <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-            {activeTab === 'ocr' && (
-              <OcrView
-                settings={settings}
-                onUpdateSettings={handleUpdateSettings}
-                onAddHistory={handleAddHistory}
-                onStatusChange={setOcrStatus}
-                initialOcrText={ocrPreloadedText}
-                onClearInitialOcrText={() => setOcrPreloadedText(null)}
-                onShowToast={showToast}
-                onOpenLogViewer={() => {
-                  setIsLogViewerOpen(true);
-                  setLogViewerFilter('all');
-                }}
-              />
-            )}
+          <AppErrorBoundary variant="embedded" resetKey={activeTab}>
+            <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
+              {activeTab === 'ocr' && (
+                <OcrView
+                  settings={settings}
+                  onUpdateSettings={handleUpdateSettings}
+                  onAddHistory={handleAddHistory}
+                  onStatusChange={setOcrStatus}
+                  initialOcrText={ocrPreloadedText}
+                  onClearInitialOcrText={() => setOcrPreloadedText(null)}
+                  onShowToast={showToast}
+                  onOpenLogViewer={() => {
+                    setIsLogViewerOpen(true);
+                    setLogViewerFilter('all');
+                  }}
+                />
+              )}
 
-            {activeTab === 'subtitles' && (
-              <SubtitleView
-                settings={settings}
-                onUpdateSettings={handleUpdateSettings}
-              />
-            )}
+              {activeTab === 'subtitles' && (
+                <SubtitleView
+                  settings={settings}
+                  onUpdateSettings={handleUpdateSettings}
+                />
+              )}
 
-            {activeTab === 'chat' && (
-              <ChatView settings={settings} />
-            )}
+              {activeTab === 'chat' && (
+                <ChatView settings={settings} />
+              )}
 
-            {activeTab === 'history' && (
-              <HistoryView
-                history={history}
-                onClearHistory={handleClearHistory}
-                onDeleteItem={handleDeleteHistoryItem}
-                onDeleteBatchItems={handleDeleteBatchHistoryItems}
-                onSelectForOcr={handleSelectForOcr}
-                onToggleFavorite={handleToggleFavorite}
-                onRestoreItem={handleRestoreHistoryItem}
-                onRestoreBatchItems={handleRestoreBatchHistoryItems}
-              />
-            )}
+              {activeTab === 'history' && (
+                <HistoryView
+                  history={history}
+                  onClearHistory={handleClearHistory}
+                  onDeleteItem={handleDeleteHistoryItem}
+                  onDeleteBatchItems={handleDeleteBatchHistoryItems}
+                  onSelectForOcr={handleSelectForOcr}
+                  onToggleFavorite={handleToggleFavorite}
+                  onRestoreItem={handleRestoreHistoryItem}
+                  onRestoreBatchItems={handleRestoreBatchHistoryItems}
+                />
+              )}
 
-            {activeTab === 'settings' && (
-              <SettingsView
-                settings={settings}
-                onUpdateSettings={handleUpdateSettings}
-                activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
-                pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
-                selectedPluginKey={currentLocation.selectedPluginKey ?? null}
-                onNavigate={handleNavigateSettings}
-                onOpenLogViewer={() => {
-                  setIsLogViewerOpen(true);
-                  setLogViewerFilter('all');
-                }}
-              />
-            )}
-          </Suspense>
+              {activeTab === 'settings' && (
+                <SettingsView
+                  settings={settings}
+                  onUpdateSettings={handleUpdateSettings}
+                  activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
+                  pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
+                  selectedPluginKey={currentLocation.selectedPluginKey ?? null}
+                  onNavigate={handleNavigateSettings}
+                  onOpenLogViewer={() => {
+                    setIsLogViewerOpen(true);
+                    setLogViewerFilter('all');
+                  }}
+                />
+              )}
+            </Suspense>
+          </AppErrorBoundary>
         </main>
       </div>
       </div>

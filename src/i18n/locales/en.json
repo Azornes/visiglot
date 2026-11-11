@@ -597,5 +597,16 @@
     "of": "of",
     "showAllPlugins": "Show all plugins",
     "showOnlyInstalled": "Show only installed plugins"
+  },
+  "errorBoundary": {
+    "title": "Something went wrong while loading the interface",
+    "chunkSubtitle": "A required UI module failed to load. This can happen if the dev server restarted or a cached file became stale.",
+    "runtimeSubtitle": "An unexpected interface error occurred. You can retry rendering or reload the application window.",
+    "retry": "Retry",
+    "reloadApp": "Reload Application",
+    "copyDetails": "Copy Error Details",
+    "copied": "Copied",
+    "closeWindow": "Close window",
+    "technicalDetails": "Technical details"
   }
 }

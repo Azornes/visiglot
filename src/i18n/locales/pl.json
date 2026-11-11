@@ -597,5 +597,16 @@
     "of": "z",
     "showAllPlugins": "Pokaż wszystkie wtyczki",
     "showOnlyInstalled": "Pokaż tylko zainstalowane wtyczki"
+  },
+  "errorBoundary": {
+    "title": "Wystąpił błąd podczas ładowania interfejsu",
+    "chunkSubtitle": "Nie udało się pobrać wymaganego modułu interfejsu. Może się to zdarzyć po restarcie serwera lub przy nieaktualnej pamięci podręcznej.",
+    "runtimeSubtitle": "Wystąpił nieoczekiwany błąd renderowania. Możesz ponowić próbę lub przeładować okno aplikacji.",
+    "retry": "Spróbuj ponownie",
+    "reloadApp": "Przeładuj aplikację",
+    "copyDetails": "Kopiuj szczegóły błędu",
+    "copied": "Skopiowano",
+    "closeWindow": "Zamknij okno",
+    "technicalDetails": "Szczegóły techniczne"
   }
 }
