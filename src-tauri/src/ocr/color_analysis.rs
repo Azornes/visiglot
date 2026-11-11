@@ -436,7 +436,7 @@ pub fn measure_block_typography_from_image(
         // Elements in compact rows/sidebars cannot physically be 26-34px display fonts
         18
     } else {
-        ((avg_ink_h / 0.72).round() as u32).clamp(24, 34)
+        ((avg_ink_h / 0.76).round() as u32).clamp(24, 160)
     };
 
     // Detect Bold font: only for short labels/titles (line_count == 1), NEVER for long prose paragraphs

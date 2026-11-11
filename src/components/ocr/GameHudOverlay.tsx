@@ -450,7 +450,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                 h: line.height,
               };
               const inpaintBounds = line.inpaint_bounds || tight;
-              const glyphHaloShadow = buildGlyphStrokeTextShadow(lineBg);
+              const glyphHaloShadow = buildGlyphStrokeTextShadow(lineBg, solved.fontSizePx);
 
               return (
                 <React.Fragment key={idx}>
@@ -480,9 +480,23 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                     style={{
                       left: `${solved.renderBox.x}px`,
                       top: `${solved.renderBox.y}px`,
-                      width: solved.lines.length === 1 ? 'max-content' : `${solved.renderBox.w}px`,
+                      width:
+                        solved.alignment === 'center' || solved.lines.length > 1
+                          ? `${solved.renderBox.w}px`
+                          : 'max-content',
+                      height: solved.lines.length === 1 ? `${solved.renderBox.h}px` : undefined,
                       maxWidth: `${solved.maxAllowedW}px`,
                       maxHeight: solved.lines.length === 1 ? `${solved.renderBox.h}px` : undefined,
+                      display: solved.lines.length === 1 ? 'flex' : 'block',
+                      alignItems: solved.lines.length === 1 ? 'center' : undefined,
+                      justifyContent:
+                        solved.lines.length === 1
+                          ? solved.alignment === 'center'
+                            ? 'center'
+                            : solved.alignment === 'right'
+                              ? 'flex-end'
+                              : 'flex-start'
+                          : undefined,
                       overflow: 'visible',
                       background: 'transparent',
                       fontFamily: '"Roboto Condensed", "Bahnschrift", "Segoe UI Variable Text", "Arial Narrow", -apple-system, system-ui, sans-serif',
@@ -490,8 +504,9 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                       letterSpacing: `${solved.letterSpacingEm}em`,
                       fontSize: `${solved.fontSizePx}px`,
                       lineHeight: solved.lines.length > 1 ? `${solved.lineHeightPx}px` : 1.0,
-                      fontWeight: lineBold ? 600 : 400,
-                      textAlign: (line.alignment || 'left') as React.CSSProperties['textAlign'],
+                      fontWeight: solved.fontWeight ?? (lineBold ? 600 : 400),
+                      textTransform: solved.isAllCaps ? 'uppercase' : undefined,
+                      textAlign: solved.alignment as React.CSSProperties['textAlign'],
                       WebkitTextStroke: `2.5px ${lineBg}`,
                       paintOrder: 'stroke fill',
                       textShadow: glyphHaloShadow,
