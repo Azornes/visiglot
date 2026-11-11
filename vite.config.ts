@@ -9,6 +9,15 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    warmup: {
+      clientFiles: [
+        './src/main.tsx',
+        './src/App.tsx',
+        './src/components/ocr/OcrView.tsx',
+        './src/windows/GameHudWindow.tsx',
+        './src/windows/QuickPopupWindow.tsx',
+      ],
+    },
     watch: {
       ignored: [
         '**/target/**',
@@ -41,6 +50,7 @@ export default defineConfig({
       '@tauri-apps/api/core',
       '@tauri-apps/api/event',
       '@tauri-apps/api/webviewWindow',
+      '@tauri-apps/api/window',
       '@tauri-apps/plugin-dialog',
       '@tauri-apps/plugin-shell',
       '@tauri-apps/plugin-fs',

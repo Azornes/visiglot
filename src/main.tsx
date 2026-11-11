@@ -1,7 +1,9 @@
-import { StrictMode, lazy, Suspense } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './i18n'
+import { lazyWithRetry } from './utils/lazyWithRetry'
+import { AppErrorBoundary } from './components/common/AppErrorBoundary'
 
 const logStage = (stage: string, detail?: string) => {
   if (typeof window !== 'undefined' && (window as unknown as { __logStage?: (s: string, d?: string) => void }).__logStage) {
@@ -11,15 +13,31 @@ const logStage = (stage: string, detail?: string) => {
 
 logStage('MAIN_TSX_EVALUATED', 'Module imported and evaluating');
 
-const App = lazy(() => {
-  logStage('LAZY_APP_IMPORT_START', 'App.tsx dynamic import requested');
-  return import('./App.tsx').then((m) => {
-    logStage('LAZY_APP_IMPORT_DONE', 'App.tsx dynamic import resolved');
-    return m;
-  });
-})
-const QuickPopupWindow = lazy(() => import('./windows/QuickPopupWindow.tsx').then(m => ({ default: m.QuickPopupWindow })))
-const GameHudWindow = lazy(() => import('./windows/GameHudWindow.tsx').then(m => ({ default: m.GameHudWindow })))
+const App = lazyWithRetry(
+  () => {
+    logStage('LAZY_APP_IMPORT_START', 'App.tsx dynamic import requested');
+    return import('./App.tsx').then((m) => {
+      logStage('LAZY_APP_IMPORT_DONE', 'App.tsx dynamic import resolved');
+      return m;
+    });
+  },
+  {
+    label: 'App',
+    reloadPath: '/src/App.tsx',
+    onRetry: (attempt, error) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      logStage('LAZY_APP_IMPORT_RETRY', `Attempt ${attempt}: ${msg}`);
+    },
+  }
+)
+const QuickPopupWindow = lazyWithRetry(
+  () => import('./windows/QuickPopupWindow.tsx').then(m => ({ default: m.QuickPopupWindow })),
+  { label: 'QuickPopupWindow', reloadPath: '/src/windows/QuickPopupWindow.tsx' }
+)
+const GameHudWindow = lazyWithRetry(
+  () => import('./windows/GameHudWindow.tsx').then(m => ({ default: m.GameHudWindow })),
+  { label: 'GameHudWindow', reloadPath: '/src/windows/GameHudWindow.tsx' }
+)
 
 export function RootRouter() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -27,22 +45,28 @@ export function RootRouter() {
 
   if (windowParam === 'quick-popup') {
     return (
-      <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
-        <QuickPopupWindow />
-      </Suspense>
+      <AppErrorBoundary variant="silent">
+        <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
+          <QuickPopupWindow />
+        </Suspense>
+      </AppErrorBoundary>
     );
   }
   if (windowParam === 'game-hud') {
     return (
-      <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
-        <GameHudWindow />
-      </Suspense>
+      <AppErrorBoundary variant="silent">
+        <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
+          <GameHudWindow />
+        </Suspense>
+      </AppErrorBoundary>
     );
   }
   return (
-    <Suspense fallback={<div className="w-full h-screen bg-[#191918]" />}>
-      <App />
-    </Suspense>
+    <AppErrorBoundary variant="fullscreen">
+      <Suspense fallback={<div className="w-full h-screen bg-[var(--bg,#191918)]" />}>
+        <App />
+      </Suspense>
+    </AppErrorBoundary>
   );
 }
 

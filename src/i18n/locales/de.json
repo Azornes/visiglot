@@ -597,5 +597,16 @@
     "of": "von",
     "showAllPlugins": "Alle Plugins anzeigen",
     "showOnlyInstalled": "Nur installierte Plugins anzeigen"
+  },
+  "errorBoundary": {
+    "title": "Beim Laden der Oberfläche ist ein Fehler aufgetreten",
+    "chunkSubtitle": "Ein erforderliches UI-Modul konnte nicht geladen werden. Dies kann nach einem Server-Neustart oder durch veraltete Cache-Daten auftreten.",
+    "runtimeSubtitle": "Ein unerwarteter Fehler ist aufgetreten. Du kannst den Vorgang wiederholen oder das Anwendungsfenster neu laden.",
+    "retry": "Erneut versuchen",
+    "reloadApp": "Anwendung neu laden",
+    "copyDetails": "Fehlerdetails kopieren",
+    "copied": "Kopiert",
+    "closeWindow": "Fenster schließen",
+    "technicalDetails": "Technische Details"
   }
 }
