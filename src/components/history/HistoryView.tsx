@@ -605,8 +605,8 @@ export const HistoryView = ({
   return (
     <div className="flex flex-col h-full p-3 md:p-5 gap-3 overflow-hidden relative">
       {/* Top Header Card - Exact .dense-card Standard */}
-      <div className="dense-card flex-none border border-[var(--border)] bg-[var(--bg)] rounded-xl shadow-xs">
-        <div className="dense-card-header !bg-[var(--panel)] flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+      <div className="dense-card flex-none border border-[var(--border)] rounded-xl shadow-xs">
+        <div className="dense-card-header flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
           {/* Title & Count Badge */}
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shadow-xs">

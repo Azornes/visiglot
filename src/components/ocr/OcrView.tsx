@@ -2166,7 +2166,7 @@ export const OcrView = ({
                 </button>
 
                 {settings.translation.game_mode && (
-                  <div className="inline-flex p-0.2 rounded bg-[var(--panel)] border border-[var(--border)] text-[9px] ml-0.5">
+                  <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[9px] ml-0.5">
                     <button
                       type="button"
                       title={t('tooltips.inPlaceOcrRequires')}
