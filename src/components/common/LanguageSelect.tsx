@@ -69,7 +69,7 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
       options={options}
       disabled={disabled}
       className={`min-w-0 ${className}`}
-      buttonClassName={`py-1.5 ${selectClassName}`}
+      buttonClassName={`h-[36px] min-h-[36px] ${selectClassName}`.trim()}
       placeholder="Wybierz język..."
       searchPlaceholder="Szukaj języka (np. pol, en, chi, ja)..."
     />

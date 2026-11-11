@@ -600,7 +600,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               ? `${selectedOption.label}${selectedOption.badge ? ` [${selectedOption.badge}]` : ''}${selectedOption.description ? ` - ${selectedOption.description}` : ''}`
               : placeholder
           }
-          className={`group w-full flex items-center justify-between gap-2.5 px-3 py-2 min-h-[42px] rounded-lg border text-left transition-all select-none ${
+          className={`group w-full flex items-center justify-between gap-2 px-2.5 min-h-[36px] h-[36px] rounded-lg border text-left transition-all select-none ${
             isOpen
               ? 'border-[var(--accent)]/70 ring-1 ring-[var(--accent)]/25 bg-[var(--control-bg)]/80 text-[var(--fg-heading)] shadow-xs'
               : 'border-[var(--border)] hover:border-[var(--border-strong)] bg-[var(--control-bg)]/40 hover:bg-[var(--panel-hover)]/70 text-[var(--fg)]'
@@ -609,11 +609,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {isMulti ? (
               <>
-                <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] shadow-xs overflow-hidden">
-                  <Layers size={14} />
+                <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] shadow-xs overflow-hidden">
+                  <Layers size={13} />
                 </div>
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-[13px] font-semibold text-[var(--fg-heading)] truncate">
+                  <span className="text-xs font-semibold text-[var(--fg-heading)] truncate">
                     Multi ({selectedValues?.length || 0})
                   </span>
                   <span className="text-xs text-[var(--fg-dim)] truncate">
@@ -623,15 +623,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               </>
             ) : selectedOption ? (
               <>
-                <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)] shadow-xs overflow-hidden">
+                <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 bg-[var(--bg)] border border-[var(--border)] shadow-xs overflow-hidden">
                   {selectedOption.icon ? (
                     selectedOption.icon
                   ) : (
-                    <EngineIcon id={selectedOption.iconId || selectedOption.value} size={15} />
+                    <EngineIcon id={selectedOption.iconId || selectedOption.value} size={14} />
                   )}
                 </div>
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-[13px] font-semibold text-[var(--fg-heading)] truncate">
+                  <span className="text-xs font-semibold text-[var(--fg-heading)] truncate">
                     {selectedOption.label}
                   </span>
                   {selectedOption.badges && selectedOption.badges.length > 0 ? (
@@ -665,7 +665,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           </div>
 
           <ChevronDown
-            size={15}
+            size={13}
             className={`text-[var(--fg-dim)] transition-transform duration-200 shrink-0 group-hover:text-[var(--fg)] ${
               isOpen ? 'rotate-180 text-[var(--accent)]' : ''
             }`}
