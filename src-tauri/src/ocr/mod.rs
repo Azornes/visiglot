@@ -107,6 +107,24 @@ impl OcrEngineManager {
             }
         }
 
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("capture2text_ocr") {
+            for key in &["executable_path", "exe_path", "capture2text_exe_path"] {
+                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.capture2text_exe_path = p.to_string();
+                    break;
+                }
+            }
+        }
+
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("tesseract_ocr") {
+            for key in &["executable_path", "exe_path", "tesseract_exe_path"] {
+                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.tesseract_exe_path = p.to_string();
+                    break;
+                }
+            }
+        }
+
         let global_dir = app_settings.global_models_dir.trim();
         if !global_dir.is_empty() {
             if ocr.pp_ocrv6_models_dir.trim().is_empty() {
@@ -119,6 +137,31 @@ impl OcrEngineManager {
                 let candidate = std::path::PathBuf::from(global_dir).join("rapid_ocr");
                 if candidate.exists() {
                     ocr.rapid_ocr_models_dir = candidate.to_string_lossy().to_string();
+                }
+            }
+        }
+
+        if ocr.capture2text_exe_path.trim().is_empty() {
+            for candidate in [
+                "src-tauri/models/capture2text/Capture2Text_CLI.exe",
+                "models/capture2text/Capture2Text_CLI.exe",
+                "../models/capture2text/Capture2Text_CLI.exe",
+            ] {
+                if std::path::Path::new(candidate).is_file() {
+                    ocr.capture2text_exe_path = candidate.to_string();
+                    break;
+                }
+            }
+            if ocr.capture2text_exe_path.trim().is_empty()
+                && let Some(local_data) = dirs::data_local_dir()
+            {
+                let p = local_data
+                    .join("visiglot")
+                    .join("models")
+                    .join("capture2text")
+                    .join("Capture2Text_CLI.exe");
+                if p.is_file() {
+                    ocr.capture2text_exe_path = p.to_string_lossy().to_string();
                 }
             }
         }
@@ -427,5 +470,22 @@ mod tests {
 
         assert_eq!(resolved.pp_ocrv6_tier, "medium");
         assert_eq!(resolved.pp_ocrv6_models_dir, pp_dir.to_string_lossy().to_string());
+    }
+
+    #[test]
+    fn test_effective_ocr_settings_resolves_capture2text_and_tesseract_plugin_configs() {
+        let mut app_settings = crate::config::AppSettings::default();
+        app_settings.plugin_configs.insert(
+            "capture2text_ocr".to_string(),
+            serde_json::json!({ "executable_path": "C:\\Tools\\Capture2Text_CLI.exe" }),
+        );
+        app_settings.plugin_configs.insert(
+            "tesseract_ocr".to_string(),
+            serde_json::json!({ "executable_path": "C:\\Tools\\tesseract.exe" }),
+        );
+
+        let resolved = OcrEngineManager::effective_ocr_settings(&app_settings);
+        assert_eq!(resolved.capture2text_exe_path, "C:\\Tools\\Capture2Text_CLI.exe");
+        assert_eq!(resolved.tesseract_exe_path, "C:\\Tools\\tesseract.exe");
     }
 }
