@@ -155,4 +155,43 @@ test('user PC live measurement dynamically promotes a pending engine to tested=t
 
   const summary = runLocalBenchmarkSuite('GoogleFree');
   assert.ok(summary.totalScenesEvaluated >= VISUAL_BENCHMARK_SCENES.length);
+  assert.equal(VISUAL_BENCHMARK_SCENES.length, 12);
+  assert.equal(TRANSLATION_BENCHMARK_CORPUS.length, 24);
 });
+
+test('expanded 24-sample corpus covers 8 domains (3 samples each) and 9 source languages with real measured outputs', () => {
+  assert.equal(TRANSLATION_BENCHMARK_CORPUS.length, 24);
+  assert.equal(VISUAL_BENCHMARK_SCENES.length, 12);
+
+  const domains = new Map<string, number>();
+  const langs = new Set<string>();
+  for (const sample of TRANSLATION_BENCHMARK_CORPUS) {
+    domains.set(sample.domain, (domains.get(sample.domain) ?? 0) + 1);
+    langs.add(sample.sourceLang);
+    assert.ok(
+      Object.keys(sample.engineOutputs).length >= 7,
+      `Sample ${sample.id} must have real measured outputs from live engines`
+    );
+  }
+
+  assert.equal(domains.size, 8);
+  for (const [domain, count] of domains.entries()) {
+    assert.equal(count, 3, `Domain ${domain} must have 3 diverse samples`);
+  }
+  assert.equal(langs.size, 9, 'Corpus must cover 9 source languages (EN, DE, FR, JA, ZH, KO, RU, UK, AR)');
+
+  // Verify new scenes 9-12 evaluate cleanly through solveBlockLayout & ghosting detector
+  for (const sceneId of [
+    'scene_arpg_loot_drops',
+    'scene_manhwa_system_window',
+    'scene_fps_tactical_hud',
+    'scene_table_patch_notes',
+  ]) {
+    const scene = VISUAL_BENCHMARK_SCENES.find((s) => s.id === sceneId)!;
+    assert.ok(scene, `Scene ${sceneId} must exist`);
+    const ev = evaluateOverlayAndGhosting(scene, 'ocr_space', 'modernmt', 0);
+    assert.equal(ev.blocks.length, scene.blocks.length);
+    assert.ok(ev.overallVisualScore > 0);
+  }
+});
+
