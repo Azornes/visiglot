@@ -30,6 +30,10 @@ import {
   Download,
   Upload,
   FlaskConical,
+  ShieldAlert,
+  Hourglass,
+  Bug,
+  Copy,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
@@ -54,6 +58,9 @@ import {
   exportAllMeasuredBenchmarksJson,
   getMergedEmpiricalStore,
   isBenchmarkConfigError,
+  classifyBenchmarkError,
+  type BenchmarkErrorCategory,
+  type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
   type LiveBenchmarkRunSummary,
   type OcrEngineBenchmarkProfile,
@@ -75,6 +82,7 @@ export interface BenchmarkViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onNavigateSettings?: () => void;
 }
 
 type BenchmarkSubTab = 'advisor' | 'charts' | 'inspector' | 'runner';
@@ -84,6 +92,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   settings,
   onUpdateSettings,
   onShowToast,
+  onNavigateSettings,
 }) => {
   const { t } = useTranslation();
 
@@ -104,10 +113,20 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [selectedUseCaseId, setSelectedUseCaseId] =
     useState<BenchmarkUseCaseId>('inplace_game_hud');
 
+  // Tab 1: Category filter and search query for pending OCR engines
+  const [ocrPendingFilter, setOcrPendingFilter] = useState<'all' | BenchmarkErrorCategory>('all');
+  const [ocrSearchQuery, setOcrSearchQuery] = useState('');
+
+  // Tab 1: Category filter and search query for pending Translator engines
+  const [translatorPendingFilter, setTranslatorPendingFilter] = useState<'all' | BenchmarkErrorCategory>('all');
+  const [translatorSearchQuery, setTranslatorSearchQuery] = useState('');
+
   // Charts & Matrix states
   const [matrixMode, setMatrixMode] = useState<MatrixDomainMode>('translator');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'tested' | 'pending'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'tested' | 'pending' | 'failed' | 'missing_config' | 'cloudflare_captcha' | 'rate_limit' | 'script_bug'
+  >('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortColumn, setSortColumn] = useState<string>('overallScore');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
@@ -187,6 +206,82 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     () => getTopEnginesForUseCase(selectedUseCaseId),
     [selectedUseCaseId, catalogRevision]
   );
+
+  // Memoized categorized OCR pending items with diagnosis & counts
+  const ocrPendingCategorized = useMemo(() => {
+    return useCaseRanking.ocrPending.map((eng) => {
+      const classification =
+        eng.errorClassification ||
+        classifyBenchmarkError(eng.pendingReason, eng.failedOnUserPc);
+      return {
+        engine: eng,
+        classification,
+      };
+    });
+  }, [useCaseRanking.ocrPending]);
+
+  const ocrCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: ocrPendingCategorized.length };
+    for (const item of ocrPendingCategorized) {
+      const cat = item.classification.category;
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [ocrPendingCategorized]);
+
+  const filteredOcrPending = useMemo(() => {
+    return ocrPendingCategorized.filter(({ engine, classification }) => {
+      if (ocrPendingFilter !== 'all' && classification.category !== ocrPendingFilter) {
+        return false;
+      }
+      if (ocrSearchQuery.trim()) {
+        const q = ocrSearchQuery.toLowerCase();
+        const matchName = engine.name.toLowerCase().includes(q);
+        const matchReason = (engine.pendingReason || '').toLowerCase().includes(q);
+        const matchCat = classification.label.toLowerCase().includes(q);
+        if (!matchName && !matchReason && !matchCat) return false;
+      }
+      return true;
+    });
+  }, [ocrPendingCategorized, ocrPendingFilter, ocrSearchQuery]);
+
+  // Memoized categorized Translator pending items with diagnosis & counts
+  const translatorPendingCategorized = useMemo(() => {
+    return useCaseRanking.translatorPending.map((eng) => {
+      const classification =
+        eng.errorClassification ||
+        classifyBenchmarkError(eng.pendingReason, eng.failedOnUserPc);
+      return {
+        engine: eng,
+        classification,
+      };
+    });
+  }, [useCaseRanking.translatorPending]);
+
+  const translatorCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: translatorPendingCategorized.length };
+    for (const item of translatorPendingCategorized) {
+      const cat = item.classification.category;
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [translatorPendingCategorized]);
+
+  const filteredTranslatorPending = useMemo(() => {
+    return translatorPendingCategorized.filter(({ engine, classification }) => {
+      if (translatorPendingFilter !== 'all' && classification.category !== translatorPendingFilter) {
+        return false;
+      }
+      if (translatorSearchQuery.trim()) {
+        const q = translatorSearchQuery.toLowerCase();
+        const matchName = engine.name.toLowerCase().includes(q);
+        const matchReason = (engine.pendingReason || '').toLowerCase().includes(q);
+        const matchCat = classification.label.toLowerCase().includes(q);
+        if (!matchName && !matchReason && !matchCat) return false;
+      }
+      return true;
+    });
+  }, [translatorPendingCategorized, translatorPendingFilter, translatorSearchQuery]);
 
   const selectedScene = useMemo(
     () =>
@@ -669,7 +764,28 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return OCR_ENGINE_BENCHMARKS.filter((e) => {
       if (categoryFilter !== 'all' && e.category !== categoryFilter) return false;
       if (statusFilter === 'tested' && !e.tested) return false;
-      if (statusFilter === 'pending' && e.tested) return false;
+      if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
+      if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
+      if (
+        statusFilter === 'missing_config' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'missing_config')
+      )
+        return false;
+      if (
+        statusFilter === 'cloudflare_captcha' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'cloudflare_captcha')
+      )
+        return false;
+      if (
+        statusFilter === 'rate_limit' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'rate_limit')
+      )
+        return false;
+      if (
+        statusFilter === 'script_bug' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'script_bug')
+      )
+        return false;
       if (q && !e.name.toLowerCase().includes(q) && !e.id.toLowerCase().includes(q))
         return false;
       return true;
@@ -694,7 +810,28 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => {
       if (categoryFilter !== 'all' && e.category !== categoryFilter) return false;
       if (statusFilter === 'tested' && !e.tested) return false;
-      if (statusFilter === 'pending' && e.tested) return false;
+      if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
+      if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
+      if (
+        statusFilter === 'missing_config' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'missing_config')
+      )
+        return false;
+      if (
+        statusFilter === 'cloudflare_captcha' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'cloudflare_captcha')
+      )
+        return false;
+      if (
+        statusFilter === 'rate_limit' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'rate_limit')
+      )
+        return false;
+      if (
+        statusFilter === 'script_bug' &&
+        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'script_bug')
+      )
+        return false;
       if (
         q &&
         !e.name.toLowerCase().includes(q) &&
@@ -725,39 +862,257 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     failedOnUserPc?: boolean;
     pendingReason?: string | null;
   }) => {
-    const needsConfig = Boolean(engine.failedOnUserPc && isBenchmarkConfigError(engine.pendingReason));
-    if (!engine.failedOnUserPc) {
+    const classification = classifyBenchmarkError(engine.pendingReason, engine.failedOnUserPc);
+    if (!engine.failedOnUserPc && classification.category === 'pending') {
       return (
         <div
           className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1"
           title={engine.pendingReason || ''}
         >
-          <Clock size={13} className="shrink-0" />
+          <Clock size={13} className="shrink-0 text-amber-400" />
           <span className="font-semibold shrink-0">Oczekuje na przetestowanie:</span>
-          <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason}</span>
+          <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason || classification.description}</span>
         </div>
       );
     }
-    if (needsConfig) {
-      return (
-        <div
-          className="flex items-center gap-2 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1"
-          title={engine.pendingReason || ''}
-        >
-          <KeyRound size={13} className="shrink-0" />
-          <span className="font-semibold shrink-0">Wymaga konfiguracji:</span>
-          <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason}</span>
-        </div>
-      );
-    }
+
     return (
       <div
-        className="flex items-center gap-2 text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1"
+        className={`flex items-center gap-2 text-[11px] rounded-lg px-2.5 py-1 ${classification.bgClass} border ${classification.borderClass} ${classification.colorClass}`}
         title={engine.pendingReason || ''}
       >
-        <AlertCircle size={13} className="shrink-0" />
-        <span className="font-semibold shrink-0">Błąd testu na PC:</span>
-        <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason}</span>
+        {classification.iconName === 'key' && <KeyRound size={13} className="shrink-0" />}
+        {classification.iconName === 'shield' && <ShieldAlert size={13} className="shrink-0" />}
+        {classification.iconName === 'hourglass' && <Hourglass size={13} className="shrink-0" />}
+        {classification.iconName === 'bug' && <Bug size={13} className="shrink-0" />}
+        {classification.iconName === 'alert' && <AlertCircle size={13} className="shrink-0" />}
+        {classification.iconName === 'clock' && <Clock size={13} className="shrink-0" />}
+        <span className="font-semibold shrink-0">{classification.badgeLabel}:</span>
+        <span className="text-[var(--fg)] truncate font-medium">{classification.shortHint}</span>
+        {engine.pendingReason && (
+          <span className="text-[var(--fg-dim)] font-mono text-[10px] truncate max-w-[280px]">
+            ({engine.pendingReason})
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderPendingFilterBar = (
+    activeFilter: 'all' | BenchmarkErrorCategory,
+    onSelectFilter: (cat: 'all' | BenchmarkErrorCategory) => void,
+    searchVal: string,
+    onSearchChange: (val: string) => void,
+    counts: Record<string, number>,
+    totalCount: number
+  ) => {
+    const filterChips: Array<{
+      id: 'all' | BenchmarkErrorCategory;
+      label: string;
+      icon: React.ReactNode;
+      activeClass: string;
+    }> = [
+      {
+        id: 'all',
+        label: t('benchmarks.filterAll', { defaultValue: 'Wszystkie' }),
+        icon: null,
+        activeClass: 'bg-[var(--accent)] text-white border-[var(--accent)]',
+      },
+      {
+        id: 'missing_config',
+        label: t('benchmarks.filterConfig', { defaultValue: 'Wymaga konfiguracji / klucza' }),
+        icon: <KeyRound size={11} />,
+        activeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
+      },
+      {
+        id: 'cloudflare_captcha',
+        label: t('benchmarks.filterCloudflare', { defaultValue: 'Cloudflare / CAPTCHA' }),
+        icon: <ShieldAlert size={11} />,
+        activeClass: 'bg-purple-500/20 text-purple-300 border-purple-500/50',
+      },
+      {
+        id: 'rate_limit',
+        label: t('benchmarks.filterRateLimit', { defaultValue: 'Limit zapytań (429)' }),
+        icon: <Hourglass size={11} />,
+        activeClass: 'bg-orange-500/20 text-orange-300 border-orange-500/50',
+      },
+      {
+        id: 'script_bug',
+        label: t('benchmarks.filterScriptBug', { defaultValue: 'Błąd skryptu (Do poprawy)' }),
+        icon: <Bug size={11} />,
+        activeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
+      },
+      {
+        id: 'runtime_error',
+        label: t('benchmarks.filterRuntime', { defaultValue: 'Błąd wykonania' }),
+        icon: <AlertCircle size={11} />,
+        activeClass: 'bg-red-500/20 text-red-300 border-red-500/50',
+      },
+      {
+        id: 'pending',
+        label: t('benchmarks.filterPending', { defaultValue: 'Oczekujące na test' }),
+        icon: <Clock size={11} />,
+        activeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
+      },
+    ];
+
+    return (
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {filterChips
+            .filter((chip) => chip.id === 'all' || (counts[chip.id] || 0) > 0)
+            .map((chip) => {
+              const isActive = activeFilter === chip.id;
+              const count = chip.id === 'all' ? totalCount : counts[chip.id] || 0;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => onSelectFilter(chip.id)}
+                  className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
+                    isActive
+                      ? chip.activeClass
+                      : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {chip.icon}
+                  <span>{chip.label}</span>
+                  <span
+                    className={`px-1 py-0.2 rounded-full font-mono text-[9px] ${
+                      isActive ? 'bg-black/30 text-white' : 'bg-[var(--panel)] text-[var(--fg-dim)]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+
+        <div className="relative shrink-0">
+          <Search
+            size={11}
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+          />
+          <input
+            type="text"
+            value={searchVal}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={t('benchmarks.filterErrorsPlaceholder', {
+              defaultValue: 'Filtruj błędy...',
+            })}
+            aria-label="Filtruj listę silników"
+            className="pl-6 pr-2 py-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] w-36"
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const renderPendingEngineCard = (
+    engine: OcrEngineBenchmarkProfile | TranslatorEngineBenchmarkProfile,
+    classification: BenchmarkErrorClassification,
+    onTest: () => void,
+    testBtnLabel: string
+  ) => {
+    return (
+      <div
+        key={engine.id}
+        className={`p-2.5 rounded-xl border flex flex-col justify-between gap-2 transition-all ${
+          engine.failedOnUserPc
+            ? `${classification.bgClass} ${classification.borderClass}`
+            : 'bg-[var(--control-bg)]/40 border-dashed border-[var(--border)]'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <EngineIcon id={engine.id} size={16} />
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[12px] font-bold text-[var(--fg-heading)] truncate">
+                  {engine.name}
+                </span>
+                <span
+                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1 shrink-0 ${classification.badgeClass}`}
+                  title={classification.label}
+                >
+                  {classification.iconName === 'key' && <KeyRound size={10} />}
+                  {classification.iconName === 'shield' && <ShieldAlert size={10} />}
+                  {classification.iconName === 'hourglass' && <Hourglass size={10} />}
+                  {classification.iconName === 'bug' && <Bug size={10} />}
+                  {classification.iconName === 'alert' && <AlertCircle size={10} />}
+                  {classification.iconName === 'clock' && <Clock size={10} />}
+                  <span>{classification.badgeLabel}</span>
+                </span>
+              </div>
+              <span className="text-[10px] text-[var(--fg-dim)] leading-tight">
+                {classification.shortHint}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {classification.category === 'missing_config' && onNavigateSettings && (
+              <button
+                type="button"
+                onClick={onNavigateSettings}
+                className="px-2 py-1 rounded bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-amber-500/40 text-amber-300 text-[9.5px] font-bold transition-colors cursor-pointer"
+                title="Przejdź do Ustawień, aby skonfigurować klucz API lub ścieżkę"
+              >
+                {t('benchmarks.goToSettings', { defaultValue: 'Ustawienia' })}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={Boolean(testingEngineId) || isBatchRunning}
+              onClick={onTest}
+              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+            >
+              {testingEngineId === engine.id ? 'Testowanie...' : testBtnLabel}
+            </button>
+          </div>
+        </div>
+
+        {engine.failedOnUserPc && (
+          <div className="text-[10.5px] text-[var(--fg)] bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2 flex flex-col gap-1">
+            <div className="flex items-start gap-1.5">
+              <span className="font-bold text-[var(--fg-heading)] shrink-0">
+                {t('benchmarks.diagnosis', { defaultValue: 'Diagnoza:' })}
+              </span>
+              <span className="leading-snug text-[var(--fg)]">{classification.actionHint}</span>
+            </div>
+            {engine.pendingReason && (
+              <div className="mt-0.5 pt-1 border-t border-[var(--border)]/40 flex items-center justify-between gap-2">
+                <span
+                  className="text-[9px] font-mono text-[var(--fg-dim)] truncate select-text"
+                  title={engine.pendingReason}
+                >
+                  {engine.pendingReason}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(engine.pendingReason || '');
+                    onShowToast?.(
+                      t('benchmarks.errorCopied', { defaultValue: 'Skopiowano treść błędu do schowka' }),
+                      'info'
+                    );
+                  }}
+                  className="text-[9px] text-[var(--fg-dim)] hover:text-[var(--fg)] shrink-0 px-1 py-0.5 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] cursor-pointer"
+                  title={t('benchmarks.copyError', { defaultValue: 'Kopiuj błąd' })}
+                >
+                  <Copy size={10} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!engine.failedOnUserPc && engine.pendingReason && (
+          <p className="text-[10px] text-[var(--fg-dim)] leading-snug line-clamp-2" title={engine.pendingReason}>
+            {engine.pendingReason}
+          </p>
+        )}
       </div>
     );
   };
@@ -1294,60 +1649,50 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 })}
 
                 {/* Pending OCR Engines Box */}
-                <div className="mt-2 pt-2 border-t border-[var(--border)] flex flex-col gap-2">
+                <div className="mt-2 pt-2 border-t border-[var(--border)] flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
                       Silniki OCR oczekujące na przetestowanie na Twoim PC ({useCaseRanking.ocrPending.length})
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {useCaseRanking.ocrPending.map((eng) => (
-                      <div
-                        key={eng.id}
-                        className="p-2.5 rounded-lg bg-[var(--control-bg)]/40 border border-dashed border-[var(--border)] flex flex-col justify-between gap-2"
+
+                  {renderPendingFilterBar(
+                    ocrPendingFilter,
+                    setOcrPendingFilter,
+                    ocrSearchQuery,
+                    setOcrSearchQuery,
+                    ocrCategoryCounts,
+                    useCaseRanking.ocrPending.length
+                  )}
+
+                  {filteredOcrPending.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
+                      <span className="text-[11px] text-[var(--fg-dim)]">
+                        Brak silników OCR w wybranej kategorii filtra.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOcrPendingFilter('all');
+                          setOcrSearchQuery('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <EngineIcon id={eng.id} size={15} />
-                            <div className="flex flex-col min-w-0">
-                              <span className="text-[11.5px] font-bold text-[var(--fg-heading)] truncate">
-                                {eng.name}
-                              </span>
-                              <span
-                                className={`text-[9.5px] font-mono ${
-                                  eng.failedOnUserPc
-                                    ? isBenchmarkConfigError(eng.pendingReason)
-                                      ? 'text-amber-300'
-                                      : 'text-rose-400'
-                                    : 'text-amber-400'
-                                }`}
-                              >
-                                {eng.failedOnUserPc
-                                  ? isBenchmarkConfigError(eng.pendingReason)
-                                    ? 'Wymaga konfiguracji'
-                                    : 'Błąd testu na PC'
-                                  : 'Oczekuje na przetestowanie'}
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={Boolean(testingEngineId) || isBatchRunning}
-                            onClick={() => handleTestSingleOcr(eng.id)}
-                            className="px-2 py-1 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10px] font-bold transition-colors cursor-pointer shrink-0"
-                          >
-                            Testuj na PC
-                          </button>
-                        </div>
-                        <p
-                          className="text-[10px] text-[var(--fg-dim)] leading-snug line-clamp-2"
-                          title={eng.pendingReason || ''}
-                        >
-                          {eng.pendingReason}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
+                        Pokaż wszystkie ({useCaseRanking.ocrPending.length})
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto pr-1">
+                      {filteredOcrPending.map(({ engine, classification }) =>
+                        renderPendingEngineCard(
+                          engine,
+                          classification,
+                          () => handleTestSingleOcr(engine.id),
+                          'Testuj na PC'
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1448,41 +1793,48 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 })}
 
                 {/* Pending Translators Summary */}
-                <div className="mt-2 pt-2 border-t border-[var(--border)] flex flex-col gap-2">
+                <div className="mt-2 pt-2 border-t border-[var(--border)] flex flex-col gap-2.5">
                   <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
                     Tłumacze oczekujący na przetestowanie na Twoim PC ({useCaseRanking.translatorPending.length})
                   </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[240px] overflow-y-auto pr-1">
-                    {useCaseRanking.translatorPending.map((eng) => (
-                      <div
-                        key={eng.id}
-                        className="p-2 rounded-lg bg-[var(--control-bg)]/40 border border-dashed border-[var(--border)] flex flex-col justify-between gap-1.5"
+
+                  {renderPendingFilterBar(
+                    translatorPendingFilter,
+                    setTranslatorPendingFilter,
+                    translatorSearchQuery,
+                    setTranslatorSearchQuery,
+                    translatorCategoryCounts,
+                    useCaseRanking.translatorPending.length
+                  )}
+
+                  {filteredTranslatorPending.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
+                      <span className="text-[11px] text-[var(--fg-dim)]">
+                        Brak silników tłumaczy w wybranej kategorii filtra.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTranslatorPendingFilter('all');
+                          setTranslatorSearchQuery('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
                       >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <EngineIcon id={eng.id} size={14} />
-                            <span className="text-[11px] font-bold text-[var(--fg-heading)] truncate">
-                              {eng.name}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={Boolean(testingEngineId) || isBatchRunning}
-                            onClick={() => handleTestSingleTranslator(eng.id)}
-                            className="px-2 py-0.5 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[9.5px] font-bold transition-colors cursor-pointer shrink-0"
-                          >
-                            Testuj
-                          </button>
-                        </div>
-                        <span
-                          className="text-[9.5px] text-[var(--fg-dim)] line-clamp-2"
-                          title={eng.pendingReason || ''}
-                        >
-                          {eng.pendingReason}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                        Pokaż wszystkie ({useCaseRanking.translatorPending.length})
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto pr-1">
+                      {filteredTranslatorPending.map(({ engine, classification }) =>
+                        renderPendingEngineCard(
+                          engine,
+                          classification,
+                          () => handleTestSingleTranslator(engine.id),
+                          'Testuj'
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1543,9 +1895,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
-                  { id: 'all', label: 'Wszystkie' },
+                  { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'Wszystkie' }) },
                   { id: 'tested', label: '✓ Przetestowane' },
-                  { id: 'pending', label: '⏳ Oczekujące na test' },
+                  { id: 'failed', label: t('benchmarks.filterFailed', { defaultValue: '⚠️ Wszystkie z błędami' }) },
+                  { id: 'missing_config', label: t('benchmarks.filterConfig', { defaultValue: '🔑 Wymaga konfiguracji' }) },
+                  { id: 'cloudflare_captcha', label: t('benchmarks.filterCloudflare', { defaultValue: '🛡️ Cloudflare / CAPTCHA' }) },
+                  { id: 'script_bug', label: t('benchmarks.filterScriptBug', { defaultValue: '🐛 Błąd skryptu (Do poprawy)' }) },
+                  { id: 'pending', label: t('benchmarks.filterPending', { defaultValue: '⏳ Czysto oczekujące' }) },
                 ] as const
               ).map((st) => (
                 <button

@@ -567,8 +567,8 @@ pub fn inject_plugin_config<'js>(ctx: &Ctx<'js>, config: &serde_json::Value) -> 
             const cfg = (globalThis.__CONFIG__ && typeof globalThis.__CONFIG__ === "object") ? globalThis.__CONFIG__ : {{}};
             globalThis.context.config = cfg;
             const aliasMap = {{
-                api_key: ["apiKey", "niutransApiKey", "qcriApiKey", "baiduApiKey"],
-                apiKey: ["apiKey", "niutransApiKey", "qcriApiKey", "baiduApiKey"],
+                api_key: ["apiKey", "niutransApiKey", "baiduApiKey"],
+                apiKey: ["apiKey", "niutransApiKey", "baiduApiKey"],
                 api_url: ["apiUrl"],
                 model: ["model"],
                 token: ["caiyunToken"],

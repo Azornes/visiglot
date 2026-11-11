@@ -346,10 +346,6 @@ mod tests {
             "Wtyczka 'linguee' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("qcri").is_some(),
-            "Wtyczka 'qcri' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
             mgr.get_translator("cambridge").is_some(),
             "Wtyczka 'cambridge' powinna zostać odnaleziona w katalogu projektu"
         );
