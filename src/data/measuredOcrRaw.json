@@ -1,1042 +1,5172 @@
 {
-  "ocr_space": {
-    "id": "ocr_space",
-    "name": "OCR.space Web (QuickJS)",
-    "tested": true,
-    "testedInEnvironment": "linux_chromium_canvas_live",
-    "testedAt": "2026-11-11T19:12:04.144Z",
-    "successCount": 3,
-    "totalScenes": 12,
-    "avgLatencyMs": 760,
-    "p95LatencyMs": 828,
-    "errorReason": null,
+  "baidu": {
+    "avgLatencyMs": null,
+    "errorReason": "Brak skonfigurowanego klucza API Baidu lub Secret Key",
+    "id": "baidu",
+    "p95LatencyMs": null,
     "scenes": {
       "scene_game_main_menu": {
-        "success": true,
-        "durationMs": 828,
-        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
-        "lines": [
-          {
-            "text": "CHRONICLES OF AETHERIA",
-            "x": 107,
-            "y": 48,
-            "width": 549,
-            "height": 30,
-            "words": [
-              {
-                "text": "CHRONICLES",
-                "x": 107,
-                "y": 48,
-                "width": 263,
-                "height": 30
-              },
-              {
-                "text": "OF",
-                "x": 385,
-                "y": 48,
-                "width": 52,
-                "height": 30
-              },
-              {
-                "text": "AETHERIA",
-                "x": 450,
-                "y": 48,
-                "width": 206,
-                "height": 30
-              }
-            ]
-          },
-          {
-            "text": "CONTINUE CAMPAIGN",
-            "x": 271,
-            "y": 146,
-            "width": 218,
-            "height": 14,
-            "words": [
-              {
-                "text": "CONTINUE",
-                "x": 271,
-                "y": 146,
-                "width": 104,
-                "height": 14
-              },
-              {
-                "text": "CAMPAIGN",
-                "x": 382,
-                "y": 146,
-                "width": 107,
-                "height": 14
-              }
-            ]
-          },
-          {
-            "text": "WISHLIST ON STEAM STORE",
-            "x": 244,
-            "y": 208,
-            "width": 271,
-            "height": 14,
-            "words": [
-              {
-                "text": "WISHLIST",
-                "x": 244,
-                "y": 208,
-                "width": 95,
-                "height": 14
-              },
-              {
-                "text": "ON",
-                "x": 346,
-                "y": 208,
-                "width": 29,
-                "height": 14
-              },
-              {
-                "text": "STEAM",
-                "x": 383,
-                "y": 208,
-                "width": 63,
-                "height": 14
-              },
-              {
-                "text": "STORE",
-                "x": 454,
-                "y": 208,
-                "width": 61,
-                "height": 14
-              }
-            ]
-          },
-          {
-            "text": "GRAPHICS & AUDIO SETTINGS",
-            "x": 234,
-            "y": 270,
-            "width": 292,
-            "height": 14,
-            "words": [
-              {
-                "text": "GRAPHICS",
-                "x": 234,
-                "y": 270,
-                "width": 99,
-                "height": 14
-              },
-              {
-                "text": "&",
-                "x": 340,
-                "y": 270,
-                "width": 14,
-                "height": 14
-              },
-              {
-                "text": "AUDIO",
-                "x": 359,
-                "y": 270,
-                "width": 67,
-                "height": 14
-              },
-              {
-                "text": "SETTINGS",
-                "x": 433,
-                "y": 270,
-                "width": 93,
-                "height": 14
-              }
-            ]
-          },
-          {
-            "text": "EXIT TO DESKTOP",
-            "x": 296,
-            "y": 332,
-            "width": 169,
-            "height": 14,
-            "words": [
-              {
-                "text": "EXIT",
-                "x": 296,
-                "y": 332,
-                "width": 42,
-                "height": 14
-              },
-              {
-                "text": "TO",
-                "x": 344,
-                "y": 332,
-                "width": 25,
-                "height": 14
-              },
-              {
-                "text": "DESKTOP",
-                "x": 377,
-                "y": 332,
-                "width": 88,
-                "height": 14
-              }
-            ]
-          }
-        ]
-      },
-      "scene_dark_saas_toolbar": {
-        "success": true,
-        "durationMs": 765,
-        "recognizedText": "Search plugins & models...\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep later\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservin",
-        "lines": [
-          {
-            "text": "Search plugins & models...",
-            "x": 65,
-            "y": 41,
-            "width": 184,
-            "height": 15,
-            "words": [
-              {
-                "text": "Search",
-                "x": 65,
-                "y": 41,
-                "width": 45,
-                "height": 11
-              },
-              {
-                "text": "plugins",
-                "x": 117,
-                "y": 41,
-                "width": 50,
-                "height": 15
-              },
-              {
-                "text": "&",
-                "x": 172,
-                "y": 42,
-                "width": 10,
-                "height": 10
-              },
-              {
-                "text": "models...",
-                "x": 187,
-                "y": 41,
-                "width": 62,
-                "height": 11
-              }
-            ]
-          },
-          {
-            "text": "Filter: All Categories",
-            "x": 333,
-            "y": 41,
-            "width": 150,
-            "height": 14,
-            "words": [
-              {
-                "text": "Filter:",
-                "x": 333,
-                "y": 41,
-                "width": 42,
-                "height": 11
-              },
-              {
-                "text": "All",
-                "x": 380,
-                "y": 41,
-                "width": 18,
-                "height": 11
-              },
-              {
-                "text": "Categories",
-                "x": 404,
-                "y": 41,
-                "width": 79,
-                "height": 14
-              }
-            ]
-          },
-          {
-            "text": "Export Report",
-            "x": 567,
-            "y": 42,
-            "width": 103,
-            "height": 13,
-            "words": [
-              {
-                "text": "Export",
-                "x": 567,
-                "y": 42,
-                "width": 48,
-                "height": 13
-              },
-              {
-                "text": "Report",
-                "x": 620,
-                "y": 42,
-                "width": 50,
-                "height": 13
-              }
-            ]
-          },
-          {
-            "text": "Hardware Acceleration (CUDA / DirectML)",
-            "x": 60,
-            "y": 120,
-            "width": 369,
-            "height": 17,
-            "words": [
-              {
-                "text": "Hardware",
-                "x": 60,
-                "y": 120,
-                "width": 86,
-                "height": 14
-              },
-              {
-                "text": "Acceleration",
-                "x": 151,
-                "y": 120,
-                "width": 112,
-                "height": 14
-              },
-              {
-                "text": "(CUDA",
-                "x": 269,
-                "y": 121,
-                "width": 56,
-                "height": 16
-              },
-              {
-                "text": "/",
-                "x": 330,
-                "y": 121,
-                "width": 7,
-                "height": 13
-              },
-              {
-                "text": "DirectML)",
-                "x": 344,
-                "y": 120,
-                "width": 85,
-                "height": 17
-              }
-            ]
-          },
-          {
-            "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep later",
-            "x": 59,
-            "y": 167,
-            "width": 700,
-            "height": 15,
-            "words": [
-              {
-                "text": "Executes",
-                "x": 59,
-                "y": 168,
-                "width": 60,
-                "height": 10
-              },
-              {
-                "text": "neural",
-                "x": 125,
-                "y": 167,
-                "width": 43,
-                "height": 11
-              },
-              {
-                "text": "OCR",
-                "x": 174,
-                "y": 168,
-                "width": 29,
-                "height": 10
-              },
-              {
-                "text": "and",
-                "x": 208,
-                "y": 167,
-                "width": 25,
-                "height": 11
-              },
-              {
-                "text": "local",
-                "x": 239,
-                "y": 167,
-                "width": 31,
-                "height": 11
-              },
-              {
-                "text": "ONNX",
-                "x": 275,
-                "y": 168,
-                "width": 43,
-                "height": 10
-              },
-              {
-                "text": "translation",
-                "x": 322,
-                "y": 167,
-                "width": 75,
-                "height": 11
-              },
-              {
-                "text": "models",
-                "x": 403,
-                "y": 167,
-                "width": 50,
-                "height": 11
-              },
-              {
-                "text": "directly",
-                "x": 458,
-                "y": 167,
-                "width": 51,
-                "height": 15
-              },
-              {
-                "text": "on",
-                "x": 514,
-                "y": 170,
-                "width": 16,
-                "height": 8
-              },
-              {
-                "text": "your",
-                "x": 535,
-                "y": 170,
-                "width": 32,
-                "height": 12
-              },
-              {
-                "text": "graphics",
-                "x": 572,
-                "y": 167,
-                "width": 59,
-                "height": 15
-              },
-              {
-                "text": "card",
-                "x": 636,
-                "y": 167,
-                "width": 29,
-                "height": 11
-              },
-              {
-                "text": "to",
-                "x": 670,
-                "y": 168,
-                "width": 14,
-                "height": 10
-              },
-              {
-                "text": "keep",
-                "x": 690,
-                "y": 167,
-                "width": 32,
-                "height": 15
-              },
-              {
-                "text": "later",
-                "x": 728,
-                "y": 167,
-                "width": 31,
-                "height": 11
-              }
-            ]
-          },
-          {
-            "text": "Per-Letter Stroke Inpainting",
-            "x": 60,
-            "y": 268,
-            "width": 251,
-            "height": 18,
-            "words": [
-              {
-                "text": "Per-Letter",
-                "x": 60,
-                "y": 269,
-                "width": 89,
-                "height": 13
-              },
-              {
-                "text": "Stroke",
-                "x": 154,
-                "y": 268,
-                "width": 58,
-                "height": 14
-              },
-              {
-                "text": "Inpainting",
-                "x": 217,
-                "y": 268,
-                "width": 94,
-                "height": 18
-              }
-            ]
-          },
-          {
-            "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preservin",
-            "x": 59,
-            "y": 315,
-            "width": 698,
-            "height": 15,
-            "words": [
-              {
-                "text": "Replaces",
-                "x": 59,
-                "y": 315,
-                "width": 61,
-                "height": 15
-              },
-              {
-                "text": "only",
-                "x": 125,
-                "y": 315,
-                "width": 29,
-                "height": 15
-              },
-              {
-                "text": "individual",
-                "x": 159,
-                "y": 315,
-                "width": 66,
-                "height": 11
-              },
-              {
-                "text": "glyph",
-                "x": 231,
-                "y": 315,
-                "width": 37,
-                "height": 15
-              },
-              {
-                "text": "pixels",
-                "x": 274,
-                "y": 315,
-                "width": 39,
-                "height": 15
-              },
-              {
-                "text": "and",
-                "x": 318,
-                "y": 315,
-                "width": 25,
-                "height": 11
-              },
-              {
-                "text": "drop-shadows",
-                "x": 349,
-                "y": 315,
-                "width": 99,
-                "height": 11
-              },
-              {
-                "text": "with",
-                "x": 452,
-                "y": 315,
-                "width": 30,
-                "height": 11
-              },
-              {
-                "text": "local",
-                "x": 488,
-                "y": 315,
-                "width": 30,
-                "height": 11
-              },
-              {
-                "text": "background",
-                "x": 524,
-                "y": 315,
-                "width": 83,
-                "height": 15
-              },
-              {
-                "text": "color",
-                "x": 612,
-                "y": 315,
-                "width": 35,
-                "height": 11
-              },
-              {
-                "text": "while",
-                "x": 651,
-                "y": 315,
-                "width": 37,
-                "height": 11
-              },
-              {
-                "text": "preservin",
-                "x": 693,
-                "y": 315,
-                "width": 64,
-                "height": 15
-              }
-            ]
-          }
-        ]
-      },
-      "scene_manga_bubbles": {
-        "success": true,
-        "durationMs": 687,
-        "recognizedText": "AWAKEN: CELESTIAL REA\nこの圧は伝説の「虚空の剣」なのか！マ\n他的丹田已经彻感碎裂，居然还能在雷劫中强行乡\nAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
-        "lines": [
-          {
-            "text": "AWAKEN: CELESTIAL REA",
-            "x": 243,
-            "y": 67,
-            "width": 271,
-            "height": 26,
-            "words": [
-              {
-                "text": "AWAKEN:",
-                "x": 243,
-                "y": 67,
-                "width": 100,
-                "height": 26
-              },
-              {
-                "text": "CELESTIAL",
-                "x": 351,
-                "y": 71,
-                "width": 110,
-                "height": 15
-              },
-              {
-                "text": "REA",
-                "x": 469,
-                "y": 67,
-                "width": 45,
-                "height": 26
-              }
-            ]
-          },
-          {
-            "text": "この圧は伝説の「虚空の剣」なのか！マ",
-            "x": 19,
-            "y": 125,
-            "width": 356,
-            "height": 28,
-            "words": [
-              {
-                "text": "こ",
-                "x": 19,
-                "y": 131,
-                "width": 12,
-                "height": 14
-              },
-              {
-                "text": "の",
-                "x": 37,
-                "y": 125,
-                "width": 33,
-                "height": 28
-              },
-              {
-                "text": "圧",
-                "x": 71,
-                "y": 130,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "は",
-                "x": 91,
-                "y": 130,
-                "width": 13,
-                "height": 15
-              },
-              {
-                "text": "伝",
-                "x": 107,
-                "y": 129,
-                "width": 17,
-                "height": 19
-              },
-              {
-                "text": "説",
-                "x": 125,
-                "y": 129,
-                "width": 17,
-                "height": 19
-              },
-              {
-                "text": "の",
-                "x": 145,
-                "y": 132,
-                "width": 13,
-                "height": 13
-              },
-              {
-                "text": "「",
-                "x": 170,
-                "y": 129,
-                "width": 6,
-                "height": 19
-              },
-              {
-                "text": "虚",
-                "x": 179,
-                "y": 129,
-                "width": 21,
-                "height": 19
-              },
-              {
-                "text": "空",
-                "x": 197,
-                "y": 129,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "の",
-                "x": 217,
-                "y": 132,
-                "width": 13,
-                "height": 13
-              },
-              {
-                "text": "剣",
-                "x": 233,
-                "y": 125,
-                "width": 35,
-                "height": 28
-              },
-              {
-                "text": "」",
-                "x": 272,
-                "y": 133,
-                "width": 7,
-                "height": 14
-              },
-              {
-                "text": "な",
-                "x": 289,
-                "y": 130,
-                "width": 13,
-                "height": 17
-              },
-              {
-                "text": "の",
-                "x": 307,
-                "y": 132,
-                "width": 13,
-                "height": 13
-              },
-              {
-                "text": "か",
-                "x": 324,
-                "y": 131,
-                "width": 14,
-                "height": 14
-              },
-              {
-                "text": "！",
-                "x": 348,
-                "y": 133,
-                "width": 17,
-                "height": 12
-              },
-              {
-                "text": "マ",
-                "x": 362,
-                "y": 133,
-                "width": 13,
-                "height": 12
-              }
-            ]
-          },
-          {
-            "text": "他的丹田已经彻感碎裂，居然还能在雷劫中强行乡",
-            "x": 370,
-            "y": 151,
-            "width": 390,
-            "height": 30,
-            "words": [
-              {
-                "text": "他",
-                "x": 370,
-                "y": 154,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "的",
-                "x": 389,
-                "y": 154,
-                "width": 21,
-                "height": 18
-              },
-              {
-                "text": "丹",
-                "x": 406,
-                "y": 155,
-                "width": 17,
-                "height": 17
-              },
-              {
-                "text": "田",
-                "x": 426,
-                "y": 155,
-                "width": 13,
-                "height": 16
-              },
-              {
-                "text": "已",
-                "x": 444,
-                "y": 155,
-                "width": 14,
-                "height": 16
-              },
-              {
-                "text": "经",
-                "x": 460,
-                "y": 154,
-                "width": 17,
-                "height": 17
-              },
-              {
-                "text": "彻",
-                "x": 478,
-                "y": 154,
-                "width": 22,
-                "height": 18
-              },
-              {
-                "text": "感",
-                "x": 496,
-                "y": 151,
-                "width": 17,
-                "height": 30
-              },
-              {
-                "text": "碎",
-                "x": 514,
-                "y": 154,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "裂",
-                "x": 532,
-                "y": 154,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "，",
-                "x": 557,
-                "y": 168,
-                "width": 4,
-                "height": 4
-              },
-              {
-                "text": "居",
-                "x": 568,
-                "y": 155,
-                "width": 17,
-                "height": 17
-              },
-              {
-                "text": "然",
-                "x": 586,
-                "y": 154,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "还",
-                "x": 604,
-                "y": 155,
-                "width": 17,
-                "height": 17
-              },
-              {
-                "text": "能",
-                "x": 622,
-                "y": 154,
-                "width": 22,
-                "height": 18
-              },
-              {
-                "text": "在",
-                "x": 640,
-                "y": 154,
-                "width": 17,
-                "height": 18
-              },
-              {
-                "text": "雷",
-                "x": 658,
-                "y": 155,
-                "width": 17,
-                "height": 17
-              },
-              {
-                "text": "劫",
-                "x": 676,
-                "y": 154,
-                "width": 16,
-                "height": 18
-              },
-              {
-                "text": "中",
-                "x": 696,
-                "y": 154,
-                "width": 13,
-                "height": 18
-              },
-              {
-                "text": "强",
-                "x": 712,
-                "y": 151,
-                "width": 19,
-                "height": 30
-              },
-              {
-                "text": "行",
-                "x": 727,
-                "y": 154,
-                "width": 20,
-                "height": 18
-              },
-              {
-                "text": "乡",
-                "x": 748,
-                "y": 154,
-                "width": 12,
-                "height": 18
-              }
-            ]
-          },
-          {
-            "text": "APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
-            "x": 102,
-            "y": 332,
-            "width": 558,
-            "height": 18,
-            "words": [
-              {
-                "text": "APTER",
-                "x": 102,
-                "y": 332,
-                "width": 61,
-                "height": 18
-              },
-              {
-                "text": "142:",
-                "x": 165,
-                "y": 332,
-                "width": 43,
-                "height": 18
-              },
-              {
-                "text": "THE",
-                "x": 210,
-                "y": 332,
-                "width": 43,
-                "height": 18
-              },
-              {
-                "text": "FORBIDDEN",
-                "x": 255,
-                "y": 332,
-                "width": 119,
-                "height": 18
-              },
-              {
-                "text": "TECHNIQUE",
-                "x": 377,
-                "y": 332,
-                "width": 122,
-                "height": 18
-              },
-              {
-                "text": "OF",
-                "x": 500,
-                "y": 332,
-                "width": 29,
-                "height": 18
-              },
-              {
-                "text": "THE",
-                "x": 532,
-                "y": 332,
-                "width": 41,
-                "height": 18
-              },
-              {
-                "text": "NINE",
-                "x": 575,
-                "y": 332,
-                "width": 54,
-                "height": 18
-              },
-              {
-                "text": "SU",
-                "x": 631,
-                "y": 332,
-                "width": 29,
-                "height": 18
-              }
-            ]
-          }
-        ]
-      },
-      "scene_rpg_item_tooltip": {
-        "success": false,
-        "durationMs": 146,
-        "recognizedText": "",
+        "durationMs": 105,
+        "error": "Brak skonfigurowanego klucza API Baidu lub Secret Key",
         "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
-      },
-      "scene_two_column_article": {
-        "success": false,
-        "durationMs": 60,
         "recognizedText": "",
+        "success": false
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:04.151Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
+  },
+  "capture2text": {
+    "avgLatencyMs": 997,
+    "errorReason": null,
+    "id": "capture2text",
+    "p95LatencyMs": 1810,
+    "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 686,
         "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
-      },
-      "scene_visual_novel_subtitles": {
-        "success": false,
-        "durationMs": 41,
-        "recognizedText": "",
-        "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E]\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS",
+        "success": true
       },
       "scene_code_editor_docs": {
-        "success": false,
-        "durationMs": 56,
-        "recognizedText": "",
+        "durationMs": 728,
         "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+        "recognizedText": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent\n# Warning: Do not merge standalone YAML keys ending with a colon\nBuild succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+        "success": true
       },
-      "scene_low_contrast_stress": {
-        "success": false,
-        "durationMs": 61,
-        "recognizedText": "",
+      "scene_dark_saas_toolbar": {
+        "durationMs": 943,
         "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
-      },
-      "scene_arpg_loot_drops": {
-        "success": false,
-        "durationMs": 58,
-        "recognizedText": "",
-        "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
-      },
-      "scene_manhwa_system_window": {
-        "success": false,
-        "durationMs": 58,
-        "recognizedText": "",
-        "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+        "recognizedText": "{Search plugins & models.. 1 Filter: All Categories ‘\n.g 1 ‘._ J\nHardware Acceleration (CU DA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
       },
       "scene_fps_tactical_hud": {
-        "success": false,
-        "durationMs": 57,
-        "recognizedText": "",
+        "durationMs": 851,
         "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+        "recognizedText": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON\nOverwatch HQ: Hostile armor spotted near the northern bridge — take cover!\nPULSE RIFLE MK—IV . 28 / 120 . BURST FIRE",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 843,
+        "lines": [],
+        "recognizedText": "CH RONICLES OF AETHERIA\n‘7 CONTINUE CAMPAIGN 7‘\n‘7 WISHLIST ON STEAM STORE 7‘\n‘7 GRAPHICS 8: AUDIO SETTINGS 7‘\nI EXIT TO DESKTOP f",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 939,
+        "lines": [],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG 8; GRADIENT OVERLAY\nSubtle gray typography over a textured slate gradient challenges traditional thresholding\nTelemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 1810,
+        "lines": [],
+        "recognizedText": "A AKEN:CELESTIAL REA\nmam Eufimwrfi§®% J@®#!?\n{magfiaaéém -:. 3L4, Eflifi‘a‘EEfiS'EJEP-Eéfi",
+        "success": true
+      },
+      "scene_manhwa_system_window": {
+        "durationMs": 820,
+        "lines": [],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nObjective: Defeat 10 lron-Fanged Wolves in the Dungeon (7/10)\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 1047,
+        "lines": [],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nPhysical Damage: 1,240 - 1.680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star. its edge hums with the forgotten oaths of the",
+        "success": true
       },
       "scene_table_patch_notes": {
-        "success": false,
-        "durationMs": 59,
-        "recognizedText": "",
+        "durationMs": 839,
         "lines": [],
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A"
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 1775,
+        "lines": [],
+        "recognizedText": "ARCHITECTURAL BENCH MARK: lN-PLACE LAYOUT SOLVER\nMulti—line paragraphs must strictly preserve the oriwamnmmkmymmumma tranflhbedereotm",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 679,
+        "lines": [],
+        "recognizedText": "Archmage Seraphina I\n\"Wait! If you break the seal on the obsidian altar now, the entire citadel ill co",
+        "success": true
       }
-    }
+    },
+    "successCount": 12,
+    "tested": true,
+    "testedAt": "2026-11-11T21:23:48.894Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 12
+  },
+  "google_free": {
+    "avgLatencyMs": null,
+    "errorReason": "Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!\n    at recognize (provider.js:167:17)\n",
+    "id": "google_free",
+    "p95LatencyMs": null,
+    "scenes": {
+      "scene_game_main_menu": {
+        "durationMs": 157,
+        "error": "Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!\n    at recognize (provider.js:167:17)\n",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:03.841Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
+  },
+  "google_vision_ocr": {
+    "avgLatencyMs": null,
+    "errorReason": "Klucz API Google Cloud Vision nie został skonfigurowany w Ustawieniach",
+    "id": "google_vision_ocr",
+    "p95LatencyMs": null,
+    "scenes": {
+      "scene_game_main_menu": {
+        "durationMs": 106,
+        "error": "Klucz API Google Cloud Vision nie został skonfigurowany w Ustawieniach",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:47:03.466Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
+  },
+  "mirage_ocr": {
+    "avgLatencyMs": 3211,
+    "errorReason": null,
+    "id": "mirage_ocr",
+    "p95LatencyMs": 3766,
+    "scenes": {
+      "scene_code_editor_docs": {
+        "durationMs": 3292,
+        "lines": [
+          {
+            "height": 20,
+            "text": "Verity that per-letter stroke mask keeps hollow glyph centers transparent",
+            "width": 498,
+            "words": [
+              {
+                "height": 20,
+                "text": "Verity that per-letter stroke mask keeps hollow glyph centers transparent",
+                "width": 498,
+                "x": 92,
+                "y": 56
+              }
+            ],
+            "x": 92,
+            "y": 56
+          },
+          {
+            "height": 20,
+            "text": "Warning: Do not merge standalone YAML keys ending with a colo merge standalone YAML keys ending with a",
+            "width": 444,
+            "words": [
+              {
+                "height": 20,
+                "text": "Warning: Do not merge standalone YAML keys ending with a colo",
+                "width": 444,
+                "x": 92,
+                "y": 152
+              },
+              {
+                "height": 18,
+                "text": "merge standalone YAML keys ending with a",
+                "width": 302,
+                "x": 198,
+                "y": 152
+              }
+            ],
+            "x": 92,
+            "y": 152
+          },
+          {
+            "height": 20,
+            "text": "Build succeeded in 825msO warnings, 0 errors across 141 modules",
+            "width": 518,
+            "words": [
+              {
+                "height": 20,
+                "text": "Build succeeded in 825msO warnings, 0 errors across 141 modules",
+                "width": 518,
+                "x": 79,
+                "y": 274
+              }
+            ],
+            "x": 79,
+            "y": 274
+          }
+        ],
+        "recognizedText": "Verity that per-letter stroke mask keeps hollow glyph centers transparent\nWarning: Do not merge standalone YAML keys ending with a colo merge standalone YAML keys ending with a\nBuild succeeded in 825msO warnings, 0 errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 3358,
+        "lines": [
+          {
+            "height": 22,
+            "text": "earch plugins & models... Filter: All Categories Export Report",
+            "width": 601,
+            "words": [
+              {
+                "height": 19,
+                "text": "earch plugins & models...",
+                "width": 178,
+                "x": 70,
+                "y": 37
+              },
+              {
+                "height": 21,
+                "text": "Filter: All Categories",
+                "width": 160,
+                "x": 329,
+                "y": 35
+              },
+              {
+                "height": 19,
+                "text": "Export Report",
+                "width": 104,
+                "x": 567,
+                "y": 38
+              }
+            ],
+            "x": 70,
+            "y": 35
+          },
+          {
+            "height": 67,
+            "text": "Hardware Acceleration (CUDA/DirectML) Executes neural oCR and local ONNX translation models directly on your graphics card to keep latency",
+            "width": 711,
+            "words": [
+              {
+                "height": 22,
+                "text": "Hardware Acceleration (CUDA/DirectML)",
+                "width": 359,
+                "x": 52,
+                "y": 116
+              },
+              {
+                "height": 21,
+                "text": "Executes neural oCR and local ONNX translation models directly on your graphics card to keep latency",
+                "width": 711,
+                "x": 43,
+                "y": 162
+              }
+            ],
+            "x": 43,
+            "y": 116
+          },
+          {
+            "height": 67,
+            "text": "Per-Letter Stroke Inpainting Replaces only individual glyph pixels and drop-shadows with local background color while preservingt Replaces only individual glyph pix",
+            "width": 713,
+            "words": [
+              {
+                "height": 21,
+                "text": "Per-Letter Stroke Inpainting",
+                "width": 236,
+                "x": 58,
+                "y": 265
+              },
+              {
+                "height": 22,
+                "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preservingt",
+                "width": 713,
+                "x": 43,
+                "y": 310
+              },
+              {
+                "height": 18,
+                "text": "Replaces only individual glyph pix",
+                "width": 234,
+                "x": 57,
+                "y": 312
+              }
+            ],
+            "x": 43,
+            "y": 265
+          }
+        ],
+        "recognizedText": "earch plugins & models.. Filter: All Categories Export Report\nHardware Acceleration (CUDA/DirectML)\nExecutes neural oCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservingt Replaces only individual glyph pix",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 3766,
+        "lines": [
+          {
+            "height": 44,
+            "text": "CHRONICLES OF AETHERIA CHRONICLES",
+            "width": 537,
+            "words": [
+              {
+                "height": 44,
+                "text": "CHRONICLES OF AETHERIA",
+                "width": 537,
+                "x": 109,
+                "y": 41
+              },
+              {
+                "height": 38,
+                "text": "CHRONICLES",
+                "width": 268,
+                "x": 112,
+                "y": 43
+              }
+            ],
+            "x": 109,
+            "y": 41
+          },
+          {
+            "height": 21,
+            "text": "CONTINUE CAMPAIGN",
+            "width": 222,
+            "words": [
+              {
+                "height": 21,
+                "text": "CONTINUE CAMPAIGN",
+                "width": 222,
+                "x": 272,
+                "y": 142
+              }
+            ],
+            "x": 272,
+            "y": 142
+          },
+          {
+            "height": 23,
+            "text": "WISHLIST ON STEAM STORE WISHLIST",
+            "width": 289,
+            "words": [
+              {
+                "height": 23,
+                "text": "WISHLIST ON STEAM STORE",
+                "width": 289,
+                "x": 237,
+                "y": 204
+              },
+              {
+                "height": 21,
+                "text": "WISHLIST",
+                "width": 92,
+                "x": 245,
+                "y": 204
+              }
+            ],
+            "x": 237,
+            "y": 204
+          },
+          {
+            "height": 22,
+            "text": "GRAPHICS & AUDIO SETTINGS SE",
+            "width": 296,
+            "words": [
+              {
+                "height": 22,
+                "text": "GRAPHICS & AUDIO SETTINGS",
+                "width": 296,
+                "x": 233,
+                "y": 265
+              },
+              {
+                "height": 16,
+                "text": "SE",
+                "width": 28,
+                "x": 432,
+                "y": 269
+              }
+            ],
+            "x": 233,
+            "y": 265
+          },
+          {
+            "height": 20,
+            "text": "EXIT TO DESKTOP DESKTOF",
+            "width": 160,
+            "words": [
+              {
+                "height": 20,
+                "text": "EXIT TO DESKTOP",
+                "width": 160,
+                "x": 301,
+                "y": 328
+              },
+              {
+                "height": 19,
+                "text": "DESKTOF",
+                "width": 89,
+                "x": 369,
+                "y": 328
+              }
+            ],
+            "x": 301,
+            "y": 328
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA CHRONICLES\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE WISHLIST\nGRAPHICS & AUDIO SETTINGS SE\nEXIT TO DESKTOP DESKTOF",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 3517,
+        "lines": [
+          {
+            "height": 28,
+            "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+            "width": 638,
+            "words": [
+              {
+                "height": 28,
+                "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+                "width": 638,
+                "x": 62,
+                "y": 57
+              }
+            ],
+            "x": 62,
+            "y": 57
+          },
+          {
+            "height": 24,
+            "text": "Subtle gray typography overa textured slate gradient challenges traditional thresholding Subtle gray typography over a textured slate gradient challenges tradition",
+            "width": 658,
+            "words": [
+              {
+                "height": 24,
+                "text": "Subtle gray typography overa textured slate gradient challenges traditional thresholding",
+                "width": 658,
+                "x": 102,
+                "y": 158
+              },
+              {
+                "height": 19,
+                "text": "Subtle gray typography over a textured slate gradient challenges tradition",
+                "width": 534,
+                "x": 117,
+                "y": 160
+              }
+            ],
+            "x": 102,
+            "y": 158
+          },
+          {
+            "height": 19,
+            "text": "elemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+            "width": 518,
+            "words": [
+              {
+                "height": 19,
+                "text": "elemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+                "width": 518,
+                "x": 117,
+                "y": 281
+              }
+            ],
+            "x": 117,
+            "y": 281
+          }
+        ],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY\nSubtle gray typography overa textured slate gradient challenges traditional thresholding Subtle gray typography over a textured slate gradient challenges tradition\nelemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 3125,
+        "lines": [
+          {
+            "height": 32,
+            "text": "AKEN: CELESTIAL REA",
+            "width": 235,
+            "words": [
+              {
+                "height": 32,
+                "text": "AKEN: CELESTIAL REA",
+                "width": 235,
+                "x": 268,
+                "y": 60
+              }
+            ],
+            "x": 268,
+            "y": 60
+          },
+          {
+            "height": 26,
+            "text": ".EElafo DEI EJ 1",
+            "width": 338,
+            "words": [
+              {
+                "height": 21,
+                "text": ".EElafo",
+                "width": 143,
+                "x": 8,
+                "y": 127
+              },
+              {
+                "height": 26,
+                "text": "DEI EJ",
+                "width": 274,
+                "x": 23,
+                "y": 124
+              },
+              {
+                "height": 21,
+                "text": "1",
+                "width": 61,
+                "x": 285,
+                "y": 127
+              }
+            ],
+            "x": 8,
+            "y": 124
+          },
+          {
+            "height": 26,
+            "text": "tbaSHE",
+            "width": 177,
+            "words": [
+              {
+                "height": 26,
+                "text": "tbaSHE",
+                "width": 177,
+                "x": 368,
+                "y": 150
+              }
+            ],
+            "x": 368,
+            "y": 150
+          },
+          {
+            "height": 29,
+            "text": "HAPTER APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE Su",
+            "width": 552,
+            "words": [
+              {
+                "height": 21,
+                "text": "HAPTER",
+                "width": 75,
+                "x": 95,
+                "y": 326
+              },
+              {
+                "height": 29,
+                "text": "APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE Su",
+                "width": 540,
+                "x": 107,
+                "y": 322
+              }
+            ],
+            "x": 95,
+            "y": 322
+          }
+        ],
+        "recognizedText": "AKEN: CELESTIAL REA\n.EElafo DEI EJ 1\ntbaSHE\nHAPTER APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE Su",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 3314,
+        "lines": [
+          {
+            "height": 26,
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE VALKYRIE",
+            "width": 435,
+            "words": [
+              {
+                "height": 26,
+                "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+                "width": 435,
+                "x": 165,
+                "y": 37
+              },
+              {
+                "height": 22,
+                "text": "VALKYRIE",
+                "width": 111,
+                "x": 486,
+                "y": 38
+              }
+            ],
+            "x": 165,
+            "y": 37
+          },
+          {
+            "height": 16,
+            "text": "Mythic Two-Handed Greatsword - Item Level 485 Mythic Two-Handed Greatsword - Iter Level 4",
+            "width": 403,
+            "words": [
+              {
+                "height": 15,
+                "text": "Mythic Two-Handed Greatsword - Item Level 485",
+                "width": 403,
+                "x": 176,
+                "y": 79
+              },
+              {
+                "height": 16,
+                "text": "Mythic Two-Handed Greatsword - Iter Level 4",
+                "width": 297,
+                "x": 191,
+                "y": 78
+              }
+            ],
+            "x": 176,
+            "y": 78
+          },
+          {
+            "height": 21,
+            "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec) -1,.680 (1",
+            "width": 356,
+            "words": [
+              {
+                "height": 21,
+                "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+                "width": 356,
+                "x": 185,
+                "y": 119
+              },
+              {
+                "height": 16,
+                "text": "-1,.680 (1",
+                "width": 72,
+                "x": 360,
+                "y": 121
+              }
+            ],
+            "x": 185,
+            "y": 119
+          },
+          {
+            "height": 18,
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "width": 378,
+            "words": [
+              {
+                "height": 18,
+                "text": "+24.5% Critical Strike Chance against Frozen Targets",
+                "width": 378,
+                "x": 186,
+                "y": 158
+              }
+            ],
+            "x": 186,
+            "y": 158
+          },
+          {
+            "height": 18,
+            "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana",
+            "width": 421,
+            "words": [
+              {
+                "height": 18,
+                "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana",
+                "width": 421,
+                "x": 186,
+                "y": 205
+              }
+            ],
+            "x": 186,
+            "y": 205
+          },
+          {
+            "height": 18,
+            "text": "Forged in the dying heart of a neutron star,. its edge hums with the forgotten oaths of",
+            "width": 547,
+            "words": [
+              {
+                "height": 18,
+                "text": "Forged in the dying heart of a neutron star,. its edge hums with the forgotten oaths of",
+                "width": 547,
+                "x": 195,
+                "y": 288
+              }
+            ],
+            "x": 195,
+            "y": 288
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE VALKYRIE\nMythic Two-Handed Greatsword - Item Level 485 Mythic Two-Handed Greatsword - Iter Level 4\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec) -1,.680 (1\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana\nForged in the dying heart of a neutron star,. its edge hums with the forgotten oaths of",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 2603,
+        "lines": [
+          {
+            "height": 29,
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "width": 600,
+            "words": [
+              {
+                "height": 29,
+                "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+                "width": 600,
+                "x": 59,
+                "y": 33
+              }
+            ],
+            "x": 59,
+            "y": 33
+          },
+          {
+            "height": 23,
+            "text": "Multi-line paragraphs must strictly preserve the origViedrr eadthugkaiuroastirigtbilstethb trard labedeseate",
+            "width": 724,
+            "words": [
+              {
+                "height": 23,
+                "text": "Multi-line paragraphs must strictly preserve the origViedrr eadthugkaiuroastirigtbilstethb trard labedeseate",
+                "width": 724,
+                "x": 36,
+                "y": 142
+              }
+            ],
+            "x": 36,
+            "y": 142
+          },
+          {
+            "height": 20,
+            "text": "able 1.4Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+            "width": 578,
+            "words": [
+              {
+                "height": 20,
+                "text": "able 1.4Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+                "width": 578,
+                "x": 62,
+                "y": 318
+              }
+            ],
+            "x": 62,
+            "y": 318
+          }
+        ],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve the origViedrr eadthugkaiuroastirigtbilstethb trard labedeseate\nable 1.4Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 2712,
+        "lines": [
+          {
+            "height": 25,
+            "text": "Archmage Seraphina",
+            "width": 198,
+            "words": [
+              {
+                "height": 25,
+                "text": "Archmage Seraphina",
+                "width": 198,
+                "x": 72,
+                "y": 241
+              }
+            ],
+            "x": 72,
+            "y": 241
+          },
+          {
+            "height": 28,
+            "text": "Wait! If you break the seal on the obsidian altar now, the entire citadel will col",
+            "width": 674,
+            "words": [
+              {
+                "height": 28,
+                "text": "Wait! If you break the seal on the obsidian altar now, the entire citadel",
+                "width": 611,
+                "x": 83,
+                "y": 307
+              },
+              {
+                "height": 21,
+                "text": "will col",
+                "width": 59,
+                "x": 698,
+                "y": 310
+              }
+            ],
+            "x": 83,
+            "y": 307
+          }
+        ],
+        "recognizedText": "Archmage Seraphina\nWait! If you break the seal on the obsidian altar now, the entire citadel will co",
+        "success": true
+      }
+    },
+    "successCount": 8,
+    "tested": true,
+    "testedAt": "2026-11-11T19:47:03.119Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
+  },
+  "ocr_space": {
+    "avgLatencyMs": 726,
+    "errorReason": null,
+    "id": "ocr_space",
+    "p95LatencyMs": 765,
+    "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 58,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_code_editor_docs": {
+        "durationMs": 21,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 765,
+        "lines": [
+          {
+            "height": 15,
+            "text": "Search plugins & models...",
+            "width": 184,
+            "words": [
+              {
+                "height": 11,
+                "text": "Search",
+                "width": 45,
+                "x": 65,
+                "y": 41
+              },
+              {
+                "height": 15,
+                "text": "plugins",
+                "width": 50,
+                "x": 117,
+                "y": 41
+              },
+              {
+                "height": 10,
+                "text": "&",
+                "width": 10,
+                "x": 172,
+                "y": 42
+              },
+              {
+                "height": 11,
+                "text": "models...",
+                "width": 62,
+                "x": 187,
+                "y": 41
+              }
+            ],
+            "x": 65,
+            "y": 41
+          },
+          {
+            "height": 14,
+            "text": "Filter: All Categories",
+            "width": 150,
+            "words": [
+              {
+                "height": 11,
+                "text": "Filter:",
+                "width": 42,
+                "x": 333,
+                "y": 41
+              },
+              {
+                "height": 11,
+                "text": "All",
+                "width": 18,
+                "x": 380,
+                "y": 41
+              },
+              {
+                "height": 14,
+                "text": "Categories",
+                "width": 79,
+                "x": 404,
+                "y": 41
+              }
+            ],
+            "x": 333,
+            "y": 41
+          },
+          {
+            "height": 13,
+            "text": "Export Report",
+            "width": 103,
+            "words": [
+              {
+                "height": 13,
+                "text": "Export",
+                "width": 48,
+                "x": 567,
+                "y": 42
+              },
+              {
+                "height": 13,
+                "text": "Report",
+                "width": 50,
+                "x": 620,
+                "y": 42
+              }
+            ],
+            "x": 567,
+            "y": 42
+          },
+          {
+            "height": 17,
+            "text": "Hardware Acceleration (CUDA / DirectML)",
+            "width": 369,
+            "words": [
+              {
+                "height": 14,
+                "text": "Hardware",
+                "width": 86,
+                "x": 60,
+                "y": 120
+              },
+              {
+                "height": 14,
+                "text": "Acceleration",
+                "width": 112,
+                "x": 151,
+                "y": 120
+              },
+              {
+                "height": 16,
+                "text": "(CUDA",
+                "width": 56,
+                "x": 269,
+                "y": 121
+              },
+              {
+                "height": 13,
+                "text": "/",
+                "width": 7,
+                "x": 330,
+                "y": 121
+              },
+              {
+                "height": 17,
+                "text": "DirectML)",
+                "width": 85,
+                "x": 344,
+                "y": 120
+              }
+            ],
+            "x": 60,
+            "y": 120
+          },
+          {
+            "height": 15,
+            "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep later",
+            "width": 700,
+            "words": [
+              {
+                "height": 10,
+                "text": "Executes",
+                "width": 60,
+                "x": 59,
+                "y": 168
+              },
+              {
+                "height": 11,
+                "text": "neural",
+                "width": 43,
+                "x": 125,
+                "y": 167
+              },
+              {
+                "height": 10,
+                "text": "OCR",
+                "width": 29,
+                "x": 174,
+                "y": 168
+              },
+              {
+                "height": 11,
+                "text": "and",
+                "width": 25,
+                "x": 208,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "local",
+                "width": 31,
+                "x": 239,
+                "y": 167
+              },
+              {
+                "height": 10,
+                "text": "ONNX",
+                "width": 43,
+                "x": 275,
+                "y": 168
+              },
+              {
+                "height": 11,
+                "text": "translation",
+                "width": 75,
+                "x": 322,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "models",
+                "width": 50,
+                "x": 403,
+                "y": 167
+              },
+              {
+                "height": 15,
+                "text": "directly",
+                "width": 51,
+                "x": 458,
+                "y": 167
+              },
+              {
+                "height": 8,
+                "text": "on",
+                "width": 16,
+                "x": 514,
+                "y": 170
+              },
+              {
+                "height": 12,
+                "text": "your",
+                "width": 32,
+                "x": 535,
+                "y": 170
+              },
+              {
+                "height": 15,
+                "text": "graphics",
+                "width": 59,
+                "x": 572,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "card",
+                "width": 29,
+                "x": 636,
+                "y": 167
+              },
+              {
+                "height": 10,
+                "text": "to",
+                "width": 14,
+                "x": 670,
+                "y": 168
+              },
+              {
+                "height": 15,
+                "text": "keep",
+                "width": 32,
+                "x": 690,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "later",
+                "width": 31,
+                "x": 728,
+                "y": 167
+              }
+            ],
+            "x": 59,
+            "y": 167
+          },
+          {
+            "height": 18,
+            "text": "Per-Letter Stroke Inpainting",
+            "width": 251,
+            "words": [
+              {
+                "height": 13,
+                "text": "Per-Letter",
+                "width": 89,
+                "x": 60,
+                "y": 269
+              },
+              {
+                "height": 14,
+                "text": "Stroke",
+                "width": 58,
+                "x": 154,
+                "y": 268
+              },
+              {
+                "height": 18,
+                "text": "Inpainting",
+                "width": 94,
+                "x": 217,
+                "y": 268
+              }
+            ],
+            "x": 60,
+            "y": 268
+          },
+          {
+            "height": 15,
+            "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preservin",
+            "width": 698,
+            "words": [
+              {
+                "height": 15,
+                "text": "Replaces",
+                "width": 61,
+                "x": 59,
+                "y": 315
+              },
+              {
+                "height": 15,
+                "text": "only",
+                "width": 29,
+                "x": 125,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "individual",
+                "width": 66,
+                "x": 159,
+                "y": 315
+              },
+              {
+                "height": 15,
+                "text": "glyph",
+                "width": 37,
+                "x": 231,
+                "y": 315
+              },
+              {
+                "height": 15,
+                "text": "pixels",
+                "width": 39,
+                "x": 274,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "and",
+                "width": 25,
+                "x": 318,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "drop-shadows",
+                "width": 99,
+                "x": 349,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "with",
+                "width": 30,
+                "x": 452,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "local",
+                "width": 30,
+                "x": 488,
+                "y": 315
+              },
+              {
+                "height": 15,
+                "text": "background",
+                "width": 83,
+                "x": 524,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "color",
+                "width": 35,
+                "x": 612,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "while",
+                "width": 37,
+                "x": 651,
+                "y": 315
+              },
+              {
+                "height": 15,
+                "text": "preservin",
+                "width": 64,
+                "x": 693,
+                "y": 315
+              }
+            ],
+            "x": 59,
+            "y": 315
+          }
+        ],
+        "recognizedText": "Search plugins & models...\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep later\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservin",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 57,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_game_main_menu": {
+        "durationMs": 60080,
+        "error": "Błąd wykonania skryptu OCR: Error: Błąd sieci fetch: error sending request for url (https://api.ocr.space/parse/image)\n    at fetch (eval_script:13:37)\n    at recognize (provider.js:29:19)\n",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 48,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 687,
+        "lines": [
+          {
+            "height": 26,
+            "text": "AWAKEN: CELESTIAL REA",
+            "width": 271,
+            "words": [
+              {
+                "height": 26,
+                "text": "AWAKEN:",
+                "width": 100,
+                "x": 243,
+                "y": 67
+              },
+              {
+                "height": 15,
+                "text": "CELESTIAL",
+                "width": 110,
+                "x": 351,
+                "y": 71
+              },
+              {
+                "height": 26,
+                "text": "REA",
+                "width": 45,
+                "x": 469,
+                "y": 67
+              }
+            ],
+            "x": 243,
+            "y": 67
+          },
+          {
+            "height": 28,
+            "text": "この圧は伝説の「虚空の剣」なのか！マ",
+            "width": 356,
+            "words": [
+              {
+                "height": 14,
+                "text": "こ",
+                "width": 12,
+                "x": 19,
+                "y": 131
+              },
+              {
+                "height": 28,
+                "text": "の",
+                "width": 33,
+                "x": 37,
+                "y": 125
+              },
+              {
+                "height": 18,
+                "text": "圧",
+                "width": 17,
+                "x": 71,
+                "y": 130
+              },
+              {
+                "height": 15,
+                "text": "は",
+                "width": 13,
+                "x": 91,
+                "y": 130
+              },
+              {
+                "height": 19,
+                "text": "伝",
+                "width": 17,
+                "x": 107,
+                "y": 129
+              },
+              {
+                "height": 19,
+                "text": "説",
+                "width": 17,
+                "x": 125,
+                "y": 129
+              },
+              {
+                "height": 13,
+                "text": "の",
+                "width": 13,
+                "x": 145,
+                "y": 132
+              },
+              {
+                "height": 19,
+                "text": "「",
+                "width": 6,
+                "x": 170,
+                "y": 129
+              },
+              {
+                "height": 19,
+                "text": "虚",
+                "width": 21,
+                "x": 179,
+                "y": 129
+              },
+              {
+                "height": 18,
+                "text": "空",
+                "width": 17,
+                "x": 197,
+                "y": 129
+              },
+              {
+                "height": 13,
+                "text": "の",
+                "width": 13,
+                "x": 217,
+                "y": 132
+              },
+              {
+                "height": 28,
+                "text": "剣",
+                "width": 35,
+                "x": 233,
+                "y": 125
+              },
+              {
+                "height": 14,
+                "text": "」",
+                "width": 7,
+                "x": 272,
+                "y": 133
+              },
+              {
+                "height": 17,
+                "text": "な",
+                "width": 13,
+                "x": 289,
+                "y": 130
+              },
+              {
+                "height": 13,
+                "text": "の",
+                "width": 13,
+                "x": 307,
+                "y": 132
+              },
+              {
+                "height": 14,
+                "text": "か",
+                "width": 14,
+                "x": 324,
+                "y": 131
+              },
+              {
+                "height": 12,
+                "text": "！",
+                "width": 17,
+                "x": 348,
+                "y": 133
+              },
+              {
+                "height": 12,
+                "text": "マ",
+                "width": 13,
+                "x": 362,
+                "y": 133
+              }
+            ],
+            "x": 19,
+            "y": 125
+          },
+          {
+            "height": 30,
+            "text": "他的丹田已经彻感碎裂，居然还能在雷劫中强行乡",
+            "width": 390,
+            "words": [
+              {
+                "height": 18,
+                "text": "他",
+                "width": 17,
+                "x": 370,
+                "y": 154
+              },
+              {
+                "height": 18,
+                "text": "的",
+                "width": 21,
+                "x": 389,
+                "y": 154
+              },
+              {
+                "height": 17,
+                "text": "丹",
+                "width": 17,
+                "x": 406,
+                "y": 155
+              },
+              {
+                "height": 16,
+                "text": "田",
+                "width": 13,
+                "x": 426,
+                "y": 155
+              },
+              {
+                "height": 16,
+                "text": "已",
+                "width": 14,
+                "x": 444,
+                "y": 155
+              },
+              {
+                "height": 17,
+                "text": "经",
+                "width": 17,
+                "x": 460,
+                "y": 154
+              },
+              {
+                "height": 18,
+                "text": "彻",
+                "width": 22,
+                "x": 478,
+                "y": 154
+              },
+              {
+                "height": 30,
+                "text": "感",
+                "width": 17,
+                "x": 496,
+                "y": 151
+              },
+              {
+                "height": 18,
+                "text": "碎",
+                "width": 17,
+                "x": 514,
+                "y": 154
+              },
+              {
+                "height": 18,
+                "text": "裂",
+                "width": 17,
+                "x": 532,
+                "y": 154
+              },
+              {
+                "height": 4,
+                "text": "，",
+                "width": 4,
+                "x": 557,
+                "y": 168
+              },
+              {
+                "height": 17,
+                "text": "居",
+                "width": 17,
+                "x": 568,
+                "y": 155
+              },
+              {
+                "height": 18,
+                "text": "然",
+                "width": 17,
+                "x": 586,
+                "y": 154
+              },
+              {
+                "height": 17,
+                "text": "还",
+                "width": 17,
+                "x": 604,
+                "y": 155
+              },
+              {
+                "height": 18,
+                "text": "能",
+                "width": 22,
+                "x": 622,
+                "y": 154
+              },
+              {
+                "height": 18,
+                "text": "在",
+                "width": 17,
+                "x": 640,
+                "y": 154
+              },
+              {
+                "height": 17,
+                "text": "雷",
+                "width": 17,
+                "x": 658,
+                "y": 155
+              },
+              {
+                "height": 18,
+                "text": "劫",
+                "width": 16,
+                "x": 676,
+                "y": 154
+              },
+              {
+                "height": 18,
+                "text": "中",
+                "width": 13,
+                "x": 696,
+                "y": 154
+              },
+              {
+                "height": 30,
+                "text": "强",
+                "width": 19,
+                "x": 712,
+                "y": 151
+              },
+              {
+                "height": 18,
+                "text": "行",
+                "width": 20,
+                "x": 727,
+                "y": 154
+              },
+              {
+                "height": 18,
+                "text": "乡",
+                "width": 12,
+                "x": 748,
+                "y": 154
+              }
+            ],
+            "x": 370,
+            "y": 151
+          },
+          {
+            "height": 18,
+            "text": "APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
+            "width": 558,
+            "words": [
+              {
+                "height": 18,
+                "text": "APTER",
+                "width": 61,
+                "x": 102,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "142:",
+                "width": 43,
+                "x": 165,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "THE",
+                "width": 43,
+                "x": 210,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "FORBIDDEN",
+                "width": 119,
+                "x": 255,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "TECHNIQUE",
+                "width": 122,
+                "x": 377,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "OF",
+                "width": 29,
+                "x": 500,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "THE",
+                "width": 41,
+                "x": 532,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "NINE",
+                "width": 54,
+                "x": 575,
+                "y": 332
+              },
+              {
+                "height": 18,
+                "text": "SU",
+                "width": 29,
+                "x": 631,
+                "y": 332
+              }
+            ],
+            "x": 102,
+            "y": 332
+          }
+        ],
+        "recognizedText": "AWAKEN: CELESTIAL REA\nこの圧は伝説の「虚空の剣」なのか！マ\n他的丹田已经彻感碎裂，居然还能在雷劫中强行乡\nAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
+        "success": true
+      },
+      "scene_manhwa_system_window": {
+        "durationMs": 58,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 57,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_table_patch_notes": {
+        "durationMs": 59,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_two_column_article": {
+        "durationMs": 57,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 39,
+        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      }
+    },
+    "successCount": 2,
+    "tested": true,
+    "testedAt": "2026-11-11T21:26:23.161Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 12
+  },
+  "pp_doclayout": {
+    "avgLatencyMs": null,
+    "errorReason": "Silnik OCR nie zwrócił żadnych linii tekstu",
+    "id": "pp_doclayout",
+    "p95LatencyMs": null,
+    "scenes": {
+      "scene_game_main_menu": {
+        "durationMs": 1006,
+        "error": "Silnik OCR nie zwrócił żadnych linii tekstu",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T19:46:37.278Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
+  },
+  "pp_ocrv6": {
+    "avgLatencyMs": 4279,
+    "errorReason": null,
+    "id": "pp_ocrv6",
+    "p95LatencyMs": 30841,
+    "scenes": {
+      "scene_code_editor_docs": {
+        "durationMs": 329,
+        "lines": [
+          {
+            "height": 20,
+            "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+            "width": 515,
+            "words": [
+              {
+                "height": 20,
+                "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+                "width": 515,
+                "x": 77,
+                "y": 56
+              }
+            ],
+            "x": 77,
+            "y": 56
+          },
+          {
+            "height": 19,
+            "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+            "width": 474,
+            "words": [
+              {
+                "height": 19,
+                "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+                "width": 474,
+                "x": 73,
+                "y": 152
+              }
+            ],
+            "x": 73,
+            "y": 152
+          },
+          {
+            "height": 22,
+            "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+            "width": 525,
+            "words": [
+              {
+                "height": 22,
+                "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+                "width": 525,
+                "x": 74,
+                "y": 272
+              }
+            ],
+            "x": 74,
+            "y": 272
+          }
+        ],
+        "recognizedText": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent\n# Warning: Do not merge standalone YAML keys ending with a colon\nBuild succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 757,
+        "lines": [
+          {
+            "height": 19,
+            "text": "Search plugins & models.",
+            "width": 179,
+            "words": [
+              {
+                "height": 19,
+                "text": "Search plugins & models.",
+                "width": 179,
+                "x": 62,
+                "y": 37
+              }
+            ],
+            "x": 62,
+            "y": 37
+          },
+          {
+            "height": 17,
+            "text": "Filter: All Categories",
+            "width": 148,
+            "words": [
+              {
+                "height": 17,
+                "text": "Filter: All Categories",
+                "width": 148,
+                "x": 330,
+                "y": 38
+              }
+            ],
+            "x": 330,
+            "y": 38
+          },
+          {
+            "height": 18,
+            "text": "Export Report",
+            "width": 105,
+            "words": [
+              {
+                "height": 18,
+                "text": "Export Report",
+                "width": 105,
+                "x": 566,
+                "y": 38
+              }
+            ],
+            "x": 566,
+            "y": 38
+          },
+          {
+            "height": 67,
+            "text": "Hardware Acceleration (CUDA/ DirectML) Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+            "width": 702,
+            "words": [
+              {
+                "height": 21,
+                "text": "Hardware Acceleration (CUDA/ DirectML)",
+                "width": 360,
+                "x": 56,
+                "y": 117
+              },
+              {
+                "height": 22,
+                "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+                "width": 702,
+                "x": 56,
+                "y": 162
+              }
+            ],
+            "x": 56,
+            "y": 117
+          },
+          {
+            "height": 68,
+            "text": "Per-Letter Stroke Inpainting Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+            "width": 704,
+            "words": [
+              {
+                "height": 26,
+                "text": "Per-Letter Stroke Inpainting",
+                "width": 241,
+                "x": 55,
+                "y": 263
+              },
+              {
+                "height": 20,
+                "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+                "width": 703,
+                "x": 56,
+                "y": 311
+              }
+            ],
+            "x": 55,
+            "y": 263
+          }
+        ],
+        "recognizedText": "Search plugins & models.\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA/ DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 30841,
+        "lines": [
+          {
+            "height": 41,
+            "text": "CHRONICLES OF AETHERIA",
+            "width": 540,
+            "words": [
+              {
+                "height": 41,
+                "text": "CHRONICLES OF AETHERIA",
+                "width": 540,
+                "x": 111,
+                "y": 42
+              }
+            ],
+            "x": 111,
+            "y": 42
+          },
+          {
+            "height": 21,
+            "text": "CONTINUE CAMPAIGN",
+            "width": 219,
+            "words": [
+              {
+                "height": 21,
+                "text": "CONTINUE CAMPAIGN",
+                "width": 219,
+                "x": 271,
+                "y": 143
+              }
+            ],
+            "x": 271,
+            "y": 143
+          },
+          {
+            "height": 21,
+            "text": "WISHLIST ON STEAM STORE",
+            "width": 273,
+            "words": [
+              {
+                "height": 21,
+                "text": "WISHLIST ON STEAM STORE",
+                "width": 273,
+                "x": 244,
+                "y": 205
+              }
+            ],
+            "x": 244,
+            "y": 205
+          },
+          {
+            "height": 22,
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "width": 294,
+            "words": [
+              {
+                "height": 22,
+                "text": "GRAPHICS & AUDIO SETTINGS",
+                "width": 294,
+                "x": 233,
+                "y": 266
+              }
+            ],
+            "x": 233,
+            "y": 266
+          },
+          {
+            "height": 21,
+            "text": "EXIT TO DESKTOP",
+            "width": 171,
+            "words": [
+              {
+                "height": 21,
+                "text": "EXIT TO DESKTOP",
+                "width": 171,
+                "x": 295,
+                "y": 329
+              }
+            ],
+            "x": 295,
+            "y": 329
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 609,
+        "lines": [
+          {
+            "height": 28,
+            "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+            "width": 633,
+            "words": [
+              {
+                "height": 28,
+                "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+                "width": 633,
+                "x": 65,
+                "y": 57
+              }
+            ],
+            "x": 65,
+            "y": 57
+          },
+          {
+            "height": 25,
+            "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+            "width": 651,
+            "words": [
+              {
+                "height": 25,
+                "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+                "width": 651,
+                "x": 108,
+                "y": 159
+              }
+            ],
+            "x": 108,
+            "y": 159
+          },
+          {
+            "height": 18,
+            "text": "Telemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+            "width": 525,
+            "words": [
+              {
+                "height": 18,
+                "text": "Telemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+                "width": 525,
+                "x": 109,
+                "y": 282
+              }
+            ],
+            "x": 109,
+            "y": 282
+          }
+        ],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY\nSubtle gray typography over a textured slate gradient challenges traditional thresholding\nTelemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 480,
+        "lines": [
+          {
+            "height": 23,
+            "text": "AWAKEN: CELESTIAL REA",
+            "width": 265,
+            "words": [
+              {
+                "height": 23,
+                "text": "AWAKEN: CELESTIAL REA",
+                "width": 265,
+                "x": 245,
+                "y": 66
+              }
+            ],
+            "x": 245,
+            "y": 66
+          },
+          {
+            "height": 25,
+            "text": "..二D畫压云说①「虚空0劍聖」本办!？",
+            "width": 376,
+            "words": [
+              {
+                "height": 25,
+                "text": "..二D畫压云说①「虚空0劍聖」本办!？",
+                "width": 376,
+                "x": 2,
+                "y": 126
+              }
+            ],
+            "x": 2,
+            "y": 126
+          },
+          {
+            "height": 23,
+            "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行实",
+            "width": 392,
+            "words": [
+              {
+                "height": 23,
+                "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行实",
+                "width": 392,
+                "x": 367,
+                "y": 152
+              }
+            ],
+            "x": 367,
+            "y": 152
+          },
+          {
+            "height": 24,
+            "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+            "width": 606,
+            "words": [
+              {
+                "height": 24,
+                "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+                "width": 606,
+                "x": 79,
+                "y": 326
+              }
+            ],
+            "x": 79,
+            "y": 326
+          }
+        ],
+        "recognizedText": "AWAKEN: CELESTIAL REA\n..二D畫压云说①「虚空0劍聖」本办!？\n他的丹田已经彻底碎裂，居然还能在雷劫中强行实\nCHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 465,
+        "lines": [
+          {
+            "height": 23,
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "width": 433,
+            "words": [
+              {
+                "height": 23,
+                "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+                "width": 433,
+                "x": 164,
+                "y": 38
+              }
+            ],
+            "x": 164,
+            "y": 38
+          },
+          {
+            "height": 18,
+            "text": "Mythic Two-Handed Greatsword • Item Level 485",
+            "width": 317,
+            "words": [
+              {
+                "height": 18,
+                "text": "Mythic Two-Handed Greatsword • Item Level 485",
+                "width": 317,
+                "x": 188,
+                "y": 77
+              }
+            ],
+            "x": 188,
+            "y": 77
+          },
+          {
+            "height": 19,
+            "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+            "width": 353,
+            "words": [
+              {
+                "height": 19,
+                "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+                "width": 353,
+                "x": 188,
+                "y": 121
+              }
+            ],
+            "x": 188,
+            "y": 121
+          },
+          {
+            "height": 20,
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "width": 360,
+            "words": [
+              {
+                "height": 20,
+                "text": "+24.5% Critical Strike Chance against Frozen Targets",
+                "width": 360,
+                "x": 189,
+                "y": 157
+              }
+            ],
+            "x": 189,
+            "y": 157
+          },
+          {
+            "height": 19,
+            "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+            "width": 424,
+            "words": [
+              {
+                "height": 19,
+                "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+                "width": 424,
+                "x": 189,
+                "y": 205
+              }
+            ],
+            "x": 189,
+            "y": 205
+          },
+          {
+            "height": 19,
+            "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+            "width": 569,
+            "words": [
+              {
+                "height": 19,
+                "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+                "width": 569,
+                "x": 190,
+                "y": 289
+              }
+            ],
+            "x": 190,
+            "y": 289
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 380,
+        "lines": [
+          {
+            "height": 22,
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "width": 610,
+            "words": [
+              {
+                "height": 22,
+                "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+                "width": 610,
+                "x": 53,
+                "y": 37
+              }
+            ],
+            "x": 53,
+            "y": 37
+          },
+          {
+            "height": 21,
+            "text": "Multi-line paragraphs must strictly preserve theoriMhnedrreeatting lcolyroarstigtlstethaa trartšlatbrdeeoteo",
+            "width": 707,
+            "words": [
+              {
+                "height": 21,
+                "text": "Multi-line paragraphs must strictly preserve theoriMhnedrreeatting lcolyroarstigtlstethaa trartšlatbrdeeoteo",
+                "width": 707,
+                "x": 52,
+                "y": 143
+              }
+            ],
+            "x": 52,
+            "y": 143
+          },
+          {
+            "height": 22,
+            "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+            "width": 578,
+            "words": [
+              {
+                "height": 22,
+                "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+                "width": 578,
+                "x": 52,
+                "y": 317
+              }
+            ],
+            "x": 52,
+            "y": 317
+          }
+        ],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve theoriMhnedrreeatting lcolyroarstigtlstethaa trartšlatbrdeeoteo\nTable 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 373,
+        "lines": [
+          {
+            "height": 24,
+            "text": "Archmage Seraphina",
+            "width": 191,
+            "words": [
+              {
+                "height": 24,
+                "text": "Archmage Seraphina",
+                "width": 191,
+                "x": 72,
+                "y": 241
+              }
+            ],
+            "x": 72,
+            "y": 241
+          },
+          {
+            "height": 23,
+            "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill coll",
+            "width": 681,
+            "words": [
+              {
+                "height": 23,
+                "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill coll",
+                "width": 681,
+                "x": 78,
+                "y": 310
+              }
+            ],
+            "x": 78,
+            "y": 310
+          }
+        ],
+        "recognizedText": "Archmage Seraphina\n\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill co",
+        "success": true
+      }
+    },
+    "successCount": 8,
+    "tested": true,
+    "testedAt": "2026-11-11T19:46:28.357Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
+  },
+  "rapid_ocr": {
+    "avgLatencyMs": 619,
+    "errorReason": null,
+    "id": "rapid_ocr",
+    "p95LatencyMs": 2109,
+    "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 489,
+        "lines": [
+          {
+            "height": 21,
+            "text": "LEGENDARY: FROSTBOURNE GREATSWORD",
+            "width": 398,
+            "words": [
+              {
+                "height": 21,
+                "text": "LEGENDARY: FROSTBOURNE GREATSWORD",
+                "width": 398,
+                "x": 168,
+                "y": 68
+              }
+            ],
+            "x": 168,
+            "y": 68
+          },
+          {
+            "height": 19,
+            "text": "[E]",
+            "width": 28,
+            "words": [
+              {
+                "height": 19,
+                "text": "[E]",
+                "width": 28,
+                "x": 563,
+                "y": 70
+              }
+            ],
+            "x": 563,
+            "y": 70
+          },
+          {
+            "height": 21,
+            "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "width": 361,
+            "words": [
+              {
+                "height": 21,
+                "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+                "width": 361,
+                "x": 200,
+                "y": 142
+              }
+            ],
+            "x": 200,
+            "y": 142
+          },
+          {
+            "height": 20,
+            "text": "3,850 GOLD COINS",
+            "width": 166,
+            "words": [
+              {
+                "height": 20,
+                "text": "3,850 GOLD COINS",
+                "width": 166,
+                "x": 297,
+                "y": 215
+              }
+            ],
+            "x": 297,
+            "y": 215
+          },
+          {
+            "height": 20,
+            "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+            "width": 284,
+            "words": [
+              {
+                "height": 20,
+                "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+                "width": 284,
+                "x": 238,
+                "y": 307
+              }
+            ],
+            "x": 238,
+            "y": 307
+          }
+        ],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD\n[E]\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS\nHOLD [ALT] TO COMPARE ITEM STATS",
+        "success": true
+      },
+      "scene_code_editor_docs": {
+        "durationMs": 409,
+        "lines": [
+          {
+            "height": 22,
+            "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+            "width": 521,
+            "words": [
+              {
+                "height": 22,
+                "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+                "width": 521,
+                "x": 72,
+                "y": 56
+              }
+            ],
+            "x": 72,
+            "y": 56
+          },
+          {
+            "height": 15,
+            "text": "#",
+            "width": 15,
+            "words": [
+              {
+                "height": 15,
+                "text": "#",
+                "width": 15,
+                "x": 74,
+                "y": 155
+              }
+            ],
+            "x": 74,
+            "y": 155
+          },
+          {
+            "height": 24,
+            "text": "Warning: Do not merge standalone YAML keys ending with a colon",
+            "width": 463,
+            "words": [
+              {
+                "height": 24,
+                "text": "Warning: Do not merge standalone YAML keys ending with a colon",
+                "width": 463,
+                "x": 85,
+                "y": 151
+              }
+            ],
+            "x": 85,
+            "y": 151
+          },
+          {
+            "height": 22,
+            "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+            "width": 527,
+            "words": [
+              {
+                "height": 22,
+                "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+                "width": 527,
+                "x": 72,
+                "y": 273
+              }
+            ],
+            "x": 72,
+            "y": 273
+          }
+        ],
+        "recognizedText": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent\nWarning: Do not merge standalone YAML keys ending with a colon\nBuild succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 732,
+        "lines": [
+          {
+            "height": 18,
+            "text": "Search plugins & models...",
+            "width": 184,
+            "words": [
+              {
+                "height": 18,
+                "text": "Search plugins & models...",
+                "width": 184,
+                "x": 61,
+                "y": 38
+              }
+            ],
+            "x": 61,
+            "y": 38
+          },
+          {
+            "height": 18,
+            "text": "Filter: All Categories",
+            "width": 149,
+            "words": [
+              {
+                "height": 18,
+                "text": "Filter: All Categories",
+                "width": 149,
+                "x": 329,
+                "y": 38
+              }
+            ],
+            "x": 329,
+            "y": 38
+          },
+          {
+            "height": 21,
+            "text": "Export Report",
+            "width": 107,
+            "words": [
+              {
+                "height": 21,
+                "text": "Export Report",
+                "width": 107,
+                "x": 565,
+                "y": 37
+              }
+            ],
+            "x": 565,
+            "y": 37
+          },
+          {
+            "height": 66,
+            "text": "Hardware Acceleration (CUDA / DirectML) Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+            "width": 704,
+            "words": [
+              {
+                "height": 20,
+                "text": "Hardware Acceleration (CUDA / DirectML)",
+                "width": 361,
+                "x": 55,
+                "y": 118
+              },
+              {
+                "height": 21,
+                "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+                "width": 704,
+                "x": 55,
+                "y": 163
+              }
+            ],
+            "x": 55,
+            "y": 118
+          },
+          {
+            "height": 69,
+            "text": "Per-Letter Stroke Inpainting Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+            "width": 705,
+            "words": [
+              {
+                "height": 28,
+                "text": "Per-Letter Stroke Inpainting",
+                "width": 244,
+                "x": 54,
+                "y": 262
+              },
+              {
+                "height": 19,
+                "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+                "width": 704,
+                "x": 55,
+                "y": 312
+              }
+            ],
+            "x": 54,
+            "y": 262
+          }
+        ],
+        "recognizedText": "Search plugins & models..\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 474,
+        "lines": [
+          {
+            "height": 17,
+            "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "width": 492,
+            "words": [
+              {
+                "height": 17,
+                "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+                "width": 492,
+                "x": 52,
+                "y": 47
+              }
+            ],
+            "x": 52,
+            "y": 47
+          },
+          {
+            "height": 24,
+            "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+            "width": 606,
+            "words": [
+              {
+                "height": 24,
+                "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+                "width": 606,
+                "x": 50,
+                "y": 127
+              }
+            ],
+            "x": 50,
+            "y": 127
+          },
+          {
+            "height": 19,
+            "text": "PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+            "width": 371,
+            "words": [
+              {
+                "height": 19,
+                "text": "PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+                "width": 371,
+                "x": 326,
+                "y": 332
+              }
+            ],
+            "x": 326,
+            "y": 332
+          }
+        ],
+        "recognizedText": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON\nOverwatch HQ: Hostile armor spotted near the northern bridge — take cover!\nPULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 2109,
+        "lines": [
+          {
+            "height": 42,
+            "text": "CHRONICLES OF AETHERIA",
+            "width": 545,
+            "words": [
+              {
+                "height": 42,
+                "text": "CHRONICLES OF AETHERIA",
+                "width": 545,
+                "x": 108,
+                "y": 42
+              }
+            ],
+            "x": 108,
+            "y": 42
+          },
+          {
+            "height": 20,
+            "text": "CONTINUE CAMPAIGN",
+            "width": 220,
+            "words": [
+              {
+                "height": 20,
+                "text": "CONTINUE CAMPAIGN",
+                "width": 220,
+                "x": 271,
+                "y": 143
+              }
+            ],
+            "x": 271,
+            "y": 143
+          },
+          {
+            "height": 20,
+            "text": "WISHLIST ON STEAM STORE",
+            "width": 274,
+            "words": [
+              {
+                "height": 20,
+                "text": "WISHLIST ON STEAM STORE",
+                "width": 274,
+                "x": 244,
+                "y": 205
+              }
+            ],
+            "x": 244,
+            "y": 205
+          },
+          {
+            "height": 21,
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "width": 295,
+            "words": [
+              {
+                "height": 21,
+                "text": "GRAPHICS & AUDIO SETTINGS",
+                "width": 295,
+                "x": 233,
+                "y": 267
+              }
+            ],
+            "x": 233,
+            "y": 267
+          },
+          {
+            "height": 23,
+            "text": "EXIT TO DESKTOP",
+            "width": 174,
+            "words": [
+              {
+                "height": 23,
+                "text": "EXIT TO DESKTOP",
+                "width": 174,
+                "x": 294,
+                "y": 328
+              }
+            ],
+            "x": 294,
+            "y": 328
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 583,
+        "lines": [
+          {
+            "height": 25,
+            "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+            "width": 634,
+            "words": [
+              {
+                "height": 25,
+                "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+                "width": 634,
+                "x": 64,
+                "y": 59
+              }
+            ],
+            "x": 64,
+            "y": 59
+          },
+          {
+            "height": 25,
+            "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+            "width": 651,
+            "words": [
+              {
+                "height": 25,
+                "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+                "width": 651,
+                "x": 108,
+                "y": 160
+              }
+            ],
+            "x": 108,
+            "y": 160
+          },
+          {
+            "height": 19,
+            "text": "Telemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+            "width": 526,
+            "words": [
+              {
+                "height": 19,
+                "text": "Telemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+                "width": 526,
+                "x": 109,
+                "y": 282
+              }
+            ],
+            "x": 109,
+            "y": 282
+          }
+        ],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY\nSubtle gray typography over a textured slate gradient challenges traditional thresholding\nTelemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 452,
+        "lines": [
+          {
+            "height": 23,
+            "text": "AWAKEN: CELESTIAL REAI",
+            "width": 267,
+            "words": [
+              {
+                "height": 23,
+                "text": "AWAKEN: CELESTIAL REAI",
+                "width": 267,
+                "x": 244,
+                "y": 66
+              }
+            ],
+            "x": 244,
+            "y": 66
+          },
+          {
+            "height": 25,
+            "text": "この霊圧は伝説の「虚空の剣聖」なのか!？",
+            "width": 365,
+            "words": [
+              {
+                "height": 25,
+                "text": "この霊圧は伝説の「虚空の剣聖」なのか!？",
+                "width": 365,
+                "x": 15,
+                "y": 125
+              }
+            ],
+            "x": 15,
+            "y": 125
+          },
+          {
+            "height": 23,
+            "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行实",
+            "width": 392,
+            "words": [
+              {
+                "height": 23,
+                "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行实",
+                "width": 392,
+                "x": 367,
+                "y": 152
+              }
+            ],
+            "x": 367,
+            "y": 152
+          },
+          {
+            "height": 20,
+            "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+            "width": 605,
+            "words": [
+              {
+                "height": 20,
+                "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+                "width": 605,
+                "x": 77,
+                "y": 328
+              }
+            ],
+            "x": 77,
+            "y": 328
+          }
+        ],
+        "recognizedText": "AWAKEN: CELESTIAL REAI\nこの霊圧は伝説の「虚空の剣聖」なのか!？\n他的丹田已经彻底碎裂，居然还能在雷劫中强行实\nCHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+        "success": true
+      },
+      "scene_manhwa_system_window": {
+        "durationMs": 426,
+        "lines": [
+          {
+            "height": 22,
+            "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "width": 452,
+            "words": [
+              {
+                "height": 22,
+                "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+                "width": 452,
+                "x": 154,
+                "y": 54
+              }
+            ],
+            "x": 154,
+            "y": 54
+          },
+          {
+            "height": 25,
+            "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+            "width": 546,
+            "words": [
+              {
+                "height": 25,
+                "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+                "width": 546,
+                "x": 107,
+                "y": 137
+              }
+            ],
+            "x": 107,
+            "y": 137
+          },
+          {
+            "height": 23,
+            "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "width": 623,
+            "words": [
+              {
+                "height": 23,
+                "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+                "width": 623,
+                "x": 68,
+                "y": 215
+              }
+            ],
+            "x": 68,
+            "y": 215
+          },
+          {
+            "height": 22,
+            "text": "ACCEPT QUEST",
+            "width": 133,
+            "words": [
+              {
+                "height": 22,
+                "text": "ACCEPT QUEST",
+                "width": 133,
+                "x": 198,
+                "y": 313
+              }
+            ],
+            "x": 198,
+            "y": 313
+          },
+          {
+            "height": 19,
+            "text": "DECLINE",
+            "width": 79,
+            "words": [
+              {
+                "height": 19,
+                "text": "DECLINE",
+                "width": 79,
+                "x": 459,
+                "y": 314
+              }
+            ],
+            "x": 459,
+            "y": 314
+          }
+        ],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nObjective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.\nACCEPT QUEST\nDECLINE",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 474,
+        "lines": [
+          {
+            "height": 22,
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "width": 433,
+            "words": [
+              {
+                "height": 22,
+                "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+                "width": 433,
+                "x": 164,
+                "y": 39
+              }
+            ],
+            "x": 164,
+            "y": 39
+          },
+          {
+            "height": 19,
+            "text": "Mythic Two-Handed Greatsword • Item Level 485",
+            "width": 319,
+            "words": [
+              {
+                "height": 19,
+                "text": "Mythic Two-Handed Greatsword • Item Level 485",
+                "width": 319,
+                "x": 187,
+                "y": 77
+              }
+            ],
+            "x": 187,
+            "y": 77
+          },
+          {
+            "height": 22,
+            "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+            "width": 356,
+            "words": [
+              {
+                "height": 22,
+                "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+                "width": 356,
+                "x": 186,
+                "y": 120
+              }
+            ],
+            "x": 186,
+            "y": 120
+          },
+          {
+            "height": 22,
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "width": 361,
+            "words": [
+              {
+                "height": 22,
+                "text": "+24.5% Critical Strike Chance against Frozen Targets",
+                "width": 361,
+                "x": 188,
+                "y": 156
+              }
+            ],
+            "x": 188,
+            "y": 156
+          },
+          {
+            "height": 21,
+            "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+            "width": 427,
+            "words": [
+              {
+                "height": 21,
+                "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+                "width": 427,
+                "x": 187,
+                "y": 204
+              }
+            ],
+            "x": 187,
+            "y": 204
+          },
+          {
+            "height": 19,
+            "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+            "width": 570,
+            "words": [
+              {
+                "height": 19,
+                "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+                "width": 570,
+                "x": 189,
+                "y": 289
+              }
+            ],
+            "x": 189,
+            "y": 289
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+        "success": true
+      },
+      "scene_table_patch_notes": {
+        "durationMs": 456,
+        "lines": [
+          {
+            "height": 22,
+            "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+            "width": 454,
+            "words": [
+              {
+                "height": 22,
+                "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+                "width": 454,
+                "x": 56,
+                "y": 42
+              }
+            ],
+            "x": 56,
+            "y": 42
+          },
+          {
+            "height": 22,
+            "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+            "width": 443,
+            "words": [
+              {
+                "height": 22,
+                "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+                "width": 443,
+                "x": 54,
+                "y": 118
+              }
+            ],
+            "x": 54,
+            "y": 118
+          },
+          {
+            "height": 22,
+            "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+            "width": 549,
+            "words": [
+              {
+                "height": 22,
+                "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+                "width": 549,
+                "x": 54,
+                "y": 193
+              }
+            ],
+            "x": 54,
+            "y": 193
+          },
+          {
+            "height": 25,
+            "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+            "width": 502,
+            "words": [
+              {
+                "height": 25,
+                "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+                "width": 502,
+                "x": 54,
+                "y": 268
+              }
+            ],
+            "x": 54,
+            "y": 268
+          }
+        ],
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 420,
+        "lines": [
+          {
+            "height": 22,
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "width": 612,
+            "words": [
+              {
+                "height": 22,
+                "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+                "width": 612,
+                "x": 52,
+                "y": 37
+              }
+            ],
+            "x": 52,
+            "y": 37
+          },
+          {
+            "height": 19,
+            "text": "Multi-line paragraphs must strictly preserve the origihndre@dtiglcralyroastiidtbetetbaa trartßlatedeeoter",
+            "width": 708,
+            "words": [
+              {
+                "height": 19,
+                "text": "Multi-line paragraphs must strictly preserve the origihndre@dtiglcralyroastiidtbetetbaa trartßlatedeeoter",
+                "width": 708,
+                "x": 51,
+                "y": 144
+              }
+            ],
+            "x": 51,
+            "y": 144
+          },
+          {
+            "height": 21,
+            "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+            "width": 579,
+            "words": [
+              {
+                "height": 21,
+                "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+                "width": 579,
+                "x": 52,
+                "y": 318
+              }
+            ],
+            "x": 52,
+            "y": 318
+          }
+        ],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve the origihndre@dtiglcralyroastiidtbetetbaa trartßlatedeeoter\nTable 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 407,
+        "lines": [
+          {
+            "height": 25,
+            "text": "Archmage Seraphina",
+            "width": 192,
+            "words": [
+              {
+                "height": 25,
+                "text": "Archmage Seraphina",
+                "width": 192,
+                "x": 72,
+                "y": 241
+              }
+            ],
+            "x": 72,
+            "y": 241
+          },
+          {
+            "height": 24,
+            "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill coll",
+            "width": 683,
+            "words": [
+              {
+                "height": 24,
+                "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill coll",
+                "width": 683,
+                "x": 76,
+                "y": 310
+              }
+            ],
+            "x": 76,
+            "y": 310
+          }
+        ],
+        "recognizedText": "Archmage Seraphina\n\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill co",
+        "success": true
+      }
+    },
+    "successCount": 12,
+    "tested": true,
+    "testedAt": "2026-11-11T21:25:19.905Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 12
+  },
+  "tesseract": {
+    "avgLatencyMs": 785,
+    "errorReason": null,
+    "id": "tesseract",
+    "p95LatencyMs": 1430,
+    "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 794,
+        "lines": [],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E]\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS\nHOLD [ALT] TO COMPARE ITEM STATS",
+        "success": true
+      },
+      "scene_code_editor_docs": {
+        "durationMs": 714,
+        "lines": [],
+        "recognizedText": "[77 Verify that per-letter stroke mask keeps hollow glyph centers transparent\n{# Warning: Do not merge standalone YAML keys ending with a colon\n{Buita succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 924,
+        "lines": [],
+        "recognizedText": "Search plugins & model:\n— Aco\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 671,
+        "lines": [],
+        "recognizedText": "jatch HQ: Hostile armor spc",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 1430,
+        "lines": [],
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 880,
+        "lines": [],
+        "recognizedText": "LOW-GONTRAST/ATMOSPHERIGFOG & GRADIENT, OVERLAY\nSubtle gray typography over a textured slate gradient challenges traditional thresholding\nTelemetry Diagnostics: Frame 14,920 « Exposure 0.42 EV « Shader Cache Warm (Iipx Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 640,
+        "lines": [],
+        "recognizedText": "TC OREIHERO [BEORME! GOH! 7\n{HM AB CARA, SREB TS",
+        "success": true
+      },
+      "scene_manhwa_system_window": {
+        "durationMs": 591,
+        "lines": [],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nObjective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.\nACCEPT QUEST DECLINE",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 717,
+        "lines": [],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword - Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n“Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+        "success": true
+      },
+      "scene_table_patch_notes": {
+        "durationMs": 761,
+        "lines": [],
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 524,
+        "lines": [],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve the oridftiairreaatting axlyroastindthistethat tranblatedaeaten\nTable 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 779,
+        "lines": [],
+        "recognizedText": "Archmage Seraphina\n“Wait! If you break the seal on the obsidian altar now, the entire citadel will co",
+        "success": true
+      }
+    },
+    "successCount": 12,
+    "tested": true,
+    "testedAt": "2026-11-11T21:24:41.818Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 12
+  },
+  "windows_ocr": {
+    "avgLatencyMs": 274,
+    "errorReason": null,
+    "id": "windows_ocr",
+    "p95LatencyMs": 418,
+    "scenes": {
+      "scene_code_editor_docs": {
+        "durationMs": 213,
+        "lines": [
+          {
+            "height": 14,
+            "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+            "width": 512,
+            "words": [
+              {
+                "height": 13,
+                "text": "//",
+                "width": 13,
+                "x": 76,
+                "y": 61
+              },
+              {
+                "height": 14,
+                "text": "Verify",
+                "width": 40,
+                "x": 92,
+                "y": 61
+              },
+              {
+                "height": 11,
+                "text": "that",
+                "width": 27,
+                "x": 136,
+                "y": 61
+              },
+              {
+                "height": 14,
+                "text": "per-letter",
+                "width": 64,
+                "x": 168,
+                "y": 61
+              },
+              {
+                "height": 11,
+                "text": "stroke",
+                "width": 41,
+                "x": 236,
+                "y": 61
+              },
+              {
+                "height": 11,
+                "text": "mask",
+                "width": 35,
+                "x": 282,
+                "y": 61
+              },
+              {
+                "height": 14,
+                "text": "keeps",
+                "width": 38,
+                "x": 322,
+                "y": 61
+              },
+              {
+                "height": 11,
+                "text": "hollow",
+                "width": 45,
+                "x": 365,
+                "y": 61
+              },
+              {
+                "height": 14,
+                "text": "glyph",
+                "width": 38,
+                "x": 414,
+                "y": 61
+              },
+              {
+                "height": 10,
+                "text": "centers",
+                "width": 49,
+                "x": 457,
+                "y": 62
+              },
+              {
+                "height": 13,
+                "text": "transparent",
+                "width": 78,
+                "x": 510,
+                "y": 62
+              }
+            ],
+            "x": 76,
+            "y": 61
+          },
+          {
+            "height": 14,
+            "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+            "width": 467,
+            "words": [
+              {
+                "height": 10,
+                "text": "#",
+                "width": 9,
+                "x": 76,
+                "y": 157
+              },
+              {
+                "height": 14,
+                "text": "Warning:",
+                "width": 61,
+                "x": 89,
+                "y": 157
+              },
+              {
+                "height": 11,
+                "text": "Do",
+                "width": 19,
+                "x": 155,
+                "y": 157
+              },
+              {
+                "height": 10,
+                "text": "not",
+                "width": 22,
+                "x": 179,
+                "y": 158
+              },
+              {
+                "height": 11,
+                "text": "merge",
+                "width": 43,
+                "x": 206,
+                "y": 160
+              },
+              {
+                "height": 11,
+                "text": "standalone",
+                "width": 74,
+                "x": 254,
+                "y": 157
+              },
+              {
+                "height": 11,
+                "text": "YAML",
+                "width": 40,
+                "x": 332,
+                "y": 157
+              },
+              {
+                "height": 14,
+                "text": "keys",
+                "width": 29,
+                "x": 376,
+                "y": 157
+              },
+              {
+                "height": 14,
+                "text": "ending",
+                "width": 46,
+                "x": 410,
+                "y": 157
+              },
+              {
+                "height": 11,
+                "text": "with",
+                "width": 29,
+                "x": 461,
+                "y": 157
+              },
+              {
+                "height": 8,
+                "text": "a",
+                "width": 7,
+                "x": 495,
+                "y": 160
+              },
+              {
+                "height": 11,
+                "text": "colon",
+                "width": 36,
+                "x": 507,
+                "y": 157
+              }
+            ],
+            "x": 76,
+            "y": 157
+          },
+          {
+            "height": 16,
+            "text": "Build succeeded in 825ms — O warnings, O errors across 141 modules",
+            "width": 518,
+            "words": [
+              {
+                "height": 12,
+                "text": "Build",
+                "width": 37,
+                "x": 77,
+                "y": 277
+              },
+              {
+                "height": 12,
+                "text": "succeeded",
+                "width": 77,
+                "x": 120,
+                "y": 277
+              },
+              {
+                "height": 12,
+                "text": "in",
+                "width": 13,
+                "x": 202,
+                "y": 277
+              },
+              {
+                "height": 11,
+                "text": "825ms",
+                "width": 49,
+                "x": 221,
+                "y": 278
+              },
+              {
+                "height": 2,
+                "text": "—",
+                "width": 16,
+                "x": 274,
+                "y": 284
+              },
+              {
+                "height": 11,
+                "text": "O",
+                "width": 8,
+                "x": 295,
+                "y": 278
+              },
+              {
+                "height": 16,
+                "text": "warnings,",
+                "width": 72,
+                "x": 308,
+                "y": 277
+              },
+              {
+                "height": 11,
+                "text": "O",
+                "width": 9,
+                "x": 386,
+                "y": 278
+              },
+              {
+                "height": 8,
+                "text": "errors",
+                "width": 45,
+                "x": 399,
+                "y": 281
+              },
+              {
+                "height": 8,
+                "text": "across",
+                "width": 47,
+                "x": 448,
+                "y": 281
+              },
+              {
+                "height": 11,
+                "text": "141",
+                "width": 24,
+                "x": 500,
+                "y": 278
+              },
+              {
+                "height": 12,
+                "text": "modules",
+                "width": 63,
+                "x": 532,
+                "y": 277
+              }
+            ],
+            "x": 77,
+            "y": 277
+          }
+        ],
+        "recognizedText": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent # Warning: Do not merge standalone YAML keys ending with a colon Build succeeded in 825ms — O warnings, O errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 256,
+        "lines": [
+          {
+            "height": 16,
+            "text": "Hardware Acceleration (CUDA / DirectML)",
+            "width": 355,
+            "words": [
+              {
+                "height": 14,
+                "text": "Hardware",
+                "width": 82,
+                "x": 59,
+                "y": 120
+              },
+              {
+                "height": 14,
+                "text": "Acceleration",
+                "width": 106,
+                "x": 145,
+                "y": 120
+              },
+              {
+                "height": 15,
+                "text": "(CUDA",
+                "width": 56,
+                "x": 257,
+                "y": 121
+              },
+              {
+                "height": 15,
+                "text": "/",
+                "width": 10,
+                "x": 316,
+                "y": 121
+              },
+              {
+                "height": 16,
+                "text": "DirectML)",
+                "width": 83,
+                "x": 331,
+                "y": 120
+              }
+            ],
+            "x": 59,
+            "y": 120
+          },
+          {
+            "height": 14,
+            "text": "Executes neural OCR and 'ocal ONNX translation models directly on your graphics card to keep latency",
+            "width": 697,
+            "words": [
+              {
+                "height": 11,
+                "text": "Executes",
+                "width": 58,
+                "x": 59,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "neural",
+                "width": 42,
+                "x": 121,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "OCR",
+                "width": 30,
+                "x": 168,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "and",
+                "width": 25,
+                "x": 202,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "'ocal",
+                "width": 31,
+                "x": 232,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "ONNX",
+                "width": 44,
+                "x": 267,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "translation",
+                "width": 73,
+                "x": 315,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "models",
+                "width": 49,
+                "x": 393,
+                "y": 167
+              },
+              {
+                "height": 14,
+                "text": "directly",
+                "width": 51,
+                "x": 446,
+                "y": 167
+              },
+              {
+                "height": 8,
+                "text": "on",
+                "width": 18,
+                "x": 500,
+                "y": 170
+              },
+              {
+                "height": 11,
+                "text": "your",
+                "width": 31,
+                "x": 522,
+                "y": 170
+              },
+              {
+                "height": 14,
+                "text": "graphics",
+                "width": 58,
+                "x": 557,
+                "y": 167
+              },
+              {
+                "height": 11,
+                "text": "card",
+                "width": 29,
+                "x": 619,
+                "y": 167
+              },
+              {
+                "height": 10,
+                "text": "to",
+                "width": 14,
+                "x": 652,
+                "y": 168
+              },
+              {
+                "height": 14,
+                "text": "keep",
+                "width": 32,
+                "x": 671,
+                "y": 167
+              },
+              {
+                "height": 14,
+                "text": "latency",
+                "width": 48,
+                "x": 708,
+                "y": 167
+              }
+            ],
+            "x": 59,
+            "y": 167
+          },
+          {
+            "height": 18,
+            "text": "Per-Letter Stroke Inpainting",
+            "width": 234,
+            "words": [
+              {
+                "height": 13,
+                "text": "Per-Letter",
+                "width": 83,
+                "x": 59,
+                "y": 269
+              },
+              {
+                "height": 14,
+                "text": "Stroke",
+                "width": 54,
+                "x": 147,
+                "y": 268
+              },
+              {
+                "height": 18,
+                "text": "Inpainting",
+                "width": 86,
+                "x": 207,
+                "y": 268
+              }
+            ],
+            "x": 59,
+            "y": 268
+          },
+          {
+            "height": 14,
+            "text": "Replaces only individual glyph PixelS and drop-shadows with 'ocal background color while preserving tl",
+            "width": 701,
+            "words": [
+              {
+                "height": 14,
+                "text": "Replaces",
+                "width": 58,
+                "x": 59,
+                "y": 315
+              },
+              {
+                "height": 14,
+                "text": "only",
+                "width": 30,
+                "x": 121,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "individual",
+                "width": 66,
+                "x": 155,
+                "y": 315
+              },
+              {
+                "height": 14,
+                "text": "glyph",
+                "width": 37,
+                "x": 226,
+                "y": 315
+              },
+              {
+                "height": 14,
+                "text": "PixelS",
+                "width": 38,
+                "x": 269,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "and",
+                "width": 25,
+                "x": 311,
+                "y": 315
+              },
+              {
+                "height": 14,
+                "text": "drop-shadows",
+                "width": 97,
+                "x": 341,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "with",
+                "width": 29,
+                "x": 442,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "'ocal",
+                "width": 31,
+                "x": 476,
+                "y": 315
+              },
+              {
+                "height": 14,
+                "text": "background",
+                "width": 80,
+                "x": 512,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "color",
+                "width": 35,
+                "x": 597,
+                "y": 315
+              },
+              {
+                "height": 11,
+                "text": "while",
+                "width": 36,
+                "x": 635,
+                "y": 315
+              },
+              {
+                "height": 14,
+                "text": "preserving",
+                "width": 71,
+                "x": 676,
+                "y": 315
+              },
+              {
+                "height": 10,
+                "text": "tl",
+                "width": 8,
+                "x": 752,
+                "y": 316
+              }
+            ],
+            "x": 59,
+            "y": 315
+          }
+        ],
+        "recognizedText": "Hardware Acceleration (CUDA / DirectML) Executes neural OCR and 'ocal ONNX translation models directly on your graphics card to keep latency Per-Letter Stroke Inpainting Replaces only individual glyph PixelS and drop-shadows with 'ocal background color while preserving t",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 418,
+        "lines": [
+          {
+            "height": 30,
+            "text": "CHRONICLES OF AETHERIA",
+            "width": 535,
+            "words": [
+              {
+                "height": 30,
+                "text": "CHRONICLES",
+                "width": 256,
+                "x": 113,
+                "y": 48
+              },
+              {
+                "height": 30,
+                "text": "OF",
+                "width": 52,
+                "x": 382,
+                "y": 48
+              },
+              {
+                "height": 30,
+                "text": "AETHERIA",
+                "width": 202,
+                "x": 446,
+                "y": 48
+              }
+            ],
+            "x": 113,
+            "y": 48
+          },
+          {
+            "height": 14,
+            "text": "CONTINUE CAMPAIGN",
+            "width": 214,
+            "words": [
+              {
+                "height": 14,
+                "text": "CONTINUE",
+                "width": 102,
+                "x": 273,
+                "y": 146
+              },
+              {
+                "height": 14,
+                "text": "CAMPAIGN",
+                "width": 107,
+                "x": 380,
+                "y": 146
+              }
+            ],
+            "x": 273,
+            "y": 146
+          },
+          {
+            "height": 14,
+            "text": "WISHLIST ON STEAM STORE",
+            "width": 268,
+            "words": [
+              {
+                "height": 14,
+                "text": "WISHLIST",
+                "width": 93,
+                "x": 246,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "ON",
+                "width": 30,
+                "x": 344,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "STEAM",
+                "width": 65,
+                "x": 381,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "STORE",
+                "width": 60,
+                "x": 454,
+                "y": 208
+              }
+            ],
+            "x": 246,
+            "y": 208
+          },
+          {
+            "height": 14,
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "width": 290,
+            "words": [
+              {
+                "height": 14,
+                "text": "GRAPHICS",
+                "width": 99,
+                "x": 235,
+                "y": 270
+              },
+              {
+                "height": 14,
+                "text": "&",
+                "width": 18,
+                "x": 339,
+                "y": 270
+              },
+              {
+                "height": 14,
+                "text": "AUDIO",
+                "width": 65,
+                "x": 361,
+                "y": 270
+              },
+              {
+                "height": 14,
+                "text": "SETTINGS",
+                "width": 93,
+                "x": 432,
+                "y": 270
+              }
+            ],
+            "x": 235,
+            "y": 270
+          },
+          {
+            "height": 14,
+            "text": "EXIT TO DESKTOP",
+            "width": 167,
+            "words": [
+              {
+                "height": 14,
+                "text": "EXIT",
+                "width": 42,
+                "x": 297,
+                "y": 332
+              },
+              {
+                "height": 14,
+                "text": "TO",
+                "width": 26,
+                "x": 344,
+                "y": 332
+              },
+              {
+                "height": 14,
+                "text": "DESKTOP",
+                "width": 87,
+                "x": 377,
+                "y": 332
+              }
+            ],
+            "x": 297,
+            "y": 332
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA CONTINUE CAMPAIGN WISHLIST ON STEAM STORE GRAPHICS & AUDIO SETTINGS EXIT TO DESKTOP",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 346,
+        "lines": [
+          {
+            "height": 16,
+            "text": "LOW-CONTRAST ATMOSPHERIC FOG GRADIENT OVERLAY",
+            "width": 626,
+            "words": [
+              {
+                "height": 16,
+                "text": "LOW-CONTRAST",
+                "width": 172,
+                "x": 68,
+                "y": 62
+              },
+              {
+                "height": 16,
+                "text": "ATMOSPHERIC",
+                "width": 154,
+                "x": 246,
+                "y": 62
+              },
+              {
+                "height": 16,
+                "text": "FOG",
+                "width": 41,
+                "x": 408,
+                "y": 62
+              },
+              {
+                "height": 16,
+                "text": "GRADIENT",
+                "width": 110,
+                "x": 481,
+                "y": 62
+              },
+              {
+                "height": 16,
+                "text": "OVERLAY",
+                "width": 96,
+                "x": 598,
+                "y": 62
+              }
+            ],
+            "x": 68,
+            "y": 62
+          },
+          {
+            "height": 16,
+            "text": "Subtle gray typography over a textured Slate gradient challenges traditional thresholding",
+            "width": 646,
+            "words": [
+              {
+                "height": 12,
+                "text": "Subtle",
+                "width": 46,
+                "x": 112,
+                "y": 164
+              },
+              {
+                "height": 12,
+                "text": "gray",
+                "width": 32,
+                "x": 163,
+                "y": 168
+              },
+              {
+                "height": 16,
+                "text": "typography",
+                "width": 85,
+                "x": 199,
+                "y": 164
+              },
+              {
+                "height": 8,
+                "text": "over",
+                "width": 32,
+                "x": 288,
+                "y": 168
+              },
+              {
+                "height": 8,
+                "text": "a",
+                "width": 8,
+                "x": 324,
+                "y": 168
+              },
+              {
+                "height": 12,
+                "text": "textured",
+                "width": 61,
+                "x": 336,
+                "y": 164
+              },
+              {
+                "height": 12,
+                "text": "Slate",
+                "width": 34,
+                "x": 402,
+                "y": 164
+              },
+              {
+                "height": 16,
+                "text": "gradient",
+                "width": 62,
+                "x": 440,
+                "y": 164
+              },
+              {
+                "height": 16,
+                "text": "challenges",
+                "width": 76,
+                "x": 506,
+                "y": 164
+              },
+              {
+                "height": 12,
+                "text": "traditional",
+                "width": 75,
+                "x": 587,
+                "y": 164
+              },
+              {
+                "height": 16,
+                "text": "thresholding",
+                "width": 92,
+                "x": 666,
+                "y": 164
+              }
+            ],
+            "x": 112,
+            "y": 164
+          },
+          {
+            "height": 12,
+            "text": "Teler-netry Diagnostics Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+            "width": 520,
+            "words": [
+              {
+                "height": 12,
+                "text": "Teler-netry",
+                "width": 54,
+                "x": 112,
+                "y": 286
+              },
+              {
+                "height": 12,
+                "text": "Diagnostics",
+                "width": 64,
+                "x": 170,
+                "y": 286
+              },
+              {
+                "height": 9,
+                "text": "Frame",
+                "width": 33,
+                "x": 239,
+                "y": 286
+              },
+              {
+                "height": 11,
+                "text": "14,920",
+                "width": 35,
+                "x": 275,
+                "y": 286
+              },
+              {
+                "height": 3,
+                "text": "•",
+                "width": 3,
+                "x": 314,
+                "y": 290
+              },
+              {
+                "height": 12,
+                "text": "Exposure",
+                "width": 49,
+                "x": 322,
+                "y": 286
+              },
+              {
+                "height": 9,
+                "text": "0.42",
+                "width": 23,
+                "x": 374,
+                "y": 286
+              },
+              {
+                "height": 9,
+                "text": "EV",
+                "width": 14,
+                "x": 401,
+                "y": 286
+              },
+              {
+                "height": 3,
+                "text": "•",
+                "width": 4,
+                "x": 418,
+                "y": 290
+              },
+              {
+                "height": 9,
+                "text": "Shader",
+                "width": 38,
+                "x": 426,
+                "y": 286
+              },
+              {
+                "height": 9,
+                "text": "Cache",
+                "width": 33,
+                "x": 467,
+                "y": 286
+              },
+              {
+                "height": 9,
+                "text": "Warm",
+                "width": 32,
+                "x": 503,
+                "y": 286
+              },
+              {
+                "height": 12,
+                "text": "(11px",
+                "width": 26,
+                "x": 539,
+                "y": 286
+              },
+              {
+                "height": 9,
+                "text": "Micro",
+                "width": 30,
+                "x": 570,
+                "y": 286
+              },
+              {
+                "height": 11,
+                "text": "Font)",
+                "width": 28,
+                "x": 604,
+                "y": 286
+              }
+            ],
+            "x": 112,
+            "y": 286
+          }
+        ],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG GRADIENT OVERLAY Subtle gray typography over a textured Slate gradient challenges traditional thresholding Teler-netry Diagnostics Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 239,
+        "lines": [
+          {
+            "height": 16,
+            "text": "A AKEN: CELESTIAL REA",
+            "width": 262,
+            "words": [
+              {
+                "height": 16,
+                "text": "A",
+                "width": 16,
+                "x": 245,
+                "y": 70
+              },
+              {
+                "height": 16,
+                "text": "AKEN:",
+                "width": 64,
+                "x": 281,
+                "y": 70
+              },
+              {
+                "height": 16,
+                "text": "CELESTIAL",
+                "width": 107,
+                "x": 353,
+                "y": 70
+              },
+              {
+                "height": 16,
+                "text": "REA",
+                "width": 40,
+                "x": 467,
+                "y": 70
+              }
+            ],
+            "x": 245,
+            "y": 70
+          },
+          {
+            "height": 16,
+            "text": "APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
+            "width": 546,
+            "words": [
+              {
+                "height": 14,
+                "text": "APTER",
+                "width": 62,
+                "x": 107,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "142:",
+                "width": 39,
+                "x": 175,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "THE",
+                "width": 38,
+                "x": 219,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "FORBIDDEN",
+                "width": 111,
+                "x": 264,
+                "y": 331
+              },
+              {
+                "height": 16,
+                "text": "TECHNIQUE",
+                "width": 112,
+                "x": 382,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "OF",
+                "width": 26,
+                "x": 500,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "THE",
+                "width": 38,
+                "x": 531,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "NINE",
+                "width": 48,
+                "x": 575,
+                "y": 331
+              },
+              {
+                "height": 14,
+                "text": "SU",
+                "width": 24,
+                "x": 629,
+                "y": 331
+              }
+            ],
+            "x": 107,
+            "y": 331
+          }
+        ],
+        "recognizedText": "A AKEN: CELESTIAL REA APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 286,
+        "lines": [
+          {
+            "height": 16,
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "width": 429,
+            "words": [
+              {
+                "height": 16,
+                "text": "ASTRAL",
+                "width": 82,
+                "x": 165,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "BLADE",
+                "width": 67,
+                "x": 255,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "OF",
+                "width": 27,
+                "x": 329,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "THE",
+                "width": 41,
+                "x": 363,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "FALLEN",
+                "width": 74,
+                "x": 412,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "VALKYRIE",
+                "width": 100,
+                "x": 494,
+                "y": 42
+              }
+            ],
+            "x": 165,
+            "y": 42
+          },
+          {
+            "height": 13,
+            "text": "Mythic Two-Handed Greatsword • Iłem Level 485",
+            "width": 311,
+            "words": [
+              {
+                "height": 13,
+                "text": "Mythic",
+                "width": 42,
+                "x": 191,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "Two-Handed",
+                "width": 81,
+                "x": 237,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "Greatsword",
+                "width": 72,
+                "x": 323,
+                "y": 81
+              },
+              {
+                "height": 3,
+                "text": "•",
+                "width": 4,
+                "x": 401,
+                "y": 85
+              },
+              {
+                "height": 10,
+                "text": "Iłem",
+                "width": 28,
+                "x": 410,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "Level",
+                "width": 31,
+                "x": 443,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "485",
+                "width": 24,
+                "x": 478,
+                "y": 81
+              }
+            ],
+            "x": 191,
+            "y": 81
+          },
+          {
+            "height": 14,
+            "text": "Physical Damage: 1.240 - 1.680 (1.40",
+            "width": 258,
+            "words": [
+              {
+                "height": 14,
+                "text": "Physical",
+                "width": 55,
+                "x": 191,
+                "y": 125
+              },
+              {
+                "height": 14,
+                "text": "Damage:",
+                "width": 62,
+                "x": 251,
+                "y": 125
+              },
+              {
+                "height": 13,
+                "text": "1.240",
+                "width": 38,
+                "x": 318,
+                "y": 125
+              },
+              {
+                "height": 2,
+                "text": "-",
+                "width": 6,
+                "x": 360,
+                "y": 131
+              },
+              {
+                "height": 13,
+                "text": "1.680",
+                "width": 38,
+                "x": 371,
+                "y": 125
+              },
+              {
+                "height": 13,
+                "text": "(1.40",
+                "width": 35,
+                "x": 414,
+                "y": 125
+              }
+            ],
+            "x": 191,
+            "y": 125
+          },
+          {
+            "height": 14,
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "width": 354,
+            "words": [
+              {
+                "height": 11,
+                "text": "+24.5%",
+                "width": 51,
+                "x": 191,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Critical",
+                "width": 46,
+                "x": 246,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Strike",
+                "width": 38,
+                "x": 297,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Chance",
+                "width": 49,
+                "x": 340,
+                "y": 161
+              },
+              {
+                "height": 14,
+                "text": "against",
+                "width": 49,
+                "x": 393,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Frozen",
+                "width": 45,
+                "x": 447,
+                "y": 161
+              },
+              {
+                "height": 14,
+                "text": "Targets",
+                "width": 49,
+                "x": 496,
+                "y": 161
+              }
+            ],
+            "x": 191,
+            "y": 161
+          },
+          {
+            "height": 14,
+            "text": "Equip: Landing a Killing BIOW restores 18% Stamina and Mana.",
+            "width": 419,
+            "words": [
+              {
+                "height": 14,
+                "text": "Equip:",
+                "width": 41,
+                "x": 191,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "Landing",
+                "width": 53,
+                "x": 237,
+                "y": 208
+              },
+              {
+                "height": 8,
+                "text": "a",
+                "width": 7,
+                "x": 295,
+                "y": 211
+              },
+              {
+                "height": 14,
+                "text": "Killing",
+                "width": 41,
+                "x": 308,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "BIOW",
+                "width": 32,
+                "x": 355,
+                "y": 208
+              },
+              {
+                "height": 10,
+                "text": "restores",
+                "width": 53,
+                "x": 392,
+                "y": 209
+              },
+              {
+                "height": 11,
+                "text": "18%",
+                "width": 26,
+                "x": 450,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "Stamina",
+                "width": 54,
+                "x": 481,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "and",
+                "width": 25,
+                "x": 539,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "Mana.",
+                "width": 40,
+                "x": 570,
+                "y": 208
+              }
+            ],
+            "x": 191,
+            "y": 208
+          },
+          {
+            "height": 13,
+            "text": "\"Forged in the dying heart of a neutron star. iłs edge hums with the forgotten oaths o",
+            "width": 543,
+            "words": [
+              {
+                "height": 13,
+                "text": "\"Forged",
+                "width": 50,
+                "x": 191,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "in",
+                "width": 11,
+                "x": 245,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "the",
+                "width": 21,
+                "x": 260,
+                "y": 292
+              },
+              {
+                "height": 13,
+                "text": "dying",
+                "width": 35,
+                "x": 285,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "heart",
+                "width": 33,
+                "x": 325,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "of",
+                "width": 14,
+                "x": 362,
+                "y": 292
+              },
+              {
+                "height": 7,
+                "text": "a",
+                "width": 7,
+                "x": 379,
+                "y": 295
+              },
+              {
+                "height": 9,
+                "text": "neutron",
+                "width": 50,
+                "x": 390,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "star.",
+                "width": 25,
+                "x": 445,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "iłs",
+                "width": 15,
+                "x": 474,
+                "y": 292
+              },
+              {
+                "height": 13,
+                "text": "edge",
+                "width": 31,
+                "x": 493,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "hums",
+                "width": 34,
+                "x": 529,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "with",
+                "width": 27,
+                "x": 567,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "the",
+                "width": 21,
+                "x": 598,
+                "y": 292
+              },
+              {
+                "height": 13,
+                "text": "forgotten",
+                "width": 61,
+                "x": 622,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "oaths",
+                "width": 35,
+                "x": 687,
+                "y": 292
+              },
+              {
+                "height": 7,
+                "text": "o",
+                "width": 8,
+                "x": 726,
+                "y": 295
+              }
+            ],
+            "x": 191,
+            "y": 292
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE Mythic Two-Handed Greatsword • Iłem Level 485 Physical Damage: 1.240 - 1.680 (1.40 +24.5% Critical Strike Chance against Frozen Targets Equip: Landing a Killing BIOW restores 18% Stamina and Mana. \"Forged in the dying heart of a neutron star. iłs edge hums with the forgotten oaths o",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 231,
+        "lines": [
+          {
+            "height": 16,
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "width": 607,
+            "words": [
+              {
+                "height": 16,
+                "text": "ARCHITECTURAL",
+                "width": 176,
+                "x": 54,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "BENCHMARK:",
+                "width": 143,
+                "x": 237,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "IN-PLACE",
+                "width": 97,
+                "x": 388,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "LAYOUT",
+                "width": 82,
+                "x": 493,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "SOLVER",
+                "width": 79,
+                "x": 582,
+                "y": 40
+              }
+            ],
+            "x": 54,
+            "y": 40
+          },
+          {
+            "height": 14,
+            "text": "Multi-line paragraphs must strictly preserve the",
+            "width": 323,
+            "words": [
+              {
+                "height": 11,
+                "text": "Multi-line",
+                "width": 65,
+                "x": 55,
+                "y": 147
+              },
+              {
+                "height": 14,
+                "text": "paragraphs",
+                "width": 76,
+                "x": 125,
+                "y": 147
+              },
+              {
+                "height": 10,
+                "text": "must",
+                "width": 33,
+                "x": 206,
+                "y": 148
+              },
+              {
+                "height": 14,
+                "text": "strictly",
+                "width": 45,
+                "x": 244,
+                "y": 147
+              },
+              {
+                "height": 11,
+                "text": "preserve",
+                "width": 57,
+                "x": 294,
+                "y": 150
+              },
+              {
+                "height": 11,
+                "text": "the",
+                "width": 23,
+                "x": 355,
+                "y": 147
+              }
+            ],
+            "x": 55,
+            "y": 147
+          },
+          {
+            "height": 11,
+            "text": "Table 1.4—",
+            "width": 82,
+            "words": [
+              {
+                "height": 11,
+                "text": "Table",
+                "width": 37,
+                "x": 54,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "1.4—",
+                "width": 39,
+                "x": 97,
+                "y": 322
+              }
+            ],
+            "x": 54,
+            "y": 322
+          },
+          {
+            "height": 14,
+            "text": "Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+            "width": 488,
+            "words": [
+              {
+                "height": 14,
+                "text": "Sub-pixel",
+                "width": 66,
+                "x": 140,
+                "y": 322
+              },
+              {
+                "height": 14,
+                "text": "cap-height",
+                "width": 76,
+                "x": 211,
+                "y": 322
+              },
+              {
+                "height": 14,
+                "text": "alignment",
+                "width": 71,
+                "x": 292,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "reduces",
+                "width": 53,
+                "x": 368,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "vertical",
+                "width": 52,
+                "x": 425,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "baseline",
+                "width": 56,
+                "x": 483,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "drift",
+                "width": 31,
+                "x": 544,
+                "y": 322
+              },
+              {
+                "height": 10,
+                "text": "to",
+                "width": 15,
+                "x": 579,
+                "y": 323
+              },
+              {
+                "height": 14,
+                "text": "Opx.",
+                "width": 29,
+                "x": 599,
+                "y": 322
+              }
+            ],
+            "x": 140,
+            "y": 322
+          }
+        ],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER Multi-line paragraphs must strictly preserve the Table 1.4— Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 206,
+        "lines": [
+          {
+            "height": 18,
+            "text": "Archmage Seraphina",
+            "width": 185,
+            "words": [
+              {
+                "height": 18,
+                "text": "Archmage",
+                "width": 91,
+                "x": 74,
+                "y": 245
+              },
+              {
+                "height": 18,
+                "text": "Seraphina",
+                "width": 88,
+                "x": 171,
+                "y": 245
+              }
+            ],
+            "x": 74,
+            "y": 245
+          },
+          {
+            "height": 19,
+            "text": "\"Wait! Ifyou break the seal on the obsidian altar now, the entire citadel ill coll",
+            "width": 681,
+            "words": [
+              {
+                "height": 15,
+                "text": "\"Wait!",
+                "width": 52,
+                "x": 79,
+                "y": 313
+              },
+              {
+                "height": 18,
+                "text": "Ifyou",
+                "width": 47,
+                "x": 138,
+                "y": 314
+              },
+              {
+                "height": 14,
+                "text": "break",
+                "width": 48,
+                "x": 192,
+                "y": 314
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 28,
+                "x": 245,
+                "y": 314
+              },
+              {
+                "height": 14,
+                "text": "seal",
+                "width": 32,
+                "x": 278,
+                "y": 314
+              },
+              {
+                "height": 10,
+                "text": "on",
+                "width": 23,
+                "x": 316,
+                "y": 318
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 28,
+                "x": 344,
+                "y": 314
+              },
+              {
+                "height": 15,
+                "text": "obsidian",
+                "width": 73,
+                "x": 377,
+                "y": 313
+              },
+              {
+                "height": 14,
+                "text": "altar",
+                "width": 39,
+                "x": 456,
+                "y": 314
+              },
+              {
+                "height": 13,
+                "text": "now,",
+                "width": 39,
+                "x": 501,
+                "y": 318
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 29,
+                "x": 545,
+                "y": 314
+              },
+              {
+                "height": 15,
+                "text": "entire",
+                "width": 50,
+                "x": 579,
+                "y": 313
+              },
+              {
+                "height": 15,
+                "text": "citadel",
+                "width": 57,
+                "x": 634,
+                "y": 313
+              },
+              {
+                "height": 15,
+                "text": "ill",
+                "width": 14,
+                "x": 711,
+                "y": 313
+              },
+              {
+                "height": 14,
+                "text": "coll",
+                "width": 29,
+                "x": 731,
+                "y": 314
+              }
+            ],
+            "x": 79,
+            "y": 313
+          }
+        ],
+        "recognizedText": "Archmage Seraphina \"Wait! Ifyou break the seal on the obsidian altar now, the entire citadel ill co",
+        "success": true
+      }
+    },
+    "successCount": 8,
+    "tested": true,
+    "testedAt": "2026-11-11T19:46:30.706Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 8
   }
 }
