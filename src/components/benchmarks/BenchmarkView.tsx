@@ -360,10 +360,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         } else {
           soundEffects.playErrorTone();
           const needsCfg = isBenchmarkConfigError(lastError);
+          const cleanErr = lastError?.trim() || '';
+          const previewErr =
+            cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
           onShowToast?.(
             needsCfg
-              ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${lastError?.slice(0, 100)}`
-              : `Test ${engineId} nie powiódł się na tym PC: ${lastError?.slice(0, 100) || 'błąd połączenia'}`,
+              ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${previewErr}`
+              : `Test ${engineId} nie powiódł się na tym PC: ${previewErr || 'błąd połączenia'}`,
             'error'
           );
         }
@@ -500,10 +503,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         } else {
           soundEffects.playErrorTone();
           const needsCfg = isBenchmarkConfigError(lastError);
+          const cleanErr = lastError?.trim() || '';
+          const previewErr =
+            cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
           onShowToast?.(
             needsCfg
-              ? `Silnik OCR ${engineId} wymaga konfiguracji: ${lastError?.slice(0, 100)}`
-              : `Test OCR ${engineId} nie powiódł się na tym PC: ${lastError?.slice(0, 100) || 'brak wyniku'}`,
+              ? `Silnik OCR ${engineId} wymaga konfiguracji: ${previewErr}`
+              : `Test OCR ${engineId} nie powiódł się na tym PC: ${previewErr || 'brak wyniku'}`,
             'error'
           );
         }

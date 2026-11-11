@@ -413,7 +413,7 @@ function persistUserMeasuredBenchmarks(): void {
 
 export function isBenchmarkConfigError(reason?: string | null): boolean {
   if (!reason) return false;
-  return /brak klucza|brak tokenu|not configured|401|unauthorized|zaloguj|requires.*key|apikey|libretranslate.*niedost|wymaga klucza|wymaga.*cdp|wymaga lokalnej|podaj.*klucz|podaj.*app id|podaj.*client id|własny token/i.test(
+  return /brak klucza|brak tokenu|not configured|401|unauthorized|zaloguj|requires.*key|apikey|libretranslate.*niedost|wymaga klucza|wymaga.*cdp|wymaga lokalnej|podaj.*klucz|podaj.*app id|podaj.*client id|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki/i.test(
     reason
   );
 }

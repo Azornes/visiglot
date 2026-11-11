@@ -472,9 +472,21 @@ pub fn check_ocr_engines_availability(
     let native_mgr = crate::plugins::get_native_plugin_manager();
     for plugin in native_mgr.list_plugins() {
         if plugin.has_ocr {
-            let is_disabled = disabled.contains(&plugin.id) || disabled.contains(&format!("{}_ocr", plugin.id));
-            map.insert(plugin.id.clone(), !is_disabled);
-            map.insert(format!("{}_ocr", plugin.id), !is_disabled);
+            let is_disabled = disabled.iter().any(|d| d == &plugin.id || d == &format!("{}_ocr", plugin.id));
+            if is_disabled {
+                map.insert(plugin.id.clone(), false);
+                map.insert(format!("{}_ocr", plugin.id), false);
+            } else {
+                let avail = if let Some(existing) = map.get(&plugin.id) {
+                    *existing
+                } else if let Some((_, provider)) = OcrEngineManager::build_provider(&plugin.id, &effective_ocr) {
+                    provider.is_available()
+                } else {
+                    true
+                };
+                map.entry(plugin.id.clone()).or_insert(avail);
+                map.entry(format!("{}_ocr", plugin.id)).or_insert(avail);
+            }
         }
     }
     for dyn_p in list_dyn_ocr() {

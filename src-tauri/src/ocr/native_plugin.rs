@@ -69,7 +69,26 @@ impl OcrProvider for NativePluginOcr {
                 }
                 if let Ok(cfg) = serde_json::from_str::<TessCfg>(&self.config_json) {
                     let p = cfg.tesseract_exe_path.trim();
-                    !p.is_empty() && std::path::Path::new(p).is_file()
+                    if !p.is_empty() && std::path::Path::new(p).is_file() {
+                        true
+                    } else {
+                        let candidates = [
+                            std::path::PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+                            std::path::PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+                            std::path::PathBuf::from("models/tesseract/tesseract.exe"),
+                            std::path::PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
+                            std::path::PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
+                        ];
+                        candidates.iter().any(|c| c.is_file())
+                            || dirs::data_local_dir().map(|d| {
+                                d.join("Programs").join("Tesseract-OCR").join("tesseract.exe").is_file()
+                                    || d.join("Tesseract-OCR").join("tesseract.exe").is_file()
+                                    || d.join("visiglot").join("models").join("tesseract").join("tesseract.exe").is_file()
+                            }).unwrap_or(false)
+                            || std::env::var("PATH").map(|path_var| {
+                                std::env::split_paths(&path_var).any(|dir| dir.join("tesseract.exe").is_file())
+                            }).unwrap_or(false)
+                    }
                 } else {
                     false
                 }
@@ -82,7 +101,24 @@ impl OcrProvider for NativePluginOcr {
                 }
                 if let Ok(cfg) = serde_json::from_str::<C2tCfg>(&self.config_json) {
                     let p = cfg.capture2text_exe_path.trim();
-                    !p.is_empty() && std::path::Path::new(p).is_file()
+                    if !p.is_empty() && std::path::Path::new(p).is_file() {
+                        true
+                    } else {
+                        let candidates = [
+                            std::path::PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe"),
+                            std::path::PathBuf::from("models/capture2text/Capture2Text_CLI.exe"),
+                            std::path::PathBuf::from("plugins/capture2text/Capture2Text_CLI.exe"),
+                            std::path::PathBuf::from(r"C:\Program Files\Capture2Text\Capture2Text_CLI.exe"),
+                        ];
+                        candidates.iter().any(|c| c.is_file())
+                            || dirs::data_local_dir().map(|d| {
+                                d.join("visiglot").join("models").join("capture2text").join("Capture2Text_CLI.exe").is_file()
+                                    || d.join("Capture2Text").join("Capture2Text_CLI.exe").is_file()
+                            }).unwrap_or(false)
+                            || std::env::var("PATH").map(|path_var| {
+                                std::env::split_paths(&path_var).any(|dir| dir.join("Capture2Text_CLI.exe").is_file())
+                            }).unwrap_or(false)
+                    }
                 } else {
                     false
                 }

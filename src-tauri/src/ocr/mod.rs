@@ -166,6 +166,50 @@ impl OcrEngineManager {
             }
         }
 
+        let tess_current = ocr.tesseract_exe_path.trim();
+        if tess_current.is_empty() || !std::path::Path::new(tess_current).is_file() {
+            let candidates = [
+                std::path::PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+                std::path::PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+                std::path::PathBuf::from("models/tesseract/tesseract.exe"),
+                std::path::PathBuf::from("models/tesseract/bin/tesseract.exe"),
+                std::path::PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
+                std::path::PathBuf::from("src-tauri/models/tesseract/bin/tesseract.exe"),
+                std::path::PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
+            ];
+            for c in &candidates {
+                if c.is_file() {
+                    ocr.tesseract_exe_path = c.to_string_lossy().to_string();
+                    break;
+                }
+            }
+            if !std::path::Path::new(ocr.tesseract_exe_path.trim()).is_file()
+                && let Some(local_data) = dirs::data_local_dir()
+            {
+                for sub in [
+                    local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"),
+                    local_data.join("Tesseract-OCR").join("tesseract.exe"),
+                    local_data.join("visiglot").join("models").join("tesseract").join("tesseract.exe"),
+                ] {
+                    if sub.is_file() {
+                        ocr.tesseract_exe_path = sub.to_string_lossy().to_string();
+                        break;
+                    }
+                }
+            }
+            if !std::path::Path::new(ocr.tesseract_exe_path.trim()).is_file()
+                && let Ok(path_var) = std::env::var("PATH")
+            {
+                for dir in std::env::split_paths(&path_var) {
+                    let candidate = dir.join("tesseract.exe");
+                    if candidate.is_file() {
+                        ocr.tesseract_exe_path = candidate.to_string_lossy().to_string();
+                        break;
+                    }
+                }
+            }
+        }
+
         ocr
     }
 
