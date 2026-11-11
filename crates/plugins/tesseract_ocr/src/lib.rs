@@ -30,10 +30,57 @@ impl TesseractOcrPlugin {
     }
 
     fn exe_path(&self) -> PathBuf {
-        if self.config.tesseract_exe_path.trim().is_empty() {
+        let explicit = self.config.tesseract_exe_path.trim();
+        if !explicit.is_empty() {
+            let p = PathBuf::from(explicit);
+            if p.is_file() {
+                return p;
+            }
+        }
+
+        // Standard Windows candidate install locations
+        let candidates = [
+            PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+            PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+            PathBuf::from("models/tesseract/tesseract.exe"),
+            PathBuf::from("models/tesseract/bin/tesseract.exe"),
+            PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
+            PathBuf::from("src-tauri/models/tesseract/bin/tesseract.exe"),
+            PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
+        ];
+        for c in &candidates {
+            if c.is_file() {
+                return c.clone();
+            }
+        }
+
+        if let Ok(local_data) = std::env::var("LOCALAPPDATA") {
+            let local_path = PathBuf::from(&local_data);
+            let user_candidates = [
+                local_path.join("Programs").join("Tesseract-OCR").join("tesseract.exe"),
+                local_path.join("Tesseract-OCR").join("tesseract.exe"),
+                local_path.join("visiglot").join("models").join("tesseract").join("tesseract.exe"),
+            ];
+            for c in &user_candidates {
+                if c.is_file() {
+                    return c.clone();
+                }
+            }
+        }
+
+        if let Ok(path_var) = std::env::var("PATH") {
+            for dir in std::env::split_paths(&path_var) {
+                let candidate = dir.join("tesseract.exe");
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+        }
+
+        if explicit.is_empty() {
             PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
         } else {
-            PathBuf::from(self.config.tesseract_exe_path.trim())
+            PathBuf::from(explicit)
         }
     }
 }
@@ -50,10 +97,13 @@ impl OcrEngine for TesseractOcrPlugin {
 
     fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
         let exe = self.exe_path();
-        if !exe.exists() {
+        if !exe.is_file() {
             return RResult::RErr(RBoxError::new(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
-                format!("Nie znaleziono pliku tesseract.exe pod ścieżką: {}", exe.display()),
+                format!(
+                    "Nie znaleziono pliku tesseract.exe pod ścieżką: {}. Wskaż poprawną ścieżkę w Ustawieniach lub pobierz instalator w sekcji Wtyczki.",
+                    exe.display()
+                ),
             )));
         }
 

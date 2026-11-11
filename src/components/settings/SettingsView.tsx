@@ -5511,8 +5511,7 @@ export const SettingsView = ({
                     label="Tesseract OCR"
                     description="Lokalna instalacja silnika open-source Tesseract OCR dla ponad 100 języków"
                     badge={
-                      (modelStatuses['tesseract_ocr:tesseract']?.installed ??
-                        Boolean(formData.ocr.tesseract_exe_path)) ? (
+                      (modelStatuses['tesseract_ocr:tesseract']?.installed ?? false) ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
                           Skonfigurowany
                         </span>
@@ -5542,8 +5541,7 @@ export const SettingsView = ({
                     label="Capture2Text CLI"
                     description="Lokalny silnik konsolowy Capture2Text dla gier i komiksów"
                     badge={
-                      (modelStatuses['capture2text_ocr:capture2text']?.installed ??
-                        Boolean(formData.ocr.capture2text_exe_path)) ? (
+                      (modelStatuses['capture2text_ocr:capture2text']?.installed ?? false) ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
                           Skonfigurowany
                         </span>

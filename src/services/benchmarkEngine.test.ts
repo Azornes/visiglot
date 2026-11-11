@@ -180,6 +180,10 @@ test('failed user_pc_live measurement shows local error without stale cloud cont
   assert.equal(gem.pendingReason?.includes('Oczekuje na przetestowanie'), false);
   assert.equal(isBenchmarkConfigError(gem.pendingReason), true);
   assert.equal(isBenchmarkConfigError('Alibaba HTTP 403 WAF CAPTCHA'), false);
+  assert.equal(
+    isBenchmarkConfigError('Nie znaleziono pliku tesseract.exe pod ścieżką: C:\\Program Files\\Tesseract-OCR\\tesseract.exe'),
+    true
+  );
 });
 
 test('plain-text OCR engine without bounding boxes (capture2text) measures textAccuracy with 0 fake IoU', () => {
