@@ -794,11 +794,12 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
 // ---------------------------------------------------------------------------
 
 const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>[] = [
+  // --- 1. In-Place Game HUD (3 samples) ---
   {
     id: 'smp_hud_wishlist',
     rawSampleKey: 'sample_hud_button',
     domain: 'inplace_game_hud',
-    domainLabel: 'Gry HUD & Menu',
+    domainLabel: 'Gry HUD & Menu (1/3)',
     sourceLang: 'en',
     targetLang: 'pl',
     sourceText: 'WISHLIST ON STEAM',
@@ -808,10 +809,37 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 1.35,
   },
   {
+    id: 'smp_hud_stealth_prompt',
+    rawSampleKey: 'sample_hud_stealth_prompt',
+    domain: 'inplace_game_hud',
+    domainLabel: 'Gry HUD & Menu (2/3)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'HOLD [SHIFT] TO SPRINT • PRESS [E] TO ASSASSINATE',
+    referenceTranslation: 'PRZYTRZYMAJ [SHIFT], ABY BIEC • NACIŚNIJ [E], ABY ZLIKWIDOWAĆ',
+    requiredTerms: ['przytrzymaj', 'shift', 'naciśnij|wciśnij', 'zamordować|zlikwidować|zabić|dokonać zamachu'],
+    mustPreserveTags: ['[SHIFT]', '[E]'],
+    maxHudLengthRatio: 1.4,
+  },
+  {
+    id: 'smp_hud_boss_warning',
+    rawSampleKey: 'sample_hud_boss_warning',
+    domain: 'inplace_game_hud',
+    domainLabel: 'Gry HUD & Menu (3/3)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'WARNING: CORE MELTDOWN IN 30 SECONDS — EVACUATE IMMEDIATELY',
+    referenceTranslation: 'OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND — NATYCHMIAST EWAKUUJ SIĘ',
+    requiredTerms: ['ostrzeżenie|uwaga', 'rdzenia', '30 sekund', 'ewakuuj|ewakuować'],
+    maxHudLengthRatio: 1.35,
+  },
+
+  // --- 2. Dark UI, Buttons & Settings (3 samples: EN + DE) ---
+  {
     id: 'smp_hud_keybindings',
     rawSampleKey: 'sample_dark_ui_action',
     domain: 'dark_ui_buttons',
-    domainLabel: 'Ciemne UI & Przyciski',
+    domainLabel: 'Ciemne UI & Przyciski (1/3)',
     sourceLang: 'en',
     targetLang: 'pl',
     sourceText: 'Restore Default Keybindings',
@@ -821,10 +849,36 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 1.4,
   },
   {
+    id: 'smp_dark_ui_vsync',
+    rawSampleKey: 'sample_dark_ui_vsync',
+    domain: 'dark_ui_buttons',
+    domainLabel: 'Ciemne UI & Przyciski (2/3)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'Enable Hardware V-Sync & Triple Buffering (Requires Restart)',
+    referenceTranslation: 'Włącz sprzętową synchronizację pionową V-Sync i potrójne buforowanie (wymaga restartu)',
+    requiredTerms: ['włącz', 'v-sync', 'potrójne buforowanie', 'wymaga'],
+    maxHudLengthRatio: 1.5,
+  },
+  {
+    id: 'smp_dark_ui_de_tooltip',
+    rawSampleKey: 'sample_dark_ui_de_tooltip',
+    domain: 'dark_ui_buttons',
+    domainLabel: 'Ciemne UI & Przyciski (3/3 DE)',
+    sourceLang: 'de',
+    targetLang: 'pl',
+    sourceText: 'Änderungen speichern und Sitzung im Hintergrund fortsetzen',
+    referenceTranslation: 'Zapisz zmiany i kontynuuj sesję w tle',
+    requiredTerms: ['zapisz|zapisać', 'zmiany', 'sesję', 'w tle'],
+    maxHudLengthRatio: 1.15,
+  },
+
+  // --- 3. Manga, Anime & Visual Novels (3 samples: JA) ---
+  {
     id: 'smp_manga_keigo',
     rawSampleKey: 'sample_manga_ja',
     domain: 'manga_ja',
-    domainLabel: 'Manga & Anime (JA)',
+    domainLabel: 'Manga & Anime JA (1/3)',
     sourceLang: 'ja',
     targetLang: 'pl',
     sourceText: '先輩、そんな無茶な戦い方をしたら命が持ちませんよ！',
@@ -833,10 +887,36 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 3.1,
   },
   {
+    id: 'smp_manga_tsundere_ja',
+    rawSampleKey: 'sample_manga_tsundere_ja',
+    domain: 'manga_ja',
+    domainLabel: 'Manga & Anime JA (2/3)',
+    sourceLang: 'ja',
+    targetLang: 'pl',
+    sourceText: 'べ、別にあんたのために作ったんじゃないんだからね！勘違いしないでよね！',
+    referenceTranslation: 'W-wcale nie zrobiłam tego dla ciebie! Tylko sobie nie pomyśl czegoś głupiego!',
+    requiredTerms: ['dla ciebie', 'nie zrozum mnie źle|nie pomyśl|nie wyobrażaj|nie myl'],
+    maxHudLengthRatio: 3.0,
+  },
+  {
+    id: 'smp_vn_lore_ja',
+    rawSampleKey: 'sample_vn_lore_ja',
+    domain: 'manga_ja',
+    domainLabel: 'Visual Novel JA (3/3)',
+    sourceLang: 'ja',
+    targetLang: 'pl',
+    sourceText: '千年前に封印されたはずの『深淵の魔王』が、なぜ今になって復活したというのだ…！？',
+    referenceTranslation: 'Dlaczego „Władca Demonów Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, odrodził się właśnie teraz…!?',
+    requiredTerms: ['tysiąc lat', 'zapieczętowan', 'otchłani|głębin', 'władca demonów|król demonów', 'odrodził|zmartwychwstał|powrócił'],
+    maxHudLengthRatio: 3.3,
+  },
+
+  // --- 4. Manhua, Donghua & Xianxia/Wuxia (3 samples: ZH) ---
+  {
     id: 'smp_xianxia_dantian',
     rawSampleKey: 'sample_manhua_zh',
     domain: 'manhua_zh',
-    domainLabel: 'Manhua & Xianxia (ZH)',
+    domainLabel: 'Manhua & Xianxia ZH (1/3)',
     sourceLang: 'zh',
     targetLang: 'pl',
     sourceText: '他竟然在天劫之中凝聚了元婴，真气充盈整个丹田！',
@@ -847,10 +927,37 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 5.2,
   },
   {
+    id: 'smp_manhua_sect_zh',
+    rawSampleKey: 'sample_manhua_sect_zh',
+    domain: 'manhua_zh',
+    domainLabel: 'Manhua & Xianxia ZH (2/3)',
+    sourceLang: 'zh',
+    targetLang: 'pl',
+    sourceText: '区区筑基期蝼蚁，也敢在本座面前放肆？找死！',
+    referenceTranslation: 'Zwykła mrówka na etapie Budowania Fundamentów śmie być tak zuchwała przede mną? Szukasz śmierci!',
+    requiredTerms: ['mrówk', 'fundament', 'śmierci|zginąć'],
+    maxHudLengthRatio: 5.5,
+  },
+  {
+    id: 'smp_manhua_alchemy_zh',
+    rawSampleKey: 'sample_manhua_alchemy_zh',
+    domain: 'manhua_zh',
+    domainLabel: 'Manhua & Xianxia ZH (3/3)',
+    sourceLang: 'zh',
+    targetLang: 'pl',
+    sourceText: '这枚九转金丹蕴含着一丝天道法则，足以让半步化神突破瓶颈。',
+    referenceTranslation:
+      'Ta Złota Pigułka Dziewięciu Obrotów zawiera ślad Prawa Niebiańskiego Dao, wystarczający, by przełamać wąskie gardło.',
+    requiredTerms: ['złot', 'pigułk|eliksir|rdzeń', 'niebiańsk|dao', 'wąskie gardło|barierę|przełamać'],
+    maxHudLengthRatio: 5.2,
+  },
+
+  // --- 5. Manhwa & Webtoons (3 samples: KO) ---
+  {
     id: 'smp_manhwa_hunter',
     rawSampleKey: 'sample_manhwa_ko',
     domain: 'manhwa_ko',
-    domainLabel: 'Manhwa & Webtoon (KO)',
+    domainLabel: 'Manhwa & Webtoon KO (1/3)',
     sourceLang: 'ko',
     targetLang: 'pl',
     sourceText: '[시스템 알림: S급 던전 보스를 처치하여 그림자 군주의 스킬을 획득했습니다.]',
@@ -861,10 +968,37 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 2.5,
   },
   {
+    id: 'smp_manhwa_regression_ko',
+    rawSampleKey: 'sample_manhwa_regression_ko',
+    domain: 'manhwa_ko',
+    domainLabel: 'Manhwa & Webtoon KO (2/3)',
+    sourceLang: 'ko',
+    targetLang: 'pl',
+    sourceText: '회귀 전에는 몰랐지만, 이 유물은 헌터 협회장이 숨겨둔 SSS급 신화 아이템이다.',
+    referenceTranslation:
+      'Przed regresją o tym nie wiedziałem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców.',
+    requiredTerms: ['regresj|powrotem', 'relikt|artefakt', 'łowców|hunter', 'sss', 'mityczn'],
+    maxHudLengthRatio: 2.8,
+  },
+  {
+    id: 'smp_manhwa_murim_ko',
+    rawSampleKey: 'sample_manhwa_murim_ko',
+    domain: 'manhwa_ko',
+    domainLabel: 'Manhwa Murim KO (3/3)',
+    sourceLang: 'ko',
+    targetLang: 'pl',
+    sourceText: '천마신교의 소교주가 왜 이런 변방의 객잔에 나타난 거지?',
+    referenceTranslation: 'Dlaczego Młody Przywódca Kultu Niebiańskiego Demona pojawił się w tak odległej gospodzie na pograniczu?',
+    requiredTerms: ['dlaczego', 'niebiańsk|demon', 'gospod|karczm|zajeździe', 'pojawił'],
+    maxHudLengthRatio: 3.0,
+  },
+
+  // --- 6. RPG Items, Stats & IT Docs (3 samples: EN) ---
+  {
     id: 'smp_rpg_item_crit',
     rawSampleKey: 'sample_rpg_tooltip',
     domain: 'rpg_items_tech',
-    domainLabel: 'Ekwipunek RPG & IT',
+    domainLabel: 'Ekwipunek RPG & IT (1/3)',
     sourceLang: 'en',
     targetLang: 'pl',
     sourceText: 'Equip: Critical strikes with Frost spells shatter frozen targets for 45% bonus damage.',
@@ -875,10 +1009,40 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 1.35,
   },
   {
+    id: 'smp_rpg_set_bonus',
+    rawSampleKey: 'sample_rpg_set_bonus',
+    domain: 'rpg_items_tech',
+    domainLabel: 'Ekwipunek RPG & IT (2/3)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: '(4) Set Bonus: Casting Bloodlust increases Attack Speed by 25% and reduces Cooldowns by 12 sec.',
+    referenceTranslation:
+      '(4) Premia za zestaw: Rzucenie Żądzy Krwi zwiększa szybkość ataku o 25% i skraca czas odnowienia o 12 sek.',
+    requiredTerms: ['(4)', 'zestaw', 'szybkość ataku|prędkość ataku', '25%', '12'],
+    mustPreserveTags: ['(4)', '25%'],
+    maxHudLengthRatio: 1.35,
+  },
+  {
+    id: 'smp_tech_cli_error',
+    rawSampleKey: 'sample_tech_cli_error',
+    domain: 'rpg_items_tech',
+    domainLabel: 'Dokumentacja IT & Logi (3/3)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'Fatal error: Unhandled promise rejection in worker thread #3 (ECONNREFUSED 127.0.0.1:5432).',
+    referenceTranslation:
+      'Błąd krytyczny: Nieobsłużone odrzucenie obietnicy w wątku roboczym #3 (ECONNREFUSED 127.0.0.1:5432).',
+    requiredTerms: ['błąd', 'wątk', '#3', 'ECONNREFUSED', '127.0.0.1:5432'],
+    mustPreserveTags: ['#3', 'ECONNREFUSED', '127.0.0.1:5432'],
+    maxHudLengthRatio: 1.35,
+  },
+
+  // --- 7. Subtitles SRT / ASS & Cinema (3 samples: EN + FR) ---
+  {
     id: 'smp_subtitles_ass_tags',
     rawSampleKey: 'sample_subtitles_ass',
     domain: 'subtitles_srt_ass',
-    domainLabel: 'Napisy ASS/SRT & Idiomy',
+    domainLabel: 'Napisy ASS/SRT (1/3)',
     sourceLang: 'en',
     targetLang: 'pl',
     sourceText: "1. {\\an8}Cut the crap, Miller! We're walking straight into an ambush!",
@@ -889,10 +1053,39 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     maxHudLengthRatio: 1.35,
   },
   {
+    id: 'smp_subtitles_italics_ass',
+    rawSampleKey: 'sample_subtitles_italics_ass',
+    domain: 'subtitles_srt_ass',
+    domainLabel: 'Napisy ASS/SRT (2/3)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: '2. {\\i1}Listen carefully—once the convoy crosses the border, radio silence is mandatory.{\\i0}',
+    referenceTranslation:
+      '2. {\\i1}Słuchaj uważnie — gdy konwój przekroczy granicę, cisza radiowa jest obowiązkowa.{\\i0}',
+    requiredTerms: ['uważnie', 'konwój', 'granicę', 'cisza radiowa', 'obowiązkowa'],
+    mustPreserveTags: ['2.', '{\\i1}', '{\\i0}'],
+    maxHudLengthRatio: 1.35,
+  },
+  {
+    id: 'smp_subtitles_fr_cinema',
+    rawSampleKey: 'sample_subtitles_fr_cinema',
+    domain: 'subtitles_srt_ass',
+    domainLabel: 'Napisy Filmowe FR (3/3)',
+    sourceLang: 'fr',
+    targetLang: 'pl',
+    sourceText: "3. {\\an2}Tu te fiches de moi ? Il n'y a aucune chance qu'on survive à cette tempête !",
+    referenceTranslation: '3. {\\an2}Kpisz sobie ze mnie? Nie ma żadnych szans, żebyśmy przetrwali tę burzę!',
+    requiredTerms: ['szans', 'przetrwa|przeżyj', 'burz|sztorm|nawałnic'],
+    mustPreserveTags: ['3.', '{\\an2}'],
+    maxHudLengthRatio: 1.35,
+  },
+
+  // --- 8. Regional Languages: Cyrillic RU/UK & Arabic RTL (3 samples) ---
+  {
     id: 'smp_nordic_slavic',
     rawSampleKey: 'sample_regional_ru',
     domain: 'nordic_arabic_slavic',
-    domainLabel: 'Cyrylica / Regionalne (RU)',
+    domainLabel: 'Cyrylica RU (1/3)',
     sourceLang: 'ru',
     targetLang: 'pl',
     sourceText: 'Внимание: выброс пси-энергии начнётся через две минуты. Ищите укрытие!',
@@ -900,6 +1093,32 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
       'Uwaga: emisja energii psi rozpocznie się za dwie minuty. Szukajcie schronienia!',
     requiredTerms: ['uwaga|ostrzeżenie', 'psi|psychiczn', 'dwie minuty|dwóch minut', 'schronieni|osłon|kryjcie'],
     maxHudLengthRatio: 1.35,
+  },
+  {
+    id: 'smp_regional_uk',
+    rawSampleKey: 'sample_regional_uk',
+    domain: 'nordic_arabic_slavic',
+    domainLabel: 'Ukraiński UK (2/3)',
+    sourceLang: 'uk',
+    targetLang: 'pl',
+    sourceText: "Увага! Виявлено аномальну активність у секторі Прип'ять. Перевірте фільтри протигазів.",
+    referenceTranslation:
+      'Uwaga! Wykryto anomalną aktywność w sektorze Prypeć. Sprawdźcie filtry masek przeciwgazowych.',
+    requiredTerms: ['uwaga', 'aktywność', 'prypeć|prypiat', 'filtr', 'przeciwgazow'],
+    maxHudLengthRatio: 1.35,
+  },
+  {
+    id: 'smp_regional_ar',
+    rawSampleKey: 'sample_regional_ar',
+    domain: 'nordic_arabic_slavic',
+    domainLabel: 'Arabski RTL AR (3/3)',
+    sourceLang: 'ar',
+    targetLang: 'pl',
+    sourceText: 'تحذير النظام: تم اكتشاف اختراق أمني في الخادم الرئيسي، يرجى تغيير كلمة المرور فوراً.',
+    referenceTranslation:
+      'Ostrzeżenie systemowe: Wykryto naruszenie bezpieczeństwa na głównym serwerze, prosimy o natychmiastową zmianę hasła.',
+    requiredTerms: ['ostrzeżenie|alarm', 'bezpieczeństwa', 'serwer', 'hasł', 'natychmiast'],
+    maxHudLengthRatio: 1.65,
   },
 ];
 
@@ -1787,6 +2006,390 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
       },
     ],
   },
+  {
+    id: 'scene_arpg_loot_drops',
+    title: '9. Etykiety Łupów na Ziemi w ARPG i Skróty Klawiszowe ([E], [ALT])',
+    categoryLabel: 'Gry HUD & Łupy ARPG',
+    description:
+      'Testuje gęsto ułożone pigułki przedmiotów leżących na ziemi w grach typu Diablo / Path of Exile. Wymaga zachowania znaczników klawiszy [E] i [ALT] oraz braku nachodzenia na siebie sąsiednich ramek.',
+    width: 760,
+    height: 420,
+    backgroundKind: '3d_game_banner',
+    primaryBgHex: '#12131a',
+    secondaryBgHex: '#1e202b',
+    accentHex: '#f97316',
+    blocks: [
+      {
+        id: 'blk_loot_legendary',
+        sourceText: 'LEGENDARY: FROSTBOURNE GREATSWORD [E]',
+        lang: 'en',
+        tightBounds: { x: 186, y: 68, w: 388, h: 24 },
+        safeBounds: { x: 140, y: 56, w: 480, h: 46 },
+        fontSize: 19,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'center',
+        textColor: '#fb923c',
+        bgColor: '#27170e',
+        hasDropShadow: true,
+        shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
+        translations: {
+          GoogleFree: 'LEGENDARNY: WIELKI MIECZ MROŹNEGO RODU [E]',
+          fallback: 'LEGENDARNY: WIELKI MIECZ MROŹNEGO RODU [E]',
+          modernmt: 'LEGENDARNY: WIELKI MIECZ FROSTBOURNE [E]',
+          lara: 'LEGENDARNY: DWURĘCZNY MIECZ FROSTBOURNE [E]',
+          bing: 'LEGENDARNY: WIELKI MIECZ FROSTBOURNE [E]',
+        },
+      },
+      {
+        id: 'blk_loot_mythic',
+        sourceText: 'MYTHIC: AMULET OF THE FALLEN STAR',
+        lang: 'en',
+        tightBounds: { x: 204, y: 142, w: 352, h: 24 },
+        safeBounds: { x: 150, y: 130, w: 460, h: 46 },
+        fontSize: 19,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'center',
+        textColor: '#c084fc',
+        bgColor: '#221330',
+        hasDropShadow: true,
+        shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
+        translations: {
+          GoogleFree: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
+          fallback: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
+          modernmt: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
+          lara: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
+          bing: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
+        },
+      },
+      {
+        id: 'blk_loot_gold',
+        sourceText: '3,850 GOLD COINS',
+        lang: 'en',
+        tightBounds: { x: 292, y: 216, w: 176, h: 22 },
+        safeBounds: { x: 240, y: 206, w: 280, h: 42 },
+        fontSize: 18,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'center',
+        textColor: '#fde047',
+        bgColor: '#262312',
+        translations: {
+          GoogleFree: '3850 ZŁOTYCH MONET',
+          fallback: '3850 ZŁOTYCH MONET',
+          modernmt: '3850 ZŁOTYCH MONET',
+          lara: '3850 ZŁOTYCH MONET',
+        },
+      },
+      {
+        id: 'blk_loot_hint',
+        sourceText: 'HOLD [ALT] TO COMPARE ITEM STATS',
+        lang: 'en',
+        tightBounds: { x: 224, y: 308, w: 312, h: 20 },
+        safeBounds: { x: 170, y: 298, w: 420, h: 40 },
+        fontSize: 16,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'center',
+        textColor: '#94a3b8',
+        bgColor: '#181b24',
+        translations: {
+          GoogleFree: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI',
+          fallback: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI',
+          modernmt: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI PRZEDMIOTU',
+          lara: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI',
+        },
+      },
+    ],
+  },
+  {
+    id: 'scene_manhwa_system_window',
+    title: '10. Okno Systemowe Zadania z Manhwy / RPG (Przyciski Obok Siebie)',
+    categoryLabel: 'Manhwa & Okna Systemowe',
+    description:
+      'Testuje niebieskie okno systemowe znane z Webtoonów (Solo Leveling / Omniscient Reader): wyśrodkowany nagłówek alarmu, treść misji z licznikiem (7/10) oraz dwa sąsiadujące przyciski wyboru [ACCEPT] / [DECLINE].',
+    width: 760,
+    height: 420,
+    backgroundKind: 'rpg_tooltip',
+    primaryBgHex: '#081426',
+    secondaryBgHex: '#0d2240',
+    accentHex: '#38bdf8',
+    blocks: [
+      {
+        id: 'blk_sys_header',
+        sourceText: 'URGENT QUEST: SURVIVAL OF THE WEAKEST',
+        lang: 'en',
+        tightBounds: { x: 162, y: 54, w: 436, h: 26 },
+        safeBounds: { x: 96, y: 42, w: 568, h: 48 },
+        fontSize: 21,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'header',
+        alignment: 'center',
+        textColor: '#38bdf8',
+        bgColor: '#0c1f3a',
+        hasDropShadow: true,
+        shadowOffsetPx: { dx: 2, dy: 2, blur: 2 },
+        translations: {
+          GoogleFree: 'PILNE ZADANIE: PRZETRWANIE NAJSŁABSZYCH',
+          fallback: 'PILNE ZADANIE: PRZETRWANIE NAJSŁABSZYCH',
+          modernmt: 'PILNA MISJA: PRZETRWANIE NAJSŁABSZYCH',
+          lara: 'PILNE ZADANIE: PRZETRWANIE NAJSŁABSZEGO',
+        },
+      },
+      {
+        id: 'blk_sys_goal',
+        sourceText: 'Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)',
+        lang: 'en',
+        tightBounds: { x: 118, y: 138, w: 524, h: 24 },
+        safeBounds: { x: 86, y: 128, w: 588, h: 44 },
+        fontSize: 18,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'paragraph',
+        alignment: 'center',
+        textColor: '#f8fafc',
+        bgColor: '#0b1b33',
+        translations: {
+          GoogleFree: 'Cel: Pokonaj 10 Wilków Żelaznego Kła w lochu (7/10)',
+          fallback: 'Cel: Pokonaj 10 Wilków Żelaznego Kła w lochu (7/10)',
+          modernmt: 'Cel: Pokonaj 10 Żelaznokłych Wilków w lochu (7/10)',
+          lara: 'Cel: Pokonaj 10 Żelaznokłych Wilków w podziemiach (7/10)',
+        },
+      },
+      {
+        id: 'blk_sys_penalty',
+        sourceText: 'Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.',
+        lang: 'en',
+        tightBounds: { x: 106, y: 204, w: 548, h: 46 },
+        safeBounds: { x: 86, y: 196, w: 588, h: 68 },
+        fontSize: 16,
+        isBold: false,
+        lineCount: 2,
+        blockKind: 'paragraph',
+        alignment: 'center',
+        textColor: '#fca5a5',
+        bgColor: '#0b1b33',
+        translations: {
+          GoogleFree: 'Ostrzeżenie: Nieukończenie zadania spowoduje teleportację do Strefy Karnej.',
+          fallback: 'Ostrzeżenie: Nieukończenie zadania spowoduje teleportację do Strefy Karnej.',
+          modernmt: 'Ostrzeżenie: Niewykonanie zadania uruchomi teleportację do Strefy Kary.',
+        },
+      },
+      {
+        id: 'blk_sys_accept',
+        sourceText: 'ACCEPT QUEST',
+        lang: 'en',
+        tightBounds: { x: 192, y: 314, w: 146, h: 22 },
+        safeBounds: { x: 156, y: 302, w: 218, h: 46 },
+        fontSize: 18,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'center',
+        textColor: '#4ade80',
+        bgColor: '#0f2922',
+        translations: {
+          GoogleFree: 'PRZYJMIJ ZADANIE',
+          fallback: 'PRZYJMIJ ZADANIE',
+          modernmt: 'AKCEPTUJ MISJĘ',
+          lara: 'PRZYJMIJ ZADANIE',
+        },
+      },
+      {
+        id: 'blk_sys_decline',
+        sourceText: 'DECLINE',
+        lang: 'en',
+        tightBounds: { x: 454, y: 314, w: 88, h: 22 },
+        safeBounds: { x: 396, y: 302, w: 204, h: 46 },
+        fontSize: 18,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'center',
+        textColor: '#f87171',
+        bgColor: '#2d1418',
+        translations: {
+          GoogleFree: 'ODRZUĆ',
+          fallback: 'ODRZUĆ',
+          modernmt: 'ODRZUĆ',
+          lara: 'ODRZUĆ',
+        },
+      },
+    ],
+  },
+  {
+    id: 'scene_fps_tactical_hud',
+    title: '11. Taktyczny HUD Strzelanki FPS (Komunikaty Radiowe i Cel Misji)',
+    categoryLabel: 'Taktyczny HUD & FPS',
+    description:
+      'Testuje narożne widżety HUD w dynamicznych grach akcji: aktualny cel misji w lewym górnym rogu, komunikat radiowy dowództwa oraz status uzbrojenia i trybu ognia.',
+    width: 760,
+    height: 420,
+    backgroundKind: 'low_contrast_noisy',
+    primaryBgHex: '#141c18',
+    secondaryBgHex: '#1f2d26',
+    accentHex: '#10b981',
+    blocks: [
+      {
+        id: 'blk_fps_objective',
+        sourceText: 'CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON',
+        lang: 'en',
+        tightBounds: { x: 54, y: 46, w: 468, h: 22 },
+        safeBounds: { x: 42, y: 36, w: 520, h: 42 },
+        fontSize: 18,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#34d399',
+        bgColor: '#11221c',
+        hasDropShadow: true,
+        shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
+        translations: {
+          GoogleFree: 'AKTUALNY CEL: ZABEZPIECZ NADAJNIK EWAKUACYJNY',
+          fallback: 'AKTUALNY CEL: ZABEZPIECZ NADAJNIK EWAKUACYJNY',
+          modernmt: 'AKTUALNY CEL: ZABEZPIECZ PUNKT EWAKUACJI',
+          lara: 'BIEŻĄCY CEL: ZABEZPIECZ NADAJNIK EWAKUACYJNY',
+        },
+      },
+      {
+        id: 'blk_fps_radio',
+        sourceText: 'Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!',
+        lang: 'en',
+        tightBounds: { x: 54, y: 128, w: 618, h: 24 },
+        safeBounds: { x: 42, y: 118, w: 668, h: 44 },
+        fontSize: 17,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#f8fafc',
+        bgColor: '#182420',
+        translations: {
+          GoogleFree: 'Dowództwo: Wrogi sprzęt pancerny zauważony przy północnym moście — kryć się!',
+          fallback: 'Dowództwo: Wrogi sprzęt pancerny zauważony przy północnym moście — kryć się!',
+          modernmt: 'Sztab Overwatch: Wrogi pancerz wykryty przy północnym moście — szukaj osłony!',
+        },
+      },
+      {
+        id: 'blk_fps_ammo',
+        sourceText: 'PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE',
+        lang: 'en',
+        tightBounds: { x: 312, y: 332, w: 382, h: 22 },
+        safeBounds: { x: 280, y: 322, w: 438, h: 42 },
+        fontSize: 18,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'right',
+        textColor: '#a7f3d0',
+        bgColor: '#11221c',
+        translations: {
+          GoogleFree: 'KARABIN IMPULSOWY MK-IV • 28 / 120 • SERIA',
+          fallback: 'KARABIN IMPULSOWY MK-IV • 28 / 120 • SERIA',
+          modernmt: 'KARABIN PULSACYJNY MK-IV • 28 / 120 • OGIEŃ SERYJNY',
+        },
+      },
+    ],
+  },
+  {
+    id: 'scene_table_patch_notes',
+    title: '12. Tabela Zmian Balansu Gry (Patch Notes & Wartości Liczbowe)',
+    categoryLabel: 'Tabele & Patch Notes',
+    description:
+      'Testuje wyrównanie wierszy tabelarycznych i zachowanie wartości procentowych oraz strzałek zmian (+18%, 24s -> 18s) w opisach aktualizacji gier MMO/MOBA.',
+    width: 760,
+    height: 420,
+    backgroundKind: 'dark_ui_cards',
+    primaryBgHex: '#131620',
+    secondaryBgHex: '#1c2030',
+    accentHex: '#6366f1',
+    blocks: [
+      {
+        id: 'blk_patch_header',
+        sourceText: 'PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS',
+        lang: 'en',
+        tightBounds: { x: 58, y: 42, w: 442, h: 24 },
+        safeBounds: { x: 48, y: 32, w: 660, h: 44 },
+        fontSize: 20,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'header',
+        alignment: 'left',
+        textColor: '#818cf8',
+        bgColor: '#1a1e2e',
+        translations: {
+          GoogleFree: 'AKTUALIZACJA 2.4.0 — ZMIANY BALANSU KLAS',
+          fallback: 'AKTUALIZACJA 2.4.0 — ZMIANY BALANSU KLAS',
+          modernmt: 'PATCH 2.4.0 — KOREKTY BALANSU KLAS',
+          lara: 'AKTUALIZACJA 2.4.0 — REGULACJA BALANSU KLAS',
+        },
+      },
+      {
+        id: 'blk_patch_row1',
+        sourceText: 'Frost Mage: Glacial Spike base damage increased by 18%',
+        lang: 'en',
+        tightBounds: { x: 58, y: 118, w: 512, h: 22 },
+        safeBounds: { x: 48, y: 108, w: 660, h: 42 },
+        fontSize: 17,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#e2e8f0',
+        bgColor: '#1e2436',
+        translations: {
+          GoogleFree: 'Mag Mrozu: Podstawowe obrażenia Lodowego Kolca zwiększone o 18%',
+          fallback: 'Mag Mrozu: Podstawowe obrażenia Lodowego Kolca zwiększone o 18%',
+          modernmt: 'Mag Mrozu: Bazowe obrażenia Lodowego Kolca zwiększone o 18%',
+        },
+      },
+      {
+        id: 'blk_patch_row2',
+        sourceText: 'Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec',
+        lang: 'en',
+        tightBounds: { x: 58, y: 194, w: 576, h: 22 },
+        safeBounds: { x: 48, y: 184, w: 660, h: 42 },
+        fontSize: 17,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#e2e8f0',
+        bgColor: '#1e2436',
+        translations: {
+          GoogleFree: 'Łotr Cienia: Czas odnowienia Bomby Dymnej skrócony z 24 sek. do 18 sek.',
+          fallback: 'Łotr Cienia: Czas odnowienia Bomby Dymnej skrócony z 24 sek. do 18 sek.',
+          modernmt: 'Łotr Cienia: Czas odnowienia Bomby Dymnej zmniejszony z 24 s do 18 s',
+        },
+      },
+      {
+        id: 'blk_patch_row3',
+        sourceText: 'Paladin: Divine Aegis shield absorption scaling increased by 12%',
+        lang: 'en',
+        tightBounds: { x: 58, y: 270, w: 554, h: 22 },
+        safeBounds: { x: 48, y: 260, w: 660, h: 42 },
+        fontSize: 17,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#e2e8f0',
+        bgColor: '#1e2436',
+        translations: {
+          GoogleFree: 'Paladyn: Skalowanie absorpcji tarczy Boskiej Egidy zwiększone o 12%',
+          fallback: 'Paladyn: Skalowanie absorpcji tarczy Boskiej Egidy zwiększone o 12%',
+          modernmt: 'Paladyn: Skalowanie pochłaniania tarczy Boskiej Egidy zwiększone o 12%',
+        },
+      },
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -2004,15 +2607,15 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Google Translate (Free .DLL / API)',
     category: 'web_free',
     badge: 'DARMOWY',
-    specialization: 'Uniwersalny Tłumacz Wielojęzyczny (100% Skuteczności 8/8 Próbek)',
+    specialization: 'Uniwersalny Tłumacz Wielojęzyczny (100% Skuteczności 24/24 Próbki)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): wzorcowa stabilność w parach EN/JA/ZH/KO/RU -> PL',
-      '100% zachowania znaczników napisów ASS (1. {\\an8}) oraz nawiasów systemowych [Powiadomienie...]',
+      'Przetestowany na żywo (24/24 próbki): wzorcowa stabilność w parach EN/DE/FR/JA/ZH/KO/RU/UK/AR -> PL',
+      '100% zachowania znaczników napisów ASS (1. {\\an8}, {\\i1}) oraz nawiasów klawiszy [SHIFT], [E]',
       'Zwięzłe tłumaczenia przycisków HUD („LISTA ŻYCZEŃ NA STEAM”)',
     ],
     weaknesses: [
-      'Średni czas odpowiedzi sieciowej w teście z chmury wyniósł ~1111 ms',
+      'Średni czas odpowiedzi sieciowej w teście 24 próbek wyniósł ~410 ms (p95 ~1397 ms)',
     ],
   },
   {
@@ -2020,14 +2623,14 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Fallback Multi-Engine (Clients5)',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Najszybszy Darmowy Silnik w Pomiarach na Żywo (~211 ms, 8/8 Próbek)',
+    specialization: 'Niezawodna Kaskada Wielojęzyczna (100% Skuteczności 24/24 Próbki)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): najniższe średnie opóźnienie (~211 ms, niektóre próbki w 43–55 ms!)',
-      '100% zachowania tagów ASS {\\an8}, terminologii RPG oraz zwięzłych etykiet przycisków',
+      'Przetestowany na żywo (24/24 próbki): 100% niezawodności we wszystkich 9 językach źródłowych',
+      '100% zachowania tagów ASS {\\an8}, {\\i1}, kodów błędów IT (ECONNREFUSED) oraz etykiet przycisków',
     ],
     weaknesses: [
-      'Na pojedynczym zdaniu z cyrylicą (RU->PL) wystąpił skok opóźnienia p95 do 1170 ms',
+      'Na dłuższych zdaniach wielojęzycznych średnie opóźnienie wzrosło do ~911 ms',
     ],
   },
   {
@@ -2035,15 +2638,15 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'ModernMT (Adaptive Neural)',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Adaptacyjny Kontekstowy NMT — Bardzo Szybki i Stabilny (~219 ms, 8/8)',
+    specialization: 'Adaptacyjny Kontekstowy NMT — Bardzo Szybki i Stabilny (~285 ms, 24/24)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): rewelacyjne i równe opóźnienie (średnio 219 ms, p95 tylko 310 ms!)',
-      'Świetnie tłumaczy terminologię kultywacji Xianxia (zachowuje „Nascent Soul”, „Dan Tian”, „Prawdziwe Qi”)',
-      '100% zachowania znaczników {\\an8} i naturalne skróty UI („Przywróć domyślne skróty klawiszowe”)',
+      'Przetestowany na żywo (24/24 próbki): rewelacyjne opóźnienie (średnio 285 ms, p95 610 ms!)',
+      'Świetnie tłumaczy terminologię kultywacji Xianxia, Murim oraz logi programistyczne IT',
+      '100% zachowania znaczników {\\an8}, {\\i1} i naturalne skróty UI („Przywróć domyślne skróty klawiszowe”)',
     ],
     weaknesses: [
-      'W japońskim zdaniu z mangi użył bardziej dosłownego zwrotu („nie będziesz miał życia”)',
+      'W pojedynczych idiomach z mangi używa bardziej dosłownych zwrotów',
     ],
   },
   {
@@ -2051,12 +2654,12 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Lara Translate',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Najwyższa Naturalność Polszczyzny i Dialogów w Testach Live (8/8)',
+    specialization: 'Najwyższa Naturalność Polszczyzny i Dialogów w Testach Live (24/24)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): niezwykle naturalna polszczyzna („Trafienia krytyczne zaklęciami mrozu rozbijają zamrożone cele, zadając 45% dodatkowych obrażeń”)',
-      'Świetny przekład dialogów filmowych („1. {\\an8}Daj spokój z tymi bzdurami, Miller! Wpadamy prosto w zasadzkę!”)',
-      'Wzorcowa obsługa japońskiego grzecznościowego keigo („Senpai, jeśli będzie pan tak bezmyślnie walczył...”)',
+      'Przetestowany na żywo (24/24 próbki): niezwykle naturalna polszczyzna w RPG, mandze (tsundere/keigo) i manhwie',
+      'Świetny przekład dialogów filmowych EN i FR („1. {\\an8}Daj spokój z tymi bzdurami, Miller!”)',
+      'Wzorcowa obsługa japońskiego, koreańskiego, ukraińskiego i arabskiego (RTL)',
     ],
     weaknesses: [
       'Nieco dłuższe rozwinięcie krótkich przycisków HUD („DODAJ DO LISTY ŻYCZEŃ NA STEAMIE” — 1.88x długości oryginału)',
@@ -2067,14 +2670,14 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Translate.com',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Szybki Wielojęzyczny Silnik NMT (~339 ms, 8/8 Próbek)',
+    specialization: 'Szybki Wielojęzyczny Silnik NMT (~313 ms, 20/24 Próbek)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): niskie opóźnienie (~339 ms) i bardzo dobre tłumaczenie z japońskiego („Senpai, jeśli będziesz walczył tak lekkomyślnie, stracisz życie!”)',
+      'Przetestowany na żywo (20/24 próbek): niskie opóźnienie (~313 ms) i bardzo dobre tłumaczenie z japońskiego i chińskiego',
       'Poprawnie zachowuje terminologię „dantian” oraz „Narodzoną Duszę” w chińskim tekście Xianxia',
     ],
     weaknesses: [
-      'W napisach ASS usunął spację po kropce numeru paczki („1.{\\an8}” zamiast „1. {\\an8}”)',
+      'W napisach ASS potrafi pominąć spację po numerze paczki, a przy bardzo szybkiej serii 24 zapytań odrzucił 4 próbki',
     ],
   },
   {
@@ -2082,14 +2685,14 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Lingvanex',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Solidny Tłumacz Europejski i Azjatycki (~494 ms, 8/8 Próbek)',
+    specialization: 'Solidny Tłumacz Europejski, Azjatycki i Arabski (~434 ms, 24/24 Próbki)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): wysoka trafność terminologiczna we wszystkich 8 zadaniach (EN, JA, ZH, KO, RU -> PL)',
-      'Poprawnie zachowuje tagi ASS {\\an8} oraz terminologię RPG i Manhua',
+      'Przetestowany na żywo (24/24 próbki): 100% skuteczności we wszystkich 24 zadaniach (EN, DE, FR, JA, ZH, KO, RU, UK, AR -> PL)',
+      'Poprawnie zachowuje tagi ASS {\\an8}, {\\i1} oraz terminologię RPG i Manhua',
     ],
     weaknesses: [
-      'Umiarkowane opóźnienie (~494 ms)',
+      'Umiarkowane opóźnienie (~434 ms)',
     ],
   },
   {
@@ -2097,14 +2700,14 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Bing Translator (Microsoft)',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Świetny w Grach RPG, UI i Napisach ASS (7/8 Próbek)',
+    specialization: 'Świetny w Grach RPG, UI, Manhwie i Napisach ASS (23/24 Próbki)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (7/8 próbek): znakomite słownictwo w grach RPG („Ekwipunek: Krytyczne trafienia zaklęciami lodu...”) i zwięzły HUD („LISTA ŻYCZEŃ NA STEAM”)',
-      '100% zachowania znaczników ASS (1. {\\an8})',
+      'Przetestowany na żywo (23/24 próbki): znakomite słownictwo w grach RPG, logach IT i zwięzły HUD („LISTA ŻYCZEŃ NA STEAM”)',
+      '100% zachowania znaczników ASS (1. {\\an8}, 2. {\\i1}, 3. {\\an2})',
     ],
     weaknesses: [
-      'Odrzucił chińską próbkę Manhua (kod błędu 400 z endpointu webowego Bing)',
+      'Wymaga sesyjnych ciasteczek Bing i odrzucił 1 z 24 próbek kodem 400',
     ],
   },
   {
@@ -2112,13 +2715,13 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'Xunjie Fanyi',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Chiński i Wielojęzyczny Scraper (8/8 Próbek, Wyższe Opóźnienie)',
+    specialization: 'Chiński i Wielojęzyczny Scraper (24/24 Próbki, Wyższe Opóźnienie)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): bardzo dobre tłumaczenie z rosyjskiego, japońskiego i napisów ASS',
+      'Przetestowany na żywo (24/24 próbki): 100% skuteczności na całym 24-próbkowym korpusie (w tym RU, UK, AR, JA, ZH, KO)',
     ],
     weaknesses: [
-      'Wysokie opóźnienie pierwszego zapytania (średnio 1595 ms, p95 4154 ms)',
+      'Wysokie średnie opóźnienie (~1449 ms, p95 2641 ms)',
       'W chińskim zdaniu Xianxia przetłumaczył „Dantian” dosłownie jako „jamę brzuszną”, a na przycisku Steam użył literówki „LISTA ŻELAŃ”',
     ],
   },
@@ -2127,13 +2730,13 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'SYSTRAN Neural',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Wysoka Jakość w Parze EN->PL (4/8 Próbek, Brak Tras CJK/RU w Demo)',
+    specialization: 'Wysoka Jakość w Parach Europejskich EN/DE/FR->PL (12/24 Próbek, Brak CJK/RU w Demo)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (4/8 próbek): świetna jakość w parze Angielski -> Polski (HUD, UI, RPG, napisy ASS z {\\an8})',
+      'Przetestowany na żywo (12/24 próbek): świetna jakość w parach Angielski/Niemiecki/Francuski -> Polski (HUD, UI, RPG, napisy ASS)',
     ],
     weaknesses: [
-      'Darmowy profil demonstracyjny SYSTRAN nie posiada tras dla JA/ZH/KO/RU -> PL (zwraca HTTP 500 Route not found) i ma wysokie opóźnienie (~1971 ms)',
+      'Darmowy profil demonstracyjny SYSTRAN nie posiada tras dla JA/ZH/KO/RU/UK/AR -> PL (zwraca HTTP 500 Route not found) i ma wysokie opóźnienie (~2092 ms)',
     ],
   },
   {
@@ -2141,10 +2744,10 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'iTranslate',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Szybki Scraper (~369 ms), ale Uszkadza Tagi ASS i Kalkuje Idiomy (7/8)',
+    specialization: 'Szybki Scraper (~363 ms, 17/24), ale Uszkadza Tagi ASS i Kalkuje Idiomy',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (7/8 próbek): niski czas odpowiedzi (~369 ms) i poprawne tłumaczenie ostrzeżenia z języka rosyjskiego',
+      'Przetestowany na żywo (17/24 próbek): niski czas odpowiedzi (~363 ms) i poprawne tłumaczenie ostrzeżeń z RU/UK/DE',
     ],
     weaknesses: [
       'Krytyczny błąd w napisach ASS: zamienia tag {\\an8} na ciąg ukośników {\\\\\\\\\\\\\\\\..., a „ambush” tłumaczy jako „kamienicy”!',
@@ -2156,14 +2759,14 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'CloudTranslation',
     category: 'web_free',
     badge: 'JS SCRAPER',
-    specialization: 'Niestabilny przy Seryjnych Zapytaniach (3/8 Próbek, Limit Częstotliwości)',
+    specialization: 'Niestabilny przy Seryjnych Zapytaniach (7/24 Próbek, Limit Częstotliwości)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (3/8 próbek): zadziałał na krótkich zdaniach EN i ZH przed blokadą rate-limit',
+      'Przetestowany na żywo (7/24 próbek): zadziałał na krótkich zdaniach EN i ZH przed blokadą rate-limit',
     ],
     weaknesses: [
       'Przetłumaczył „WISHLIST ON STEAM” dosłownie jako „WISHLIST na parze” oraz „元婴 (Nascent Soul)” jako „dziecko juana”',
-      'Blokuje seryjne zapytania kodem 41005 (翻译过于频繁) i przekracza timeout 12 s na JA/KO',
+      'Blokuje seryjne zapytania kodem 41005 (翻译过于频繁) i przekracza timeout na większości próbek',
     ],
   },
   {
@@ -2171,10 +2774,10 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     name: 'TartuNLP (Nordic & Baltic)',
     category: 'web_free',
     badge: 'AKADEMICKI',
-    specialization: 'Specjalista Ugrofiński/Bałtycki (8/8 Szybko ~253 ms, ale Zwraca Język Estoński dla PL)',
+    specialization: 'Specjalista Ugrofiński/Bałtycki (24/24 Szybko ~258 ms, ale Zwraca Język Estoński dla PL)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (8/8 próbek): bardzo szybki akademicki serwer (~253 ms) i zachowuje tagi 1. {\\an8}',
+      'Przetestowany na żywo (24/24 próbki): bardzo szybki akademicki serwer (~258 ms) i zachowuje tagi ASS',
     ],
     weaknesses: [
       'Nie obsługuje języka polskiego jako docelowego — przy żądaniu target="pl" serwer TartuNLP domyślnie zwraca tłumaczenie w języku estońskim („WISHLIST STEAMISEL”) oraz gubi znaki CJK!',
@@ -2500,14 +3103,16 @@ function buildTranslatorProfilesFromStore(
     }
 
     // Engine WAS actually tested! Compute every single score mathematically from real sample outputs:
-    const evalByDomain = new Map<BenchmarkUseCaseId, TranslationSampleEvaluation>();
+    const evalsByDomain = new Map<BenchmarkUseCaseId, TranslationSampleEvaluation[]>();
     const allEvals: TranslationSampleEvaluation[] = [];
 
     for (const smp of corpus) {
       const rawSmp = raw.samples?.[smp.rawSampleKey] ?? raw.samples?.[smp.id];
       if (rawSmp && rawSmp.success && rawSmp.translatedText.trim().length > 0) {
         const ev = evaluateTranslationSample(rawSmp.translatedText, smp, meta.id);
-        evalByDomain.set(smp.domain, ev);
+        const list = evalsByDomain.get(smp.domain) ?? [];
+        list.push(ev);
+        evalsByDomain.set(smp.domain, list);
         allEvals.push(ev);
       }
     }
@@ -2529,9 +3134,9 @@ function buildTranslatorProfilesFromStore(
     const hudLengthFit = avgOf(allEvals, (e) => e.hudFitScore);
     const formattingPreservation = avgOf(allEvals, (e) => e.tagPreservationPct);
 
-    const asianEvals = (['manga_ja', 'manhua_zh', 'manhwa_ko'] as BenchmarkUseCaseId[])
-      .map((d) => evalByDomain.get(d))
-      .filter((x): x is TranslationSampleEvaluation => Boolean(x));
+    const asianEvals = (['manga_ja', 'manhua_zh', 'manhwa_ko'] as BenchmarkUseCaseId[]).flatMap(
+      (d) => evalsByDomain.get(d) ?? []
+    );
     const asianLanguages = asianEvals.length > 0 ? avgOf(asianEvals, (e) => e.compositeScore) : 0;
 
     const euroEvals = (
@@ -2542,9 +3147,7 @@ function buildTranslatorProfilesFromStore(
         'subtitles_srt_ass',
         'nordic_arabic_slavic',
       ] as BenchmarkUseCaseId[]
-    )
-      .map((d) => evalByDomain.get(d))
-      .filter((x): x is TranslationSampleEvaluation => Boolean(x));
+    ).flatMap((d) => evalsByDomain.get(d) ?? []);
     const europeanSlavicLanguages = euroEvals.length > 0 ? avgOf(euroEvals, (e) => e.compositeScore) : 0;
 
     const avgLengthExpansionRatio =
@@ -2553,8 +3156,9 @@ function buildTranslatorProfilesFromStore(
         : 1.0;
 
     const domainScoreOrZero = (d: BenchmarkUseCaseId): number => {
-      const ev = evalByDomain.get(d);
-      return ev ? Math.round(ev.compositeScore) : 0;
+      const evs = evalsByDomain.get(d);
+      if (!evs || evs.length === 0) return 0;
+      return avgOf(evs, (e) => e.compositeScore);
     };
 
     const hudScore = domainScoreOrZero('inplace_game_hud');

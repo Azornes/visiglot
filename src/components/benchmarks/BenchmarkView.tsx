@@ -137,6 +137,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [selectedCorpusSampleId, setSelectedCorpusSampleId] = useState<string>(
     TRANSLATION_BENCHMARK_CORPUS[0].id
   );
+  const [corpusDomainFilter, setCorpusDomainFilter] = useState<string>('all');
 
   // Sync current empirical store to AppSettings.plugin_configs
   const syncEmpiricalStoreToSettings = useCallback(() => {
@@ -778,11 +779,20 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     }));
   }, [matrixMode, comparedOcrIds, comparedTranslatorIds, catalogRevision]);
 
+  const filteredCorpusSamples = useMemo(
+    () =>
+      corpusDomainFilter === 'all'
+        ? TRANSLATION_BENCHMARK_CORPUS
+        : TRANSLATION_BENCHMARK_CORPUS.filter((s) => s.domain === corpusDomainFilter),
+    [corpusDomainFilter, catalogRevision]
+  );
+
   const selectedCorpusSample = useMemo(
     () =>
-      TRANSLATION_BENCHMARK_CORPUS.find((s) => s.id === selectedCorpusSampleId) ||
+      filteredCorpusSamples.find((s) => s.id === selectedCorpusSampleId) ||
+      filteredCorpusSamples[0] ||
       TRANSLATION_BENCHMARK_CORPUS[0],
-    [selectedCorpusSampleId, catalogRevision]
+    [filteredCorpusSamples, selectedCorpusSampleId]
   );
 
   const corpusSampleEvaluations = useMemo(() => {
@@ -2274,7 +2284,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 </h2>
               </div>
               <p className="text-[12px] text-[var(--fg-dim)]">
-                Uruchamia prawdziwe silniki OCR (generując obrazy PNG z 8 scen testowych) oraz tłumaczy (8 różnorodnych próbek: Gry HUD, Ciemne UI, Manga JA, Manhua ZH, Manhwa KO, RPG, Napisy ASS, Cyrylica RU). Wyniki są zapisywane w pamięci aplikacji i możesz je wyeksportować do pliku JSON.
+                Uruchamia prawdziwe silniki OCR (generując obrazy PNG z {VISUAL_BENCHMARK_SCENES.length} scen testowych: Gry, Ciemne UI, Manga, RPG, Dokumenty, Visual Novel, Kod, Niski Kontrast, Loot ARPG, Okno Systemu Manhwa, Taktyczny FPS, Tabele Patch Notes) oraz tłumaczy ({TRANSLATION_BENCHMARK_CORPUS.length} różnorodnych próbek w 9 językach: EN, DE, FR, JA, ZH, KO, RU, UK, AR &rarr; PL). Wyniki są zapisywane w pamięci aplikacji i możesz je wyeksportować do pliku JSON.
               </p>
             </div>
 
@@ -2351,19 +2361,19 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                   Rzeczywiste Przekłady w Korpusie
                 </span>
                 <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)]">
-                  {liveSummary.totalCorpusSamplesEvaluated} próbek
+                  {liveSummary.totalCorpusSamplesEvaluated} próbek (9 języków)
                 </span>
                 <span className="text-[10px] text-[var(--fg-dim)]">
-                  Metryki: chrF++ • Glosariusz • HUD Fit
+                  Metryki: chrF++ • Glosariusz • HUD Fit • ASS
                 </span>
               </div>
 
               <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
                 <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                  Średni Czas solveBlockLayout
+                  Sceny Wizualne + solveBlockLayout
                 </span>
                 <span className="text-[19px] font-mono font-bold text-[var(--accent)]">
-                  {liveSummary.layoutSolverAvgMs} ms / blok
+                  {VISUAL_BENCHMARK_SCENES.length} scen ({liveSummary.layoutSolverAvgMs} ms)
                 </span>
                 <span className="text-[10px] text-[var(--fg-dim)]">
                   Ostatni pomiar: {liveSummary.timestamp}
@@ -2377,26 +2387,67 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
               <div>
                 <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
-                  Rzeczywiste Wyniki Tłumaczeń z Korpusu Testowego ({corpusSampleEvaluations.length} przetestowanych silników)
+                  Rzeczywiste Wyniki Tłumaczeń z Korpusu Testowego ({TRANSLATION_BENCHMARK_CORPUS.length} próbek • {corpusSampleEvaluations.length} przetestowanych silników)
                 </h3>
                 <p className="text-[11px] text-[var(--fg-dim)]">
-                  Poniższa tabela prezentuje wyłącznie autentyczne odpowiedzi zwrócone przez przetestowane silniki podczas testu na żywo
+                  Poniższa tabela prezentuje wyłącznie autentyczne odpowiedzi zwrócone przez przetestowane silniki w 8 kategoriach zadaniowych (po 3 zróżnicowane przypadki testowe na kategorię)
                 </p>
               </div>
 
               <select
                 data-testid="corpus-sample-select"
                 aria-label="Wybierz próbkę z korpusu tłumaczeń"
-                value={selectedCorpusSampleId}
+                value={selectedCorpusSample.id}
                 onChange={(e) => setSelectedCorpusSampleId(e.target.value)}
-                className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold"
+                className="px-3 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold max-w-full sm:max-w-[440px]"
               >
-                {TRANSLATION_BENCHMARK_CORPUS.map((s) => (
+                {filteredCorpusSamples.map((s) => (
                   <option key={s.id} value={s.id}>
-                    [{s.domainLabel}] {s.sourceText.slice(0, 48)}
+                    [{s.domainLabel} • {s.sourceLang.toUpperCase()}] {s.sourceText.slice(0, 52)}
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Domain Filter Bar for 24-Sample Corpus */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `Wszystkie (${TRANSLATION_BENCHMARK_CORPUS.length})` },
+                  { id: 'inplace_game_hud', label: 'Gry HUD & Keybinds (3)' },
+                  { id: 'dark_ui_buttons', label: 'Ciemne UI / EN+DE (3)' },
+                  { id: 'manga_ja', label: 'Manga & VN JA (3)' },
+                  { id: 'manhua_zh', label: 'Manhua Xianxia ZH (3)' },
+                  { id: 'manhwa_ko', label: 'Manhwa System KO (3)' },
+                  { id: 'rpg_items_tech', label: 'RPG Lore & Logi IT (3)' },
+                  { id: 'subtitles_srt_ass', label: 'Napisy ASS EN/FR (3)' },
+                  { id: 'nordic_arabic_slavic', label: 'RU / UK / AR RTL (3)' },
+                ] as const
+              ).map((dom) => {
+                const active = corpusDomainFilter === dom.id;
+                return (
+                  <button
+                    key={dom.id}
+                    type="button"
+                    data-testid={`corpus-domain-${dom.id}`}
+                    onClick={() => {
+                      setCorpusDomainFilter(dom.id);
+                      const firstInDom =
+                        dom.id === 'all'
+                          ? TRANSLATION_BENCHMARK_CORPUS[0]
+                          : TRANSLATION_BENCHMARK_CORPUS.find((s) => s.domain === dom.id);
+                      if (firstInDom) setSelectedCorpusSampleId(firstInDom.id);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        : 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    {dom.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Source & Reference Box */}
