@@ -46,7 +46,7 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
       className={`p-2.5 rounded-lg border flex flex-col justify-between transition-all shadow-xs ${
         isMain
           ? 'border-[var(--accent)] bg-[var(--accent)]/5 ring-1 ring-[var(--accent)]/30'
-          : 'border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--border-strong)]'
+          : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--border-strong)]'
       } ${className}`.trim()}
     >
       <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border)]">

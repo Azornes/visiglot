@@ -1889,7 +1889,7 @@ export const OcrView = ({
 
                   {/* In-Place / HUD Presentation Info Badge Row */}
                   {!isMultiOcr && (
-                    <div className="flex items-center gap-1.5 text-[11px] px-2 py-1.5 rounded-lg bg-[var(--control-bg)]/30 border border-[var(--border)]/70">
+                    <div className="flex items-center gap-1.5 text-[11px] px-2 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
                       {isCurrentInPlaceSupported ? (
                         <span className="inline-flex items-center gap-1 text-purple-400 font-medium">
                           <Gamepad2 size={13} />
@@ -2049,7 +2049,7 @@ export const OcrView = ({
                         ? 'bg-red-500/15 border-red-500/60 ring-1 ring-red-500/40'
                         : isSelected
                         ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
-                        : 'bg-[var(--control-bg)]/40 border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]/70'
+                        : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--bg)]/80'
                     }`}
                   >
                     <div
@@ -2058,7 +2058,7 @@ export const OcrView = ({
                           ? 'bg-red-500 border-red-400 text-white animate-pulse'
                           : isSelected
                           ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                          : 'bg-[var(--bg)] border-[var(--border)]/60 text-[var(--accent)]'
+                          : 'bg-[var(--panel)] border-[var(--border)] text-[var(--accent)]'
                       }`}
                     >
                       {mode.icon}
@@ -2394,7 +2394,7 @@ export const OcrView = ({
                       <button
                         type="button"
                         onClick={swapLanguages}
-                        className="w-9 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
+                        className="w-9 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
                         title={t('tooltips.swapLanguages')}
                       >
                         <ArrowRightLeft size={13} />
@@ -2450,7 +2450,7 @@ export const OcrView = ({
                           className={`px-2 py-0.5 rounded text-[10.5px] font-medium border transition-all cursor-pointer ${
                             isActive
                               ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs'
-                              : 'bg-[var(--control-bg)]/40 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]/70'
+                              : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:border-[var(--border-strong)] hover:bg-[var(--bg)]/80'
                           }`}
                         >
                           {preset.label}
@@ -2461,7 +2461,7 @@ export const OcrView = ({
                     <button
                       type="button"
                       onClick={() => setShowPresetModal(true)}
-                      className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-dashed border-[var(--border)] hover:border-[var(--accent)] bg-[var(--control-bg)]/20 hover:bg-[var(--accent)]/10 text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-dashed border-[var(--border)] hover:border-[var(--accent)] bg-[var(--bg)] hover:bg-[var(--accent)]/10 text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-all cursor-pointer"
                       title={t('tooltips.managePresets')}
                     >
                       <Plus size={10} />
