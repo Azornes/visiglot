@@ -3225,20 +3225,7 @@ const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     bestFor: ['Język chiński'],
     weaknesses: ['Wymaga domowego IP na PC'],
   },
-  {
-    id: 'qcri',
-    name: 'QCRI Arabic MT',
-    category: 'web_free',
-    badge: 'AKADEMICKI RTL',
-    specialization: 'Specjalistyczny Tłumacz Języka Arabskiego (Archiwalny)',
-    defaultPendingReason:
-      'Serwer mt.qcri.org został trwale wyłączony przez instytut (brak DNS NXDOMAIN) — silnik archiwalny',
-    bestFor: ['Język arabski (RTL)'],
-    weaknesses: [
-      'Oficjalny serwer mt.qcri.org został wyłączony przez instytut',
-      'Obsługiwał wyłącznie język arabski (ar)',
-    ],
-  },
+
 ];
 
 // ---------------------------------------------------------------------------

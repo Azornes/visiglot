@@ -1661,7 +1661,6 @@ export function getPluginExecutionMethod(
       cleanId === 'deepl_translator' ||
       cleanId === 'deepl' ||
       cleanId === 'itranslate' ||
-      cleanId === 'qcri' ||
       cleanId === 'niutrans' ||
       cleanId.includes('api_key')
     ) {
