@@ -1,6 +1,6 @@
 import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
 import type { SearchableSelectGroup, SearchableSelectOption } from '../components/common/SearchableSelect';
-import { getTranslatorInfo } from './translatorDetails.ts';
+import { getTranslatorInfo, getRegisteredDynamicTranslator } from './translatorDetails.ts';
 
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
@@ -327,21 +327,18 @@ export interface EngineCategoryMeta {
 
 const API_KEY_TRANSLATORS = new Set([
   'deepl',
-  'gemini',
   'grok',
-  'niutrans',
 ]);
 
 const LLM_TRANSLATORS = new Set([
   'customllm',
   'custom_llm',
-  'duckduckgo',
   'multi',
-  'fallback',
 ]);
 
-export function getTranslatorMeta(id: string): EngineCategoryMeta {
-  const cleanId = id.trim().toLowerCase();
+export function getTranslatorMeta(id: string, extensionInfo?: DynamicExtensionInfo): EngineCategoryMeta {
+  const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const ext = extensionInfo || getRegisteredDynamicTranslator(cleanId);
 
   if (cleanId === 'disabled') {
     return {
@@ -363,6 +360,28 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
     };
   }
 
+  if (ext) {
+    if (ext.executionType === 'llm') {
+      const isFree = !ext.configSchema?.some((f) => f.type === 'secret');
+      return {
+        category: 'llm',
+        categoryLabel: 'Sztuczna Inteligencja (LLM)',
+        badgeLabel: isFree ? 'Darmowe AI' : 'AI / LLM',
+        badgeClass: 'working',
+        description: ext.description || 'Model sztucznej inteligencji LLM',
+      };
+    }
+    if (ext.executionType === 'api' || ext.configSchema?.some((f) => f.type === 'secret')) {
+      return {
+        category: 'api_key',
+        categoryLabel: 'Oficjalne API (Wymaga Klucza)',
+        badgeLabel: 'Klucz API',
+        badgeClass: 'awaiting_permission',
+        description: ext.description || 'Wymaga skonfigurowania klucza API w Ustawieniach',
+      };
+    }
+  }
+
   if (LLM_TRANSLATORS.has(cleanId)) {
     if (cleanId === 'multi') {
       return {
@@ -371,16 +390,6 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
         badgeLabel: 'Pula Agregator',
         badgeClass: 'working',
         description: 'Automatyczna pula translatorów z automatycznym fallbackiem',
-      };
-    }
-
-    if (cleanId === 'duckduckgo') {
-      return {
-        category: 'llm',
-        categoryLabel: 'Sztuczna Inteligencja (LLM)',
-        badgeLabel: 'Darmowe AI',
-        badgeClass: 'working',
-        description: 'Darmowy model AI DuckDuckGo Chat bez klucza',
       };
     }
 
@@ -413,8 +422,11 @@ export function getTranslatorMeta(id: string): EngineCategoryMeta {
   };
 }
 
-export function getTranslatorDisplayName(id: string): string {
+export function getTranslatorDisplayName(id: string, extensionInfo?: DynamicExtensionInfo): string {
   const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const ext = extensionInfo || getRegisteredDynamicTranslator(cleanId);
+  if (ext?.name) return ext.name;
+
   switch (cleanId) {
     case 'google_free':
     case 'google':
@@ -432,8 +444,6 @@ export function getTranslatorDisplayName(id: string): string {
       return 'Grok';
     case 'multi':
       return 'Multi-Translators Pool';
-    case 'duckduckgo':
-      return 'DuckDuckGo AI';
     case 'disabled':
       return 'Wyłączone';
     default:
@@ -1432,9 +1442,50 @@ export interface PluginMethodMeta {
 export function getPluginExecutionMethod(
   id: string,
   category: 'ocr' | 'translator' | 'speech' | 'tts' | 'tools',
-  _type?: 'native' | 'dynamic'
+  _type?: 'native' | 'dynamic',
+  extensionInfo?: DynamicExtensionInfo
 ): PluginMethodMeta {
   const cleanId = id.trim().toLowerCase().replace(/^plugin:/, '').replace(/^dynamic:/, '');
+  const ext = extensionInfo || getRegisteredDynamicTranslator(cleanId);
+
+  if (ext && category === 'translator') {
+    if (ext.executionType === 'llm') {
+      const hasKey = Boolean(ext.configSchema?.some((f) => f.type === 'secret' || f.id.toLowerCase().includes('key')));
+      return {
+        type: 'llm',
+        label: hasKey ? 'AI / LLM (Klucz API)' : 'AI / LLM (Web Scraper)',
+        tooltip: ext.description || 'Model sztucznej inteligencji (LLM)',
+        badgeClass: 'plugin-badge-llm',
+        isLocal: false,
+        isAi: true,
+        isCloudApi: hasKey,
+        isScraper: !hasKey,
+        aiType: 'llm',
+        badges: [
+          hasKey
+            ? { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' }
+            : { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy czat AI bez klucza' },
+          { text: 'AI / LLM', type: 'llm', tooltip: 'Duży model językowy (LLM)' },
+        ],
+      };
+    }
+
+    if (ext.executionType === 'api' || ext.configSchema?.some((f) => f.type === 'secret' || f.id.toLowerCase().includes('key'))) {
+      return {
+        type: 'api',
+        label: 'Klucz API',
+        tooltip: ext.description || 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+        badgeClass: 'plugin-badge-api',
+        isLocal: false,
+        isAi: false,
+        isCloudApi: true,
+        isScraper: false,
+        badges: [
+          { text: 'Klucz API', type: 'api', tooltip: 'Wymaga klucza API' },
+        ],
+      };
+    }
+  }
 
   // 0. Tools / Utilities (Captcha Resolver, Text Hooker)
   if (cleanId === 'captcha_resolver' || cleanId.includes('captcha')) {
@@ -1541,23 +1592,7 @@ export function getPluginExecutionMethod(
     };
   }
 
-  if (cleanId === 'duckduckgo') {
-    return {
-      type: 'llm',
-      label: 'AI / LLM (Web Scraper)',
-      tooltip: 'Darmowy chat AI DuckDuckGo bez klucza API',
-      badgeClass: 'plugin-badge-llm',
-      isLocal: false,
-      isAi: true,
-      isCloudApi: false,
-      isScraper: true,
-      aiType: 'llm',
-      badges: [
-        { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
-        { text: 'AI / LLM', type: 'llm', tooltip: 'Model AI DuckDuckGo' },
-      ],
-    };
-  }
+
 
   // 3. OCR category
   if (category === 'ocr') {
@@ -1660,8 +1695,6 @@ export function getPluginExecutionMethod(
     if (
       cleanId === 'deepl_translator' ||
       cleanId === 'deepl' ||
-      cleanId === 'itranslate' ||
-      cleanId === 'niutrans' ||
       cleanId.includes('api_key')
     ) {
       return {

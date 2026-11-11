@@ -31,6 +31,7 @@ import type {
   PluginUpdateInfo,
   MarketplaceIndexResponse,
 } from '../types';
+import { registerDynamicTranslatorDetails } from '../utils/translatorDetails.ts';
 
 export const api = {
   // OCR Commands
@@ -307,11 +308,15 @@ export const api = {
   },
 
   async getDynamicTranslators(): Promise<DynamicExtensionInfo[]> {
-    return await invoke<DynamicExtensionInfo[]>('get_dynamic_translators');
+    const list = await invoke<DynamicExtensionInfo[]>('get_dynamic_translators');
+    registerDynamicTranslatorDetails(list);
+    return list;
   },
 
   async reloadDynamicTranslators(): Promise<DynamicExtensionInfo[]> {
-    return await invoke<DynamicExtensionInfo[]>('reload_dynamic_translators');
+    const list = await invoke<DynamicExtensionInfo[]>('reload_dynamic_translators');
+    registerDynamicTranslatorDetails(list);
+    return list;
   },
 
   async toggleDynamicTranslator(id: string, enabled: boolean): Promise<boolean> {
