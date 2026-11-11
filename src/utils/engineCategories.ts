@@ -91,7 +91,29 @@ export function buildTranslationSelectGroups(
   const isGrokWebReady = !isPluginDisabled('grok_translator') && !isPluginDisabled('grok_translator_plugin');
   const isGoogleFreeReady = !isPluginDisabled('google_free_translator');
 
-  const groups: SearchableSelectGroup[] = [
+  const groups: SearchableSelectGroup[] = [];
+
+  if (includeDisabledOption) {
+    groups.push({
+      label: 'Inne Opcje',
+      iconId: 'disabled',
+      options: [
+        {
+          value: 'Disabled',
+          label: 'Wyłączone (Tylko OCR)',
+          description: 'Wyłącza automatyczne tłumaczenie tekstu',
+          badge: 'WYŁĄCZONE',
+          badgeType: 'default' as const,
+          iconId: 'disabled',
+          keywords: ['disabled', 'wylaczone', 'wyłączone', 'ocr only', 'brak', 'none', 'off', 'tylko ocr'],
+          infoData: getTranslatorInfo('Disabled'),
+          readiness: createReadiness('disabled', 'Tłumaczenie wyłączone'),
+        },
+      ],
+    });
+  }
+
+  groups.push(
     {
       label: 'Darmowe Silniki Web (Bez Klucza API)',
       iconId: 'google',
@@ -265,8 +287,8 @@ export function buildTranslationSelectGroups(
           readiness: createReadiness('needs_model', `Model LLM v${t.version}`),
         })),
       ],
-    },
-  ];
+    }
+  );
 
   if (externalPlugins.length > 0) {
     groups.push({
@@ -283,26 +305,6 @@ export function buildTranslationSelectGroups(
         infoData: getTranslatorInfo(`plugin:${p.id}`),
         readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
       })),
-    });
-  }
-
-  if (includeDisabledOption) {
-    groups.push({
-      label: 'Inne Opcje',
-      iconId: 'disabled',
-      options: [
-        {
-          value: 'Disabled',
-          label: 'Wyłączone (Tylko OCR)',
-          description: 'Wyłącza automatyczne tłumaczenie tekstu',
-          badge: 'WYŁĄCZONE',
-          badgeType: 'default' as const,
-          iconId: 'disabled',
-          keywords: ['disabled', 'wylaczone', 'ocr only'],
-          infoData: getTranslatorInfo('Disabled'),
-          readiness: createReadiness('disabled', 'Tłumaczenie wyłączone'),
-        },
-      ],
     });
   }
 

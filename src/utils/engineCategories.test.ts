@@ -74,28 +74,34 @@ test('cleanPluginName strips .dll and .rs suffixes', () => {
 test('buildTranslationSelectGroups builds default groups with standard engines', () => {
   const groups = buildTranslationSelectGroups();
   assert.equal(groups.length, 4);
-  assert.equal(groups[0].label, 'Darmowe Silniki Web (Bez Klucza API)');
-  assert.equal(groups[1].label, 'Oficjalne API (Wymaga Własnego Klucza)');
-  assert.equal(groups[2].label, 'Sztuczna Inteligencja (LLM & Offline)');
-  assert.equal(groups[3].label, 'Inne Opcje');
+  assert.equal(groups[0].label, 'Inne Opcje');
+  assert.equal(groups[1].label, 'Darmowe Silniki Web (Bez Klucza API)');
+  assert.equal(groups[2].label, 'Oficjalne API (Wymaga Własnego Klucza)');
+  assert.equal(groups[3].label, 'Sztuczna Inteligencja (LLM & Offline)');
 
   // Verify default options
-  const webOptions = groups[0].options.map((o) => o.value);
+  const disabledOptions = groups[0].options.map((o) => o.value);
+  assert.ok(disabledOptions.includes('Disabled'));
+
+  const disabledOpt = groups[0].options.find((o) => o.value === 'Disabled');
+  assert.equal(disabledOpt?.readiness?.status, 'disabled');
+
+  const webOptions = groups[1].options.map((o) => o.value);
   assert.ok(webOptions.includes('GoogleFree'));
 
-  const googleOpt = groups[0].options.find((o) => o.value === 'GoogleFree');
+  const googleOpt = groups[1].options.find((o) => o.value === 'GoogleFree');
   assert.equal(googleOpt?.readiness?.status, 'ready');
   assert.equal(googleOpt?.readiness?.dotColor, 'bg-emerald-500');
 
-  const deeplOpt = groups[1].options.find((o) => o.value === 'DeepL');
+  const deeplOpt = groups[2].options.find((o) => o.value === 'DeepL');
   assert.equal(deeplOpt?.readiness?.status, 'needs_config');
   assert.equal(deeplOpt?.readiness?.dotColor, 'bg-amber-400');
 
-  const apiOptions = groups[1].options.map((o) => o.value);
+  const apiOptions = groups[2].options.map((o) => o.value);
   assert.ok(apiOptions.includes('DeepL'));
   assert.ok(apiOptions.includes('Grok'));
 
-  const llmOptions = groups[2].options.map((o) => o.value);
+  const llmOptions = groups[3].options.map((o) => o.value);
   assert.ok(llmOptions.includes('GrokWeb'));
   assert.ok(llmOptions.includes('CustomLLM'));
   assert.ok(llmOptions.includes('Multi'));
@@ -130,7 +136,8 @@ test('buildTranslationSelectGroups handles disabled option flag and external plu
   });
 
   // Builtin plugin should give .DLL badge to GoogleFree
-  const googleOption = withPlugins[0].options.find((o) => o.value === 'GoogleFree');
+  const webGroup = withPlugins.find((g) => g.label === 'Darmowe Silniki Web (Bez Klucza API)');
+  const googleOption = webGroup?.options.find((o) => o.value === 'GoogleFree');
   assert.equal(googleOption?.badge, '.DLL');
 
   // External plugin should add a 5th group
