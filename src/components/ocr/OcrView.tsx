@@ -345,10 +345,10 @@ export const OcrView = ({
         key={`ocr-model-${cfg.engineId}`}
         className="flex flex-col gap-1 w-full min-w-0"
       >
-        <div className="flex items-center justify-between gap-1.5 text-xs min-w-0">
+        <div className="h-[16px] min-h-[16px] flex items-center justify-between gap-1.5 text-xs min-w-0 leading-none">
           <label
             htmlFor={`ocr-model-select-${cfg.engineId}`}
-            className="flex items-center gap-1.5 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0"
+            className="flex items-center gap-1.5 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none"
           >
             <span className="truncate">
               {isMulti
@@ -358,30 +358,30 @@ export const OcrView = ({
           </label>
 
           {/* Status Badge & Download Action & In-Place Indicator */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 leading-none">
             {isCurrentInPlaceSupported && (
               <span
-                className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium mr-1"
+                className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium leading-none mr-1"
                 title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Silnik wspiera nakładanie tekstu bezpośrednio na obraz (In-Place)' })}
               >
-                <Gamepad2 size={12} />
+                <Gamepad2 size={11} />
                 <span>Wspiera In-Place</span>
               </span>
             )}
             {isDownloading ? (
-              <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] font-medium animate-pulse">
+              <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] font-medium leading-none animate-pulse">
                 <RefreshCw size={10} className="animate-spin" />
                 <span>{progress ? `${progress.percent}%` : t('common.downloading', { defaultValue: 'Pobieranie...' })}</span>
               </span>
             ) : status ? (
               status.installed ? (
-                <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-medium">
-                  <Check size={10} />
+                <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-400 font-medium leading-none">
+                  <Check size={11} />
                   <span>{t('ocr.modelReady', { defaultValue: 'Gotowy' })}</span>
                 </span>
               ) : (
-                <div className="flex items-center gap-1">
-                  <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 font-medium">
+                <div className="flex items-center gap-1 leading-none">
+                  <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-400 font-medium leading-none">
                     <AlertCircle size={10} />
                     <span>{t('ocr.needsDownload', { defaultValue: 'Wymaga pobrania' })}</span>
                   </span>
@@ -389,10 +389,10 @@ export const OcrView = ({
                     <button
                       type="button"
                       onClick={() => handleDownloadModel(cfg.engineId, cfg.modelId)}
-                      className="px-2 py-0.5 rounded text-[10.5px] font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs flex items-center gap-0.5 transition-all cursor-pointer leading-none"
                       title={t('ocr.downloadModelTooltip', { defaultValue: 'Pobierz wagi wybranego modelu' })}
                     >
-                      <Download size={11} />
+                      <Download size={10} />
                       <span>{t('ocr.downloadModel', { defaultValue: 'Pobierz' })}</span>
                     </button>
                   )}
@@ -2341,12 +2341,12 @@ export const OcrView = ({
 
                   {/* Language Pair Selectors */}
                   <div className="flex flex-col gap-1 w-full min-w-0">
-                    <div className="flex items-center justify-between gap-1.5 text-xs">
-                      <label htmlFor="ocr-source-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0">
+                    <div className="h-[16px] min-h-[16px] flex items-center justify-between gap-1.5 text-xs min-w-0 leading-none">
+                      <label htmlFor="ocr-source-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none">
                         Z języka (Źródłowy):
                       </label>
                       <span className="w-8 shrink-0" aria-hidden="true" />
-                      <label htmlFor="ocr-target-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0">
+                      <label htmlFor="ocr-target-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none">
                         Na język (Docelowy):
                       </label>
                     </div>
