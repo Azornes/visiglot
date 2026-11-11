@@ -80,7 +80,7 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
                 <button
                   type="button"
                   onClick={onSpeak}
-                  className="icon-btn p-1"
+                  className="icon-btn icon-btn-sm icon-btn-info"
                   title="Odsłuchaj wymowę (TTS)"
                 >
                   <Volume2 size={12} />
@@ -89,10 +89,10 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
               <button
                 type="button"
                 onClick={onCopy}
-                className="icon-btn p-1"
+                className={`icon-btn icon-btn-sm icon-btn-success ${isCopied ? 'active' : ''}`}
                 title="Kopiuj ten wynik"
               >
-                {isCopied ? <Check size={12} color="var(--accent)" /> : <Copy size={12} />}
+                {isCopied ? <Check size={12} color="var(--c-new)" /> : <Copy size={12} />}
               </button>
               <button
                 type="button"
