@@ -20,9 +20,11 @@ import {
   Subtitles,
   Target,
   Zap,
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   Clock,
+  KeyRound,
   ArrowUpDown,
   RefreshCw,
   Download,
@@ -51,6 +53,7 @@ import {
   hydrateUserMeasuredBenchmarksFromJson,
   exportAllMeasuredBenchmarksJson,
   getMergedEmpiricalStore,
+  isBenchmarkConfigError,
   type BenchmarkUseCaseId,
   type LiveBenchmarkRunSummary,
   type OcrEngineBenchmarkProfile,
@@ -356,8 +359,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           }
         } else {
           soundEffects.playErrorTone();
+          const needsCfg = isBenchmarkConfigError(lastError);
           onShowToast?.(
-            `Silnik ${engineId} nadal oczekuje na konfigurację: ${lastError?.slice(0, 90) || 'błąd połączenia'}`,
+            needsCfg
+              ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${lastError?.slice(0, 100)}`
+              : `Test ${engineId} nie powiódł się na tym PC: ${lastError?.slice(0, 100) || 'błąd połączenia'}`,
             'error'
           );
         }
@@ -684,6 +690,58 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     });
   }, [categoryFilter, statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision]);
 
+  const renderPendingStatusBadge = (engine: {
+    failedOnUserPc?: boolean;
+    pendingReason?: string | null;
+  }) => {
+    const needsConfig = Boolean(engine.failedOnUserPc && isBenchmarkConfigError(engine.pendingReason));
+    if (!engine.failedOnUserPc) {
+      return (
+        <div
+          className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1"
+          title={engine.pendingReason || ''}
+        >
+          <Clock size={13} className="shrink-0" />
+          <span className="font-semibold shrink-0">Oczekuje na przetestowanie:</span>
+          <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason}</span>
+        </div>
+      );
+    }
+    if (needsConfig) {
+      return (
+        <div
+          className="flex items-center gap-2 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1"
+          title={engine.pendingReason || ''}
+        >
+          <KeyRound size={13} className="shrink-0" />
+          <span className="font-semibold shrink-0">Wymaga konfiguracji:</span>
+          <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason}</span>
+        </div>
+      );
+    }
+    return (
+      <div
+        className="flex items-center gap-2 text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1"
+        title={engine.pendingReason || ''}
+      >
+        <AlertCircle size={13} className="shrink-0" />
+        <span className="font-semibold shrink-0">Błąd testu na PC:</span>
+        <span className="text-[var(--fg-dim)] truncate">{engine.pendingReason}</span>
+      </div>
+    );
+  };
+
+  const getTestActionLabel = (engine: {
+    id: string;
+    tested: boolean;
+    failedOnUserPc?: boolean;
+  }) => {
+    if (testingEngineId === engine.id) return 'Testowanie...';
+    if (engine.tested) return 'Odśwież pomiar';
+    if (engine.failedOnUserPc) return 'Przetestuj ponownie';
+    return 'Przetestuj na tym PC';
+  };
+
   const handleSort = (col: string) => {
     if (sortColumn === col) {
       setSortAsc((prev) => !prev);
@@ -817,8 +875,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               </span>
             </div>
             <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed">
-              Wszystkie wyniki liczbowe pochodzą wyłącznie z <strong>rzeczywistych uruchomień silników</strong>. Silniki wymagające systemu Windows (wtyczki .dll / WinRT), kluczy API lub domowego IP mają status{' '}
-              <span className="text-amber-400 font-semibold">„Oczekuje na przetestowanie”</span> — po pobraniu zmian (<code className="font-mono">git pull</code>) uruchomisz ich test jednym kliknięciem na swoim komputerze.
+              Wszystkie wyniki liczbowe pochodzą wyłącznie z <strong>rzeczywistych uruchomień silników</strong>. Silniki nieprzetestowane mają status{' '}
+              <span className="text-amber-400 font-semibold">„Oczekuje na przetestowanie”</span>, silniki bez klucza API / lokalnego serwera wymagają uzupełnienia danych w <strong>Ustawieniach</strong>, a część darmowych scraperów może być blokowana przez zewnętrzne bramki WAF/Cloudflare.
             </p>
           </div>
         </div>
@@ -1215,8 +1273,20 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                               <span className="text-[11.5px] font-bold text-[var(--fg-heading)] truncate">
                                 {eng.name}
                               </span>
-                              <span className="text-[9.5px] font-mono text-amber-400">
-                                Oczekuje na przetestowanie
+                              <span
+                                className={`text-[9.5px] font-mono ${
+                                  eng.failedOnUserPc
+                                    ? isBenchmarkConfigError(eng.pendingReason)
+                                      ? 'text-amber-300'
+                                      : 'text-rose-400'
+                                    : 'text-amber-400'
+                                }`}
+                              >
+                                {eng.failedOnUserPc
+                                  ? isBenchmarkConfigError(eng.pendingReason)
+                                    ? 'Wymaga konfiguracji'
+                                    : 'Błąd testu na PC'
+                                  : 'Oczekuje na przetestowanie'}
                               </span>
                             </div>
                           </div>
@@ -1229,7 +1299,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                             Testuj na PC
                           </button>
                         </div>
-                        <p className="text-[10px] text-[var(--fg-dim)] leading-snug">
+                        <p
+                          className="text-[10px] text-[var(--fg-dim)] leading-snug line-clamp-2"
+                          title={eng.pendingReason || ''}
+                        >
                           {eng.pendingReason}
                         </p>
                       </div>
@@ -1361,7 +1434,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                             Testuj
                           </button>
                         </div>
-                        <span className="text-[9.5px] text-[var(--fg-dim)] line-clamp-2">
+                        <span
+                          className="text-[9.5px] text-[var(--fg-dim)] line-clamp-2"
+                          title={eng.pendingReason || ''}
+                        >
                           {eng.pendingReason}
                         </span>
                       </div>
@@ -1669,15 +1745,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           </>
                         ) : (
                           <td colSpan={7} className="py-2 px-2">
-                            <div className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1">
-                              <Clock size={13} className="shrink-0" />
-                              <span className="font-semibold">
-                                Oczekuje na przetestowanie:
-                              </span>
-                              <span className="text-[var(--fg-dim)] truncate">
-                                {e.pendingReason}
-                              </span>
-                            </div>
+                            {renderPendingStatusBadge(e)}
                           </td>
                         )}
 
@@ -1691,11 +1759,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                             onClick={() => handleTestSingleOcr(e.id)}
                             className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer"
                           >
-                            {testingEngineId === e.id
-                              ? 'Testowanie...'
-                              : e.tested
-                                ? 'Odśwież pomiar'
-                                : 'Przetestuj na tym PC'}
+                            {getTestActionLabel(e)}
                           </button>
                         </td>
                       </tr>
@@ -1861,15 +1925,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           </>
                         ) : (
                           <td colSpan={7} className="py-2 px-2">
-                            <div className="flex items-center gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1">
-                              <Clock size={13} className="shrink-0" />
-                              <span className="font-semibold shrink-0">
-                                Oczekuje na przetestowanie:
-                              </span>
-                              <span className="text-[var(--fg-dim)] truncate">
-                                {e.pendingReason}
-                              </span>
-                            </div>
+                            {renderPendingStatusBadge(e)}
                           </td>
                         )}
 
@@ -1883,11 +1939,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                             onClick={() => handleTestSingleTranslator(e.id)}
                             className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer"
                           >
-                            {testingEngineId === e.id
-                              ? 'Testowanie...'
-                              : e.tested
-                                ? 'Odśwież pomiar'
-                                : 'Przetestuj na tym PC'}
+                            {getTestActionLabel(e)}
                           </button>
                         </td>
                       </tr>
@@ -1951,7 +2003,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     {o.name}{' '}
                     {o.tested
                       ? `[PRZETESTOWANO — IoU: ${o.scores.boundsIoU}%]`
-                      : '[Oczekuje na przetestowanie na PC]'}
+                      : o.failedOnUserPc
+                        ? '[Błąd testu na PC]'
+                        : '[Oczekuje na przetestowanie na PC]'}
                   </option>
                 ))}
               </select>
@@ -1976,7 +2030,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     {tr.name}{' '}
                     {tr.tested
                       ? `[PRZETESTOWANO — HUD Fit: ${tr.scores.hudLengthFit}%]`
-                      : '[Oczekuje na przetestowanie]'}
+                      : tr.failedOnUserPc
+                        ? isBenchmarkConfigError(tr.pendingReason)
+                          ? '[Wymaga konfiguracji]'
+                          : '[Błąd testu na PC]'
+                        : '[Oczekuje na przetestowanie]'}
                   </option>
                 ))}
               </select>
