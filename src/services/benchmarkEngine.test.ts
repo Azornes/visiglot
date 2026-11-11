@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   computeCer,
   computeWer,
@@ -14,11 +17,42 @@ import {
   saveUserMeasuredOcrEngine,
   isBenchmarkConfigError,
   classifyBenchmarkError,
+  registerDynamicExtensionMetadata,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
   TRANSLATION_BENCHMARK_CORPUS,
 } from './benchmarkEngine.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '../../');
+
+function loadBundledManifests(subdir: string) {
+  const dir = path.join(rootDir, 'extensions', subdir);
+  if (!fs.existsSync(dir)) return [];
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const results = [];
+  for (const ent of entries) {
+    if (ent.isDirectory()) {
+      const manifestPath = path.join(dir, ent.name, 'manifest.json');
+      if (fs.existsSync(manifestPath)) {
+        try {
+          const json = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          results.push(json);
+        } catch {
+          // ignore invalid manifest in test
+        }
+      }
+    }
+  }
+  return results;
+}
+
+// Bootstrap benchmark catalog with dynamic extensions from manifests
+registerDynamicExtensionMetadata(
+  loadBundledManifests('translators'),
+  loadBundledManifests('ocr')
+);
 
 test('benchmarkEngine mathematical metrics (CER, WER, IoU, Overflow, chrF)', () => {
   assert.equal(computeCer('CHRONICLES OF AETHERIA', 'CHRONICLES OF AETHERIA'), 0);

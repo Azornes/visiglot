@@ -12,7 +12,37 @@ import {
   cleanPluginName,
   getPluginExecutionMethod,
 } from './engineCategories.ts';
-import { getTranslatorInfo } from './translatorDetails.ts';
+import { getTranslatorInfo, registerDynamicTranslatorDetails } from './translatorDetails.ts';
+
+// Bootstrap dynamic extensions for unit tests
+registerDynamicTranslatorDetails([
+  { id: 'itranslate', name: 'iTranslate', executionType: 'api', version: '1.0.0', description: 'iTranslate API' },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    executionType: 'llm',
+    version: '1.0.0',
+    description: 'Google Gemini API',
+    configSchema: [{ id: 'api_key', label: 'Key', type: 'secret' }],
+  },
+  { id: 'duckduckgo', name: 'DuckDuckGo', executionType: 'llm', version: '1.0.0', description: 'DuckDuckGo' },
+  {
+    id: 'papago',
+    name: 'Naver Papago',
+    version: '1.0.0',
+    description: 'Naver Papago neural translator',
+    specialization: 'Król Japoński / Koreański',
+    supportedLanguages: ['ko', 'ja', 'zh', 'en', 'pl', 'es', 'fr', 'vi', 'th', 'id', 'ru', 'de', 'it'],
+  },
+  {
+    id: 'transmart',
+    name: 'Tencent TranSmart',
+    version: '1.0.0',
+    description: 'Tencent TranSmart translator',
+    specialization: 'Donghua & Xianxia Master',
+    supportedLanguages: ['zh', 'en', 'pl', 'ja', 'ko'],
+  },
+]);
 
 test('canonicalizeOcrId normalizes windows ocr aliases', () => {
   assert.equal(canonicalizeOcrId('windows_ocr'), 'windows_ocr');
@@ -334,6 +364,25 @@ test('getPluginExecutionMethod accurately classifies tts engines', () => {
 });
 
 test('getTranslatorInfo returns rich details and supported languages', () => {
+  registerDynamicTranslatorDetails([
+    {
+      id: 'papago',
+      name: 'Naver Papago',
+      version: '1.0.0',
+      description: 'Naver Papago neural translator',
+      specialization: 'Król Japoński / Koreański',
+      supportedLanguages: ['ko', 'ja', 'zh', 'en', 'pl', 'es', 'fr', 'vi', 'th', 'id', 'ru', 'de', 'it'],
+    },
+    {
+      id: 'transmart',
+      name: 'Tencent TranSmart',
+      version: '1.0.0',
+      description: 'Tencent TranSmart translator',
+      specialization: 'Donghua & Xianxia Master',
+      supportedLanguages: ['zh', 'en', 'pl', 'ja', 'ko'],
+    },
+  ]);
+
   const google = getTranslatorInfo('GoogleFree');
   assert.equal(google.name, 'Google Translate');
   assert.equal(google.supportsAutoDetect, true);

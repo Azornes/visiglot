@@ -179,7 +179,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               <option value="DeepL">DeepL</option>
               <option value="OpenAI">OpenAI (LLM)</option>
             </optgroup>
-            {dynamicTranslators.length > 0 ? (
+            {dynamicTranslators.length > 0 && (
               <optgroup label="Wtyczki dynamiczne">
                 {dynamicTranslators
                   .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
@@ -188,13 +188,6 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
                       {d.name}
                     </option>
                   ))}
-              </optgroup>
-            ) : (
-              <optgroup label="Wtyczki dynamiczne">
-                <option value="dynamic:bing">Bing</option>
-                <option value="dynamic:reverso">Reverso</option>
-                <option value="dynamic:cambridge">Cambridge</option>
-                <option value="dynamic:duckduckgo">DuckDuckGo</option>
               </optgroup>
             )}
           </select>

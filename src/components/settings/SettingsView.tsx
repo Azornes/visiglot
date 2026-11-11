@@ -48,7 +48,7 @@ import {
   Star,
   Package,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult, PluginConfigField } from '../../types';
+import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult, PluginConfigField } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
@@ -2588,7 +2588,7 @@ export const SettingsView = ({
   }, [formData.speech.active_provider, normalizedSpeechProvider]);
 
   const getPluginDeveloper = (id: string, author?: string): string => {
-    if (author) return author;
+    if (author && author.trim()) return author.trim();
     const norm = id.toLowerCase();
     if (norm.includes('google')) return 'Google LLC';
     if (norm.includes('windows')) return 'Microsoft Corporation';
@@ -2597,33 +2597,24 @@ export const SettingsView = ({
     if (norm.includes('openai') || norm.includes('chatgpt')) return 'OpenAI Inc.';
     if (norm.includes('groq')) return 'Groq Inc.';
     if (norm.includes('whisper')) return 'OpenAI Whisper Community';
-    if (norm.includes('baidu')) return 'Baidu Inc.';
-    if (norm.includes('bing') || norm.includes('edge')) return 'Microsoft Corporation';
-    if (norm.includes('yandex')) return 'Yandex N.V.';
-    if (norm.includes('papago')) return 'NAVER Corp.';
-    if (norm.includes('reverso')) return 'Reverso-Softissimo';
-    if (norm.includes('gemini')) return 'Google DeepMind';
-    if (norm.includes('duckduckgo')) return 'DuckDuckGo Inc.';
-    if (norm.includes('alibaba')) return 'Alibaba Group';
-    if (norm.includes('cambridge')) return 'Cambridge University Press';
-    if (norm.includes('youdao')) return 'NetEase Inc.';
     if (norm.includes('tesseract')) return 'Tesseract Open Source';
     if (norm.includes('rapid')) return 'RapidAI / ONNX Runtime';
     if (norm.includes('capture2text')) return 'Capture2Text Team';
-    if (norm.includes('ocr_space')) return 'OCR.Space Software';
-    if (norm.includes('linguee')) return 'DeepL SE';
-    if (norm.includes('pons')) return 'PONS GmbH';
-    if (norm.includes('modernmt') || norm.includes('mymemory')) return 'Translated SE';
-    if (norm.includes('transmart')) return 'Tencent Holdings Ltd.';
-    if (norm.includes('volcengine')) return 'ByteDance Ltd.';
-    if (norm.includes('caiyun')) return 'ColorfulClouds Tech';
-    if (norm.includes('systran')) return 'Systran S.A.';
-    if (norm.includes('sogou')) return 'Sogou / Tencent';
-    if (norm.includes('libretranslate')) return 'LibreTranslate Community';
     return 'Visiglot Plugin Team';
   };
 
-  const getPluginMethods = (type: 'native' | 'dynamic', category: 'ocr' | 'translator' | 'speech' | 'tts', id: string): string => {
+  const getPluginMethods = (
+    type: 'native' | 'dynamic',
+    category: 'ocr' | 'translator' | 'speech' | 'tts',
+    id: string,
+    dynamicExt?: DynamicExtensionInfo
+  ): string => {
+    if (dynamicExt?.highlights && dynamicExt.highlights.length > 0) {
+      return dynamicExt.highlights.join(', ');
+    }
+    if (dynamicExt?.specialization) {
+      return dynamicExt.specialization;
+    }
     if (category === 'tts') {
       if (id.includes('piper')) return 'Neuronowy lektor VITS ONNX, Lokalne generowanie próbek PCM WAV, 0 ms do sieci';
       if (id.includes('pocket')) return 'Ultralekki model Kyutai Labs (1.9M-18.2M), Niskie zużycie RAM, Lokalne audio';
@@ -3236,7 +3227,7 @@ export const SettingsView = ({
         formData.translation.active_provider === `dynamic:${p.id}` ||
         formData.translation.active_provider === p.id;
 
-      const methodMeta = getPluginExecutionMethod(p.id, 'translator', 'dynamic');
+      const methodMeta = getPluginExecutionMethod(p.id, 'translator', 'dynamic', p);
 
       items.push({
         uniqueKey: `dynamic:trans:${p.id}`,
@@ -3268,7 +3259,7 @@ export const SettingsView = ({
         fileName: `${p.id}.js`,
         filePath: p.path || `extensions/translators/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
-        supportedMethods: getPluginMethods('dynamic', 'translator', p.id),
+        supportedMethods: getPluginMethods('dynamic', 'translator', p.id, p),
         configSchema: p.configSchema,
         onSelectMain: () => {
           updateSetting('translation', 'active_provider', `dynamic:${p.id}`);
@@ -3280,7 +3271,7 @@ export const SettingsView = ({
     // 5. Dynamic OCR Engines (QuickJS)
     dynamicOcrEngines.forEach((p) => {
       const isSelected = formData.ocr.active_engine === `dynamic:${p.id}`;
-      const methodMeta = getPluginExecutionMethod(p.id, 'ocr', 'dynamic');
+      const methodMeta = getPluginExecutionMethod(p.id, 'ocr', 'dynamic', p);
 
       items.push({
         uniqueKey: `dynamic:ocr:${p.id}`,
@@ -3312,7 +3303,7 @@ export const SettingsView = ({
         fileName: `${p.id}.js`,
         filePath: p.path || `extensions/ocr/${p.id}.js`,
         verificationStatus: 'SANDBOX QUICKJS (Dynamiczny)',
-        supportedMethods: getPluginMethods('dynamic', 'ocr', p.id),
+        supportedMethods: getPluginMethods('dynamic', 'ocr', p.id, p),
         configSchema: p.configSchema,
         onSelectMain: () => {
           updateSetting('ocr', 'active_engine', `dynamic:${p.id}`);

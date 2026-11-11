@@ -6,6 +6,7 @@
   "author": "Google / TranslateTools",
   "enabled": true,
   "priority": 87,
+  "executionType": "llm",
   "configSchema": [
     {
       "id": "api_key",

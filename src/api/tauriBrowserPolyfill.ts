@@ -148,19 +148,16 @@ const DEFAULT_BROWSER_SETTINGS: AppSettings = {
 };
 
 const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = [
-  { id: 'google_web', name: 'Google Translate (Web GTX)', version: '1.0.0', description: 'Google Translate free web endpoint', enabled: true, priority: 10, path: 'extensions/translators/google_web' },
-  { id: 'bing_web', name: 'Microsoft Bing Translator', version: '1.0.0', description: 'Bing Web translator', enabled: true, priority: 20, path: 'extensions/translators/bing_web' },
-  { id: 'deepl_web', name: 'DeepL Web JSON-RPC', version: '1.0.0', description: 'DeepL web translator', enabled: true, priority: 30, path: 'extensions/translators/deepl_web' },
+  { id: 'bing', name: 'Microsoft Bing Translator', version: '1.0.0', description: 'Bing Web translator', enabled: true, priority: 20, path: 'extensions/translators/bing' },
   { id: 'lingva', name: 'Lingva Translate', version: '1.0.0', description: 'Lingva open-source frontend proxy', enabled: true, priority: 40, path: 'extensions/translators/lingva' },
   { id: 'mymemory', name: 'MyMemory Translated', version: '1.0.0', description: 'MyMemory translation memory API', enabled: true, priority: 50, path: 'extensions/translators/mymemory' },
-  { id: 'papago_web', name: 'Naver Papago Web', version: '1.0.0', description: 'Naver Papago neural translator', enabled: true, priority: 60, path: 'extensions/translators/papago_web' },
-  { id: 'pons_web', name: 'PONS Dictionary & Text', version: '1.0.0', description: 'PONS European dictionary translator', enabled: true, priority: 70, path: 'extensions/translators/pons_web' },
-  { id: 'reverso_web', name: 'Reverso Context Web', version: '1.0.0', description: 'Reverso idiomatic context translator', enabled: true, priority: 80, path: 'extensions/translators/reverso_web' },
-  { id: 'yandex_web', name: 'Yandex Translate Web', version: '1.0.0', description: 'Yandex web translation engine', enabled: true, priority: 90, path: 'extensions/translators/yandex_web' },
-  { id: 'glosbe_web', name: 'Glosbe Dictionary API', version: '1.0.0', description: 'Glosbe parallel corpus translator', enabled: true, priority: 100, path: 'extensions/translators/glosbe_web' },
-  { id: 'lara_web', name: 'Translated Lara AI Web', version: '1.0.0', description: 'Lara context-aware translator', enabled: true, priority: 110, path: 'extensions/translators/lara_web' },
-  { id: 'systran_web', name: 'SYSTRAN Pure Neural', version: '1.0.0', description: 'SYSTRAN enterprise neural translator', enabled: true, priority: 120, path: 'extensions/translators/systran_web' },
-  { id: 'fallback', name: 'Multi-Mirror Fallback Cascade', version: '1.0.0', description: 'Resilient multi-mirror translation cascade', enabled: true, priority: 130, path: 'extensions/translators/fallback' },
+  { id: 'papago', name: 'Naver Papago', version: '1.0.0', description: 'Naver Papago neural translator', enabled: true, priority: 60, path: 'extensions/translators/papago' },
+  { id: 'pons', name: 'PONS Dictionary & Text', version: '1.0.0', description: 'PONS European dictionary translator', enabled: true, priority: 70, path: 'extensions/translators/pons' },
+  { id: 'reverso', name: 'Reverso Context', version: '1.0.0', description: 'Reverso idiomatic context translator', enabled: true, priority: 80, path: 'extensions/translators/reverso' },
+  { id: 'yandex', name: 'Yandex Translate', version: '1.0.0', description: 'Yandex web translation engine', enabled: true, priority: 90, path: 'extensions/translators/yandex' },
+  { id: 'lara', name: 'Lara Translate', version: '1.0.0', description: 'Lara context-aware translator', enabled: true, priority: 110, path: 'extensions/translators/lara' },
+  { id: 'systran', name: 'SYSTRAN Translate', version: '1.0.0', description: 'SYSTRAN enterprise neural translator', enabled: true, priority: 120, path: 'extensions/translators/systran' },
+  { id: 'fallback', name: 'Smart Fallback Cascade', version: '1.0.0', description: 'Resilient multi-mirror translation cascade', enabled: true, priority: 130, path: 'extensions/translators/fallback' },
 ];
 
 const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = [

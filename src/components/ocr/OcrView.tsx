@@ -2926,12 +2926,9 @@ export const OcrView = ({
                 { id: 'GoogleFree', label: 'Google Free' },
                 { id: 'DeepL', label: 'DeepL' },
                 { id: 'OpenAI', label: 'OpenAI' },
-                { id: 'dynamic:bing', label: 'Bing' },
-                { id: 'dynamic:reverso', label: 'Reverso' },
-                { id: 'dynamic:cambridge', label: 'Cambridge' },
-                { id: 'dynamic:duckduckgo', label: 'DuckDuckGo' },
-                { id: 'dynamic:lingva', label: 'Lingva' },
-                { id: 'dynamic:mymemory', label: 'MyMemory' },
+                ...dynamicTranslators
+                  .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
+                  .map((d) => ({ id: `dynamic:${d.id}`, label: d.name })),
               ].map((p) => {
                 const isSelected = selectedMultiProviders.includes(p.id);
                 return (

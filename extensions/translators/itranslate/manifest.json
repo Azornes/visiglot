@@ -6,6 +6,7 @@
   "author": "Community",
   "enabled": true,
   "priority": 109,
+  "executionType": "api",
   "specialization": "Popularny Mobile",
   "highlights": [
     "Wysoka dokładność europejskiego korpusu językowego"
