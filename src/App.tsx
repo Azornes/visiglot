@@ -919,14 +919,13 @@ export function App() {
           <div
             className="sidebar-brand"
             onClick={() => (isEffectiveCollapsed ? handleToggleCollapse() : handleSelectTab('ocr'))}
-            title={isEffectiveCollapsed ? t('nav.expandSidebar') : `${t('nav.brandTitle')} ${t('nav.brandSubtitle')}`}
+            title={isEffectiveCollapsed ? t('nav.expandSidebar') : t('nav.brandSubtitle')}
           >
             <div className="sidebar-logo">
               <AppLogo className="sidebar-logo-img" size={22} />
               {isEffectiveCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={18} />}
             </div>
             <div className="sidebar-brand-text">
-              <span className="sidebar-title">{t('nav.brandTitle')}</span>
               <span className="sidebar-subtitle">{t('nav.brandSubtitle')}</span>
             </div>
           </div>
