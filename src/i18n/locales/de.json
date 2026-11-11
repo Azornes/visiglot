@@ -133,7 +133,16 @@
     "presentation": "Darstellung",
     "presentationInPlaceOrBubble": "Direktes Ersetzen am Textort (In-Place) oder schwebende HUD-Sprechblase",
     "presentationBubbleOnly": "Schwebende HUD-Sprechblase",
-    "missingBadge": "Fehlt"
+    "missingBadge": "Fehlt",
+    "modelVariant": "Modellvariante",
+    "modelVariantForEngine": "Modellvariante ({{engine}})",
+    "selectModel": "OCR-Modell auswählen...",
+    "modelReady": "Bereit",
+    "needsDownload": "Download erforderlich",
+    "downloadModel": "Herunterladen",
+    "downloadModelTooltip": "Gewichte für das ausgewählte Modell herunterladen",
+    "hardwareCpuTooltip": "CPU (Multithreaded, spielsicher — 0% GPU-Last)",
+    "hardwareGpuTooltip": "GPU (DirectML — DirectX 12-Beschleunigung)"
   },
   "subtitles": {
     "title": "Untertitel-Studio",

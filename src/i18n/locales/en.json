@@ -133,7 +133,16 @@
     "presentation": "Presentation",
     "presentationInPlaceOrBubble": "Direct in-place text replacement or floating HUD bubble",
     "presentationBubbleOnly": "Floating HUD bubble",
-    "missingBadge": "Missing"
+    "missingBadge": "Missing",
+    "modelVariant": "Model variant",
+    "modelVariantForEngine": "Model variant ({{engine}})",
+    "selectModel": "Select OCR model...",
+    "modelReady": "Ready",
+    "needsDownload": "Download required",
+    "downloadModel": "Download",
+    "downloadModelTooltip": "Download weights for the selected model",
+    "hardwareCpuTooltip": "CPU (Multithreaded, game-safe — 0% GPU load)",
+    "hardwareGpuTooltip": "GPU (DirectML — DirectX 12 Acceleration)"
   },
   "subtitles": {
     "title": "Subtitle Studio",

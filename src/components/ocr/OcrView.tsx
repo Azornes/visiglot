@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useRef, useEffect, useMemo, Fragment } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   Play,
@@ -29,6 +29,9 @@ import {
   ScrollText,
   MessageSquare,
   ArrowRight,
+  Cpu,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { logger } from '../../services/logger';
@@ -47,6 +50,8 @@ import type {
   TextColorProfile,
   TextHookEventPayload,
   NativePluginInfo,
+  ModelStatus,
+  ModelDownloadProgress,
 } from '../../types';
 import { api } from '../../api/tauri';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
@@ -56,6 +61,13 @@ import { SearchableSelect, type SearchableSelectGroup } from '../common/Searchab
 import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { getOcrDisplayName, getOcrMeta, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
+import {
+  getOcrModelConfig,
+  setPluginFieldValue,
+  getPluginDescriptor,
+  resolvePluginModelId,
+  type OcrModelConfig,
+} from '../../utils/pluginSchemas';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
 import { MultiResultCard } from '../common/MultiResultCard';
@@ -219,6 +231,236 @@ export const OcrView = ({
         capture2text: canonical === 'capture2text',
       },
     });
+  };
+
+  // OCR Model Selection and Downloader states
+  const [modelStatuses, setModelStatuses] = useState<Record<string, ModelStatus | null>>({});
+  const [modelDownloading, setModelDownloading] = useState<Record<string, boolean>>({});
+  const [modelProgresses, setModelProgresses] = useState<Record<string, ModelDownloadProgress | null>>({});
+
+  const ocrModelConfig = useMemo(() => {
+    return getOcrModelConfig(activeSingleOcrEngine, settings);
+  }, [activeSingleOcrEngine, settings]);
+
+  const multiModelConfigs = useMemo(() => {
+    if (!isMultiOcr) return [];
+    return selectedMultiOcrEngines
+      .map((id) => getOcrModelConfig(id, settings))
+      .filter((c): c is OcrModelConfig => c !== null);
+  }, [isMultiOcr, selectedMultiOcrEngines, settings]);
+
+  const checkModelStatus = useCallback(async (engine: string, modelId: string) => {
+    if (!engine || !modelId) return;
+    try {
+      const status = await api.checkModelStatus(engine, modelId);
+      setModelStatuses((prev) => ({ ...prev, [`${engine}:${modelId}`]: status }));
+    } catch (err) {
+      logger.debug('OcrView', `Nie udało się sprawdzić statusu modelu ${engine}:${modelId}: ${err}`);
+    }
+  }, []);
+
+  const handleDownloadModel = useCallback(async (engine: string, modelId: string) => {
+    const key = `${engine}:${modelId}`;
+    setModelDownloading((prev) => ({ ...prev, [key]: true }));
+    try {
+      logger.info('OcrView', `Rozpoczęto pobieranie modelu OCR ${engine}:${modelId}...`);
+      const updated = await api.downloadModel(engine, modelId);
+      setModelStatuses((prev) => ({ ...prev, [key]: updated }));
+      soundEffects.playSuccessChime();
+    } catch (err) {
+      logger.error('OcrView', `Błąd pobierania modelu ${engine}:${modelId}: ${err}`);
+      soundEffects.playErrorTone();
+    } finally {
+      setModelDownloading((prev) => ({ ...prev, [key]: false }));
+    }
+  }, []);
+
+  const handleSelectModel = useCallback(
+    (engineId: string, fieldId: string, value: string) => {
+      const updated = setPluginFieldValue(engineId, fieldId, value, settings);
+      onUpdateSettings(updated);
+      const descriptor = getPluginDescriptor(engineId);
+      const concreteModelId = descriptor.capabilities?.modelRequirement
+        ? resolvePluginModelId(engineId, descriptor, updated)
+        : value;
+      checkModelStatus(engineId, concreteModelId);
+    },
+    [settings, onUpdateSettings, checkModelStatus]
+  );
+
+  const handleSelectDevice = useCallback(
+    (engineId: string, fieldId: string, value: string) => {
+      const updated = setPluginFieldValue(engineId, fieldId, value, settings);
+      onUpdateSettings(updated);
+    },
+    [settings, onUpdateSettings]
+  );
+
+  // Monitor download progress
+  useEffect(() => {
+    let unlistenFn: (() => void) | undefined;
+    api
+      .onModelDownloadProgress((progress) => {
+        const key = `${progress.engine}:${progress.model_id}`;
+        setModelProgresses((prev) => ({ ...prev, [key]: progress }));
+        if (progress.status === 'completed' || progress.percent >= 100) {
+          checkModelStatus(progress.engine, progress.model_id);
+        }
+      })
+      .then((un) => {
+        unlistenFn = un;
+      })
+      .catch((err) => {
+        logger.debug('OcrView', `Nie udało się podłączyć nasłuchiwacza postępu modeli: ${err}`);
+      });
+
+    return () => {
+      if (unlistenFn) unlistenFn();
+    };
+  }, [checkModelStatus]);
+
+  // Check model status when active single engine model config changes
+  useEffect(() => {
+    if (!isMultiOcr && ocrModelConfig) {
+      checkModelStatus(ocrModelConfig.engineId, ocrModelConfig.modelId);
+    }
+  }, [isMultiOcr, ocrModelConfig?.engineId, ocrModelConfig?.modelId, checkModelStatus]);
+
+  // Check model status when multi engine models change
+  useEffect(() => {
+    if (isMultiOcr && multiModelConfigs.length > 0) {
+      multiModelConfigs.forEach((cfg) => {
+        checkModelStatus(cfg.engineId, cfg.modelId);
+      });
+    }
+  }, [isMultiOcr, multiModelConfigs, checkModelStatus]);
+
+  const renderOcrModelSelector = (cfg: OcrModelConfig, isMulti: boolean) => {
+    const statusKey = `${cfg.engineId}:${cfg.modelId}`;
+    const status = modelStatuses[statusKey];
+    const isDownloading = Boolean(modelDownloading[statusKey]);
+    const progress = modelProgresses[statusKey];
+
+    return (
+      <div
+        key={`ocr-model-${cfg.engineId}`}
+        className="flex flex-col gap-1.5 p-2 rounded-lg bg-[var(--control-bg)]/30 border border-[var(--border)]/70 transition-all min-w-0"
+      >
+        <div className="flex items-center justify-between gap-1.5 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-medium text-[var(--fg)]">
+            <Cpu size={12} className="text-[var(--accent)] shrink-0" />
+            <span className="truncate">
+              {isMulti
+                ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: `Wariant modelu (${cfg.engineTitle})` })
+                : t('ocr.modelVariant', { defaultValue: 'Wariant modelu' })}:
+            </span>
+          </div>
+
+          {/* Status Badge & Download Action */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isDownloading ? (
+              <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] font-medium animate-pulse">
+                <RefreshCw size={10} className="animate-spin" />
+                <span>{progress ? `${progress.percent}%` : t('common.downloading', { defaultValue: 'Pobieranie...' })}</span>
+              </span>
+            ) : status ? (
+              status.installed ? (
+                <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-medium">
+                  <Check size={10} />
+                  <span>{t('ocr.modelReady', { defaultValue: 'Gotowy' })}</span>
+                </span>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 font-medium">
+                    <AlertCircle size={10} />
+                    <span>{t('ocr.needsDownload', { defaultValue: 'Wymaga pobrania' })}</span>
+                  </span>
+                  {cfg.canDownload && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadModel(cfg.engineId, cfg.modelId)}
+                      className="px-2 py-0.5 rounded text-[10.5px] font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs flex items-center gap-1 transition-all cursor-pointer"
+                      title={t('ocr.downloadModelTooltip', { defaultValue: 'Pobierz wagi wybranego modelu' })}
+                    >
+                      <Download size={11} />
+                      <span>{t('ocr.downloadModel', { defaultValue: 'Pobierz' })}</span>
+                    </button>
+                  )}
+                </div>
+              )
+            ) : null}
+          </div>
+        </div>
+
+        {/* Dropdown / Model Selector & Optional Hardware Toggle */}
+        <div className="flex items-center gap-1.5 w-full min-w-0">
+          <div className="flex-1 min-w-0">
+            <SearchableSelect
+              id={`ocr-model-select-${cfg.engineId}`}
+              value={cfg.currentValue}
+              onChange={(val) => handleSelectModel(cfg.engineId, cfg.fieldId, val)}
+              options={cfg.options.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+                description: opt.hint,
+                badge: opt.badge || opt.value.toUpperCase(),
+                badgeType: 'neural',
+              }))}
+              hideSearch={cfg.options.length <= 4}
+              placeholder={t('ocr.selectModel', { defaultValue: 'Wybierz model OCR...' })}
+              className="w-full"
+              buttonClassName="!h-[32px] !py-1 text-xs"
+            />
+          </div>
+
+          {/* Hardware Device Toggle (CPU / GPU) */}
+          {cfg.deviceFieldId && (
+            <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10px] shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'cpu')}
+                className={`px-1.5 py-0.5 rounded transition-all font-medium cursor-pointer ${
+                  cfg.currentDevice !== 'gpu'
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title={t('ocr.hardwareCpuTooltip', { defaultValue: 'CPU (Wielowątkowy, bezpieczny dla gier — 0% obciążenia karty graficznej)' })}
+              >
+                CPU
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'gpu')}
+                className={`px-1.5 py-0.5 rounded transition-all font-medium cursor-pointer ${
+                  cfg.currentDevice === 'gpu'
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title={t('ocr.hardwareGpuTooltip', { defaultValue: 'GPU (DirectML — Akceleracja DirectX 12)' })}
+              >
+                GPU
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Download progress bar if downloading */}
+        {isDownloading && progress && (
+          <div className="w-full flex flex-col gap-1 mt-0.5">
+            <div className="w-full h-1.5 rounded-full bg-[var(--bg)] overflow-hidden border border-[var(--border)]">
+              <div
+                className="h-full bg-[var(--accent)] transition-all duration-200"
+                style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[9.5px] text-[var(--fg-dim)] font-mono">
+              <span className="truncate">{progress.file_name}</span>
+              <span className="shrink-0">{progress.percent}%</span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const toggleMultiProvider = (id: string) => {
@@ -1637,6 +1879,10 @@ export const OcrView = ({
                       </div>
                     )}
                   </div>
+
+                  {/* OCR Engine Model Selector (Direct Model Switching) */}
+                  {!isMultiOcr && ocrModelConfig && renderOcrModelSelector(ocrModelConfig, false)}
+                  {isMultiOcr && multiModelConfigs.map((cfg) => renderOcrModelSelector(cfg, true))}
 
                   {/* In-Place / HUD Presentation Info Badge Row */}
                   {!isMultiOcr && (

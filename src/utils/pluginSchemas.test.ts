@@ -1,0 +1,201 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PLUGIN_DESCRIPTORS,
+  getPluginDescriptor,
+  getPluginDisplayMeta,
+  getPluginFieldValue,
+  setPluginFieldValue,
+  resolvePluginModelId,
+  getOcrModelConfig,
+} from './pluginSchemas.ts';
+import type { AppSettings } from '../types/index.ts';
+
+const baseSettings = {
+  ocr: {
+    pp_ocrv6_tier: 'small',
+    pp_doclayout_model_path: '',
+    mirage_model_path: '',
+    mirage_dll_path: '',
+  },
+  translation: {
+    opus_models_dir: '',
+  },
+  speech: {
+    whistle_models_dir: '',
+    whistle_model_path: '',
+    whistle_dll_path: '',
+  },
+  tts: {
+    piper_voice: 'pl_PL-gosia-medium',
+    pocket_tier: '18.2m',
+    openai_voice: 'alloy',
+    custom_model: 'kokoro',
+  },
+  plugin_configs: {},
+} as unknown as AppSettings;
+
+test('all plugins with modelRequirement have canDownload enabled', () => {
+  for (const [id, desc] of Object.entries(PLUGIN_DESCRIPTORS)) {
+    const req = desc.capabilities?.modelRequirement;
+    if (req) {
+      assert.equal(
+        req.canDownload,
+        true,
+        `Plugin ${id} should allow downloading weights from GUI (canDownload: true)`
+      );
+    }
+  }
+});
+
+test('resolvePluginModelId resolves static and dynamic model IDs', () => {
+  assert.equal(
+    resolvePluginModelId('pp_doclayout', getPluginDescriptor('pp_doclayout'), baseSettings),
+    'pp_doclayout_s'
+  );
+  assert.equal(
+    resolvePluginModelId('mirage_ocr', getPluginDescriptor('mirage_ocr'), baseSettings),
+    'mirage'
+  );
+  assert.equal(
+    resolvePluginModelId('whistle_stt', getPluginDescriptor('whistle_stt'), baseSettings),
+    'whistle'
+  );
+  assert.equal(
+    resolvePluginModelId('opus_mt_translator', getPluginDescriptor('opus_mt_translator'), baseSettings),
+    'pl-en'
+  );
+  assert.equal(
+    resolvePluginModelId('piper_tts', getPluginDescriptor('piper_tts'), baseSettings),
+    'pl_PL-gosia-medium'
+  );
+  assert.equal(
+    resolvePluginModelId('pocket_tts', getPluginDescriptor('pocket_tts'), baseSettings),
+    '18.2m'
+  );
+});
+
+test('pp_ocrv6 legacy base tier normalizes to medium', () => {
+  const legacySettings = {
+    ...baseSettings,
+    ocr: { ...baseSettings.ocr, pp_ocrv6_tier: 'base' },
+  } as unknown as AppSettings;
+  assert.equal(getPluginFieldValue('pp_ocrv6', 'tier', legacySettings), 'medium');
+  assert.equal(
+    resolvePluginModelId('pp_ocrv6', getPluginDescriptor('pp_ocrv6'), legacySettings),
+    'medium'
+  );
+});
+
+test('setPluginFieldValue synchronizes pp_doclayout and opus_mt_translator fields', () => {
+  const withDoc = setPluginFieldValue(
+    'pp_doclayout',
+    'model_path',
+    'D:\\models\\pp_doclayout_s.onnx',
+    baseSettings
+  );
+  assert.equal(withDoc.ocr.pp_doclayout_model_path, 'D:\\models\\pp_doclayout_s.onnx');
+
+  const withOpus = setPluginFieldValue('opus_mt_translator', 'pair', 'ja-en', baseSettings);
+  assert.equal(
+    resolvePluginModelId('opus_mt_translator', getPluginDescriptor('opus_mt_translator'), withOpus),
+    'ja-en'
+  );
+});
+
+test('speech and tts inline plugin fields synchronize with legacy AppSettings fields', () => {
+  const withWhisper = setPluginFieldValue('custom_whisper', 'model', 'faster-whisper-small', baseSettings);
+  assert.equal(withWhisper.speech.custom_model, 'faster-whisper-small');
+  assert.equal(getPluginFieldValue('custom_whisper', 'model', withWhisper), 'faster-whisper-small');
+
+  const withOpenAiTts = setPluginFieldValue('openai_tts', 'voice', 'nova', baseSettings);
+  assert.equal(withOpenAiTts.tts.openai_voice, 'nova');
+  assert.equal(getPluginFieldValue('openai_tts', 'voice', withOpenAiTts), 'nova');
+
+  const withKokoro = setPluginFieldValue('custom_http_tts', 'model', 'kokoro-v1', baseSettings);
+  assert.equal(withKokoro.tts.custom_model, 'kokoro-v1');
+  assert.equal(getPluginFieldValue('custom_http_tts', 'model', withKokoro), 'kokoro-v1');
+});
+
+test('getPluginDisplayMeta resolves friendly headers, titles, and fallbacks', () => {
+  const pp = getPluginDisplayMeta('pp_ocrv6');
+  assert.equal(pp.headerTitle, 'PP-OCRv6');
+  assert.equal(pp.title, 'PP-OCRv6 (PaddleOCR)');
+  assert.ok(pp.description.length > 0);
+
+  const custom = getPluginDisplayMeta('dynamic_my_plugin', 'My Custom Engine', 'Custom description');
+  assert.equal(custom.headerTitle, 'My Custom Engine');
+  assert.equal(custom.title, 'My Custom Engine');
+  assert.equal(custom.description, 'Custom description');
+});
+
+test('tesseract_ocr and capture2text_ocr define binary tool modelRequirement and sync executable_path', () => {
+  const tessDesc = getPluginDescriptor('tesseract_ocr');
+  assert.equal(tessDesc.capabilities?.modelRequirement?.engine, 'tesseract_ocr');
+  assert.equal(tessDesc.capabilities?.modelRequirement?.modelId, 'tesseract');
+  assert.equal(tessDesc.capabilities?.modelRequirement?.isBinaryTool, true);
+  assert.equal(
+    tessDesc.capabilities?.modelRequirement?.downloadLabelKey,
+    'settings.downloadInstallerExe'
+  );
+  assert.equal(resolvePluginModelId('tesseract_ocr', tessDesc, baseSettings), 'tesseract');
+
+  const c2tDesc = getPluginDescriptor('capture2text_ocr');
+  assert.equal(c2tDesc.capabilities?.modelRequirement?.engine, 'capture2text_ocr');
+  assert.equal(c2tDesc.capabilities?.modelRequirement?.modelId, 'capture2text');
+  assert.equal(c2tDesc.capabilities?.modelRequirement?.isBinaryTool, true);
+  assert.equal(
+    c2tDesc.capabilities?.modelRequirement?.downloadLabelKey,
+    'settings.downloadArchiveZip'
+  );
+  assert.equal(resolvePluginModelId('capture2text_ocr', c2tDesc, baseSettings), 'capture2text');
+
+  const withTess = setPluginFieldValue(
+    'tesseract_ocr',
+    'executable_path',
+    'D:\\models\\tesseract\\tesseract.exe',
+    baseSettings
+  );
+  assert.equal(withTess.ocr.tesseract_exe_path, 'D:\\models\\tesseract\\tesseract.exe');
+
+  const withC2t = setPluginFieldValue(
+    'capture2text_ocr',
+    'executable_path',
+    'D:\\models\\capture2text\\Capture2Text_CLI.exe',
+    baseSettings
+  );
+  assert.equal(withC2t.ocr.capture2text_exe_path, 'D:\\models\\capture2text\\Capture2Text_CLI.exe');
+});
+
+test('getOcrModelConfig resolves model and tier options for OCR engines', () => {
+  // PP-OCRv6 has 3 model tiers: tiny, small, medium
+  const ppOcrCfg = getOcrModelConfig('pp_ocrv6', baseSettings);
+  assert.ok(ppOcrCfg);
+  assert.equal(ppOcrCfg.engineId, 'pp_ocrv6');
+  assert.equal(ppOcrCfg.fieldId, 'tier');
+  assert.equal(ppOcrCfg.currentValue, 'small');
+  assert.equal(ppOcrCfg.options.length, 3);
+  assert.deepEqual(
+    ppOcrCfg.options.map((o) => o.value),
+    ['tiny', 'small', 'medium']
+  );
+  assert.equal(ppOcrCfg.canDownload, true);
+  assert.equal(ppOcrCfg.deviceFieldId, 'device');
+
+  // Updating tier changes currentValue
+  const updated = setPluginFieldValue('pp_ocrv6', 'tier', 'medium', baseSettings);
+  const updatedCfg = getOcrModelConfig('pp_ocrv6', updated);
+  assert.ok(updatedCfg);
+  assert.equal(updatedCfg.currentValue, 'medium');
+
+  // Engines without model settings return null
+  assert.equal(getOcrModelConfig('windows_ocr', baseSettings), null);
+  assert.equal(getOcrModelConfig('google_free', baseSettings), null);
+  assert.equal(getOcrModelConfig('baidu_ocr', baseSettings), null);
+
+  // PP-DocLayout has model config
+  const docLayoutCfg = getOcrModelConfig('pp_doclayout', baseSettings);
+  assert.ok(docLayoutCfg);
+  assert.equal(docLayoutCfg.currentValue, 'pp_doclayout_s');
+  assert.equal(docLayoutCfg.deviceFieldId, 'device');
+});

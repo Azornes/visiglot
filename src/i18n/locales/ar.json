@@ -133,7 +133,16 @@
     "presentation": "طريقة العرض",
     "presentationInPlaceOrBubble": "استبدال النص في مكانه الأصلي أو فقاعة HUD العائمة",
     "presentationBubbleOnly": "فقاعة HUD العائمة",
-    "missingBadge": "مفقود"
+    "missingBadge": "مفقود",
+    "modelVariant": "إصدار النموذج",
+    "modelVariantForEngine": "إصدار النموذج ({{engine}})",
+    "selectModel": "اختر نموذج OCR...",
+    "modelReady": "جاهز",
+    "needsDownload": "يتطلب التنزيل",
+    "downloadModel": "تنزيل",
+    "downloadModelTooltip": "تنزيل أوزان النموذج المحدد",
+    "hardwareCpuTooltip": "المعالج المركزي (آمن للألعاب — 0% استهلاك للبطاقة)",
+    "hardwareGpuTooltip": "معالج الرسوميات (DirectML — تسريع DirectX 12)"
   },
   "subtitles": {
     "title": "استوديو الترجمة",
