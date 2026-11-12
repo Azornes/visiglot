@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeTextToClipboard, readTextFromClipboard } from './clipboard.ts';
+import { writeTextToClipboard, readTextFromClipboard, resolveCopyTitle, resolveCopyLabel } from './clipboard.ts';
 
 test('writeTextToClipboard returns false when text is empty', async () => {
   const result = await writeTextToClipboard('');
@@ -40,3 +40,20 @@ test('writeTextToClipboard and readTextFromClipboard succeed with mock navigator
   const readValue = await readTextFromClipboard();
   assert.equal(readValue, 'Visiglot Subtitles & OCR');
 });
+
+test('resolveCopyTitle returns standard title when not copied', () => {
+  assert.equal(resolveCopyTitle(false, 'Kopiuj tekst', 'Skopiowano!'), 'Kopiuj tekst');
+  assert.equal(resolveCopyTitle(false, undefined, undefined), 'Kopiuj');
+});
+
+test('resolveCopyTitle returns copiedTitle when copied is true', () => {
+  assert.equal(resolveCopyTitle(true, 'Kopiuj tekst', 'Skopiowano!'), 'Skopiowano!');
+  assert.equal(resolveCopyTitle(true, undefined, undefined), 'Skopiowano!');
+});
+
+test('resolveCopyLabel returns correct label based on copied state', () => {
+  assert.equal(resolveCopyLabel(false, 'Kopiuj', 'Skopiowano'), 'Kopiuj');
+  assert.equal(resolveCopyLabel(true, 'Kopiuj', 'Skopiowano'), 'Skopiowano');
+  assert.equal(resolveCopyLabel(false, undefined, undefined), undefined);
+});
+

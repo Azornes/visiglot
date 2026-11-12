@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { AlertTriangle, RotateCw, RefreshCw, Copy, Check, X } from 'lucide-react';
+import React from 'react';
+import { AlertTriangle, RotateCw, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { isChunkLoadError } from '../../utils/lazyWithRetry';
-import { writeTextToClipboard } from '../../utils/clipboard';
+import { CopyButton } from './CopyButton';
 import { logger } from '../../services/logger';
 
 export interface AppErrorBoundaryProps {
@@ -37,7 +37,6 @@ function closeTauriWindowSafely() {
 
 function ErrorFallbackView({ error, componentStack, variant, onRetry }: ErrorFallbackViewProps) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
 
   const chunkError = isChunkLoadError(error);
   const detailsText = [
@@ -47,14 +46,6 @@ function ErrorFallbackView({ error, componentStack, variant, onRetry }: ErrorFal
   ]
     .filter(Boolean)
     .join('\n');
-
-  const handleCopy = async () => {
-    const ok = await writeTextToClipboard(detailsText);
-    if (ok) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
 
   const handleReload = () => {
     window.location.reload();
@@ -152,18 +143,15 @@ function ErrorFallbackView({ error, componentStack, variant, onRetry }: ErrorFal
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleCopy}
+            <CopyButton
+              text={detailsText}
+              size={14}
+              label={t('errorBoundary.copyDetails', 'Copy Error Details')}
+              copiedLabel={t('errorBoundary.copied', 'Copied')}
+              title={t('errorBoundary.copyDetails', 'Copy Error Details')}
+              copiedTitle={t('errorBoundary.copied', 'Copied')}
               className="px-3 py-2 rounded-lg text-[12px] font-medium border border-[var(--border,#3f3e3a)] bg-[var(--bg,#191918)] hover:bg-[var(--panel-hover,#383836)] text-[var(--fg-dim,#a3a094)] hover:text-[var(--fg,#e8e6dd)] flex items-center gap-1.5 transition-colors cursor-pointer ms-auto"
-            >
-              {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-              <span>
-                {copied
-                  ? t('errorBoundary.copied', 'Copied')
-                  : t('errorBoundary.copyDetails', 'Copy Error Details')}
-              </span>
-            </button>
+            />
           </div>
         </div>
       </div>

@@ -14,8 +14,6 @@ import {
   PanelLeftOpen,
   ScrollText,
   AlertCircle,
-  Copy,
-  Check,
   X,
   BarChart3,
 } from 'lucide-react';
@@ -82,7 +80,7 @@ import { getLocaleFlagIcon } from './components/FlagIcons';
 import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
 import { GlobalTooltip } from './components/common/GlobalTooltip';
-import { writeTextToClipboard } from './utils/clipboard';
+import { CopyButton } from './components/common/CopyButton';
 import { createDefaultAppSettings } from './utils/settings';
 import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
 
@@ -202,7 +200,7 @@ export function App() {
   });
 
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; details?: unknown } | null>(null);
-  const [toastCopied, setToastCopied] = useState(false);
+
   const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
   const [logViewerFilter, setLogViewerFilter] = useState<LogLevel | 'all' | 'backend'>('all');
   const [errorCount, setErrorCount] = useState<number>(() => logger.getErrorCount());
@@ -500,7 +498,6 @@ export function App() {
     type: 'success' | 'error' | 'info' = 'info',
     details?: unknown
   ) => {
-    setToastCopied(false);
     setToast({ message, type, details });
     if (type === 'error') {
       logger.error('App', message, details);
@@ -1103,22 +1100,14 @@ export function App() {
           <span className="select-text break-all flex-1">{toast.message}</span>
           {toast.type === 'error' && (
             <div className="flex items-center gap-1.5 ml-2 shrink-0">
-              <button
-                type="button"
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  const ok = await writeTextToClipboard(toast.message);
-                  if (ok) {
-                    setToastCopied(true);
-                    setTimeout(() => setToastCopied(false), 2000);
-                  }
-                }}
-                className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-950/60 hover:bg-red-900/80 border border-red-500/40 text-red-200 flex items-center gap-1 transition-colors"
+              <CopyButton
+                text={toast.message}
+                size={11}
+                label="Kopiuj błąd"
+                copiedLabel="Skopiowano!"
                 title="Kopiuj treść błędu do schowka"
-              >
-                {toastCopied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
-                <span>{toastCopied ? 'Skopiowano!' : 'Kopiuj błąd'}</span>
-              </button>
+                className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-950/60 hover:bg-red-900/80 border border-red-500/40 text-red-200 flex items-center gap-1 transition-colors cursor-pointer"
+              />
               <button
                 type="button"
                 onClick={(e) => {

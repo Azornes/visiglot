@@ -1,5 +1,6 @@
 import React from 'react';
-import { Volume2, Copy, Check } from 'lucide-react';
+import { Volume2, Check } from 'lucide-react';
+import { CopyButton } from './CopyButton';
 
 export interface MultiResultCardProps {
   id: string;
@@ -86,14 +87,14 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
                   <Volume2 size={12} />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onCopy}
+              <CopyButton
+                text={text}
+                size={12}
+                copiedIconClassName="text-[var(--c-new)]"
                 className={`icon-btn icon-btn-sm icon-btn-success ${isCopied ? 'active' : ''}`}
                 title="Kopiuj ten wynik"
-              >
-                {isCopied ? <Check size={12} color="var(--c-new)" /> : <Copy size={12} />}
-              </button>
+                onCopied={() => onCopy()}
+              />
               <button
                 type="button"
                 onClick={onSetAsMain}

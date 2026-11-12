@@ -74,6 +74,7 @@ import {
 } from '../../utils/multiResults';
 import { TextHookerModal } from './TextHookerModal';
 import { AntiCheatWarningModal } from './AntiCheatWarningModal';
+import { CopyButton } from '../common/CopyButton';
 import {
   MiddleCardOcr,
   MiddleCardVoice,
@@ -2573,22 +2574,23 @@ export const OcrView = ({
                 <Volume2 size={12} />
               </button>
 
-              <button
-                type="button"
-                onClick={() => copyToClipboard(ocrText, 'ocr')}
+              <CopyButton
+                text={ocrText}
                 disabled={!ocrText.trim()}
-                className={`icon-btn icon-btn-sm icon-btn-success ${isCopied('ocr') ? 'active' : ''}`}
-                style={isCopied('ocr') ? { width: 'auto', padding: '0 6px' } : undefined}
+                size={12}
+                className="icon-btn icon-btn-sm icon-btn-success"
                 title={t('tooltips.copyToClipboard')}
               >
-                {isCopied('ocr') ? (
-                  <span className="copied-badge">
-                    <Check size={10} /> Skopiowano
-                  </span>
-                ) : (
-                  <Copy size={12} />
-                )}
-              </button>
+                {(copied) =>
+                  copied ? (
+                    <span className="copied-badge">
+                      <Check size={10} /> Skopiowano
+                    </span>
+                  ) : (
+                    <Copy size={12} />
+                  )
+                }
+              </CopyButton>
 
               <button
                 type="button"
@@ -2830,22 +2832,23 @@ export const OcrView = ({
                 <Volume2 size={12} />
               </button>
 
-              <button
-                type="button"
-                onClick={() => copyToClipboard(translatedText, 'trans')}
+              <CopyButton
+                text={translatedText}
                 disabled={!translatedText.trim()}
-                className={`icon-btn icon-btn-sm icon-btn-success ${isCopied('trans') ? 'active' : ''}`}
-                style={isCopied('trans') ? { width: 'auto', padding: '0 6px' } : undefined}
+                size={12}
+                className="icon-btn icon-btn-sm icon-btn-success"
                 title={t('tooltips.copyToClipboard')}
               >
-                {isCopied('trans') ? (
-                  <span className="copied-badge">
-                    <Check size={10} /> Skopiowano
-                  </span>
-                ) : (
-                  <Copy size={12} />
-                )}
-              </button>
+                {(copied) =>
+                  copied ? (
+                    <span className="copied-badge">
+                      <Check size={10} /> Skopiowano
+                    </span>
+                  ) : (
+                    <Copy size={12} />
+                  )
+                }
+              </CopyButton>
 
               <button
                 type="button"

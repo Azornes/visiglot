@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Copy, Check, Volume2, X, Sparkles, RotateCw, ArrowRightLeft, ArrowRight } from 'lucide-react';
+import { Volume2, X, Sparkles, RotateCw, ArrowRightLeft, ArrowRight } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
 import { LocaleFlagIcon } from '../FlagIcons';
 import { api } from '../../api/tauri';
-import { useClipboard } from '../../hooks/useClipboard';
+import { writeTextToClipboard } from '../../utils/clipboard';
+import { CopyButton } from '../common/CopyButton';
 import { speakText } from '../../utils/speech';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
@@ -27,7 +28,6 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const [activeProvider, setActiveProvider] = useState(settings.translation.active_provider || 'GoogleFree');
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 1500 });
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -56,7 +56,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       );
       setTranslatedText(res);
       if (settings.translation.results_to_clipboard) {
-        void copyToClipboard(res, 'auto');
+        void writeTextToClipboard(res);
       }
     } catch (err: unknown) {
       setError(String(err));
@@ -90,16 +90,6 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [activeProvider, settings]);
-
-  const copy = () => {
-    if (!translatedText.trim()) return;
-    void copyToClipboard(translatedText, 'trans');
-  };
-
-  const copySource = () => {
-    if (!sourceText.trim()) return;
-    void copyToClipboard(sourceText, 'source');
-  };
 
   const close = () => {
     api.hideQuickPopup().catch(() => {});
@@ -216,14 +206,13 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={copySource}
+              <CopyButton
+                text={sourceText}
+                size={11}
+                disabled={!sourceText.trim()}
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
                 title="Kopiuj tekst źródłowy"
-              >
-                {isCopied('source') ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
-              </button>
+              />
               <button
                 type="button"
                 onClick={() => speakText(sourceText, settings.translation.source_language, settings.tts)}
@@ -334,19 +323,14 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             <span>Zastąp</span>
           </button>
 
-          <button
-            type="button"
-            onClick={copy}
+          <CopyButton
+            text={translatedText}
+            size={12}
             disabled={!translatedText.trim()}
-            className={`flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-md font-semibold shadow-sm transition-all cursor-pointer ${
-              isCopied('trans')
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
-            } disabled:opacity-40 active:scale-95`}
-          >
-            {isCopied('trans') ? <Check size={12} /> : <Copy size={12} />}
-            <span>{isCopied('trans') ? 'Skopiowano' : 'Kopiuj'}</span>
-          </button>
+            label="Kopiuj"
+            copiedLabel="Skopiowano"
+            className="flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-md font-semibold shadow-sm transition-all cursor-pointer bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white disabled:opacity-40 active:scale-95"
+          />
         </div>
       </div>
     </div>
