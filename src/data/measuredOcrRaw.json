@@ -1686,24 +1686,40 @@
     "totalScenes": 12
   },
   "pp_doclayout": {
-    "avgLatencyMs": null,
-    "errorReason": "Silnik OCR nie zwrócił żadnych linii tekstu",
+    "avgLatencyMs": 1132,
+    "errorReason": null,
     "id": "pp_doclayout",
-    "p95LatencyMs": null,
+    "p95LatencyMs": 1132,
     "scenes": {
       "scene_game_main_menu": {
-        "durationMs": 1006,
-        "error": "Silnik OCR nie zwrócił żadnych linii tekstu",
-        "lines": [],
-        "recognizedText": "",
-        "success": false
+        "durationMs": 1132,
+        "lines": [
+          {
+            "height": 53,
+            "text": "[Nagłówek] 25%",
+            "width": 473,
+            "words": [
+              {
+                "height": 53,
+                "text": "[Nagłówek] 25%",
+                "width": 473,
+                "x": 141,
+                "y": 39
+              }
+            ],
+            "x": 141,
+            "y": 39
+          }
+        ],
+        "recognizedText": "[Nagłówek] 25%",
+        "success": true
       }
     },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-11T19:46:37.278Z",
+    "successCount": 1,
+    "tested": true,
+    "testedAt": "2026-11-12T06:10:00.000Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 8
+    "totalScenes": 12
   },
   "pp_ocrv6": {
     "avgLatencyMs": 4279,

@@ -571,8 +571,20 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             lines: [],
             error: msg,
           };
-          if (i === 0 && !onlySceneId) {
-            // If the very first scene fails (e.g. plugin not available on this OS), break early
+          const isFatalEngineUnavailable =
+            msg.includes('nie został znaleziony') ||
+            msg.includes('nie została znaleziona') ||
+            msg.includes('Nie znaleziono') ||
+            msg.includes('brak pliku') ||
+            msg.includes('Błąd ładowania') ||
+            msg.includes('DirectML') ||
+            msg.includes('HTTP 4') ||
+            msg.includes('API key') ||
+            msg.includes('klucz API') ||
+            msg.includes('zablokowany');
+
+          if (i === 0 && !onlySceneId && isFatalEngineUnavailable) {
+            // If the very first scene fails because engine/model/DLL is missing or broken, break early
             break;
           }
         }

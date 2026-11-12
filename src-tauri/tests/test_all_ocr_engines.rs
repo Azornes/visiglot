@@ -47,3 +47,21 @@ async fn test_rapid_ocr_engine() {
         println!("RapidOCR is not installed or available on PATH, skipping test");
     }
 }
+
+#[tokio::test]
+async fn test_pp_doclayout_engine() {
+    let img_bytes = include_bytes!("fixtures/test_code.png");
+    let provider = NativePluginOcr::new("pp_doclayout", "{}");
+
+    if provider.is_available() {
+        let result = provider.recognize_structured(img_bytes, "auto").await;
+        println!("PP-DocLayout structured result: {:?}", result);
+        assert!(result.is_ok(), "PP-DocLayout recognition should succeed: {:?}", result.err());
+
+        let structured = result.unwrap();
+        assert!(!structured.lines.is_empty(), "PP-DocLayout should detect layout lines in test_code.png");
+        assert!(!structured.text.is_empty(), "PP-DocLayout should return layout text");
+    } else {
+        println!("PP-DocLayout is not installed or available, skipping test");
+    }
+}
