@@ -147,22 +147,9 @@ const DEFAULT_BROWSER_SETTINGS: AppSettings = {
   plugin_configs: {},
 };
 
-const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = [
-  { id: 'bing', name: 'Microsoft Bing Translator', version: '1.0.0', description: 'Bing Web translator', enabled: true, priority: 20, path: 'extensions/translators/bing' },
-  { id: 'lingva', name: 'Lingva Translate', version: '1.0.0', description: 'Lingva open-source frontend proxy', enabled: true, priority: 40, path: 'extensions/translators/lingva' },
-  { id: 'mymemory', name: 'MyMemory Translated', version: '1.0.0', description: 'MyMemory translation memory API', enabled: true, priority: 50, path: 'extensions/translators/mymemory' },
-  { id: 'papago', name: 'Naver Papago', version: '1.0.0', description: 'Naver Papago neural translator', enabled: true, priority: 60, path: 'extensions/translators/papago' },
-  { id: 'pons', name: 'PONS Dictionary & Text', version: '1.0.0', description: 'PONS European dictionary translator', enabled: true, priority: 70, path: 'extensions/translators/pons' },
-  { id: 'reverso', name: 'Reverso Context', version: '1.0.0', description: 'Reverso idiomatic context translator', enabled: true, priority: 80, path: 'extensions/translators/reverso' },
-  { id: 'yandex', name: 'Yandex Translate', version: '1.0.0', description: 'Yandex web translation engine', enabled: true, priority: 90, path: 'extensions/translators/yandex' },
-  { id: 'lara', name: 'Lara Translate', version: '1.0.0', description: 'Lara context-aware translator', enabled: true, priority: 110, path: 'extensions/translators/lara' },
-  { id: 'systran', name: 'SYSTRAN Translate', version: '1.0.0', description: 'SYSTRAN enterprise neural translator', enabled: true, priority: 120, path: 'extensions/translators/systran' },
-  { id: 'fallback', name: 'Smart Fallback Cascade', version: '1.0.0', description: 'Resilient multi-mirror translation cascade', enabled: true, priority: 130, path: 'extensions/translators/fallback' },
-];
+const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = [];
 
-const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = [
-  { id: 'ocr_space', name: 'OCR.space Cloud Engine', version: '1.0.0', description: 'OCR.space REST API with word bounding boxes', enabled: true, priority: 10, executionType: 'scraper', path: 'extensions/ocr/ocr_space' },
-];
+const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = [];
 
 const DEFAULT_NATIVE_PLUGINS: NativePluginInfo[] = [
   { id: 'windows_ocr', name: 'Windows.Media.Ocr (WinRT)', file_name: 'visiglot_windows_ocr.dll', path: 'plugins/visiglot_windows_ocr.dll', has_ocr: true, has_translator: false },
@@ -687,7 +674,7 @@ export function installTauriBrowserPolyfill(): void {
         }
         case 'ocr_image_multi': {
           const base64Image = String(args.imageBase64 || args.base64Image || '');
-          const engines = Array.isArray(args.engines) ? (args.engines as string[]) : ['ocr_space'];
+          const engines = Array.isArray(args.engines) ? (args.engines as string[]) : ['windows_ocr'];
           const t0 = performance.now();
           const structured = await browserOcrStructured(base64Image);
           const duration = Math.max(1, Math.round(performance.now() - t0));
