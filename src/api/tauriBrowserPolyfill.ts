@@ -161,7 +161,7 @@ const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = [
 ];
 
 const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = [
-  { id: 'ocr_space', name: 'OCR.space Cloud Engine', version: '1.0.0', description: 'OCR.space REST API with word bounding boxes', enabled: true, priority: 10, path: 'extensions/ocr/ocr_space' },
+  { id: 'ocr_space', name: 'OCR.space Cloud Engine', version: '1.0.0', description: 'OCR.space REST API with word bounding boxes', enabled: true, priority: 10, executionType: 'scraper', path: 'extensions/ocr/ocr_space' },
 ];
 
 const DEFAULT_NATIVE_PLUGINS: NativePluginInfo[] = [

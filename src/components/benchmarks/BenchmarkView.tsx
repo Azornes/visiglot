@@ -131,19 +131,17 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortColumn, setSortColumn] = useState<string>('overallScore');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
-  const [comparedOcrIds, setComparedOcrIds] = useState<string[]>(['ocr_space']);
+  const [comparedOcrIds, setComparedOcrIds] = useState<string[]>(['windows_ocr', 'pp_ocrv6']);
   const [comparedTranslatorIds, setComparedTranslatorIds] = useState<string[]>([
-    'lara',
-    'modernmt',
-    'fallback',
     'GoogleFree',
+    'DeepL',
   ]);
 
-  // Visual Overlay & Ghosting Inspector states (defaults to real measured ocr_space + GoogleFree)
+  // Visual Overlay & Ghosting Inspector states (defaults to built-in windows_ocr + GoogleFree)
   const [selectedSceneId, setSelectedSceneId] = useState<string>(
     VISUAL_BENCHMARK_SCENES[0].id
   );
-  const [inspectorOcrId, setInspectorOcrId] = useState<string>('ocr_space');
+  const [inspectorOcrId, setInspectorOcrId] = useState<string>('windows_ocr');
   const [inspectorTranslatorId, setInspectorTranslatorId] =
     useState<string>('GoogleFree');
   const [layerMode, setLayerMode] = useState<InspectorLayerMode>('final_overlay');

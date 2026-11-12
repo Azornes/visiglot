@@ -851,8 +851,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Natychmiastowe wymazywanie oryginalnych napisów w grach (Onion-Peel Inpainting) i nakładanie tłumaczenia dokładnie w miejscu oryginału bez wychodzenia poza ramki przycisków.',
     iconName: 'Gamepad2',
-    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
-    recommendedTranslatorIds: ['fallback', 'modernmt', 'GoogleFree'],
+    recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Ghosting < 2%', 'IoU Ramek', 'Opóźnienie ms', 'Zwięzłość HUD'],
   },
   {
@@ -863,8 +863,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Rozpoznawanie tekstu w pionowych i okrągłych dymkach komiksowych na rastrze (screentone) oraz przekład z zachowaniem form grzecznościowych (keigo), slangu i onomatopei.',
     iconName: 'BookOpen',
-    recommendedOcrIds: ['ocr_space', 'pp_doclayout', 'pp_ocrv6'],
-    recommendedTranslatorIds: ['GoogleFree', 'fallback', 'translatecom'],
+    recommendedOcrIds: ['pp_doclayout', 'pp_ocrv6', 'windows_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Wsparcie CJK', 'Detekcja Dymków', 'Kontekst i Keigo', 'Czysty Raster'],
   },
   {
@@ -875,8 +875,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Specjalistyczna terminologia kultywacji (Qi, Dantian, Nascent Soul, sekty), 4-znakowe idiomy (chengyu) oraz gęste czcionki chińskie uproszczone i tradycyjne.',
     iconName: 'Sparkles',
-    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'rapid_ocr'],
-    recommendedTranslatorIds: ['modernmt', 'lingvanex', 'translatecom'],
+    recommendedOcrIds: ['pp_ocrv6', 'rapid_ocr', 'windows_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Terminologia Xianxia', 'Idiomy Chengyu', 'OCR Hanzi', 'Zachowanie Pojęć'],
   },
   {
@@ -887,8 +887,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Długie pionowe paski Webtoon z dużymi odstępami, okienka systemowe z gier typu „Tower / Hunter” oraz naturalny koreański dialog potoczny.',
     iconName: 'Smartphone',
-    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
-    recommendedTranslatorIds: ['lara', 'GoogleFree', 'fallback'],
+    recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Koreański Hangul', 'System Windows RPG', 'Slang Webtoon', 'Brak Przebijania'],
   },
   {
@@ -899,8 +899,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Aplikacje desktopowe, IDE i strony SaaS w trybie ciemnym: pigułki z ikonami (Q Search, Filter ▼), cienkie ramki 1px oraz wyśrodkowane kolumny menu.',
     iconName: 'Monitor',
-    recommendedOcrIds: ['ocr_space', 'windows_ocr', 'pp_ocrv6'],
-    recommendedTranslatorIds: ['modernmt', 'fallback', 'GoogleFree'],
+    recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Detekcja Safe-Bounds', 'Separacja Ikon UI', 'Wyrównanie Center/Left', 'Małe 10px'],
   },
   {
@@ -911,8 +911,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Duże nagłówki i tytuły z ciemnym cieniem rzucanym na tekstury, gradienty i tła z gier — testuje pełne zakrycie starych liter i cieni, gdy tłumaczenie jest krótsze.',
     iconName: 'Layers',
-    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'rapid_ocr'],
-    recommendedTranslatorIds: ['GoogleFree', 'fallback', 'bing'],
+    recommendedOcrIds: ['pp_ocrv6', 'rapid_ocr', 'windows_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['0% Przebijania Cieni', 'Maska Per-Letter', 'Rekonstrukcja Skali', 'Kontrast Cienia'],
   },
   {
@@ -923,8 +923,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Tłumaczenie wieloliniowych napisów filmowych z zachowaniem znaczników pozycjonowania {\\an8}, kolorów ASS, numeracji paczek i limitu znaków w linii.',
     iconName: 'Subtitles',
-    recommendedOcrIds: ['ocr_space', 'windows_ocr', 'pp_ocrv6'],
-    recommendedTranslatorIds: ['lara', 'bing', 'modernmt'],
+    recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['100% Tagów ASS', 'Naturalne Dialogi', 'Limit Znaków Linii', 'Spójność Paczek'],
   },
   {
@@ -935,8 +935,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Karty przedmiotów z wielokolorowymi statystykami (+45% Crit), drzewka umiejętności, logi konsoli oraz dokumentacja programistyczna z kodem.',
     iconName: 'Cpu',
-    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
-    recommendedTranslatorIds: ['lara', 'bing', 'lingvanex'],
+    recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Wiersze Key-Value', 'Kolory Akcentów', 'Terminologia Tech/MMO', 'Brak Łączenia Kodu'],
   },
   {
@@ -948,7 +948,7 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
       'Przetwarzanie poufnych dokumentów, ekranów firmowych i gier całkowicie lokalnie na CPU/GPU użytkownika — przetestuj lokalne silniki ONNX/WinRT bezpośrednio na swoim komputerze.',
     iconName: 'Lock',
     recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr', 'mirage_ocr'],
-    recommendedTranslatorIds: ['opus_mt', 'CustomLLM', 'libretranslate'],
+    recommendedTranslatorIds: ['opus_mt', 'CustomLLM'],
     keyMetrics: ['0 B Wysłanych w Sieć', 'Niskie Zużycie RAM', 'Lokalny ONNX/WinRT', 'Test na Twoim PC'],
   },
   {
@@ -959,8 +959,8 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
     defaultDescription:
       'Przekład z języka rosyjskiego/ukraińskiego (Cyrylica), arabskiego (RTL) oraz języków ugrofińskich i bałtyckich (FI, ET, LV, LT).',
     iconName: 'Globe',
-    recommendedOcrIds: ['ocr_space', 'pp_ocrv6', 'windows_ocr'],
-    recommendedTranslatorIds: ['xunjie', 'bing', 'lara'],
+    recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
+    recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
     keyMetrics: ['Morfologia Słowiańska', 'Układ RTL Arabski', 'Precyzja Regionalna', 'Wierność Fleksji'],
   },
 ];
