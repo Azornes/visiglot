@@ -38,9 +38,26 @@ pub fn decode_base64_payload(raw: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Błąd dekodowania danych Base64: {e}"))
 }
 
+/// Formats and normalizes an engine error string, ensuring it includes the engine identifier prefix.
+pub fn normalize_engine_error(id: &str, err: &str) -> String {
+    let trimmed = err.trim();
+    if trimmed.starts_with('[') {
+        trimmed.to_string()
+    } else {
+        format!("[{}] {}", id, trimmed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_normalize_engine_error() {
+        assert_eq!(normalize_engine_error("my_engine", "connection failed"), "[my_engine] connection failed");
+        assert_eq!(normalize_engine_error("my_engine", "[my_engine] connection failed"), "[my_engine] connection failed");
+        assert_eq!(normalize_engine_error("my_engine", "  [other] timed out  "), "[other] timed out");
+    }
 
     #[test]
     fn test_decode_base64_payload_plain() {
