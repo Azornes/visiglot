@@ -49,6 +49,187 @@ pub fn audio_mime_type(format: &str) -> &'static str {
 }
 
 #[cfg(feature = "whisper_client")]
+use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
+#[cfg(feature = "whisper_client")]
+use serde::Deserialize;
+#[cfg(feature = "whisper_client")]
+use crate::SpeechEngine;
+
+#[cfg(feature = "whisper_client")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhisperProviderKind {
+    OpenAi,
+    Groq,
+    Custom,
+}
+
+#[cfg(feature = "whisper_client")]
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct WhisperEngineConfig {
+    #[serde(default)]
+    pub openai_api_key: String,
+    #[serde(default)]
+    pub fallback_openai_api_key: String,
+    #[serde(default)]
+    pub openai_api_url: String,
+    #[serde(default)]
+    pub fallback_openai_api_url: String,
+    #[serde(default)]
+    pub groq_api_key: String,
+    #[serde(default)]
+    pub custom_endpoint: String,
+    #[serde(default)]
+    pub custom_model: String,
+}
+
+#[cfg(feature = "whisper_client")]
+pub struct GenericWhisperEngine {
+    client: reqwest::blocking::Client,
+    config: WhisperEngineConfig,
+    kind: WhisperProviderKind,
+}
+
+#[cfg(feature = "whisper_client")]
+impl GenericWhisperEngine {
+    pub fn new(kind: WhisperProviderKind) -> Self {
+        Self {
+            client: reqwest::blocking::Client::new(),
+            config: WhisperEngineConfig::default(),
+            kind,
+        }
+    }
+
+    pub fn openai() -> Self {
+        Self::new(WhisperProviderKind::OpenAi)
+    }
+
+    pub fn groq() -> Self {
+        Self::new(WhisperProviderKind::Groq)
+    }
+
+    pub fn custom() -> Self {
+        Self::new(WhisperProviderKind::Custom)
+    }
+
+    pub fn config(&self) -> &WhisperEngineConfig {
+        &self.config
+    }
+
+    pub fn kind(&self) -> WhisperProviderKind {
+        self.kind
+    }
+}
+
+#[cfg(feature = "whisper_client")]
+impl SpeechEngine for GenericWhisperEngine {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
+        if !config_json.is_empty() {
+            if let Ok(cfg) = serde_json::from_str::<WhisperEngineConfig>(config_json.as_str()) {
+                self.config = cfg;
+            }
+        }
+        ROk(())
+    }
+
+    fn transcribe(
+        &self,
+        audio_bytes: RSlice<'_, u8>,
+        format: RStr<'_>,
+        lang: RStr<'_>,
+    ) -> RResult<RString, RBoxError> {
+        let (endpoint, api_key, model, provider_name) = match self.kind {
+            WhisperProviderKind::OpenAi => {
+                let key = if !self.config.openai_api_key.trim().is_empty() {
+                    self.config.openai_api_key.trim()
+                } else if !self.config.fallback_openai_api_key.trim().is_empty() {
+                    self.config.fallback_openai_api_key.trim()
+                } else {
+                    return RResult::RErr(RBoxError::new(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "Brak klucza API OpenAI w ustawieniach",
+                    )));
+                };
+
+                let base_url = if !self.config.openai_api_url.trim().is_empty() {
+                    self.config.openai_api_url.trim()
+                } else if !self.config.fallback_openai_api_url.trim().is_empty() {
+                    self.config.fallback_openai_api_url.trim()
+                } else {
+                    "https://api.openai.com/v1"
+                };
+
+                let ep = if base_url.ends_with("/audio/transcriptions") {
+                    base_url.to_string()
+                } else {
+                    format!("{}/audio/transcriptions", base_url.trim_end_matches('/'))
+                };
+
+                (ep, Some(key.to_string()), "whisper-1".to_string(), "OpenAI Whisper")
+            }
+            WhisperProviderKind::Groq => {
+                let key = if !self.config.groq_api_key.trim().is_empty() {
+                    self.config.groq_api_key.trim()
+                } else if !self.config.openai_api_key.trim().is_empty() {
+                    self.config.openai_api_key.trim()
+                } else {
+                    return RResult::RErr(RBoxError::new(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "Brak klucza API Groq w ustawieniach",
+                    )));
+                };
+
+                (
+                    "https://api.groq.com/openai/v1/audio/transcriptions".to_string(),
+                    Some(key.to_string()),
+                    "whisper-large-v3-turbo".to_string(),
+                    "Groq Whisper",
+                )
+            }
+            WhisperProviderKind::Custom => {
+                let ep = if !self.config.custom_endpoint.trim().is_empty() {
+                    self.config.custom_endpoint.trim().to_string()
+                } else {
+                    "https://api.groq.com/openai/v1/audio/transcriptions".to_string()
+                };
+
+                let mdl = if !self.config.custom_model.trim().is_empty() {
+                    self.config.custom_model.trim().to_string()
+                } else {
+                    "whisper-large-v3-turbo".to_string()
+                };
+
+                let key = if !self.config.openai_api_key.trim().is_empty() {
+                    Some(self.config.openai_api_key.trim().to_string())
+                } else if !self.config.groq_api_key.trim().is_empty() {
+                    Some(self.config.groq_api_key.trim().to_string())
+                } else {
+                    None
+                };
+
+                (ep, key, mdl, "Custom Whisper")
+            }
+        };
+
+        match execute_whisper_transcription(
+            &self.client,
+            &endpoint,
+            api_key.as_deref(),
+            &model,
+            audio_bytes.as_slice(),
+            format.as_str(),
+            lang.as_str(),
+            provider_name,
+        ) {
+            Ok(text) => ROk(RString::from(text)),
+            Err(e) => RResult::RErr(RBoxError::new(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                e,
+            ))),
+        }
+    }
+}
+
+#[cfg(feature = "whisper_client")]
 pub fn execute_whisper_transcription(
     client: &reqwest::blocking::Client,
     endpoint: &str,
@@ -132,5 +313,32 @@ mod tests {
         assert_eq!(audio_mime_type("webm"), "audio/webm");
         assert_eq!(audio_mime_type("m4a"), "audio/mp4");
         assert_eq!(audio_mime_type("unknown"), "application/octet-stream");
+    }
+
+    #[cfg(feature = "whisper_client")]
+    #[test]
+    fn test_generic_whisper_engine_init_and_missing_keys() {
+        let mut openai_engine = GenericWhisperEngine::openai();
+        assert_eq!(openai_engine.kind(), WhisperProviderKind::OpenAi);
+        let res_err = openai_engine.transcribe(RSlice::from_slice(&[]), RStr::from("wav"), RStr::from("en"));
+        assert!(res_err.is_err());
+        assert!(res_err.unwrap_err().to_string().contains("Brak klucza API OpenAI w ustawieniach"));
+
+        let cfg = r#"{"openai_api_key":"sk-key-123","openai_api_url":"https://api.openai.com/v1"}"#;
+        assert!(openai_engine.init(RStr::from(cfg)).is_ok());
+        assert_eq!(openai_engine.config().openai_api_key, "sk-key-123");
+
+        let groq_engine = GenericWhisperEngine::groq();
+        assert_eq!(groq_engine.kind(), WhisperProviderKind::Groq);
+        let groq_err = groq_engine.transcribe(RSlice::from_slice(&[]), RStr::from("wav"), RStr::from("en"));
+        assert!(groq_err.is_err());
+        assert!(groq_err.unwrap_err().to_string().contains("Brak klucza API Groq w ustawieniach"));
+
+        let mut custom_engine = GenericWhisperEngine::custom();
+        assert_eq!(custom_engine.kind(), WhisperProviderKind::Custom);
+        let custom_cfg = r#"{"custom_endpoint":"http://localhost:8000/v1","custom_model":"custom-m"}"#;
+        assert!(custom_engine.init(RStr::from(custom_cfg)).is_ok());
+        assert_eq!(custom_engine.config().custom_endpoint, "http://localhost:8000/v1");
+        assert_eq!(custom_engine.config().custom_model, "custom-m");
     }
 }

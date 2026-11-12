@@ -21,10 +21,15 @@ pub use ocr_types::{
 pub use protocols::*;
 pub use tts::{build_openai_tts_payload, create_wav_pcm16_mono, TtsAudioResponse};
 #[cfg(feature = "tts_client")]
-pub use tts::{execute_openai_tts, OpenAiTtsRequest};
+pub use tts::{
+    execute_openai_tts, GenericHttpTtsEngine, HttpTtsEngineConfig, HttpTtsProviderKind,
+    OpenAiTtsRequest,
+};
 pub use whisper::{audio_mime_type, to_whisper_lang};
 #[cfg(feature = "whisper_client")]
-pub use whisper::execute_whisper_transcription;
+pub use whisper::{
+    execute_whisper_transcription, GenericWhisperEngine, WhisperEngineConfig, WhisperProviderKind,
+};
 
 /// Canonical PowerShell script for Windows Media OCR (extracts text, lines and bounding boxes).
 pub const WIN_OCR_PS1: &str = include_str!("win_ocr.ps1");
