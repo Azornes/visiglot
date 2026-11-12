@@ -1,4 +1,5 @@
 pub mod loader;
+pub mod manager;
 pub mod manifest;
 pub mod runtime;
 pub mod store;
@@ -7,6 +8,7 @@ pub use loader::{
     default_extensions_dir, load_single_extension, project_extensions_dir,
     save_extension_manifest, LoadedDynamicExtension,
 };
+pub use manager::DynamicExtensionManager;
 pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
     call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,

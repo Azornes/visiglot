@@ -1,16 +1,14 @@
 use crate::dynamic_extensions::{
     default_extensions_dir as resolve_default_dir,
     project_extensions_dir as resolve_project_dir,
-    DynamicExtensionInfo, DynamicExtensionStore, LoadedDynamicExtension,
+    DynamicExtensionInfo, DynamicExtensionManager, LoadedDynamicExtension,
 };
 use super::engine::DynamicScriptEngine;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub struct DynamicTranslatorManager {
-    store: DynamicExtensionStore,
-    engine: DynamicScriptEngine,
-    client: reqwest::Client,
+    inner: DynamicExtensionManager<DynamicScriptEngine>,
 }
 
 static MANAGER: OnceLock<DynamicTranslatorManager> = OnceLock::new();
@@ -25,30 +23,20 @@ pub fn project_extensions_dir() -> Option<PathBuf> {
 
 impl DynamicTranslatorManager {
     pub fn init_with_dir(dir: PathBuf) -> Result<Self, String> {
-        let store = DynamicExtensionStore::new("translators", dir);
-        let engine = DynamicScriptEngine::new();
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(20))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
-
-        Ok(Self {
-            store,
-            engine,
-            client,
-        })
+        let inner = DynamicExtensionManager::init_with_dir("translators", dir, 20)?;
+        Ok(Self { inner })
     }
 
     pub fn get_translator(&self, id: &str) -> Option<LoadedDynamicExtension> {
-        self.store.get(id)
+        self.inner.get_provider(id)
     }
 
     pub fn list(&self) -> Vec<DynamicExtensionInfo> {
-        self.store.list()
+        self.inner.list()
     }
 
     pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
-        self.store.toggle_enabled(id, enabled)
+        self.inner.toggle_enabled(id, enabled)
     }
 
     pub fn install(
@@ -56,15 +44,15 @@ impl DynamicTranslatorManager {
         manifest_json: &str,
         script_code: &str,
     ) -> Result<DynamicExtensionInfo, String> {
-        self.store.install(manifest_json, script_code)
+        self.inner.install(manifest_json, script_code)
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.store.delete(id)
+        self.inner.delete(id)
     }
 
     pub fn reload(&self) -> Result<usize, String> {
-        self.store.reload()
+        self.inner.reload()
     }
 
     pub async fn translate(
@@ -94,13 +82,14 @@ impl DynamicTranslatorManager {
             return Err(format!("Wtyczka tłumacza '{}' jest wyłączona", provider.manifest.name));
         }
 
-        self.engine
+        self.inner
+            .engine()
             .execute_translate_with_config(
                 provider.script_code,
                 text.to_string(),
                 from_lang.to_string(),
                 to_lang.to_string(),
-                self.client.clone(),
+                self.inner.client().clone(),
                 plugin_config,
             )
             .await
