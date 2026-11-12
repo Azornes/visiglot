@@ -1,4 +1,8 @@
 use crate::config::SettingsManager;
+use crate::ocr::tool_detection::{
+    find_capture2text_exe, find_capture2text_in_dir, find_exe_in_path, find_tesseract_exe,
+    to_clean_abs_path,
+};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -152,64 +156,6 @@ pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManage
     }
 }
 
-/// Normalizes a path to an absolute clean path without the Windows `\\?\` verbatim prefix.
-pub fn to_clean_abs_path(path: &Path) -> PathBuf {
-    let joined = if path.is_absolute() {
-        path.to_path_buf()
-    } else if let Ok(cwd) = std::env::current_dir() {
-        cwd.join(path)
-    } else {
-        path.to_path_buf()
-    };
-
-    let resolved = std::fs::canonicalize(&joined).unwrap_or(joined);
-    let raw = resolved.to_string_lossy();
-    if let Some(stripped) = raw.strip_prefix(r"\\?\UNC\") {
-        PathBuf::from(format!(r"\\{}", stripped))
-    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
-        PathBuf::from(stripped)
-    } else {
-        resolved
-    }
-}
-
-fn find_exe_in_path(exe_name: &str) -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path) {
-            let p = dir.join(exe_name);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    None
-}
-
-fn get_configured_plugin_exe(
-    app_settings: &crate::config::settings::AppSettings,
-    plugin_ids: &[&str],
-    legacy_path: &str,
-) -> Option<PathBuf> {
-    for pid in plugin_ids {
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(*pid)
-            && let Some(s) = map.get("executable_path").and_then(|v| v.as_str())
-        {
-            let p = PathBuf::from(s.trim());
-            if !s.trim().is_empty() && p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    let trimmed = legacy_path.trim();
-    if !trimmed.is_empty() {
-        let p = PathBuf::from(trimmed);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    None
-}
-
 pub fn find_piper_exe(models_dir: &Path) -> Option<PathBuf> {
     let candidates = [
         models_dir.join("piper.exe"),
@@ -226,152 +172,6 @@ pub fn find_piper_exe(models_dir: &Path) -> Option<PathBuf> {
     }
 
     find_exe_in_path("piper.exe")
-}
-
-fn find_tesseract_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    for dir in extra_dirs {
-        candidates.push(dir.join("tesseract.exe"));
-        candidates.push(dir.join("bin").join("tesseract.exe"));
-    }
-    candidates.extend([
-        PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
-        PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
-        PathBuf::from("models/tesseract/tesseract.exe"),
-        PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
-        PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
-    ]);
-
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"));
-        candidates.push(local_data.join("Tesseract-OCR").join("tesseract.exe"));
-        candidates.push(local_data.join("visiglot").join("models").join("tesseract").join("tesseract.exe"));
-    }
-
-    for c in &candidates {
-        if c.is_file() {
-            return Some(to_clean_abs_path(c));
-        }
-    }
-
-    find_exe_in_path("tesseract.exe").map(|p| to_clean_abs_path(&p))
-}
-
-/// Locates `tesseract.exe` using an explicit configured executable path (e.g. from plugin config JSON),
-/// standard local/Windows installation directories, or `PATH`.
-pub fn detect_tesseract_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
-    let trimmed = custom_exe_path.trim();
-    if !trimmed.is_empty() {
-        let p = Path::new(trimmed);
-        if p.is_file() {
-            return Some(to_clean_abs_path(p));
-        }
-    }
-    find_tesseract_in_candidates(&[])
-}
-
-/// Locates `tesseract.exe` in models_dir, standard Windows install locations, or PATH.
-pub fn find_tesseract_exe(
-    models_dir: &Path,
-    settings_manager: Option<&SettingsManager>,
-    check_configured: bool,
-) -> Option<PathBuf> {
-    if check_configured && let Some(sm) = settings_manager {
-        let s = sm.get();
-        if let Some(p) = get_configured_plugin_exe(
-            &s,
-            &["tesseract_ocr", "tesseract"],
-            &s.ocr.tesseract_exe_path,
-        ) {
-            return Some(to_clean_abs_path(&p));
-        }
-    }
-
-    find_tesseract_in_candidates(&[models_dir])
-}
-
-fn find_capture2text_in_dir(dir: &Path) -> Option<PathBuf> {
-    let direct = dir.join("Capture2Text_CLI.exe");
-    if direct.is_file() {
-        return Some(direct);
-    }
-    let nested = dir.join("Capture2Text").join("Capture2Text_CLI.exe");
-    if nested.is_file() {
-        return Some(nested);
-    }
-    if dir.is_dir() && let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let sub = entry.path();
-            if sub.is_dir() {
-                let candidate = sub.join("Capture2Text_CLI.exe");
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-    None
-}
-
-fn find_capture2text_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
-    for dir in extra_dirs {
-        if let Some(p) = find_capture2text_in_dir(dir) {
-            return Some(to_clean_abs_path(&p));
-        }
-    }
-
-    let mut candidates = vec![
-        PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("models/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("plugins/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("plugins_bin/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from(r"C:\Program Files\Capture2Text\Capture2Text_CLI.exe"),
-    ];
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(local_data.join("visiglot").join("models").join("capture2text").join("Capture2Text_CLI.exe"));
-        candidates.push(local_data.join("Capture2Text").join("Capture2Text_CLI.exe"));
-    }
-
-    for c in &candidates {
-        if c.is_file() {
-            return Some(to_clean_abs_path(c));
-        }
-    }
-
-    find_exe_in_path("Capture2Text_CLI.exe").map(|p| to_clean_abs_path(&p))
-}
-
-/// Locates `Capture2Text_CLI.exe` using an explicit configured path (e.g. from plugin config JSON),
-/// standard local/Windows installation directories, or `PATH`.
-pub fn detect_capture2text_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
-    let trimmed = custom_exe_path.trim();
-    if !trimmed.is_empty() {
-        let p = Path::new(trimmed);
-        if p.is_file() {
-            return Some(to_clean_abs_path(p));
-        }
-    }
-    find_capture2text_in_candidates(&[])
-}
-
-/// Locates `Capture2Text_CLI.exe` in models_dir, standard folders, or PATH.
-pub fn find_capture2text_exe(
-    models_dir: &Path,
-    settings_manager: Option<&SettingsManager>,
-    check_configured: bool,
-) -> Option<PathBuf> {
-    if check_configured && let Some(sm) = settings_manager {
-        let s = sm.get();
-        if let Some(p) = get_configured_plugin_exe(
-            &s,
-            &["capture2text_ocr", "capture2text"],
-            &s.ocr.capture2text_exe_path,
-        ) {
-            return Some(to_clean_abs_path(&p));
-        }
-    }
-
-    find_capture2text_in_candidates(&[models_dir])
 }
 
 /// Checks whether a PP-OCRv6 detection model for `raw_tier` exists in `custom_models_dir`
@@ -816,7 +616,8 @@ pub async fn check_model_status(
             })
         }
         "tesseract" | "tesseract_ocr" => {
-            let found_exe = find_tesseract_exe(&dir, Some(settings_manager.inner()), true);
+            let app_settings = settings_manager.get();
+            let found_exe = find_tesseract_exe(&dir, Some(&app_settings), true);
             let base_dir = found_exe
                 .as_deref()
                 .and_then(|p| p.parent())
@@ -849,7 +650,8 @@ pub async fn check_model_status(
             })
         }
         "capture2text" | "capture2text_ocr" => {
-            let found_exe = find_capture2text_exe(&dir, Some(settings_manager.inner()), true);
+            let app_settings = settings_manager.get();
+            let found_exe = find_capture2text_exe(&dir, Some(&app_settings), true);
             let base_dir = found_exe
                 .as_deref()
                 .and_then(|p| p.parent())
@@ -2146,8 +1948,8 @@ pub async fn open_models_folder(
             let c_engine = canonical_engine_name(e);
             let base_dir = resolve_engine_models_dir(e, settings_manager.inner());
             let detected_exe = match c_engine {
-                "tesseract" => find_tesseract_exe(&base_dir, Some(settings_manager.inner()), true),
-                "capture2text" => find_capture2text_exe(&base_dir, Some(settings_manager.inner()), true),
+                "tesseract" => find_tesseract_exe(&base_dir, Some(&app_settings), true),
+                "capture2text" => find_capture2text_exe(&base_dir, Some(&app_settings), true),
                 _ => None,
             };
             if let Some(exe) = detected_exe {
