@@ -1,4 +1,4 @@
-use ocr_translator_sdk::cdp::{self, CdpTarget};
+use ocr_translator_sdk::cdp::{self, BrowserLaunchOptions, CdpTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -25,18 +25,7 @@ impl CdpBrowserManager {
 
     /// Pobiera dedykowany katalog profilu dla Grok Web
     pub fn get_profile_dir() -> PathBuf {
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let p = PathBuf::from(local_app_data)
-                .join("ocr-subtitle-translator")
-                .join("browser_profiles")
-                .join("grok");
-            let _ = std::fs::create_dir_all(&p);
-            p
-        } else {
-            let p = std::env::temp_dir().join("grok_chrome_profile");
-            let _ = std::fs::create_dir_all(&p);
-            p
-        }
+        cdp::resolve_profile_dir("grok")
     }
 
     /// Sprawdza czy port debugowania Chrome nasłuchuje
@@ -61,41 +50,25 @@ impl CdpBrowserManager {
         let browser_exe = Self::detect_browser_path(browser_type, custom_path)
             .ok_or_else(|| "Nie odnaleziono wspieranej przeglądarki (Chrome, Edge, Brave). Podaj ścieżkę w Ustawieniach.".to_string())?;
 
-        let profile_dir = Self::get_profile_dir();
+        let custom_opt = if custom_path.trim().is_empty() {
+            None
+        } else {
+            Some(custom_path)
+        };
 
-        log::info!(
-            "[CDP] Uruchamianie przeglądarki: {:?} z portem: {}, profil: {:?}",
-            browser_exe,
+        let opts = BrowserLaunchOptions {
+            target_url,
+            browser_type,
+            custom_path: custom_opt,
+            profile_subfolder: "grok",
             port,
-            profile_dir
-        );
+            as_app_window: false,
+            window_size: None,
+            extra_args: &[],
+        };
 
-        let mut cmd = std::process::Command::new(&browser_exe);
-        cmd.arg(format!("--remote-debugging-port={}", port))
-            .arg(format!("--user-data-dir={}", profile_dir.display()))
-            .arg("--no-first-run")
-            .arg("--no-default-browser-check")
-            .arg("--disable-session-crashed-bubble")
-            .arg("--hide-crash-restore-bubble")
-            .arg(target_url);
-
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            // CREATE_NEW_PROCESS_GROUP
-            cmd.creation_flags(0x00000200);
-        }
-
-        cmd.spawn()
-            .map_err(|e| format!("Błąd uruchamiania przeglądarki {:?}: {}", browser_exe, e))?;
-
-        // Czekaj na otwarcie portu max 10 sekund
-        if cdp::wait_for_cdp_port(port, Duration::from_secs(10), Duration::from_millis(300)).await {
-            log::info!("[CDP] Przeglądarka pomyślnie uruchomiona i nasłuchuje na porcie {}", port);
-            return Ok(browser_exe);
-        }
-
-        Err(format!("Przeglądarka została uruchomiona, ale port {} nie odpowiada po 10 sekundach", port))
+        cdp::spawn_cdp_browser(&opts).await?;
+        Ok(browser_exe)
     }
 
     /// Pobiera listę kart lub tworzy nową kartę z Grokiem i zwraca adres WebSocket
@@ -468,7 +441,8 @@ mod tests {
         let profile_dir = CdpBrowserManager::get_profile_dir();
         let normalized = profile_dir.to_string_lossy().replace('\\', "/");
         assert!(
-            normalized.ends_with("ocr-subtitle-translator/browser_profiles/grok")
+            normalized.ends_with("visiglot/browser_profiles/grok")
+                || normalized.ends_with("ocr-subtitle-translator/browser_profiles/grok")
                 || normalized.ends_with("grok_chrome_profile"),
             "Unexpected profile path: {}",
             normalized

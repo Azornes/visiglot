@@ -1,8 +1,8 @@
-use ocr_translator_sdk::cdp::{self, CdpTarget};
+use ocr_translator_sdk::cdp::{self, BrowserLaunchOptions};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Child;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub struct CdpBrowserManager;
 
@@ -14,11 +14,7 @@ impl CdpBrowserManager {
 
     /// Pobiera dedykowany katalog profilu dla Captcha Resolver
     pub fn get_profile_dir() -> PathBuf {
-        dirs::data_local_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("visiglot")
-            .join("browser_profiles")
-            .join("captcha_resolver")
+        cdp::resolve_profile_dir("captcha_resolver")
     }
 
     /// Znajduje wolny port TCP dla CDP
@@ -37,100 +33,25 @@ impl CdpBrowserManager {
         custom_path: Option<&str>,
         port: u16,
     ) -> Result<Child, String> {
-        let browser_exe = Self::detect_browser_path(custom_path).ok_or_else(|| {
-            "Nie odnaleziono przeglądarki Chromium (Chrome, Edge, Brave) do otwarcia resolvera reCAPTCHA".to_string()
-        })?;
-
-        let profile_dir = Self::get_profile_dir();
-        let _ = std::fs::create_dir_all(&profile_dir);
-
-        log::info!(
-            "[CaptchaResolver CDP] Uruchamianie okna aplikacji: {:?} na porcie {} (profil: {:?})",
-            browser_exe,
+        let opts = BrowserLaunchOptions {
+            target_url,
+            browser_type: "auto",
+            custom_path,
+            profile_subfolder: "captcha_resolver",
             port,
-            profile_dir
-        );
-
-        let mut cmd = std::process::Command::new(&browser_exe);
-        cmd.arg(format!("--app={}", target_url))
-            .arg(format!("--remote-debugging-port={}", port))
-            .arg(format!("--user-data-dir={}", profile_dir.display()))
-            .arg("--window-size=460,580")
-            .arg("--no-first-run")
-            .arg("--no-default-browser-check")
-            .arg("--disable-session-crashed-bubble")
-            .arg("--hide-crash-restore-bubble");
-
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x00000200); // CREATE_NEW_PROCESS_GROUP
-        }
-
-        let child = cmd
-            .spawn()
-            .map_err(|e| format!("Błąd uruchamiania procesu przeglądarki {:?}: {}", browser_exe, e))?;
-
-        if cdp::wait_for_cdp_port(port, Duration::from_secs(10), Duration::from_millis(250)).await {
-            log::info!("[CaptchaResolver CDP] Przeglądarka gotowa na porcie {}", port);
-            return Ok(child);
-        }
-
-        Err(format!("Przeglądarka uruchomiona, lecz port CDP {} nie odpowiada", port))
+            as_app_window: true,
+            window_size: Some((460, 580)),
+            extra_args: &[],
+        };
+        cdp::spawn_cdp_browser(&opts).await
     }
 
     /// Pobiera websocket debugger URL dla aktywnej karty
     pub async fn get_tab_ws(port: u16) -> Result<String, String> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(2))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let list_url = format!("http://127.0.0.1:{}/json/list", port);
-        let start = Instant::now();
-        let timeout = Duration::from_secs(8);
-
-        while start.elapsed() < timeout {
-            if let Ok(resp) = client.get(&list_url).send().await {
-                if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
-                    // 1. Priorytet: karta z docelowym adresem Vision / Cloud
-                    for target in &targets {
-                        if target.target_type == "page" {
-                            if target.url.contains("vision") || target.url.contains("cloud.google") {
-                                if let Some(ws) = &target.websocket_debugger_url {
-                                    return Ok(ws.clone());
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Karta HTTP/HTTPS (o ile nie jest stroną rozszerzenia ani pustą)
-                    for target in &targets {
-                        if target.target_type == "page" && target.url.starts_with("http") {
-                            if let Some(ws) = &target.websocket_debugger_url {
-                                return Ok(ws.clone());
-                            }
-                        }
-                    }
-                }
-            }
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-
-        // Fallback: jakakolwiek strona z debuggerem
-        if let Ok(resp) = client.get(&list_url).send().await {
-            if let Ok(targets) = resp.json::<Vec<CdpTarget>>().await {
-                for target in targets {
-                    if target.target_type == "page" {
-                        if let Some(ws) = target.websocket_debugger_url {
-                            return Ok(ws);
-                        }
-                    }
-                }
-            }
-        }
-
-        Err("Brak aktywnej karty z webSocketDebuggerUrl w przeglądarce".to_string())
+        cdp::get_tab_ws_by_url_filter(port, Duration::from_secs(8), |url| {
+            url.contains("vision") || url.contains("cloud.google") || url.starts_with("http")
+        })
+        .await
     }
 
     /// Wykonuje kod JavaScript na stronie za pomocą CDP
@@ -158,7 +79,6 @@ mod tests {
                 }
             }
         }"#;
-
         let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
         assert_eq!(resp.id, 1);
         let res = resp.result.unwrap();
@@ -168,7 +88,6 @@ mod tests {
             .or_else(|| res.get("value"))
             .cloned()
             .unwrap_or(Value::Null);
-
         assert_eq!(val.get("status").unwrap(), "solved");
         assert_eq!(val.get("token").unwrap(), "test_token_12345678901234567890");
     }
@@ -184,7 +103,6 @@ mod tests {
                 }
             }
         }"#;
-
         let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
         assert_eq!(resp.id, 2);
         let res = resp.result.unwrap();
@@ -194,7 +112,6 @@ mod tests {
             .or_else(|| res.get("value"))
             .cloned()
             .unwrap_or(Value::Null);
-
         assert_eq!(val.as_str().unwrap(), "VISIGLOT_SOLVED:tok_abc");
     }
 }
