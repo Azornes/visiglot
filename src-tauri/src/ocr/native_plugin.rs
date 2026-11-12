@@ -67,31 +67,10 @@ impl OcrProvider for NativePluginOcr {
                     #[serde(default)]
                     tesseract_exe_path: String,
                 }
-                if let Ok(cfg) = serde_json::from_str::<TessCfg>(&self.config_json) {
-                    let p = cfg.tesseract_exe_path.trim();
-                    if !p.is_empty() && std::path::Path::new(p).is_file() {
-                        true
-                    } else {
-                        let candidates = [
-                            std::path::PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
-                            std::path::PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
-                            std::path::PathBuf::from("models/tesseract/tesseract.exe"),
-                            std::path::PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
-                            std::path::PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
-                        ];
-                        candidates.iter().any(|c| c.is_file())
-                            || dirs::data_local_dir().map(|d| {
-                                d.join("Programs").join("Tesseract-OCR").join("tesseract.exe").is_file()
-                                    || d.join("Tesseract-OCR").join("tesseract.exe").is_file()
-                                    || d.join("visiglot").join("models").join("tesseract").join("tesseract.exe").is_file()
-                            }).unwrap_or(false)
-                            || std::env::var("PATH").map(|path_var| {
-                                std::env::split_paths(&path_var).any(|dir| dir.join("tesseract.exe").is_file())
-                            }).unwrap_or(false)
-                    }
-                } else {
-                    false
-                }
+                serde_json::from_str::<TessCfg>(&self.config_json)
+                    .ok()
+                    .and_then(|cfg| crate::commands::model_commands::detect_tesseract_exe_from_config(&cfg.tesseract_exe_path))
+                    .is_some()
             }
             "capture2text_ocr" | "capture2text" => {
                 #[derive(serde::Deserialize)]
@@ -99,29 +78,10 @@ impl OcrProvider for NativePluginOcr {
                     #[serde(default)]
                     capture2text_exe_path: String,
                 }
-                if let Ok(cfg) = serde_json::from_str::<C2tCfg>(&self.config_json) {
-                    let p = cfg.capture2text_exe_path.trim();
-                    if !p.is_empty() && std::path::Path::new(p).is_file() {
-                        true
-                    } else {
-                        let candidates = [
-                            std::path::PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe"),
-                            std::path::PathBuf::from("models/capture2text/Capture2Text_CLI.exe"),
-                            std::path::PathBuf::from("plugins/capture2text/Capture2Text_CLI.exe"),
-                            std::path::PathBuf::from(r"C:\Program Files\Capture2Text\Capture2Text_CLI.exe"),
-                        ];
-                        candidates.iter().any(|c| c.is_file())
-                            || dirs::data_local_dir().map(|d| {
-                                d.join("visiglot").join("models").join("capture2text").join("Capture2Text_CLI.exe").is_file()
-                                    || d.join("Capture2Text").join("Capture2Text_CLI.exe").is_file()
-                            }).unwrap_or(false)
-                            || std::env::var("PATH").map(|path_var| {
-                                std::env::split_paths(&path_var).any(|dir| dir.join("Capture2Text_CLI.exe").is_file())
-                            }).unwrap_or(false)
-                    }
-                } else {
-                    false
-                }
+                serde_json::from_str::<C2tCfg>(&self.config_json)
+                    .ok()
+                    .and_then(|cfg| crate::commands::model_commands::detect_capture2text_exe_from_config(&cfg.capture2text_exe_path))
+                    .is_some()
             }
             "baidu_ocr" | "baidu" => {
                 #[derive(serde::Deserialize)]
@@ -158,29 +118,10 @@ impl OcrProvider for NativePluginOcr {
                     pp_ocrv6_models_dir: String,
                 }
                 if let Ok(cfg) = serde_json::from_str::<PpCfg>(&self.config_json) {
-                    let tier = match cfg.pp_ocrv6_tier.trim().to_ascii_lowercase().as_str() {
-                        "tiny" => "tiny",
-                        "medium" | "base" => "medium",
-                        _ => "small",
-                    };
-                    let det_name = format!("PP-OCRv6_det_{}.onnx", tier);
-                    let det_alt = format!("ppocrv6_{}_det.onnx", tier);
-                    let custom_dir = std::path::PathBuf::from(cfg.pp_ocrv6_models_dir.trim());
-                    if !cfg.pp_ocrv6_models_dir.trim().is_empty()
-                        && (custom_dir.join(&det_name).is_file() || custom_dir.join(&det_alt).is_file())
-                    {
-                        true
-                    } else {
-                        let candidate_dirs = [
-                            std::path::PathBuf::from("models/pp_ocrv6"),
-                            std::path::PathBuf::from("src-tauri/models/pp_ocrv6"),
-                        ];
-                        candidate_dirs.iter().any(|d| d.join(&det_name).is_file() || d.join(&det_alt).is_file())
-                            || dirs::data_local_dir().map(|d| {
-                                let p = d.join("visiglot").join("models").join("pp_ocrv6");
-                                p.join(&det_name).is_file() || p.join(&det_alt).is_file()
-                            }).unwrap_or(false)
-                    }
+                    crate::commands::model_commands::has_ppocrv6_det_in_config(
+                        &cfg.pp_ocrv6_models_dir,
+                        &cfg.pp_ocrv6_tier,
+                    )
                 } else {
                     true
                 }
@@ -209,5 +150,50 @@ impl OcrProvider for NativePluginOcr {
             let raw = self.execute_raw_ocr(image_bytes).await?;
             Ok(crate::ocr::color_analysis::parse_and_enrich_structured_result(&raw, image_bytes))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_native_plugin_ocr_is_available_respects_configured_paths() {
+        let mgr = get_native_plugin_manager();
+        let _ = mgr.reload();
+
+        let tmp_dir = std::env::temp_dir().join(format!("visiglot_native_ocr_avail_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        if mgr.has_ocr("tesseract_ocr") {
+            let fake_tess = tmp_dir.join("tesseract.exe");
+            std::fs::write(&fake_tess, b"MZ").unwrap();
+            let cfg = serde_json::json!({ "tesseract_exe_path": fake_tess.to_string_lossy() }).to_string();
+            let ocr = NativePluginOcr::new("tesseract_ocr", cfg);
+            assert!(ocr.is_available());
+        }
+
+        if mgr.has_ocr("capture2text_ocr") {
+            let fake_c2t = tmp_dir.join("Capture2Text_CLI.exe");
+            std::fs::write(&fake_c2t, b"MZ").unwrap();
+            let cfg = serde_json::json!({ "capture2text_exe_path": fake_c2t.to_string_lossy() }).to_string();
+            let ocr = NativePluginOcr::new("capture2text_ocr", cfg);
+            assert!(ocr.is_available());
+        }
+
+        if mgr.has_ocr("pp_ocrv6") {
+            let pp_dir = tmp_dir.join("pp_ocrv6");
+            std::fs::create_dir_all(&pp_dir).unwrap();
+            std::fs::write(pp_dir.join("PP-OCRv6_det_medium.onnx"), b"onnx").unwrap();
+            let cfg = serde_json::json!({
+                "pp_ocrv6_tier": "base",
+                "pp_ocrv6_models_dir": pp_dir.to_string_lossy(),
+            })
+            .to_string();
+            let ocr = NativePluginOcr::new("pp_ocrv6", cfg);
+            assert!(ocr.is_available());
+        }
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

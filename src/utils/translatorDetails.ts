@@ -1,5 +1,6 @@
 import type { DynamicExtensionInfo } from '../types';
 import { SUPPORTED_APP_LANGUAGES } from './languages.ts';
+import { stripPluginPrefixes } from './pluginSchemas.ts';
 
 export interface TranslatorLanguageItem {
   code: string;
@@ -52,55 +53,35 @@ const STANDARD_GLOBAL_LANGS: TranslatorLanguageItem[] = [
   PL, EN, ZH, JA, KO, DE, FR, ES, IT, RU, UK, PT, CS, NL, TR, AR, HI, SV,
 ];
 
+const GOOGLE_FREE_CATALOG_ENTRY: Partial<TranslatorEngineInfo> = {
+  id: 'GoogleFree',
+  name: 'Google Translate',
+  category: 'web_free',
+  categoryLabel: 'Darmowy Web (Bez Klucza API)',
+  badge: 'DARMOWY .DLL',
+  badgeType: 'dll',
+  specializationBadge: 'Ultra-szybki',
+  description: 'Darmowy oficjalny endpoint webowy Google Translate. Najpopularniejszy tłumacz świata o błyskawicznym czasie odpowiedzi.',
+  languagesCount: '130+ języków',
+  supportsAutoDetect: true,
+  supportedLanguages: STANDARD_GLOBAL_LANGS,
+  extraLanguagesNote: '+ ponad 110 kolejnych języków świata z pełną automatyczną detekcją',
+  highlights: [
+    'Błyskawiczny czas odpowiedzi (często < 80 ms) — idealny do tłumaczeń na żywo',
+    'Zero opłat, brak limitów konta i brak konieczności rejestracji',
+    'Precyzyjne automatyczne wykrywanie języka źródłowego (Auto)',
+    'Najszersza baza słownictwa i uniwersalność dla dowolnego tekstu',
+  ],
+  requirements: 'Darmowy (brak klucza API)',
+  requiresApiKey: false,
+  proTip: 'Najlepszy uniwersalny wybór do natychmiastowego tłumaczenia tekstu z gier, komiksów i stron.',
+};
+
 // Curated dictionary of translator engine metadata
 const TRANSLATOR_CATALOG: Record<string, Partial<TranslatorEngineInfo>> = {
   // Built-in & DLL engines
-  googlefree: {
-    id: 'GoogleFree',
-    name: 'Google Translate',
-    category: 'web_free',
-    categoryLabel: 'Darmowy Web (Bez Klucza API)',
-    badge: 'DARMOWY .DLL',
-    badgeType: 'dll',
-    specializationBadge: 'Ultra-szybki',
-    description: 'Darmowy oficjalny endpoint webowy Google Translate. Najpopularniejszy tłumacz świata o błyskawicznym czasie odpowiedzi.',
-    languagesCount: '130+ języków',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: '+ ponad 110 kolejnych języków świata z pełną automatyczną detekcją',
-    highlights: [
-      'Błyskawiczny czas odpowiedzi (często < 80 ms) — idealny do tłumaczeń na żywo',
-      'Zero opłat, brak limitów konta i brak konieczności rejestracji',
-      'Precyzyjne automatyczne wykrywanie języka źródłowego (Auto)',
-      'Najszersza baza słownictwa i uniwersalność dla dowolnego tekstu',
-    ],
-    requirements: 'Darmowy (brak klucza API)',
-    requiresApiKey: false,
-    proTip: 'Najlepszy uniwersalny wybór do natychmiastowego tłumaczenia tekstu z gier, komiksów i stron.',
-  },
-  google: {
-    id: 'google',
-    name: 'Google Translate',
-    category: 'web_free',
-    categoryLabel: 'Darmowy Web (Bez Klucza API)',
-    badge: 'DARMOWY .DLL',
-    badgeType: 'dll',
-    specializationBadge: 'Ultra-szybki',
-    description: 'Darmowy oficjalny endpoint webowy Google Translate. Najpopularniejszy tłumacz świata o błyskawicznym czasie odpowiedzi.',
-    languagesCount: '130+ języków',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: '+ ponad 110 kolejnych języków świata z pełną automatyczną detekcją',
-    highlights: [
-      'Błyskawiczny czas odpowiedzi (często < 80 ms) — idealny do tłumaczeń na żywo',
-      'Zero opłat, brak limitów konta i brak konieczności rejestracji',
-      'Precyzyjne automatyczne wykrywanie języka źródłowego (Auto)',
-      'Najszersza baza słownictwa i uniwersalność dla dowolnego tekstu',
-    ],
-    requirements: 'Darmowy (brak klucza API)',
-    requiresApiKey: false,
-    proTip: 'Najlepszy uniwersalny wybór do natychmiastowego tłumaczenia tekstu z gier, komiksów i stron.',
-  },
+  googlefree: GOOGLE_FREE_CATALOG_ENTRY,
+  google: GOOGLE_FREE_CATALOG_ENTRY,
   deepl: {
     id: 'DeepL',
     name: 'DeepL API',
@@ -301,10 +282,10 @@ export function getRegisteredDynamicOcr(id: string): DynamicExtensionInfo | unde
 }
 
 /**
- * Normalizes any translator ID (stripping dynamic: and plugin: prefixes)
+ * Normalizes any translator ID (stripping dynamic:, plugin:, and builtin: prefixes)
  */
 export function normalizeTranslatorId(id: string): string {
-  return id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  return stripPluginPrefixes(id).toLowerCase();
 }
 
 /**

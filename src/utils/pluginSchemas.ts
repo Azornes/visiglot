@@ -1,7 +1,14 @@
 import type { AppSettings, PluginDescriptor, PluginConfigField } from '../types';
 
 /**
- * Clean plugin ID by removing common prefixes.
+ * Strips leading engine namespace prefixes (`plugin:`, `dynamic:`, `builtin:`).
+ */
+export function stripPluginPrefixes(id: string): string {
+  return id.trim().replace(/^(?:(?:plugin|dynamic|builtin):)+/i, '').trim();
+}
+
+/**
+ * Clean plugin ID by removing common prefixes and resolving known aliases.
  */
 export function normalizePluginId(
   id: string,
@@ -9,7 +16,7 @@ export function normalizePluginId(
 ): string {
   const trimmed = id.trim();
   const hasDynamicPrefix = trimmed.toLowerCase().startsWith('dynamic:');
-  const base = trimmed.replace(/^(plugin|dynamic|builtin):/i, '').trim();
+  const base = stripPluginPrefixes(trimmed);
   const lower = base.toLowerCase();
   if (lower === 'baidu') {
     if (kind === 'translator' || (hasDynamicPrefix && kind !== 'ocr')) {
@@ -25,6 +32,7 @@ export function normalizePluginId(
       return 'custom_llm_translator';
     case 'grok':
     case 'grokweb':
+    case 'grok_translator_plugin':
       return 'grok_translator';
     case 'tesseract':
       return 'tesseract_ocr';
@@ -112,22 +120,6 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         fileFilter: { name: 'Google Chrome', extensions: ['exe'] },
         placeholder: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
         hint: 'Używana do bezpłatnego tłumaczenia przez automatyzację sesji przeglądarki.',
-      },
-    ],
-    capabilities: {
-      isScraper: true,
-      requiresNetwork: true,
-    },
-  },
-
-  grok_translator_plugin: {
-    schema: [
-      {
-        id: 'chrome_path',
-        label: 'Ścieżka do przeglądarki Chrome (CDP)',
-        type: 'file_path',
-        fileFilter: { name: 'Google Chrome', extensions: ['exe'] },
-        placeholder: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
       },
     ],
     capabilities: {
@@ -594,29 +586,6 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
     },
   },
 
-  whistle_stt: {
-    schema: [
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli Whistle STT (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/whistle/ lub AppData',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'whistle_stt',
-        modelId: 'whistle',
-        title: 'Whistle Whisper STT (Cactus Compute)',
-        canDownload: true,
-        modelsDirSettingKey: 'whistle_models_dir',
-      },
-    },
-  },
-
   // 4. Synteza TTS
   piper_tts: {
     schema: [
@@ -793,11 +762,6 @@ const PLUGIN_DISPLAY_META: Record<string, PluginDisplayMeta> = {
     description: 'Tłumaczenie kontekstowe przez OpenAI API, Ollama, LM Studio, OpenRouter, Groq lub własny serwer.',
   },
   grok_translator: {
-    headerTitle: 'Grok Web Scraper',
-    title: 'Grok AI (Automatyzacja Chrome)',
-    description: 'Darmowe tłumaczenie kontekstowe wykorzystujące sesję przeglądarki Chrome z debugowaniem CDP.',
-  },
-  grok_translator_plugin: {
     headerTitle: 'Grok Web Scraper',
     title: 'Grok AI (Automatyzacja Chrome)',
     description: 'Darmowe tłumaczenie kontekstowe wykorzystujące sesję przeglądarki Chrome z debugowaniem CDP.',
@@ -1011,7 +975,6 @@ export function getPluginFieldValue(
     case 'custom_llm_translator.api_key':
       return settings.translation.openai_api_key || settings.llm?.api_key || '';
     case 'grok_translator.chrome_path':
-    case 'grok_translator_plugin.chrome_path':
       return settings.translation.grok_chrome_path || '';
     case 'tesseract_ocr.executable_path':
       return settings.ocr.tesseract_exe_path || '';
@@ -1062,7 +1025,6 @@ export function getPluginFieldValue(
     case 'custom_whisper.api_key':
       return settings.speech.openai_api_key || '';
     case 'whistle_speech.models_dir':
-    case 'whistle_stt.models_dir':
       return settings.speech.whistle_models_dir || '';
     case 'whistle_speech.model_path':
       return settings.speech.whistle_model_path || '';
@@ -1154,7 +1116,6 @@ export function setPluginFieldValue(
       next.translation = { ...next.translation, openai_api_key: strVal };
       break;
     case 'grok_translator.chrome_path':
-    case 'grok_translator_plugin.chrome_path':
       next.translation = { ...next.translation, grok_chrome_path: strVal };
       break;
     case 'tesseract_ocr.executable_path':
@@ -1221,7 +1182,6 @@ export function setPluginFieldValue(
       next.speech = { ...next.speech, openai_api_key: strVal };
       break;
     case 'whistle_speech.models_dir':
-    case 'whistle_stt.models_dir':
       next.speech = { ...next.speech, whistle_models_dir: strVal };
       break;
     case 'whistle_speech.model_path':

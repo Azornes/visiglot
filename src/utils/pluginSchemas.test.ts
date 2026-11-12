@@ -211,3 +211,27 @@ test('normalizePluginId separates dynamic baidu translator from baidu_ocr', () =
   assert.equal(getPluginFieldValue('dynamic:baidu', 'app_id', withBaiduTranslator), 'app-123');
   assert.equal(withBaiduTranslator.ocr.baidu_app_id ?? '', '');
 });
+
+test('whistle_stt and grok_translator_plugin share canonical descriptors and settings roundtrip', () => {
+  assert.equal(normalizePluginId('whistle_stt'), 'whistle_speech');
+
+  const whistleDesc = getPluginDescriptor('whistle_stt');
+  assert.ok(whistleDesc);
+  assert.equal(whistleDesc.capabilities?.modelRequirement?.engine, 'whistle_stt');
+
+  const updatedWhistle = setPluginFieldValue('whistle_stt', 'models_dir', 'C:\\Models\\Whistle', baseSettings);
+  assert.equal(getPluginFieldValue('whistle_stt', 'models_dir', updatedWhistle), 'C:\\Models\\Whistle');
+  assert.equal(getPluginFieldValue('whistle_speech', 'models_dir', updatedWhistle), 'C:\\Models\\Whistle');
+
+  const grokPluginDesc = getPluginDescriptor('grok_translator_plugin');
+  assert.ok(grokPluginDesc);
+  assert.equal(grokPluginDesc.schema[0]?.id, 'chrome_path');
+  assert.equal(grokPluginDesc.capabilities?.isScraper, true);
+
+  const grokMeta = getPluginDisplayMeta('grok_translator_plugin');
+  assert.equal(grokMeta?.headerTitle, 'Grok Web Scraper');
+
+  const updatedGrok = setPluginFieldValue('grok_translator_plugin', 'chrome_path', 'C:\\Chrome\\chrome.exe', baseSettings);
+  assert.equal(getPluginFieldValue('grok_translator', 'chrome_path', updatedGrok), 'C:\\Chrome\\chrome.exe');
+  assert.equal(getPluginFieldValue('grok_translator_plugin', 'chrome_path', updatedGrok), 'C:\\Chrome\\chrome.exe');
+});
