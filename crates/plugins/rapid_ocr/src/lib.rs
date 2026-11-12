@@ -11,7 +11,7 @@ use rapidocr_core::{
     model::{model_set_by_name, ModelCache, ModelDownloadMode},
     RapidOcr,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -36,31 +36,6 @@ static ENGINE_HOLDER: OnceLock<Mutex<Option<RapidEngineHolder>>> = OnceLock::new
 
 fn get_engine_mutex() -> &'static Mutex<Option<RapidEngineHolder>> {
     ENGINE_HOLDER.get_or_init(|| Mutex::new(None))
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedWord {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedLine {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub words: Vec<DetectedWord>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct OcrStructuredResult {
-    pub text: String,
-    pub lines: Vec<DetectedLine>,
 }
 
 pub struct RapidOcrPlugin {
@@ -217,27 +192,10 @@ impl OcrEngine for RapidOcrPlugin {
         let engine = &mut lock.as_mut().unwrap().engine;
 
         // Konwersja bufora RGBA do RgbImage w pamięci RAM (zero zapisu na dysk!)
-        let slice = rgba_ptr.as_slice();
-        let pixel_count = (width * height) as usize;
-        let mut rgb_vec = Vec::with_capacity(pixel_count * 3);
-
-        for chunk in slice.chunks_exact(4) {
-            let r = chunk[0];
-            let g = chunk[1];
-            let b = chunk[2];
-            let a = chunk[3];
-            if a == 255 {
-                rgb_vec.push(r);
-                rgb_vec.push(g);
-                rgb_vec.push(b);
-            } else {
-                let alpha = a as u32;
-                let inv_alpha = 255 - alpha;
-                rgb_vec.push(((r as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-                rgb_vec.push(((g as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-                rgb_vec.push(((b as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-            }
-        }
+        let rgb_vec = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
+            Ok(v) => v,
+            Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
+        };
 
         let rgb_img = match image::RgbImage::from_raw(width, height, rgb_vec) {
             Some(img) => img,
@@ -261,15 +219,7 @@ impl OcrEngine for RapidOcrPlugin {
                 continue;
             }
 
-            let pts = line.bbox.points;
-            let min_x = pts.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min).max(0.0).round() as i32;
-            let min_y = pts.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min).max(0.0).round() as i32;
-            let max_x = pts.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max).max(0.0).round() as i32;
-            let max_y = pts.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max).max(0.0).round() as i32;
-            let w = (max_x - min_x).max(1) as u32;
-            let h = (max_y - min_y).max(1) as u32;
-            let x = min_x;
-            let y = min_y;
+            let (x, y, w, h) = quad_points_to_rect(&line.bbox.points);
 
             detected_lines.push(DetectedLine {
                 text: text.clone(),
@@ -357,5 +307,31 @@ mod tests {
         let plugin = RapidOcrPlugin::new();
         let engine_res = plugin.build_engine();
         println!("Engine build result: {:?}", engine_res.as_ref().map(|_| "OK").map_err(|e| e));
+    }
+
+    #[test]
+    fn test_rapid_ocr_structured_result_roundtrip() {
+        let sample = OcrStructuredResult {
+            text: "Hello".to_string(),
+            lines: vec![DetectedLine {
+                text: "Hello".to_string(),
+                x: 10,
+                y: 20,
+                width: 30,
+                height: 12,
+                words: vec![DetectedWord {
+                    text: "Hello".to_string(),
+                    x: 10,
+                    y: 20,
+                    width: 30,
+                    height: 12,
+                }],
+            }],
+        };
+        let encoded = serde_json::to_string(&sample).unwrap();
+        let decoded: OcrStructuredResult = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.text, "Hello");
+        assert_eq!(decoded.lines.len(), 1);
+        assert_eq!(decoded.lines[0].words[0].text, "Hello");
     }
 }
