@@ -19,5 +19,8 @@
   ],
   "weaknesses": [
     "Niedostępny z IP centrum danych — przetestuj na swoim PC"
+  ],
+  "recommendedUseCases": [
+    "manhua_zh"
   ]
 }

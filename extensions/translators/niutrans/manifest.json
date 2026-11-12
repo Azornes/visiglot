@@ -6,6 +6,7 @@
   "author": "NiuTrans / pot-desktop",
   "enabled": true,
   "priority": 81,
+  "executionType": "api",
   "configSchema": [
     {
       "id": "api_key",
@@ -17,6 +18,7 @@
     }
   ],
   "specialization": "300+ Par Językowych",
+  "proTip": "Bardzo bogata baza terminologiczna dla języków azjatyckich i rzadkich par językowych.",
   "highlights": [
     "Olbrzymia liczba rzadkich dialektów i języków mniejszościowych Azji"
   ],
@@ -25,5 +27,8 @@
   ],
   "weaknesses": [
     "Wymaga przetestowania na PC"
+  ],
+  "recommendedUseCases": [
+    "manhua_zh"
   ]
 }

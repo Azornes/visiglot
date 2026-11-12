@@ -18,5 +18,9 @@
   ],
   "weaknesses": [
     "Umiarkowane opóźnienie (~434 ms)"
+  ],
+  "recommendedUseCases": [
+    "manhua_zh",
+    "rpg_items_tech"
   ]
 }

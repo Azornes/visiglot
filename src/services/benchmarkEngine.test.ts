@@ -12,6 +12,7 @@ import {
   evaluateTranslationSample,
   evaluateOverlayAndGhosting,
   getTopEnginesForUseCase,
+  getRecommendedEnginesForUseCase,
   runLocalBenchmarkSuite,
   saveUserMeasuredTranslatorEngine,
   saveUserMeasuredOcrEngine,
@@ -341,5 +342,18 @@ test('expanded 24-sample corpus covers 8 domains (3 samples each) and 9 source l
     assert.equal(ev.blocks.length, scene.blocks.length);
     assert.ok(ev.overallVisualScore > 0);
   }
+});
+
+test('getRecommendedEnginesForUseCase dynamically merges extension manifest recommendations', () => {
+  const hud = getRecommendedEnginesForUseCase('inplace_game_hud');
+  assert.ok(hud.ocrIds.includes('windows_ocr'));
+  assert.ok(hud.ocrIds.includes('ocr_space'));
+  assert.ok(hud.translatorIds.includes('GoogleFree'));
+  assert.ok(hud.translatorIds.includes('modernmt'));
+  assert.ok(hud.translatorIds.includes('fallback'));
+
+  const manhwa = getRecommendedEnginesForUseCase('manhwa_ko');
+  assert.ok(manhwa.translatorIds.includes('lara'));
+  assert.ok(manhwa.translatorIds.includes('fallback'));
 });
 

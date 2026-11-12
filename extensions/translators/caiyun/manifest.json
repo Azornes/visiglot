@@ -6,6 +6,7 @@
   "author": "CaiyunAI / pot-desktop",
   "enabled": true,
   "priority": 84,
+  "executionType": "api",
   "configSchema": [
     {
       "id": "api_key",
@@ -28,5 +29,8 @@
   ],
   "weaknesses": [
     "Wymaga aktualnego tokenu Caiyun lub własnego klucza"
+  ],
+  "recommendedUseCases": [
+    "manhua_zh"
   ]
 }

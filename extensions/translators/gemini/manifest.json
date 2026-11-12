@@ -26,8 +26,21 @@
     }
   ],
   "specialization": "Google AI",
+  "proTip": "Używaj gemini-2.5-flash dla błyskawicznego tłumaczenia z zachowaniem kontekstu fabuły.",
   "highlights": [
     "Potężny model Google Gemini z głębokim rozumieniem kontekstu",
     "Darmowy limit w Google AI Studio dla deweloperów"
+  ],
+  "bestFor": [
+    "Złożone dialogi fabularne z gier RPG, slang młodzieżowy, manga",
+    "Głębokie zrozumienie dwuznaczności, humoru i stylu wypowiedzi"
+  ],
+  "weaknesses": [
+    "Wymaga skonfigurowanego klucza API z Google AI Studio"
+  ],
+  "recommendedUseCases": [
+    "inplace_game_hud",
+    "subtitles_srt_ass",
+    "rpg_items_tech"
   ]
 }

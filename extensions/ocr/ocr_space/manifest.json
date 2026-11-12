@@ -20,5 +20,10 @@
   ],
   "weaknesses": [
     "Limit zapytań dla klucza demo (kod 429)"
+  ],
+  "recommendedUseCases": [
+    "inplace_game_hud",
+    "manga_ja",
+    "dark_ui_buttons"
   ]
 }

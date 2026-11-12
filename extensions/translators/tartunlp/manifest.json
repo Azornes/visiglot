@@ -18,5 +18,8 @@
   "weaknesses": [
     "Nie obsługuje języka polskiego jako docelowego — przy żądaniu target=",
     " serwer TartuNLP domyślnie zwraca tłumaczenie w języku estońskim („WISHLIST STEAMISEL”) oraz gubi znaki CJK!"
+  ],
+  "recommendedUseCases": [
+    "nordic_arabic_slavic"
   ]
 }

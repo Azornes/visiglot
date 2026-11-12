@@ -591,6 +591,7 @@ export interface DynamicExtensionInfo {
   weaknesses?: string[];
   executionType?: string;
   categoryLabel?: string;
+  recommendedUseCases?: string[];
 }
 
 export interface PluginUpdateInfo {

@@ -11,5 +11,14 @@
   "highlights": [
     "Wyjątkowo wysoka dokładność dla par PL-DE, PL-EN i języków romańskich",
     "Drobiazgowa redakcja leksykograficzna"
+  ],
+  "bestFor": [
+    "Gry w języku niemieckim, francuskim i hiszpańskim, idiomy europejskie"
+  ],
+  "weaknesses": [
+    "Ograniczona baza dla języków wschodnioazjatyckich (CJK)"
+  ],
+  "recommendedUseCases": [
+    "rpg_items_tech"
   ]
 }

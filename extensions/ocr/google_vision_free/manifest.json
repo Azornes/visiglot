@@ -6,6 +6,7 @@
   "author": "Community",
   "enabled": true,
   "priority": 110,
+  "executionType": "scraper",
   "specialization": "Google Cloud Vision (Darmowy Token Web)",
   "highlights": [
     "Precyzyjne rozpoznawanie tekstu wielojęzycznego i azjatyckiego (CJK)",
@@ -18,5 +19,9 @@
   ],
   "weaknesses": [
     "Wymaga sesyjnego tokenu reCAPTCHA"
+  ],
+  "recommendedUseCases": [
+    "manga_ja",
+    "manhua_zh"
   ]
 }
