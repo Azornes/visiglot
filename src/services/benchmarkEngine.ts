@@ -1383,17 +1383,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 4, dy: 4, blur: 3 },
         translations: {
           GoogleFree: 'KRONIKI ETERII',
-          fallback: 'KRONIKI ETERII',
-          modernmt: 'KRONIKI AETHERII',
-          lara: 'KRONIKI AETHERII',
-          bing: 'KRONIKI AETHERII',
-          lingvanex: 'KRONIKI AETHERII',
-          translatecom: 'KRONIKI AETHERII',
-          xunjie: 'KRONIKI AETHERII',
-          systran: 'KRONIKI AETHERII',
-          itranslate: 'KRONIKI AETHERII',
-          cloudtranslation: 'KRONIKI AETHERII',
-          tartunlp: 'AETHERIA KROONIKAD',
         },
       },
       {
@@ -1413,17 +1402,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'KONTYNUUJ KAMPANIĘ',
-          fallback: 'KONTYNUUJ KAMPANIĘ',
-          modernmt: 'KONTYNUUJ KAMPANIĘ',
-          lara: 'KONTYNUUJ KAMPANIĘ',
-          bing: 'KONTYNUUJ KAMPANIĘ',
-          lingvanex: 'KONTYNUUJ KAMPANIĘ',
-          translatecom: 'KONTYNUUJ KAMPANIĘ',
-          xunjie: 'KONTYNUUJ KAMPANIĘ',
-          systran: 'KONTYNUUJ KAMPANIĘ',
-          itranslate: 'KONTYNUUJ KAMPANIĘ',
-          cloudtranslation: 'KONTYNUUJ KAMPANIĘ',
-          tartunlp: 'JÄTKA KAMPAANIAT',
         },
       },
       {
@@ -1443,16 +1421,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'LISTA ŻYCZEŃ NA STEAM',
-          fallback: 'LISTA ŻYCZEŃ NA STEAM',
-          modernmt: 'LISTA ŻYCZEŃ NA STEAMIE',
-          lara: 'DODAJ DO LISTY ŻYCZEŃ NA STEAMIE',
-          bing: 'LISTA ŻYCZEŃ NA STEAM',
-          lingvanex: 'LISTA ŻYCZEŃ NA STEAMIE',
-          translatecom: 'LISTA ŻYCZEŃ NA STEAMIE',
-          xunjie: 'LISTA ŻELAŃ W STEAMIE',
-          systran: 'LISTA ŻYCZEŃ NA STEAM',
-          cloudtranslation: 'WISHLIST na parze',
-          tartunlp: 'WISHLIST STEAMISEL',
         },
       },
       {
@@ -1472,15 +1440,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'USTAWIENIA GRAFIKI I AUDIO',
-          fallback: 'USTAWIENIA GRAFIKI I AUDIO',
-          modernmt: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
-          lara: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
-          bing: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
-          lingvanex: 'USTAWIENIA GRAFIKI I AUDIO',
-          translatecom: 'USTAWIENIA GRAFIKI I AUDIO',
-          xunjie: 'USTAWIENIA GRAFIKI I DŹWIĘKU',
-          systran: 'USTAWIENIA GRAFIKI I AUDIO',
-          tartunlp: 'GRAAFIKA JA HELI SEADED',
         },
       },
       {
@@ -1500,15 +1459,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'WYJDŹ NA PULPIT',
-          fallback: 'WYJDŹ NA PULPIT',
-          modernmt: 'WYJDŹ DO PULPITU',
-          lara: 'WYJDŹ DO PULPITU',
-          bing: 'WYJDŹ DO PULPITU',
-          lingvanex: 'WYJDŹ DO PULPITU',
-          translatecom: 'WYJDŹ DO PULPITU',
-          xunjie: 'WYJDŹ NA PULPIT',
-          systran: 'WYJDŹ DO PULPITU',
-          tartunlp: 'VÄLJU TÖÖLAUALE',
         },
       },
     ],
@@ -1541,12 +1491,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#262624',
         translations: {
           GoogleFree: 'Wyszukaj wtyczki i modele...',
-          fallback: 'Wyszukaj wtyczki i modele...',
-          modernmt: 'Szukaj wtyczek i modeli...',
-          lara: 'Szukaj wtyczek i modeli...',
-          bing: 'Szukaj wtyczek i modeli...',
-          lingvanex: 'Wyszukaj wtyczki i modele...',
-          translatecom: 'Wyszukaj wtyczki i modele...',
         },
       },
       {
@@ -1564,11 +1508,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#2c2c2a',
         translations: {
           GoogleFree: 'Filtr: Wszystkie kategorie',
-          fallback: 'Filtr: Wszystkie kategorie',
-          modernmt: 'Filtr: Wszystkie kategorie',
-          lara: 'Filtr: Wszystkie kategorie',
-          bing: 'Filtruj: Wszystkie kategorie',
-          lingvanex: 'Filtr: Wszystkie kategorie',
         },
       },
       {
@@ -1586,10 +1525,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#d97757',
         translations: {
           GoogleFree: 'Eksportuj raport',
-          fallback: 'Eksportuj raport',
-          modernmt: 'Eksportuj raport',
-          lara: 'Eksportuj raport',
-          bing: 'Eksportuj raport',
         },
       },
       {
@@ -1607,10 +1542,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#222220',
         translations: {
           GoogleFree: 'Akceleracja sprzętowa (CUDA / DirectML)',
-          fallback: 'Akceleracja sprzętowa (CUDA / DirectML)',
-          modernmt: 'Akceleracja sprzętowa (CUDA / DirectML)',
-          lara: 'Akceleracja sprzętowa (CUDA / DirectML)',
-          bing: 'Akceleracja sprzętowa (CUDA / DirectML)',
         },
       },
       {
@@ -1628,14 +1559,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#d6d3cd',
         bgColor: '#222220',
         translations: {
-          GoogleFree:
-            'Wykonuje neuronowe modele OCR i lokalne tłumaczenia ONNX bezpośrednio na karcie graficznej, aby utrzymać opóźnienie poniżej 50 milisekund podczas gry.',
-          fallback:
-            'Wykonuje neuronowe modele OCR i lokalne tłumaczenia ONNX bezpośrednio na karcie graficznej, aby utrzymać opóźnienie poniżej 50 milisekund podczas gry.',
-          modernmt:
-            'Uruchamia neuronowe modele OCR i lokalne translatory ONNX bezpośrednio na karcie graficznej, utrzymując opóźnienie poniżej 50 ms w grach.',
-          lara:
-            'Wykonuje neuronowe modele OCR i lokalne modele tłumaczenia ONNX bezpośrednio na karcie graficznej, utrzymując opóźnienie poniżej 50 ms.',
+          GoogleFree: 'Wykonuje neuronowe modele OCR i lokalne tłumaczenia ONNX bezpośrednio na karcie graficznej, aby utrzymać opóźnienie poniżej 50 milisekund podczas gry.',
         },
       },
       {
@@ -1653,10 +1577,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#222220',
         translations: {
           GoogleFree: 'Inpainting obrysu poszczególnych liter',
-          fallback: 'Inpainting obrysu poszczególnych liter',
-          modernmt: 'Wymazywanie obrysu pojedynczych liter',
-          lara: 'Wymazywanie obrysu pojedynczych liter',
-          bing: 'Wymazywanie konturów liter (Inpainting)',
         },
       },
       {
@@ -1674,12 +1594,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#d6d3cd',
         bgColor: '#222220',
         translations: {
-          GoogleFree:
-            'Zastępuje tylko pojedyncze piksele glifów i cienie lokalnym kolorem tła, zachowując przezroczyste odstępy między literami.',
-          fallback:
-            'Zastępuje tylko pojedyncze piksele glifów i cienie lokalnym kolorem tła, zachowując przezroczyste odstępy między literami.',
-          modernmt:
-            'Zastępuje wyłącznie piksele samych liter oraz ich cieni lokalnym kolorem tła, zachowując pełną przezroczystość przerw między znakami.',
+          GoogleFree: 'Zastępuje tylko pojedyncze piksele glifów i cienie lokalnym kolorem tła, zachowując przezroczyste odstępy między literami.',
         },
       },
     ],
@@ -1712,9 +1627,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#ffffff',
         translations: {
           GoogleFree: 'Nie ma mowy... czy to duchowe ciśnienie jest legendarnym Świętym Miecza Pustki!?',
-          fallback: 'Nie ma mowy... czy to duchowe ciśnienie jest legendarnym Świętym Miecza Pustki!?',
-          modernmt: 'Niemożliwe… Czy ta duchowa presja należy do legendarnego Świętego Miecza Pustki!?',
-          lara: 'Niemożliwe… Czy ta duchowa presja należy do legendarnego Mistrza Miecza Pustki!?',
         },
       },
       {
@@ -1735,9 +1647,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 3, dy: 3, blur: 1 },
         translations: {
           GoogleFree: 'OBUDŹ SIĘ: NIEBIAŃSKA KRAINA!',
-          fallback: 'OBUDŹ SIĘ: NIEBIAŃSKA KRAINA!',
-          modernmt: 'PRZEBUDZENIE: NIEBIAŃSKI WYMIAR!',
-          lara: 'PRZEBUDŹ SIĘ: KRÓLESTWO NIEBIOS!',
         },
       },
       {
@@ -1754,12 +1663,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#18181b',
         bgColor: '#ffffff',
         translations: {
-          GoogleFree:
-            'Jego dantian został całkowicie rozbity, ale nadal może przebić się przez etap budowania fundamentów w ucisku gromu!',
-          fallback:
-            'Jego dantian został całkowicie rozbity, ale nadal może przebić się przez etap budowania fundamentów w ucisku gromu!',
-          modernmt:
-            'Jego dantian jest całkowicie roztrzaskany, a mimo to zdołał przebić się do fazy Budowania Fundamentów podczas próby błyskawic!',
+          GoogleFree: 'Jego dantian został całkowicie rozbity, ale nadal może przebić się przez etap budowania fundamentów w ucisku gromu!',
         },
       },
       {
@@ -1777,8 +1681,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#27272a',
         translations: {
           GoogleFree: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
-          fallback: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
-          modernmt: 'ROZDZIAŁ 142: ZAKAZANA TECHNIKA DZIEWIĘCIU SŁOŃC',
         },
       },
     ],
@@ -1813,8 +1715,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 2 },
         translations: {
           GoogleFree: 'ASTRALNE OSTRZE UPADŁEJ WALKIRII',
-          fallback: 'ASTRALNE OSTRZE UPADŁEJ WALKIRII',
-          systran: 'OSTRZE ASTRALNE UPADŁEJ WALKIRII',
         },
       },
       {
@@ -1832,7 +1732,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#181f2c',
         translations: {
           GoogleFree: 'Mityczny dwuręczny wielki miecz • Poziom przedmiotu 485',
-          fallback: 'Mityczny dwuręczny wielki miecz • Poziom przedmiotu 485',
         },
       },
       {
@@ -1850,7 +1749,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#181f2c',
         translations: {
           GoogleFree: 'Obrażenia fizyczne: 1240 - 1680 (1,40 ataków/s)',
-          fallback: 'Obrażenia fizyczne: 1240 - 1680 (1,40 ataków/s)',
         },
       },
       {
@@ -1868,7 +1766,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#181f2c',
         translations: {
           GoogleFree: '+24,5% szansy na trafienie krytyczne przeciwko zamrożonym celom',
-          fallback: '+24,5% szansy na trafienie krytyczne przeciwko zamrożonym celom',
         },
       },
       {
@@ -1886,7 +1783,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#181f2c',
         translations: {
           GoogleFree: 'Wyposażenie: Zadanie zabójczego ciosu przywraca 18% wytrzymałości i many.',
-          fallback: 'Wyposażenie: Zadanie zabójczego ciosu przywraca 18% wytrzymałości i many.',
         },
       },
       {
@@ -1904,10 +1800,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#fbbf24',
         bgColor: '#181f2c',
         translations: {
-          GoogleFree:
-            '„Wykute w umierającym sercu gwiazdy neutronowej, jego ostrze buczy zapomnianymi przysięgami niebiańskiej awangardy”.',
-          fallback:
-            '„Wykute w umierającym sercu gwiazdy neutronowej, jego ostrze buczy zapomnianymi przysięgami niebiańskiej awangardy”.',
+          GoogleFree: '„Wykute w umierającym sercu gwiazdy neutronowej, jego ostrze buczy zapomnianymi przysięgami niebiańskiej awangardy”.',
         },
       },
     ],
@@ -1940,7 +1833,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#ffffff',
         translations: {
           GoogleFree: 'BENCHMARK ARCHITEKTONICZNY: ROZWIĄZYWANIE UKŁADU W MIEJSCU',
-          fallback: 'BENCHMARK ARCHITEKTONICZNY: ROZWIĄZYWANIE UKŁADU W MIEJSCU',
         },
       },
       {
@@ -1958,10 +1850,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#334155',
         bgColor: '#ffffff',
         translations: {
-          GoogleFree:
-            'Wielowierszowe akapity muszą ściśle zachowywać oryginalną szerokość kolumny do czytania, aby przetłumaczone zdania zawijały się w zrównoważone wiersze.',
-          fallback:
-            'Wielowierszowe akapity muszą ściśle zachowywać oryginalną szerokość kolumny do czytania, aby przetłumaczone zdania zawijały się w zrównoważone wiersze.',
+          GoogleFree: 'Wielowierszowe akapity muszą ściśle zachowywać oryginalną szerokość kolumny do czytania, aby przetłumaczone zdania zawijały się w zrównoważone wiersze.',
         },
       },
       {
@@ -1979,10 +1868,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#334155',
         bgColor: '#ffffff',
         translations: {
-          GoogleFree:
-            'Gdy pionowe śledzenie promieni wykryje obramowanie karty lub sąsiednią kolumnę tekstu w odległości 120 pikseli, funkcja bezpiecznych granic blokuje kolizje.',
-          fallback:
-            'Gdy pionowe śledzenie promieni wykryje obramowanie karty lub sąsiednią kolumnę tekstu w odległości 120 pikseli, funkcja bezpiecznych granic blokuje kolizje.',
+          GoogleFree: 'Gdy pionowe śledzenie promieni wykryje obramowanie karty lub sąsiednią kolumnę tekstu w odległości 120 pikseli, funkcja bezpiecznych granic blokuje kolizje.',
         },
       },
       {
@@ -2000,7 +1886,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#eff6ff',
         translations: {
           GoogleFree: 'Tabela 1.4 — Wyrównanie wysokości wielkich liter zmniejsza pionowe przesunięcie linii bazowej do 0 pikseli.',
-          fallback: 'Tabela 1.4 — Wyrównanie wysokości wielkich liter zmniejsza pionowe przesunięcie linii bazowej do 0 pikseli.',
         },
       },
     ],
@@ -2035,7 +1920,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'Arcymag Serafina',
-          fallback: 'Arcymag Serafina',
         },
       },
       {
@@ -2055,10 +1939,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         hasDropShadow: true,
         shadowOffsetPx: { dx: 2, dy: 2, blur: 2 },
         translations: {
-          GoogleFree:
-            '„Czekaj! Jeśli teraz złamiesz pieczęć na obsydianowym ołtarzu, cała cytadela zapadnie się w szczelinę!”',
-          fallback:
-            '„Czekaj! Jeśli teraz złamiesz pieczęć na obsydianowym ołtarzu, cała cytadela zapadnie się w szczelinę!”',
+          GoogleFree: '„Czekaj! Jeśli teraz złamiesz pieczęć na obsydianowym ołtarzu, cała cytadela zapadnie się w szczelinę!”',
         },
       },
     ],
@@ -2090,9 +1971,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#8b949e',
         bgColor: '#0d1117',
         translations: {
-          systran: '// Sprawdź, czy maska obrysu liter zachowuje przezroczystość wewnątrz oczek znaków',
           GoogleFree: '// Sprawdź, czy maska obrysu na literę utrzymuje puste środki glifów przezroczyste',
-          fallback: '// Sprawdź, czy maska obrysu na literę utrzymuje puste środki glifów przezroczyste',
         },
       },
       {
@@ -2109,9 +1988,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#d29922',
         bgColor: '#0d1117',
         translations: {
-          systran: '# Ostrzeżenie: Nie łącz samodzielnych kluczy YAML zakończonych dwukropkiem',
           GoogleFree: '# Ostrzeżenie: Nie scalaj samodzielnych kluczy YAML kończących się dwukropkiem',
-          fallback: '# Ostrzeżenie: Nie scalaj samodzielnych kluczy YAML kończących się dwukropkiem',
         },
       },
       {
@@ -2128,9 +2005,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#3fb950',
         bgColor: '#161b22',
         translations: {
-          systran: 'Kompilacja zakończona w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
           GoogleFree: 'Kompilacja powiodła się w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
-          fallback: 'Kompilacja powiodła się w 825 ms — 0 ostrzeżeń, 0 błędów w 141 modułach',
         },
       },
     ],
@@ -2165,7 +2040,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 3, dy: 3, blur: 2 },
         translations: {
           GoogleFree: 'MGŁA ATMOSFERYCZNA O NISKIM KONTRAŚCIE I NAKŁADKA GRADIENTOWA',
-          fallback: 'MGŁA ATMOSFERYCZNA O NISKIM KONTRAŚCIE I NAKŁADKA GRADIENTOWA',
         },
       },
       {
@@ -2183,10 +2057,7 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         textColor: '#cbd5e1',
         bgColor: '#353c4a',
         translations: {
-          GoogleFree:
-            'Subtelna szara typografia na teksturowanym łupkowym gradiencie stanowi wyzwanie dla tradycyjnych algorytmów progowania, takich jak binaryzacja Otsu.',
-          fallback:
-            'Subtelna szara typografia na teksturowanym łupkowym gradiencie stanowi wyzwanie dla tradycyjnych algorytmów progowania, takich jak binaryzacja Otsu.',
+          GoogleFree: 'Subtelna szara typografia na teksturowanym łupkowym gradiencie stanowi wyzwanie dla tradycyjnych algorytmów progowania, takich jak binaryzacja Otsu.',
         },
       },
       {
@@ -2204,7 +2075,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#2f3542',
         translations: {
           GoogleFree: 'Diagnostyka telemetrii: Klatka 14 920 • Ekspozycja 0,42 EV • Pamięć podręczna shaderów ciepła',
-          fallback: 'Diagnostyka telemetrii: Klatka 14 920 • Ekspozycja 0,42 EV • Pamięć podręczna shaderów ciepła',
         },
       },
     ],
@@ -2239,10 +2109,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'LEGENDARNY: WIELKI MIECZ MROŹNEGO RODU [E]',
-          fallback: 'LEGENDARNY: WIELKI MIECZ MROŹNEGO RODU [E]',
-          modernmt: 'LEGENDARNY: WIELKI MIECZ FROSTBOURNE [E]',
-          lara: 'LEGENDARNY: DWURĘCZNY MIECZ FROSTBOURNE [E]',
-          bing: 'LEGENDARNY: WIELKI MIECZ FROSTBOURNE [E]',
         },
       },
       {
@@ -2262,10 +2128,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
-          fallback: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
-          modernmt: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
-          lara: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
-          bing: 'MITYCZNY: AMULET UPADŁEJ GWIAZDY',
         },
       },
       {
@@ -2283,9 +2145,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#262312',
         translations: {
           GoogleFree: '3850 ZŁOTYCH MONET',
-          fallback: '3850 ZŁOTYCH MONET',
-          modernmt: '3850 ZŁOTYCH MONET',
-          lara: '3850 ZŁOTYCH MONET',
         },
       },
       {
@@ -2303,9 +2162,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#181b24',
         translations: {
           GoogleFree: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI',
-          fallback: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI',
-          modernmt: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI PRZEDMIOTU',
-          lara: 'PRZYTRZYMAJ [ALT], ABY PORÓWNAĆ STATYSTYKI',
         },
       },
     ],
@@ -2340,9 +2196,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 2 },
         translations: {
           GoogleFree: 'PILNE ZADANIE: PRZETRWANIE NAJSŁABSZYCH',
-          fallback: 'PILNE ZADANIE: PRZETRWANIE NAJSŁABSZYCH',
-          modernmt: 'PILNA MISJA: PRZETRWANIE NAJSŁABSZYCH',
-          lara: 'PILNE ZADANIE: PRZETRWANIE NAJSŁABSZEGO',
         },
       },
       {
@@ -2360,9 +2213,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#0b1b33',
         translations: {
           GoogleFree: 'Cel: Pokonaj 10 Wilków Żelaznego Kła w lochu (7/10)',
-          fallback: 'Cel: Pokonaj 10 Wilków Żelaznego Kła w lochu (7/10)',
-          modernmt: 'Cel: Pokonaj 10 Żelaznokłych Wilków w lochu (7/10)',
-          lara: 'Cel: Pokonaj 10 Żelaznokłych Wilków w podziemiach (7/10)',
         },
       },
       {
@@ -2380,8 +2230,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#0b1b33',
         translations: {
           GoogleFree: 'Ostrzeżenie: Nieukończenie zadania spowoduje teleportację do Strefy Karnej.',
-          fallback: 'Ostrzeżenie: Nieukończenie zadania spowoduje teleportację do Strefy Karnej.',
-          modernmt: 'Ostrzeżenie: Niewykonanie zadania uruchomi teleportację do Strefy Kary.',
         },
       },
       {
@@ -2399,9 +2247,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#0f2922',
         translations: {
           GoogleFree: 'PRZYJMIJ ZADANIE',
-          fallback: 'PRZYJMIJ ZADANIE',
-          modernmt: 'AKCEPTUJ MISJĘ',
-          lara: 'PRZYJMIJ ZADANIE',
         },
       },
       {
@@ -2419,9 +2264,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#2d1418',
         translations: {
           GoogleFree: 'ODRZUĆ',
-          fallback: 'ODRZUĆ',
-          modernmt: 'ODRZUĆ',
-          lara: 'ODRZUĆ',
         },
       },
     ],
@@ -2456,9 +2298,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         shadowOffsetPx: { dx: 2, dy: 2, blur: 1 },
         translations: {
           GoogleFree: 'AKTUALNY CEL: ZABEZPIECZ NADAJNIK EWAKUACYJNY',
-          fallback: 'AKTUALNY CEL: ZABEZPIECZ NADAJNIK EWAKUACYJNY',
-          modernmt: 'AKTUALNY CEL: ZABEZPIECZ PUNKT EWAKUACJI',
-          lara: 'BIEŻĄCY CEL: ZABEZPIECZ NADAJNIK EWAKUACYJNY',
         },
       },
       {
@@ -2476,8 +2315,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#182420',
         translations: {
           GoogleFree: 'Dowództwo: Wrogi sprzęt pancerny zauważony przy północnym moście — kryć się!',
-          fallback: 'Dowództwo: Wrogi sprzęt pancerny zauważony przy północnym moście — kryć się!',
-          modernmt: 'Sztab Overwatch: Wrogi pancerz wykryty przy północnym moście — szukaj osłony!',
         },
       },
       {
@@ -2495,8 +2332,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#11221c',
         translations: {
           GoogleFree: 'KARABIN IMPULSOWY MK-IV • 28 / 120 • SERIA',
-          fallback: 'KARABIN IMPULSOWY MK-IV • 28 / 120 • SERIA',
-          modernmt: 'KARABIN PULSACYJNY MK-IV • 28 / 120 • OGIEŃ SERYJNY',
         },
       },
     ],
@@ -2529,9 +2364,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#1a1e2e',
         translations: {
           GoogleFree: 'AKTUALIZACJA 2.4.0 — ZMIANY BALANSU KLAS',
-          fallback: 'AKTUALIZACJA 2.4.0 — ZMIANY BALANSU KLAS',
-          modernmt: 'PATCH 2.4.0 — KOREKTY BALANSU KLAS',
-          lara: 'AKTUALIZACJA 2.4.0 — REGULACJA BALANSU KLAS',
         },
       },
       {
@@ -2549,8 +2381,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#1e2436',
         translations: {
           GoogleFree: 'Mag Mrozu: Podstawowe obrażenia Lodowego Kolca zwiększone o 18%',
-          fallback: 'Mag Mrozu: Podstawowe obrażenia Lodowego Kolca zwiększone o 18%',
-          modernmt: 'Mag Mrozu: Bazowe obrażenia Lodowego Kolca zwiększone o 18%',
         },
       },
       {
@@ -2568,8 +2398,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#1e2436',
         translations: {
           GoogleFree: 'Łotr Cienia: Czas odnowienia Bomby Dymnej skrócony z 24 sek. do 18 sek.',
-          fallback: 'Łotr Cienia: Czas odnowienia Bomby Dymnej skrócony z 24 sek. do 18 sek.',
-          modernmt: 'Łotr Cienia: Czas odnowienia Bomby Dymnej zmniejszony z 24 s do 18 s',
         },
       },
       {
@@ -2587,8 +2415,6 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
         bgColor: '#1e2436',
         translations: {
           GoogleFree: 'Paladyn: Skalowanie absorpcji tarczy Boskiej Egidy zwiększone o 12%',
-          fallback: 'Paladyn: Skalowanie absorpcji tarczy Boskiej Egidy zwiększone o 12%',
-          modernmt: 'Paladyn: Skalowanie pochłaniania tarczy Boskiej Egidy zwiększone o 12%',
         },
       },
     ],

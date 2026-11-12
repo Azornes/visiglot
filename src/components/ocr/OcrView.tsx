@@ -163,7 +163,6 @@ export const OcrView = ({
   const [selectedMultiProviders, setSelectedMultiProviders] = useState<string[]>([
     'GoogleFree',
     'DeepL',
-    'dynamic:bing',
   ]);
   const [multiResults, setMultiResults] = useState<MultiTranslationResult[]>([]);
 

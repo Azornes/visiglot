@@ -14,7 +14,7 @@ pub struct TranslationManager;
 
 impl TranslationManager {
     /// Resolves per-plugin configuration for dynamic JS translators from `AppSettings.plugin_configs`
-    /// (with fallback to matching LLM provider profiles such as `gemini`).
+    /// (with fallback to matching LLM provider profiles in `llm.providers` or active `llm.provider`).
     pub fn resolve_dynamic_translator_config(
         app_settings: &AppSettings,
         plugin_id: &str,
@@ -59,11 +59,9 @@ impl TranslationManager {
                         serde_json::Value::String(model.to_string()),
                     );
                 }
-            } else if lower == "gemini"
-                && app_settings
-                    .llm
-                    .api_url
-                    .contains("generativelanguage.googleapis.com")
+            } else if (app_settings.llm.api_url.to_ascii_lowercase().contains(&lower)
+                || app_settings.llm.model.to_ascii_lowercase().contains(&lower)
+                || app_settings.llm.translation_model.to_ascii_lowercase().contains(&lower))
                 && !app_settings.llm.api_key.trim().is_empty()
             {
                 merged.insert(
