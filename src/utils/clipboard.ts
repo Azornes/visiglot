@@ -28,3 +28,26 @@ export async function readTextFromClipboard(): Promise<string> {
     return '';
   }
 }
+
+export function resolveCopyTitle(
+  copied: boolean,
+  title?: string,
+  copiedTitle?: string
+): string {
+  if (copied) {
+    return copiedTitle || 'Skopiowano!';
+  }
+  return title || 'Kopiuj';
+}
+
+export function resolveCopyLabel(
+  copied: boolean,
+  label?: string,
+  copiedLabel?: string
+): string | undefined {
+  if (copied) {
+    return copiedLabel !== undefined ? copiedLabel : label;
+  }
+  return label;
+}
+

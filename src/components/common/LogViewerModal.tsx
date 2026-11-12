@@ -3,8 +3,6 @@ import {
   ScrollText,
   X,
   Search,
-  Copy,
-  Check,
   Trash2,
   Download,
   FolderOpen,
@@ -19,7 +17,7 @@ import {
 import { logger, type LogEntry, type LogLevel } from '../../services/logger';
 import { api } from '../../api/tauri';
 import type { SystemDiagnostics } from '../../types';
-import { useClipboard } from '../../hooks/useClipboard';
+import { CopyButton } from './CopyButton';
 import { downloadTextFile } from '../../utils/download';
 import { Modal } from './Modal';
 
@@ -40,7 +38,6 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
   const [filterLevel, setFilterLevel] = useState<LogLevel | 'all' | 'backend'>(initialFilter);
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [autoScroll, setAutoScroll] = useState(true);
-  const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 2000 });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   // Backend log file state
@@ -144,19 +141,11 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
     });
   };
 
-  const handleCopyEntry = async (entry: LogEntry) => {
-    const text = logger.formatLogAsText(entry);
-    await copyToClipboard(text, entry.id);
-  };
-
-  const handleCopyAll = async () => {
-    let textToCopy = '';
+  const getCopyAllText = () => {
     if (filterLevel === 'backend') {
-      textToCopy = filteredBackendLogs.join('\n');
-    } else {
-      textToCopy = logger.exportLogsAsText(filteredLogs);
+      return filteredBackendLogs.join('\n');
     }
-    await copyToClipboard(textToCopy, 'all');
+    return logger.exportLogsAsText(filteredLogs);
   };
 
   const handleExportToFile = () => {
@@ -176,10 +165,7 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
     }
   };
 
-  const handleCopyLogPath = async () => {
-    if (!diagnostics?.log_dir) return;
-    await copyToClipboard(diagnostics.log_dir, 'path');
-  };
+
 
   return (
     <Modal
@@ -220,15 +206,14 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
             <Download size={14} />
             <span className="hidden sm:inline">Eksportuj</span>
           </button>
-          <button
-            type="button"
-            onClick={handleCopyAll}
+          <CopyButton
+            text={getCopyAllText}
+            size={14}
             className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[var(--accent)] text-white hover:brightness-110 flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             title="Kopiuj wszystkie widoczne logi do schowka"
-          >
-            {isCopied('all') ? <Check size={14} /> : <Copy size={14} />}
-            <span>{isCopied('all') ? 'Skopiowano!' : 'Kopiuj wszystkie'}</span>
-          </button>
+            label="Kopiuj wszystkie"
+            copiedLabel="Skopiowano!"
+          />
         </>
       }
     >
@@ -499,18 +484,12 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
                     </div>
 
                     {/* Copy Entry Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleCopyEntry(log)}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--panel)] transition-all shrink-0"
+                    <CopyButton
+                      text={() => logger.formatLogAsText(log)}
+                      size={12}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--panel)] transition-all shrink-0 cursor-pointer"
                       title="Kopiuj ten wpis do schowka"
-                    >
-                      {isCopied(log.id) ? (
-                        <Check size={12} className="text-emerald-400" />
-                      ) : (
-                        <Copy size={12} />
-                      )}
-                    </button>
+                    />
                   </div>
 
                   {/* Expandable Details / Stack Trace */}
@@ -532,17 +511,19 @@ export const LogViewerModal: React.FC<LogViewerModalProps> = ({
           <div className="flex items-center gap-2 truncate max-w-xl">
             <span className="text-[var(--fg-heading)] font-semibold">Ścieżka logów:</span>
             <code
-              onClick={handleCopyLogPath}
-              className="px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] text-[var(--accent)] cursor-pointer hover:border-[var(--accent)] truncate max-w-md transition-colors"
-              title="Kliknij, aby skopiować pełną ścieżkę do schowka"
+              className="px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] text-[var(--accent)] truncate max-w-md transition-colors"
             >
               {diagnostics?.log_dir || 'Ładowanie ścieżki...'}
             </code>
-            {isCopied('path') && (
-              <span className="text-emerald-400 text-[11px] font-medium flex items-center gap-1">
-                <Check size={12} /> Skopiowano!
-              </span>
-            )}
+            <CopyButton
+              text={diagnostics?.log_dir || ''}
+              disabled={!diagnostics?.log_dir}
+              size={11}
+              className="px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--accent)] text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+              title="Kopiuj pełną ścieżkę do folderu logów"
+              label="Kopiuj"
+              copiedLabel="Skopiowano!"
+            />
           </div>
 
           <div className="flex items-center gap-3 shrink-0">

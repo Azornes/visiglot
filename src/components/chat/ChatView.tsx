@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Send, Bot, User, Trash2, Copy, Check, Sparkles, MessageSquare } from 'lucide-react';
+import { Send, Bot, User, Trash2, Sparkles, MessageSquare } from 'lucide-react';
 import type { AppSettings, ChatMessage } from '../../types';
 import { api } from '../../api/tauri';
-import { useClipboard } from '../../hooks/useClipboard';
+import { CopyButton } from '../common/CopyButton';
 import { useTranslation } from '../../i18n';
 
 interface ChatViewProps {
@@ -140,7 +140,6 @@ export const ChatView = ({ settings }: ChatViewProps) => {
   const [activeChannelId, setActiveChannelId] = useState<string>('chatgpt');
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { copy: copyToClipboard, copiedId } = useClipboard();
 
   const activeChannel = channels.find((c) => c.id === activeChannelId) || channels[0];
 
@@ -222,10 +221,6 @@ export const ChatView = ({ settings }: ChatViewProps) => {
           : ch
       )
     );
-  };
-
-  const copyMessage = (id: string, text: string) => {
-    copyToClipboard(text, id);
   };
 
   return (
@@ -359,18 +354,13 @@ export const ChatView = ({ settings }: ChatViewProps) => {
               </div>
               {renderMessageContent(msg.content)}
 
-              <button
-                type="button"
-                onClick={() => copyMessage(msg.id, msg.content)}
+              <CopyButton
+                text={msg.content}
+                size={13}
+                copiedIconClassName="text-[var(--c-new)]"
                 className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] transition cursor-pointer"
                 title="Kopiuj treść"
-              >
-                {copiedId === msg.id ? (
-                  <Check size={13} color="var(--c-new)" />
-                ) : (
-                  <Copy size={13} />
-                )}
-              </button>
+              />
             </div>
           </div>
         ))}
