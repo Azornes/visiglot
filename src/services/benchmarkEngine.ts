@@ -965,6 +965,33 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
   },
 ];
 
+/**
+ * Resolves the full list of recommended engines for a given use case,
+ * combining core built-in engines with any dynamic extensions that declare
+ * this use case in their manifest (`recommendedUseCases`).
+ */
+export function getRecommendedEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
+  ocrIds: string[];
+  translatorIds: string[];
+} {
+  const meta = BENCHMARK_USE_CASES.find((u) => u.id === useCaseId);
+  const ocrIds = [...(meta?.recommendedOcrIds || [])];
+  const translatorIds = [...(meta?.recommendedTranslatorIds || [])];
+
+  for (const ext of registeredDynamicOcr) {
+    if (ext.recommendedUseCases?.includes(useCaseId) && !ocrIds.includes(ext.id)) {
+      ocrIds.push(ext.id);
+    }
+  }
+  for (const ext of registeredDynamicTranslators) {
+    if (ext.recommendedUseCases?.includes(useCaseId) && !translatorIds.includes(ext.id)) {
+      translatorIds.push(ext.id);
+    }
+  }
+
+  return { ocrIds, translatorIds };
+}
+
 // ---------------------------------------------------------------------------
 // 4. Multi-Domain Translation Corpus (Exact Prompts Tested Live)
 // ---------------------------------------------------------------------------

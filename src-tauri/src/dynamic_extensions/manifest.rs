@@ -42,6 +42,8 @@ pub struct DynamicExtensionManifest {
     pub execution_type: Option<String>,
     #[serde(default, alias = "category_label", alias = "categoryLabel")]
     pub category_label: Option<String>,
+    #[serde(default, alias = "recommended_use_cases", alias = "recommendedUseCases")]
+    pub recommended_use_cases: Option<Vec<String>>,
 }
 
 fn default_version() -> String {
@@ -87,6 +89,8 @@ pub struct DynamicExtensionInfo {
     pub execution_type: Option<String>,
     #[serde(default)]
     pub category_label: Option<String>,
+    #[serde(default, alias = "recommended_use_cases", alias = "recommendedUseCases")]
+    pub recommended_use_cases: Option<Vec<String>>,
     pub path: String,
 }
 
@@ -111,6 +115,7 @@ impl DynamicExtensionInfo {
             weaknesses: manifest.weaknesses.clone(),
             execution_type: manifest.execution_type.clone(),
             category_label: manifest.category_label.clone(),
+            recommended_use_cases: manifest.recommended_use_cases.clone(),
             path: path.to_string_lossy().to_string(),
         }
     }

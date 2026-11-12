@@ -19,5 +19,11 @@
   ],
   "weaknesses": [
     "W pojedynczych idiomach z mangi używa bardziej dosłownych zwrotów"
+  ],
+  "recommendedUseCases": [
+    "inplace_game_hud",
+    "manhua_zh",
+    "dark_ui_buttons",
+    "subtitles_srt_ass"
   ]
 }

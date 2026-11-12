@@ -12,5 +12,14 @@
     "Autentyczne definicje akademickie z Cambridge University Press",
     "Precyzyjnie dobrane odpowiedniki zamiast luźnych domysłów maszynowych",
     "Idealny do nauki języka, sprawdzania trudnych słówek i definicji"
+  ],
+  "bestFor": [
+    "Pojedyncze słowa, rzadkie terminy RPG, zwroty akademickie"
+  ],
+  "weaknesses": [
+    "Nie nadaje się do długich zdań i całych dialogów filmowych"
+  ],
+  "recommendedUseCases": [
+    "rpg_items_tech"
   ]
 }

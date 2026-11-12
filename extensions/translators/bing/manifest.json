@@ -19,5 +19,11 @@
   ],
   "weaknesses": [
     "Wymaga sesyjnych ciasteczek Bing i odrzucił 1 z 24 próbek kodem 400"
+  ],
+  "recommendedUseCases": [
+    "ghosting_3d_shadows",
+    "subtitles_srt_ass",
+    "rpg_items_tech",
+    "nordic_arabic_slavic"
   ]
 }

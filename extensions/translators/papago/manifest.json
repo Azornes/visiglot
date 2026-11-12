@@ -6,6 +6,7 @@
   "author": "Naver / DeepTranslator",
   "enabled": true,
   "priority": 90,
+  "executionType": "api",
   "configSchema": [
     {
       "id": "client_id",
@@ -34,5 +35,9 @@
   ],
   "weaknesses": [
     "Wymaga przetestowania z domowego adresu IP na komputerze użytkownika"
+  ],
+  "recommendedUseCases": [
+    "manga_ja",
+    "manhwa_ko"
   ]
 }

@@ -16,5 +16,12 @@
   ],
   "weaknesses": [
     "Na dłuższych zdaniach wielojęzycznych średnie opóźnienie wzrosło do ~911 ms"
+  ],
+  "recommendedUseCases": [
+    "inplace_game_hud",
+    "manga_ja",
+    "manhwa_ko",
+    "dark_ui_buttons",
+    "ghosting_3d_shadows"
   ]
 }

@@ -6,6 +6,7 @@
   "author": "DuckDuckGo / TranslateTools",
   "enabled": true,
   "priority": 88,
+  "executionType": "llm",
   "specialization": "Bez Klucza & Prywatny",
   "proTip": "Doskonałe darmowe AI, gdy chcesz mieć naturalny styl wypowiedzi.",
   "highlights": [
@@ -17,5 +18,9 @@
   ],
   "weaknesses": [
     "Blokuje połączenia z IP centrów danych"
+  ],
+  "recommendedUseCases": [
+    "subtitles_srt_ass",
+    "rpg_items_tech"
   ]
 }

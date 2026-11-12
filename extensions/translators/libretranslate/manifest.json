@@ -6,6 +6,7 @@
   "author": "LibreTranslate / TranslateTools",
   "enabled": true,
   "priority": 80,
+  "executionType": "api",
   "configSchema": [
     {
       "id": "api_url",
@@ -24,6 +25,7 @@
     }
   ],
   "specialization": "Wolne Oprogramowanie",
+  "proTip": "Uruchom lokalny kontener Docker na localhost:5000 dla pełnej prywatności i 0 ms opóźnienia internetowego.",
   "highlights": [
     "100% wolne i otwarte oprogramowanie",
     "Możliwość uruchomienia własnego serwera na localhost"
@@ -33,5 +35,8 @@
   ],
   "weaknesses": [
     "Publiczne darmowe mirrory były niedostępne w trakcie testu"
+  ],
+  "recommendedUseCases": [
+    "offline_privacy"
   ]
 }

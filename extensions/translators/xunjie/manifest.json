@@ -18,5 +18,8 @@
   "weaknesses": [
     "Wysokie średnie opóźnienie (~1449 ms, p95 2641 ms)",
     "W chińskim zdaniu Xianxia przetłumaczył „Dantian” dosłownie jako „jamę brzuszną”, a na przycisku Steam użył literówki „LISTA ŻELAŃ”"
+  ],
+  "recommendedUseCases": [
+    "nordic_arabic_slavic"
   ]
 }

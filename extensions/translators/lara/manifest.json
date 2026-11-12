@@ -19,5 +19,11 @@
   ],
   "weaknesses": [
     "Nieco dłuższe rozwinięcie krótkich przycisków HUD („DODAJ DO LISTY ŻYCZEŃ NA STEAMIE” — 1.88x długości oryginału)"
+  ],
+  "recommendedUseCases": [
+    "manhwa_ko",
+    "subtitles_srt_ass",
+    "rpg_items_tech",
+    "nordic_arabic_slavic"
   ]
 }

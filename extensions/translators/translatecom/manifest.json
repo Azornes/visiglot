@@ -17,5 +17,9 @@
   ],
   "weaknesses": [
     "W napisach ASS potrafi pominąć spację po numerze paczki, a przy bardzo szybkiej serii 24 zapytań odrzucił 4 próbki"
+  ],
+  "recommendedUseCases": [
+    "manga_ja",
+    "manhua_zh"
   ]
 }
