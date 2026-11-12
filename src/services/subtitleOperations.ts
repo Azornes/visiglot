@@ -105,3 +105,49 @@ export function shiftTranslationsRange(
 
   return { updatedEntries: updated, changed: true };
 }
+
+export interface SubtitleParseOptions {
+  /** If true, strips leading numeric markers like '1. ', '02. ', '3) '. Defaults to true. */
+  stripLineNumbers?: boolean;
+  /** If true, discards empty or whitespace-only lines. Defaults to true. */
+  filterEmpty?: boolean;
+}
+
+/**
+ * Parses multiline subtitle text (from clipboard paste, manual input or LLM response)
+ * into an array of cleaned, trimmed subtitle strings.
+ */
+export function parseSubtitleInputBlock(
+  rawText: string,
+  options: SubtitleParseOptions = {}
+): string[] {
+  const { stripLineNumbers = true, filterEmpty = true } = options;
+  if (!rawText) {
+    return [];
+  }
+
+  const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const result: string[] = [];
+
+  for (const rawLine of lines) {
+    let line = rawLine.trim();
+    if (stripLineNumbers) {
+      line = line.replace(/^\d+[\.\)]\s*/, '').trim();
+    }
+    if (!filterEmpty || line.length > 0) {
+      result.push(line);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Cleans a raw LLM response text block for manual review and editing,
+ * stripping numbering and removing empty lines, joined by standard newlines.
+ */
+export function cleanSubtitleResponseText(rawText: string): string {
+  const lines = parseSubtitleInputBlock(rawText, { stripLineNumbers: true, filterEmpty: true });
+  const cleaned = lines.join('\n');
+  return cleaned || rawText;
+}

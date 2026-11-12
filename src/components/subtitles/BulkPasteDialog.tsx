@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ClipboardPaste, Check } from 'lucide-react';
 import { Modal } from '../common/Modal';
+import { parseSubtitleInputBlock } from '../../services/subtitleOperations';
 
 interface BulkPasteDialogProps {
   startIndex: number;
@@ -17,10 +18,7 @@ export const BulkPasteDialog = ({
 }: BulkPasteDialogProps) => {
   const [text, setText] = useState('');
 
-  const lines = text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+  const lines = parseSubtitleInputBlock(text);
 
   const availableSlots = totalSubtitles - startIndex;
   const countToApply = Math.min(lines.length, availableSlots);

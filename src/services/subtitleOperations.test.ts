@@ -4,6 +4,8 @@ import type { SubtitleEntry } from '../types/index.ts';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,
+  parseSubtitleInputBlock,
+  cleanSubtitleResponseText,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -108,4 +110,39 @@ test('shiftTranslationsRange shifts up from startIndex', () => {
   assert.equal(res.updatedEntries[1].translated_text, 'Line 3 trans'); // Line 3 moved up to Line 2
   assert.equal(res.updatedEntries[2].translated_text, ''); // Line 4 was empty
   assert.equal(res.updatedEntries[3].translated_text, '');
+});
+
+test('parseSubtitleInputBlock parses simple lines and normalizes CRLF', () => {
+  const input = "Line one\r\nLine two\nLine three\r\n";
+  const lines = parseSubtitleInputBlock(input);
+  assert.deepEqual(lines, ['Line one', 'Line two', 'Line three']);
+});
+
+test('parseSubtitleInputBlock strips numeric prefixes by default', () => {
+  const input = "1. First line\n2.  Second line\n03) Third line\n4) Fourth line";
+  const lines = parseSubtitleInputBlock(input);
+  assert.deepEqual(lines, ['First line', 'Second line', 'Third line', 'Fourth line']);
+});
+
+test('parseSubtitleInputBlock preserves numbering when stripLineNumbers is false', () => {
+  const input = "1. First\n2. Second";
+  const lines = parseSubtitleInputBlock(input, { stripLineNumbers: false });
+  assert.deepEqual(lines, ['1. First', '2. Second']);
+});
+
+test('parseSubtitleInputBlock respects filterEmpty options', () => {
+  const input = "Line 1\n\n   \nLine 2";
+  assert.deepEqual(parseSubtitleInputBlock(input, { filterEmpty: true }), ['Line 1', 'Line 2']);
+  assert.deepEqual(parseSubtitleInputBlock(input, { filterEmpty: false }), ['Line 1', '', '', 'Line 2']);
+});
+
+test('parseSubtitleInputBlock handles empty input cleanly', () => {
+  assert.deepEqual(parseSubtitleInputBlock(''), []);
+  assert.deepEqual(parseSubtitleInputBlock('   \n  \n'), []);
+});
+
+test('cleanSubtitleResponseText returns cleaned text block with stripped numbers', () => {
+  const input = "1. Hello\r\n2. World";
+  assert.equal(cleanSubtitleResponseText(input), "Hello\nWorld");
+  assert.equal(cleanSubtitleResponseText(''), '');
 });
