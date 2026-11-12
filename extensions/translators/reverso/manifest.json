@@ -17,5 +17,9 @@
   ],
   "weaknesses": [
     "Ochrona Cloudflare blokuje IP serwerowe — przetestuj na swoim PC"
+  ],
+  "recommendedUseCases": [
+    "subtitles_srt_ass",
+    "rpg_items_tech"
   ]
 }

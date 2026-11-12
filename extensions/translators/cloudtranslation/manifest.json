@@ -16,5 +16,10 @@
   "weaknesses": [
     "Przetłumaczył „WISHLIST ON STEAM” dosłownie jako „WISHLIST na parze” oraz „元婴 (Nascent Soul)” jako „dziecko juana”",
     "Blokuje seryjne zapytania kodem 41005 (翻译过于频繁) i przekracza timeout na większości próbek"
+  ],
+  "proTip": "Zapewnia stabilną przepustowość dla partii tekstu w popularnych parach azjatyckich i europejskich.",
+  "recommendedUseCases": [
+    "manhua_zh",
+    "subtitles_srt_ass"
   ]
 }

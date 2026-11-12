@@ -17,5 +17,9 @@
   ],
   "weaknesses": [
     "Blokada HTTP 403 dla IP serwerowego — przetestuj na swoim PC"
+  ],
+  "recommendedUseCases": [
+    "dark_ui_buttons",
+    "rpg_items_tech"
   ]
 }

@@ -16,5 +16,9 @@
   ],
   "weaknesses": [
     "Limit zapytań HTTP 429 dla IP serwerowego — przetestuj na swoim PC"
+  ],
+  "recommendedUseCases": [
+    "nordic_arabic_slavic",
+    "subtitles_srt_ass"
   ]
 }

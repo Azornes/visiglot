@@ -15,5 +15,10 @@
   ],
   "weaknesses": [
     "Wymaga przetestowania z domowego IP na PC"
+  ],
+  "proTip": "Oficjalny silnik platformy NetEase, świetnie radzi sobie ze słownictwem z gier i popkultury ACG.",
+  "recommendedUseCases": [
+    "manhua_zh",
+    "manga_ja"
   ]
 }

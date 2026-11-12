@@ -15,5 +15,10 @@
   ],
   "weaknesses": [
     "Wymaga przetestowania na komputerze użytkownika"
+  ],
+  "proTip": "Silnik ByteDance wyszkolony na ogromnych zbiorach współczesnego języka i azjatyckiego slangu.",
+  "recommendedUseCases": [
+    "manhua_zh",
+    "manhwa_ko"
   ]
 }
