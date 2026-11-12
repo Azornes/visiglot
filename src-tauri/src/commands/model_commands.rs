@@ -1985,15 +1985,7 @@ pub async fn open_models_folder(
         }
     };
 
-    let _ = std::fs::create_dir_all(&dir);
-
-    #[cfg(windows)]
-    {
-        std::process::Command::new("explorer")
-            .arg(&dir)
-            .spawn()
-            .map_err(|e| format!("Błąd otwierania folderu w eksploratorze: {}", e))?;
-    }
+    crate::commands::reveal_path_in_explorer(&dir)?;
 
     Ok(dir.to_string_lossy().to_string())
 }

@@ -48,6 +48,49 @@ pub fn normalize_engine_error(id: &str, err: &str) -> String {
     }
 }
 
+/// Opens the specified directory or file path in the operating system's native file explorer
+/// (e.g. `explorer.exe` on Windows, `open` on macOS, `xdg-open` on Linux).
+/// Ensures the directory exists before revealing.
+pub fn reveal_path_in_explorer<P: AsRef<std::path::Path>>(path: P) -> Result<(), String> {
+    let path_ref = path.as_ref();
+    if !path_ref.exists() {
+        let _ = std::fs::create_dir_all(path_ref);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(path_ref)
+            .spawn()
+            .map_err(|e| format!("Nie udało się uruchomić Eksploratora Windows: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path_ref)
+            .spawn()
+            .map_err(|e| format!("Nie udało się otworzyć folderu: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path_ref)
+            .spawn()
+            .map_err(|e| format!("Nie udało się otworzyć folderu: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        let _ = path_ref;
+        Err("Unsupported operating system for revealing path in file manager".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

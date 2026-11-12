@@ -1,6 +1,6 @@
 use crate::config::SettingsManager;
 use crate::ocr::OcrEngineManager;
-use crate::plugins::{get_native_plugin_manager, NativePluginInfo};
+use crate::plugins::{get_native_plugin_manager, NativePluginInfo, NativePluginManager};
 use crate::translation::TranslationManager;
 use crate::tts::TtsManager;
 use serde::{Deserialize, Serialize};
@@ -214,32 +214,10 @@ pub async fn open_plugins_folder(kind: Option<String>) -> Result<String, String>
                 base.join("visiglot").join("extensions")
             }
         }
-        _ => {
-            if PathBuf::from("plugins").exists() {
-                PathBuf::from("plugins")
-            } else if PathBuf::from("../plugins").exists() {
-                PathBuf::from("../plugins")
-            } else {
-                let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-                base.join("visiglot").join("plugins")
-            }
-        }
+        _ => NativePluginManager::get_primary_plugin_dir(),
     };
 
-    let _ = std::fs::create_dir_all(&target_dir);
-
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("explorer.exe")
-            .arg(&target_dir)
-            .spawn()
-            .map_err(|e| format!("Nie udało się uruchomić Eksploratora Windows: {}", e))?;
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = open::that(&target_dir).map_err(|e| e.to_string())?;
-    }
+    crate::commands::reveal_path_in_explorer(&target_dir)?;
 
     Ok(target_dir.to_string_lossy().to_string())
 }
@@ -353,12 +331,7 @@ export default {{
     std::fs::write(&script_path, script_content)
         .map_err(|e| format!("Błąd zapisu index.js: {}", e))?;
 
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("explorer.exe")
-            .arg(&plugin_dir)
-            .spawn();
-    }
+    let _ = crate::commands::reveal_path_in_explorer(&plugin_dir);
 
     Ok(plugin_dir.to_string_lossy().to_string())
 }
@@ -386,14 +359,7 @@ pub async fn install_plugin_file(
     let lower_name = clean_name.to_lowercase();
 
     if lower_name.ends_with(".dll") {
-        let base_dir = if PathBuf::from("plugins").exists() {
-            PathBuf::from("plugins")
-        } else if PathBuf::from("../plugins").exists() {
-            PathBuf::from("../plugins")
-        } else {
-            let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-            base.join("visiglot").join("plugins")
-        };
+        let base_dir = NativePluginManager::get_primary_plugin_dir();
         std::fs::create_dir_all(&base_dir)
             .map_err(|e| format!("Błąd tworzenia folderu wtyczek: {}", e))?;
         let target_path = base_dir.join(&clean_name);
