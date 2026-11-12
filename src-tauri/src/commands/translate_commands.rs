@@ -75,12 +75,7 @@ pub async fn translate_text_multi(
                     duration_ms: elapsed,
                 },
                 Err(err) => {
-                    let trimmed = err.trim();
-                    let normalized = if trimmed.starts_with('[') {
-                        trimmed.to_string()
-                    } else {
-                        format!("[{}] {}", provider, trimmed)
-                    };
+                    let normalized = super::normalize_engine_error(&provider, &err);
                     MultiTranslationResult {
                         provider,
                         success: false,

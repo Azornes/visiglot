@@ -57,7 +57,7 @@ import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { getOcrDisplayName, getOcrMeta, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
+import { getOcrDisplayName, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import {
   getOcrModelConfig,
   setPluginFieldValue,
@@ -67,7 +67,11 @@ import {
 } from '../../utils/pluginSchemas';
 import { ScreenSelectorModal } from './ScreenSelectorModal';
 import { LanguagePresetsModal } from './LanguagePresetsModal';
-import { MultiResultCard } from '../common/MultiResultCard';
+import { MultiResultGrid } from '../common/MultiResultGrid';
+import {
+  mapMultiOcrToGridItems,
+  mapMultiTranslationToGridItems,
+} from '../../utils/multiResults';
 import { TextHookerModal } from './TextHookerModal';
 import { AntiCheatWarningModal } from './AntiCheatWarningModal';
 import {
@@ -2653,61 +2657,34 @@ export const OcrView = ({
 
           <div className="relative p-3 flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-auto">
             {isMultiOcr ? (
-              multiOcrResults.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full">
-                  {multiOcrResults.map((res) => {
-                    const cleanEngine = getOcrDisplayName(res.engine);
-                    const meta = getOcrMeta(res.engine);
-                    const isEngineCopied = isCopied(`multi-ocr-${res.engine}`);
-                    const isMain = ocrText === res.text;
-                    return (
-                      <MultiResultCard
-                        key={res.engine}
-                        id={res.engine}
-                        title={cleanEngine}
-                        badgeLabel={
-                          meta.category === 'offline'
-                            ? t('ocr.tags.local')
-                            : meta.category === 'api_key'
-                            ? t('ocr.tags.apiKey')
-                            : meta.category === 'web_free'
-                            ? t('ocr.tags.webFree')
-                            : meta.badgeLabel
-                        }
-                        badgeClass={meta.badgeClass}
-                        success={res.success}
-                        durationMs={res.duration_ms}
-                        text={res.text}
-                        error={res.error}
-                        isMain={isMain}
-                        isMonoFont={isMono}
-                        isCopied={isEngineCopied}
-                        onCopy={() => copyToClipboard(res.text, `multi-ocr-${res.engine}`)}
-                        onSpeak={() => speakText(res.text, settings.translation.source_language, settings.tts)}
-                        onSetAsMain={async () => {
-                          setOcrText(res.text);
-                          setStatusMessage(`Ustawiono ${cleanEngine} jako główny tekst OCR`);
-                          if (settings.translation.active_provider !== 'Disabled') {
-                            await runTranslation(res.text);
-                          }
-                        }}
-                        emptyPlaceholder="(pusty wynik OCR)"
-                        defaultErrorMessage="Wystąpił błąd podczas rozpoznawania tekstu."
-                      />
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="editor-empty-state">
-                  <Layers size={32} opacity={0.3} color="var(--accent)" />
-                  <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                    Tryb porównywania silników OCR (Multi-Engine)
-                  </span>
-                  <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
-                    Wybierz silniki z paska powyżej i wykonaj zrzut ekranu (lub kliknij <strong>URUCHOM</strong>), aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
-                  </span>
-                </div>
-              )
+              <MultiResultGrid
+                items={mapMultiOcrToGridItems(multiOcrResults, t, ocrText)}
+                emptyState={
+                  <div className="editor-empty-state">
+                    <Layers size={32} opacity={0.3} color="var(--accent)" />
+                    <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                      {t('ocr.multiOcrTitle', 'Porównywanie silników OCR (Multi-OCR)')}
+                    </span>
+                    <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
+                      Wybierz silniki z paska powyżej i wykonaj zrzut ekranu (lub kliknij <strong>URUCHOM</strong>), aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
+                    </span>
+                  </div>
+                }
+                isMonoFont={isMono}
+                isCopied={isCopied}
+                onCopy={copyToClipboard}
+                onSpeak={(txt) => speakText(txt, settings.translation.source_language, settings.tts)}
+                onSetAsMain={async (item) => {
+                  setOcrText(item.text);
+                  setStatusMessage(`Ustawiono ${item.title} jako główny tekst OCR`);
+                  if (settings.translation.active_provider !== 'Disabled') {
+                    await runTranslation(item.text);
+                  }
+                }}
+                copyIdPrefix="multi-ocr"
+                emptyPlaceholder="(pusty wynik OCR)"
+                defaultErrorMessage="Wystąpił błąd podczas rozpoznawania tekstu."
+              />
             ) : (
               <>
                 {!ocrText && (
@@ -2925,44 +2902,30 @@ export const OcrView = ({
 
           <div className="relative p-3 flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-auto">
             {isMultiEngine ? (
-              multiResults.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full">
-                  {multiResults.map((res) => {
-                    const cleanProvider = res.provider.replace(/^dynamic:/, '');
-                    const isProviderCopied = isCopied(`multi-trans-${res.provider}`);
-                    return (
-                      <MultiResultCard
-                        key={res.provider}
-                        id={res.provider}
-                        title={cleanProvider}
-                        success={res.success}
-                        durationMs={res.duration_ms}
-                        text={res.text}
-                        error={res.error}
-                        isMonoFont={isMono}
-                        isCopied={isProviderCopied}
-                        onCopy={() => copyToClipboard(res.text, `multi-trans-${res.provider}`)}
-                        onSpeak={() => speakText(res.text, settings.translation.target_language, settings.tts)}
-                        onSetAsMain={() => {
-                          setTranslatedText(res.text);
-                          setStatusMessage(`Ustawiono ${cleanProvider} jako główne tłumaczenie`);
-                        }}
-                        defaultErrorMessage="Wystąpił błąd podczas tłumaczenia."
-                      />
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="editor-empty-state">
-                  <Layers size={32} opacity={0.3} color="var(--accent)" />
-                  <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                    Tryb porównywania silników (Multi-Engine)
-                  </span>
-                  <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
-                    Wybierz silniki z paska powyżej i kliknij <strong>Przetłumacz ten tekst</strong>, aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
-                  </span>
-                </div>
-              )
+              <MultiResultGrid
+                items={mapMultiTranslationToGridItems(multiResults, translatedText)}
+                emptyState={
+                  <div className="editor-empty-state">
+                    <Layers size={32} opacity={0.3} color="var(--accent)" />
+                    <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                      Tryb porównywania silników (Multi-Engine)
+                    </span>
+                    <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
+                      Wybierz silniki z paska powyżej i kliknij <strong>Przetłumacz ten tekst</strong>, aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
+                    </span>
+                  </div>
+                }
+                isMonoFont={isMono}
+                isCopied={isCopied}
+                onCopy={copyToClipboard}
+                onSpeak={(txt) => speakText(txt, settings.translation.target_language, settings.tts)}
+                onSetAsMain={(item) => {
+                  setTranslatedText(item.text);
+                  setStatusMessage(`Ustawiono ${item.title} jako główne tłumaczenie`);
+                }}
+                copyIdPrefix="multi-trans"
+                defaultErrorMessage="Wystąpił błąd podczas tłumaczenia."
+              />
             ) : (
               <>
                 {!translatedText && (

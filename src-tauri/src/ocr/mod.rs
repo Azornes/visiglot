@@ -309,12 +309,7 @@ impl OcrEngineManager {
                         duration_ms: elapsed,
                     },
                     Err(err) => {
-                        let trimmed = err.trim();
-                        let normalized = if trimmed.starts_with('[') {
-                            trimmed.to_string()
-                        } else {
-                            format!("[{}] {}", engine_id, trimmed)
-                        };
+                        let normalized = crate::commands::normalize_engine_error(&engine_id, &err);
                         MultiOcrResult {
                             engine: engine_id,
                             success: false,
