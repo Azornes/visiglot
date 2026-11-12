@@ -260,6 +260,7 @@ const TRANSLATOR_CATALOG: Record<string, Partial<TranslatorEngineInfo>> = {
 };
 
 const registeredDynamicTranslatorsMap = new Map<string, DynamicExtensionInfo>();
+const registeredDynamicOcrMap = new Map<string, DynamicExtensionInfo>();
 
 /**
  * Registers dynamic extensions so getTranslatorInfo can resolve them
@@ -278,6 +279,25 @@ export function registerDynamicTranslatorDetails(exts: DynamicExtensionInfo[]): 
  */
 export function getRegisteredDynamicTranslator(id: string): DynamicExtensionInfo | undefined {
   return registeredDynamicTranslatorsMap.get(normalizeTranslatorId(id));
+}
+
+/**
+ * Registers dynamic OCR extensions so getOcrDisplayName and execution methods
+ * can resolve them dynamically by ID without any hardcoded switch cases.
+ */
+export function registerDynamicOcrDetails(exts: DynamicExtensionInfo[]): void {
+  for (const ext of exts) {
+    if (ext && ext.id) {
+      registeredDynamicOcrMap.set(normalizeTranslatorId(ext.id), ext);
+    }
+  }
+}
+
+/**
+ * Returns a registered dynamic OCR extension info if available.
+ */
+export function getRegisteredDynamicOcr(id: string): DynamicExtensionInfo | undefined {
+  return registeredDynamicOcrMap.get(normalizeTranslatorId(id));
 }
 
 /**

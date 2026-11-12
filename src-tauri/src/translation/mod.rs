@@ -35,42 +35,41 @@ impl TranslationManager {
             }
         }
 
-        if lower == "gemini" {
-            let has_key = merged
-                .get("api_key")
-                .and_then(|v| v.as_str())
-                .map(|s| !s.trim().is_empty())
-                .unwrap_or(false);
-            if !has_key {
-                if let Some(profile) = app_settings.llm.providers.get("gemini") {
-                    if !profile.api_key.trim().is_empty() {
-                        merged.insert(
-                            "api_key".to_string(),
-                            serde_json::Value::String(profile.api_key.trim().to_string()),
-                        );
-                    }
-                    let model = if !profile.translation_model.trim().is_empty() {
-                        profile.translation_model.trim()
-                    } else {
-                        profile.model.trim()
-                    };
-                    if !model.is_empty() && !merged.contains_key("model") {
-                        merged.insert(
-                            "model".to_string(),
-                            serde_json::Value::String(model.to_string()),
-                        );
-                    }
-                } else if app_settings
+        let has_key = merged
+            .get("api_key")
+            .and_then(|v| v.as_str())
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        if !has_key {
+            if let Some(profile) = app_settings.llm.providers.get(&lower) {
+                if !profile.api_key.trim().is_empty() {
+                    merged.insert(
+                        "api_key".to_string(),
+                        serde_json::Value::String(profile.api_key.trim().to_string()),
+                    );
+                }
+                let model = if !profile.translation_model.trim().is_empty() {
+                    profile.translation_model.trim()
+                } else {
+                    profile.model.trim()
+                };
+                if !model.is_empty() && !merged.contains_key("model") {
+                    merged.insert(
+                        "model".to_string(),
+                        serde_json::Value::String(model.to_string()),
+                    );
+                }
+            } else if lower == "gemini"
+                && app_settings
                     .llm
                     .api_url
                     .contains("generativelanguage.googleapis.com")
-                    && !app_settings.llm.api_key.trim().is_empty()
-                {
-                    merged.insert(
-                        "api_key".to_string(),
-                        serde_json::Value::String(app_settings.llm.api_key.trim().to_string()),
-                    );
-                }
+                && !app_settings.llm.api_key.trim().is_empty()
+            {
+                merged.insert(
+                    "api_key".to_string(),
+                    serde_json::Value::String(app_settings.llm.api_key.trim().to_string()),
+                );
             }
         }
 

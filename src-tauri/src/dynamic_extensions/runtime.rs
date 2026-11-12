@@ -566,12 +566,17 @@ pub fn inject_plugin_config<'js>(ctx: &Ctx<'js>, config: &serde_json::Value) -> 
         if (globalThis.context) {{
             const cfg = (globalThis.__CONFIG__ && typeof globalThis.__CONFIG__ === "object") ? globalThis.__CONFIG__ : {{}};
             globalThis.context.config = cfg;
+            for (const key of Object.keys(cfg)) {{
+                if (globalThis.context[key] === undefined) {{
+                    globalThis.context[key] = cfg[key];
+                }}
+            }}
             const aliasMap = {{
-                api_key: ["apiKey", "niutransApiKey", "baiduApiKey"],
-                apiKey: ["apiKey", "niutransApiKey", "baiduApiKey"],
+                api_key: ["apiKey", "token", "caiyunToken", "niutransApiKey", "baiduApiKey"],
+                apiKey: ["apiKey", "token", "caiyunToken", "niutransApiKey", "baiduApiKey"],
                 api_url: ["apiUrl"],
                 model: ["model"],
-                token: ["caiyunToken"],
+                token: ["caiyunToken", "token", "api_key", "apiKey"],
                 caiyunToken: ["caiyunToken"],
                 app_id: ["appId", "baiduAppId", "volcengineAppId"],
                 secret_key: ["secretKey", "baiduSecretKey", "volcengineSecret"],

@@ -6,6 +6,7 @@
   "author": "a9t9",
   "enabled": true,
   "priority": 90,
+  "executionType": "scraper",
   "supportedLanguages": null,
   "specialization": "OCR.Space Free Cloud API",
   "highlights": [

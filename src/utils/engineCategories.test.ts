@@ -12,9 +12,20 @@ import {
   cleanPluginName,
   getPluginExecutionMethod,
 } from './engineCategories.ts';
-import { getTranslatorInfo, registerDynamicTranslatorDetails } from './translatorDetails.ts';
+import { getTranslatorInfo, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
 
 // Bootstrap dynamic extensions for unit tests
+registerDynamicOcrDetails([
+  {
+    id: 'ocr_space',
+    name: 'OCR.space',
+    executionType: 'scraper',
+    version: '1.0.0',
+    description: 'OCR.space Web Engine',
+    enabled: true,
+  },
+]);
+
 registerDynamicTranslatorDetails([
   { id: 'itranslate', name: 'iTranslate', executionType: 'api', version: '1.0.0', description: 'iTranslate API' },
   {

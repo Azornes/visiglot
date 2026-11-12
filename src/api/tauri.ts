@@ -31,7 +31,7 @@ import type {
   PluginUpdateInfo,
   MarketplaceIndexResponse,
 } from '../types';
-import { registerDynamicTranslatorDetails } from '../utils/translatorDetails.ts';
+import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
 export const api = {
   // OCR Commands
@@ -120,11 +120,15 @@ export const api = {
   },
 
   async getDynamicOcrEngines(): Promise<DynamicExtensionInfo[]> {
-    return await invoke<DynamicExtensionInfo[]>('get_dynamic_ocr_engines');
+    const list = await invoke<DynamicExtensionInfo[]>('get_dynamic_ocr_engines');
+    registerDynamicOcrDetails(list);
+    return list;
   },
 
   async reloadDynamicOcrEngines(): Promise<DynamicExtensionInfo[]> {
-    return await invoke<DynamicExtensionInfo[]>('reload_dynamic_ocr_engines');
+    const list = await invoke<DynamicExtensionInfo[]>('reload_dynamic_ocr_engines');
+    registerDynamicOcrDetails(list);
+    return list;
   },
 
   async toggleDynamicOcrEngine(id: string, enabled: boolean): Promise<boolean> {

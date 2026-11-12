@@ -1,6 +1,6 @@
 import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
 import type { SearchableSelectGroup, SearchableSelectOption } from '../components/common/SearchableSelect';
-import { getTranslatorInfo, getRegisteredDynamicTranslator } from './translatorDetails.ts';
+import { getTranslatorInfo, getRegisteredDynamicTranslator, getRegisteredDynamicOcr } from './translatorDetails.ts';
 
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
@@ -508,6 +508,10 @@ export function areOcrIdsEquivalent(idA: string, idB: string): boolean {
 
 export function getOcrDisplayName(id: string): string {
   const canonical = canonicalizeOcrId(id);
+  const ext = getRegisteredDynamicOcr(canonical) || getRegisteredDynamicOcr(id);
+  if (ext?.name) {
+    return ext.name;
+  }
   switch (canonical) {
     case 'windows_ocr':
       return 'Windows OCR';
@@ -535,8 +539,6 @@ export function getOcrDisplayName(id: string): string {
       return 'Google Cloud Vision';
     case 'mirage_ocr':
       return 'Mirage OCR (Cactus)';
-    case 'ocr_space':
-      return 'OCR.space';
     default:
       return id;
   }
@@ -1446,7 +1448,9 @@ export function getPluginExecutionMethod(
   extensionInfo?: DynamicExtensionInfo
 ): PluginMethodMeta {
   const cleanId = id.trim().toLowerCase().replace(/^plugin:/, '').replace(/^dynamic:/, '');
-  const ext = extensionInfo || getRegisteredDynamicTranslator(cleanId);
+  const ext =
+    extensionInfo ||
+    (category === 'ocr' ? getRegisteredDynamicOcr(cleanId) : getRegisteredDynamicTranslator(cleanId));
 
   if (ext && category === 'translator') {
     if (ext.executionType === 'llm') {
@@ -1596,6 +1600,38 @@ export function getPluginExecutionMethod(
 
   // 3. OCR category
   if (category === 'ocr') {
+    if (ext) {
+      const hasKey = Boolean(ext.configSchema?.some((f) => f.type === 'secret' || f.id.toLowerCase().includes('key')));
+      if (ext.executionType === 'api' || hasKey) {
+        return {
+          type: 'api',
+          label: 'Klucz API',
+          tooltip: ext.description || 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+          badgeClass: 'plugin-badge-api',
+          isLocal: false,
+          isAi: false,
+          isCloudApi: true,
+          isScraper: false,
+          badges: [
+            { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+          ],
+        };
+      }
+      return {
+        type: 'scraper',
+        label: 'Web Scraper',
+        tooltip: ext.description || 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa natychmiast)',
+        badgeClass: 'plugin-badge-scraper',
+        isLocal: false,
+        isAi: false,
+        isCloudApi: false,
+        isScraper: true,
+        badges: [
+          { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+        ],
+      };
+    }
+
     // PP-OCRv6, RapidOCR, PP-DocLayout-S (Neural ONNX models)
     if (
       cleanId === 'pp_ocrv6' ||
@@ -1650,7 +1686,6 @@ export function getPluginExecutionMethod(
     if (
       cleanId === 'google_vision_free' ||
       cleanId === 'google_free' ||
-      cleanId === 'ocr_space' ||
       cleanId.includes('free') ||
       cleanId.includes('proxy')
     ) {

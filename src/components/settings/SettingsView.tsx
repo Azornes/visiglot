@@ -6037,7 +6037,7 @@ export const SettingsView = ({
 
                 <SettingRow
                   label="Dynamiczne wtyczki tłumaczeń"
-                  description="Zarządzaj ponad 30 wtyczkami internetowymi (Lingva, Papago, LibreTranslate, Yandex, Reverso)"
+                  description="Zarządzaj wtyczkami internetowymi i scraperami QuickJS"
                   badge={
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium border border-[var(--accent)]/30">
                       {dynamicTranslators.length} wtyczek JS
