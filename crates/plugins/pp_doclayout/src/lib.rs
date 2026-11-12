@@ -62,6 +62,15 @@ pub struct DetectedWord {
     pub height: u32,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockKind {
+    Paragraph,
+    Header,
+    SingleLineWidget,
+    TableCell,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct DetectedLine {
     pub text: String,
@@ -70,6 +79,8 @@ pub struct DetectedLine {
     pub width: u32,
     pub height: u32,
     pub layout_class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_kind: Option<BlockKind>,
     pub words: Vec<DetectedWord>,
 }
 
@@ -179,6 +190,33 @@ impl PpDocLayoutPlugin {
             }
         }
     }
+
+    /// Oblicza stopień nakładania się dwóch ramek (Intersection over Union)
+    pub fn calculate_iou(a: &LayoutElement, b: &LayoutElement) -> f32 {
+        let ax2 = a.x + a.width as i32;
+        let ay2 = a.y + a.height as i32;
+        let bx2 = b.x + b.width as i32;
+        let by2 = b.y + b.height as i32;
+
+        let inter_x1 = a.x.max(b.x);
+        let inter_y1 = a.y.max(b.y);
+        let inter_x2 = ax2.min(bx2);
+        let inter_y2 = ay2.min(by2);
+
+        let inter_w = (inter_x2 - inter_x1).max(0) as f32;
+        let inter_h = (inter_y2 - inter_y1).max(0) as f32;
+        let inter_area = inter_w * inter_h;
+
+        let area_a = (a.width * a.height) as f32;
+        let area_b = (b.width * b.height) as f32;
+        let union_area = area_a + area_b - inter_area;
+
+        if union_area <= 0.0 {
+            0.0
+        } else {
+            inter_area / union_area
+        }
+    }
 }
 
 impl OcrEngine for PpDocLayoutPlugin {
@@ -218,6 +256,7 @@ impl OcrEngine for PpDocLayoutPlugin {
                     width,
                     height,
                     layout_class: Some("notice".to_string()),
+                    block_kind: None,
                     words: vec![],
                 }],
             };
@@ -364,8 +403,8 @@ impl OcrEngine for PpDocLayoutPlugin {
             0
         };
 
-        let threshold = self.config.score_threshold.unwrap_or(0.35);
-        let mut elements = Vec::new();
+        let threshold = self.config.score_threshold.unwrap_or(0.20);
+        let mut raw_elements = Vec::new();
 
         for i in 0..num_elements {
             let offset = i * 6;
@@ -384,22 +423,12 @@ impl OcrEngine for PpDocLayoutPlugin {
                 continue;
             }
 
-            // Normalizacja współrzędnych do wymiarów oryginalnego obrazu (0..width, 0..height)
-            let (real_x1, real_y1, real_x2, real_y2) = if x2 <= target_w as f32 + 2.0 && y2 <= target_h as f32 + 2.0 {
-                (
-                    x1 * (width as f32 / target_w as f32),
-                    y1 * (height as f32 / target_h as f32),
-                    x2 * (width as f32 / target_w as f32),
-                    y2 * (height as f32 / target_h as f32),
-                )
-            } else {
-                (x1, y1, x2, y2)
-            };
-
-            let rx1 = real_x1.max(0.0).min(width as f32).round() as i32;
-            let ry1 = real_y1.max(0.0).min(height as f32).round() as i32;
-            let rx2 = real_x2.max(0.0).min(width as f32).round() as i32;
-            let ry2 = real_y2.max(0.0).min(height as f32).round() as i32;
+            // Współrzędne zwrócone przez model PicoDet ONNX są już w przestrzeni
+            // pikseli oryginalnego obrazu dzięki operacji scale_factor w grafie ONNX.
+            let rx1 = x1.max(0.0).min(width as f32).round() as i32;
+            let ry1 = y1.max(0.0).min(height as f32).round() as i32;
+            let rx2 = x2.max(0.0).min(width as f32).round() as i32;
+            let ry2 = y2.max(0.0).min(height as f32).round() as i32;
             let w = (rx2 - rx1).max(0) as u32;
             let h = (ry2 - ry1).max(0) as u32;
 
@@ -424,7 +453,7 @@ impl OcrEngine for PpDocLayoutPlugin {
                 _ => raw_name,
             };
 
-            elements.push(LayoutElement {
+            raw_elements.push(LayoutElement {
                 class_id,
                 class_name: raw_name.to_string(),
                 label: label.to_string(),
@@ -436,16 +465,49 @@ impl OcrEngine for PpDocLayoutPlugin {
             });
         }
 
+        // Sortuj elementy malejąco po wiarygodności (score)
+        raw_elements.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+
+        // Non-Maximum Suppression (NMS) - odrzucaj zduplikowane lub silnie nachodzące kontenery (IoU > 0.55)
+        let mut elements = Vec::new();
+        for candidate in raw_elements {
+            let overlaps = elements.iter().any(|kept: &LayoutElement| {
+                Self::calculate_iou(kept, &candidate) > 0.55
+            });
+            if !overlaps {
+                elements.push(candidate);
+            }
+        }
+
+        // Sortuj elementy od góry do dołu (naturalny czytelny porządek czytania)
+        elements.sort_by_key(|e| (e.y, e.x));
+
         let mut lines = Vec::new();
         for elem in &elements {
+            let line_text = format!("[{}] {:.0}%", elem.label, elem.score * 100.0);
+            let block_kind = match elem.class_name.as_str() {
+                "title" | "header" => Some(BlockKind::Header),
+                "paragraph" | "abstract" | "code" => Some(BlockKind::Paragraph),
+                "table" => Some(BlockKind::TableCell),
+                "subtitle" | "speech_bubble" | "sidebar" => Some(BlockKind::SingleLineWidget),
+                _ => None,
+            };
+
             lines.push(DetectedLine {
-                text: format!("[{}] {:.0}%", elem.label, elem.score * 100.0),
+                text: line_text.clone(),
                 x: elem.x,
                 y: elem.y,
                 width: elem.width,
                 height: elem.height,
                 layout_class: Some(elem.class_name.clone()),
-                words: vec![],
+                block_kind,
+                words: vec![DetectedWord {
+                    text: line_text,
+                    x: elem.x,
+                    y: elem.y,
+                    width: elem.width,
+                    height: elem.height,
+                }],
             });
         }
 
@@ -517,6 +579,7 @@ mod tests {
                 width: 200,
                 height: 30,
                 layout_class: None,
+                block_kind: None,
                 words: vec![],
             },
             DetectedLine {
@@ -526,6 +589,7 @@ mod tests {
                 width: 400,
                 height: 100,
                 layout_class: None,
+                block_kind: None,
                 words: vec![],
             },
         ];
@@ -560,6 +624,33 @@ mod tests {
     }
 
     #[test]
+    fn test_calculate_iou() {
+        let a = LayoutElement {
+            class_id: 0,
+            class_name: "paragraph".to_string(),
+            label: "Akapit".to_string(),
+            score: 0.9,
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 100,
+        };
+        let b = LayoutElement {
+            class_id: 1,
+            class_name: "title".to_string(),
+            label: "Tytuł".to_string(),
+            score: 0.8,
+            x: 50,
+            y: 0,
+            width: 100,
+            height: 100,
+        };
+        let iou = PpDocLayoutPlugin::calculate_iou(&a, &b);
+        // Inter: 50 * 100 = 5000, Union: 10000 + 10000 - 5000 = 15000 -> 5000/15000 = 0.3333
+        assert!((iou - (1.0 / 3.0)).abs() < 1e-4);
+    }
+
+    #[test]
     fn test_recognize_with_model_if_present() {
         let plugin = PpDocLayoutPlugin::new();
         let model_path = plugin.resolve_model_path();
@@ -571,5 +662,44 @@ mod tests {
         let blank_rgba = vec![255u8; 4 * 640 * 480];
         let res = plugin.recognize(RSlice::from_slice(&blank_rgba), 640, 480);
         assert!(res.is_ok(), "PP-DocLayout recognize should succeed: {:?}", res.err());
+
+        // Test with real fixture image
+        let fixture_path = std::path::PathBuf::from("../../../src-tauri/tests/fixtures/test_code.png");
+        if fixture_path.exists() {
+            let img = image::open(&fixture_path).expect("failed to open fixture");
+            let rgba = img.to_rgba8();
+            let (w, h) = (rgba.width(), rgba.height());
+            let raw_bytes = rgba.into_raw();
+            let res2 = plugin.recognize(RSlice::from_slice(&raw_bytes), w, h);
+            assert!(res2.is_ok());
+            let parsed: LayoutStructuredResult = serde_json::from_str(res2.unwrap().as_str()).unwrap();
+            assert!(!parsed.lines.is_empty(), "Lines should not be empty on fixture");
+            assert!(!parsed.elements.is_empty(), "Elements should not be empty on fixture");
+
+            // Also test synthetic game menu image (dark background + yellow title box)
+            let mut menu_img = image::RgbaImage::new(760, 420);
+            for pixel in menu_img.pixels_mut() {
+                *pixel = image::Rgba([22, 25, 34, 255]); // dark bg
+            }
+            // Title rectangle
+            for y in 42..90 {
+                for x in 145..615 {
+                    menu_img.put_pixel(x, y, image::Rgba([254, 243, 199, 255]));
+                }
+            }
+            let menu_bytes = menu_img.into_raw();
+            let res_menu = plugin.recognize(RSlice::from_slice(&menu_bytes), 760, 420);
+            assert!(res_menu.is_ok());
+            let parsed_menu: LayoutStructuredResult = serde_json::from_str(res_menu.unwrap().as_str()).unwrap();
+            assert!(!parsed_menu.lines.is_empty(), "Synthetic menu header should be detected");
+            let found_header = parsed_menu.lines.iter().find(|l| {
+                (l.layout_class.as_deref() == Some("header") || l.layout_class.as_deref() == Some("title"))
+                    && l.width >= 400
+            });
+            assert!(found_header.is_some(), "Should find a title/header element: {:?}", parsed_menu.lines);
+            let h = found_header.unwrap();
+            assert_eq!(h.block_kind, Some(BlockKind::Header));
+            assert!(h.x >= 0 && h.width >= 400);
+        }
     }
 }
