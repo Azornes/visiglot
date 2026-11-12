@@ -1,7 +1,7 @@
 use crate::dynamic_extensions::{
     default_extensions_dir as resolve_default_dir,
     project_extensions_dir as resolve_project_dir,
-    DynamicExtensionInfo, DynamicExtensionStore, LoadedDynamicExtension,
+    DynamicExtensionInfo, DynamicExtensionManager, LoadedDynamicExtension,
 };
 use super::engine::DynamicOcrScriptEngine;
 use base64::Engine;
@@ -9,9 +9,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub struct DynamicOcrManager {
-    store: DynamicExtensionStore,
-    engine: DynamicOcrScriptEngine,
-    client: reqwest::Client,
+    inner: DynamicExtensionManager<DynamicOcrScriptEngine>,
 }
 
 static MANAGER: OnceLock<DynamicOcrManager> = OnceLock::new();
@@ -26,38 +24,28 @@ pub fn project_extensions_dir() -> Option<PathBuf> {
 
 impl DynamicOcrManager {
     pub fn init_with_dir(dir: PathBuf) -> Result<Self, String> {
-        let store = DynamicExtensionStore::new("ocr", dir);
-        let engine = DynamicOcrScriptEngine::new();
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
-
-        Ok(Self {
-            store,
-            engine,
-            client,
-        })
+        let inner = DynamicExtensionManager::init_with_dir("ocr", dir, 30)?;
+        Ok(Self { inner })
     }
 
     pub fn get_provider(&self, id: &str) -> Option<LoadedDynamicExtension> {
-        self.store.get(id)
+        self.inner.get_provider(id)
     }
 
     pub fn get_enabled_providers(&self) -> Vec<LoadedDynamicExtension> {
-        self.store.get_enabled()
+        self.inner.get_enabled_providers()
     }
 
     pub fn list(&self) -> Vec<DynamicExtensionInfo> {
-        self.store.list()
+        self.inner.list()
     }
 
     pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
-        self.store.toggle_enabled(id, enabled)
+        self.inner.toggle_enabled(id, enabled)
     }
 
     pub fn reload(&self) -> Result<usize, String> {
-        self.store.reload()
+        self.inner.reload()
     }
 
     pub async fn recognize(
@@ -76,12 +64,13 @@ impl DynamicOcrManager {
 
         let base64_image = prepare_image_for_ocr(image_bytes);
 
-        self.engine
+        self.inner
+            .engine()
             .execute_recognize(
                 provider.script_code,
                 base64_image,
                 lang.to_string(),
-                self.client.clone(),
+                self.inner.client().clone(),
             )
             .await
     }
