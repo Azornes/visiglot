@@ -11,34 +11,9 @@ use rapidocr_core::{
     model::{PPOCRV6_MEDIUM, PPOCRV6_SMALL, PPOCRV6_TINY},
     RapidOcr,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedWord {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedLine {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub words: Vec<DetectedWord>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct OcrStructuredResult {
-    pub text: String,
-    pub lines: Vec<DetectedLine>,
-}
 
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
@@ -304,39 +279,7 @@ impl PpOcrV6Plugin {
         width: u32,
         height: u32,
     ) -> Result<image::RgbImage, String> {
-        let pixel_count = (width as usize)
-            .checked_mul(height as usize)
-            .ok_or_else(|| "Przepełnienie wymiarów obrazu".to_string())?;
-        let expected_bytes = pixel_count
-            .checked_mul(4)
-            .ok_or_else(|| "Przepełnienie rozmiaru bufora RGBA".to_string())?;
-        if slice.len() < expected_bytes {
-            return Err(format!(
-                "Niekompletny bufor RGBA: oczekiwano {} bajtów, otrzymano {}",
-                expected_bytes,
-                slice.len()
-            ));
-        }
-
-        let mut rgb_vec = Vec::with_capacity(pixel_count * 3);
-        for chunk in slice[..expected_bytes].chunks_exact(4) {
-            let r = chunk[0];
-            let g = chunk[1];
-            let b = chunk[2];
-            let a = chunk[3];
-            if a == 255 {
-                rgb_vec.push(r);
-                rgb_vec.push(g);
-                rgb_vec.push(b);
-            } else {
-                let alpha = a as u32;
-                let inv_alpha = 255 - alpha;
-                rgb_vec.push(((r as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-                rgb_vec.push(((g as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-                rgb_vec.push(((b as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-            }
-        }
-
+        let rgb_vec = rgba_to_rgb_white_bg_bytes(slice, width, height)?;
         image::RgbImage::from_raw(width, height, rgb_vec)
             .ok_or_else(|| "Niepoprawny bufor obrazu RGB".to_string())
     }
@@ -509,13 +452,7 @@ impl OcrEngine for PpOcrV6Plugin {
                 continue;
             }
 
-            let pts = line.bbox.points;
-            let min_x = pts.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min).max(0.0).round() as i32;
-            let min_y = pts.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min).max(0.0).round() as i32;
-            let max_x = pts.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max).max(0.0).round() as i32;
-            let max_y = pts.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, f32::max).max(0.0).round() as i32;
-            let w = (max_x - min_x).max(1) as u32;
-            let h = (max_y - min_y).max(1) as u32;
+            let (min_x, min_y, w, h) = quad_points_to_rect(&line.bbox.points);
 
             detected_lines.push(DetectedLine {
                 text: text.clone(),
@@ -704,16 +641,27 @@ mod tests {
             }
 
             let res = plugin.recognize(RSlice::from_slice(&raw_bytes), w, h).unwrap();
-            let parsed: OcrStructuredResult = serde_json::from_str(res.as_str()).unwrap();
-            assert!(!parsed.lines.is_empty(), "Fixture tier {} should have detected lines", tier);
-            assert!(
-                parsed.text.to_lowercase().contains("ocr")
-                    || parsed.text.contains("0CR")
-                    || parsed.text.to_lowercase().contains("windows"),
-                "unexpected text for tier {}: {:?}",
-                tier,
-                parsed.text
-            );
+        let parsed: OcrStructuredResult = serde_json::from_str(res.as_str()).unwrap();
+        assert!(!parsed.lines.is_empty(), "Fixture tier {} should have detected lines", tier);
+        assert!(
+            parsed.text.to_lowercase().contains("ocr")
+                || parsed.text.contains("0CR")
+                || parsed.text.to_lowercase().contains("windows"),
+            "unexpected text for tier {}: {:?}",
+            tier,
+            parsed.text
+        );
         }
+    }
+
+    #[test]
+    fn test_rgba_to_rgb_white_bg_compositing_and_validation() {
+        // 2x1: opaque red + 0% alpha black (blends onto white -> 255,255,255)
+        let rgba = [255u8, 0, 0, 255, 0, 0, 0, 0];
+        let rgb = PpOcrV6Plugin::rgba_to_rgb_image(&rgba, 2, 1).unwrap();
+        assert_eq!(rgb.get_pixel(0, 0).0, [255, 0, 0]);
+        assert_eq!(rgb.get_pixel(1, 0).0, [255, 255, 255]);
+
+        assert!(PpOcrV6Plugin::rgba_to_rgb_image(&rgba[..4], 2, 1).is_err());
     }
 }

@@ -6,9 +6,9 @@ use abi_stable::{
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
 use ocr_translator_sdk::*;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::ffi::{c_char, c_int, CStr, CString};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 // Sygnatury C ABI Cactus Engine
@@ -75,101 +75,9 @@ impl MirageOcrPlugin {
         }
     }
 
-    fn find_file_in_candidates(explicit_path: &str, file_name: &str, subdirs: &[&str]) -> Option<PathBuf> {
-        if !explicit_path.trim().is_empty() {
-            let p = PathBuf::from(explicit_path.trim());
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        // 1. Sprawdź obok bieżącego pliku wykonywalnego
-        if let Some(parent) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|p| p.to_path_buf())) {
-            for sub in subdirs {
-                let p = parent.join(sub).join(file_name);
-                if p.is_file() {
-                    return Some(p);
-                }
-            }
-            let p = parent.join(file_name);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        // 2. Sprawdź w bieżącym katalogu roboczym i podfolderach
-        for sub in subdirs {
-            let p = Path::new(sub).join(file_name);
-            if p.is_file() {
-                return Some(p);
-            }
-            let p_parent = Path::new("..").join(sub).join(file_name);
-            if p_parent.is_file() {
-                return Some(p_parent);
-            }
-        }
-
-        let p_cwd = PathBuf::from(file_name);
-        if p_cwd.is_file() {
-            return Some(p_cwd);
-        }
-
-        // 3. Sprawdź AppData użytkownika (%LOCALAPPDATA%/visiglot/models/mirage/...)
-        if let Some(local_data) = dirs::data_local_dir() {
-            for sub in subdirs {
-                let p = local_data.join("visiglot").join(sub).join(file_name);
-                if p.is_file() {
-                    return Some(p);
-                }
-            }
-        }
-
-        // 4. Sprawdź cache użytkownika ~/.cache/cactus/
-        if let Some(home) = dirs::home_dir() {
-            let cache_root = home.join(".cache").join("cactus");
-            if let Ok(entries) = std::fs::read_dir(&cache_root) {
-                for entry in entries.flatten() {
-                    if let Ok(Some(p)) = Self::recursive_find_file(&entry.path(), file_name, 4) {
-                        return Some(p);
-                    }
-                }
-            }
-        }
-
-        None
-    }
-
-    fn recursive_find_file(dir: &Path, target_name: &str, max_depth: usize) -> Result<Option<PathBuf>, std::io::Error> {
-        if max_depth == 0 || !dir.is_dir() {
-            return Ok(None);
-        }
-        let entries = std::fs::read_dir(dir)?;
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file()
-                && path.file_name().map(|name| name.to_string_lossy().eq_ignore_ascii_case(target_name)).unwrap_or(false)
-            {
-                return Ok(Some(path));
-            } else if path.is_dir()
-                && let Ok(Some(found)) = Self::recursive_find_file(&path, target_name, max_depth - 1)
-            {
-                return Ok(Some(found));
-            }
-        }
-        Ok(None)
-    }
-
     fn find_cactus_dll(&self) -> Option<PathBuf> {
-        if let Ok(env_path) = std::env::var("CACTUS_LIB_PATH") {
-            let p = PathBuf::from(env_path.trim());
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        Self::find_file_in_candidates(
+        cactus::find_cactus_dll(
             &self.config.mirage_dll_path,
-            "libcactus.dll",
             &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "bin", "../../models/mirage"],
         )
     }
@@ -182,7 +90,7 @@ impl MirageOcrPlugin {
             }
         }
 
-        Self::find_file_in_candidates(
+        cactus::find_file_in_candidates(
             &self.config.mirage_model_path,
             "mirage.cact",
             &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "../../models/mirage"],
@@ -296,32 +204,6 @@ struct MirageResponse {
     text: Vec<MirageTextItem>,
     #[serde(default)]
     objects: Vec<MirageObjectItem>,
-}
-
-// Struktura OcrStructuredResult dla Visiglot
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedWord {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedLine {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub words: Vec<DetectedWord>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct OcrStructuredResult {
-    pub text: String,
-    pub lines: Vec<DetectedLine>,
 }
 
 impl OcrEngine for MirageOcrPlugin {
@@ -618,5 +500,24 @@ mod tests {
         }
         let res = plugin.recognize(RSlice::from_slice(&buf), 100, 50);
         assert!(matches!(res, ROk(_)));
+    }
+
+    #[test]
+    fn test_mirage_find_file_candidates_and_recursive() {
+        let base = std::env::temp_dir().join(format!("mirage_find_test_{}", std::process::id()));
+        let nested = base.join("sub1").join("sub2");
+        std::fs::create_dir_all(&nested).unwrap();
+        let target = nested.join("Mirage.cact");
+        std::fs::write(&target, b"weights").unwrap();
+
+        assert_eq!(
+            cactus::find_file_in_candidates(&target.to_string_lossy(), "Mirage.cact", &[]),
+            Some(target.clone())
+        );
+        assert_eq!(
+            cactus::recursive_find_file(&base, "mirage.cact", 4).unwrap(),
+            Some(target)
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

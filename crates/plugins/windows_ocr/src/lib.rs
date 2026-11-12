@@ -6,37 +6,12 @@ use abi_stable::{
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
 use ocr_translator_sdk::*;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
 struct WindowsOcrConfig {
     #[serde(default)]
     language: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-struct DetectedWord {
-    text: String,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-struct DetectedLine {
-    text: String,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-    words: Vec<DetectedWord>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-struct OcrStructuredResult {
-    text: String,
-    lines: Vec<DetectedLine>,
 }
 
 pub struct WindowsOcrPlugin {

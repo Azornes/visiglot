@@ -5,11 +5,9 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, ROk, ROption, RResult, RStr, RString},
 };
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::time::Duration;
 
 #[derive(Default, Deserialize, Clone)]
@@ -30,16 +28,6 @@ fn default_model() -> String {
 
 fn default_speed() -> f32 {
     1.0
-}
-
-#[derive(Serialize, Deserialize, Debug)]
-pub struct TtsAudioResponse {
-    pub format: String,
-    pub sample_rate: u32,
-    pub channels: u16,
-    pub audio_base64: String,
-    #[serde(default)]
-    pub message: Option<String>,
 }
 
 pub struct CustomHttpTtsPlugin {
@@ -114,59 +102,20 @@ impl TtsEngine for CustomHttpTtsPlugin {
             "kokoro"
         };
 
-        let request_payload = serde_json::json!({
-            "model": model_to_use,
-            "input": trimmed_text,
-            "voice": voice_to_use,
-            "response_format": "mp3",
-            "speed": self.config.speed.clamp(0.25, 4.0),
-        });
-
-        let mut req = self
-            .client
-            .post(endpoint)
-            .header("Content-Type", "application/json");
-
-        if !self.config.openai_api_key.trim().is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", self.config.openai_api_key.trim()));
-        }
-
-        let response = match req.json(&request_payload).send() {
-            Ok(resp) => resp,
-            Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::ConnectionRefused,
-                    format!("Błąd połączenia z serwerem TTS ({}): {}", endpoint, e),
-                )));
-            }
-        };
-
-        let status = response.status();
-        if !status.is_success() {
-            let err_body = response.text().unwrap_or_default();
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Serwer TTS zwrócił błąd (HTTP {}): {}", status, err_body),
-            )));
-        }
-
-        let bytes = match response.bytes() {
-            Ok(b) => b,
-            Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    format!("Błąd pobierania audio z serwera TTS: {}", e),
-                )));
-            }
-        };
-
-        let b64 = STANDARD.encode(&bytes);
-        let resp = TtsAudioResponse {
-            audio_base64: b64,
-            format: "mp3".to_string(),
-            sample_rate: 24000,
-            channels: 1,
-            message: None,
+        let resp = match execute_openai_tts(
+            &self.client,
+            OpenAiTtsRequest {
+                endpoint,
+                api_key: Some(self.config.openai_api_key.as_str()),
+                model: model_to_use,
+                text: trimmed_text,
+                voice: voice_to_use,
+                speed: self.config.speed,
+                provider_label: "Serwer TTS",
+            },
+        ) {
+            Ok(r) => r,
+            Err(e) => return RResult::RErr(RBoxError::new(e)),
         };
 
         let json = serde_json::to_string(&resp).unwrap_or_default();
@@ -203,6 +152,7 @@ pub fn get_library() -> PluginModule_Ref {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{Engine, engine::general_purpose::STANDARD};
 
     #[test]
     fn test_custom_http_tts_plugin_init() {
@@ -212,5 +162,62 @@ mod tests {
         assert_eq!(plugin.config.custom_endpoint, "http://localhost:8880/v1/audio/speech");
         assert_eq!(plugin.config.custom_model, "kokoro");
         assert_eq!(plugin.config.speed, 1.0);
+    }
+
+    #[test]
+    fn test_custom_http_tts_empty_text_and_mock_server() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let plugin = CustomHttpTtsPlugin::new();
+        assert!(plugin
+            .synthesize(RStr::from("   "), RStr::from("en"), RStr::from(""))
+            .is_err());
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let body = req.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+            let payload = b"FAKE_MP3";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload.len()
+            );
+            stream.write_all(resp.as_bytes()).unwrap();
+            stream.write_all(payload).unwrap();
+            (req, body)
+        });
+
+        let mut plugin = CustomHttpTtsPlugin::new();
+        let cfg = serde_json::json!({
+            "custom_endpoint": format!("http://{}/v1/audio/speech", addr),
+            "custom_model": "kokoro",
+            "openai_api_key": "secret-token",
+            "speed": 9.0
+        })
+        .to_string();
+        plugin.init(RStr::from(cfg.as_str())).unwrap();
+
+        let res = plugin
+            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("nova"))
+            .unwrap();
+        let (raw_req, body) = handle.join().unwrap();
+        assert!(raw_req.to_lowercase().contains("authorization: bearer secret-token"));
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(sent["model"], "kokoro");
+        assert_eq!(sent["input"], "Hello");
+        assert_eq!(sent["voice"], "nova");
+        assert_eq!(sent["response_format"], "mp3");
+        assert_eq!(sent["speed"], 4.0);
+
+        let parsed: TtsAudioResponse = serde_json::from_str(res.as_str()).unwrap();
+        assert_eq!(parsed.format, "mp3");
+        assert_eq!(parsed.sample_rate, 24000);
+        assert_eq!(parsed.channels, 1);
+        assert_eq!(STANDARD.decode(&parsed.audio_base64).unwrap(), b"FAKE_MP3");
     }
 }

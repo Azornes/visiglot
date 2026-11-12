@@ -7,7 +7,7 @@ use abi_stable::{
 };
 use base64::Engine;
 use ocr_translator_sdk::*;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::path::PathBuf;
 
 #[derive(Default, Deserialize, Clone)]
@@ -31,16 +31,6 @@ fn default_sample_rate() -> u32 {
     24000
 }
 
-#[derive(Serialize, Deserialize, Debug)]
-pub struct PocketTtsResponse {
-    pub format: String,
-    pub sample_rate: u32,
-    pub channels: u16,
-    pub audio_base64: String,
-    #[serde(default)]
-    pub message: Option<String>,
-}
-
 pub struct PocketTtsPlugin {
     config: PocketTtsConfig,
 }
@@ -57,6 +47,7 @@ impl PocketTtsPlugin {
             config: PocketTtsConfig {
                 model_tier: default_tier(),
                 pocket_models_dir: String::new(),
+                device: String::new(),
                 sample_rate: default_sample_rate(),
             },
         }
@@ -105,37 +96,6 @@ impl PocketTtsPlugin {
             _ => "pocket_18.2m.safetensors".to_string(),
         }
     }
-
-    /// Generuje poprawny nagłówek RIFF WAVE dla wyjścia audio PCM 16-bit
-    pub fn create_wav_buffer(pcm_samples: &[i16], sample_rate: u32) -> Vec<u8> {
-        let channels: u16 = 1;
-        let bits_per_sample: u16 = 16;
-        let byte_rate = sample_rate * channels as u32 * (bits_per_sample as u32 / 8);
-        let block_align = channels * (bits_per_sample / 8);
-        let data_size = (pcm_samples.len() * 2) as u32;
-        let chunk_size = 36 + data_size;
-
-        let mut wav = Vec::with_capacity(44 + data_size as usize);
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&chunk_size.to_le_bytes());
-        wav.extend_from_slice(b"WAVE");
-        wav.extend_from_slice(b"fmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes());
-        wav.extend_from_slice(&1u16.to_le_bytes());
-        wav.extend_from_slice(&channels.to_le_bytes());
-        wav.extend_from_slice(&sample_rate.to_le_bytes());
-        wav.extend_from_slice(&byte_rate.to_le_bytes());
-        wav.extend_from_slice(&block_align.to_le_bytes());
-        wav.extend_from_slice(&bits_per_sample.to_le_bytes());
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&data_size.to_le_bytes());
-
-        for &sample in pcm_samples {
-            wav.extend_from_slice(&sample.to_le_bytes());
-        }
-
-        wav
-    }
 }
 
 impl TtsEngine for PocketTtsPlugin {
@@ -177,7 +137,7 @@ impl TtsEngine for PocketTtsPlugin {
                 filename
             );
 
-            let resp = PocketTtsResponse {
+            let resp = TtsAudioResponse {
                 format: "wav".to_string(),
                 sample_rate: self.config.sample_rate,
                 channels: 1,
@@ -214,7 +174,7 @@ impl TtsEngine for PocketTtsPlugin {
                     if let Ok(wav_bytes) = std::fs::read(&temp_wav) {
                         let _ = std::fs::remove_file(&temp_wav);
                         let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
-                        let resp = PocketTtsResponse {
+                        let resp = TtsAudioResponse {
                             format: "wav".to_string(),
                             sample_rate: self.config.sample_rate,
                             channels: 1,
@@ -235,7 +195,7 @@ impl TtsEngine for PocketTtsPlugin {
             filename
         );
 
-        let resp = PocketTtsResponse {
+        let resp = TtsAudioResponse {
             format: "wav".to_string(),
             sample_rate: self.config.sample_rate,
             channels: 1,
@@ -293,9 +253,16 @@ mod tests {
     #[test]
     fn test_create_wav_buffer_at_24khz() {
         let samples = vec![100i16, 200, 300, 400];
-        let wav = PocketTtsPlugin::create_wav_buffer(&samples, 24000);
+        let wav = create_wav_pcm16_mono(&samples, 24000);
         assert_eq!(wav.len(), 44 + samples.len() * 2);
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
+    }
+
+    #[test]
+    fn test_pocket_empty_text_error() {
+        let plugin = PocketTtsPlugin::new();
+        let res = plugin.synthesize(RStr::from("   "), RStr::from("en"), RStr::from(""));
+        assert!(res.is_err());
     }
 }

@@ -7,7 +7,7 @@ use abi_stable::{
 };
 use base64::Engine;
 use ocr_translator_sdk::*;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::path::PathBuf;
 
 #[derive(Default, Deserialize, Clone)]
@@ -31,16 +31,6 @@ fn default_speed() -> f32 {
     1.0
 }
 
-#[derive(Serialize, Deserialize, Debug)]
-pub struct TtsAudioResponse {
-    pub format: String,
-    pub sample_rate: u32,
-    pub channels: u16,
-    pub audio_base64: String,
-    #[serde(default)]
-    pub message: Option<String>,
-}
-
 pub struct PiperTtsPlugin {
     config: PiperConfig,
 }
@@ -57,6 +47,7 @@ impl PiperTtsPlugin {
             config: PiperConfig {
                 voice: default_voice(),
                 piper_models_dir: String::new(),
+                device: String::new(),
                 speed: 1.0,
             },
         }
@@ -101,37 +92,6 @@ impl PiperTtsPlugin {
         let onnx_path = dir.join(format!("{}.onnx", voice_name));
         let json_path = dir.join(format!("{}.onnx.json", voice_name));
         (onnx_path, json_path)
-    }
-
-    /// Generuje poprawny nagłówek RIFF WAVE dla danych PCM 16-bit
-    pub fn create_wav_buffer(pcm_samples: &[i16], sample_rate: u32) -> Vec<u8> {
-        let channels: u16 = 1;
-        let bits_per_sample: u16 = 16;
-        let byte_rate = sample_rate * channels as u32 * (bits_per_sample as u32 / 8);
-        let block_align = channels * (bits_per_sample / 8);
-        let data_size = (pcm_samples.len() * 2) as u32;
-        let chunk_size = 36 + data_size;
-
-        let mut wav = Vec::with_capacity(44 + data_size as usize);
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&chunk_size.to_le_bytes());
-        wav.extend_from_slice(b"WAVE");
-        wav.extend_from_slice(b"fmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes()); // subchunk1 size (16 for PCM)
-        wav.extend_from_slice(&1u16.to_le_bytes());  // audio format (1 = PCM)
-        wav.extend_from_slice(&channels.to_le_bytes());
-        wav.extend_from_slice(&sample_rate.to_le_bytes());
-        wav.extend_from_slice(&byte_rate.to_le_bytes());
-        wav.extend_from_slice(&block_align.to_le_bytes());
-        wav.extend_from_slice(&bits_per_sample.to_le_bytes());
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&data_size.to_le_bytes());
-
-        for &sample in pcm_samples {
-            wav.extend_from_slice(&sample.to_le_bytes());
-        }
-
-        wav
     }
 }
 
@@ -316,7 +276,7 @@ mod tests {
     #[test]
     fn test_create_wav_buffer_valid_riff_header() {
         let samples = vec![0i16, 1000, -1000, 500, -500];
-        let wav = PiperTtsPlugin::create_wav_buffer(&samples, 22050);
+        let wav = create_wav_pcm16_mono(&samples, 22050);
 
         // Nagłówek WAV to dokładnie 44 bajty
         assert_eq!(wav.len(), 44 + samples.len() * 2);
@@ -349,5 +309,12 @@ mod tests {
         let resp: TtsAudioResponse = serde_json::from_str(&json_str).unwrap();
         assert!(!resp.audio_base64.is_empty(), "Audio base64 should not be empty, message: {:?}", resp.message);
         assert_eq!(resp.format, "wav");
+    }
+
+    #[test]
+    fn test_piper_empty_text_error() {
+        let plugin = PiperTtsPlugin::new();
+        let res = plugin.synthesize(RStr::from("   "), RStr::from("pl"), RStr::from(""));
+        assert!(res.is_err());
     }
 }

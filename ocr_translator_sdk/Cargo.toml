@@ -10,8 +10,16 @@ abi_stable = "0.11.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 reqwest = { version = "0.12", features = ["blocking", "json", "multipart"], optional = true }
+base64 = { version = "0.22", optional = true }
+dirs = { version = "6.0", optional = true }
+futures-util = { version = "0.3", optional = true }
+tokio = { version = "1", features = ["full"], optional = true }
+tokio-tungstenite = { version = "0.24", optional = true }
 
 [features]
 default = []
 whisper_client = ["dep:reqwest"]
 llm_client = ["dep:reqwest"]
+tts_client = ["dep:reqwest", "dep:base64"]
+cactus = ["dep:dirs"]
+cdp_browser = ["dep:reqwest", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]

@@ -5,11 +5,9 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, ROk, ROption, RResult, RStr, RString},
 };
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::time::Duration;
 
 #[derive(Default, Deserialize, Clone)]
@@ -34,16 +32,6 @@ fn default_voice() -> String {
 
 fn default_speed() -> f32 {
     1.0
-}
-
-#[derive(Serialize, Deserialize, Debug)]
-pub struct TtsAudioResponse {
-    pub format: String,
-    pub sample_rate: u32,
-    pub channels: u16,
-    pub audio_base64: String,
-    #[serde(default)]
-    pub message: Option<String>,
 }
 
 pub struct OpenAiTtsPlugin {
@@ -122,57 +110,20 @@ impl TtsEngine for OpenAiTtsPlugin {
             "tts-1"
         };
 
-        let request_payload = serde_json::json!({
-            "model": model_to_use,
-            "input": trimmed_text,
-            "voice": voice_to_use,
-            "response_format": "mp3",
-            "speed": self.config.speed.clamp(0.25, 4.0),
-        });
-
-        let response = match self
-            .client
-            .post("https://api.openai.com/v1/audio/speech")
-            .header("Authorization", format!("Bearer {}", api_key))
-            .header("Content-Type", "application/json")
-            .json(&request_payload)
-            .send()
-        {
-            Ok(resp) => resp,
-            Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::ConnectionRefused,
-                    format!("Błąd połączenia z OpenAI TTS: {}", e),
-                )));
-            }
-        };
-
-        let status = response.status();
-        if !status.is_success() {
-            let err_body = response.text().unwrap_or_default();
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("OpenAI TTS zwróciło błąd (HTTP {}): {}", status, err_body),
-            )));
-        }
-
-        let bytes = match response.bytes() {
-            Ok(b) => b,
-            Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    format!("Błąd pobierania audio z OpenAI TTS: {}", e),
-                )));
-            }
-        };
-
-        let b64 = STANDARD.encode(&bytes);
-        let resp = TtsAudioResponse {
-            audio_base64: b64,
-            format: "mp3".to_string(),
-            sample_rate: 24000,
-            channels: 1,
-            message: None,
+        let resp = match execute_openai_tts(
+            &self.client,
+            OpenAiTtsRequest {
+                endpoint: "https://api.openai.com/v1/audio/speech",
+                api_key: Some(api_key),
+                model: model_to_use,
+                text: trimmed_text,
+                voice: voice_to_use,
+                speed: self.config.speed,
+                provider_label: "OpenAI TTS",
+            },
+        ) {
+            Ok(r) => r,
+            Err(e) => return RResult::RErr(RBoxError::new(e)),
         };
 
         let json = serde_json::to_string(&resp).unwrap_or_default();
@@ -219,5 +170,16 @@ mod tests {
         assert_eq!(plugin.config.openai_model, "tts-1-hd");
         assert_eq!(plugin.config.openai_voice, "nova");
         assert_eq!(plugin.config.speed, 1.2);
+    }
+
+    #[test]
+    fn test_openai_tts_empty_text_and_missing_key_errors() {
+        let plugin = OpenAiTtsPlugin::new();
+        assert!(plugin
+            .synthesize(RStr::from("   "), RStr::from("en"), RStr::from("alloy"))
+            .is_err());
+        assert!(plugin
+            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("alloy"))
+            .is_err());
     }
 }

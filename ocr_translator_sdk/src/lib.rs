@@ -2,13 +2,26 @@
 #![allow(non_local_definitions)]
 
 pub mod languages;
+pub mod ocr_types;
 pub mod protocols;
+pub mod tts;
 pub mod whisper;
+#[cfg(feature = "cactus")]
+pub mod cactus;
+#[cfg(feature = "cdp_browser")]
+pub mod cdp;
 pub use languages::{
     normalize_canonical_code, to_baidu_ocr_code, to_bcp47_code, to_deepl_source, to_deepl_target,
     to_english_name, to_google_code, to_tesseract_code,
 };
+pub use ocr_types::{
+    quad_points_to_rect, rgba_to_rgb_white_bg_bytes, DetectedLine, DetectedWord,
+    OcrStructuredResult,
+};
 pub use protocols::*;
+pub use tts::{build_openai_tts_payload, create_wav_pcm16_mono, TtsAudioResponse};
+#[cfg(feature = "tts_client")]
+pub use tts::{execute_openai_tts, OpenAiTtsRequest};
 pub use whisper::{audio_mime_type, to_whisper_lang};
 #[cfg(feature = "whisper_client")]
 pub use whisper::execute_whisper_transcription;

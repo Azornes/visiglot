@@ -1,13 +1,8 @@
-use futures_util::{SinkExt, StreamExt};
+use ocr_translator_sdk::cdp::{self, CdpTarget};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use serde_json::Value;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use tokio_tungstenite::connect_async;
-use tokio_tungstenite::tungstenite::Message;
-
-static MSG_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrokWebStatus {
@@ -20,99 +15,12 @@ pub struct GrokWebStatus {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[allow(dead_code)]
-struct CdpTarget {
-    id: String,
-    title: Option<String>,
-    #[serde(rename = "type")]
-    target_type: String,
-    url: String,
-    #[serde(rename = "webSocketDebuggerUrl")]
-    websocket_debugger_url: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct CdpResponse {
-    id: u64,
-    result: Option<Value>,
-    error: Option<Value>,
-}
-
 pub struct CdpBrowserManager;
 
 impl CdpBrowserManager {
     /// Wykrywa dostępną ścieżkę do przeglądarki Chrome, Edge, Brave lub własnej
     pub fn detect_browser_path(browser_type: &str, custom_path: &str) -> Option<PathBuf> {
-        if !custom_path.trim().is_empty() {
-            let p = PathBuf::from(custom_path.trim());
-            if p.exists() {
-                return Some(p);
-            }
-        }
-
-        let btype = browser_type.to_lowercase();
-
-        // 1. Google Chrome
-        if btype == "chrome" || btype == "auto" {
-            let chrome_candidates = [
-                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-            ];
-            for c in &chrome_candidates {
-                let p = Path::new(c);
-                if p.exists() {
-                    return Some(p.to_path_buf());
-                }
-            }
-            if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-                let p = PathBuf::from(local_app_data).join(r"Google\Chrome\Application\chrome.exe");
-                if p.exists() {
-                    return Some(p);
-                }
-            }
-        }
-
-        // 2. Microsoft Edge (obecny domyślnie na każdym Windows 10/11)
-        if btype == "edge" || btype == "auto" {
-            let edge_candidates = [
-                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-                r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-            ];
-            for c in &edge_candidates {
-                let p = Path::new(c);
-                if p.exists() {
-                    return Some(p.to_path_buf());
-                }
-            }
-            if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-                let p = PathBuf::from(local_app_data).join(r"Microsoft\Edge\Application\msedge.exe");
-                if p.exists() {
-                    return Some(p);
-                }
-            }
-        }
-
-        // 3. Brave Browser
-        if btype == "brave" || btype == "auto" {
-            let brave_candidates = [
-                r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-            ];
-            for c in &brave_candidates {
-                let p = Path::new(c);
-                if p.exists() {
-                    return Some(p.to_path_buf());
-                }
-            }
-            if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-                let p = PathBuf::from(local_app_data).join(r"BraveSoftware\Brave-Browser\Application\brave.exe");
-                if p.exists() {
-                    return Some(p);
-                }
-            }
-        }
-
-        None
+        cdp::detect_browser_path(browser_type, custom_path)
     }
 
     /// Pobiera dedykowany katalog profilu dla Grok Web
@@ -133,16 +41,7 @@ impl CdpBrowserManager {
 
     /// Sprawdza czy port debugowania Chrome nasłuchuje
     pub async fn is_port_open(port: u16) -> bool {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_millis(700))
-            .build();
-
-        if let Ok(client) = client {
-            let url = format!("http://127.0.0.1:{}/json/version", port);
-            client.get(&url).send().await.is_ok()
-        } else {
-            false
-        }
+        cdp::is_port_open(port, 700).await
     }
 
     /// Uruchamia przeglądarkę z portem debugowania i profilem jeśli jeszcze nie działa
@@ -191,13 +90,9 @@ impl CdpBrowserManager {
             .map_err(|e| format!("Błąd uruchamiania przeglądarki {:?}: {}", browser_exe, e))?;
 
         // Czekaj na otwarcie portu max 10 sekund
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(10) {
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            if Self::is_port_open(port).await {
-                log::info!("[CDP] Przeglądarka pomyślnie uruchomiona i nasłuchuje na porcie {}", port);
-                return Ok(browser_exe);
-            }
+        if cdp::wait_for_cdp_port(port, Duration::from_secs(10), Duration::from_millis(300)).await {
+            log::info!("[CDP] Przeglądarka pomyślnie uruchomiona i nasłuchuje na porcie {}", port);
+            return Ok(browser_exe);
         }
 
         Err(format!("Przeglądarka została uruchomiona, ale port {} nie odpowiada po 10 sekundach", port))
@@ -261,58 +156,7 @@ impl CdpBrowserManager {
 
     /// Ewaluuje kod JavaScript na stronie przez protokół CDP WebSocket
     pub async fn evaluate_js(ws_url: &str, js_code: &str) -> Result<Value, String> {
-        let (mut ws_stream, _) = connect_async(ws_url)
-            .await
-            .map_err(|e| format!("Błąd połączenia WebSocket z CDP ({}): {}", ws_url, e))?;
-
-        let req_id = MSG_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let payload = json!({
-            "id": req_id,
-            "method": "Runtime.evaluate",
-            "params": {
-                "expression": js_code,
-                "returnByValue": true,
-                "awaitPromise": true
-            }
-        });
-
-        let msg = Message::Text(payload.to_string());
-        ws_stream
-            .send(msg)
-            .await
-            .map_err(|e| format!("Błąd wysyłania komendy CDP: {}", e))?;
-
-        let timeout = Duration::from_secs(15);
-        let start = Instant::now();
-
-        while start.elapsed() < timeout {
-            if let Ok(Some(msg)) = tokio::time::timeout(Duration::from_secs(3), ws_stream.next()).await {
-                match msg {
-                    Ok(Message::Text(txt)) => {
-                        if let Ok(resp) = serde_json::from_str::<CdpResponse>(&txt) {
-                            if resp.id == req_id {
-                                if let Some(err) = resp.error {
-                                    return Err(format!("Błąd CDP: {}", err));
-                                }
-                                if let Some(res) = resp.result {
-                                    if let Some(exc) = res.get("exceptionDetails") {
-                                        return Err(format!("Wyjątek JS: {}", exc));
-                                    }
-                                    let val = res.get("result").and_then(|r| r.get("value")).cloned().unwrap_or(Value::Null);
-                                    return Ok(val);
-                                }
-                                return Ok(Value::Null);
-                            }
-                        }
-                    }
-                    Ok(Message::Close(_)) => break,
-                    Err(e) => return Err(format!("Błąd odczytu WebSocket CDP: {}", e)),
-                    _ => {}
-                }
-            }
-        }
-
-        Err("Timeout oczekiwania na odpowiedź CDP".to_string())
+        cdp::evaluate_js(ws_url, js_code, Duration::from_secs(15)).await
     }
 
     /// Sprawdza stan Groka w przeglądarce
@@ -606,5 +450,36 @@ impl CdpBrowserManager {
         } else {
             trimmed.to_string()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_detect_browser_path_custom_file_and_profile_dir() {
+        let tmp = std::env::temp_dir().join(format!("grok_cdp_test_{}.exe", std::process::id()));
+        std::fs::write(&tmp, b"stub").unwrap();
+        let detected = CdpBrowserManager::detect_browser_path("chrome", &tmp.to_string_lossy());
+        assert_eq!(detected, Some(tmp.clone()));
+        let _ = std::fs::remove_file(&tmp);
+
+        let profile_dir = CdpBrowserManager::get_profile_dir();
+        let normalized = profile_dir.to_string_lossy().replace('\\', "/");
+        assert!(
+            normalized.ends_with("ocr-subtitle-translator/browser_profiles/grok")
+                || normalized.ends_with("grok_chrome_profile"),
+            "Unexpected profile path: {}",
+            normalized
+        );
+    }
+
+    #[tokio::test]
+    async fn test_is_port_open_returns_false_on_closed_port() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let unused_port = listener.local_addr().unwrap().port();
+        drop(listener);
+        assert!(!CdpBrowserManager::is_port_open(unused_port).await);
     }
 }
