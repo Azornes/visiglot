@@ -3527,7 +3527,6 @@ export function resolveBlockTranslation(block: GroundTruthBlock, translatorId: s
     block.translations[profile.id] ||
     block.translations[translatorId] ||
     block.translations.GoogleFree ||
-    block.translations.fallback ||
     Object.values(block.translations)[0] ||
     block.sourceText
   );

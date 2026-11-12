@@ -746,51 +746,6 @@ pub async fn fetch_marketplace_plugins(
         }
     }
 
-    if remote_plugins_raw.is_empty() {
-        remote_plugins_raw = vec![
-            serde_json::json!({
-                "id": "deepl_web",
-                "name": "DeepL Web Translator",
-                "version": "1.0.0",
-                "author": "Visiglot Community",
-                "category": "translator",
-                "description": "Darmowe tłumaczenie przez DeepL Web bez konieczności rejestracji klucza API",
-                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/translators/deepl_web/manifest.json",
-                "iconUrl": null
-            }),
-            serde_json::json!({
-                "id": "google_web",
-                "name": "Google Translate Web",
-                "version": "1.0.0",
-                "author": "Visiglot Community",
-                "category": "translator",
-                "description": "Szybki translator Google Web Scraper ze wsparciem dla 100+ języków",
-                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/translators/google_web/manifest.json",
-                "iconUrl": null
-            }),
-            serde_json::json!({
-                "id": "reverso_web",
-                "name": "Reverso Context Translator",
-                "version": "1.0.0",
-                "author": "Visiglot Community",
-                "category": "translator",
-                "description": "Tłumaczenie fraz i zdań z uwzględnieniem kontekstu kulturowego Reverso",
-                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/translators/reverso_web/manifest.json",
-                "iconUrl": null
-            }),
-            serde_json::json!({
-                "id": "ocr_space_free",
-                "name": "OCR.Space Cloud Engine",
-                "version": "1.0.0",
-                "author": "Visiglot Community",
-                "category": "ocr",
-                "description": "Chmurowy silnik OCR.Space z darmowym dostępem do API OCR",
-                "manifestUri": "https://raw.githubusercontent.com/visiglot/community-plugins/main/ocr/ocr_space_free/manifest.json",
-                "iconUrl": null
-            }),
-        ];
-    }
-
     let installed_translators = crate::translation::dynamic::get_manager().list();
     let installed_ocr = crate::ocr::dynamic::get_dynamic_ocr_engines();
 
