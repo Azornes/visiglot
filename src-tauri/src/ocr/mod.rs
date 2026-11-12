@@ -3,11 +3,16 @@ pub mod color_analysis;
 pub mod dynamic;
 pub mod layout_engine;
 pub mod native_plugin;
+pub mod tool_detection;
 pub mod trait_def;
 
 pub use cleaner::clean_ocr_text;
 pub use dynamic::{DynamicExtensionInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use native_plugin::NativePluginOcr;
+pub use tool_detection::{
+    detect_capture2text_exe_from_config, detect_tesseract_exe_from_config, find_capture2text_exe,
+    find_tesseract_exe,
+};
 pub use trait_def::{
     BlockKind, ColorSpan, DetectedLine, DetectedWord, HorizontalAlign, OcrProvider,
     OcrStructuredResult, OverflowAxis, Rect, TextColorProfile,
@@ -154,72 +159,24 @@ impl OcrEngineManager {
             }
         }
 
-        if ocr.capture2text_exe_path.trim().is_empty() {
-            for candidate in [
-                "src-tauri/models/capture2text/Capture2Text_CLI.exe",
-                "models/capture2text/Capture2Text_CLI.exe",
-                "../models/capture2text/Capture2Text_CLI.exe",
-            ] {
-                if std::path::Path::new(candidate).is_file() {
-                    ocr.capture2text_exe_path = candidate.to_string();
-                    break;
-                }
-            }
-            if ocr.capture2text_exe_path.trim().is_empty()
-                && let Some(local_data) = dirs::data_local_dir()
-            {
-                let p = local_data
-                    .join("visiglot")
-                    .join("models")
-                    .join("capture2text")
-                    .join("Capture2Text_CLI.exe");
-                if p.is_file() {
-                    ocr.capture2text_exe_path = p.to_string_lossy().to_string();
-                }
-            }
+        if ocr.capture2text_exe_path.trim().is_empty()
+            && let Some(p) = tool_detection::find_capture2text_exe(
+                std::path::Path::new("models/capture2text"),
+                Some(app_settings),
+                false,
+            )
+        {
+            ocr.capture2text_exe_path = p.to_string_lossy().to_string();
         }
 
-        if ocr.tesseract_exe_path.trim().is_empty() {
-            let candidates = [
-                std::path::PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
-                std::path::PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
-                std::path::PathBuf::from("models/tesseract/tesseract.exe"),
-                std::path::PathBuf::from("models/tesseract/bin/tesseract.exe"),
-                std::path::PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
-                std::path::PathBuf::from("src-tauri/models/tesseract/bin/tesseract.exe"),
-                std::path::PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
-            ];
-            for c in &candidates {
-                if c.is_file() {
-                    ocr.tesseract_exe_path = c.to_string_lossy().to_string();
-                    break;
-                }
-            }
-            if ocr.tesseract_exe_path.trim().is_empty()
-                && let Some(local_data) = dirs::data_local_dir()
-            {
-                for sub in [
-                    local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"),
-                    local_data.join("Tesseract-OCR").join("tesseract.exe"),
-                    local_data.join("visiglot").join("models").join("tesseract").join("tesseract.exe"),
-                ] {
-                    if sub.is_file() {
-                        ocr.tesseract_exe_path = sub.to_string_lossy().to_string();
-                        break;
-                    }
-                }
-            }
-            if ocr.tesseract_exe_path.trim().is_empty()
-                && let Ok(path_var) = std::env::var("PATH")
-            {
-                for dir in std::env::split_paths(&path_var) {
-                    let candidate = dir.join("tesseract.exe");
-                    if candidate.is_file() {
-                        ocr.tesseract_exe_path = candidate.to_string_lossy().to_string();
-                        break;
-                    }
-                }
-            }
+        if ocr.tesseract_exe_path.trim().is_empty()
+            && let Some(p) = tool_detection::find_tesseract_exe(
+                std::path::Path::new("models/tesseract"),
+                Some(app_settings),
+                false,
+            )
+        {
+            ocr.tesseract_exe_path = p.to_string_lossy().to_string();
         }
 
         ocr

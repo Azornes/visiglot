@@ -69,7 +69,7 @@ impl OcrProvider for NativePluginOcr {
                 }
                 serde_json::from_str::<TessCfg>(&self.config_json)
                     .ok()
-                    .and_then(|cfg| crate::commands::model_commands::detect_tesseract_exe_from_config(&cfg.tesseract_exe_path))
+                    .and_then(|cfg| crate::ocr::tool_detection::detect_tesseract_exe_from_config(&cfg.tesseract_exe_path))
                     .is_some()
             }
             "capture2text_ocr" | "capture2text" => {
@@ -80,7 +80,7 @@ impl OcrProvider for NativePluginOcr {
                 }
                 serde_json::from_str::<C2tCfg>(&self.config_json)
                     .ok()
-                    .and_then(|cfg| crate::commands::model_commands::detect_capture2text_exe_from_config(&cfg.capture2text_exe_path))
+                    .and_then(|cfg| crate::ocr::tool_detection::detect_capture2text_exe_from_config(&cfg.capture2text_exe_path))
                     .is_some()
             }
             "baidu_ocr" | "baidu" => {
