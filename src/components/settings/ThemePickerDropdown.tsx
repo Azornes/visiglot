@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { THEME_PRESETS, getPresetPalette, type ThemePresetId } from '../../utils/themeEngine';
+import { useDropdownPopover } from '../../hooks/useDropdownPopover';
 
 interface ThemePickerDropdownProps {
   currentPresetId: ThemePresetId;
@@ -13,32 +14,14 @@ export const ThemePickerDropdown: React.FC<ThemePickerDropdownProps> = ({
   onSelectPreset,
   currentMode,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [openUpwards, setOpenUpwards] = useState(false);
   const [search, setSearch] = useState('');
-  const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const handleClearSearch = useCallback(() => setSearch(''), []);
 
-  // Dynamic flip: open upwards if near bottom of screen
-  useEffect(() => {
-    if (!isOpen || !containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    if (spaceBelow < 340 && spaceAbove > spaceBelow) {
-      setOpenUpwards(true);
-    } else {
-      setOpenUpwards(false);
-    }
-  }, [isOpen]);
-
-  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
-  if (!isOpen && prevIsOpen) {
-    setPrevIsOpen(false);
-    setSearch('');
-  } else if (isOpen && !prevIsOpen) {
-    setPrevIsOpen(true);
-  }
+  const { isOpen, openUpwards, containerRef, close, toggle } = useDropdownPopover({
+    flipThreshold: 340,
+    onClose: handleClearSearch,
+  });
 
   // Auto-focus search input when opening
   useEffect(() => {
@@ -57,33 +40,6 @@ export const ThemePickerDropdown: React.FC<ThemePickerDropdownProps> = ({
       ? 'light'
       : 'dark');
 
-  // Close menu on outside click or Escape
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handlePointerDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        setSearch('');
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-        setSearch('');
-      }
-    };
-
-    window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
-
   const activePreset =
     THEME_PRESETS.find((p) => p.id === currentPresetId) || THEME_PRESETS[0];
   const activePalette = getPresetPalette(activePreset, mode);
@@ -100,8 +56,7 @@ export const ThemePickerDropdown: React.FC<ThemePickerDropdownProps> = ({
     if (e.key === 'Enter' && filteredPresets.length > 0) {
       e.preventDefault();
       onSelectPreset(filteredPresets[0].id);
-      setIsOpen(false);
-      setSearch('');
+      close();
     }
   };
 
@@ -113,7 +68,7 @@ export const ThemePickerDropdown: React.FC<ThemePickerDropdownProps> = ({
       {/* Trigger Button - ChatGPT Style with (Aa) Preview Badge */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={toggle}
         className="flex items-center gap-2 py-1.5 px-3 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--fg)] outline-none cursor-pointer transition-all shadow-2xs hover:bg-[var(--panel-hover)]"
         title="Wybierz motyw aplikacji"
         aria-haspopup="true"
@@ -197,8 +152,7 @@ export const ThemePickerDropdown: React.FC<ThemePickerDropdownProps> = ({
                     type="button"
                     onClick={() => {
                       onSelectPreset(preset.id);
-                      setIsOpen(false);
-                      setSearch('');
+                      close();
                     }}
                     className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-left ${
                       isSelected
