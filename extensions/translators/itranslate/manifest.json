@@ -17,5 +17,10 @@
   "weaknesses": [
     "Krytyczny błąd w napisach ASS: zamienia tag {\\\\an8} na ciąg ukośników {\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\..., a „ambush” tłumaczy jako „kamienicy”!",
     "Dosłowne kalki w RPG („Krytyczne strajki”, „Dandan”, „przyłączanie kluczy”) oraz brak tłumaczenia wielkich liter „WISHLIST ON STEAM”"
+  ],
+  "proTip": "Dobre, zwięzłe tłumaczenia krótkich fraz, elementów interfejsu i prostych dialogów.",
+  "recommendedUseCases": [
+    "dark_ui_buttons",
+    "subtitles_srt_ass"
   ]
 }

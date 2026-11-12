@@ -16,5 +16,9 @@
   ],
   "weaknesses": [
     "Wymaga domowego IP na PC"
+  ],
+  "proTip": "Bardzo wysoka precyzja dla języka chińskiego uproszczonego i terminologii internetowej/manhua.",
+  "recommendedUseCases": [
+    "manhua_zh"
   ]
 }

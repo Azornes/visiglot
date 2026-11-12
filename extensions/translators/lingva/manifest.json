@@ -28,5 +28,9 @@
   ],
   "weaknesses": [
     "Zależność od dostępności publicznych instancji Lingva"
+  ],
+  "recommendedUseCases": [
+    "subtitles_srt_ass",
+    "dark_ui_buttons"
   ]
 }

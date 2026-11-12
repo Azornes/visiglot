@@ -16,5 +16,9 @@
   ],
   "weaknesses": [
     "Blokada WAF dla IP centrum danych — przetestuj na swoim PC"
+  ],
+  "recommendedUseCases": [
+    "manhua_zh",
+    "rpg_items_tech"
   ]
 }
