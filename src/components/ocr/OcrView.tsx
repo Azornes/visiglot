@@ -634,13 +634,9 @@ export const OcrView = ({
 
   const activeEngineHasCaptcha = useMemo(() => {
     if (isMultiOcr) {
-      return selectedMultiOcrEngines.some((id) => {
-        const c = canonicalizeOcrId(id);
-        return c === 'google_free' || c === 'google_vision_free';
-      });
+      return selectedMultiOcrEngines.some((id) => canonicalizeOcrId(id) === 'google_free');
     }
-    const c = canonicalizeOcrId(activeSingleOcrEngine);
-    return c === 'google_free' || c === 'google_vision_free';
+    return canonicalizeOcrId(activeSingleOcrEngine) === 'google_free';
   }, [isMultiOcr, selectedMultiOcrEngines, activeSingleOcrEngine]);
 
   // Fallback if currently active single engine is hidden by filter or invalid/internal

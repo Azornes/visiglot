@@ -198,7 +198,7 @@ fn default_grok_web_url() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslationSettings {
-    pub active_provider: String, // "GoogleFree", "DeepL", "OpenAI", "EdgeGPT", "Grok", "GrokWeb", "Bing", "MyMemory", "Reverso", "Disabled"
+    pub active_provider: String, // Active translation provider ID (e.g. "GoogleFree", "DeepL", or dynamic ID)
     pub source_language: String,
     pub target_language: String,
     pub results_to_clipboard: bool,
