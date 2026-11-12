@@ -127,6 +127,220 @@ pub fn execute_openai_tts(
     })
 }
 
+#[cfg(feature = "tts_client")]
+use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
+#[cfg(feature = "tts_client")]
+use crate::TtsEngine;
+#[cfg(feature = "tts_client")]
+use std::time::Duration;
+
+fn default_tts_model() -> String {
+    "tts-1".to_string()
+}
+
+fn default_tts_voice() -> String {
+    "alloy".to_string()
+}
+
+fn default_custom_tts_model() -> String {
+    "kokoro".to_string()
+}
+
+fn default_tts_speed() -> f32 {
+    1.0
+}
+
+#[cfg(feature = "tts_client")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HttpTtsProviderKind {
+    OpenAi,
+    Custom,
+}
+
+#[cfg(feature = "tts_client")]
+#[derive(Clone, Debug, Deserialize)]
+pub struct HttpTtsEngineConfig {
+    #[serde(default)]
+    pub openai_api_key: String,
+    #[serde(default = "default_tts_model")]
+    pub openai_model: String,
+    #[serde(default = "default_tts_voice")]
+    pub openai_voice: String,
+    #[serde(default)]
+    pub custom_endpoint: String,
+    #[serde(default = "default_custom_tts_model")]
+    pub custom_model: String,
+    #[serde(default = "default_tts_speed")]
+    pub speed: f32,
+}
+
+#[cfg(feature = "tts_client")]
+impl Default for HttpTtsEngineConfig {
+    fn default() -> Self {
+        Self {
+            openai_api_key: String::new(),
+            openai_model: default_tts_model(),
+            openai_voice: default_tts_voice(),
+            custom_endpoint: String::new(),
+            custom_model: default_custom_tts_model(),
+            speed: default_tts_speed(),
+        }
+    }
+}
+
+#[cfg(feature = "tts_client")]
+pub struct GenericHttpTtsEngine {
+    client: reqwest::blocking::Client,
+    config: HttpTtsEngineConfig,
+    kind: HttpTtsProviderKind,
+}
+
+#[cfg(feature = "tts_client")]
+impl Default for GenericHttpTtsEngine {
+    fn default() -> Self {
+        Self::new(HttpTtsProviderKind::OpenAi)
+    }
+}
+
+#[cfg(feature = "tts_client")]
+impl GenericHttpTtsEngine {
+    pub fn new(kind: HttpTtsProviderKind) -> Self {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| reqwest::blocking::Client::new());
+
+        Self {
+            client,
+            config: HttpTtsEngineConfig::default(),
+            kind,
+        }
+    }
+
+    pub fn openai() -> Self {
+        Self::new(HttpTtsProviderKind::OpenAi)
+    }
+
+    pub fn custom() -> Self {
+        Self::new(HttpTtsProviderKind::Custom)
+    }
+
+    pub fn config(&self) -> &HttpTtsEngineConfig {
+        &self.config
+    }
+
+    pub fn kind(&self) -> HttpTtsProviderKind {
+        self.kind
+    }
+}
+
+#[cfg(feature = "tts_client")]
+impl TtsEngine for GenericHttpTtsEngine {
+    fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
+        if !config_json.is_empty() {
+            if let Ok(cfg) = serde_json::from_str::<HttpTtsEngineConfig>(config_json.as_str()) {
+                self.config = cfg;
+            }
+        }
+        ROk(())
+    }
+
+    fn synthesize(
+        &self,
+        text: RStr<'_>,
+        _lang: RStr<'_>,
+        voice: RStr<'_>,
+    ) -> RResult<RString, RBoxError> {
+        let trimmed_text = text.as_str().trim();
+        if trimmed_text.is_empty() {
+            return RResult::RErr(RBoxError::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Tekst do syntezy jest pusty",
+            )));
+        }
+
+        let (endpoint, api_key, model_to_use, voice_to_use, provider_label) = match self.kind {
+            HttpTtsProviderKind::OpenAi => {
+                let key = self.config.openai_api_key.trim();
+                if key.is_empty() {
+                    return RResult::RErr(RBoxError::new(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "Brak klucza API dla OpenAI TTS w konfiguracji",
+                    )));
+                }
+
+                let voice_val = if !voice.as_str().trim().is_empty() && voice.as_str() != "default" {
+                    voice.as_str().trim()
+                } else if !self.config.openai_voice.trim().is_empty() {
+                    self.config.openai_voice.trim()
+                } else {
+                    "alloy"
+                };
+
+                let model_val = if !self.config.openai_model.trim().is_empty() {
+                    self.config.openai_model.trim()
+                } else {
+                    "tts-1"
+                };
+
+                (
+                    "https://api.openai.com/v1/audio/speech",
+                    Some(key),
+                    model_val,
+                    voice_val,
+                    "OpenAI TTS",
+                )
+            }
+            HttpTtsProviderKind::Custom => {
+                let ep = if !self.config.custom_endpoint.trim().is_empty() {
+                    self.config.custom_endpoint.trim()
+                } else {
+                    "http://localhost:8880/v1/audio/speech"
+                };
+
+                let voice_val = if !voice.as_str().trim().is_empty() && voice.as_str() != "default" {
+                    voice.as_str().trim()
+                } else {
+                    "alloy"
+                };
+
+                let model_val = if !self.config.custom_model.trim().is_empty() {
+                    self.config.custom_model.trim()
+                } else {
+                    "kokoro"
+                };
+
+                let key = if !self.config.openai_api_key.trim().is_empty() {
+                    Some(self.config.openai_api_key.trim())
+                } else {
+                    None
+                };
+
+                (ep, key, model_val, voice_val, "Serwer TTS")
+            }
+        };
+
+        let resp = match execute_openai_tts(
+            &self.client,
+            OpenAiTtsRequest {
+                endpoint,
+                api_key,
+                model: model_to_use,
+                text: trimmed_text,
+                voice: voice_to_use,
+                speed: self.config.speed,
+                provider_label,
+            },
+        ) {
+            Ok(r) => r,
+            Err(e) => return RResult::RErr(RBoxError::new(e)),
+        };
+
+        let json = serde_json::to_string(&resp).unwrap_or_default();
+        ROk(RString::from(json))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,5 +364,35 @@ mod tests {
         let high = build_openai_tts_payload("tts-1", "hi", "alloy", 10.0);
         assert_eq!(high["speed"], 4.0);
         assert_eq!(high["response_format"], "mp3");
+    }
+
+    #[cfg(feature = "tts_client")]
+    #[test]
+    fn test_generic_http_tts_engine_validation() {
+        let mut openai_engine = GenericHttpTtsEngine::openai();
+        assert_eq!(openai_engine.kind(), HttpTtsProviderKind::OpenAi);
+        // Empty text error
+        let empty_err = openai_engine.synthesize(RStr::from("   "), RStr::from("en"), RStr::from("alloy"));
+        assert!(empty_err.is_err());
+        assert!(empty_err.unwrap_err().to_string().contains("Tekst do syntezy jest pusty"));
+
+        // Missing API key error
+        let no_key_err = openai_engine.synthesize(RStr::from("Hello world"), RStr::from("en"), RStr::from("alloy"));
+        assert!(no_key_err.is_err());
+        assert!(no_key_err.unwrap_err().to_string().contains("Brak klucza API dla OpenAI TTS w konfiguracji"));
+
+        let cfg = r#"{"openai_api_key":"sk-tts-test","openai_model":"tts-1-hd","openai_voice":"echo","speed":1.2}"#;
+        assert!(openai_engine.init(RStr::from(cfg)).is_ok());
+        assert_eq!(openai_engine.config().openai_api_key, "sk-tts-test");
+        assert_eq!(openai_engine.config().openai_model, "tts-1-hd");
+        assert_eq!(openai_engine.config().openai_voice, "echo");
+        assert_eq!(openai_engine.config().speed, 1.2);
+
+        let mut custom_engine = GenericHttpTtsEngine::custom();
+        assert_eq!(custom_engine.kind(), HttpTtsProviderKind::Custom);
+        let custom_cfg = r#"{"custom_endpoint":"http://localhost:9000/v1/audio/speech","custom_model":"my-kokoro"}"#;
+        assert!(custom_engine.init(RStr::from(custom_cfg)).is_ok());
+        assert_eq!(custom_engine.config().custom_endpoint, "http://localhost:9000/v1/audio/speech");
+        assert_eq!(custom_engine.config().custom_model, "my-kokoro");
     }
 }
