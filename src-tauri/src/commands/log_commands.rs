@@ -35,22 +35,7 @@ pub async fn log_client_message(
 #[tauri::command]
 pub async fn open_logs_folder(app: tauri::AppHandle) -> Result<String, String> {
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
-
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("explorer.exe")
-            .arg(&log_dir)
-            .spawn()
-            .map_err(|e| format!("Nie udało się uruchomić Eksploratora Windows: {}", e))?;
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        // For non-windows platforms, fallback to open
-        let _ = open::that(&log_dir).map_err(|e| e.to_string())?;
-    }
-
+    crate::commands::reveal_path_in_explorer(&log_dir)?;
     Ok(log_dir.to_string_lossy().to_string())
 }
 

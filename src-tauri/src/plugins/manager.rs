@@ -79,6 +79,18 @@ impl NativePluginManager {
         dirs
     }
 
+    /// Zwraca główny folder wtyczek do instalacji i przeglądania (np. `plugins/` lub `%LOCALAPPDATA%/visiglot/plugins`)
+    pub fn get_primary_plugin_dir() -> PathBuf {
+        if PathBuf::from("plugins").exists() {
+            PathBuf::from("plugins")
+        } else if PathBuf::from("../plugins").exists() {
+            PathBuf::from("../plugins")
+        } else {
+            let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+            base.join("visiglot").join("plugins")
+        }
+    }
+
     /// Skanuje foldery i ładuje wszystkie wykryte kompatybilne wtyczki .dll
     pub fn reload(&self) -> Vec<NativePluginInfo> {
         // 1. Automatyczna kompilacja źródeł (Auto-Build Loader) jeśli kompilator jest dostępny
@@ -472,6 +484,16 @@ mod tests {
 
         let procs = hook.list_processes();
         assert!(matches!(procs, abi_stable::std_types::RResult::ROk(_)), "Pobranie listy procesów powinno się powieść");
+    }
+
+    #[test]
+    fn test_get_primary_plugin_dir() {
+        let dir = NativePluginManager::get_primary_plugin_dir();
+        assert!(
+            dir.ends_with("plugins"),
+            "Główny folder wtyczek powinien kończyć się na 'plugins', otrzymano: {:?}",
+            dir
+        );
     }
 }
 
