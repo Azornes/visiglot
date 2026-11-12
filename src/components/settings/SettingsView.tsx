@@ -48,10 +48,11 @@ import {
   Star,
   Package,
 } from 'lucide-react';
-import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, ModelStatus, ModelDownloadProgress, PluginTestResult, PluginConfigField } from '../../types';
+import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, PluginTestResult, PluginConfigField } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
+import { useModelDownloader } from '../../hooks/useModelDownloader';
 import { listen } from '@tauri-apps/api/event';
 import {
   getAudioInputDevices,
@@ -2252,47 +2253,30 @@ export const SettingsView = ({
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   // Model Downloader State
-  const [modelStatuses, setModelStatuses] = useState<Record<string, ModelStatus | null>>({});
-  const [modelDownloading, setModelDownloading] = useState<Record<string, boolean>>({});
-  const [modelProgresses, setModelProgresses] = useState<Record<string, ModelDownloadProgress | null>>({});
   const [modelDownloadFeedback, setModelDownloadFeedback] = useState<
     Record<string, { type: 'success' | 'error'; title: string; message: string } | null>
   >({});
 
-  const checkModelStatus = useCallback(async (engine: string, modelId: string) => {
-    try {
-      const status = await api.checkModelStatus(engine, modelId);
-      setModelStatuses((prev) => ({ ...prev, [`${engine}:${modelId}`]: status }));
-      return status;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const handleDownloadModel = useCallback(async (engine: string, modelId: string) => {
-    const key = `${engine}:${modelId}`;
-    setModelDownloading((prev) => ({ ...prev, [key]: true }));
-    setModelDownloadFeedback((prev) => ({ ...prev, [key]: null }));
-    setModelProgresses((prev) => ({
-      ...prev,
-      [key]: {
-        engine,
-        model_id: modelId,
-        file_name: 'Inicjalizacja pobierania...',
-        downloaded_bytes: 0,
-        total_bytes: 0,
-        percent: 0,
-        status: 'downloading',
-      },
-    }));
-
-    try {
+  const {
+    modelStatuses,
+    modelDownloading,
+    modelProgresses,
+    checkModelStatus,
+    handleDownloadModel,
+  } = useModelDownloader({
+    checkStatus: api.checkModelStatus,
+    download: api.downloadModel,
+    subscribeProgress: api.onModelDownloadProgress,
+    seedInitialProgress: true,
+    onDownloadStart: (engine, modelId) => {
+      const key = `${engine}:${modelId}`;
+      setModelDownloadFeedback((prev) => ({ ...prev, [key]: null }));
+    },
+    onBeforeDownload: async () => {
       await api.saveSettings(formData).catch(() => {});
-      const updated = await api.downloadModel(engine, modelId);
-      setModelStatuses((prev) => ({ ...prev, [key]: updated }));
-      setModelDownloading((prev) => ({ ...prev, [key]: false }));
-      setModelProgresses((prev) => ({ ...prev, [key]: null }));
-
+    },
+    onDownloadSuccess: (engine, modelId, updated) => {
+      const key = `${engine}:${modelId}`;
       if (updated.resolved_binary_path) {
         const normEng = normalizePluginId(engine);
         if (normEng === 'tesseract_ocr' || normEng === 'capture2text_ocr') {
@@ -2326,8 +2310,9 @@ export const SettingsView = ({
       if (engine === 'piper_tts' || engine === 'pocket_tts') {
         setTtsFeedback(successFeedback);
       }
-    } catch (err) {
-      setModelDownloading((prev) => ({ ...prev, [key]: false }));
+    },
+    onDownloadError: (engine, modelId, err) => {
+      const key = `${engine}:${modelId}`;
       soundEffects.playErrorTone();
       const errorFeedback = {
         type: 'error' as const,
@@ -2338,29 +2323,8 @@ export const SettingsView = ({
       if (engine === 'piper_tts' || engine === 'pocket_tts') {
         setTtsFeedback(errorFeedback);
       }
-    }
-  }, [formData, onUpdateSettings, t]);
-
-  useEffect(() => {
-    let unlistenFn: (() => void) | null = null;
-    api.onModelDownloadProgress((p) => {
-      const key = `${p.engine}:${p.model_id}`;
-      setModelProgresses((prev) => ({ ...prev, [key]: p }));
-
-      if (p.status === 'completed') {
-        setModelDownloading((prev) => ({ ...prev, [key]: false }));
-        checkModelStatus(p.engine, p.model_id);
-      } else if (p.status === 'error') {
-        setModelDownloading((prev) => ({ ...prev, [key]: false }));
-      }
-    }).then((fn) => {
-      unlistenFn = fn;
-    });
-
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  }, [checkModelStatus]);
+    },
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

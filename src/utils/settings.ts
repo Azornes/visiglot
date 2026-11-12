@@ -1,5 +1,166 @@
 import type { AppSettings, LlmProviderProfile, LlmSettings } from '../types';
 
+export interface DefaultAppSettingsOverrides {
+  ocr?: Partial<AppSettings['ocr']>;
+  translation?: Partial<AppSettings['translation']>;
+  llm?: Partial<AppSettings['llm']>;
+  subtitles?: Partial<AppSettings['subtitles']>;
+  speech?: Partial<AppSettings['speech']>;
+  tts?: Partial<AppSettings['tts']>;
+  ui?: Partial<AppSettings['ui']>;
+}
+
+/**
+ * Creates a fresh default AppSettings object as the single frontend baseline
+ * before backend settings finish loading or when running in browser polyfill mode.
+ */
+export function createDefaultAppSettings(
+  overrides: DefaultAppSettingsOverrides = {}
+): AppSettings {
+  return {
+    ocr: {
+      active_engine: 'google_free',
+      is_multi_engine: false,
+      selected_multi_engines: ['google_free'],
+      google_free: true,
+      windows_local: true,
+      tesseract: false,
+      rapid_ocr: false,
+      baidu: false,
+      capture2text: false,
+      google_api: false,
+      mirage_ocr: false,
+      pp_ocrv6: false,
+      pp_doclayout: false,
+      last_ocr_area_mode: 'off',
+      last_ocr_x: 0,
+      last_ocr_y: 0,
+      last_ocr_x2: 0,
+      last_ocr_y2: 0,
+      tesseract_exe_path: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe',
+      capture2text_exe_path: '',
+      baidu_app_id: '',
+      baidu_api_key: '',
+      baidu_secret_key: '',
+      google_vision_creds_path: '',
+      rapid_ocr_models_dir: '',
+      ...overrides.ocr,
+    },
+    translation: {
+      active_provider: 'GoogleFree',
+      source_language: 'auto',
+      target_language: 'Polish',
+      results_to_clipboard: true,
+      window_mode: false,
+      game_mode: false,
+      deepl_api_key: '',
+      openai_api_key: '',
+      openai_api_url: 'https://api.openai.com/v1',
+      openai_model: 'gpt-4o-mini',
+      grok_chrome_path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      grok_chromedriver_path: '',
+      edge_gpt_cookies_path: '',
+      opus_models_dir: '',
+      ...overrides.translation,
+    },
+    llm: {
+      api_url: 'https://api.openai.com/v1',
+      api_key: '',
+      model: 'gpt-4o-mini',
+      translation_model: 'gpt-4o-mini',
+      vision_model: 'gpt-4o',
+      audio_model: 'whisper-1',
+      tts_model: 'tts-1',
+      chat_model: 'gpt-4o-mini',
+      temperature: 0.3,
+      max_tokens: 2048,
+      system_prompt: '',
+      provider_preset: 'openai',
+      ...overrides.llm,
+    },
+    subtitles: {
+      default_chunk_size: 50,
+      auto_save_interval_mins: 5,
+      prompt_profile: 'general',
+      custom_prompt: '',
+      merge_dual_subs: false,
+      secondary_on_top: false,
+      secondary_scale: 80,
+      secondary_alpha: 50,
+      line_char_limit: 35,
+      ...overrides.subtitles,
+    },
+    speech: {
+      active_provider: 'GroqWhisper',
+      language: 'auto',
+      groq_api_key: '',
+      openai_api_key: '',
+      custom_endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
+      custom_model: 'whisper-large-v3-turbo',
+      auto_translate: false,
+      microphone_device_id: 'default',
+      edge_process_locally: true,
+      edge_quality: 'dictation',
+      vad_enabled: true,
+      vad_threshold: 0.015,
+      auto_paste_active_window: false,
+      whistle_models_dir: '',
+      whistle_model_path: '',
+      whistle_dll_path: '',
+      ...overrides.speech,
+    },
+    tts: {
+      active_provider: 'web_speech',
+      voice: '',
+      speed: 1.0,
+      pitch: 1.0,
+      volume: 1.0,
+      auto_read_ocr: false,
+      auto_read_translation: false,
+      auto_read_clipboard: false,
+      openai_api_key: '',
+      openai_model: 'tts-1',
+      openai_voice: 'alloy',
+      custom_endpoint: '',
+      custom_model: '',
+      piper_voice: 'pl_PL-darkman-medium',
+      piper_models_dir: '',
+      pocket_tier: 'base_18.2m',
+      pocket_models_dir: '',
+      ...overrides.tts,
+    },
+    ui: {
+      theme: 'dark',
+      scaling: '100%',
+      global_hotkey: 'Control+Alt+Q',
+      selection_hotkey: 'Control+Alt+T',
+      replace_hotkey: 'Control+Alt+R',
+      dictation_hotkey: 'Control+Alt+D',
+      sound_cues_enabled: true,
+      theme_preset: 'visiglot',
+      accent_color: '#d97757',
+      bg_color: '#191918',
+      fg_color: '#faf9f5',
+      font_family: 'system',
+      ui_font_size: 14,
+      code_font_size: 12,
+      reduce_motion: 'system',
+      separate_light_dark: false,
+      ui_font_style: 'normal',
+      content_font: 'same_as_ui',
+      content_font_style: 'normal',
+      code_font: 'system',
+      code_font_style: 'normal',
+      translucent_sidebar: false,
+      contrast: 60,
+      ...overrides.ui,
+    },
+    global_models_dir: '',
+    disabled_plugins: [],
+    plugin_configs: {},
+  };
+}
+
 export const DEFAULT_LLM_PROVIDER_PROFILES: Record<string, LlmProviderProfile> = {
   openai: {
     api_url: 'https://api.openai.com/v1',

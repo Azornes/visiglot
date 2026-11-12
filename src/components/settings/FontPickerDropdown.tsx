@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { useDropdownPopover } from '../../hooks/useDropdownPopover';
 
 export interface FontOption {
   label: string;
@@ -24,91 +25,20 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
   ariaLabel = 'Wybierz czcionkę',
   disabled = false,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [coords, setCoords] = useState<{
-    top: number;
-    right: number;
-    openUpwards: boolean;
-    maxHeight: number;
-  } | null>(null);
+  const handleClearSearch = useCallback(() => setSearch(''), []);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const updatePosition = useCallback(() => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const openUp = spaceBelow < 300 && spaceAbove > spaceBelow;
-
-    setCoords({
-      top: openUp ? rect.top - 6 : rect.bottom + 6,
-      right: Math.max(12, window.innerWidth - rect.right),
-      openUpwards: openUp,
-      maxHeight: Math.max(160, Math.min(380, (openUp ? spaceAbove : spaceBelow) - 16)),
-    });
-  }, []);
-
-  const handleToggle = () => {
-    if (disabled) return;
-    if (!isOpen) {
-      updatePosition();
-      setIsOpen(true);
-    } else {
-      setIsOpen(false);
-      setSearch('');
-    }
-  };
-
-  if (disabled && isOpen) {
-    setIsOpen(false);
-    setSearch('');
-  }
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleScrollOrResize = (e: Event) => {
-      // If scroll happens inside the dropdown itself, don't close
-      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
-        return;
-      }
-      setIsOpen(false);
-      setSearch('');
-    };
-
-    const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (
-        containerRef.current && !containerRef.current.contains(target) &&
-        (!menuRef.current || !menuRef.current.contains(target))
-      ) {
-        setIsOpen(false);
-        setSearch('');
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-        setSearch('');
-      }
-    };
-
-    window.addEventListener('scroll', handleScrollOrResize, true);
-    window.addEventListener('resize', handleScrollOrResize);
-    window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('scroll', handleScrollOrResize, true);
-      window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
+  const { isOpen, coords, containerRef, menuRef, close, toggle } = useDropdownPopover({
+    flipThreshold: 300,
+    portal: true,
+    offset: 6,
+    minRight: 12,
+    minHeight: 160,
+    maxMenuHeight: 380,
+    closeOnScrollOrResize: true,
+    disabled,
+    onClose: handleClearSearch,
+  });
 
   // Current display label
   const currentLabel = useMemo(() => {
@@ -131,7 +61,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
       <button
         type="button"
         disabled={disabled}
-        onClick={handleToggle}
+        onClick={toggle}
         className={`flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg border text-xs font-medium min-w-[120px] max-w-[340px] outline-none transition-all shadow-2xs ${
           disabled
             ? 'bg-[var(--control-bg)]/40 border-[var(--border)]/50 text-[var(--fg-dim)] opacity-50 cursor-not-allowed select-none'
@@ -181,8 +111,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                     type="button"
                     onClick={() => {
                       onChange(opt.value);
-                      setIsOpen(false);
-                      setSearch('');
+                      close();
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-left ${
                       isSelected
@@ -246,8 +175,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                           type="button"
                           onClick={() => {
                             onChange(font);
-                            setIsOpen(false);
-                            setSearch('');
+                            close();
                           }}
                           className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left shrink-0 ${
                             isSelected
@@ -298,88 +226,18 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
   ariaLabel = 'Wybierz styl czcionki',
   disabled = false,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [coords, setCoords] = useState<{
-    top: number;
-    right: number;
-    openUpwards: boolean;
-    maxHeight: number;
-  } | null>(null);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
   const isDisabled = disabled || options.length <= 1;
 
-  const updatePosition = useCallback(() => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
-
-    setCoords({
-      top: openUp ? rect.top - 6 : rect.bottom + 6,
-      right: Math.max(12, window.innerWidth - rect.right),
-      openUpwards: openUp,
-      maxHeight: Math.max(120, Math.min(300, (openUp ? spaceAbove : spaceBelow) - 16)),
-    });
-  }, []);
-
-  const handleToggle = () => {
-    if (isDisabled) return;
-    if (!isOpen) {
-      updatePosition();
-      setIsOpen(true);
-    } else {
-      setIsOpen(false);
-    }
-  };
-
-  useEffect(() => {
-    if (isDisabled && isOpen) {
-      setIsOpen(false);
-    }
-  }, [isDisabled, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleScrollOrResize = (e: Event) => {
-      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
-        return;
-      }
-      setIsOpen(false);
-    };
-
-    const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (
-        containerRef.current && !containerRef.current.contains(target) &&
-        (!menuRef.current || !menuRef.current.contains(target))
-      ) {
-        setIsOpen(false);
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
-
-    window.addEventListener('scroll', handleScrollOrResize, true);
-    window.addEventListener('resize', handleScrollOrResize);
-    window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('scroll', handleScrollOrResize, true);
-      window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
+  const { isOpen, coords, containerRef, menuRef, close, toggle } = useDropdownPopover({
+    flipThreshold: 220,
+    portal: true,
+    offset: 6,
+    minRight: 12,
+    minHeight: 120,
+    maxMenuHeight: 300,
+    closeOnScrollOrResize: true,
+    disabled: isDisabled,
+  });
 
   const currentOption =
     options.find(
@@ -401,7 +259,7 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
       <button
         type="button"
         disabled={isDisabled}
-        onClick={handleToggle}
+        onClick={toggle}
         className={`flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg border text-xs font-medium min-w-[95px] outline-none transition-all shadow-2xs ${
           isDisabled
             ? 'bg-[var(--control-bg)]/40 border-[var(--border)]/50 text-[var(--fg-dim)] opacity-50 cursor-not-allowed select-none'
@@ -455,7 +313,7 @@ export const FontStylePickerDropdown: React.FC<FontStylePickerDropdownProps> = (
                   type="button"
                   onClick={() => {
                     onChange(opt.value);
-                    setIsOpen(false);
+                    close();
                   }}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-left shrink-0 ${
                     isSelected

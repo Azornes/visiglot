@@ -83,6 +83,7 @@ import { soundEffects } from './utils/soundEffects';
 import { AppLogo } from './components/common/AppLogo';
 import { GlobalTooltip } from './components/common/GlobalTooltip';
 import { writeTextToClipboard } from './utils/clipboard';
+import { createDefaultAppSettings } from './utils/settings';
 import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
 
 export function App() {
@@ -317,145 +318,25 @@ export function App() {
     };
   }, []);
 
-  const [settings, setSettings] = useState<AppSettings>({
-    ocr: {
-      google_free: true,
-      windows_local: true,
-      tesseract: false,
-      rapid_ocr: false,
-      baidu: false,
-      capture2text: false,
-      google_api: false,
-      last_ocr_area_mode: 'off',
-      last_ocr_x: 0,
-      last_ocr_y: 0,
-      last_ocr_x2: 0,
-      last_ocr_y2: 0,
-      tesseract_exe_path: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe',
-      capture2text_exe_path: '',
-      baidu_app_id: '',
-      baidu_api_key: '',
-      baidu_secret_key: '',
-      google_vision_creds_path: '',
-      rapid_ocr_models_dir: '',
-    },
-    translation: {
-      active_provider: 'GoogleFree',
-      source_language: 'auto',
-      target_language: 'Polish',
-      results_to_clipboard: true,
-      window_mode: false,
-      game_mode: false,
-      deepl_api_key: '',
-      openai_api_key: '',
-      openai_api_url: 'https://api.openai.com/v1',
-      openai_model: 'gpt-4o-mini',
-      grok_chrome_path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      grok_chromedriver_path: '',
-      edge_gpt_cookies_path: '',
-      opus_models_dir: '',
-    },
-    llm: {
-      api_url: 'https://api.openai.com/v1',
-      api_key: '',
-      model: 'gpt-4o-mini',
-      translation_model: 'gpt-4o-mini',
-      vision_model: 'gpt-4o',
-      audio_model: 'whisper-1',
-      tts_model: 'tts-1',
-      chat_model: 'gpt-4o-mini',
-      temperature: 0.3,
-      max_tokens: 2048,
-      system_prompt: '',
-      provider_preset: 'openai',
-    },
-    subtitles: {
-      default_chunk_size: 50,
-      auto_save_interval_mins: 5,
-      prompt_profile: 'general',
-      custom_prompt: '',
-      merge_dual_subs: false,
-      secondary_on_top: false,
-      secondary_scale: 80,
-      secondary_alpha: 50,
-      line_char_limit: 35,
-    },
-    speech: {
-      active_provider: 'GroqWhisper',
-      language: 'auto',
-      groq_api_key: '',
-      openai_api_key: '',
-      custom_endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
-      custom_model: 'whisper-large-v3-turbo',
-      auto_translate: false,
-      microphone_device_id: 'default',
-      edge_process_locally: true,
-      edge_quality: 'dictation',
-      vad_enabled: true,
-      vad_threshold: 0.015,
-      auto_paste_active_window: false,
-      whistle_models_dir: '',
-      whistle_model_path: '',
-      whistle_dll_path: '',
-    },
-    tts: {
-      active_provider: 'web_speech',
-      voice: '',
-      speed: 1.0,
-      pitch: 1.0,
-      volume: 1.0,
-      auto_read_ocr: false,
-      auto_read_translation: false,
-      auto_read_clipboard: false,
-      openai_api_key: '',
-      openai_model: 'tts-1',
-      openai_voice: 'alloy',
-      custom_endpoint: '',
-      custom_model: '',
-      piper_voice: 'pl_PL-darkman-medium',
-      piper_models_dir: '',
-      pocket_tier: 'base_18.2m',
-      pocket_models_dir: '',
-    },
-    ui: {
-      theme: (() => {
-        try {
-          const saved = localStorage.getItem('ocr_theme');
-          if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-        } catch {}
-        return 'dark';
-      })(),
-      scaling: '100%',
-      global_hotkey: 'Control+Alt+Q',
-      selection_hotkey: 'Control+Alt+T',
-      replace_hotkey: 'Control+Alt+R',
-      dictation_hotkey: 'Control+Alt+D',
-      sound_cues_enabled: true,
-      theme_preset: (() => {
-        try {
-          const savedPreset = localStorage.getItem('ocr_theme_preset') as ThemePresetId;
-          if (savedPreset) return (savedPreset as string) === 'paper' ? 'visiglot' : savedPreset;
-        } catch {}
-        return 'visiglot';
-      })(),
-      accent_color: '#d97757',
-      bg_color: '#191918',
-      fg_color: '#faf9f5',
-      font_family: 'system',
-      ui_font_size: 14,
-      code_font_size: 12,
-      reduce_motion: 'system',
-      separate_light_dark: false,
-      ui_font_style: 'normal',
-      content_font: 'same_as_ui',
-      content_font_style: 'normal',
-      code_font: 'system',
-      code_font_style: 'normal',
-      translucent_sidebar: false,
-      contrast: 60,
-    },
-    global_models_dir: '',
-    plugin_configs: {},
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    let initialTheme: AppSettings['ui']['theme'] = 'dark';
+    try {
+      const saved = localStorage.getItem('ocr_theme');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') initialTheme = saved;
+    } catch {}
+
+    let initialPreset: ThemePresetId = 'visiglot';
+    try {
+      const savedPreset = localStorage.getItem('ocr_theme_preset') as ThemePresetId;
+      if (savedPreset) initialPreset = (savedPreset as string) === 'paper' ? 'visiglot' : savedPreset;
+    } catch {}
+
+    return createDefaultAppSettings({
+      ui: {
+        theme: initialTheme,
+        theme_preset: initialPreset,
+      },
+    });
   });
 
   const [history, setHistory] = useState<HistoryItem[]>(() => {

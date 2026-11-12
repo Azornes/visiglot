@@ -48,10 +48,9 @@ import type {
   TextColorProfile,
   TextHookEventPayload,
   NativePluginInfo,
-  ModelStatus,
-  ModelDownloadProgress,
 } from '../../types';
 import { api } from '../../api/tauri';
+import { useModelDownloader } from '../../hooks/useModelDownloader';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { soundEffects } from '../../utils/soundEffects';
 import { LanguageSelect } from '../common/LanguageSelect';
@@ -238,9 +237,33 @@ export const OcrView = ({
   };
 
   // OCR Model Selection and Downloader states
-  const [modelStatuses, setModelStatuses] = useState<Record<string, ModelStatus | null>>({});
-  const [modelDownloading, setModelDownloading] = useState<Record<string, boolean>>({});
-  const [modelProgresses, setModelProgresses] = useState<Record<string, ModelDownloadProgress | null>>({});
+  const {
+    modelStatuses,
+    modelDownloading,
+    modelProgresses,
+    checkModelStatus,
+    handleDownloadModel,
+  } = useModelDownloader({
+    checkStatus: api.checkModelStatus,
+    download: api.downloadModel,
+    subscribeProgress: api.onModelDownloadProgress,
+    onCheckStatusError: (engine, modelId, err) => {
+      logger.debug('OcrView', `Nie udało się sprawdzić statusu modelu ${engine}:${modelId}: ${err}`);
+    },
+    onSubscribeError: (err) => {
+      logger.debug('OcrView', `Nie udało się podłączyć nasłuchiwacza postępu modeli: ${err}`);
+    },
+    onDownloadStart: (engine, modelId) => {
+      logger.info('OcrView', `Rozpoczęto pobieranie modelu OCR ${engine}:${modelId}...`);
+    },
+    onDownloadSuccess: () => {
+      soundEffects.playSuccessChime();
+    },
+    onDownloadError: (engine, modelId, err) => {
+      logger.error('OcrView', `Błąd pobierania modelu ${engine}:${modelId}: ${err}`);
+      soundEffects.playErrorTone();
+    },
+  });
 
   const ocrModelConfig = useMemo(() => {
     return getOcrModelConfig(activeSingleOcrEngine, settings);
@@ -252,32 +275,6 @@ export const OcrView = ({
       .map((id) => getOcrModelConfig(id, settings))
       .filter((c): c is OcrModelConfig => c !== null);
   }, [isMultiOcr, selectedMultiOcrEngines, settings]);
-
-  const checkModelStatus = useCallback(async (engine: string, modelId: string) => {
-    if (!engine || !modelId) return;
-    try {
-      const status = await api.checkModelStatus(engine, modelId);
-      setModelStatuses((prev) => ({ ...prev, [`${engine}:${modelId}`]: status }));
-    } catch (err) {
-      logger.debug('OcrView', `Nie udało się sprawdzić statusu modelu ${engine}:${modelId}: ${err}`);
-    }
-  }, []);
-
-  const handleDownloadModel = useCallback(async (engine: string, modelId: string) => {
-    const key = `${engine}:${modelId}`;
-    setModelDownloading((prev) => ({ ...prev, [key]: true }));
-    try {
-      logger.info('OcrView', `Rozpoczęto pobieranie modelu OCR ${engine}:${modelId}...`);
-      const updated = await api.downloadModel(engine, modelId);
-      setModelStatuses((prev) => ({ ...prev, [key]: updated }));
-      soundEffects.playSuccessChime();
-    } catch (err) {
-      logger.error('OcrView', `Błąd pobierania modelu ${engine}:${modelId}: ${err}`);
-      soundEffects.playErrorTone();
-    } finally {
-      setModelDownloading((prev) => ({ ...prev, [key]: false }));
-    }
-  }, []);
 
   const handleSelectModel = useCallback(
     (engineId: string, fieldId: string, value: string) => {
@@ -299,29 +296,6 @@ export const OcrView = ({
     },
     [settings, onUpdateSettings]
   );
-
-  // Monitor download progress
-  useEffect(() => {
-    let unlistenFn: (() => void) | undefined;
-    api
-      .onModelDownloadProgress((progress) => {
-        const key = `${progress.engine}:${progress.model_id}`;
-        setModelProgresses((prev) => ({ ...prev, [key]: progress }));
-        if (progress.status === 'completed' || progress.percent >= 100) {
-          checkModelStatus(progress.engine, progress.model_id);
-        }
-      })
-      .then((un) => {
-        unlistenFn = un;
-      })
-      .catch((err) => {
-        logger.debug('OcrView', `Nie udało się podłączyć nasłuchiwacza postępu modeli: ${err}`);
-      });
-
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  }, [checkModelStatus]);
 
   // Check model status when active single engine model config changes
   useEffect(() => {

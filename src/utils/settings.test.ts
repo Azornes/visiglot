@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  createDefaultAppSettings,
   setSettingField,
   switchLlmProvider,
   resetLlmProviderToDefault,
@@ -232,4 +233,33 @@ test('setSettingField with provider_preset delegates to switchLlmProvider', () =
   s = setSettingField(s, 'llm', 'provider_preset', 'openai');
   assert.equal(s.llm.provider_preset, 'openai');
   assert.equal(s.llm.api_key, 'sk-test-123');
+});
+
+test('setSettingField updates non-LLM sections immutably without altering unrelated keys', () => {
+  const updatedUi = setSettingField(mockSettings, 'ui', 'theme', 'light');
+  assert.equal(updatedUi.ui.theme, 'light');
+  assert.equal(mockSettings.ui.theme, 'dark');
+  assert.equal(updatedUi.translation.active_provider, 'GoogleFree');
+
+  const updatedOcr = setSettingField(updatedUi, 'ocr', 'active_engine', 'pp_ocrv6');
+  assert.equal(updatedOcr.ocr.active_engine, 'pp_ocrv6');
+  assert.equal(updatedUi.ocr.active_engine, 'windows_ocr');
+});
+
+test('createDefaultAppSettings returns fresh instances and applies overrides cleanly', () => {
+  const first = createDefaultAppSettings({
+    ui: { theme: 'light', theme_preset: 'nord' },
+  });
+  const second = createDefaultAppSettings();
+
+  assert.equal(first.ui.theme, 'light');
+  assert.equal(first.ui.theme_preset, 'nord');
+  assert.equal(second.ui.theme, 'dark');
+  assert.equal(second.ui.theme_preset, 'visiglot');
+
+  // Ensure nested objects and arrays are not shared across instances
+  first.ocr.selected_multi_engines?.push('tesseract');
+  assert.deepEqual(second.ocr.selected_multi_engines, ['google_free']);
+  first.disabled_plugins?.push('test_plugin');
+  assert.deepEqual(second.disabled_plugins, []);
 });
