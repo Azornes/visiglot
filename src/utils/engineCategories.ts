@@ -1,6 +1,7 @@
 import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
 import type { SearchableSelectGroup, SearchableSelectOption } from '../components/common/SearchableSelect';
 import { getTranslatorInfo, getRegisteredDynamicTranslator, getRegisteredDynamicOcr } from './translatorDetails.ts';
+import { stripPluginPrefixes } from './pluginSchemas.ts';
 
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
@@ -456,7 +457,7 @@ export function getTranslatorDisplayName(id: string, extensionInfo?: DynamicExte
 // ---------------------------------------------------------------------------
 
 export function canonicalizeOcrId(id: string): string {
-  const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const cleanId = stripPluginPrefixes(id).toLowerCase();
   if (cleanId.startsWith('pp_ocrv6:') || cleanId.startsWith('ppocrv6:') || cleanId.startsWith('pp_ocr:')) {
     const tier = cleanId.split(':')[1] || 'small';
     const norm = tier === 'tiny' ? 'tiny' : tier === 'medium' || tier === 'base' ? 'medium' : 'small';

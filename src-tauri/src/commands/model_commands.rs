@@ -38,21 +38,25 @@ pub struct ModelDownloadProgress {
     pub error: Option<String>,
 }
 
+fn match_canonical_engine(clean: &str) -> Option<&'static str> {
+    match clean {
+        "piper" | "piper_tts" => Some("piper"),
+        "pocket" | "pocket_tts" => Some("pocket_tts"),
+        "rapid_ocr" | "rapidocr" => Some("rapid_ocr"),
+        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => Some("pp_ocrv6"),
+        "pp_doclayout" | "doclayout" => Some("pp_doclayout"),
+        "mirage" | "mirage_ocr" => Some("mirage"),
+        "whistle" | "whistle_stt" | "whistle_speech" => Some("whistle"),
+        "opus_mt" | "opus_mt_translator" | "opus" => Some("opus_mt"),
+        "tesseract" | "tesseract_ocr" => Some("tesseract"),
+        "capture2text" | "capture2text_ocr" => Some("capture2text"),
+        _ => None,
+    }
+}
+
 pub fn canonical_engine_name(engine: &str) -> &'static str {
     let clean = engine.trim().to_lowercase();
-    match clean.as_str() {
-        "piper" | "piper_tts" => "piper",
-        "pocket" | "pocket_tts" => "pocket_tts",
-        "rapid_ocr" | "rapidocr" => "rapid_ocr",
-        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => "pp_ocrv6",
-        "pp_doclayout" | "doclayout" => "pp_doclayout",
-        "mirage" | "mirage_ocr" => "mirage",
-        "whistle" | "whistle_stt" | "whistle_speech" => "whistle",
-        "opus_mt" | "opus_mt_translator" | "opus" => "opus_mt",
-        "tesseract" | "tesseract_ocr" => "tesseract",
-        "capture2text" | "capture2text_ocr" => "capture2text",
-        _ => "models",
-    }
+    match_canonical_engine(&clean).unwrap_or("models")
 }
 
 pub fn normalize_ppocr_tier(raw: &str) -> String {
@@ -66,19 +70,7 @@ pub fn normalize_ppocr_tier(raw: &str) -> String {
 pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManager) -> PathBuf {
     let app_settings = settings_manager.get();
     let canonical = engine.trim().to_lowercase();
-    let c_engine = match canonical.as_str() {
-        "piper" | "piper_tts" => "piper",
-        "pocket" | "pocket_tts" => "pocket_tts",
-        "rapid_ocr" | "rapidocr" => "rapid_ocr",
-        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => "pp_ocrv6",
-        "pp_doclayout" | "doclayout" => "pp_doclayout",
-        "mirage" | "mirage_ocr" => "mirage",
-        "whistle" | "whistle_stt" | "whistle_speech" => "whistle",
-        "opus_mt" | "opus_mt_translator" | "opus" => "opus_mt",
-        "tesseract" | "tesseract_ocr" => "tesseract",
-        "capture2text" | "capture2text_ocr" => "capture2text",
-        other => other,
-    };
+    let c_engine = match_canonical_engine(&canonical).unwrap_or(canonical.as_str());
 
     // 0. Sprawdź ujednolicony magazyn konfiguracji wtyczek (plugin_configs) - tylko klucze katalogów
     let plugin_ids_to_check: &[&str] = match c_engine {
@@ -236,6 +228,48 @@ pub fn find_piper_exe(models_dir: &Path) -> Option<PathBuf> {
     find_exe_in_path("piper.exe")
 }
 
+fn find_tesseract_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    for dir in extra_dirs {
+        candidates.push(dir.join("tesseract.exe"));
+        candidates.push(dir.join("bin").join("tesseract.exe"));
+    }
+    candidates.extend([
+        PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+        PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+        PathBuf::from("models/tesseract/tesseract.exe"),
+        PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
+        PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
+    ]);
+
+    if let Some(local_data) = dirs::data_local_dir() {
+        candidates.push(local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"));
+        candidates.push(local_data.join("Tesseract-OCR").join("tesseract.exe"));
+        candidates.push(local_data.join("visiglot").join("models").join("tesseract").join("tesseract.exe"));
+    }
+
+    for c in &candidates {
+        if c.is_file() {
+            return Some(to_clean_abs_path(c));
+        }
+    }
+
+    find_exe_in_path("tesseract.exe").map(|p| to_clean_abs_path(&p))
+}
+
+/// Locates `tesseract.exe` using an explicit configured executable path (e.g. from plugin config JSON),
+/// standard local/Windows installation directories, or `PATH`.
+pub fn detect_tesseract_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
+    let trimmed = custom_exe_path.trim();
+    if !trimmed.is_empty() {
+        let p = Path::new(trimmed);
+        if p.is_file() {
+            return Some(to_clean_abs_path(p));
+        }
+    }
+    find_tesseract_in_candidates(&[])
+}
+
 /// Locates `tesseract.exe` in models_dir, standard Windows install locations, or PATH.
 pub fn find_tesseract_exe(
     models_dir: &Path,
@@ -253,25 +287,7 @@ pub fn find_tesseract_exe(
         }
     }
 
-    let mut candidates = vec![
-        models_dir.join("tesseract.exe"),
-        models_dir.join("bin").join("tesseract.exe"),
-        PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
-        PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
-    ];
-
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"));
-        candidates.push(local_data.join("Tesseract-OCR").join("tesseract.exe"));
-    }
-
-    for c in &candidates {
-        if c.is_file() {
-            return Some(to_clean_abs_path(c));
-        }
-    }
-
-    find_exe_in_path("tesseract.exe").map(|p| to_clean_abs_path(&p))
+    find_tesseract_in_candidates(&[models_dir])
 }
 
 fn find_capture2text_in_dir(dir: &Path) -> Option<PathBuf> {
@@ -297,6 +313,47 @@ fn find_capture2text_in_dir(dir: &Path) -> Option<PathBuf> {
     None
 }
 
+fn find_capture2text_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
+    for dir in extra_dirs {
+        if let Some(p) = find_capture2text_in_dir(dir) {
+            return Some(to_clean_abs_path(&p));
+        }
+    }
+
+    let mut candidates = vec![
+        PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe"),
+        PathBuf::from("models/capture2text/Capture2Text_CLI.exe"),
+        PathBuf::from("plugins/capture2text/Capture2Text_CLI.exe"),
+        PathBuf::from("plugins_bin/capture2text/Capture2Text_CLI.exe"),
+        PathBuf::from(r"C:\Program Files\Capture2Text\Capture2Text_CLI.exe"),
+    ];
+    if let Some(local_data) = dirs::data_local_dir() {
+        candidates.push(local_data.join("visiglot").join("models").join("capture2text").join("Capture2Text_CLI.exe"));
+        candidates.push(local_data.join("Capture2Text").join("Capture2Text_CLI.exe"));
+    }
+
+    for c in &candidates {
+        if c.is_file() {
+            return Some(to_clean_abs_path(c));
+        }
+    }
+
+    find_exe_in_path("Capture2Text_CLI.exe").map(|p| to_clean_abs_path(&p))
+}
+
+/// Locates `Capture2Text_CLI.exe` using an explicit configured path (e.g. from plugin config JSON),
+/// standard local/Windows installation directories, or `PATH`.
+pub fn detect_capture2text_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
+    let trimmed = custom_exe_path.trim();
+    if !trimmed.is_empty() {
+        let p = Path::new(trimmed);
+        if p.is_file() {
+            return Some(to_clean_abs_path(p));
+        }
+    }
+    find_capture2text_in_candidates(&[])
+}
+
 /// Locates `Capture2Text_CLI.exe` in models_dir, standard folders, or PATH.
 pub fn find_capture2text_exe(
     models_dir: &Path,
@@ -314,25 +371,33 @@ pub fn find_capture2text_exe(
         }
     }
 
-    if let Some(p) = find_capture2text_in_dir(models_dir) {
-        return Some(to_clean_abs_path(&p));
+    find_capture2text_in_candidates(&[models_dir])
+}
+
+/// Checks whether a PP-OCRv6 detection model for `raw_tier` exists in `custom_models_dir`
+/// or any standard PP-OCRv6 model directory.
+pub fn has_ppocrv6_det_in_config(custom_models_dir: &str, raw_tier: &str) -> bool {
+    let tier = normalize_ppocr_tier(raw_tier);
+    let det_name = format!("PP-OCRv6_det_{}.onnx", tier);
+    let det_alt = format!("ppocrv6_{}_det.onnx", tier);
+    let has_det = |dir: &Path| dir.join(&det_name).is_file() || dir.join(&det_alt).is_file();
+
+    let trimmed = custom_models_dir.trim();
+    if !trimmed.is_empty() && has_det(Path::new(trimmed)) {
+        return true;
     }
 
-    let mut candidates = vec![
-        PathBuf::from("plugins_bin/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from(r"C:\Program Files\Capture2Text\Capture2Text_CLI.exe"),
+    let candidate_dirs = [
+        PathBuf::from("models/pp_ocrv6"),
+        PathBuf::from("src-tauri/models/pp_ocrv6"),
     ];
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(local_data.join("Capture2Text").join("Capture2Text_CLI.exe"));
+    if candidate_dirs.iter().any(|d| has_det(d)) {
+        return true;
     }
 
-    for c in &candidates {
-        if c.is_file() {
-            return Some(to_clean_abs_path(c));
-        }
-    }
-
-    find_exe_in_path("Capture2Text_CLI.exe").map(|p| to_clean_abs_path(&p))
+    dirs::data_local_dir()
+        .map(|d| has_det(&d.join("visiglot").join("models").join("pp_ocrv6")))
+        .unwrap_or(false)
 }
 
 fn sync_ocr_exe_path_in_settings(
@@ -2078,15 +2143,11 @@ pub async fn open_models_folder(
     let app_settings = settings_manager.get();
     let dir = match engine.as_deref() {
         Some(e) if !e.trim().is_empty() => {
-            let clean = e.trim().to_lowercase();
+            let c_engine = canonical_engine_name(e);
             let base_dir = resolve_engine_models_dir(e, settings_manager.inner());
-            let detected_exe = match clean.as_str() {
-                "tesseract" | "tesseract_ocr" => {
-                    find_tesseract_exe(&base_dir, Some(settings_manager.inner()), true)
-                }
-                "capture2text" | "capture2text_ocr" => {
-                    find_capture2text_exe(&base_dir, Some(settings_manager.inner()), true)
-                }
+            let detected_exe = match c_engine {
+                "tesseract" => find_tesseract_exe(&base_dir, Some(settings_manager.inner()), true),
+                "capture2text" => find_capture2text_exe(&base_dir, Some(settings_manager.inner()), true),
                 _ => None,
             };
             if let Some(exe) = detected_exe {
@@ -2095,10 +2156,10 @@ pub async fn open_models_folder(
                     .map(to_clean_abs_path)
                     .unwrap_or(base_dir)
             } else {
-                let custom_file = match clean.as_str() {
-                    "pp_doclayout" | "doclayout" => app_settings.ocr.pp_doclayout_model_path.trim(),
-                    "mirage" | "mirage_ocr" => app_settings.ocr.mirage_model_path.trim(),
-                    "whistle" | "whistle_stt" | "whistle_speech" => app_settings.speech.whistle_model_path.trim(),
+                let custom_file = match c_engine {
+                    "pp_doclayout" => app_settings.ocr.pp_doclayout_model_path.trim(),
+                    "mirage" => app_settings.ocr.mirage_model_path.trim(),
+                    "whistle" => app_settings.speech.whistle_model_path.trim(),
                     _ => "",
                 };
                 if !custom_file.is_empty() {
@@ -2253,5 +2314,50 @@ mod tests {
         let small = ppocrv6_asset_urls("small");
         assert_eq!(small.dict_file, "ppocrv6_dict.txt");
         assert!(small.rec_urls[0].starts_with("https://huggingface.co/"));
+    }
+
+    #[test]
+    fn test_resolve_engine_models_dir_aliases_and_fallback() {
+        let tmp_dir = std::env::temp_dir().join(format!("visiglot_models_dir_test_{}", uuid::Uuid::new_v4()));
+        for sub in ["whistle", "tesseract", "capture2text"] {
+            std::fs::create_dir_all(tmp_dir.join(sub)).unwrap();
+        }
+        let sm = SettingsManager::new(tmp_dir.clone());
+        sm.update(|s| {
+            s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+        })
+        .unwrap();
+
+        assert_eq!(resolve_engine_models_dir("whistle_speech", &sm), tmp_dir.join("whistle"));
+        assert_eq!(resolve_engine_models_dir("whistle_stt", &sm), tmp_dir.join("whistle"));
+        assert_eq!(resolve_engine_models_dir("tesseract_ocr", &sm), tmp_dir.join("tesseract"));
+        assert_eq!(resolve_engine_models_dir("capture2text_ocr", &sm), tmp_dir.join("capture2text"));
+        assert_eq!(resolve_engine_models_dir("custom_unknown", &sm), tmp_dir.join("custom_unknown"));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_find_tesseract_and_capture2text_in_custom_dirs() {
+        let tmp_dir = std::env::temp_dir().join(format!("visiglot_exe_find_test_{}", uuid::Uuid::new_v4()));
+        let tess_dir = tmp_dir.join("tess");
+        let c2t_dir = tmp_dir.join("c2t");
+        std::fs::create_dir_all(tess_dir.join("bin")).unwrap();
+        std::fs::create_dir_all(c2t_dir.join("Capture2Text")).unwrap();
+
+        let tess_exe = tess_dir.join("bin").join("tesseract.exe");
+        let c2t_exe = c2t_dir.join("Capture2Text").join("Capture2Text_CLI.exe");
+        std::fs::write(&tess_exe, b"MZ").unwrap();
+        std::fs::write(&c2t_exe, b"MZ").unwrap();
+
+        let found_tess = find_tesseract_exe(&tess_dir, None, false).expect("Should find tesseract.exe in bin/");
+        assert!(found_tess.ends_with("tesseract.exe"));
+        assert!(!found_tess.to_string_lossy().starts_with(r"\\?\"));
+
+        let found_c2t = find_capture2text_exe(&c2t_dir, None, false).expect("Should find Capture2Text_CLI.exe");
+        assert!(found_c2t.ends_with("Capture2Text_CLI.exe"));
+        assert!(!found_c2t.to_string_lossy().starts_with(r"\\?\"));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

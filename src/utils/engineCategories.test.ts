@@ -12,7 +12,7 @@ import {
   cleanPluginName,
   getPluginExecutionMethod,
 } from './engineCategories.ts';
-import { getTranslatorInfo, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
+import { getTranslatorInfo, normalizeTranslatorId, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
 
 // Bootstrap dynamic extensions for unit tests
 registerDynamicOcrDetails([
@@ -722,4 +722,17 @@ test('buildLlmPresetSelectGroups builds cloud, local, and custom preset groups',
   const noCustomGroups = buildLlmPresetSelectGroups({ includeCustom: false });
   assert.equal(noCustomGroups.length, 2);
   assert.ok(!noCustomGroups.some((g) => g.options.some((o) => o.value === 'custom')));
+});
+
+test('normalizeTranslatorId and getTranslatorInfo resolve aliases consistently', () => {
+  assert.equal(normalizeTranslatorId('dynamic:DeepL'), 'deepl');
+  assert.equal(normalizeTranslatorId('plugin:GoogleFree'), 'googlefree');
+
+  const googleFreeInfo = getTranslatorInfo('GoogleFree');
+  const googleInfo = getTranslatorInfo('google');
+  assert.equal(googleFreeInfo.name, 'Google Translate');
+  assert.equal(googleInfo.name, 'Google Translate');
+  assert.equal(googleFreeInfo.category, googleInfo.category);
+  assert.equal(googleFreeInfo.description, googleInfo.description);
+  assert.deepEqual(googleFreeInfo.highlights, googleInfo.highlights);
 });
