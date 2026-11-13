@@ -55,6 +55,7 @@ struct MirageConfig {
     #[serde(default, alias = "model_path", alias = "mirage_model", alias = "weights_path", alias = "models_dir", alias = "model_dir", alias = "models_path")]
     mirage_model_path: String,
     #[serde(default, alias = "mirage_device", alias = "execution_device")]
+    #[allow(dead_code)]
     device: String,
 }
 
