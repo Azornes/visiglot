@@ -2036,12 +2036,12 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   return (
     <div className="flex-1 h-full overflow-y-auto bg-[var(--bg)] text-[var(--fg)] p-4 md:p-5 flex flex-col gap-4 select-none">
       {/* Header Banner */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-xs">
-        <div className="flex items-start gap-3">
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 shadow-xs">
+        <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0">
             <BarChart3 size={22} />
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-[16px] font-bold text-[var(--fg-heading)]">
                 {t('benchmarks.title', {
@@ -2056,7 +2056,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 OCZEKUJE NA TEST NA TWOIM PC: {pendingOcrCount} OCR • {pendingTranslatorCount} TŁUMACZY
               </span>
             </div>
-            <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed">
+            <p className="text-[12px] text-[var(--fg-dim)] leading-relaxed max-w-5xl">
               Wszystkie wyniki liczbowe pochodzą wyłącznie z <strong>rzeczywistych uruchomień silników</strong>. Silniki nieprzetestowane mają status{' '}
               <span className="text-amber-400 font-semibold">„Oczekuje na przetestowanie”</span>, silniki bez klucza API / lokalnego serwera wymagają uzupełnienia danych w <strong>Ustawieniach</strong>, a część darmowych scraperów może być blokowana przez zewnętrzne bramki WAF/Cloudflare.
             </p>
@@ -2065,7 +2065,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
         {/* Sub-navigation Tabs */}
         <div
-          className="flex flex-wrap items-center gap-1.5 bg-[var(--control-bg)] p-1 rounded-xl border border-[var(--border)] shrink-0"
+          className="flex flex-wrap items-center gap-1.5 bg-[var(--control-bg)] p-1 rounded-xl border border-[var(--border)] w-fit max-w-full"
           role="tablist"
           aria-label="Sekcje modułu benchmarków"
         >
@@ -2171,7 +2171,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         <div className="flex flex-col gap-4">
           {/* Use Case Grid Selector */}
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Target size={16} className="text-[var(--accent)]" />
                 <h2 className="text-[13px] font-bold text-[var(--fg-heading)]">
@@ -2232,8 +2232,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
           {/* Selected Use Case Details & Recommended Tested Combo Banner */}
           {useCaseRanking.ocrRanked[0] && useCaseRanking.translatorRanked[0] ? (
-            <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex flex-col gap-1.5 flex-1">
+            <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1.5 flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     NAJLEPSZY PRZETESTOWANY ZESTAW W TYM ZADANIU
@@ -2261,7 +2261,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-[var(--control-bg)]/80 border border-[var(--border)] rounded-xl p-3 shrink-0">
+              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 bg-[var(--control-bg)]/80 border border-[var(--border)] rounded-xl p-3 max-w-full xl:shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center">
                     <EngineIcon
@@ -2354,7 +2354,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               data-testid="hybrid-pipeline-card"
               className="bg-[var(--panel)] border border-purple-500/35 rounded-xl p-3.5 flex flex-col gap-2.5"
             >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5 flex-1 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-500/35 flex items-center justify-center text-purple-400 shrink-0 mt-0.5">
                     <Layers size={16} />
@@ -2382,7 +2382,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0 text-[10.5px] font-mono">
+                <div className="flex flex-wrap items-center gap-2 max-w-full xl:shrink-0 text-[10.5px] font-mono">
                   <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
                     Warm ~{hybridCombo.estimatedWarmMs} ms
                   </span>
@@ -3754,10 +3754,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       {activeSubTab === 'runner' && (
         <div className="flex flex-col gap-4">
           {/* Live Runner Control Card */}
-          <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-col gap-1">
+          <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <CheckCircle2 size={17} className="text-emerald-400" />
+                <CheckCircle2 size={17} className="text-emerald-400 shrink-0" />
                 <h2 className="text-[14px] font-bold text-[var(--fg-heading)]">
                   Prawdziwy Tester Silników na Twoim Komputerze (Windows .DLL / WinRT / API / Web)
                 </h2>
@@ -3767,7 +3767,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 max-w-full xl:shrink-0">
               <button
                 type="button"
                 data-testid="run-live-benchmark-btn"
