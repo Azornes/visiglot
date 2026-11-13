@@ -5,12 +5,14 @@ export interface RenderSceneOptions {
   offsetY?: number;
   noiseSeed?: number;
   realismLevel?: 'clean' | 'compressed_hud';
+  /** Resolution / DPI scale factor (e.g. 0.75 for 720p tiny HUD, 1.0 native, 1.25 high-DPI) */
+  scale?: number;
 }
 
 /**
  * Renders the clean original source scene (without overlays) onto an HTML5 Canvas
- * at exact 1:1 pixel coordinates (`scene.width` x `scene.height`) and returns
- * the base64-encoded PNG payload (without `data:image/png;base64,` prefix).
+ * at exact 1:1 (or scaled DPI) pixel coordinates (`scene.width * scale` x `scene.height * scale`)
+ * and returns the base64-encoded PNG payload (without `data:image/png;base64,` prefix).
  *
  * When `realismLevel === 'compressed_hud'`, adds real-world game capture / screentone
  * grain, 8x8 macroblock luminance variance, translucent HUD scanlines, and slight haloing
@@ -21,15 +23,23 @@ export function renderSceneSourceToCanvas(
   scene: VisualBenchmarkScene,
   options?: RenderSceneOptions
 ): void {
-  canvas.width = scene.width;
-  canvas.height = scene.height;
+  const scale = Math.max(0.5, Math.min(2.0, options?.scale ?? 1));
+  const scaledW = Math.max(16, Math.round(scene.width * scale));
+  const scaledH = Math.max(16, Math.round(scene.height * scale));
+  canvas.width = scaledW;
+  canvas.height = scaledH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const w = scene.width;
   const h = scene.height;
   const isCompressedHud = options?.realismLevel === 'compressed_hud';
-  ctx.clearRect(0, 0, w, h);
+  ctx.clearRect(0, 0, scaledW, scaledH);
+
+  ctx.save();
+  if (scale !== 1) {
+    ctx.scale(scale, scale);
+  }
 
   const offsetX = options?.offsetX ?? 0;
   const offsetY = options?.offsetY ?? 0;
@@ -214,6 +224,8 @@ export function renderSceneSourceToCanvas(
     }
     ctx.restore();
   }
+
+  ctx.restore();
 }
 
 export function renderSceneSourceToBase64Png(
@@ -226,6 +238,39 @@ export function renderSceneSourceToBase64Png(
   const canvas = document.createElement('canvas');
   renderSceneSourceToCanvas(canvas, scene, options);
   const dataUrl = canvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+}
+
+/**
+ * Renders a cropped sub-region of a scene (used by 2-stage Hybrid PP-DocLayout -> Recognizer evaluation)
+ * with optional padding so text recognizers have clean margins around each bubble/widget crop.
+ */
+export function renderSceneCropToBase64Png(
+  scene: VisualBenchmarkScene,
+  cropRect: { x: number; y: number; w: number; h: number },
+  options?: RenderSceneOptions & { padPx?: number }
+): string {
+  if (typeof document === 'undefined') {
+    throw new Error('renderSceneCropToBase64Png requires a browser DOM environment');
+  }
+  const fullCanvas = document.createElement('canvas');
+  renderSceneSourceToCanvas(fullCanvas, scene, { ...options, scale: 1 });
+
+  const pad = options?.padPx ?? 8;
+  const sx = Math.max(0, Math.floor(cropRect.x - pad));
+  const sy = Math.max(0, Math.floor(cropRect.y - pad));
+  const sw = Math.max(12, Math.min(fullCanvas.width - sx, Math.ceil(cropRect.w + pad * 2)));
+  const sh = Math.max(12, Math.min(fullCanvas.height - sy, Math.ceil(cropRect.h + pad * 2)));
+
+  const cropCanvas = document.createElement('canvas');
+  cropCanvas.width = sw;
+  cropCanvas.height = sh;
+  const cctx = cropCanvas.getContext('2d');
+  if (cctx) {
+    cctx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  }
+  const dataUrl = cropCanvas.toDataURL('image/png');
   const commaIdx = dataUrl.indexOf(',');
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
 }

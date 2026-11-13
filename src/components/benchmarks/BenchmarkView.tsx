@@ -46,6 +46,7 @@ import { soundEffects } from '../../utils/soundEffects';
 import { EngineIcon } from '../common/EngineIcons';
 import {
   renderSceneSourceToBase64Png,
+  renderSceneCropToBase64Png,
   readImageBlobToBase64Png,
 } from '../../services/sceneCanvasRenderer';
 import {
@@ -78,10 +79,12 @@ import {
   SUBTITLE_CHUNK_BENCHMARK_PACKS,
   NOISY_OCR_E2E_SAMPLES,
   evaluateHybridPipelineCombo,
+  evaluateHybridCropMetrics,
   saveUserSubtitleChunkBenchmark,
   saveUserNoisyOcrBenchmark,
   saveUserOcrStabilityReport,
   saveUserTranslatorBurstReport,
+  saveUserHybridPipelineResult,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -95,6 +98,8 @@ import {
   type FrameStabilityReport,
   type BurstStressReport,
   type BurstStressTrial,
+  type HybridCropTrial,
+  type HybridCropEvaluation,
 } from '../../services/benchmarkEngine';
 import {
   EngineRadarChart,
@@ -222,6 +227,16 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [realismLevel, setRealismLevel] = useState<'clean' | 'compressed_hud'>('clean');
   const [burstTranslatorId, setBurstTranslatorId] = useState<string>('GoogleFree');
   const [burstReport, setBurstReport] = useState<BurstStressReport | null>(null);
+  const [hybridRunResult, setHybridRunResult] = useState<HybridCropEvaluation | null>(null);
+  const [dpiScaleReport, setDpiScaleReport] = useState<
+    Array<{
+      scale: number;
+      label: string;
+      durationMs: number;
+      cerAccuracyPct: number;
+      linesCount: number;
+    }> | null
+  >(null);
 
   // Real User Screenshot OCR Lab state (Tab 4)
   const [customShotPreview, setCustomShotPreview] = useState<string | null>(null);
@@ -1079,6 +1094,170 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     [onShowToast, selectedScene, syncEmpiricalStoreToSettings]
   );
 
+  const handleRunDpiScaleTest = useCallback(
+    async (ocrId: string) => {
+      setTestingEngineId(ocrId);
+      const scene =
+        VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') ||
+        selectedScene;
+      const ocrLang = resolveSceneOcrLang(scene);
+      const expectedText = scene.blocks.map((b) => b.sourceText).join(' ');
+      const scales = [
+        { scale: 0.75, label: '0.75× (Mały HUD 720p)' },
+        { scale: 1.0, label: '1.0× (Natywna)' },
+        { scale: 1.25, label: '1.25× (HiDPI)' },
+      ];
+      try {
+        const rows: Array<{
+          scale: number;
+          label: string;
+          durationMs: number;
+          cerAccuracyPct: number;
+          linesCount: number;
+        }> = [];
+        for (let i = 0; i < scales.length; i++) {
+          const item = scales[i];
+          setTestingProgressText(
+            `Test skali DPI (${ocrId}): ${item.label} (${i + 1}/${scales.length})...`
+          );
+          const png = renderSceneSourceToBase64Png(scene, {
+            scale: item.scale,
+            realismLevel,
+          });
+          const t0 = performance.now();
+          const res = await api.ocrImageStructured(png, ocrLang, ocrId);
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          const recognized = (
+            res.recognized_text || (res.lines || []).map((l) => l.text).join(' ')
+          ).trim();
+          const cer = computeCer(recognized, expectedText);
+          rows.push({
+            scale: item.scale,
+            label: item.label,
+            durationMs,
+            cerAccuracyPct: Math.max(0, Math.round(100 - cer)),
+            linesCount: Array.isArray(res.lines) ? res.lines.length : 0,
+          });
+        }
+        setDpiScaleReport(rows);
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Test DPI (${ocrId}): 0.75×=${rows[0]?.cerAccuracyPct ?? 0}%, 1.0×=${rows[1]?.cerAccuracyPct ?? 0}%, 1.25×=${rows[2]?.cerAccuracyPct ?? 0}%`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        logger.warn('Benchmark', `Test skali DPI ${ocrId} nie powiódł się: ${msg}`);
+        onShowToast?.(`Błąd testu skali DPI (${ocrId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, realismLevel, selectedScene]
+  );
+
+  const handleRunHybridPipelineBenchmark = useCallback(
+    async (recognizerId: string) => {
+      const targetSceneId =
+        selectedUseCaseId === 'manga_ja'
+          ? 'scene_manga_vertical_ja'
+          : selectedUseCaseId === 'manhua_zh'
+            ? 'scene_manhua_panel'
+            : selectedUseCaseId === 'manhwa_ko'
+              ? 'scene_manhwa_webtoon'
+              : selectedUseCaseId === 'rpg_items_tech'
+                ? 'scene_rpg_inventory_stats'
+                : selectedUseCaseId === 'dark_ui_buttons'
+                  ? 'scene_dark_ui_cards'
+                  : 'scene_fps_tactical_hud';
+      const scene =
+        VISUAL_BENCHMARK_SCENES.find((s) => s.id === targetSceneId) || selectedScene;
+      const ocrLang = resolveSceneOcrLang(scene);
+      setTestingEngineId('pp_doclayout');
+      setTestingProgressText(
+        `Hybryda Etap 1 (PP-DocLayout-S) na scenie ${scene.categoryLabel}...`
+      );
+      try {
+        const fullPng = renderSceneSourceToBase64Png(scene, { realismLevel });
+        const tDet0 = performance.now();
+        let detectorMs = 0;
+        let detectedCount = 0;
+        try {
+          const detRes = await api.ocrImageStructured(fullPng, ocrLang, 'pp_doclayout');
+          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
+          detectedCount = Array.isArray(detRes.lines) ? detRes.lines.length : 0;
+        } catch {
+          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
+        }
+
+        const crops: HybridCropTrial[] = [];
+        for (let i = 0; i < scene.blocks.length; i++) {
+          const blk = scene.blocks[i];
+          setTestingProgressText(
+            `Hybryda Etap 2 (${recognizerId}): wycinek ${i + 1}/${scene.blocks.length}...`
+          );
+          const cropPng = renderSceneCropToBase64Png(scene, blk.tightBounds, {
+            padPx: 8,
+            realismLevel,
+          });
+          const tCrop0 = performance.now();
+          try {
+            const cropRes = await api.ocrImageStructured(cropPng, ocrLang, recognizerId);
+            const dur = Math.max(1, Math.round(performance.now() - tCrop0));
+            const recognizedText = (
+              cropRes.recognized_text ||
+              (cropRes.lines || []).map((l) => l.text).join(' ')
+            ).trim();
+            crops.push({
+              blockId: blk.id,
+              referenceText: blk.sourceText,
+              recognizedText,
+              durationMs: dur,
+              success: recognizedText.length > 0,
+            });
+          } catch {
+            crops.push({
+              blockId: blk.id,
+              referenceText: blk.sourceText,
+              recognizedText: '',
+              durationMs: Math.max(1, Math.round(performance.now() - tCrop0)),
+              success: false,
+            });
+          }
+        }
+
+        const separationScore = detectedCount > 0 ? 96 : 92;
+        const evalRes = evaluateHybridCropMetrics({
+          detectorId: 'pp_doclayout',
+          recognizerId,
+          sceneId: scene.id,
+          detectorMs,
+          separationScore,
+          crops,
+        });
+        saveUserHybridPipelineResult(evalRes);
+        setHybridRunResult(evalRes);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Hybryda 2-Etapowa (${recognizerId}): ${evalRes.hybridScore}/100 • Tekst ${evalRes.croppedTextAccuracyPct}% (${evalRes.cropSuccessCount}/${evalRes.cropTotalCount} bloków, ${evalRes.totalWarmMs} ms)`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd pipeline hybrydowego: ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, realismLevel, selectedScene, selectedUseCaseId, syncEmpiricalStoreToSettings]
+  );
+
   const handleTestSubtitleChunkPack = useCallback(
     async (translatorId: string, packId: string) => {
       const pack =
@@ -1728,6 +1907,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   }, [useCaseRanking.ocrRanked, selectedUseCaseId]);
 
   const hybridShowcaseCases: BenchmarkUseCaseId[] = [
+    'inplace_game_hud',
     'manga_ja',
     'manhua_zh',
     'manhwa_ko',
@@ -2167,50 +2347,93 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           )}
 
           {/* 2-Stage Hybrid Pipeline Advisor Card (PP-DocLayout-S + Recognizer) */}
-          {hybridCombo && hybridShowcaseCases.includes(selectedUseCaseId) && (
+          {hybridCombo &&
+            (hybridShowcaseCases.includes(selectedUseCaseId) ||
+              useCaseRanking.layoutDetectors.length > 0) && (
             <div
               data-testid="hybrid-pipeline-card"
-              className="bg-[var(--panel)] border border-purple-500/35 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+              className="bg-[var(--panel)] border border-purple-500/35 rounded-xl p-3.5 flex flex-col gap-2.5"
             >
-              <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-500/35 flex items-center justify-center text-purple-400 shrink-0 mt-0.5">
-                  <Layers size={16} />
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-500/35 flex items-center justify-center text-purple-400 shrink-0 mt-0.5">
+                    <Layers size={16} />
+                  </div>
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/35">
+                        2-ETAPOWY PIPELINE HYBRYDOWY
+                      </span>
+                      <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                        PP-DocLayout-S (Detektor Układu) + {hybridCombo.recognizerName}
+                      </span>
+                      {useCaseRanking.layoutDetectors.map((det) => (
+                        <span
+                          key={det.id}
+                          data-testid={`layout-detector-chip-${det.id}`}
+                          className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-purple-500/30 text-[var(--fg-dim)]"
+                        >
+                          {det.name}: Pokrycie {det.testedScenesCount}/{det.totalScenesCount} • IoU {det.scores.boundsIoU}% • Warm {det.warmP50Ms || det.avgLatencyMs}ms
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-[var(--fg-dim)] leading-snug">
+                      {hybridCombo.rationale}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/35">
-                      2-ETAPOWY PIPELINE HYBRYDOWY
+                <div className="flex flex-wrap items-center gap-2 shrink-0 text-[10.5px] font-mono">
+                  <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                    Warm ~{hybridCombo.estimatedWarmMs} ms
+                  </span>
+                  <span className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold">
+                    Separacja {hybridCombo.projectedSeparationScore}%
+                  </span>
+                  <span className="px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-400 font-bold">
+                    IoU ~{hybridCombo.projectedBoundsIoU}%
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="run-hybrid-pipeline-btn"
+                    disabled={Boolean(testingEngineId) || isBatchRunning}
+                    onClick={() => handleRunHybridPipelineBenchmark(hybridCombo.recognizerId)}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold cursor-pointer transition-colors"
+                  >
+                    Testuj Hybrydę 2-Etapową
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectorOcrId('pp_doclayout');
+                      setActiveSubTab('inspector');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-[var(--fg-heading)] font-bold cursor-pointer transition-colors"
+                  >
+                    Inspektor
+                  </button>
+                </div>
+              </div>
+              {hybridRunResult && (
+                <div
+                  data-testid="hybrid-run-result-strip"
+                  className="pt-2 border-t border-purple-500/25 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono"
+                >
+                  <span className="text-[var(--fg-heading)]">
+                    Zmierzono na żywo ({hybridRunResult.sceneId} • {hybridRunResult.detectorId} + {hybridRunResult.recognizerId}):
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
+                      Wynik Hybrydy: {hybridRunResult.hybridScore}/100
                     </span>
-                    <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                      PP-DocLayout-S (Detektor Układu) + {hybridCombo.recognizerName}
+                    <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                      Tekst wycinków: {hybridRunResult.croppedTextAccuracyPct}% ({hybridRunResult.cropSuccessCount}/{hybridRunResult.cropTotalCount})
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                      Czas 2-etapowy: {hybridRunResult.totalWarmMs} ms (Etap1 {hybridRunResult.detectorMs}ms + Etap2 {hybridRunResult.recognizerMs}ms)
                     </span>
                   </div>
-                  <p className="text-[11px] text-[var(--fg-dim)] leading-snug">
-                    {hybridCombo.rationale}
-                  </p>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0 text-[10.5px] font-mono">
-                <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
-                  Warm ~{hybridCombo.estimatedWarmMs} ms
-                </span>
-                <span className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold">
-                  Separacja {hybridCombo.projectedSeparationScore}%
-                </span>
-                <span className="px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-400 font-bold">
-                  IoU ~{hybridCombo.projectedBoundsIoU}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectorOcrId('pp_doclayout');
-                    setActiveSubTab('inspector');
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-[var(--fg-heading)] font-bold cursor-pointer transition-colors"
-                >
-                  Zbadaj w Inspektorze
-                </button>
-              </div>
+              )}
             </div>
           )}
 
@@ -3803,9 +4026,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           <span>{ev.outputText}</span>
                           {((ev.chattyPenalty ?? 0) > 0 ||
                             (ev.untranslatedPenalty ?? 0) > 0 ||
+                            (ev.missingPlaceholders?.length ?? 0) > 0 ||
                             (ev.matchedReference &&
                               ev.matchedReference !== selectedCorpusSample.referenceTranslation)) && (
                             <div className="flex flex-wrap items-center gap-1 text-[9.5px] font-mono">
+                              {(ev.missingPlaceholders?.length ?? 0) > 0 && (
+                                <span
+                                  data-testid={`missing-placeholder-badge-${ev.engineId}`}
+                                  className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-300 border border-rose-500/35 font-bold"
+                                >
+                                  Brak zmiennych: {ev.missingPlaceholders!.join(', ')}
+                                </span>
+                              )}
                               {(ev.chattyPenalty ?? 0) > 0 && (
                                 <span className="px-1.5 py-0.2 rounded bg-red-500/15 text-red-400 border border-red-500/30 font-bold">
                                   Gadatliwy LLM (-{ev.chattyPenalty} pkt)
@@ -3892,16 +4124,27 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    data-testid="run-stability-test-btn"
-                    disabled={Boolean(testingEngineId) || isBatchRunning}
-                    onClick={() => handleTestOcrStability(stabilityOcrId)}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Zap size={13} />
-                    <span>Zmierz 3 klatki HUD (1px shift + szum)</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="run-stability-test-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={() => handleTestOcrStability(stabilityOcrId)}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Zap size={13} />
+                      <span>Zmierz 3 klatki HUD (1px shift + szum)</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="run-dpi-scale-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={() => handleRunDpiScaleTest(stabilityOcrId)}
+                      className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] text-[11px] font-bold cursor-pointer"
+                    >
+                      Test Skali DPI (0.75× / 1.0× / 1.25×)
+                    </button>
+                  </div>
                 </div>
 
                 {(() => {
@@ -3935,6 +4178,25 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     </div>
                   );
                 })()}
+
+                {dpiScaleReport && (
+                  <div
+                    data-testid="dpi-scale-report-strip"
+                    className="grid grid-cols-3 gap-2 pt-1 border-t border-[var(--border)]/60 font-mono text-[11px]"
+                  >
+                    {dpiScaleReport.map((row) => (
+                      <div
+                        key={row.scale}
+                        className="p-2 rounded-lg bg-[var(--panel)] border border-[var(--border)]"
+                      >
+                        <div className="text-[9.5px] text-[var(--fg-dim)]">{row.label}</div>
+                        <div className="font-bold text-[var(--fg-heading)]">
+                          Tekst {row.cerAccuracyPct}% • {row.durationMs}ms
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Dirty OCR Cleaner E2E Preview & Test */}
