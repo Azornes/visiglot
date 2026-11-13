@@ -71,7 +71,7 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
         {/* Axis spokes & labels */}
         {axes.map((label, idx) => {
           const outer = getPoint(idx, 100);
-          const labelPt = getPoint(idx, 123);
+          const labelPt = getPoint(idx, 129);
           const textAnchor =
             Math.abs(labelPt.x - cx) < 12
               ? 'middle'
@@ -167,6 +167,11 @@ export interface ScatterPoint {
   score: number;
   category: string;
   isSelected?: boolean;
+  warmP50Ms?: number;
+  coldStartMs?: number | null;
+  avgLatencyMs?: number;
+  coveragePct?: number;
+  role?: 'ocr' | 'layout_detector';
 }
 
 export interface LatencyQualityScatterChartProps {
@@ -179,11 +184,36 @@ export interface LatencyQualityScatterChartProps {
 export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProps> = ({
   points,
   onSelectPoint,
-  xLabel = 'Średnie opóźnienie P50 (ms — mniej = szybciej, skala √)',
+  xLabel,
   yLabel = 'Wynik jakości (0–100 pkt)',
 }) => {
   const [hoveredId, setHoveredId] = React.useState<string | null>(null);
-  const layout = React.useMemo(() => computeScatterLayout(points), [points]);
+  const [latencyMode, setLatencyMode] = React.useState<'warm_p50' | 'avg_cold'>('warm_p50');
+
+  const hasWarmBreakdown = React.useMemo(
+    () => points.some((p) => (p.warmP50Ms ?? 0) > 0 && (p.coldStartMs ?? 0) > 0),
+    [points]
+  );
+
+  const effectivePoints = React.useMemo(
+    () =>
+      points.map((p) => ({
+        ...p,
+        latencyMs:
+          latencyMode === 'warm_p50'
+            ? (p.warmP50Ms ?? p.latencyMs)
+            : (p.avgLatencyMs ?? p.latencyMs),
+      })),
+    [points, latencyMode]
+  );
+
+  const resolvedXLabel =
+    xLabel ||
+    (latencyMode === 'warm_p50'
+      ? 'Opóźnienie Warm P50 (ms — po rozgrzewce modelu, skala √)'
+      : 'Średnia arytmetyczna z Cold Start (ms — zawiera start modelu, skala √)');
+
+  const layout = React.useMemo(() => computeScatterLayout(effectivePoints), [effectivePoints]);
 
   const getCategoryColor = (cat: string) => {
     if (cat === 'offline') return '#10b981';
@@ -206,6 +236,39 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
 
   return (
     <div className="flex flex-col gap-2.5 w-full" data-testid="latency-quality-scatter">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+        <div className="flex items-center gap-1 bg-[var(--control-bg)] p-0.5 rounded-lg border border-[var(--border)]">
+          <button
+            type="button"
+            data-testid="scatter-mode-warm"
+            onClick={() => setLatencyMode('warm_p50')}
+            className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
+              latencyMode === 'warm_p50'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+          >
+            Warm P50 (Stabilny)
+          </button>
+          <button
+            type="button"
+            data-testid="scatter-mode-cold"
+            onClick={() => setLatencyMode('avg_cold')}
+            className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
+              latencyMode === 'avg_cold'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+          >
+            Śr. z Cold Start
+          </button>
+        </div>
+        {hasWarmBreakdown && latencyMode === 'warm_p50' && (
+          <span className="text-[10px] font-mono text-emerald-400">
+            Oddzielono skoki ładowania modeli (Cold Start)
+          </span>
+        )}
+      </div>
       <div className="relative w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -315,7 +378,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
             fill="var(--fg-dim)"
             className="text-[10px] font-medium"
           >
-            {xLabel}
+            {resolvedXLabel}
           </text>
           <text
             x={13}
@@ -425,7 +488,9 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
           {hoveredPoint ? (
             <span>
               <strong className="text-[var(--fg-heading)]">{hoveredPoint.name}</strong>
-              {`: ${hoveredPoint.score} pkt • ${hoveredPoint.latencyMs} ms`}
+              {`: ${hoveredPoint.score} pkt • Warm P50: ${hoveredPoint.warmP50Ms ?? hoveredPoint.latencyMs} ms`}
+              {hoveredPoint.coldStartMs ? ` • Cold Start: ${hoveredPoint.coldStartMs} ms` : ''}
+              {hoveredPoint.coveragePct !== undefined ? ` • Pokrycie: ${hoveredPoint.coveragePct}%` : ''}
             </span>
           ) : (
             <span className="text-[var(--fg-dim)]">

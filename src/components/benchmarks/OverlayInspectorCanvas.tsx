@@ -1,9 +1,24 @@
 import React, { useEffect, useRef } from 'react';
+import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import type {
   BlockOverlayEvaluation,
   VisualBenchmarkScene,
   VisualOverlayEvaluation,
 } from '../../services/benchmarkEngine';
+
+function parseHexRgba(hex: string): [number, number, number, number] {
+  const clean = (hex || '#000000').replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16) || 0;
+    const g = parseInt(clean[1] + clean[1], 16) || 0;
+    const b = parseInt(clean[2] + clean[2], 16) || 0;
+    return [r, g, b, 255];
+  }
+  const r = parseInt(clean.slice(0, 2), 16) || 0;
+  const g = parseInt(clean.slice(2, 4), 16) || 0;
+  const b = parseInt(clean.slice(4, 6), 16) || 0;
+  return [r, g, b, 255];
+}
 
 export type InspectorLayerMode =
   | 'final_overlay'
@@ -31,7 +46,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
     const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
@@ -269,19 +284,51 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       // First draw the original source text on the canvas (so any un-inpainted edge or shadow naturally bleeds through!)
       drawOriginalBlockText(i, 1.0);
 
-      // Next, apply the Inpainting Patch inside `ev.inpaintBounds`
-      ctx.save();
-      ctx.fillStyle = gt.bgColor;
-      // If the OCR engine has low ghostingFree score, leave a slight residual shadow/alpha so user sees realistic ghosting
-      const patchOpacity = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
-      ctx.globalAlpha = patchOpacity;
-      ctx.fillRect(
-        ev.inpaintBounds.x,
-        ev.inpaintBounds.y,
-        ev.inpaintBounds.w,
-        ev.inpaintBounds.h
-      );
-      ctx.restore();
+      // Next, apply Visiglot's real pixel-exact Onion-Peel per-letter Inpainting inside `ev.inpaintBounds`
+      const rx = Math.max(0, Math.min(w - 1, Math.round(ev.inpaintBounds.x)));
+      const ry = Math.max(0, Math.min(h - 1, Math.round(ev.inpaintBounds.y)));
+      const rw = Math.max(1, Math.min(w - rx, Math.round(ev.inpaintBounds.w)));
+      const rh = Math.max(1, Math.min(h - ry, Math.round(ev.inpaintBounds.h)));
+
+      if (layerMode === 'final_overlay' && rw > 2 && rh > 2) {
+        try {
+          const sx = Math.round(rx * dpr);
+          const sy = Math.round(ry * dpr);
+          const sw = Math.max(1, Math.round(rw * dpr));
+          const sh = Math.max(1, Math.round(rh * dpr));
+          const imgData = ctx.getImageData(sx, sy, sw, sh);
+          const patchRgba = inpaintGlyphStrokesRgba(
+            imgData.data,
+            sw,
+            sh,
+            parseHexRgba(gt.textColor),
+            parseHexRgba(gt.bgColor)
+          );
+          const patchCanvas = document.createElement('canvas');
+          patchCanvas.width = sw;
+          patchCanvas.height = sh;
+          const pctx = patchCanvas.getContext('2d');
+          if (pctx) {
+            const outData = pctx.createImageData(sw, sh);
+            outData.data.set(patchRgba);
+            pctx.putImageData(outData, 0, 0);
+            ctx.drawImage(patchCanvas, 0, 0, sw, sh, rx, ry, rw, rh);
+          }
+        } catch {
+          ctx.save();
+          ctx.fillStyle = gt.bgColor;
+          ctx.globalAlpha = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.restore();
+        }
+      } else {
+        ctx.save();
+        ctx.fillStyle = gt.bgColor;
+        const patchOpacity = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
+        ctx.globalAlpha = patchOpacity;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.restore();
+      }
 
       // If in Ghosting Heatmap mode, highlight all regions where original text/shadows bleed through!
       if (layerMode === 'ghosting_heatmap') {
@@ -364,6 +411,19 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           ev.solvedLayout.renderBox.w,
           ev.solvedLayout.renderBox.h
         );
+
+        // 4. Over-Merge Warning Ring if OCR merged across neighboring blocks/columns
+        if ((ev.overMergedWith?.length ?? 0) > 0) {
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([2, 2]);
+          ctx.strokeRect(
+            ev.detectedTightBounds.x - 2,
+            ev.detectedTightBounds.y - 2,
+            ev.detectedTightBounds.w + 4,
+            ev.detectedTightBounds.h + 4
+          );
+        }
         ctx.restore();
       }
 

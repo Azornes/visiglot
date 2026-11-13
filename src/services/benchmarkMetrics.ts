@@ -1,0 +1,728 @@
+import type { Rect } from '../types/index.ts';
+
+export interface OcrLineLike {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface GtBlockLike {
+  id: string;
+  sourceText: string;
+  lang: string;
+  tightBounds: Rect;
+  safeBounds: Rect;
+  lineCount: number;
+  hasDropShadow?: boolean;
+  shadowOffsetPx?: { dx: number; dy: number; blur: number };
+}
+
+export interface LatencyBreakdown {
+  /** Raw arithmetic mean across all measured durations */
+  avgMs: number;
+  /** Median latency after separating any cold-start initialization outlier */
+  warmP50Ms: number;
+  /** 95th percentile latency across warm (steady-state) runs */
+  warmP95Ms: number;
+  /** Detected or explicitly measured cold-start / model-load duration, if present */
+  coldStartMs: number | null;
+  /** True when at least one run exhibited a >= 3.5x cold-start spike */
+  hasColdStartOutlier: boolean;
+}
+
+/**
+ * Splits raw per-scene / per-sample latencies into steady-state (Warm P50 / P95)
+ * and Cold Start initialization outliers so a single 25-30s model load does not
+ * make a fast 285ms engine look slower than a 480ms engine.
+ */
+export function computeLatencyBreakdown(
+  durations: readonly number[],
+  explicit?: {
+    coldStartMs?: number | null;
+    warmLatencies?: readonly number[];
+  }
+): LatencyBreakdown {
+  const cleanAll = durations
+    .filter((d) => Number.isFinite(d) && d > 0)
+    .map((d) => Math.round(d));
+
+  if (cleanAll.length === 0) {
+    return {
+      avgMs: 0,
+      warmP50Ms: 0,
+      warmP95Ms: 0,
+      coldStartMs: explicit?.coldStartMs ?? null,
+      hasColdStartOutlier: Boolean(explicit?.coldStartMs),
+    };
+  }
+
+  const avgMs = Math.round(cleanAll.reduce((a, b) => a + b, 0) / cleanAll.length);
+  const sortedAll = [...cleanAll].sort((a, b) => a - b);
+
+  // If explicit warm run latencies were recorded (e.g. warmup run + steady runs), trust them directly.
+  if (explicit?.warmLatencies && explicit.warmLatencies.length > 0) {
+    const warmSorted = explicit.warmLatencies
+      .filter((d) => Number.isFinite(d) && d > 0)
+      .map((d) => Math.round(d))
+      .sort((a, b) => a - b);
+    if (warmSorted.length > 0) {
+      const warmP50Ms = warmSorted[Math.floor((warmSorted.length - 1) / 2)];
+      const warmP95Ms =
+        warmSorted[Math.min(warmSorted.length - 1, Math.floor(warmSorted.length * 0.95))];
+      const cold = explicit.coldStartMs ?? null;
+      return {
+        avgMs,
+        warmP50Ms,
+        warmP95Ms,
+        coldStartMs: cold,
+        hasColdStartOutlier: Boolean(cold && cold >= Math.max(1200, warmP50Ms * 3)),
+      };
+    }
+  }
+
+  const rawMedian = sortedAll[Math.floor((sortedAll.length - 1) / 2)];
+  const maxVal = sortedAll[sortedAll.length - 1];
+
+  // Retroactive cold-start outlier separation for legacy empirical logs:
+  // If n >= 4 and max is >= max(1200ms, 3.5 * median), separate cold-start outlier(s).
+  if (sortedAll.length >= 4 && maxVal >= Math.max(1200, rawMedian * 3.5)) {
+    const threshold = Math.max(1200, rawMedian * 3.5);
+    const warm = sortedAll.filter((v) => v < threshold);
+    const outliers = sortedAll.filter((v) => v >= threshold);
+    if (warm.length >= 2 && outliers.length > 0) {
+      const warmP50Ms = warm[Math.floor((warm.length - 1) / 2)];
+      const warmP95Ms = warm[Math.min(warm.length - 1, Math.floor(warm.length * 0.95))];
+      const coldStartMs = outliers[outliers.length - 1];
+      return {
+        avgMs,
+        warmP50Ms,
+        warmP95Ms,
+        coldStartMs,
+        hasColdStartOutlier: true,
+      };
+    }
+  }
+
+  const warmP95Ms =
+    sortedAll[Math.min(sortedAll.length - 1, Math.floor(sortedAll.length * 0.95))];
+
+  return {
+    avgMs,
+    warmP50Ms: rawMedian,
+    warmP95Ms,
+    coldStartMs: explicit?.coldStartMs ?? null,
+    hasColdStartOutlier: false,
+  };
+}
+
+function rectIntersectionArea(a: Rect, b: Rect): number {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w);
+  const y2 = Math.min(a.y + a.h, b.y + b.h);
+  return Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+}
+
+/**
+ * TypeScript mirror of Visiglot's `clean_ocr_text` (`src-tauri/src/ocr/cleaner.rs`)
+ * and `strip_trailing_ui_icon_tokens` (`src-tauri/src/ocr/layout_engine.rs`).
+ */
+export function cleanOcrTextVisiglot(rawText: string): {
+  cleaned: string;
+  strippedIconArtifacts: number;
+  strippedNoiseLines: number;
+} {
+  if (!rawText) {
+    return { cleaned: '', strippedIconArtifacts: 0, strippedNoiseLines: 0 };
+  }
+
+  let strippedIconArtifacts = 0;
+  let strippedNoiseLines = 0;
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  const cleanedLines: string[] = [];
+
+  const leadingIcons = ['🔍 ', 'Q ', 'q ', 'o ', '+ ', '> ', '» '];
+  const trailingIcons = [' ▼', ' ▶', ' ◀', ' ▲', ' ⌄', ' v', ' V', ' >', ' <', ' ^', ' x', ' +', ' |'];
+
+  for (const line of lines) {
+    // Pure symbol/border noise line check (mirrors cleaner.rs)
+    const isPureNoise = /^[\s\p{P}\p{S}·•°¬¦§©®™—–…»«丨]+$/u.test(line);
+    if (isPureNoise) {
+      strippedNoiseLines++;
+      continue;
+    }
+
+    let s = line
+      .replace(/^[|¦丨]+/, '')
+      .replace(/[|¦丨]+$/, '')
+      .trim();
+
+    for (const prefix of leadingIcons) {
+      if (s.startsWith(prefix) && s.length > prefix.length + 2) {
+        s = s.slice(prefix.length).trimStart();
+        strippedIconArtifacts++;
+        break;
+      }
+    }
+
+    for (const suffix of trailingIcons) {
+      if (s.endsWith(suffix) && s.length > suffix.length + 2) {
+        s = s.slice(0, s.length - suffix.length).trimEnd();
+        strippedIconArtifacts++;
+        break;
+      }
+    }
+
+    // Collapse stuttering characters (>2 repeats -> 2, mirrors collapse_repeated_chars)
+    let collapsed = '';
+    let prevChar = '';
+    let runLen = 0;
+    for (const ch of s) {
+      if (ch === prevChar) {
+        runLen++;
+      } else {
+        prevChar = ch;
+        runLen = 1;
+      }
+      if (runLen <= 2) {
+        collapsed += ch;
+      }
+    }
+
+    if (collapsed.trim()) {
+      cleanedLines.push(collapsed.trim());
+    }
+  }
+
+  return {
+    cleaned: cleanedLines.join('\n').trim(),
+    strippedIconArtifacts,
+    strippedNoiseLines,
+  };
+}
+
+export function hasUiIconContamination(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  return (
+    /^(?:🔍|Q|o|\+|>|»)\s+\S{3,}/.test(t) ||
+    /\S{3,}\s+(?:▼|▶|◀|▲|⌄|v|V|>|<|\^|\|)$/.test(t)
+  );
+}
+
+export interface AggregatedBlockMatch {
+  blockId: string;
+  matchedLines: OcrLineLike[];
+  /** Union bounding box of all OCR lines assigned to this multi-line GT block */
+  unionRect: Rect | null;
+  /** Reading-order joined OCR text */
+  recognizedText: string;
+  /** True when a single OCR box spanned across 2+ distinct GT blocks (column/button over-merge) */
+  overMergedWith: string[];
+  /** Count of raw lines inside this block (>1 indicates fragmented/unmerged multi-line output) */
+  fragmentCount: number;
+  hasIconNoise: boolean;
+}
+
+export interface SceneBlockMatchReport {
+  matchesByBlockId: Record<string, AggregatedBlockMatch>;
+  overMergeCount: number;
+  iconNoiseCount: number;
+  /** 0..100 score reflecting column/widget boundary preservation & absence of UI icon junk */
+  separationScore: number;
+}
+
+/**
+ * Assigns raw OCR lines to Ground-Truth multi-line blocks, aggregates fragmented lines into a
+ * single union box + reading-order text, and explicitly detects over-merging across columns/buttons.
+ */
+export function matchOcrLinesToBlocks(
+  blocks: readonly GtBlockLike[],
+  realLines: readonly OcrLineLike[]
+): SceneBlockMatchReport {
+  const assignedLines = new Map<string, OcrLineLike[]>();
+  const overMergeLinks = new Map<string, Set<string>>();
+
+  for (const blk of blocks) {
+    assignedLines.set(blk.id, []);
+    overMergeLinks.set(blk.id, new Set());
+  }
+
+  let overMergeEvents = 0;
+  let iconNoiseCount = 0;
+
+  for (const line of realLines) {
+    if (!line.text || !line.text.trim()) continue;
+    if (hasUiIconContamination(line.text)) {
+      iconNoiseCount++;
+    }
+
+    const lineRect: Rect = {
+      x: line.x,
+      y: line.y,
+      w: Math.max(1, line.width),
+      h: Math.max(1, line.height),
+    };
+    const lineArea = lineRect.w * lineRect.h;
+    const lineCx = lineRect.x + lineRect.w / 2;
+    const lineCy = lineRect.y + lineRect.h / 2;
+
+    const overlappingBlocks: Array<{ blk: GtBlockLike; overlapLineRatio: number; centerInside: boolean }> = [];
+
+    for (const blk of blocks) {
+      // Allow slight 6px tolerance around tightBounds for subpixel OCR padding
+      const expandedTight: Rect = {
+        x: blk.tightBounds.x - 6,
+        y: blk.tightBounds.y - 6,
+        w: blk.tightBounds.w + 12,
+        h: blk.tightBounds.h + 12,
+      };
+      const inter = rectIntersectionArea(lineRect, expandedTight);
+      const overlapLineRatio = inter / Math.max(1, lineArea);
+      const overlapBlockRatio = inter / Math.max(1, blk.tightBounds.w * blk.tightBounds.h);
+      const centerInside =
+        lineCx >= expandedTight.x &&
+        lineCx <= expandedTight.x + expandedTight.w &&
+        lineCy >= expandedTight.y &&
+        lineCy <= expandedTight.y + expandedTight.h;
+
+      if (centerInside || overlapLineRatio >= 0.25 || overlapBlockRatio >= 0.3) {
+        overlappingBlocks.push({ blk, overlapLineRatio, centerInside });
+      }
+    }
+
+    // Check for over-merging across 2+ distinct GT blocks
+    if (overlappingBlocks.length >= 2) {
+      const strongOverlaps = overlappingBlocks.filter(
+        (o) => o.overlapLineRatio >= 0.16 || o.centerInside
+      );
+      if (strongOverlaps.length >= 2) {
+        overMergeEvents++;
+        for (let i = 0; i < strongOverlaps.length; i++) {
+          for (let j = i + 1; j < strongOverlaps.length; j++) {
+            overMergeLinks.get(strongOverlaps[i].blk.id)?.add(strongOverlaps[j].blk.id);
+            overMergeLinks.get(strongOverlaps[j].blk.id)?.add(strongOverlaps[i].blk.id);
+          }
+        }
+      }
+    }
+
+    if (overlappingBlocks.length > 0) {
+      overlappingBlocks.sort((a, b) => {
+        if (a.centerInside !== b.centerInside) return a.centerInside ? -1 : 1;
+        return b.overlapLineRatio - a.overlapLineRatio;
+      });
+      assignedLines.get(overlappingBlocks[0].blk.id)?.push(line);
+      continue;
+    }
+
+    // Proximity fallback when bounding box shifted slightly outside expandedTight
+    let nearestBlk: GtBlockLike | null = null;
+    let bestDist = Infinity;
+    for (const blk of blocks) {
+      const bx = blk.tightBounds.x + blk.tightBounds.w / 2;
+      const by = blk.tightBounds.y + blk.tightBounds.h / 2;
+      const distY = Math.abs(lineCy - by);
+      const distX = Math.abs(lineCx - bx);
+      const maxAllowY = Math.max(24, blk.tightBounds.h * 0.9);
+      const maxAllowX = Math.max(60, blk.tightBounds.w * 0.75);
+      if (distY <= maxAllowY && distX <= maxAllowX) {
+        const scoreDist = distY * 2 + distX * 0.4;
+        if (scoreDist < bestDist) {
+          bestDist = scoreDist;
+          nearestBlk = blk;
+        }
+      }
+    }
+    if (nearestBlk) {
+      assignedLines.get(nearestBlk.id)?.push(line);
+    }
+  }
+
+  const matchesByBlockId: Record<string, AggregatedBlockMatch> = {};
+  for (const blk of blocks) {
+    const lines = [...(assignedLines.get(blk.id) || [])];
+    // Sort in reading order: top-to-bottom (tolerant of slight baseline jitter), then left-to-right
+    lines.sort((a, b) => {
+      const rowTol = Math.max(6, Math.min(a.height, b.height) * 0.45);
+      if (Math.abs(a.y - b.y) > rowTol) return a.y - b.y;
+      return a.x - b.x;
+    });
+
+    let unionRect: Rect | null = null;
+    if (lines.length > 0) {
+      const minX = Math.min(...lines.map((l) => l.x));
+      const minY = Math.min(...lines.map((l) => l.y));
+      const maxX = Math.max(...lines.map((l) => l.x + Math.max(1, l.width)));
+      const maxY = Math.max(...lines.map((l) => l.y + Math.max(1, l.height)));
+      unionRect = {
+        x: Math.round(minX),
+        y: Math.round(minY),
+        w: Math.round(Math.max(1, maxX - minX)),
+        h: Math.round(Math.max(1, maxY - minY)),
+      };
+    }
+
+    const rawJoined = lines.map((l) => l.text.trim()).filter(Boolean).join(' ');
+    const blockHasIconNoise = lines.some((l) => hasUiIconContamination(l.text));
+
+    matchesByBlockId[blk.id] = {
+      blockId: blk.id,
+      matchedLines: lines,
+      unionRect,
+      recognizedText: rawJoined,
+      overMergedWith: Array.from(overMergeLinks.get(blk.id) || []),
+      fragmentCount: lines.length,
+      hasIconNoise: blockHasIconNoise,
+    };
+  }
+
+  const separationPenalty = overMergeEvents * 22 + iconNoiseCount * 8;
+  const separationScore = Math.max(0, Math.min(100, Math.round(100 - separationPenalty)));
+
+  return {
+    matchesByBlockId,
+    overMergeCount: overMergeEvents,
+    iconNoiseCount,
+    separationScore,
+  };
+}
+
+/**
+ * Resolves the real OCR language parameter for a scene so mixed/CJK scenes
+ * (e.g. `scene_manga_bubbles` containing `ja` and `zh`) use `'auto'` instead
+ * of a hardcoded `'eng'` call.
+ */
+export function resolveSceneOcrLang(scene: { blocks: readonly { lang: string }[] }): string {
+  const langs = new Set(scene.blocks.map((b) => b.lang.toLowerCase()));
+  if (langs.size === 1) {
+    const only = Array.from(langs)[0];
+    if (only === 'en') return 'eng';
+    return only;
+  }
+  return 'auto';
+}
+
+/**
+ * Scales OCR overallScore fairly when an engine has only succeeded on a subset of benchmark scenes
+ * (mirroring translator `coverageRatio` reliability scaling).
+ */
+export function computeOcrCoverageAdjustedScore(
+  rawNonSpeedQuality: number,
+  speedScore: number,
+  testedScenesCount: number,
+  totalScenesCount: number
+): {
+  coverageRatio: number;
+  reliabilityScore: number;
+  overallScore: number;
+} {
+  const safeTotal = Math.max(1, totalScenesCount);
+  const coverageRatio = Math.min(1, Math.max(0, testedScenesCount / safeTotal));
+  const reliabilityScore = Math.round(coverageRatio * 100);
+  // Weighted coverage multiplier preserves partial plain-text differentiation while penalizing 1/12 or 2/12 cherry-picks
+  const coverageMultiplier = 0.68 + 0.32 * coverageRatio;
+  const overallScore = Number(
+    (
+      rawNonSpeedQuality * coverageMultiplier +
+      speedScore * 0.1 +
+      reliabilityScore * 0.06
+    ).toFixed(1)
+  );
+  return {
+    coverageRatio: Number(coverageRatio.toFixed(2)),
+    reliabilityScore,
+    overallScore: Math.max(0, Math.min(100, overallScore)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Subtitle Chunk Integrity Evaluator (mirrors src-tauri/src/subtitles/chunk_manager.rs)
+// ---------------------------------------------------------------------------
+
+export interface SubtitleChunkLineExpectation {
+  index: number;
+  sourceText: string;
+  requiredTags: string[];
+  requiredTerms: string[];
+}
+
+export interface SubtitleChunkEvaluation {
+  expectedCount: number;
+  parsedCount: number;
+  parsedLines: string[];
+  lineAlignmentPct: number;
+  assTagPreservationPct: number;
+  termAccuracyPct: number;
+  charLimitCompliancePct: number;
+  compositeScore: number;
+  alignmentError: string | null;
+}
+
+const THINKING_LINE_RE =
+  /^(?:(?:my[sś]lano\s+przez|my[sś]la(?:[łl]a?|[łl]o|li)?\s+przez|my[sś]li(?:\s+przez)?|pracuj(?:[aą]|c|[ąa]c)?(?:\s+przez)?|working(?:\s+for)?|thought\s+for|thinking(?:\s+for)?)\s+\d+(?:[.,]\d+)?\s*(?:s|sec|secs|second|seconds|sek|sekund(?:a|y|e)?)\b.*|(?:pracuj(?:[aą]|c|[ąa]c)|thinking|thought|my[sś]l(?:enie|e|ano))\s*\.\.\.*)$/i;
+
+/**
+ * Parses a multi-line numbered translator output using the exact 4-tier strategy
+ * from Visiglot's Rust `ChunkManager::parse_translation_response`.
+ */
+export function parseSubtitleChunkResponse(
+  rawResponse: string,
+  expectedCount: number
+): { aligned: boolean; lines: string[]; error: string | null } {
+  const sanitized = rawResponse
+    .split(/\r?\n/)
+    .filter((l) => !THINKING_LINE_RE.test(l.trim()))
+    .join('\n')
+    .trim();
+
+  if (!sanitized) {
+    return {
+      aligned: false,
+      lines: [],
+      error: `Pusta odpowiedź (oczekiwano ${expectedCount} linii)`,
+    };
+  }
+
+  // 1. Standard numbered lines ("1. text")
+  let translations: string[] = [];
+  let sawNumber = false;
+  for (const line of sanitized.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const m = trimmed.match(/^\d+\.\s*(.*)$/);
+    if (m) {
+      sawNumber = true;
+      translations.push(m[1].trim());
+    } else if (sawNumber && translations.length > 0) {
+      translations[translations.length - 1] += ` ${trimmed}`;
+    }
+  }
+
+  // 2. Inline numbered ("1. text 2. text")
+  if (translations.length !== expectedCount) {
+    const inlineMatches = Array.from(sanitized.matchAll(/(?:^|\s)\d+\.\s*/g));
+    if (inlineMatches.length > 1) {
+      const inlineList: string[] = [];
+      for (let i = 0; i < inlineMatches.length; i++) {
+        const start = (inlineMatches[i].index ?? 0) + inlineMatches[i][0].length;
+        const end = i + 1 < inlineMatches.length ? (inlineMatches[i + 1].index ?? sanitized.length) : sanitized.length;
+        const seg = sanitized.slice(start, end).trim();
+        if (seg) inlineList.push(seg);
+      }
+      if (inlineList.length === expectedCount) {
+        translations = inlineList;
+      }
+    }
+  }
+
+  // 3. Separator " ∞ "
+  if (translations.length !== expectedCount && sanitized.includes(' ∞ ')) {
+    const sepList = sanitized
+      .split(' ∞ ')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sepList.length === expectedCount) {
+      translations = sepList;
+    }
+  }
+
+  // 4. Plain line-by-line fallback
+  if (translations.length !== expectedCount) {
+    const plainLines = sanitized
+      .split(/\r?\n/)
+      .map((l) => l.trim().replace(/^\d+\.\s*/, ''))
+      .filter(Boolean);
+    if (plainLines.length === expectedCount) {
+      translations = plainLines;
+    }
+  }
+
+  if (translations.length === expectedCount) {
+    return { aligned: true, lines: translations, error: null };
+  }
+
+  return {
+    aligned: false,
+    lines: translations,
+    error: `Niezgodność liczby linii: oczekiwano ${expectedCount}, otrzymano ${translations.length}`,
+  };
+}
+
+export function evaluateSubtitleChunkBatch(
+  rawResponse: string,
+  expectedLines: readonly SubtitleChunkLineExpectation[],
+  lineCharLimit = 46
+): SubtitleChunkEvaluation {
+  const expectedCount = expectedLines.length;
+  const parsed = parseSubtitleChunkResponse(rawResponse, expectedCount);
+  const parsedCount = parsed.lines.length;
+
+  const lineAlignmentPct =
+    expectedCount === 0
+      ? 100
+      : parsed.aligned
+        ? 100
+        : Math.max(
+            0,
+            Math.round(
+              (1 - Math.abs(parsedCount - expectedCount) / Math.max(1, expectedCount)) * 65
+            )
+          );
+
+  let totalTags = 0;
+  let keptTags = 0;
+  let totalTerms = 0;
+  let keptTerms = 0;
+  let withinCharLimit = 0;
+
+  for (let i = 0; i < expectedLines.length; i++) {
+    const exp = expectedLines[i];
+    const hyp = (parsed.lines[i] || '').trim();
+    const hypLower = hyp.toLowerCase();
+
+    for (const tag of exp.requiredTags) {
+      totalTags++;
+      if (hyp.includes(tag)) keptTags++;
+    }
+    for (const termGroup of exp.requiredTerms) {
+      totalTerms++;
+      const alts = termGroup.toLowerCase().split('|').map((s) => s.trim());
+      if (alts.some((a) => a && hypLower.includes(a))) {
+        keptTerms++;
+      }
+    }
+
+    const strippedHyp = hyp.replace(/\{\\[^}]+\}/g, '').trim();
+    if (hyp.length > 0 && strippedHyp.length <= lineCharLimit) {
+      withinCharLimit++;
+    }
+  }
+
+  const assTagPreservationPct =
+    totalTags > 0 ? Math.round((keptTags / totalTags) * 100) : 100;
+  const termAccuracyPct =
+    totalTerms > 0 ? Math.round((keptTerms / totalTerms) * 100) : 100;
+  const charLimitCompliancePct =
+    expectedCount > 0 ? Math.round((withinCharLimit / expectedCount) * 100) : 100;
+
+  const compositeScore = Number(
+    (
+      lineAlignmentPct * 0.4 +
+      assTagPreservationPct * 0.3 +
+      termAccuracyPct * 0.2 +
+      charLimitCompliancePct * 0.1
+    ).toFixed(1)
+  );
+
+  return {
+    expectedCount,
+    parsedCount,
+    parsedLines: parsed.lines,
+    lineAlignmentPct,
+    assTagPreservationPct,
+    termAccuracyPct,
+    charLimitCompliancePct,
+    compositeScore,
+    alignmentError: parsed.error,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Game HUD Multi-Frame Stability Evaluator
+// ---------------------------------------------------------------------------
+
+export interface FrameStabilityReport {
+  frameCount: number;
+  matchedBlocksCount: number;
+  /** Mean bounding box edge shift (px) across consecutive frames */
+  avgBoxJitterPx: number;
+  /** % of blocks where recognized text fluctuated between frames */
+  textFlickerPct: number;
+  /** Overall stability score (0..100) for Game HUD Live Capture */
+  stabilityScore: number;
+}
+
+export function evaluateFrameStability(
+  blocks: readonly GtBlockLike[],
+  frameLineSets: readonly (readonly OcrLineLike[])[]
+): FrameStabilityReport {
+  if (frameLineSets.length < 2 || blocks.length === 0) {
+    return {
+      frameCount: frameLineSets.length,
+      matchedBlocksCount: 0,
+      avgBoxJitterPx: 0,
+      textFlickerPct: 0,
+      stabilityScore: 0,
+    };
+  }
+
+  const perFrameMatches = frameLineSets.map((lines) =>
+    matchOcrLinesToBlocks(blocks, lines)
+  );
+
+  let jitterSum = 0;
+  let jitterPairs = 0;
+  let flickerChanges = 0;
+  let textPairs = 0;
+  let matchedAnyCount = 0;
+
+  for (const blk of blocks) {
+    let blockSeen = false;
+    for (let f = 1; f < perFrameMatches.length; f++) {
+      const prev = perFrameMatches[f - 1].matchesByBlockId[blk.id];
+      const curr = perFrameMatches[f].matchesByBlockId[blk.id];
+
+      if (prev?.unionRect && curr?.unionRect) {
+        blockSeen = true;
+        const dx = Math.abs(prev.unionRect.x - curr.unionRect.x);
+        const dy = Math.abs(prev.unionRect.y - curr.unionRect.y);
+        const dw = Math.abs(prev.unionRect.w - curr.unionRect.w);
+        const dh = Math.abs(prev.unionRect.h - curr.unionRect.h);
+        jitterSum += (dx + dy + dw + dh) / 4;
+        jitterPairs++;
+      }
+
+      if (prev && curr && (prev.recognizedText || curr.recognizedText)) {
+        textPairs++;
+        const a = prev.recognizedText.trim().replace(/\s+/g, ' ');
+        const b = curr.recognizedText.trim().replace(/\s+/g, ' ');
+        if (a !== b) {
+          flickerChanges++;
+        }
+      }
+    }
+    if (blockSeen) matchedAnyCount++;
+  }
+
+  const avgBoxJitterPx =
+    jitterPairs > 0 ? Number((jitterSum / jitterPairs).toFixed(2)) : 0;
+  const textFlickerPct =
+    textPairs > 0 ? Number(((flickerChanges / textPairs) * 100).toFixed(1)) : 0;
+
+  const stabilityScore =
+    jitterPairs === 0 && textPairs === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(100 - avgBoxJitterPx * 6.5 - textFlickerPct * 0.65)
+          )
+        );
+
+  return {
+    frameCount: frameLineSets.length,
+    matchedBlocksCount: matchedAnyCount,
+    avgBoxJitterPx,
+    textFlickerPct,
+    stabilityScore,
+  };
+}

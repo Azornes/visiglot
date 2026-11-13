@@ -1,5 +1,11 @@
 import type { VisualBenchmarkScene } from './benchmarkEngine';
 
+export interface RenderSceneOptions {
+  offsetX?: number;
+  offsetY?: number;
+  noiseSeed?: number;
+}
+
 /**
  * Renders the clean original source scene (without overlays) onto an HTML5 Canvas
  * at exact 1:1 pixel coordinates (`scene.width` x `scene.height`) and returns
@@ -10,7 +16,8 @@ import type { VisualBenchmarkScene } from './benchmarkEngine';
  */
 export function renderSceneSourceToCanvas(
   canvas: HTMLCanvasElement,
-  scene: VisualBenchmarkScene
+  scene: VisualBenchmarkScene,
+  options?: RenderSceneOptions
 ): void {
   canvas.width = scene.width;
   canvas.height = scene.height;
@@ -20,6 +27,13 @@ export function renderSceneSourceToCanvas(
   const w = scene.width;
   const h = scene.height;
   ctx.clearRect(0, 0, w, h);
+
+  const offsetX = options?.offsetX ?? 0;
+  const offsetY = options?.offsetY ?? 0;
+  ctx.save();
+  if (offsetX !== 0 || offsetY !== 0) {
+    ctx.translate(offsetX, offsetY);
+  }
 
   // 1. Draw scene background
   if (scene.backgroundKind === 'dark_ui_cards') {
@@ -144,14 +158,34 @@ export function renderSceneSourceToCanvas(
 
     ctx.restore();
   }
+
+  ctx.restore();
+
+  const noiseSeed = options?.noiseSeed ?? 0;
+  if (noiseSeed > 0) {
+    ctx.save();
+    let seed = noiseSeed * 9301 + 49297;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    for (let i = 0; i < 42; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const nx = seed % Math.max(1, w);
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const ny = seed % Math.max(1, h);
+      ctx.fillRect(nx, ny, 2, 2);
+    }
+    ctx.restore();
+  }
 }
 
-export function renderSceneSourceToBase64Png(scene: VisualBenchmarkScene): string {
+export function renderSceneSourceToBase64Png(
+  scene: VisualBenchmarkScene,
+  options?: RenderSceneOptions
+): string {
   if (typeof document === 'undefined') {
     throw new Error('renderSceneSourceToBase64Png requires a browser DOM environment');
   }
   const canvas = document.createElement('canvas');
-  renderSceneSourceToCanvas(canvas, scene);
+  renderSceneSourceToCanvas(canvas, scene, options);
   const dataUrl = canvas.toDataURL('image/png');
   const commaIdx = dataUrl.indexOf(',');
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;

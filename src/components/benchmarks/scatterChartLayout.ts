@@ -5,6 +5,11 @@ export interface ScatterPointInput {
   score: number;
   category: string;
   isSelected?: boolean;
+  warmP50Ms?: number;
+  coldStartMs?: number | null;
+  avgLatencyMs?: number;
+  coveragePct?: number;
+  role?: 'ocr' | 'layout_detector';
 }
 
 export interface RectBox {

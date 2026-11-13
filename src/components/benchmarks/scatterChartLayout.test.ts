@@ -109,6 +109,21 @@ test('computeScatterLayout produces non-overlapping axes and labels for translat
   assertNoOverlapsAndInBounds(REAL_TRANSLATOR_POINTS);
 });
 
+test('computeScatterLayout produces non-overlapping axes and labels for Warm P50 OCR latencies', () => {
+  const warmPoints: ScatterPointInput[] = [
+    { id: 'pp_ocrv6:medium', name: 'PP-OCRv6 Medium (~139 MB)', latencyMs: 455, warmP50Ms: 455, coldStartMs: 2810, score: 77.8, category: 'offline', isSelected: true },
+    { id: 'rapid_ocr', name: 'RapidOCR (Natywny ONNX)', latencyMs: 520, warmP50Ms: 520, coldStartMs: 2450, score: 77, category: 'offline', isSelected: false },
+    { id: 'pp_ocrv6:tiny', name: 'PP-OCRv6 Tiny (~6 MB)', latencyMs: 285, warmP50Ms: 285, coldStartMs: 27400, score: 69.5, category: 'offline', isSelected: false },
+    { id: 'pp_ocrv6', name: 'PP-OCRv6 Small (~31 MB)', latencyMs: 410, warmP50Ms: 410, coldStartMs: 29200, score: 63.7, category: 'offline', isSelected: false },
+    { id: 'windows_ocr', name: 'Windows Media OCR (WinRT)', latencyMs: 274, warmP50Ms: 274, score: 56.7, category: 'offline', isSelected: true },
+    { id: 'mirage_ocr', name: 'Mirage OCR (Cactus VLM)', latencyMs: 1180, warmP50Ms: 1180, coldStartMs: 24800, score: 47, category: 'offline', isSelected: false },
+    { id: 'pp_doclayout', name: 'PP-DocLayout-S (Układ i Dymki)', latencyMs: 240, warmP50Ms: 240, coldStartMs: 1132, score: 42.5, category: 'offline', role: 'layout_detector', isSelected: false },
+    { id: 'tesseract', name: 'Tesseract OCR (CLI / .DLL)', latencyMs: 785, warmP50Ms: 785, score: 28.7, category: 'offline', isSelected: false },
+    { id: 'capture2text', name: 'Capture2Text CLI', latencyMs: 997, warmP50Ms: 997, score: 28.1, category: 'offline', isSelected: false },
+  ];
+  assertNoOverlapsAndInBounds(warmPoints);
+});
+
 test('computeScatterLayout handles empty points safely', () => {
   const layout = computeScatterLayout([]);
   assert.equal(layout.points.length, 0);
