@@ -1,4 +1,5 @@
 import React from 'react';
+import { computeScatterLayout } from './scatterChartLayout';
 
 export interface RadarSeries {
   id: string;
@@ -178,26 +179,11 @@ export interface LatencyQualityScatterChartProps {
 export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProps> = ({
   points,
   onSelectPoint,
-  xLabel = 'Średnie opóźnienie P50 (ms — mniej = szybciej)',
+  xLabel = 'Średnie opóźnienie P50 (ms — mniej = szybciej, skala √)',
   yLabel = 'Wynik jakości (0–100 pkt)',
 }) => {
-  const width = 540;
-  const height = 250;
-  const padL = 44;
-  const padR = 24;
-  const padT = 22;
-  const padB = 38;
-
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
-
-  const maxLat = Math.max(450, ...points.map((p) => p.latencyMs));
-  const minScore = Math.min(68, ...points.map((p) => p.score - 2));
-  const maxScore = 100;
-
-  const getX = (lat: number) => padL + (Math.min(maxLat, lat) / maxLat) * plotW;
-  const getY = (sc: number) =>
-    padT + plotH - ((Math.max(minScore, sc) - minScore) / (maxScore - minScore)) * plotH;
+  const [hoveredId, setHoveredId] = React.useState<string | null>(null);
+  const layout = React.useMemo(() => computeScatterLayout(points), [points]);
 
   const getCategoryColor = (cat: string) => {
     if (cat === 'offline') return '#10b981';
@@ -206,231 +192,191 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
     return '#f59e0b';
   };
 
+  if (points.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-[240px] text-[12px] text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-lg">
+        Brak przetestowanych silników do wyświetlenia na wykresie.
+      </div>
+    );
+  }
+
+  const hoveredPoint = hoveredId
+    ? layout.points.find((p) => p.id === hoveredId) || null
+    : null;
+
   return (
-    <div className="flex flex-col gap-2 w-full">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto select-none overflow-visible"
-        role="img"
-        aria-label="Wykres rozrzutu Jakość kontra Opóźnienie"
-      >
-        {/* Horizontal grid lines */}
-        {[75, 85, 90, 95, 100].map((sc) => {
-          if (sc < minScore) return null;
-          const y = getY(sc);
-          return (
-            <g key={sc}>
+    <div className="flex flex-col gap-2.5 w-full" data-testid="latency-quality-scatter">
+      <div className="relative w-full">
+        <svg
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          className="w-full h-auto select-none overflow-visible"
+          role="img"
+          aria-label="Wykres rozrzutu Jakość kontra Opóźnienie"
+        >
+          {/* Horizontal grid lines */}
+          {layout.yTicks.map((tick) => (
+            <g key={tick.value}>
               <line
-                x1={padL}
-                y1={y}
-                x2={width - padR}
-                y2={y}
+                x1={layout.padL}
+                y1={tick.pos}
+                x2={layout.width - layout.padR}
+                y2={tick.pos}
                 stroke="var(--border)"
                 strokeDasharray="3 3"
                 strokeWidth={0.9}
               />
               <text
-                x={padL - 6}
-                y={y}
+                x={layout.padL - 7}
+                y={tick.pos}
                 textAnchor="end"
                 dominantBaseline="middle"
                 fill="var(--fg-dim)"
                 className="text-[9.5px] font-mono"
               >
-                {sc}
+                {tick.label}
               </text>
             </g>
-          );
-        })}
+          ))}
 
-        {/* Vertical latency grid lines */}
-        {[50, 100, 200, 300, 400, 500].map((ms) => {
-          if (ms > maxLat) return null;
-          const x = getX(ms);
-          return (
-            <g key={ms}>
+          {/* Vertical latency grid lines */}
+          {layout.xTicks.map((tick) => (
+            <g key={tick.value}>
               <line
-                x1={x}
-                y1={padT}
-                x2={x}
-                y2={height - padB}
+                x1={tick.pos}
+                y1={layout.padT}
+                x2={tick.pos}
+                y2={layout.height - layout.padB}
                 stroke="var(--border)"
                 strokeDasharray="3 3"
                 strokeWidth={0.9}
               />
               <text
-                x={x}
-                y={height - padB + 13}
+                x={tick.pos}
+                y={layout.height - layout.padB + 14}
                 textAnchor="middle"
                 fill="var(--fg-dim)"
                 className="text-[9.5px] font-mono"
               >
-                {ms}ms
+                {tick.label}
               </text>
             </g>
-          );
-        })}
+          ))}
 
-        {/* Sweet-spot highlight zone (<160ms & >=90 score) */}
-        <rect
-          x={padL}
-          y={getY(100)}
-          width={Math.max(0, getX(160) - padL)}
-          height={Math.max(0, getY(89) - getY(100))}
-          fill="var(--accent)"
-          fillOpacity={0.07}
-          stroke="var(--accent)"
-          strokeOpacity={0.25}
-          strokeDasharray="4 2"
-          rx={6}
-        />
-        <text
-          x={padL + 6}
-          y={padT + 11}
-          fill="var(--accent)"
-          className="text-[9px] font-bold uppercase tracking-wider"
-        >
-          Strefa Live HUD (&lt;160ms)
-        </text>
+          {/* Plot baseline axes */}
+          <line
+            x1={layout.padL}
+            y1={layout.height - layout.padB}
+            x2={layout.width - layout.padR}
+            y2={layout.height - layout.padB}
+            stroke="var(--border-strong)"
+            strokeWidth={1}
+          />
+          <line
+            x1={layout.padL}
+            y1={layout.padT}
+            x2={layout.padL}
+            y2={layout.height - layout.padB}
+            stroke="var(--border-strong)"
+            strokeWidth={1}
+          />
 
-        {/* Axes labels */}
-        <text
-          x={padL + plotW / 2}
-          y={height - 4}
-          textAnchor="middle"
-          fill="var(--fg-dim)"
-          className="text-[10px] font-medium"
-        >
-          {xLabel}
-        </text>
-        <text
-          x={12}
-          y={padT + plotH / 2}
-          textAnchor="middle"
-          fill="var(--fg-dim)"
-          transform={`rotate(-90, 12, ${padT + plotH / 2})`}
-          className="text-[10px] font-medium"
-        >
-          {yLabel}
-        </text>
+          {/* Sweet-spot highlight zone (<160ms & >=89 score) */}
+          <rect
+            x={layout.liveHudZone.x}
+            y={layout.liveHudZone.y}
+            width={layout.liveHudZone.w}
+            height={layout.liveHudZone.h}
+            fill="var(--accent)"
+            fillOpacity={0.07}
+            stroke="var(--accent)"
+            strokeOpacity={0.28}
+            strokeDasharray="4 2"
+            rx={6}
+          />
+          <text
+            x={layout.liveHudZone.labelX}
+            y={layout.liveHudZone.labelY}
+            fill="var(--accent)"
+            className="text-[8px] font-bold uppercase tracking-wider"
+          >
+            <tspan x={layout.liveHudZone.labelX} dy="0">
+              Live HUD
+            </tspan>
+            <tspan x={layout.liveHudZone.labelX} dy="9.5" className="font-mono opacity-85">
+              &lt;160ms
+            </tspan>
+          </text>
 
-        {/* Engine points with collision-free label placement */}
-        {(() => {
-          const placedRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
-          // Sort selected points first so their labels get priority placement
-          const orderedPoints = [...points].sort((a, b) =>
-            a.isSelected === b.isSelected ? b.score - a.score : a.isSelected ? -1 : 1
-          );
+          {/* Axes labels */}
+          <text
+            x={layout.padL + layout.plotW / 2}
+            y={layout.height - 6}
+            textAnchor="middle"
+            fill="var(--fg-dim)"
+            className="text-[10px] font-medium"
+          >
+            {xLabel}
+          </text>
+          <text
+            x={13}
+            y={layout.padT + layout.plotH / 2}
+            textAnchor="middle"
+            fill="var(--fg-dim)"
+            transform={`rotate(-90, 13, ${layout.padT + layout.plotH / 2})`}
+            className="text-[10px] font-medium"
+          >
+            {yLabel}
+          </text>
 
-          const labelPlacements = new Map<
-            string,
-            { lx: number; ly: number; anchor: 'start' | 'end'; hasLeader: boolean }
-          >();
-
-          for (const pt of orderedPoints) {
-            const cx = getX(pt.latencyMs);
-            const cy = getY(pt.score);
-            const shortName = pt.name.split(' (')[0];
-            const estWidth = Math.max(46, shortName.length * 5.4);
-            const estHeight = 10.5;
-
-            const preferLeft = cx + estWidth + 12 > width - padR;
-            const candidateOffsets: { dx: number; dy: number; anchor: 'start' | 'end' }[] = preferLeft
-              ? [
-                  { dx: -8, dy: 3, anchor: 'end' },
-                  { dx: -8, dy: -8, anchor: 'end' },
-                  { dx: -8, dy: 13, anchor: 'end' },
-                  { dx: 8, dy: -10, anchor: 'start' },
-                  { dx: 8, dy: 14, anchor: 'start' },
-                ]
-              : [
-                  { dx: 8, dy: 3, anchor: 'start' },
-                  { dx: 8, dy: -8, anchor: 'start' },
-                  { dx: 8, dy: 13, anchor: 'start' },
-                  { dx: -8, dy: 3, anchor: 'end' },
-                  { dx: -8, dy: -9, anchor: 'end' },
-                  { dx: 8, dy: -18, anchor: 'start' },
-                  { dx: 8, dy: 22, anchor: 'start' },
-                ];
-
-            let chosen = candidateOffsets[0];
-            for (const cand of candidateOffsets) {
-              const lx = cx + cand.dx;
-              const ly = cy + cand.dy;
-              const x1 = cand.anchor === 'start' ? lx - 2 : lx - estWidth - 2;
-              const x2 = cand.anchor === 'start' ? lx + estWidth + 2 : lx + 2;
-              const y1 = ly - estHeight + 1;
-              const y2 = ly + 2;
-
-              const collides = placedRects.some(
-                (r) => !(x2 < r.x1 || x1 > r.x2 || y2 < r.y1 || y1 > r.y2)
-              );
-              if (!collides && y1 >= padT - 4 && y2 <= height - padB + 4) {
-                chosen = cand;
-                placedRects.push({ x1, x2, y1, y2 });
-                break;
-              }
-            }
-
-            const lx = cx + chosen.dx;
-            const ly = cy + chosen.dy;
-            if (!placedRects.some((r) => Math.abs(r.y1 - (ly - estHeight + 1)) < 0.5)) {
-              const x1 = chosen.anchor === 'start' ? lx - 2 : lx - estWidth - 2;
-              const x2 = chosen.anchor === 'start' ? lx + estWidth + 2 : lx + 2;
-              placedRects.push({ x1, x2, y1: ly - estHeight + 1, y2: ly + 2 });
-            }
-
-            labelPlacements.set(pt.id, {
-              lx,
-              ly,
-              anchor: chosen.anchor,
-              hasLeader: Math.abs(chosen.dy - 3) > 6,
-            });
-          }
-
-          return points.map((pt) => {
-            const cx = getX(pt.latencyMs);
-            const cy = getY(pt.score);
+          {/* Engine points with collision-free labels */}
+          {layout.points.map((pt) => {
             const col = getCategoryColor(pt.category);
-            const placement = labelPlacements.get(pt.id) ?? {
-              lx: cx + 8,
-              ly: cy + 3,
-              anchor: 'start' as const,
-              hasLeader: false,
-            };
-            const shortName = pt.name.split(' (')[0];
+            const isHovered = hoveredId === pt.id;
+            const { placement } = pt;
 
             return (
               <g
                 key={pt.id}
-                className="cursor-pointer group"
+                className="cursor-pointer"
                 onClick={() => onSelectPoint?.(pt.id)}
+                onMouseEnter={() => setHoveredId(pt.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === pt.id ? null : prev))}
+                role="button"
+                tabIndex={0}
+                aria-label={`${pt.name}: ${pt.score} pkt, ${pt.latencyMs} ms`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectPoint?.(pt.id);
+                  }
+                }}
               >
                 {placement.hasLeader && (
                   <line
-                    x1={cx}
-                    y1={cy}
-                    x2={placement.lx + (placement.anchor === 'start' ? -2 : 2)}
-                    y2={placement.ly - 3}
+                    x1={pt.cx}
+                    y1={pt.cy}
+                    x2={placement.leaderTargetX}
+                    y2={placement.leaderTargetY}
                     stroke="var(--border-strong)"
-                    strokeWidth={0.8}
-                    strokeDasharray="2 1"
+                    strokeWidth={0.9}
+                    strokeDasharray="2 1.5"
                   />
                 )}
-                {pt.isSelected && (
+                {(pt.isSelected || isHovered) && (
                   <circle
-                    cx={cx}
-                    cy={cy}
-                    r={8.5}
+                    cx={pt.cx}
+                    cy={pt.cy}
+                    r={pt.isSelected ? 8.5 : 7.5}
                     fill="none"
-                    stroke="var(--fg-heading)"
-                    strokeWidth={1.6}
+                    stroke={pt.isSelected ? 'var(--fg-heading)' : col}
+                    strokeWidth={pt.isSelected ? 1.6 : 1.2}
+                    strokeOpacity={pt.isSelected ? 1 : 0.75}
                   />
                 )}
                 <circle
-                  cx={cx}
-                  cy={cy}
-                  r={pt.isSelected ? 5.2 : 4.2}
+                  cx={pt.cx}
+                  cy={pt.cy}
+                  r={pt.isSelected || isHovered ? 5.2 : 4.2}
                   fill={col}
                   stroke="var(--panel)"
                   strokeWidth={1.3}
@@ -441,18 +387,53 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
                   x={placement.lx}
                   y={placement.ly}
                   textAnchor={placement.anchor}
-                  fill={pt.isSelected ? 'var(--fg-heading)' : 'var(--fg)'}
+                  fill={pt.isSelected || isHovered ? 'var(--fg-heading)' : 'var(--fg)'}
                   className={`text-[9.5px] ${
-                    pt.isSelected ? 'font-bold' : 'font-medium opacity-90'
+                    pt.isSelected || isHovered ? 'font-bold' : 'font-medium opacity-90'
                   }`}
                 >
-                  {shortName}
+                  {placement.shortName}
                 </text>
               </g>
             );
-          });
-        })()}
-      </svg>
+          })}
+        </svg>
+      </div>
+
+      {/* Category legend & active point readout */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/60 text-[10px]">
+        <div className="flex flex-wrap items-center gap-2.5 text-[var(--fg-dim)]">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-[#10b981]" />
+            Offline
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-[#38bdf8]" />
+            Web Free
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-[#a855f7]" />
+            LLM
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
+            Klucz API
+          </span>
+        </div>
+
+        <div className="font-mono text-[10px] text-[var(--fg)]">
+          {hoveredPoint ? (
+            <span>
+              <strong className="text-[var(--fg-heading)]">{hoveredPoint.name}</strong>
+              {`: ${hoveredPoint.score} pkt • ${hoveredPoint.latencyMs} ms`}
+            </span>
+          ) : (
+            <span className="text-[var(--fg-dim)]">
+              Kliknij punkt, aby porównać (pierścień = aktywny)
+            </span>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
