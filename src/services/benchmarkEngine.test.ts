@@ -23,6 +23,11 @@ import {
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
   TRANSLATION_BENCHMARK_CORPUS,
+  SUBTITLE_CHUNK_BENCHMARK_PACKS,
+  NOISY_OCR_E2E_SAMPLES,
+  saveUserHybridPipelineResult,
+  exportAllMeasuredBenchmarksJson,
+  hydrateUserMeasuredBenchmarksFromJson,
 } from './benchmarkEngine.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -470,5 +475,81 @@ test('multi-reference chrF++, LLM chatty/leakage penalties, Rust inpaint_bounds,
   assert.equal(overlayEval.usesRustLayoutGeometry, true);
   assert.deepEqual(overlayEval.blocks[0].inpaintBounds, customInpaint);
 });
+
+test('layout detector role exclusion, placeholder preservation, and specialized benchmark scenarios', () => {
+  // 1. PP-DocLayout-S must never compete on text-recognition OCR podium; separated into layoutDetectors
+  const hudRanking = getTopEnginesForUseCase('inplace_game_hud');
+  assert.equal(
+    hudRanking.ocrRanked.some((item) => item.engine.id === 'pp_doclayout'),
+    false,
+    'Layout detector should not be ranked among text recognition OCR engines'
+  );
+  assert.equal(
+    hudRanking.layoutDetectors.some((eng) => eng.id === 'pp_doclayout'),
+    true,
+    'Tested layout detector should be returned in layoutDetectors'
+  );
+
+  // 2. Placeholder & keybind preservation penalty in evaluateTranslationSample
+  const keybindSample = {
+    id: 'test_keybind_sample',
+    sourceText: 'Hold [SHIFT] + [E] to open Vault (%s sec, +15% speed)',
+    referenceTranslation: 'Przytrzymaj [SHIFT] + [E], aby otworzyć Kryptę (%s s, +15% prędkości)',
+    requiredTerms: ['krypt'],
+    maxHudLengthRatio: 1.4,
+    sourceLang: 'en',
+    targetLang: 'pl',
+  };
+  const preservedEval = evaluateTranslationSample(
+    'Przytrzymaj [SHIFT] + [E], aby otworzyć Kryptę (%s s, +15% prędkości)',
+    keybindSample,
+    'DeepL'
+  );
+  assert.equal(preservedEval.placeholderPreservationPct, 100);
+  assert.deepEqual(preservedEval.missingPlaceholders, []);
+
+  const mangledEval = evaluateTranslationSample(
+    'Przytrzymaj Shift + E, aby otworzyć Kryptę (kilka sekund, premia prędkości)',
+    keybindSample,
+    'BadTranslator'
+  );
+  assert.ok((mangledEval.placeholderPreservationPct ?? 100) < 50);
+  assert.ok((mangledEval.missingPlaceholders?.length ?? 0) >= 3);
+  assert.ok(mangledEval.compositeScore < preservedEval.compositeScore - 10);
+
+  // 3. Verify gender context pack & noisy HUD keybind sample exist with expected structure
+  const genderPack = SUBTITLE_CHUNK_BENCHMARK_PACKS.find((p) => p.id === 'pack_rpg_gender_context');
+  assert.ok(genderPack);
+  assert.equal(genderPack.lines.length, 5);
+
+  const noisyKeybind = NOISY_OCR_E2E_SAMPLES.find((s) => s.id === 'noisy_hud_keybind_scramble');
+  assert.ok(noisyKeybind);
+  assert.ok(noisyKeybind.dirtyOcrInput.includes('[SHIFT]'));
+
+  // 4. Hybrid pipeline run persistence round-trip
+  saveUserHybridPipelineResult({
+    detectorId: 'pp_doclayout',
+    recognizerId: 'pp_ocrv6:tiny',
+    sceneId: 'scene_manga_vertical_ja',
+    testedAt: '2026-11-13T10:00:00.000Z',
+    detectorMs: 95,
+    recognizerMs: 140,
+    totalWarmMs: 235,
+    cropTotalCount: 3,
+    cropSuccessCount: 3,
+    croppedTextAccuracyPct: 92,
+    separationScore: 96,
+    hybridScore: 93,
+  });
+  const exportedJson = exportAllMeasuredBenchmarksJson();
+  const parsed = JSON.parse(exportedJson);
+  assert.ok(parsed.hybridRuns['pp_doclayout+pp_ocrv6:tiny::scene_manga_vertical_ja']);
+  assert.equal(
+    parsed.hybridRuns['pp_doclayout+pp_ocrv6:tiny::scene_manga_vertical_ja'].hybridScore,
+    93
+  );
+  assert.equal(hydrateUserMeasuredBenchmarksFromJson(exportedJson), true);
+});
+
 
 

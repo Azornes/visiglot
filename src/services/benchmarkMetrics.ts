@@ -152,7 +152,24 @@ export function cleanOcrTextVisiglot(rawText: string): {
   const cleanedLines: string[] = [];
 
   const leadingIcons = ['🔍 ', 'Q ', 'q ', 'o ', '+ ', '> ', '» '];
-  const trailingIcons = [' ▼', ' ▶', ' ◀', ' ▲', ' ⌄', ' v', ' V', ' >', ' <', ' ^', ' x', ' +', ' |'];
+  const trailingIcons = [
+    ' ▼',
+    ' ▶',
+    ' ◀',
+    ' ▲',
+    ' ⌄',
+    ' ✕',
+    ' ✖',
+    ' ×',
+    ' v',
+    ' V',
+    ' >',
+    ' <',
+    ' ^',
+    ' x',
+    ' +',
+    ' |',
+  ];
 
   for (const line of lines) {
     // Pure symbol/border noise line check (mirrors cleaner.rs)
@@ -162,10 +179,11 @@ export function cleanOcrTextVisiglot(rawText: string): {
       continue;
     }
 
-    let s = line
+    const sBase = line
       .replace(/^[|¦丨]+/, '')
       .replace(/[|¦丨]+$/, '')
       .trim();
+    let s = sBase;
 
     for (const prefix of leadingIcons) {
       if (s.startsWith(prefix) && s.length > prefix.length + 2) {
@@ -216,7 +234,7 @@ export function hasUiIconContamination(text: string): boolean {
   if (!t) return false;
   return (
     /^(?:🔍|Q|o|\+|>|»)\s+\S{3,}/.test(t) ||
-    /\S{3,}\s+(?:▼|▶|◀|▲|⌄|v|V|>|<|\^|\|)$/.test(t)
+    /\S{3,}\s+(?:▼|▶|◀|▲|⌄|✕|✖|×|v|V|>|<|\^|\|)$/.test(t)
   );
 }
 
@@ -1071,4 +1089,197 @@ export function assessProfileConsistency(params: {
     activeDevice,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Placeholder & Keybind Preservation ([SHIFT], [E], %s, %d, {0}, +15%)
+// ---------------------------------------------------------------------------
+
+export interface PlaceholderPreservationResult {
+  preservationPct: number;
+  totalTokens: number;
+  preservedTokens: number;
+  missingTokens: string[];
+}
+
+export function extractPlaceholderTokens(sourceText: string): string[] {
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  const pushUnique = (tok: string) => {
+    const norm = tok.trim();
+    if (!norm) return;
+    const key = norm.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tokens.push(norm);
+    }
+  };
+
+  // Bracketed keys / UI labels like [E], [SHIFT], [RMB], [Ctrl+C] (skip ASS override tags {\...})
+  const bracketMatches = sourceText.match(/\[[A-Za-z0-9_+/\- ]{1,16}\]/g) || [];
+  for (const m of bracketMatches) pushUnique(m);
+
+  // Printf & ICU placeholders: %s, %d, %.1f, {0}, {{name}}
+  const fmtMatches =
+    sourceText.match(/%(?:\d+\$)?[sdfu]|%[0-9]*\.[0-9]+f|\{\d+\}|\{\{[^}]+\}\}/g) || [];
+  for (const m of fmtMatches) pushUnique(m);
+
+  // Explicit signed percentage modifiers like +15%, -20%
+  const modMatches = sourceText.match(/[+-]\d+(?:\.\d+)?%/g) || [];
+  for (const m of modMatches) pushUnique(m);
+
+  return tokens;
+}
+
+export function computePlaceholderPreservation(
+  sourceText: string,
+  translation: string
+): PlaceholderPreservationResult {
+  const tokens = extractPlaceholderTokens(sourceText);
+  if (tokens.length === 0) {
+    return {
+      preservationPct: 100,
+      totalTokens: 0,
+      preservedTokens: 0,
+      missingTokens: [],
+    };
+  }
+
+  const hypTrim = translation.trim();
+  const hypLower = hypTrim.toLowerCase();
+  const missingTokens: string[] = [];
+  let preservedTokens = 0;
+
+  for (const tok of tokens) {
+    const isFmtOrSigned =
+      tok.startsWith('%') || tok.startsWith('{') || tok.startsWith('+') || tok.startsWith('-');
+    const ok = isFmtOrSigned
+      ? hypTrim.includes(tok) ||
+        // Allow Polish decimal comma e.g. +24.5% -> +24,5%
+        hypTrim.includes(tok.replace('.', ','))
+      : hypLower.includes(tok.toLowerCase());
+    if (ok) {
+      preservedTokens++;
+    } else {
+      missingTokens.push(tok);
+    }
+  }
+
+  return {
+    preservationPct: Math.round((preservedTokens / tokens.length) * 100),
+    totalTokens: tokens.length,
+    preservedTokens,
+    missingTokens,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 2-Stage Hybrid Crop Evaluation (PP-DocLayout-S -> Recognizer OCR)
+// ---------------------------------------------------------------------------
+
+export interface HybridCropTrial {
+  blockId: string;
+  referenceText: string;
+  recognizedText: string;
+  durationMs: number;
+  success: boolean;
+}
+
+export interface HybridCropEvaluation {
+  detectorId: string;
+  recognizerId: string;
+  sceneId: string;
+  testedAt: string;
+  detectorMs: number;
+  recognizerMs: number;
+  totalWarmMs: number;
+  cropTotalCount: number;
+  cropSuccessCount: number;
+  croppedTextAccuracyPct: number;
+  separationScore: number;
+  hybridScore: number;
+}
+
+export function evaluateHybridCropMetrics(params: {
+  detectorId: string;
+  recognizerId: string;
+  sceneId: string;
+  detectorMs: number;
+  separationScore: number;
+  crops: HybridCropTrial[];
+}): HybridCropEvaluation {
+  const total = Math.max(1, params.crops.length);
+  const okCrops = params.crops.filter((c) => c.success);
+  const recognizerMs = Math.round(
+    params.crops.reduce((s, c) => s + Math.max(0, c.durationMs), 0)
+  );
+  const totalWarmMs = Math.round(Math.max(0, params.detectorMs) + recognizerMs);
+
+  let accSum = 0;
+  for (const c of params.crops) {
+    if (!c.success || !c.recognizedText.trim()) continue;
+    const normRec = c.recognizedText.trim().toLowerCase().replace(/\s+/g, ' ');
+    const normRef = c.referenceText.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (normRec === normRef) {
+      accSum += 100;
+    } else {
+      // Levenshtein character accuracy %
+      const a = Array.from(normRec);
+      const b = Array.from(normRef);
+      if (b.length === 0) continue;
+      let prev = new Int32Array(b.length + 1);
+      let curr = new Int32Array(b.length + 1);
+      for (let j = 0; j <= b.length; j++) prev[j] = j;
+      for (let i = 1; i <= a.length; i++) {
+        curr[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+        }
+        const t = prev;
+        prev = curr;
+        curr = t;
+      }
+      const cerPct = Math.min(100, (prev[b.length] / b.length) * 100);
+      accSum += Math.max(0, 100 - cerPct);
+    }
+  }
+
+  const croppedTextAccuracyPct = Math.round(accSum / total);
+  const coveragePct = Math.round((okCrops.length / total) * 100);
+  const speedScore =
+    totalWarmMs <= 300
+      ? 98
+      : totalWarmMs <= 900
+        ? Math.round(95 - ((totalWarmMs - 300) / 600) * 20)
+        : Math.max(35, Math.round(75 - ((totalWarmMs - 900) / 1500) * 35));
+
+  const hybridScore = Math.max(
+    0,
+    Math.min(
+      100,
+      Math.round(
+        croppedTextAccuracyPct * 0.45 +
+          params.separationScore * 0.3 +
+          coveragePct * 0.15 +
+          speedScore * 0.1
+      )
+    )
+  );
+
+  return {
+    detectorId: params.detectorId,
+    recognizerId: params.recognizerId,
+    sceneId: params.sceneId,
+    testedAt: new Date().toISOString(),
+    detectorMs: Math.round(params.detectorMs),
+    recognizerMs,
+    totalWarmMs,
+    cropTotalCount: params.crops.length,
+    cropSuccessCount: okCrops.length,
+    croppedTextAccuracyPct,
+    separationScore: Math.round(params.separationScore),
+    hybridScore,
+  };
+}
+
 

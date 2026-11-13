@@ -17,6 +17,8 @@ import {
   evaluateBurstStressResult,
   assessProfileConsistency,
   getMissingSceneIds,
+  computePlaceholderPreservation,
+  evaluateHybridCropMetrics,
   type GtBlockLike,
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
@@ -354,4 +356,53 @@ test('assessProfileConsistency and getMissingSceneIds detect CPU vs DirectML mis
   );
   assert.deepEqual(missing, ['s2', 's3', 's4']);
 });
+
+test('computePlaceholderPreservation preserves keybinds [SHIFT]/[E], sprintf %s/%d, and signed stats +24.5%', () => {
+  const intact = computePlaceholderPreservation(
+    'Hold [SHIFT] + [E] to deal +24.5% damage (%d hits) to {0}',
+    'Przytrzymaj [SHIFT] + [E], aby zadać +24,5% obrażeń (%d trafień) w {0}'
+  );
+  assert.equal(intact.preservationPct, 100);
+  assert.deepEqual(intact.missingTokens, []);
+
+  const broken = computePlaceholderPreservation(
+    'Hold [SHIFT] + [E] to deal %d fire damage',
+    'Przytrzymaj [ZMIANA] + [E], aby zadać obrażenia od ognia'
+  );
+  assert.equal(broken.totalTokens, 3);
+  assert.equal(broken.preservedTokens, 1);
+  assert.ok(broken.preservationPct < 40);
+  assert.deepEqual(broken.missingTokens, ['[SHIFT]', '%d']);
+});
+
+test('evaluateHybridCropMetrics scores real 2-stage detector + recognizer crop results', () => {
+  const res = evaluateHybridCropMetrics({
+    detectorId: 'pp_doclayout',
+    recognizerId: 'pp_ocrv6:small',
+    sceneId: 'scene_manga_bubbles',
+    detectorMs: 95,
+    separationScore: 96,
+    crops: [
+      {
+        blockId: 'blk1',
+        referenceText: 'AWAKEN: CELESTIAL REALM!',
+        recognizedText: 'AWAKEN: CELESTIAL REALM!',
+        durationMs: 65,
+        success: true,
+      },
+      {
+        blockId: 'blk2',
+        referenceText: 'CHAPTER 142',
+        recognizedText: 'CHAPTER 142',
+        durationMs: 55,
+        success: true,
+      },
+    ],
+  });
+  assert.equal(res.totalWarmMs, 215);
+  assert.equal(res.croppedTextAccuracyPct, 100);
+  assert.equal(res.cropSuccessCount, 2);
+  assert.ok(res.hybridScore >= 95);
+});
+
 

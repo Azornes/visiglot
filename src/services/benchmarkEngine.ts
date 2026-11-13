@@ -14,6 +14,8 @@ import {
   evaluateBurstStressResult,
   assessProfileConsistency,
   getMissingSceneIds,
+  computePlaceholderPreservation,
+  evaluateHybridCropMetrics,
   type FrameStabilityReport,
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
@@ -21,6 +23,9 @@ import {
   type BurstStressTrial,
   type BurstStressReport,
   type ProfileConsistencyAssessment,
+  type PlaceholderPreservationResult,
+  type HybridCropTrial,
+  type HybridCropEvaluation,
 } from './benchmarkMetrics.ts';
 import {
   BUNDLED_DYNAMIC_OCR_META,
@@ -38,6 +43,8 @@ export {
   evaluateBurstStressResult,
   assessProfileConsistency,
   getMissingSceneIds,
+  computePlaceholderPreservation,
+  evaluateHybridCropMetrics,
   type FrameStabilityReport,
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
@@ -45,6 +52,9 @@ export {
   type BurstStressTrial,
   type BurstStressReport,
   type ProfileConsistencyAssessment,
+  type PlaceholderPreservationResult,
+  type HybridCropTrial,
+  type HybridCropEvaluation,
 };
 
 // ---------------------------------------------------------------------------
@@ -352,6 +362,8 @@ export interface TranslationSampleEvaluation {
   matchedReference?: string;
   termHitRatePct: number;
   tagPreservationPct: number;
+  placeholderPreservationPct?: number;
+  missingPlaceholders?: string[];
   lengthRatio: number;
   hudFitScore: number;
   chattyPenalty?: number;
@@ -492,6 +504,7 @@ export interface UserMeasuredBenchmarksStore {
   subtitleChunks?: Record<string, SubtitleChunkBenchmarkResult>;
   noisyOcrRuns?: Record<string, NoisyOcrE2eResult>;
   burstReports?: Record<string, BurstStressReport>;
+  hybridRuns?: Record<string, HybridCropEvaluation>;
 }
 
 const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
@@ -508,6 +521,7 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   subtitleChunks: {},
   noisyOcrRuns: {},
   burstReports: {},
+  hybridRuns: {},
 };
 
 /**
@@ -525,6 +539,7 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           subtitleChunks: parsed.subtitleChunks ?? {},
           noisyOcrRuns: parsed.noisyOcrRuns ?? {},
           burstReports: parsed.burstReports ?? {},
+          hybridRuns: parsed.hybridRuns ?? {},
         };
       }
     } catch {
@@ -562,6 +577,10 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
       burstReports: {
         ...(inMemoryUserStore.burstReports ?? {}),
         ...(parsed.burstReports ?? {}),
+      },
+      hybridRuns: {
+        ...(inMemoryUserStore.hybridRuns ?? {}),
+        ...(parsed.hybridRuns ?? {}),
       },
     };
     persistUserMeasuredBenchmarks();
@@ -746,6 +765,7 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     subtitleChunks: { ...(inMemoryUserStore.subtitleChunks ?? {}) },
     noisyOcrRuns: { ...(inMemoryUserStore.noisyOcrRuns ?? {}) },
     burstReports: { ...(inMemoryUserStore.burstReports ?? {}) },
+    hybridRuns: { ...(inMemoryUserStore.hybridRuns ?? {}) },
   };
 }
 
@@ -814,6 +834,14 @@ export function saveUserTranslatorBurstReport(translatorId: string, report: Burs
   }
   persistUserMeasuredBenchmarks();
   rebuildDynamicBenchmarkCatalogs();
+}
+
+export function saveUserHybridPipelineResult(result: HybridCropEvaluation): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.hybridRuns) inMemoryUserStore.hybridRuns = {};
+  inMemoryUserStore.hybridRuns[`${result.detectorId}+${result.recognizerId}::${result.sceneId}`] =
+    result;
+  persistUserMeasuredBenchmarks();
 }
 
 // ---------------------------------------------------------------------------
@@ -1027,6 +1055,21 @@ export function evaluateTranslationSample(
   const tagPreservationPct =
     tags.length > 0 ? Number(((preservedTags / tags.length) * 100).toFixed(1)) : 100;
 
+  const placeholderRes = computePlaceholderPreservation(sample.sourceText, cleanHyp);
+  const placeholderPenalty =
+    placeholderRes.totalTokens > 0
+      ? Math.min(15, placeholderRes.missingTokens.length * 6)
+      : 0;
+
+  const effectiveFormattingPct =
+    tags.length > 0 && placeholderRes.totalTokens > 0
+      ? Math.round((tagPreservationPct + placeholderRes.preservationPct) / 2)
+      : tags.length > 0
+        ? tagPreservationPct
+        : placeholderRes.totalTokens > 0
+          ? placeholderRes.preservationPct
+          : 100;
+
   const srcLen = Math.max(1, sample.sourceText.trim().length);
   const hypLen = Math.max(1, cleanHyp.length);
   const lengthRatio = Number((hypLen / srcLen).toFixed(2));
@@ -1042,8 +1085,9 @@ export function evaluateTranslationSample(
     chrfScore * 0.42 +
     termHitRatePct * 0.30 +
     hudFitScore * 0.16 +
-    tagPreservationPct * 0.12 -
+    effectiveFormattingPct * 0.12 -
     calquePenalty -
+    placeholderPenalty -
     penalties.chattyPenalty -
     penalties.untranslatedPenalty;
 
@@ -1054,7 +1098,9 @@ export function evaluateTranslationSample(
     chrfScore,
     matchedReference,
     termHitRatePct,
-    tagPreservationPct,
+    tagPreservationPct: effectiveFormattingPct,
+    placeholderPreservationPct: placeholderRes.preservationPct,
+    missingPlaceholders: placeholderRes.missingTokens,
     lengthRatio,
     hudFitScore,
     chattyPenalty: penalties.chattyPenalty,
@@ -4213,6 +4259,45 @@ export const SUBTITLE_CHUNK_BENCHMARK_PACKS: SubtitleChunkPack[] = [
       },
     ],
   },
+  {
+    id: 'pack_rpg_gender_context',
+    title: 'Spójność Płci i Kontekstu Dialogu RPG (5 linii z pamięcią paczki)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    lineCharLimit: 54,
+    lines: [
+      {
+        index: 1,
+        sourceText: 'Commander Elena stepped forward and drew her silver blade.',
+        requiredTags: [],
+        requiredTerms: ['elen'],
+      },
+      {
+        index: 2,
+        sourceText: '"I am ready to hold the northern gate alone."',
+        requiredTags: [],
+        requiredTerms: ['gotowa'],
+      },
+      {
+        index: 3,
+        sourceText: '"Do you think I came this far just to retreat?"',
+        requiredTags: [],
+        requiredTerms: ['wycof|uciec|cofn'],
+      },
+      {
+        index: 4,
+        sourceText: 'Wait—she has already broken through the iron barrier!',
+        requiredTags: [],
+        requiredTerms: ['przebi|przełama'],
+      },
+      {
+        index: 5,
+        sourceText: '"Tell my brother that I kept the oath."',
+        requiredTags: [],
+        requiredTerms: ['dotrzymała|spełniła'],
+      },
+    ],
+  },
 ];
 
 export interface NoisyOcrSample {
@@ -4246,6 +4331,16 @@ export const NOISY_OCR_E2E_SAMPLES: NoisyOcrSample[] = [
     cleanGroundTruth: 'Critical Hit! Deal 250% fire damage',
     referenceTranslation: 'Trafienie Krytyczne! Zadaj 250% obrażeń od ognia',
     requiredTerms: ['250%', 'ogni'],
+  },
+  {
+    id: 'noisy_hud_keybind_scramble',
+    title: 'Brudny OCR: Klawisze [SHIFT] + [E] i literówki l/I na ciemnym HUD',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    dirtyOcrInput: '| Hold [SHIFT] + [E] t0 open Ancienttt Vault (%s sec) ✕',
+    cleanGroundTruth: 'Hold [SHIFT] + [E] to open Ancient Vault (%s sec)',
+    referenceTranslation: 'Przytrzymaj [SHIFT] + [E], aby otworzyć Starożytną Kryptę (%s s)',
+    requiredTerms: ['[shift]', '[e]', '%s'],
   },
 ];
 
@@ -4314,38 +4409,76 @@ export function evaluateHybridPipelineCombo(
  */
 export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
   ocrRanked: Array<{ engine: OcrEngineBenchmarkProfile; taskScore: number }>;
+  layoutDetectors: OcrEngineBenchmarkProfile[];
   translatorRanked: Array<{ engine: TranslatorEngineBenchmarkProfile; taskScore: number }>;
   ocrPending: OcrEngineBenchmarkProfile[];
   translatorPending: TranslatorEngineBenchmarkProfile[];
 } {
   const scoreOcrForUseCase = (e: OcrEngineBenchmarkProfile): number => {
-    if (!e.tested) return 0;
+    if (!e.tested || e.role === 'layout_detector') return 0;
     const s = e.scores;
+    let raw = 0;
     switch (useCaseId) {
       case 'inplace_game_hud':
-        return Math.round(s.ghostingFree * 0.3 + s.boundsIoU * 0.25 + s.speedScore * 0.25 + s.layoutFit * 0.2);
+        raw =
+          s.textAccuracy * 0.25 +
+          s.ghostingFree * 0.25 +
+          s.boundsIoU * 0.20 +
+          s.speedScore * 0.15 +
+          s.layoutFit * 0.15;
+        break;
       case 'manga_ja':
       case 'manhua_zh':
       case 'manhwa_ko':
-        return Math.round(s.cjkSupport * 0.4 + s.layoutFit * 0.25 + s.ghostingFree * 0.2 + s.textAccuracy * 0.15);
+        raw =
+          s.cjkSupport * 0.35 +
+          s.textAccuracy * 0.20 +
+          s.layoutFit * 0.25 +
+          s.ghostingFree * 0.20;
+        break;
       case 'dark_ui_buttons':
-        return Math.round(s.darkUiSmallText * 0.4 + s.boundsIoU * 0.3 + s.layoutFit * 0.3);
+        raw =
+          s.darkUiSmallText * 0.35 +
+          s.textAccuracy * 0.20 +
+          s.boundsIoU * 0.25 +
+          s.layoutFit * 0.20;
+        break;
       case 'ghosting_3d_shadows':
-        return Math.round(s.ghostingFree * 0.4 + s.stylizedShadowText * 0.35 + s.boundsIoU * 0.25);
+        raw =
+          s.ghostingFree * 0.35 +
+          s.stylizedShadowText * 0.30 +
+          s.textAccuracy * 0.15 +
+          s.boundsIoU * 0.20;
+        break;
       case 'offline_privacy':
         return e.category === 'offline' ? Math.round(e.overallScore) : 0;
       default:
         return Math.round(e.overallScore);
     }
+    if (raw <= 0) return 0;
+    return Math.round(
+      computeOcrCoverageAdjustedScore(
+        raw * 0.84,
+        s.speedScore,
+        e.testedScenesCount ?? 0,
+        e.totalScenesCount ?? VISUAL_BENCHMARK_SCENES.length
+      ).overallScore
+    );
   };
 
-  const ocrRanked = OCR_ENGINE_BENCHMARKS.filter((e) => e.tested)
+  const ocrRanked = OCR_ENGINE_BENCHMARKS.filter(
+    (e) => e.tested && e.role !== 'layout_detector'
+  )
     .map((engine) => ({
       engine,
       taskScore: scoreOcrForUseCase(engine),
     }))
     .filter((item) => item.taskScore > 0)
     .sort((a, b) => b.taskScore - a.taskScore);
+
+  const layoutDetectors = OCR_ENGINE_BENCHMARKS.filter(
+    (e) => e.tested && e.role === 'layout_detector'
+  );
 
   const ocrPending = OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
 
@@ -4359,7 +4492,7 @@ export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
 
   const translatorPending = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
 
-  return { ocrRanked, translatorRanked, ocrPending, translatorPending };
+  return { ocrRanked, layoutDetectors, translatorRanked, ocrPending, translatorPending };
 }
 
 export function runLocalBenchmarkSuite(activeTranslatorId = 'GoogleFree'): LiveBenchmarkRunSummary {
