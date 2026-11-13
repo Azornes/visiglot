@@ -444,8 +444,10 @@ export interface VisualOverlayEvaluation {
   sceneId: string;
   ocrEngineId: string;
   translatorEngineId: string;
-  /** True if the OCR engine has real measured bounding boxes for this scene */
+  /** True if the OCR engine has real measured data (boxes or plain text) for this scene */
   hasRealOcrSceneData: boolean;
+  /** True if the OCR engine returned explicit bounding boxes for this scene */
+  hasRealOcrBoundingBoxes?: boolean;
   /** True if any block uses real Rust layout_engine.rs inpaint_bounds/safe_bounds */
   usesRustLayoutGeometry?: boolean;
   /** True if the translator engine has real measured translations */
@@ -3608,20 +3610,24 @@ function buildTranslatorProfilesFromStore(
  * Estimates text recognition accuracy (0..100) for plain-text OCR engines (such as
  * Capture2Text CLI or Tesseract plain output) that return text without bounding boxes.
  */
-function findBestPlainTextAccuracy(
+function findBestPlainTextMatch(
   targetText: string,
   recognizedLines: string[],
   fullText: string
-): number {
+): { bestAcc: number; bestText: string } {
   const normTarget = targetText.trim().replace(/\s+/g, ' ');
-  if (!normTarget) return 0;
+  if (!normTarget) return { bestAcc: 0, bestText: '' };
 
   let bestAcc = 0;
+  let bestText = '';
   const consider = (candidate: string) => {
     const clean = candidate.trim();
     if (!clean) return;
     const acc = Math.max(0, 100 - computeCer(clean, normTarget));
-    if (acc > bestAcc) bestAcc = acc;
+    if (acc > bestAcc) {
+      bestAcc = acc;
+      bestText = clean;
+    }
   };
 
   const targetLineSpan = Math.max(1, targetText.split(/\r?\n/).filter((l) => l.trim()).length);
@@ -3632,8 +3638,12 @@ function findBestPlainTextAccuracy(
   }
 
   const fullNorm = fullText.trim().replace(/\s+/g, ' ');
-  if (fullNorm.toLowerCase().includes(normTarget.toLowerCase())) {
-    return 100;
+  const exactIdx = fullNorm.toLowerCase().indexOf(normTarget.toLowerCase());
+  if (exactIdx !== -1) {
+    return {
+      bestAcc: 100,
+      bestText: fullNorm.slice(exactIdx, exactIdx + normTarget.length),
+    };
   }
 
   const fullWords = fullNorm.split(/\s+/).filter(Boolean);
@@ -3648,7 +3658,15 @@ function findBestPlainTextAccuracy(
     }
   }
 
-  return bestAcc;
+  return { bestAcc, bestText };
+}
+
+function findBestPlainTextAccuracy(
+  targetText: string,
+  recognizedLines: string[],
+  fullText: string
+): number {
+  return findBestPlainTextMatch(targetText, recognizedLines, fullText).bestAcc;
 }
 
 function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngineBenchmarkProfile[] {
@@ -4229,6 +4247,7 @@ export function evaluateOverlayAndGhosting(
       ocrEngineId: ocrProfile.id,
       translatorEngineId: transProfile.id,
       hasRealOcrSceneData: hasEmptyMeasurement,
+      hasRealOcrBoundingBoxes: false,
       usesRustLayoutGeometry: false,
       hasRealTranslatorData,
       overallVisualScore: score,
@@ -4249,13 +4268,26 @@ export function evaluateOverlayAndGhosting(
     };
   }
 
-  const hasRealOcrSceneData = Boolean(
+  const hasBoxLines = Boolean(
     rawOcrScene && rawOcrScene.success && rawOcrScene.lines && rawOcrScene.lines.length > 0
   );
+  const hasPlainTextOnly = Boolean(
+    !hasBoxLines &&
+      rawOcrScene &&
+      rawOcrScene.success &&
+      (rawOcrScene.recognizedText || '').trim().length > 0
+  );
+  const hasRealOcrSceneData = hasBoxLines || hasPlainTextOnly;
+  const plainTextLines = hasPlainTextOnly
+    ? (rawOcrScene?.recognizedText || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : [];
 
   const blockEvaluations: BlockOverlayEvaluation[] = [];
   const sceneMatchReport =
-    hasRealOcrSceneData && rawOcrScene
+    hasBoxLines && rawOcrScene
       ? matchOcrLinesToBlocks(scene.blocks, rawOcrScene.lines)
       : null;
 
@@ -4304,6 +4336,16 @@ export function evaluateOverlayAndGhosting(
         recognizedText = '';
         isRealOcrMeasurement = true;
       }
+    } else if (hasPlainTextOnly && rawOcrScene) {
+      const match = findBestPlainTextMatch(
+        gt.sourceText,
+        plainTextLines,
+        rawOcrScene.recognizedText || ''
+      );
+      // Text-only OCR engines (e.g. Tesseract CLI / Capture2Text) do not report bounding boxes
+      detectedTightBounds = { ...gt.tightBounds };
+      recognizedText = match.bestAcc >= 25 ? match.bestText : '';
+      isRealOcrMeasurement = true;
     } else if (ocrProfile.tested) {
       // Apply the empirically measured average padX/padY from the tested scenes of this OCR engine
       const padX = ocrProfile.bboxProfile.padX;
@@ -4359,7 +4401,9 @@ export function evaluateOverlayAndGhosting(
     const topTrimOffsetPx = getTopTrimOffsetPx(solvedLayout.fontSizePx, gt.isBold);
 
     const cerPct = computeCer(recognizedText, gt.sourceText);
-    const bboxIoUPct = computeBoundingBoxIoU(detectedTightBounds, gt.tightBounds);
+    const bboxIoUPct = hasPlainTextOnly
+      ? 0
+      : computeBoundingBoxIoU(detectedTightBounds, gt.tightBounds);
     const safeBoundsOverflowPct = computeRectOverflowPct(solvedLayout.renderBox, effectiveSafeBounds);
 
     const uncoveredOutsideInpaintPct = computeRectOverflowPct(
@@ -4532,7 +4576,7 @@ export function evaluateOverlayAndGhosting(
   );
 
   const readingOrderEval =
-    hasRealOcrSceneData &&
+    hasBoxLines &&
     rawOcrScene &&
     (scene.sceneOrigin === 'tategaki_sfx' ||
       scene.blocks.some((b) => b.writingMode === 'vertical-rl' || Boolean(b.rotationDeg)))
@@ -4551,6 +4595,7 @@ export function evaluateOverlayAndGhosting(
     ocrEngineId: ocrProfile.id,
     translatorEngineId: transProfile.id,
     hasRealOcrSceneData,
+    hasRealOcrBoundingBoxes: hasBoxLines,
     usesRustLayoutGeometry: blockEvaluations.some((b) => b.usesRustLayoutGeometry),
     hasRealTranslatorData,
     overallVisualScore,

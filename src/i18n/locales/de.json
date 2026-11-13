@@ -676,6 +676,9 @@
     "stopBatchBtn": "Stopp",
     "allBenchmarksComplete": "Alle Messungen vollständig — alle Szenen und Korpusproben sind aktuell!",
     "fillMissingScenesBtn": "Fehlende ({{count}})",
+    "realScanActive": "Echter Scan aktiv",
+    "realTextOnlyScanActive": "Echter Scan (nur Text)",
+    "scenePending": "Szene ausstehend",
     "verdict": {
       "speedUnknown": "Nicht gemessen",
       "speedInstant": "Blitzschnell",
