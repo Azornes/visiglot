@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -89,6 +90,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   const missingScenesCount = ALL_VISUAL_BENCHMARK_SCENES.filter(
     (sc) => !isSceneMeasured(sc.id)
   ).length;
+  const isTextOnlyScan =
+    inspectorEvaluation.hasRealOcrSceneData &&
+    inspectorEvaluation.hasRealOcrBoundingBoxes === false &&
+    !selectedScene.isEmptyFrame;
 
   return (
     <div className="flex flex-col gap-3">
@@ -162,7 +167,12 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           >
             {OCR_ENGINE_BENCHMARKS.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.name} {o.tested ? `(IoU ${o.scores.boundsIoU}%)` : '(Oczekuje)'}
+                {o.name}{' '}
+                {o.tested
+                  ? !o.supportsWordBoxes || o.scores.boundsIoU === 0
+                    ? `(IoU ${o.scores.boundsIoU}% • ${t('benchmarks.textOnlyShort', { defaultValue: 'tylko tekst' })})`
+                    : `(IoU ${o.scores.boundsIoU}%)`
+                  : '(Oczekuje)'}
               </option>
             ))}
           </select>
@@ -264,20 +274,35 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center">
+        <div
+          className={`bg-[var(--panel)] border rounded-xl px-3 py-2 flex flex-col justify-center ${
+            isTextOnlyScan ? 'border-amber-500/35' : 'border-[var(--border)]'
+          }`}
+        >
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>Układ tekstu</span>
             <HelpTip text="Jakość automatycznego dopasowania czcionki i separacji sąsiadujących bloków bez nakładania." size={11} />
           </div>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-1.5 min-w-0">
             <span
               data-testid="metric-typography-score"
-              className="text-[17px] font-mono font-bold text-[var(--accent)] tabular-nums"
+              className={`text-[16px] font-mono font-bold tabular-nums whitespace-nowrap shrink-0 ${
+                isTextOnlyScan ? 'text-amber-400' : 'text-[var(--accent)]'
+              }`}
             >
               {inspectorEvaluation.avgTypographyScore}/100
+              {isTextOnlyScan && (
+                <span className="ml-1 text-[10px] font-semibold opacity-90">(GT)</span>
+              )}
             </span>
-            <span className="text-[10.5px] font-mono text-emerald-400 tabular-nums">
-              Sep {inspectorEvaluation.separationScore}%
+            <span
+              className={`text-[10px] font-mono tabular-nums whitespace-nowrap truncate ${
+                isTextOnlyScan ? 'text-amber-400' : 'text-emerald-400'
+              }`}
+            >
+              {isTextOnlyScan
+                ? t('benchmarks.noBoxesLabel', { defaultValue: 'Brak ramek' })
+                : `Sep ${inspectorEvaluation.separationScore}%`}
             </span>
           </div>
         </div>
@@ -289,7 +314,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <div className="flex items-baseline justify-between gap-2">
             <span
               data-testid="metric-overall-visual"
-              className="text-[17px] font-mono font-bold text-emerald-400 tabular-nums"
+              className={`text-[17px] font-mono font-bold tabular-nums ${
+                isTextOnlyScan ? 'text-amber-400' : 'text-emerald-400'
+              }`}
             >
               {inspectorEvaluation.overallVisualScore} pkt
             </span>
@@ -303,13 +330,17 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 
         <div
           className={`col-span-2 lg:col-span-1 rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${
-            inspectorEvaluation.hasRealOcrSceneData
-              ? 'bg-emerald-500/10 border-emerald-500/30'
-              : 'bg-amber-500/10 border-amber-500/30'
+            isTextOnlyScan
+              ? 'bg-amber-500/12 border-amber-500/40'
+              : inspectorEvaluation.hasRealOcrSceneData
+                ? 'bg-emerald-500/10 border-emerald-500/30'
+                : 'bg-amber-500/10 border-amber-500/30'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
-            {inspectorEvaluation.hasRealOcrSceneData ? (
+            {isTextOnlyScan ? (
+              <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+            ) : inspectorEvaluation.hasRealOcrSceneData ? (
               <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
             ) : (
               <Clock size={15} className="text-amber-400 shrink-0" />
@@ -357,6 +388,21 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
       </div>
+
+      {isTextOnlyScan && (
+        <div
+          data-testid="text-only-gt-banner"
+          className="rounded-xl px-3.5 py-2.5 border border-amber-500/40 bg-amber-500/10 flex items-start gap-2.5 text-[11.5px] text-[var(--fg)]"
+        >
+          <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            {t('benchmarks.textOnlyOverlayNotice', {
+              defaultValue:
+                'Ten silnik zwraca wyłącznie tekst bez współrzędnych ramek (IoU 0%). Podgląd nakładki oraz wskaźnik układu wykorzystują wzorcowe ramki sceny (Ground Truth) — w praktyce silnik nie wykrywa położenia bloków na ekranie.',
+            })}
+          </span>
+        </div>
+      )}
 
       {/* Main Stage: Canvas (8 cols) + Block Inspector (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -418,6 +464,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             onSplitPercentChange={setSplitPercent}
             originalBadgeText={t('benchmarks.splitOriginal', { defaultValue: 'Oryginał' })}
             overlayBadgeText={t('benchmarks.splitOverlay', { defaultValue: 'Nakładka Tłumaczenia' })}
+            textOnlyCanvasBadge={t('benchmarks.textOnlyCanvasBadge', {
+              defaultValue: 'Symulacja na ramkach GT (brak ramek OCR)',
+            })}
           />
 
           {/* Compact Footer Info + Technical Pixel Telemetry */}

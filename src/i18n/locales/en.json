@@ -678,6 +678,10 @@
     "fillMissingScenesBtn": "Missing ({{count}})",
     "realScanActive": "Real scan active",
     "realTextOnlyScanActive": "Real scan (text only)",
+    "textOnlyShort": "text only",
+    "noBoxesLabel": "No boxes",
+    "textOnlyOverlayNotice": "This engine outputs plain text without bounding-box coordinates (IoU 0%). The overlay preview and layout score are simulated on Ground-Truth reference boxes — the engine cannot locate text blocks on screen.",
+    "textOnlyCanvasBadge": "Simulated on GT boxes (no OCR boxes)",
     "scenePending": "Scene pending",
     "verdict": {
       "speedUnknown": "Not measured",
