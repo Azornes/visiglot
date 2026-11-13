@@ -678,6 +678,10 @@
     "fillMissingScenesBtn": "المفقودة ({{count}})",
     "realScanActive": "الفحص الحقيقي نشط",
     "realTextOnlyScanActive": "فحص حقيقي (نص فقط)",
+    "textOnlyShort": "نص فقط",
+    "noBoxesLabel": "بلا إطارات",
+    "textOnlyOverlayNotice": "يُخرج هذا المحرك نصاً فقط دون إحداثيات الإطارات (IoU 0%). تعتمد معاينة الطبقة وتقييم التخطيط على إطارات المشهد المرجعية (Ground Truth) ولا يعكس ذلك تموضعاً فعلياً من المحرك.",
+    "textOnlyCanvasBadge": "محاكاة على إطارات GT (بلا إطارات OCR)",
     "scenePending": "المشهد قيد الانتظار",
     "verdict": {
       "speedUnknown": "غير مقاس",

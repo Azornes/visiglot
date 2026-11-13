@@ -678,6 +678,10 @@
     "fillMissingScenesBtn": "Brakujące ({{count}})",
     "realScanActive": "Realny skan aktywny",
     "realTextOnlyScanActive": "Realny skan (tylko tekst)",
+    "textOnlyShort": "tylko tekst",
+    "noBoxesLabel": "Brak ramek",
+    "textOnlyOverlayNotice": "Ten silnik zwraca wyłącznie tekst bez współrzędnych ramek (IoU 0%). Podgląd nakładki oraz wskaźnik układu wykorzystują wzorcowe ramki sceny (Ground Truth) — w praktyce silnik nie wykrywa położenia bloków na ekranie.",
+    "textOnlyCanvasBadge": "Symulacja na ramkach GT (brak ramek OCR)",
     "scenePending": "Scena oczekuje",
     "verdict": {
       "speedUnknown": "Brak pomiaru",
