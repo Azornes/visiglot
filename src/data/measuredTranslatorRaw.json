@@ -262,29 +262,139 @@
     "totalSamples": 8
   },
   "alibaba": {
-    "avgLatencyMs": null,
-    "errorReason": "[alibaba] Błąd wykonania skryptu tłumacza: Error: unexpected token: '<'\n    at <input>:2:1\n    at parse (native)\n    at json (eval_script:21:58)\n    at translate (provider.js:29:26)",
+    "avgLatencyMs": 1616,
+    "datasetVersion": "2026.11.v2",
+    "errorReason": null,
     "id": "alibaba",
-    "p95LatencyMs": null,
+    "p95LatencyMs": 1774,
     "samples": {
       "sample_dark_ui_action": {
-        "durationMs": 407,
-        "error": "[alibaba] Błąd wykonania skryptu tłumacza: Error: unexpected token: '<'\n    at <input>:2:1\n    at parse (native)\n    at json (eval_script:21:58)\n    at translate (provider.js:29:26)",
+        "durationMs": 1463,
+        "success": true,
+        "translatedText": "Przywracanie domyślnych wiązań klawiszy"
+      },
+      "sample_dark_ui_de_tooltip": {
+        "durationMs": 1563,
+        "success": true,
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 1473,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację V i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 1551,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: PODSTAWA MELTDOWN W 30 SEKUND-EWAKUAT NATYCHMIAST"
+      },
+      "sample_hud_button": {
+        "durationMs": 2233,
+        "success": true,
+        "translatedText": "Życista na temat steamu"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 1566,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT] DO SPRINT • PRASA [E] DO ZABÓJSTWA"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1593,
+        "success": true,
+        "translatedText": "Seniorzy, jeśli tak walczysz, nie będziesz miał życia!"
+      },
+      "sample_manga_tsundere_ja": {
+        "durationMs": 1700,
+        "success": true,
+        "translatedText": "Nie zrobi³em tego dla ciebie!"
+      },
+      "sample_manhua_alchemy_zh": {
+        "durationMs": 1735,
+        "success": true,
+        "translatedText": "Ta dziewięciokrotowa złota pigułka zawiera nutę prawa nieba, wystarczającą do zrobienia pół kroku, aby przebić się przez wąskie gardło."
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 1560,
+        "success": true,
+        "translatedText": "Zwykły robak w okresie budowy fundamentów, odważy się być nieokiełznanym przed tym siedzeniem? Szukam śmierci!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1592,
+        "success": true,
+        "translatedText": "W rzeczywistości skondensował Yuan Ying w środku katastrofy, a jego prawdziwy duch wypełnił cały brzuch!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 1774,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: nabył umiejętności władcy cieni, zabijając loch klasy S.]"
+      },
+      "sample_manhwa_murim_ko": {
+        "durationMs": 1667,
+        "success": true,
+        "translatedText": "Dlaczego mały kościół Cheonma Shin pojawił się w szklance gościa na peryferiach?"
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 1657,
+        "success": true,
+        "translatedText": "Nie wiedziałem przed powrotem, ale pozostaje to przedmiot Xinhua klasy SSS ukryty przez Stowarzyszenie Łowców."
+      },
+      "sample_regional_ar": {
+        "durationMs": 1770,
+        "success": true,
+        "translatedText": "Ostrzeżenie systemowe: włamanie zostało wykryte na głównym serwerze, zmień hasło od razu."
+      },
+      "sample_regional_ru": {
+        "durationMs": 1632,
+        "success": true,
+        "translatedText": "Uwaga: uwolnienie psi-energii rozpocznie się za dwie minuty. Szukaj schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 1248,
+        "error": "[alibaba] Błąd wykonania skryptu tłumacza: Error: Alibaba API error: Translate result: code=10005, message=translate from source to target not support\n    at translate (provider.js:83:51)",
         "success": false,
         "translatedText": ""
       },
-      "sample_hud_button": {
-        "durationMs": 1531,
-        "error": "[alibaba] Błąd wykonania skryptu tłumacza: Error: unexpected token: '<'\n    at <input>:2:1\n    at parse (native)\n    at json (eval_script:21:58)\n    at translate (provider.js:29:26)",
-        "success": false,
-        "translatedText": ""
+      "sample_rpg_set_bonus": {
+        "durationMs": 1482,
+        "success": true,
+        "translatedText": "(4) Ustaw bonus: Rzucanie krwi zwiększa szybkość ataku o 25% i zmniejsza chłodziwa o 12 sekund."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 1503,
+        "success": true,
+        "translatedText": "Wyposaż: Krytyczne uderzenia zaklęciami Frost niszczą zamrożone cele za 45% dodatkowych obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 1474,
+        "success": true,
+        "translatedText": "1. {\\ an8} Przestań, Miller! Idziemy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 1623,
+        "success": true,
+        "translatedText": "3. {\\ an2} Czy herbata mnie obchodzi? Nie ma szans, że ta burza przetrwa!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 1428,
+        "success": true,
+        "translatedText": "2. {\\ i1} Słuchaj uważnie-gdy konwój przekroczy granicę, cisza radiowa jest obowiązkowa. {\\ i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 1466,
+        "success": true,
+        "translatedText": "Fatalny błąd: nieobsłużone odrzucenie obietnicy w wątku pracownika nr 3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 1657,
+        "success": true,
+        "translatedText": "Dlaczego „ The Demon King of the Abyss ”, który powinien zostać zapieczętowany tysiąc lat temu, odrodził się teraz...!?"
       }
     },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-11T19:47:26.337Z",
+    "successCount": 23,
+    "tested": true,
+    "testedAt": "2026-11-13T19:02:10.679Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "baidu": {
     "avgLatencyMs": null,
@@ -473,9 +583,8 @@
   },
   "cambridge": {
     "avgLatencyMs": null,
-    "errorReason": "Cambridge Dictionary nie posiada hasła dla tego słowa",
+    "errorReason": "[cambridge] Błąd wykonania skryptu tłumacza: Error: Cambridge Dictionary nie posiada hasła dla tego słowa\n    at translate (provider.js:62:19)",
     "id": "cambridge",
-    "name": "Cambridge Dictionary",
     "p95LatencyMs": null,
     "samples": {
       "sample_dark_ui_action": {
@@ -485,17 +594,23 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 325,
-        "error": "Cambridge Dictionary nie posiada hasła dla tego słowa",
+        "durationMs": 913,
+        "error": "[cambridge] Błąd wykonania skryptu tłumacza: Error: Cambridge Dictionary nie posiada hasła dla tego słowa\n    at translate (provider.js:62:19)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 233,
+        "error": "[cambridge] Błąd wykonania skryptu tłumacza: Error: Cambridge Dictionary nie posiada hasła dla tego słowa\n    at translate (provider.js:62:19)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:05:34.740Z",
-    "testedInEnvironment": "linux_node_live",
-    "totalSamples": 8
+    "testedAt": "2026-11-13T18:42:04.309Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
   },
   "cloudtranslation": {
     "avgLatencyMs": 1338,
@@ -1109,7 +1224,8 @@
   },
   "libretranslate": {
     "avgLatencyMs": null,
-    "errorReason": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: Błąd sieci fetch: error sending request for url (http://127.0.0.1:5000/translate)\n    at translate (provider.js:48:111)",
+    "datasetVersion": "2026.11.v2",
+    "errorReason": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: unexpected token: '<'\n    at translate (provider.js:70:111)",
     "id": "libretranslate",
     "p95LatencyMs": null,
     "samples": {
@@ -1120,23 +1236,28 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 6963,
-        "error": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: Błąd sieci fetch: error sending request for url (http://127.0.0.1:5000/translate)\n    at translate (provider.js:48:111)",
+        "durationMs": 2957,
+        "error": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: unexpected token: '<'\n    at translate (provider.js:70:111)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 2208,
+        "error": "[libretranslate] Błąd wykonania skryptu tłumacza: Error: Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: unexpected token: '<'\n    at translate (provider.js:70:111)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:42.452Z",
+    "testedAt": "2026-11-13T19:01:27.283Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "linguee": {
     "avgLatencyMs": null,
-    "errorReason": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
+    "errorReason": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł dla podanego zapytania\n    at translate (provider.js:57:19)",
     "id": "linguee",
-    "name": "Linguee Context",
     "p95LatencyMs": null,
     "samples": {
       "sample_dark_ui_action": {
@@ -1146,21 +1267,28 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 225,
-        "error": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
+        "durationMs": 308,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł dla podanego zapytania\n    at translate (provider.js:57:19)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 255,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł dla podanego zapytania\n    at translate (provider.js:57:19)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:06:14.079Z",
-    "testedInEnvironment": "linux_node_live",
-    "totalSamples": 8
+    "testedAt": "2026-11-13T18:42:11.589Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
   },
   "lingva": {
     "avgLatencyMs": null,
-    "errorReason": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}\n    at translate (provider.js:18:59)",
+    "datasetVersion": "2026.11.v2",
+    "errorReason": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\"error\": {\"code\": \"503\", \"message\": \"The deployment is currently unavailable\"}}\n    at translate (provider.js:34:82)",
     "id": "lingva",
     "p95LatencyMs": null,
     "samples": {
@@ -1171,17 +1299,23 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 195,
-        "error": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\n    \"error\": \"Translation provider temporarily unavailable.\"\n}\n    at translate (provider.js:18:59)",
+        "durationMs": 381,
+        "error": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\"error\": {\"code\": \"503\", \"message\": \"The deployment is currently unavailable\"}}\n    at translate (provider.js:34:82)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 116,
+        "error": "[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {\"error\": {\"code\": \"503\", \"message\": \"The deployment is currently unavailable\"}}\n    at translate (provider.js:34:82)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:42.977Z",
+    "testedAt": "2026-11-13T19:01:19.786Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "lingvanex": {
     "avgLatencyMs": 434,
@@ -1590,7 +1724,8 @@
   },
   "papago": {
     "avgLatencyMs": null,
-    "errorReason": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/\n    at translate (provider.js:91:72)",
+    "datasetVersion": "2026.11.v2",
+    "errorReason": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago wyłączył publiczny web endpoint (HTTP 404) — podaj Client ID i Secret Naver Cloud w Ustawieniach wtyczki\n    at translate (provider.js:93:23)",
     "id": "papago",
     "p95LatencyMs": null,
     "samples": {
@@ -1601,17 +1736,23 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 1952,
-        "error": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago: HTTP 404 - <!DOCTYPE html><html lang=\"en\" data-arp=\"\" data-papago-ui-theme=\"green\"><head><meta charSet=\"utf-8\"/\n    at translate (provider.js:91:72)",
+        "durationMs": 1909,
+        "error": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago wyłączył publiczny web endpoint (HTTP 404) — podaj Client ID i Secret Naver Cloud w Ustawieniach wtyczki\n    at translate (provider.js:93:23)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 509,
+        "error": "[papago] Błąd wykonania skryptu tłumacza: Error: Naver Papago wyłączył publiczny web endpoint (HTTP 404) — podaj Client ID i Secret Naver Cloud w Ustawieniach wtyczki\n    at translate (provider.js:93:23)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:21.571Z",
+    "testedAt": "2026-11-13T19:01:18.397Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "pons": {
     "avgLatencyMs": null,
@@ -2248,6 +2389,7 @@
   },
   "transmart": {
     "avgLatencyMs": null,
+    "datasetVersion": "2026.11.v2",
     "errorReason": "[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:51:34)",
     "id": "transmart",
     "p95LatencyMs": null,
@@ -2259,7 +2401,13 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 671,
+        "durationMs": 545,
+        "error": "[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:51:34)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 385,
         "error": "[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:51:34)",
         "success": false,
         "translatedText": ""
@@ -2267,12 +2415,13 @@
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:22.806Z",
+    "testedAt": "2026-11-13T19:01:10.254Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "volcengine": {
     "avgLatencyMs": null,
+    "datasetVersion": "2026.11.v2",
     "errorReason": "[volcengine] Błąd wykonania skryptu tłumacza: Error: ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n\n    at translate (provider.js:63:77)",
     "id": "volcengine",
     "p95LatencyMs": null,
@@ -2284,7 +2433,13 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 620,
+        "durationMs": 476,
+        "error": "[volcengine] Błąd wykonania skryptu tłumacza: Error: ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n\n    at translate (provider.js:63:77)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 329,
         "error": "[volcengine] Błąd wykonania skryptu tłumacza: Error: ByteDance Volcano: HTTP 404 - <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n\n    at translate (provider.js:63:77)",
         "success": false,
         "translatedText": ""
@@ -2292,9 +2447,9 @@
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:29.548Z",
+    "testedAt": "2026-11-13T19:01:07.664Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "xunjie": {
     "avgLatencyMs": 1449,
@@ -2443,7 +2598,13 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 294,
+        "durationMs": 280,
+        "error": "[yandex] Błąd wykonania skryptu tłumacza: Error: Nie udało się pobrać widgetu Yandex (HTTP 429)\n    at getSid (provider.js:19:73)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 81,
         "error": "[yandex] Błąd wykonania skryptu tłumacza: Error: Nie udało się pobrać widgetu Yandex (HTTP 429)\n    at getSid (provider.js:19:73)",
         "success": false,
         "translatedText": ""
@@ -2451,13 +2612,14 @@
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:32.439Z",
+    "testedAt": "2026-11-13T18:42:20.227Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   },
   "youdao": {
     "avgLatencyMs": null,
-    "errorReason": "[youdao] Błąd wykonania skryptu tłumacza: Error: Brak pola translation w odpowiedzi Youdao\n    at translate (provider.js:50:19)",
+    "datasetVersion": "2026.11.v2",
+    "errorReason": "[youdao] Błąd wykonania skryptu tłumacza: Error: Youdao API errorCode 102 (para en -> pl nie jest obsługiwana przez darmowy endpoint demo)\n    at translate (provider.js:50:88)",
     "id": "youdao",
     "p95LatencyMs": null,
     "samples": {
@@ -2468,16 +2630,22 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 1263,
-        "error": "[youdao] Błąd wykonania skryptu tłumacza: Error: Brak pola translation w odpowiedzi Youdao\n    at translate (provider.js:50:19)",
+        "durationMs": 1111,
+        "error": "[youdao] Błąd wykonania skryptu tłumacza: Error: Youdao API errorCode 102 (para en -> pl nie jest obsługiwana przez darmowy endpoint demo)\n    at translate (provider.js:50:88)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 251,
+        "error": "[youdao] Błąd wykonania skryptu tłumacza: Error: Youdao API errorCode 102 (para en -> pl nie jest obsługiwana przez darmowy endpoint demo)\n    at translate (provider.js:50:88)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:47:31.327Z",
+    "testedAt": "2026-11-13T19:01:12.503Z",
     "testedInEnvironment": "user_pc_live",
-    "totalSamples": 8
+    "totalSamples": 24
   }
 }
