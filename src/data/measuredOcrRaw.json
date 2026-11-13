@@ -20,11 +20,54 @@
     "totalScenes": 8
   },
   "capture2text": {
-    "avgLatencyMs": 997,
+    "avgLatencyMs": 893,
+    "coldStartMs": 1127,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "cpu",
+      "langMode": "scene-aware (auto/eng)"
+    },
     "id": "capture2text",
     "p95LatencyMs": 1810,
+    "realismLevel": "clean",
     "scenes": {
+      "empty_hud_chrome_notext": {
+        "durationMs": 714,
+        "lines": [],
+        "recognizedText": "[3:2\nI‘M]",
+        "success": true
+      },
+      "empty_manga_halftone_notext": {
+        "durationMs": 964,
+        "lines": [],
+        "recognizedText": "x‘ \" .'\n\" ‘~ .' ,\nn a r ,1\n_. ‘x, ‘\\_ j r/ _,.\na\" \"x v\" ', x.» f.—\n~~._ ‘. .' I, x'\nx‘x- x‘x \\‘~ \"5 .\"A u/ .3\" .—'I—\n\"‘x. ‘3. \"\\. '\\ \" x\"; x\". I\",\n_._ ‘~~- ,.__ .‘ .. )I J, 2,. -,-\n~—- ~~\\ x. x I ,.- ,—— --'\nx- ‘g‘ R. .1 —'— _-'-\n>.__ -‘— -_§ __..-\" _._..«\n__.——c— -' ,. _- — ‘--_.\n,-r\" '_t'- _ . -‘~~_~ \"—-_‘\n-—-‘- .2\" ,r\" g x \"K. \"a- -‘-<-\n_.-— _«' z I ,t . ‘. x. xx ‘~-\n--—' ,r' /' u a \\\" ‘~~._ ‘~~_\n-—\"'— x\" ,f' ,r' ‘|. V\\, \\~—. \"‘~-\nr\": x\", .\" '\\ ~\\ \"'x\nx ,r .‘ ‘. ‘x\n. . , ‘ ‘ .\n7X .\" a. x, ,\nr ,1 g x\n1' .. ‘\\",
+        "success": true
+      },
+      "rw_arpg_inventory_glass": {
+        "durationMs": 625,
+        "lines": [],
+        "recognizedText": "RIMEFANG ANCESTRAL BLADE\n+38% Critical Strike Damage to Chilled Foes\n+14% Cooldown Reduction\nForged beneath the Frozen Peaks to\nshatter the Immortal legions.",
+        "success": true
+      },
+      "rw_manga_screentone_spread": {
+        "durationMs": 884,
+        "lines": [],
+        "recognizedText": "filifi%li n In —? !\n::?%i%on5n\na ‘5' 75-..i1Ep7fi\nfiEiflz‘ém f: 0') fi- ! 7-\n%fl-Zfi = mom",
+        "success": true
+      },
+      "rw_rpg_quest_hud": {
+        "durationMs": 549,
+        "lines": [],
+        "recognizedText": "ACT IV: CITADEL 0F ASHES\nA ,3\nBreak the obsidian seal before 1. 4,.\nthe Wardens awaken the titan. v ,\nHOLD [F] TO TRACK QUEST",
+        "success": true
+      },
+      "scene_angled_sfx_action": {
+        "durationMs": 570,
+        "lines": [],
+        "recognizedText": "\"\"3.\n00°\n[ASL]",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 686,
         "lines": [],
@@ -85,6 +128,12 @@
         "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
         "success": true
       },
+      "scene_tategaki_manga_columns": {
+        "durationMs": 704,
+        "lines": [],
+        "recognizedText": "2E 03 a\n% *9 F55. — 1%\nQ fill C [IE g [i\n(D E t 7\": \"(3 L\\\nm a $1? 75 ii L\\\nU\nn as\n7':",
+        "success": true
+      },
       "scene_two_column_article": {
         "durationMs": 1775,
         "lines": [],
@@ -98,11 +147,22 @@
         "success": true
       }
     },
-    "successCount": 12,
+    "successCount": 19,
     "tested": true,
-    "testedAt": "2026-11-11T21:23:48.894Z",
+    "testedAt": "2026-11-13T22:14:08.845Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 12
+    "totalScenes": 12,
+    "warmLatencies": [
+      549,
+      884,
+      625,
+      714,
+      964,
+      704,
+      570
+    ],
+    "warmP50Ms": 704,
+    "warmP95Ms": 964
   },
   "google_free": {
     "avgLatencyMs": null,
@@ -6939,8 +6999,8 @@
         "success": true
       },
       "scene_tategaki_manga_columns": {
-        "durationMs": 40,
-        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":43}\n    at recognize (provider.js:33:62)\n",
+        "durationMs": 168,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":75}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
@@ -7415,7 +7475,7 @@
     },
     "successCount": 17,
     "tested": true,
-    "testedAt": "2026-11-13T22:05:13.891Z",
+    "testedAt": "2026-11-13T22:14:44.237Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -12091,11 +12151,592 @@
     "warmP95Ms": 1782
   },
   "pp_ocrv6:tiny": {
-    "avgLatencyMs": 2565,
+    "avgLatencyMs": 1744,
+    "coldStartMs": 337,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "gpu",
+      "langMode": "scene-aware (auto/eng)",
+      "tier": "tiny"
+    },
     "id": "pp_ocrv6:tiny",
     "p95LatencyMs": 27431,
+    "realismLevel": "clean",
     "scenes": {
+      "empty_hud_chrome_notext": {
+        "durationMs": 342,
+        "lines": [
+          {
+            "bg_color": "#231a13",
+            "height": 98,
+            "inpaint_bounds": {
+              "h": 117,
+              "w": 371,
+              "x": 197,
+              "y": 303
+            },
+            "safe_bounds": {
+              "h": 123,
+              "w": 760,
+              "x": 0,
+              "y": 297
+            },
+            "text": "VOO0",
+            "text_color": "#e0b770",
+            "tight_bounds": {
+              "h": 98,
+              "w": 347,
+              "x": 209,
+              "y": 315
+            },
+            "width": 347,
+            "words": [
+              {
+                "height": 98,
+                "text": "VOO0",
+                "width": 347,
+                "x": 209,
+                "y": 315
+              }
+            ],
+            "x": 209,
+            "y": 315
+          }
+        ],
+        "recognizedText": "VOO0",
+        "success": true
+      },
+      "empty_manga_halftone_notext": {
+        "durationMs": 185,
+        "lines": [],
+        "recognizedText": "",
+        "success": true
+      },
+      "rw_arpg_inventory_glass": {
+        "durationMs": 397,
+        "lines": [
+          {
+            "bg_color": "#121522",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 292,
+              "x": 241,
+              "y": 53
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 407,
+              "x": 232,
+              "y": 38
+            },
+            "text": "RIMEFANG ANCESTRAL BLADE",
+            "text_color": "#b880f1",
+            "tight_bounds": {
+              "h": 21,
+              "w": 286,
+              "x": 244,
+              "y": 56
+            },
+            "width": 286,
+            "words": [
+              {
+                "height": 21,
+                "text": "RIMEFANG ANCESTRAL BLADE",
+                "width": 286,
+                "x": 244,
+                "y": 56
+              }
+            ],
+            "x": 244,
+            "y": 56
+          },
+          {
+            "bg_color": "#131623",
+            "height": 47,
+            "inpaint_bounds": {
+              "h": 59,
+              "w": 343,
+              "x": 177,
+              "y": 139
+            },
+            "safe_bounds": {
+              "h": 157,
+              "w": 383.95996,
+              "x": 156.52,
+              "y": 103
+            },
+            "text": "+38% Critical Strike Damage to Chilled Foes +14% Cooldown Reduction",
+            "text_color": "#7297c3",
+            "tight_bounds": {
+              "h": 47,
+              "w": 331,
+              "x": 183,
+              "y": 145
+            },
+            "width": 331,
+            "words": [
+              {
+                "height": 21,
+                "text": "+38% Critical Strike Damage to Chilled Foes",
+                "width": 331,
+                "x": 183,
+                "y": 145
+              },
+              {
+                "height": 22,
+                "text": "+14% Cooldown Reduction",
+                "width": 205,
+                "x": 184,
+                "y": 170
+              }
+            ],
+            "x": 183,
+            "y": 145
+          },
+          {
+            "bg_color": "#131523",
+            "height": 45,
+            "inpaint_bounds": {
+              "h": 55,
+              "w": 237,
+              "x": 178,
+              "y": 259
+            },
+            "safe_bounds": {
+              "h": 198,
+              "w": 263.32,
+              "x": 164.84,
+              "y": 222
+            },
+            "text": "Forged beneath the Frozen Peaks to shatter the Immortal leglons.",
+            "text_color": "#b48c25",
+            "tight_bounds": {
+              "h": 45,
+              "w": 227,
+              "x": 183,
+              "y": 264
+            },
+            "width": 227,
+            "words": [
+              {
+                "height": 20,
+                "text": "Forged beneath the Frozen Peaks to",
+                "width": 226,
+                "x": 184,
+                "y": 264
+              },
+              {
+                "height": 22,
+                "text": "shatter the Immortal leglons.",
+                "width": 184,
+                "x": 183,
+                "y": 287
+              }
+            ],
+            "x": 183,
+            "y": 264
+          }
+        ],
+        "recognizedText": "RIMEFANG ANCESTRAL BLADE\n+38% Critical Strike Damage to Chilled Foes\n+14% Cooldown Reduction\nForged beneath the Frozen Peaks to\nshatter the Immortal leglons.",
+        "success": true
+      },
+      "rw_manga_screentone_spread": {
+        "durationMs": 314,
+        "lines": [
+          {
+            "bg_color": "#fefefe",
+            "height": 54,
+            "inpaint_bounds": {
+              "h": 66,
+              "w": 191,
+              "x": 97,
+              "y": 56
+            },
+            "safe_bounds": {
+              "h": 236,
+              "w": 207.64001,
+              "x": 88.68,
+              "y": 20
+            },
+            "text": "逃计場过交以e！ 二二飞决着老口计百！",
+            "text_color": "#2e3441",
+            "tight_bounds": {
+              "h": 54,
+              "w": 179,
+              "x": 103,
+              "y": 62
+            },
+            "width": 179,
+            "words": [
+              {
+                "height": 25,
+                "text": "逃计場过交以e！",
+                "width": 147,
+                "x": 119,
+                "y": 62
+              },
+              {
+                "height": 26,
+                "text": "二二飞决着老口计百！",
+                "width": 179,
+                "x": 103,
+                "y": 90
+              }
+            ],
+            "x": 103,
+            "y": 62
+          },
+          {
+            "bg_color": "#fefefe",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 124,
+              "x": 510,
+              "y": 151
+            },
+            "safe_bounds": {
+              "h": 40,
+              "w": 208,
+              "x": 468,
+              "y": 136
+            },
+            "text": "害它加..封印加",
+            "text_color": "#767678",
+            "tight_bounds": {
+              "h": 24,
+              "w": 118,
+              "x": 513,
+              "y": 154
+            },
+            "width": 118,
+            "words": [
+              {
+                "height": 24,
+                "text": "害它加..封印加",
+                "width": 118,
+                "x": 513,
+                "y": 154
+              }
+            ],
+            "x": 513,
+            "y": 154
+          },
+          {
+            "bg_color": "#fefefe",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 164,
+              "x": 490,
+              "y": 177
+            },
+            "safe_bounds": {
+              "h": 82,
+              "w": 233,
+              "x": 455,
+              "y": 182
+            },
+            "text": "解计始抢①办！?",
+            "text_color": "#6d6d6f",
+            "tight_bounds": {
+              "h": 24,
+              "w": 158,
+              "x": 493,
+              "y": 180
+            },
+            "width": 158,
+            "words": [
+              {
+                "height": 24,
+                "text": "解计始抢①办！?",
+                "width": 158,
+                "x": 493,
+                "y": 180
+              }
+            ],
+            "x": 493,
+            "y": 180
+          },
+          {
+            "bg_color": "#18181b",
+            "height": 26,
+            "inpaint_bounds": {
+              "h": 32,
+              "w": 175,
+              "x": 50,
+              "y": 336
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 335,
+              "x": 51,
+              "y": 321
+            },
+            "text": "第十二話：红蓮觉醒",
+            "text_color": "#d9dbdd",
+            "tight_bounds": {
+              "h": 26,
+              "w": 169,
+              "x": 53,
+              "y": 339
+            },
+            "width": 169,
+            "words": [
+              {
+                "height": 26,
+                "text": "第十二話：红蓮觉醒",
+                "width": 169,
+                "x": 53,
+                "y": 339
+              }
+            ],
+            "x": 53,
+            "y": 339
+          }
+        ],
+        "recognizedText": "逃计場过交以e！\n二二飞决着老口计百！\n害它加..封印加\n解计始抢①办！?\n第十二話：红蓮觉醒",
+        "success": true
+      },
+      "rw_rpg_quest_hud": {
+        "durationMs": 326,
+        "lines": [
+          {
+            "bg_color": "#171112",
+            "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 270,
+              "x": 74,
+              "y": 42
+            },
+            "safe_bounds": {
+              "h": 65,
+              "w": 376,
+              "x": 77,
+              "y": 27
+            },
+            "text": "ACT IV: CITADEL OF ASHES",
+            "text_color": "#f2b924",
+            "tight_bounds": {
+              "h": 25,
+              "w": 264,
+              "x": 77,
+              "y": 45
+            },
+            "width": 264,
+            "words": [
+              {
+                "height": 25,
+                "text": "ACT IV: CITADEL OF ASHES",
+                "width": 264,
+                "x": 77,
+                "y": 45
+              }
+            ],
+            "x": 77,
+            "y": 45
+          },
+          {
+            "bg_color": "#181211",
+            "height": 47,
+            "inpaint_bounds": {
+              "h": 59,
+              "w": 246,
+              "x": 73,
+              "y": 90
+            },
+            "safe_bounds": {
+              "h": 209,
+              "w": 271.44,
+              "x": 60.28,
+              "y": 74
+            },
+            "text": "Break the obsidian seal before the Wardens awaken the titan.",
+            "text_color": "#b4b1b0",
+            "tight_bounds": {
+              "h": 47,
+              "w": 234,
+              "x": 79,
+              "y": 96
+            },
+            "width": 234,
+            "words": [
+              {
+                "height": 20,
+                "text": "Break the obsidian seal before",
+                "width": 232,
+                "x": 80,
+                "y": 96
+              },
+              {
+                "height": 21,
+                "text": "the Wardens awaken the titan.",
+                "width": 234,
+                "x": 79,
+                "y": 122
+              }
+            ],
+            "x": 79,
+            "y": 96
+          },
+          {
+            "bg_color": "#292018",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 218,
+              "x": 139,
+              "y": 312
+            },
+            "safe_bounds": {
+              "h": 100,
+              "w": 336,
+              "x": 80,
+              "y": 297
+            },
+            "text": "HOLD [FJ TO TRACK QUEST",
+            "text_color": "#eee182",
+            "tight_bounds": {
+              "h": 22,
+              "w": 212,
+              "x": 142,
+              "y": 315
+            },
+            "width": 212,
+            "words": [
+              {
+                "height": 22,
+                "text": "HOLD [FJ TO TRACK QUEST",
+                "width": 212,
+                "x": 142,
+                "y": 315
+              }
+            ],
+            "x": 142,
+            "y": 315
+          }
+        ],
+        "recognizedText": "ACT IV: CITADEL OF ASHES\nBreak the obsidian seal before\nthe Wardens awaken the titan.\nHOLD [FJ TO TRACK QUEST",
+        "success": true
+      },
+      "scene_angled_sfx_action": {
+        "durationMs": 496,
+        "lines": [
+          {
+            "bg_color": "#271b11",
+            "height": 96,
+            "inpaint_bounds": {
+              "h": 120,
+              "w": 229,
+              "x": 90,
+              "y": 36
+            },
+            "safe_bounds": {
+              "h": 174,
+              "w": 442,
+              "x": 0,
+              "y": 30
+            },
+            "text": "KRA-KOOOM!!",
+            "text_color": "#facc15",
+            "tight_bounds": {
+              "h": 96,
+              "w": 205,
+              "x": 102,
+              "y": 48
+            },
+            "width": 205,
+            "words": [
+              {
+                "height": 96,
+                "text": "KRA-KOOOM!!",
+                "width": 205,
+                "x": 102,
+                "y": 48
+              }
+            ],
+            "x": 102,
+            "y": 48
+          },
+          {
+            "bg_color": "#291b10",
+            "height": 113,
+            "inpaint_bounds": {
+              "h": 137,
+              "w": 238,
+              "x": 434,
+              "y": 75
+            },
+            "safe_bounds": {
+              "h": 191,
+              "w": 449,
+              "x": 311,
+              "y": 69
+            },
+            "text": "CRITICAL SLASH!",
+            "text_color": "#fb7185",
+            "tight_bounds": {
+              "h": 113,
+              "w": 214,
+              "x": 446,
+              "y": 87
+            },
+            "width": 214,
+            "words": [
+              {
+                "height": 113,
+                "text": "CRITICAL SLASH!",
+                "width": 214,
+                "x": 446,
+                "y": 87
+              }
+            ],
+            "x": 446,
+            "y": 87
+          },
+          {
+            "bg_color": "#0f172a",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 410,
+              "x": 175,
+              "y": 323
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 555,
+              "x": 102,
+              "y": 308
+            },
+            "text": "COUNTER WINDOW ACTIVE — PARRY NOW!",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 21,
+              "w": 404,
+              "x": 178,
+              "y": 326
+            },
+            "width": 404,
+            "words": [
+              {
+                "height": 21,
+                "text": "COUNTER WINDOW ACTIVE — PARRY NOW!",
+                "width": 404,
+                "x": 178,
+                "y": 326
+              }
+            ],
+            "x": 178,
+            "y": 326
+          }
+        ],
+        "recognizedText": "CRITICAL SLASH!\nKRA-KOOM!!\nCOUNTER WINDOW ACTIVE — PARRY NOW",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 306,
         "lines": [
@@ -12852,6 +13493,229 @@
         "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
         "success": true
       },
+      "scene_tategaki_manga_columns": {
+        "durationMs": 295,
+        "lines": [
+          {
+            "bg_color": "#ffffff",
+            "height": 191,
+            "inpaint_bounds": {
+              "h": 215,
+              "w": 53,
+              "x": 524,
+              "y": 58
+            },
+            "safe_bounds": {
+              "h": 373,
+              "w": 49,
+              "x": 526,
+              "y": 28
+            },
+            "text": "己D一撃飞決吻百",
+            "text_color": "#18181b",
+            "tight_bounds": {
+              "h": 191,
+              "w": 29,
+              "x": 536,
+              "y": 70
+            },
+            "width": 29,
+            "words": [
+              {
+                "height": 191,
+                "text": "己D一撃飞決吻百",
+                "width": 29,
+                "x": 536,
+                "y": 70
+              }
+            ],
+            "x": 536,
+            "y": 70
+          },
+          {
+            "bg_color": "#ffffff",
+            "height": 190,
+            "inpaint_bounds": {
+              "h": 214,
+              "w": 53,
+              "x": 316,
+              "y": 77
+            },
+            "safe_bounds": {
+              "h": 372,
+              "w": 49,
+              "x": 318,
+              "y": 47
+            },
+            "text": "空間乙匕靳机九",
+            "text_color": "#18181b",
+            "tight_bounds": {
+              "h": 190,
+              "w": 29,
+              "x": 328,
+              "y": 89
+            },
+            "width": 29,
+            "words": [
+              {
+                "height": 190,
+                "text": "空間乙匕靳机九",
+                "width": 29,
+                "x": 328,
+                "y": 89
+              }
+            ],
+            "x": 328,
+            "y": 89
+          },
+          {
+            "bg_color": "#ffffff",
+            "height": 146,
+            "inpaint_bounds": {
+              "h": 170,
+              "w": 55,
+              "x": 571,
+              "y": 80
+            },
+            "safe_bounds": {
+              "h": 328,
+              "w": 51,
+              "x": 573,
+              "y": 50
+            },
+            "text": "嵩悟仗心心办",
+            "text_color": "#18181b",
+            "tight_bounds": {
+              "h": 146,
+              "w": 31,
+              "x": 583,
+              "y": 92
+            },
+            "width": 31,
+            "words": [
+              {
+                "height": 146,
+                "text": "嵩悟仗心心办",
+                "width": 31,
+                "x": 583,
+                "y": 92
+              }
+            ],
+            "x": 583,
+            "y": 92
+          },
+          {
+            "bg_color": "#18181b",
+            "height": 131,
+            "inpaint_bounds": {
+              "h": 155,
+              "w": 51,
+              "x": 135,
+              "y": 98
+            },
+            "safe_bounds": {
+              "h": 313,
+              "w": 47,
+              "x": 137,
+              "y": 68
+            },
+            "text": "秘劍薈穹靳引",
+            "text_color": "#fef08a",
+            "tight_bounds": {
+              "h": 131,
+              "w": 27,
+              "x": 147,
+              "y": 110
+            },
+            "width": 27,
+            "words": [
+              {
+                "height": 131,
+                "text": "秘劍薈穹靳引",
+                "width": 27,
+                "x": 147,
+                "y": 110
+              }
+            ],
+            "x": 147,
+            "y": 110
+          },
+          {
+            "bg_color": "#18181b",
+            "height": 110,
+            "inpaint_bounds": {
+              "h": 134,
+              "w": 51,
+              "x": 92,
+              "y": 109
+            },
+            "safe_bounds": {
+              "h": 292,
+              "w": 47,
+              "x": 94,
+              "y": 79
+            },
+            "text": "凳動①瞬間",
+            "text_color": "#fef08a",
+            "tight_bounds": {
+              "h": 110,
+              "w": 27,
+              "x": 104,
+              "y": 121
+            },
+            "width": 27,
+            "words": [
+              {
+                "height": 110,
+                "text": "凳動①瞬間",
+                "width": 27,
+                "x": 104,
+                "y": 121
+              }
+            ],
+            "x": 104,
+            "y": 121
+          },
+          {
+            "bg_color": "#ffffff",
+            "height": 97,
+            "inpaint_bounds": {
+              "h": 121,
+              "w": 53,
+              "x": 364,
+              "y": 122
+            },
+            "safe_bounds": {
+              "h": 279,
+              "w": 49,
+              "x": 366,
+              "y": 92
+            },
+            "text": "嘘尤乃弓",
+            "text_color": "#18181b",
+            "tight_bounds": {
+              "h": 97,
+              "w": 29,
+              "x": 376,
+              "y": 134
+            },
+            "width": 29,
+            "words": [
+              {
+                "height": 97,
+                "text": "嘘尤乃弓",
+                "width": 29,
+                "x": 376,
+                "y": 134
+              }
+            ],
+            "x": 376,
+            "y": 134
+          }
+        ],
+        "recognizedText": "己D一撃飞決吻百\n空間乙匕靳机九\n嵩悟仗心心办\n秘劍薈穹靳引\n凳動①瞬間\n嘘尤乃弓",
+        "success": true
+      },
       "scene_two_column_article": {
         "durationMs": 284,
         "lines": [
@@ -12947,11 +13811,22 @@
         "success": true
       }
     },
-    "successCount": 12,
+    "successCount": 19,
     "tested": true,
-    "testedAt": "2026-11-13T17:49:39.734Z",
+    "testedAt": "2026-11-13T22:14:39.655Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 12
+    "totalScenes": 12,
+    "warmLatencies": [
+      326,
+      314,
+      397,
+      342,
+      185,
+      295,
+      496
+    ],
+    "warmP50Ms": 326,
+    "warmP95Ms": 496
   },
   "rapid_ocr": {
     "avgLatencyMs": 419,
@@ -15716,7 +16591,7 @@
     "warmP95Ms": 981
   },
   "tesseract": {
-    "avgLatencyMs": 607,
+    "avgLatencyMs": 611,
     "coldStartMs": 1027,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -15789,7 +16664,7 @@
         "success": true
       },
       "scene_game_main_menu": {
-        "durationMs": 509,
+        "durationMs": 573,
         "lines": [],
         "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
         "success": true
@@ -15845,7 +16720,7 @@
     },
     "successCount": 19,
     "tested": true,
-    "testedAt": "2026-11-13T22:07:01.034Z",
+    "testedAt": "2026-11-13T22:14:22.977Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -15857,7 +16732,8 @@
       365,
       479,
       320,
-      509
+      509,
+      573
     ],
     "warmP50Ms": 446,
     "warmP95Ms": 601
@@ -16143,7 +17019,7 @@
         "success": true
       },
       "rw_manga_screentone_spread": {
-        "durationMs": 198,
+        "durationMs": 146,
         "error": "Silnik OCR nie zwrócił żadnego tekstu ani linii",
         "lines": [],
         "recognizedText": "",
@@ -19310,7 +20186,7 @@
         "success": true
       },
       "scene_tategaki_manga_columns": {
-        "durationMs": 116,
+        "durationMs": 85,
         "error": "Silnik OCR nie zwrócił żadnego tekstu ani linii",
         "lines": [],
         "recognizedText": "",
@@ -19660,7 +20536,7 @@
     },
     "successCount": 17,
     "tested": true,
-    "testedAt": "2026-11-13T22:05:17.703Z",
+    "testedAt": "2026-11-13T22:14:52.786Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
