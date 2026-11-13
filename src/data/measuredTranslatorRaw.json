@@ -1615,9 +1615,8 @@
   },
   "pons": {
     "avgLatencyMs": null,
-    "errorReason": "PONS HTTP 404",
+    "errorReason": "[pons] Błąd wykonania skryptu tłumacza: Error: PONS HTTP 404\n    at translate (provider.js:34:42)",
     "id": "pons",
-    "name": "PONS Translator",
     "p95LatencyMs": null,
     "samples": {
       "sample_dark_ui_action": {
@@ -1627,17 +1626,23 @@
         "translatedText": ""
       },
       "sample_hud_button": {
-        "durationMs": 82,
-        "error": "PONS HTTP 404",
+        "durationMs": 216,
+        "error": "[pons] Błąd wykonania skryptu tłumacza: Error: PONS HTTP 404\n    at translate (provider.js:34:42)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 63,
+        "error": "[pons] Błąd wykonania skryptu tłumacza: Error: PONS HTTP 404\n    at translate (provider.js:34:42)",
         "success": false,
         "translatedText": ""
       }
     },
     "successCount": 0,
     "tested": false,
-    "testedAt": "2026-11-11T19:06:24.517Z",
-    "testedInEnvironment": "linux_node_live",
-    "totalSamples": 8
+    "testedAt": "2026-11-13T17:50:22.339Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
   },
   "qcri": {
     "avgLatencyMs": null,
