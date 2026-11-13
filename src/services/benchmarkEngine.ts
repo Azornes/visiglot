@@ -10,23 +10,41 @@ import {
   computeOcrCoverageAdjustedScore,
   evaluateSubtitleChunkBatch,
   evaluateFrameStability,
+  assessTranslationPenalties,
+  evaluateBurstStressResult,
+  assessProfileConsistency,
+  getMissingSceneIds,
   type FrameStabilityReport,
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
+  type TranslationQualityPenaltyDetails,
+  type BurstStressTrial,
+  type BurstStressReport,
+  type ProfileConsistencyAssessment,
 } from './benchmarkMetrics.ts';
 import {
   BUNDLED_DYNAMIC_OCR_META,
   BUNDLED_DYNAMIC_TRANSLATORS_META,
 } from './bundledDynamicMeta.ts';
 
+export const BENCHMARK_SCHEMA_VERSION = '2026.11.v2';
+
 export {
   cleanOcrTextVisiglot,
   resolveSceneOcrLang,
   evaluateSubtitleChunkBatch,
   evaluateFrameStability,
+  assessTranslationPenalties,
+  evaluateBurstStressResult,
+  assessProfileConsistency,
+  getMissingSceneIds,
   type FrameStabilityReport,
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
+  type TranslationQualityPenaltyDetails,
+  type BurstStressTrial,
+  type BurstStressReport,
+  type ProfileConsistencyAssessment,
 };
 
 // ---------------------------------------------------------------------------
@@ -123,6 +141,9 @@ export interface OcrEngineBenchmarkProfile {
   separationScore?: number;
   executionProfile?: OcrExecutionProfile | null;
   stabilityReport?: FrameStabilityReport | null;
+  datasetVersion?: string | null;
+  realismLevel?: 'clean' | 'compressed_hud';
+  profileConsistency?: ProfileConsistencyAssessment;
   /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
   pendingReason?: string | null;
   /** Categorized cause when tested === false or failed on user PC */
@@ -184,6 +205,8 @@ export interface TranslatorEngineBenchmarkProfile {
   testedInEnvironment?: string | null;
   testedSamplesCount?: number;
   totalSamplesCount?: number;
+  datasetVersion?: string | null;
+  burstStressReport?: BurstStressReport | null;
   /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
   pendingReason?: string | null;
   /** Categorized cause when tested === false or failed on user PC */
@@ -268,6 +291,8 @@ export interface BlockOverlayEvaluation {
   topTrimOffsetPx: number;
   /** True if this block evaluation used real OCR bounding boxes from a live OCR run */
   isRealOcrMeasurement?: boolean;
+  /** True when Rust layout_engine.rs returned explicit inpaint_bounds / safe_bounds */
+  usesRustLayoutGeometry?: boolean;
   /** IDs of other blocks merged into the same OCR box (column/widget over-merge) */
   overMergedWith?: string[];
   /** Number of OCR fragments combined into this multi-line block */
@@ -281,6 +306,8 @@ export interface VisualOverlayEvaluation {
   translatorEngineId: string;
   /** True if the OCR engine has real measured bounding boxes for this scene */
   hasRealOcrSceneData: boolean;
+  /** True if any block uses real Rust layout_engine.rs inpaint_bounds/safe_bounds */
+  usesRustLayoutGeometry?: boolean;
   /** True if the translator engine has real measured translations */
   hasRealTranslatorData: boolean;
   overallVisualScore: number;
@@ -307,6 +334,8 @@ export interface TranslationBenchmarkSample {
   targetLang: string;
   sourceText: string;
   referenceTranslation: string;
+  /** Alternative valid human reference phrasings so synonyms aren't unfairly penalized */
+  referenceTranslations?: string[];
   requiredTerms: string[];
   forbiddenCalques?: string[];
   mustPreserveTags?: string[];
@@ -320,10 +349,15 @@ export interface TranslationSampleEvaluation {
   engineId: string;
   outputText: string;
   chrfScore: number;
+  matchedReference?: string;
   termHitRatePct: number;
   tagPreservationPct: number;
   lengthRatio: number;
   hudFitScore: number;
+  chattyPenalty?: number;
+  untranslatedPenalty?: number;
+  cjkLeakPct?: number;
+  hasChattyPreamble?: boolean;
   compositeScore: number;
 }
 
@@ -365,6 +399,7 @@ export interface RawMeasuredTranslatorEngine {
   tested: boolean;
   testedInEnvironment?: string;
   testedAt?: string;
+  datasetVersion?: string;
   successCount: number;
   totalSamples: number;
   avgLatencyMs: number | null;
@@ -372,6 +407,7 @@ export interface RawMeasuredTranslatorEngine {
   warmP50Ms?: number | null;
   warmP95Ms?: number | null;
   coldStartMs?: number | null;
+  burstStressReport?: BurstStressReport | null;
   errorReason?: string | null;
   samples: Record<string, RawMeasuredTranslatorSample>;
 }
@@ -390,6 +426,11 @@ export interface RawMeasuredOcrLine {
   y: number;
   width: number;
   height: number;
+  inpaint_bounds?: Rect;
+  safe_bounds?: Rect;
+  tight_bounds?: Rect;
+  text_color?: string;
+  bg_color?: string;
   words?: RawMeasuredOcrWord[];
 }
 
@@ -407,6 +448,8 @@ export interface RawMeasuredOcrEngine {
   tested: boolean;
   testedInEnvironment?: string;
   testedAt?: string;
+  datasetVersion?: string;
+  realismLevel?: 'clean' | 'compressed_hud';
   successCount: number;
   totalScenes: number;
   avgLatencyMs: number | null;
@@ -448,6 +491,7 @@ export interface UserMeasuredBenchmarksStore {
   ocr: Record<string, RawMeasuredOcrEngine>;
   subtitleChunks?: Record<string, SubtitleChunkBenchmarkResult>;
   noisyOcrRuns?: Record<string, NoisyOcrE2eResult>;
+  burstReports?: Record<string, BurstStressReport>;
 }
 
 const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
@@ -463,6 +507,7 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   ocr: {},
   subtitleChunks: {},
   noisyOcrRuns: {},
+  burstReports: {},
 };
 
 /**
@@ -479,6 +524,7 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           ocr: parsed.ocr ?? {},
           subtitleChunks: parsed.subtitleChunks ?? {},
           noisyOcrRuns: parsed.noisyOcrRuns ?? {},
+          burstReports: parsed.burstReports ?? {},
         };
       }
     } catch {
@@ -512,6 +558,10 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
       noisyOcrRuns: {
         ...(inMemoryUserStore.noisyOcrRuns ?? {}),
         ...(parsed.noisyOcrRuns ?? {}),
+      },
+      burstReports: {
+        ...(inMemoryUserStore.burstReports ?? {}),
+        ...(parsed.burstReports ?? {}),
       },
     };
     persistUserMeasuredBenchmarks();
@@ -695,6 +745,7 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     },
     subtitleChunks: { ...(inMemoryUserStore.subtitleChunks ?? {}) },
     noisyOcrRuns: { ...(inMemoryUserStore.noisyOcrRuns ?? {}) },
+    burstReports: { ...(inMemoryUserStore.burstReports ?? {}) },
   };
 }
 
@@ -703,7 +754,10 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
  */
 export function saveUserMeasuredTranslatorEngine(result: RawMeasuredTranslatorEngine): void {
   loadUserMeasuredBenchmarks();
-  inMemoryUserStore.translators[result.id] = result;
+  inMemoryUserStore.translators[result.id] = {
+    ...result,
+    datasetVersion: result.datasetVersion || BENCHMARK_SCHEMA_VERSION,
+  };
   persistUserMeasuredBenchmarks();
   rebuildDynamicBenchmarkCatalogs();
 }
@@ -713,7 +767,10 @@ export function saveUserMeasuredTranslatorEngine(result: RawMeasuredTranslatorEn
  */
 export function saveUserMeasuredOcrEngine(result: RawMeasuredOcrEngine): void {
   loadUserMeasuredBenchmarks();
-  inMemoryUserStore.ocr[result.id] = result;
+  inMemoryUserStore.ocr[result.id] = {
+    ...result,
+    datasetVersion: result.datasetVersion || BENCHMARK_SCHEMA_VERSION,
+  };
   persistUserMeasuredBenchmarks();
   rebuildDynamicBenchmarkCatalogs();
 }
@@ -740,6 +797,21 @@ export function saveUserOcrStabilityReport(ocrId: string, report: FrameStability
     ...existing,
     stabilityReport: report,
   };
+  persistUserMeasuredBenchmarks();
+  rebuildDynamicBenchmarkCatalogs();
+}
+
+export function saveUserTranslatorBurstReport(translatorId: string, report: BurstStressReport): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.burstReports) inMemoryUserStore.burstReports = {};
+  inMemoryUserStore.burstReports[translatorId] = report;
+  const existing = inMemoryUserStore.translators[translatorId] ?? baselineTranslatorsRaw[translatorId];
+  if (existing) {
+    inMemoryUserStore.translators[translatorId] = {
+      ...existing,
+      burstStressReport: report,
+    };
+  }
   persistUserMeasuredBenchmarks();
   rebuildDynamicBenchmarkCatalogs();
 }
@@ -886,15 +958,36 @@ export function evaluateTranslationSample(
     | 'id'
     | 'sourceText'
     | 'referenceTranslation'
+    | 'referenceTranslations'
     | 'requiredTerms'
     | 'forbiddenCalques'
     | 'mustPreserveTags'
     | 'maxHudLengthRatio'
-  >,
+  > & { sourceLang?: string; targetLang?: string },
   engineId = 'custom'
 ): TranslationSampleEvaluation {
   const cleanHyp = hypothesis.trim();
-  const chrfScore = computeChrfScore(cleanHyp, sample.referenceTranslation);
+  const refs = [
+    sample.referenceTranslation,
+    ...(sample.referenceTranslations ?? []),
+  ].filter((r) => Boolean(r && r.trim()));
+
+  let chrfScore = 0;
+  let matchedReference = sample.referenceTranslation;
+  for (const ref of refs) {
+    const score = computeChrfScore(cleanHyp, ref);
+    if (score >= chrfScore) {
+      chrfScore = score;
+      matchedReference = ref;
+    }
+  }
+
+  const penalties = assessTranslationPenalties(
+    cleanHyp,
+    sample.sourceText,
+    sample.sourceLang || 'en',
+    sample.targetLang || 'pl'
+  );
 
   const lowerHyp = cleanHyp.toLowerCase();
   let termHits = 0;
@@ -950,17 +1043,24 @@ export function evaluateTranslationSample(
     termHitRatePct * 0.30 +
     hudFitScore * 0.16 +
     tagPreservationPct * 0.12 -
-    calquePenalty;
+    calquePenalty -
+    penalties.chattyPenalty -
+    penalties.untranslatedPenalty;
 
   return {
     sampleId: sample.id,
     engineId,
     outputText: cleanHyp,
     chrfScore,
+    matchedReference,
     termHitRatePct,
     tagPreservationPct,
     lengthRatio,
     hudFitScore,
+    chattyPenalty: penalties.chattyPenalty,
+    untranslatedPenalty: penalties.untranslatedPenalty,
+    cjkLeakPct: penalties.cjkLeakPct,
+    hasChattyPreamble: penalties.hasChattyPreamble || penalties.hasMarkdownFence,
     compositeScore: Math.max(0, Math.min(100, Number(rawComposite.toFixed(1)))),
   };
 }
@@ -1134,6 +1234,7 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: 'WISHLIST ON STEAM',
     referenceTranslation: 'LISTA ŻYCZEŃ NA STEAM',
+    referenceTranslations: ['DODAJ DO LISTY ŻYCZEŃ NA STEAM'],
     requiredTerms: ['lista życzeń|listy życzeń'],
     forbiddenCalques: ['na parze', 'żelań'],
     maxHudLengthRatio: 1.35,
@@ -1147,6 +1248,10 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: 'HOLD [SHIFT] TO SPRINT • PRESS [E] TO ASSASSINATE',
     referenceTranslation: 'PRZYTRZYMAJ [SHIFT], ABY BIEC • NACIŚNIJ [E], ABY ZLIKWIDOWAĆ',
+    referenceTranslations: [
+      'PRZYTRZYMAJ [SHIFT], BY SPRINTować • WCIŚNIJ [E], BY ZLIKWIDOWAĆ',
+      'PRZYTRZYMAJ [SHIFT], ABY SPRINTować • NACIŚNIJ [E], ABY DOKONAĆ ZAMACHU',
+    ],
     requiredTerms: ['przytrzymaj', 'shift', 'naciśnij|wciśnij', 'zamordować|zlikwidować|zabić|dokonać zamachu'],
     mustPreserveTags: ['[SHIFT]', '[E]'],
     maxHudLengthRatio: 1.4,
@@ -1160,6 +1265,10 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: 'WARNING: CORE MELTDOWN IN 30 SECONDS — EVACUATE IMMEDIATELY',
     referenceTranslation: 'OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND — NATYCHMIAST EWAKUUJ SIĘ',
+    referenceTranslations: [
+      'UWAGA: STOPIONY RDZEŃ ZA 30 SEKUND — NATYCHMIASTOWA EWAKUACJA',
+      'OSTRZEŻENIE: PRZEGRZANIE RDZENIA ZA 30 SEKUND — NATYCHMIAST SIĘ EWAKUUJ',
+    ],
     requiredTerms: ['ostrzeżenie|uwaga', 'rdzenia', '30 sekund', 'ewakuuj|ewakuować'],
     maxHudLengthRatio: 1.35,
   },
@@ -1174,6 +1283,7 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: 'Restore Default Keybindings',
     referenceTranslation: 'Przywróć domyślne skróty klawiszowe',
+    referenceTranslations: ['Przywróć domyślne przypisania klawiszy'],
     requiredTerms: ['przywróć|przywrócenie', 'domyślne', 'skróty|przypisania|powiązania'],
     forbiddenCalques: ['przyłączanie kluczy'],
     maxHudLengthRatio: 1.4,
@@ -1187,6 +1297,7 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: 'Enable Hardware V-Sync & Triple Buffering (Requires Restart)',
     referenceTranslation: 'Włącz sprzętową synchronizację pionową V-Sync i potrójne buforowanie (wymaga restartu)',
+    referenceTranslations: ['Włącz sprzętowy V-Sync i potrójne buforowanie (wymaga ponownego uruchomienia)'],
     requiredTerms: ['włącz', 'v-sync', 'potrójne buforowanie', 'wymaga'],
     maxHudLengthRatio: 1.5,
   },
@@ -1199,6 +1310,7 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: 'Änderungen speichern und Sitzung im Hintergrund fortsetzen',
     referenceTranslation: 'Zapisz zmiany i kontynuuj sesję w tle',
+    referenceTranslations: ['Zachowaj zmiany i kontynuuj sesję w tle'],
     requiredTerms: ['zapisz|zapisać', 'zmiany', 'sesję', 'w tle'],
     maxHudLengthRatio: 1.15,
   },
@@ -1213,6 +1325,7 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: '先輩、そんな無茶な戦い方をしたら命が持ちませんよ！',
     referenceTranslation: 'Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!',
+    referenceTranslations: ['Senpai, jak będziesz tak nierozważnie walczyć, stracisz życie!'],
     requiredTerms: ['senpai|seniorze', 'lekkomyśln|nierozsądn|bezmyśln|nierozważn|tak walcz', 'przeżyjesz|życie|przetrwa'],
     maxHudLengthRatio: 3.1,
   },
@@ -1377,6 +1490,10 @@ const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOutputs'>
     targetLang: 'pl',
     sourceText: "1. {\\an8}Cut the crap, Miller! We're walking straight into an ambush!",
     referenceTranslation: '1. {\\an8}Przestań gadać bzdury, Miller! Wchodzimy prosto w zasadzkę!',
+    referenceTranslations: [
+      '1. {\\an8}Dość tych bzdur, Miller! Wpadamy prosto w zasadzkę!',
+      '1. {\\an8}Przestań pieprzyć, Miller! Idziemy prosto w zasadzkę!',
+    ],
     requiredTerms: ['miller', 'zasadzkę'],
     forbiddenCalques: ['kamienicy'],
     mustPreserveTags: ['1.', '{\\an8}'],
@@ -2997,6 +3114,8 @@ function buildTranslatorProfilesFromStore(
         testedInEnvironment: raw?.testedInEnvironment ?? null,
         testedSamplesCount: 0,
         totalSamplesCount: corpus.length,
+        datasetVersion: raw?.datasetVersion ?? null,
+        burstStressReport: store.burstReports?.[meta.id] ?? raw?.burstStressReport ?? null,
         pendingReason,
         errorCategory: errorClassification.category,
         errorClassification,
@@ -3147,6 +3266,8 @@ function buildTranslatorProfilesFromStore(
       testedInEnvironment: raw.testedInEnvironment ?? 'linux_node_live',
       testedSamplesCount: testedCount,
       totalSamplesCount: totalSamples,
+      datasetVersion: raw.datasetVersion ?? null,
+      burstStressReport: store.burstReports?.[meta.id] ?? raw.burstStressReport ?? null,
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
@@ -3302,6 +3423,17 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         separationScore: 0,
         executionProfile: raw?.executionProfile ?? null,
         stabilityReport: raw?.stabilityReport ?? null,
+        datasetVersion: raw?.datasetVersion ?? null,
+        realismLevel: raw?.realismLevel ?? 'clean',
+        profileConsistency: assessProfileConsistency({
+          id: meta.id,
+          tested: false,
+          testedScenesCount: 0,
+          totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+          executionProfile: raw?.executionProfile ?? null,
+          datasetVersion: raw?.datasetVersion ?? null,
+          currentSchemaVersion: BENCHMARK_SCHEMA_VERSION,
+        }),
         pendingReason,
         errorCategory: errorClassification.category,
         errorClassification,
@@ -3407,12 +3539,13 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
             const inpaintPad = meta.supportsWordBoxes
               ? Math.max(3, Math.min(12, Math.round(matchedRect.h * 0.12)))
               : 1;
-            const inpaintBounds: Rect = {
+            const inpaintBounds: Rect = agg.realInpaintBounds ?? {
               x: Math.max(0, matchedRect.x - inpaintPad),
               y: Math.max(0, matchedRect.y - inpaintPad),
               w: matchedRect.w + inpaintPad * 2,
               h: matchedRect.h + inpaintPad * 2,
             };
+            const effectiveSafeBounds: Rect = agg.realSafeBounds ?? gt.safeBounds;
             const uncoveredPct = computeRectOverflowPct(fullOrigFootprint, inpaintBounds);
             const ghostScore = Math.max(
               0,
@@ -3436,15 +3569,15 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
                 font_size: gt.fontSize,
                 is_bold: gt.isBold,
                 line_count: gt.lineCount,
-                tight_bounds: matchedRect,
-                safe_bounds: gt.safeBounds,
+                tight_bounds: agg.realTightBounds ?? matchedRect,
+                safe_bounds: effectiveSafeBounds,
                 block_kind: gt.blockKind,
                 alignment: gt.alignment,
                 inpaint_bounds: inpaintBounds,
               },
               0
             );
-            const overflowPct = computeRectOverflowPct(solved.renderBox, gt.safeBounds);
+            const overflowPct = computeRectOverflowPct(solved.renderBox, effectiveSafeBounds);
             const overMergePenalty = agg.overMergedWith.length * 14;
             const wrapPenalty =
               gt.blockKind === 'single_line_widget' && solved.lines.length > 1
@@ -3542,6 +3675,18 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       separationScore,
       executionProfile: raw.executionProfile ?? null,
       stabilityReport: raw.stabilityReport ?? null,
+      datasetVersion: raw.datasetVersion ?? null,
+      realismLevel: raw.realismLevel ?? 'clean',
+      profileConsistency: assessProfileConsistency({
+        id: meta.id,
+        tested: true,
+        testedScenesCount,
+        totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+        warmP50Ms,
+        executionProfile: raw.executionProfile ?? null,
+        datasetVersion: raw.datasetVersion ?? null,
+        currentSchemaVersion: BENCHMARK_SCHEMA_VERSION,
+      }),
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
@@ -3700,6 +3845,9 @@ export function evaluateOverlayAndGhosting(
     let detectedTightBounds: Rect;
     let recognizedText: string;
     let isRealOcrMeasurement = false;
+    let usesRustLayoutGeometry = false;
+    let realInpaintBounds: Rect | null = null;
+    let realSafeBounds: Rect | null = null;
     let overMergedWith: string[] = [];
     let fragmentCount = 0;
     let hasIconNoise = false;
@@ -3707,7 +3855,7 @@ export function evaluateOverlayAndGhosting(
     if (sceneMatchReport) {
       const agg = sceneMatchReport.matchesByBlockId[gt.id];
       if (agg && agg.unionRect) {
-        detectedTightBounds = {
+        detectedTightBounds = agg.realTightBounds ?? {
           x: agg.unionRect.x,
           y: agg.unionRect.y,
           w: Math.max(12, agg.unionRect.w),
@@ -3717,6 +3865,9 @@ export function evaluateOverlayAndGhosting(
         overMergedWith = agg.overMergedWith;
         fragmentCount = agg.fragmentCount;
         hasIconNoise = agg.hasIconNoise;
+        realInpaintBounds = agg.realInpaintBounds ?? null;
+        realSafeBounds = agg.realSafeBounds ?? null;
+        usesRustLayoutGeometry = Boolean(agg.realInpaintBounds || agg.realSafeBounds);
         isRealOcrMeasurement = true;
       } else {
         // Line missed by OCR engine!
@@ -3745,12 +3896,13 @@ export function evaluateOverlayAndGhosting(
       ? Math.max(3, Math.min(12, Math.round(detectedTightBounds.h * 0.12)))
       : 1;
 
-    const inpaintBounds: Rect = {
+    const inpaintBounds: Rect = realInpaintBounds ?? {
       x: Math.max(0, detectedTightBounds.x - inpaintPad),
       y: Math.max(0, detectedTightBounds.y - inpaintPad),
       w: detectedTightBounds.w + inpaintPad * 2,
       h: detectedTightBounds.h + inpaintPad * 2,
     };
+    const effectiveSafeBounds: Rect = realSafeBounds ?? gt.safeBounds;
 
     const translatedText = resolveBlockTranslation(gt, translatorEngineId);
 
@@ -3768,7 +3920,7 @@ export function evaluateOverlayAndGhosting(
       is_bold: gt.isBold,
       line_count: gt.lineCount,
       tight_bounds: detectedTightBounds,
-      safe_bounds: gt.safeBounds,
+      safe_bounds: effectiveSafeBounds,
       block_kind: gt.blockKind,
       alignment: gt.alignment,
       inpaint_bounds: inpaintBounds,
@@ -3779,7 +3931,7 @@ export function evaluateOverlayAndGhosting(
 
     const cerPct = computeCer(recognizedText, gt.sourceText);
     const bboxIoUPct = computeBoundingBoxIoU(detectedTightBounds, gt.tightBounds);
-    const safeBoundsOverflowPct = computeRectOverflowPct(solvedLayout.renderBox, gt.safeBounds);
+    const safeBoundsOverflowPct = computeRectOverflowPct(solvedLayout.renderBox, effectiveSafeBounds);
 
     const uncoveredOutsideInpaintPct = computeRectOverflowPct(
       fullOriginalVisualFootprint,
@@ -3885,10 +4037,11 @@ export function evaluateOverlayAndGhosting(
       inpaintingCleanlinessScore,
       detectedTightBounds,
       inpaintBounds,
-      safeBounds: gt.safeBounds,
+      safeBounds: effectiveSafeBounds,
       solvedLayout,
       topTrimOffsetPx,
       isRealOcrMeasurement,
+      usesRustLayoutGeometry,
       overMergedWith,
       fragmentCount,
       hasIconNoise,
@@ -3954,6 +4107,7 @@ export function evaluateOverlayAndGhosting(
     ocrEngineId: ocrProfile.id,
     translatorEngineId: transProfile.id,
     hasRealOcrSceneData,
+    usesRustLayoutGeometry: blockEvaluations.some((b) => b.usesRustLayoutGeometry),
     hasRealTranslatorData,
     overallVisualScore,
     avgCerPct,

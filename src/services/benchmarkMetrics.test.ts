@@ -13,6 +13,10 @@ import {
   parseSubtitleChunkResponse,
   evaluateSubtitleChunkBatch,
   evaluateFrameStability,
+  assessTranslationPenalties,
+  evaluateBurstStressResult,
+  assessProfileConsistency,
+  getMissingSceneIds,
   type GtBlockLike,
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
@@ -200,3 +204,154 @@ test('evaluateFrameStability measures 0 jitter on stable frames and penalizes bo
   assert.ok(shaky.textFlickerPct > 40);
   assert.ok(shaky.stabilityScore < 75);
 });
+
+test('matchOcrLinesToBlocks aggregates real Rust inpaint_bounds and safe_bounds from OcrLineLike', () => {
+  const blocks: GtBlockLike[] = [
+    {
+      id: 'blk1',
+      sourceText: 'Line one Line two',
+      lang: 'en',
+      tightBounds: { x: 20, y: 20, w: 180, h: 52 },
+      safeBounds: { x: 10, y: 12, w: 220, h: 68 },
+      lineCount: 2,
+    },
+  ];
+  const lines: OcrLineLike[] = [
+    {
+      text: 'Line one',
+      x: 20,
+      y: 20,
+      width: 120,
+      height: 22,
+      inpaint_bounds: { x: 16, y: 17, w: 130, h: 28 },
+      safe_bounds: { x: 10, y: 12, w: 220, h: 68 },
+    },
+    {
+      text: 'Line two',
+      x: 20,
+      y: 48,
+      width: 140,
+      height: 22,
+      inpaint_bounds: { x: 16, y: 44, w: 150, h: 30 },
+      safe_bounds: { x: 10, y: 12, w: 220, h: 68 },
+    },
+  ];
+
+  const report = matchOcrLinesToBlocks(blocks, lines);
+  assert.deepEqual(report.matchesByBlockId['blk1'].realInpaintBounds, {
+    x: 16,
+    y: 17,
+    w: 150,
+    h: 57,
+  });
+  assert.deepEqual(report.matchesByBlockId['blk1'].realSafeBounds, {
+    x: 10,
+    y: 12,
+    w: 220,
+    h: 68,
+  });
+});
+
+test('assessTranslationPenalties detects chatty LLM preambles, markdown fences, and untranslated leakage', () => {
+  const clean = assessTranslationPenalties(
+    'WŁĄCZ V-SYNC',
+    'ENABLE V-SYNC',
+    'en',
+    'pl'
+  );
+  assert.equal(clean.chattyPenalty, 0);
+  assert.equal(clean.untranslatedPenalty, 0);
+
+  const chatty = assessTranslationPenalties(
+    'Oto tłumaczenie:\n```Włącz V-Sync```',
+    'Enable V-Sync',
+    'en',
+    'pl'
+  );
+  assert.equal(chatty.hasChattyPreamble, true);
+  assert.equal(chatty.hasMarkdownFence, true);
+  assert.equal(chatty.chattyPenalty, 30);
+
+  const cjkLeak = assessTranslationPenalties(
+    'Senpai, 無茶な戦い方をしたら nie przeżyjesz!',
+    '先輩、そんな無茶な戦い方をしたら命が持ちませんよ！',
+    'ja',
+    'pl'
+  );
+  assert.equal(cjkLeak.isUnderTranslated, true);
+  assert.ok(cjkLeak.cjkLeakPct > 20);
+  assert.ok(cjkLeak.untranslatedPenalty > 8);
+
+  const sourceEcho = assessTranslationPenalties(
+    'Restore Default Keybindings',
+    'Restore Default Keybindings',
+    'en',
+    'pl'
+  );
+  assert.equal(sourceEcho.isUnderTranslated, true);
+  assert.equal(sourceEcho.untranslatedPenalty, 35);
+});
+
+test('evaluateBurstStressResult scores 5x consecutive requests, HTTP 429 rate limits, and P95 degradation', () => {
+  const healthy = evaluateBurstStressResult('GoogleFree', [
+    { success: true, durationMs: 140 },
+    { success: true, durationMs: 150 },
+    { success: true, durationMs: 135 },
+    { success: true, durationMs: 160 },
+    { success: true, durationMs: 148 },
+  ]);
+  assert.equal(healthy.burstSuccessRatePct, 100);
+  assert.equal(healthy.rateLimitedCount, 0);
+  assert.equal(healthy.burstScore, 100);
+
+  const throttled = evaluateBurstStressResult('Yandex', [
+    { success: true, durationMs: 200 },
+    { success: true, durationMs: 520 },
+    { success: false, durationMs: 410, error: 'HTTP 429 Too many requests' },
+    { success: false, durationMs: 390, error: 'HTTP 429 Too many requests' },
+    { success: true, durationMs: 680 },
+  ]);
+  assert.equal(throttled.burstSuccessRatePct, 60);
+  assert.equal(throttled.rateLimitedCount, 2);
+  assert.ok(throttled.degradationRatio > 2.5);
+  assert.ok(throttled.burstScore < 20);
+});
+
+test('assessProfileConsistency and getMissingSceneIds detect CPU vs DirectML mismatch and 8/12 partial legacy runs', () => {
+  const legacyMismatch = assessProfileConsistency({
+    id: 'pp_ocrv6',
+    tested: true,
+    testedScenesCount: 8,
+    totalScenesCount: 12,
+    warmP50Ms: 4279,
+    executionProfile: null,
+    activeDevice: 'directml',
+    currentSchemaVersion: '2026.11.v2',
+  });
+  assert.equal(legacyMismatch.hasWarning, true);
+  assert.equal(legacyMismatch.warningKind, 'device_mismatch');
+  assert.equal(legacyMismatch.recordedDevice, 'cpu');
+  assert.equal(legacyMismatch.activeDevice, 'directml');
+  assert.equal(legacyMismatch.missingCount, 4);
+
+  const legacyPartial = assessProfileConsistency({
+    id: 'windows_ocr',
+    tested: true,
+    testedScenesCount: 8,
+    totalScenesCount: 12,
+    warmP50Ms: 230,
+    executionProfile: { device: 'cpu' },
+    activeDevice: 'cpu',
+    currentSchemaVersion: '2026.11.v2',
+  });
+  assert.equal(legacyPartial.hasWarning, true);
+  assert.equal(legacyPartial.warningKind, 'partial_legacy');
+  assert.equal(legacyPartial.missingCount, 4);
+
+  const missing = getMissingSceneIds(
+    ['s1', 's2', 's3', 's4'],
+    { s1: { success: true }, s3: { success: false } }
+  );
+  assert.deepEqual(missing, ['s2', 's3', 's4']);
+});
+

@@ -391,3 +391,84 @@ test('all bundled dynamic translators and OCR engines are present immediately on
   );
 });
 
+test('multi-reference chrF++, LLM chatty/leakage penalties, Rust inpaint_bounds, and profileConsistency work end-to-end', () => {
+  const stealthSample = TRANSLATION_BENCHMARK_CORPUS.find((s) => s.id === 'smp_hud_stealth_prompt')!;
+  assert.ok(stealthSample.referenceTranslations && stealthSample.referenceTranslations.length > 0);
+
+  // Alternative natural wording from LLM ("DODAJ DO LISTY ŻYCZEŃ NA STEAM") hits 100% chrF++ via referenceTranslations
+  const altRefSample = TRANSLATION_BENCHMARK_CORPUS.find((s) => s.id === 'smp_hud_wishlist')!;
+  const cleanAltEval = evaluateTranslationSample('DODAJ DO LISTY ŻYCZEŃ NA STEAM', altRefSample, 'CustomLLM');
+  assert.equal(cleanAltEval.chrfScore, 100);
+  assert.equal(cleanAltEval.chattyPenalty, 0);
+
+  // Chatty LLM preamble + markdown fence is heavily penalized
+  const chattyEval = evaluateTranslationSample(
+    'Oto tłumaczenie:\n```DODAJ DO LISTY ŻYCZEŃ NA STEAM```',
+    altRefSample,
+    'CustomLLM'
+  );
+  assert.equal(chattyEval.hasChattyPreamble, true);
+  assert.ok((chattyEval.chattyPenalty ?? 0) >= 25);
+  assert.ok(chattyEval.compositeScore < cleanAltEval.compositeScore - 20);
+
+  // CJK leakage in JA->PL gets untranslatedPenalty
+  const jaSample = TRANSLATION_BENCHMARK_CORPUS.find((s) => s.id === 'smp_manga_keigo')!;
+  const leakedJaEval = evaluateTranslationSample(
+    'Senpai, 無茶な戦い方をしたら命 nie przeżyjesz!',
+    jaSample,
+    'CustomLLM'
+  );
+  assert.ok((leakedJaEval.untranslatedPenalty ?? 0) >= 8);
+
+  // Legacy 8/12 baseline OCR engine reports partial legacy consistency + missingCount = 4
+  const ppLegacy = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'pp_ocrv6')!;
+  assert.equal(ppLegacy.tested, true);
+  assert.equal(ppLegacy.testedScenesCount, 8);
+  assert.equal(ppLegacy.profileConsistency?.hasWarning, true);
+  assert.equal(ppLegacy.profileConsistency?.missingCount, 4);
+
+  // Rust inpaint_bounds & safe_bounds from ocrImageStructured propagate through evaluateOverlayAndGhosting
+  const menuScene = VISUAL_BENCHMARK_SCENES[0];
+  const firstBlock = menuScene.blocks[0];
+  const customInpaint = {
+    x: firstBlock.tightBounds.x - 10,
+    y: firstBlock.tightBounds.y - 8,
+    w: firstBlock.tightBounds.w + 20,
+    h: firstBlock.tightBounds.h + 16,
+  };
+  saveUserMeasuredOcrEngine({
+    id: 'rapid_ocr',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 1,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: 320,
+    p95LatencyMs: 320,
+    errorReason: null,
+    scenes: {
+      [menuScene.id]: {
+        success: true,
+        durationMs: 320,
+        recognizedText: firstBlock.sourceText,
+        lines: [
+          {
+            text: firstBlock.sourceText,
+            x: firstBlock.tightBounds.x,
+            y: firstBlock.tightBounds.y,
+            width: firstBlock.tightBounds.w,
+            height: firstBlock.tightBounds.h,
+            inpaint_bounds: customInpaint,
+            safe_bounds: firstBlock.safeBounds,
+          },
+        ],
+      },
+    },
+  });
+
+  const overlayEval = evaluateOverlayAndGhosting(menuScene, 'rapid_ocr', 'GoogleFree', 0);
+  assert.equal(overlayEval.usesRustLayoutGeometry, true);
+  assert.deepEqual(overlayEval.blocks[0].inpaintBounds, customInpaint);
+});
+
+

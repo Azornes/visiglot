@@ -6,6 +6,9 @@ export interface OcrLineLike {
   y: number;
   width: number;
   height: number;
+  inpaint_bounds?: Rect;
+  safe_bounds?: Rect;
+  tight_bounds?: Rect;
 }
 
 export interface GtBlockLike {
@@ -222,6 +225,12 @@ export interface AggregatedBlockMatch {
   matchedLines: OcrLineLike[];
   /** Union bounding box of all OCR lines assigned to this multi-line GT block */
   unionRect: Rect | null;
+  /** Real Rust layout_engine.rs union of `inpaint_bounds` when available */
+  realInpaintBounds?: Rect | null;
+  /** Real Rust layout_engine.rs union of `safe_bounds` when available */
+  realSafeBounds?: Rect | null;
+  /** Real Rust layout_engine.rs union of `tight_bounds` when available */
+  realTightBounds?: Rect | null;
   /** Reading-order joined OCR text */
   recognizedText: string;
   /** True when a single OCR box spanned across 2+ distinct GT blocks (column/button over-merge) */
@@ -237,6 +246,23 @@ export interface SceneBlockMatchReport {
   iconNoiseCount: number;
   /** 0..100 score reflecting column/widget boundary preservation & absence of UI icon junk */
   separationScore: number;
+}
+
+function unionOptionalRects(rects: readonly (Rect | undefined)[]): Rect | null {
+  const valid = rects.filter(
+    (r): r is Rect => Boolean(r && Number.isFinite(r.x) && Number.isFinite(r.y) && r.w > 0 && r.h > 0)
+  );
+  if (valid.length === 0) return null;
+  const minX = Math.min(...valid.map((r) => r.x));
+  const minY = Math.min(...valid.map((r) => r.y));
+  const maxX = Math.max(...valid.map((r) => r.x + r.w));
+  const maxY = Math.max(...valid.map((r) => r.y + r.h));
+  return {
+    x: Math.round(minX),
+    y: Math.round(minY),
+    w: Math.round(Math.max(1, maxX - minX)),
+    h: Math.round(Math.max(1, maxY - minY)),
+  };
 }
 
 /**
@@ -377,6 +403,9 @@ export function matchOcrLinesToBlocks(
       blockId: blk.id,
       matchedLines: lines,
       unionRect,
+      realInpaintBounds: unionOptionalRects(lines.map((l) => l.inpaint_bounds)),
+      realSafeBounds: unionOptionalRects(lines.map((l) => l.safe_bounds)),
+      realTightBounds: unionOptionalRects(lines.map((l) => l.tight_bounds)),
       recognizedText: rawJoined,
       overMergedWith: Array.from(overMergeLinks.get(blk.id) || []),
       fragmentCount: lines.length,
@@ -726,3 +755,320 @@ export function evaluateFrameStability(
     stabilityScore,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Chatty LLM & Untranslated Leakage Penalty Detector
+// ---------------------------------------------------------------------------
+
+export interface TranslationQualityPenaltyDetails {
+  chattyPenalty: number;
+  untranslatedPenalty: number;
+  cjkLeakPct: number;
+  hasChattyPreamble: boolean;
+  hasMarkdownFence: boolean;
+  isUnderTranslated: boolean;
+}
+
+const CHATTY_PREAMBLE_RE =
+  /^(?:oto\s+t[łl]umaczeni[ea]|t[łl]umaczeni[ea](?:\s+na\s+polski)?|here\s+is\s+the\s+translation|translation|przek[łl]ad|wyja[śs]nienie)\s*:/i;
+
+const CHATTY_NOTE_RE =
+  /(?:\r?\n\s*(?:uwaga|wyja[śs]nienie|komentarz|note|explanation)\s*:)/i;
+
+export function assessTranslationPenalties(
+  hypothesis: string,
+  sourceText: string,
+  sourceLang: string,
+  targetLang = 'pl'
+): TranslationQualityPenaltyDetails {
+  const hyp = hypothesis.trim();
+  const src = sourceText.trim();
+  if (!hyp) {
+    return {
+      chattyPenalty: 0,
+      untranslatedPenalty: 35,
+      cjkLeakPct: 0,
+      hasChattyPreamble: false,
+      hasMarkdownFence: false,
+      isUnderTranslated: true,
+    };
+  }
+
+  let chattyPenalty = 0;
+  const hasMarkdownFence = /```/.test(hyp);
+  const hasChattyPreamble =
+    CHATTY_PREAMBLE_RE.test(hyp) || CHATTY_NOTE_RE.test(hyp);
+
+  if (hasMarkdownFence) chattyPenalty += 14;
+  if (hasChattyPreamble) chattyPenalty += 16;
+  chattyPenalty = Math.min(30, chattyPenalty);
+
+  // Detect untranslated foreign scripts (CJK / Hangul / Cyrillic / Arabic) when translating to Latin target (pl/en/de/fr)
+  const nonAsciiForeignMatches =
+    hyp.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff]/g) ||
+    [];
+  const hypNoSpaceLen = Math.max(1, hyp.replace(/\s+/g, '').length);
+  const foreignCharsCount = nonAsciiForeignMatches.length;
+  const cjkLeakPct =
+    targetLang.toLowerCase() === 'pl' || targetLang.toLowerCase() === 'en'
+      ? Number(((foreignCharsCount / hypNoSpaceLen) * 100).toFixed(1))
+      : 0;
+
+  // Detect exact or near copy-paste of long source text
+  const normHypLower = hyp.toLowerCase().replace(/\s+/g, ' ');
+  const normSrcLower = src.toLowerCase().replace(/\s+/g, ' ');
+  const isSourceEcho =
+    normSrcLower.length >= 12 &&
+    sourceLang.toLowerCase() !== targetLang.toLowerCase() &&
+    normHypLower === normSrcLower;
+
+  let untranslatedPenalty = 0;
+  let isUnderTranslated = false;
+
+  if (isSourceEcho) {
+    untranslatedPenalty = 35;
+    isUnderTranslated = true;
+  } else if (cjkLeakPct >= 25) {
+    untranslatedPenalty = Math.min(32, Math.round(cjkLeakPct * 0.45));
+    isUnderTranslated = true;
+  } else if (cjkLeakPct >= 8) {
+    untranslatedPenalty = Math.round(cjkLeakPct * 0.35);
+    isUnderTranslated = true;
+  }
+
+  return {
+    chattyPenalty,
+    untranslatedPenalty,
+    cjkLeakPct,
+    hasChattyPreamble,
+    hasMarkdownFence,
+    isUnderTranslated,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Translator Burst 5x Stress Evaluator (Rate Limit / 429 & Latency Degradation)
+// ---------------------------------------------------------------------------
+
+export interface BurstStressTrial {
+  success: boolean;
+  durationMs: number;
+  error?: string;
+  emptyOrUntranslated?: boolean;
+}
+
+export interface BurstStressReport {
+  translatorId: string;
+  testedAt: string;
+  requestsCount: number;
+  successCount: number;
+  rateLimitedCount: number;
+  burstSuccessRatePct: number;
+  baselineMs: number;
+  burstP95Ms: number;
+  degradationRatio: number;
+  burstScore: number;
+  errors: string[];
+}
+
+export function evaluateBurstStressResult(
+  translatorId: string,
+  trials: readonly BurstStressTrial[]
+): BurstStressReport {
+  const requestsCount = trials.length;
+  if (requestsCount === 0) {
+    return {
+      translatorId,
+      testedAt: new Date().toISOString(),
+      requestsCount: 0,
+      successCount: 0,
+      rateLimitedCount: 0,
+      burstSuccessRatePct: 0,
+      baselineMs: 0,
+      burstP95Ms: 0,
+      degradationRatio: 1,
+      burstScore: 0,
+      errors: [],
+    };
+  }
+
+  let successCount = 0;
+  let rateLimitedCount = 0;
+  const successDurations: number[] = [];
+  const errors: string[] = [];
+
+  for (const tr of trials) {
+    const errText = (tr.error || '').trim();
+    if (/\b429\b|too many requests|rate limit|41005|quota/i.test(errText)) {
+      rateLimitedCount++;
+    }
+    if (errText && !errors.includes(errText)) {
+      errors.push(errText);
+    }
+    if (tr.success && !tr.emptyOrUntranslated) {
+      successCount++;
+      if (Number.isFinite(tr.durationMs) && tr.durationMs > 0) {
+        successDurations.push(Math.round(tr.durationMs));
+      }
+    }
+  }
+
+  const burstSuccessRatePct = Math.round((successCount / requestsCount) * 100);
+  const baselineMs =
+    successDurations.length > 0 ? Math.max(1, successDurations[0]) : 0;
+  const sorted = [...successDurations].sort((a, b) => a - b);
+  const burstP95Ms =
+    sorted.length > 0
+      ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]
+      : 0;
+  const degradationRatio =
+    baselineMs > 0 && burstP95Ms > 0
+      ? Number((burstP95Ms / baselineMs).toFixed(2))
+      : 1;
+
+  const degPenalty = Math.max(0, (degradationRatio - 1.4) * 14);
+  const ratePenalty = rateLimitedCount * 15;
+  const burstScore = Math.max(
+    0,
+    Math.min(100, Math.round(burstSuccessRatePct - degPenalty - ratePenalty))
+  );
+
+  return {
+    translatorId,
+    testedAt: new Date().toISOString(),
+    requestsCount,
+    successCount,
+    rateLimitedCount,
+    burstSuccessRatePct,
+    baselineMs,
+    burstP95Ms,
+    degradationRatio,
+    burstScore,
+    errors,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Hardware/Profile Consistency & Incremental Missing-Scene Helper
+// ---------------------------------------------------------------------------
+
+export interface ProfileConsistencyAssessment {
+  hasWarning: boolean;
+  warningKind: 'device_mismatch' | 'partial_legacy' | 'stale_schema' | null;
+  severity: 'info' | 'warning';
+  title: string;
+  message: string;
+  missingCount: number;
+  recordedDevice: string | null;
+  activeDevice: string | null;
+}
+
+export function getMissingSceneIds(
+  allSceneIds: readonly string[],
+  recordedScenes?: Record<string, { success?: boolean }> | null
+): string[] {
+  if (!recordedScenes) return [...allSceneIds];
+  return allSceneIds.filter((id) => !recordedScenes[id]?.success);
+}
+
+export function assessProfileConsistency(params: {
+  id: string;
+  tested: boolean;
+  testedScenesCount: number;
+  totalScenesCount: number;
+  warmP50Ms?: number;
+  executionProfile?: { device?: string; tier?: string } | null;
+  activeDevice?: string | null;
+  datasetVersion?: string | null;
+  currentSchemaVersion: string;
+}): ProfileConsistencyAssessment {
+  const missingCount = Math.max(
+    0,
+    params.totalScenesCount - params.testedScenesCount
+  );
+
+  if (!params.tested) {
+    return {
+      hasWarning: false,
+      warningKind: null,
+      severity: 'info',
+      title: '',
+      message: '',
+      missingCount: params.totalScenesCount,
+      recordedDevice: params.executionProfile?.device ?? null,
+      activeDevice: params.activeDevice ?? null,
+    };
+  }
+
+  // Infer CPU vs DirectML when baseline measurements didn't record explicit executionProfile
+  let recordedDevice = params.executionProfile?.device?.toLowerCase() ?? null;
+  if (!recordedDevice && params.id.toLowerCase().startsWith('pp_ocrv6')) {
+    if (params.warmP50Ms && params.warmP50Ms > 1800) {
+      recordedDevice = 'cpu';
+    } else if (params.warmP50Ms && params.warmP50Ms < 750 && params.id.includes(':medium')) {
+      recordedDevice = 'directml';
+    }
+  }
+
+  const activeDevice = params.activeDevice?.toLowerCase() ?? null;
+
+  if (
+    recordedDevice &&
+    activeDevice &&
+    recordedDevice !== 'cloud' &&
+    activeDevice !== 'cloud' &&
+    recordedDevice !== activeDevice
+  ) {
+    return {
+      hasWarning: true,
+      warningKind: 'device_mismatch',
+      severity: 'warning',
+      title: `${recordedDevice.toUpperCase()} vs ${activeDevice.toUpperCase()}`,
+      message: `Zmierzono na ${recordedDevice.toUpperCase()}, lecz w Ustawieniach wybrano ${activeDevice.toUpperCase()} — uruchom ponownie dla porównania 1:1.`,
+      missingCount,
+      recordedDevice,
+      activeDevice,
+    };
+  }
+
+  if (missingCount > 0) {
+    return {
+      hasWarning: true,
+      warningKind: 'partial_legacy',
+      severity: 'warning',
+      title: `Częściowy zestaw ${params.testedScenesCount}/${params.totalScenesCount}`,
+      message: `Pomiar pochodzi ze starszego zestawu — brakuje ${missingCount} nowych scen (np. ARPG/Manhwa/FPS/Tabele).`,
+      missingCount,
+      recordedDevice,
+      activeDevice,
+    };
+  }
+
+  if (
+    params.datasetVersion &&
+    params.datasetVersion !== params.currentSchemaVersion
+  ) {
+    return {
+      hasWarning: true,
+      warningKind: 'stale_schema',
+      severity: 'info',
+      title: `Starsza wersja schematu (${params.datasetVersion})`,
+      message: `Dane z poprzedniej wersji schematu — zalecane odświeżenie do ${params.currentSchemaVersion}.`,
+      missingCount,
+      recordedDevice,
+      activeDevice,
+    };
+  }
+
+  return {
+    hasWarning: false,
+    warningKind: null,
+    severity: 'info',
+    title: '',
+    message: '',
+    missingCount: 0,
+    recordedDevice,
+    activeDevice,
+  };
+}
+
