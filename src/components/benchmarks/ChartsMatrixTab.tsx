@@ -1,0 +1,863 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  Clock,
+  Eye,
+  Globe,
+  Radar,
+  Search,
+} from 'lucide-react';
+import { useTranslation } from '../../i18n';
+import { EngineIcon } from '../common/EngineIcons';
+import { HelpTip } from '../common/HelpTip';
+import {
+  classifyBenchmarkError,
+  OCR_ENGINE_BENCHMARKS,
+  TRANSLATOR_ENGINE_BENCHMARKS,
+  type OcrEngineBenchmarkProfile,
+  type TranslatorEngineBenchmarkProfile,
+} from '../../services/benchmarkEngine';
+import {
+  EngineRadarChart,
+  LatencyQualityScatterChart,
+  type RadarSeries,
+  type ScatterPoint,
+} from './BenchmarkCharts';
+import {
+  formatAccuracyVerdict,
+  formatSpeedVerdict,
+  getScoreBarColorClass,
+  getScoreTextClass,
+  splitEnginesByTested,
+} from './benchmarkPresentation';
+
+export type MatrixDomainMode = 'ocr' | 'translator';
+export type MatrixStatusFilter =
+  | 'all'
+  | 'tested'
+  | 'pending'
+  | 'failed'
+  | 'missing_config'
+  | 'cloudflare_captcha'
+  | 'rate_limit'
+  | 'script_bug';
+
+export interface ChartsMatrixTabProps {
+  matrixMode: MatrixDomainMode;
+  onChangeMatrixMode: (mode: MatrixDomainMode) => void;
+  statusFilter: MatrixStatusFilter;
+  onChangeStatusFilter: (status: MatrixStatusFilter) => void;
+  searchQuery: string;
+  onChangeSearchQuery: (q: string) => void;
+  sortColumn: string;
+  onSort: (col: string) => void;
+  testedOcrCount: number;
+  testedTranslatorCount: number;
+  radarAxes: string[];
+  radarSeries: RadarSeries[];
+  scatterPoints: ScatterPoint[];
+  comparedOcrIds: string[];
+  comparedTranslatorIds: string[];
+  onToggleComparedOcr: (id: string) => void;
+  onToggleComparedTranslator: (id: string) => void;
+  filteredOcrList: OcrEngineBenchmarkProfile[];
+  filteredTranslatorList: TranslatorEngineBenchmarkProfile[];
+  testingEngineId: string | null;
+  isBatchRunning: boolean;
+  onTestSingleOcr: (
+    engineId: string,
+    onlySceneId?: string,
+    silentToast?: boolean,
+    options?: {
+      onlyMissing?: boolean;
+      onlySceneIds?: string[];
+      realismLevel?: 'clean' | 'compressed_hud';
+    }
+  ) => Promise<boolean>;
+  onTestSingleTranslator: (engineId: string, silentToast?: boolean) => Promise<boolean>;
+  getLiveOcrConsistency: (engine: OcrEngineBenchmarkProfile) => {
+    warningKind: string | null;
+    title: string | null;
+    message: string | null;
+    missingCount: number;
+    recordedDevice?: string | null;
+  };
+  getActiveExecutionProfile: (engineId: string) => {
+    device: string;
+    tier?: string;
+    langMode: string;
+  };
+  renderPendingStatusBadge: (engine: {
+    failedOnUserPc?: boolean;
+    pendingReason?: string | null;
+  }) => React.ReactNode;
+  getTestActionLabel: (engine: {
+    id: string;
+    tested: boolean;
+    failedOnUserPc?: boolean;
+  }) => string;
+}
+
+const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
+  value,
+  suffix = '%',
+}) => (
+  <div className="flex flex-col gap-0.5 min-w-[54px]">
+    <span className={`font-mono text-[11.5px] font-semibold tabular-nums ${getScoreTextClass(value)}`}>
+      {value}
+      {suffix}
+    </span>
+    <div className="w-12 h-1 rounded-full bg-[var(--control-bg)] overflow-hidden">
+      <div
+        className={`h-full rounded-full ${getScoreBarColorClass(value)}`}
+        style={{ width: `${Math.min(100, Math.max(4, value))}%` }}
+      />
+    </div>
+  </div>
+);
+
+export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
+  matrixMode,
+  onChangeMatrixMode,
+  statusFilter,
+  onChangeStatusFilter,
+  searchQuery,
+  onChangeSearchQuery,
+  onSort,
+  testedOcrCount,
+  testedTranslatorCount,
+  radarAxes,
+  radarSeries,
+  scatterPoints,
+  comparedOcrIds,
+  comparedTranslatorIds,
+  onToggleComparedOcr,
+  onToggleComparedTranslator,
+  filteredOcrList,
+  filteredTranslatorList,
+  testingEngineId,
+  isBatchRunning,
+  onTestSingleOcr,
+  onTestSingleTranslator,
+  getLiveOcrConsistency,
+  getActiveExecutionProfile,
+  renderPendingStatusBadge,
+  getTestActionLabel,
+}) => {
+  const { t } = useTranslation();
+  const [tableViewMode, setTableViewMode] = useState<'simple' | 'expert'>('simple');
+
+  // Compute real counts per status for the active domain so 0-count chips never clutter UI
+  const statusCounts = useMemo(() => {
+    const source =
+      matrixMode === 'ocr' ? OCR_ENGINE_BENCHMARKS : TRANSLATOR_ENGINE_BENCHMARKS;
+    const counts: Record<string, number> = {
+      all: source.length,
+      tested: 0,
+      failed: 0,
+      missing_config: 0,
+      cloudflare_captcha: 0,
+      script_bug: 0,
+      pending: 0,
+    };
+    for (const item of source) {
+      if (item.tested) {
+        counts.tested += 1;
+      } else {
+        if (item.failedOnUserPc) counts.failed += 1;
+        else counts.pending += 1;
+        const cat = classifyBenchmarkError(item.pendingReason, item.failedOnUserPc).category;
+        if (cat in counts) counts[cat] += 1;
+      }
+    }
+    return counts;
+  }, [matrixMode, testedOcrCount, testedTranslatorCount]);
+
+  const filterChips = useMemo(
+    () =>
+      (
+        [
+          { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'Wszystkie' }) },
+          { id: 'tested', label: t('benchmarks.testedCount', { defaultValue: 'Przetestowane' }) },
+          { id: 'missing_config', label: t('benchmarks.filterConfig', { defaultValue: 'Wymaga konfiguracji' }) },
+          { id: 'cloudflare_captcha', label: t('benchmarks.filterCloudflare', { defaultValue: 'Cloudflare / CAPTCHA' }) },
+          { id: 'script_bug', label: t('benchmarks.filterScriptBug', { defaultValue: 'Błąd skryptu' }) },
+          { id: 'pending', label: t('benchmarks.filterPending', { defaultValue: 'Oczekujące na test' }) },
+        ] as const
+      ).filter((chip) => chip.id === 'all' || chip.id === 'tested' || (statusCounts[chip.id] || 0) > 0),
+    [statusCounts, t]
+  );
+
+  const ocrPartition = useMemo(
+    () => splitEnginesByTested(filteredOcrList),
+    [filteredOcrList]
+  );
+  const translatorPartition = useMemo(
+    () => splitEnginesByTested(filteredTranslatorList),
+    [filteredTranslatorList]
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Mode & Filter Bar */}
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            data-testid="matrix-mode-ocr"
+            onClick={() => onChangeMatrixMode('ocr')}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+              matrixMode === 'ocr'
+                ? 'bg-[var(--accent)] text-white'
+                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Eye size={14} />
+            <span>
+              Silniki OCR ({testedOcrCount}/{OCR_ENGINE_BENCHMARKS.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="matrix-mode-translator"
+            onClick={() => onChangeMatrixMode('translator')}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+              matrixMode === 'translator'
+                ? 'bg-[var(--accent)] text-white'
+                : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Globe size={14} />
+            <span>
+              Tłumacze ({testedTranslatorCount}/{TRANSLATOR_ENGINE_BENCHMARKS.length})
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {filterChips.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => onChangeStatusFilter(st.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+                  statusFilter === st.id
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold'
+                    : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative">
+            <Search
+              size={13}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onChangeSearchQuery(e.target.value)}
+              placeholder="Szukaj silnika..."
+              aria-label="Szukaj silnika w tabeli benchmarków"
+              className="pl-7 pr-3 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11.5px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] w-40"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Charts Row: Radar & Scatter */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Radar size={16} className="text-[var(--accent)]" />
+              <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                Porównanie Profili ({radarSeries.length})
+              </h3>
+            </div>
+            <span className="text-[10.5px] text-[var(--fg-dim)]">
+              Kliknij wiersz tabeli (max 4)
+            </span>
+          </div>
+
+          <EngineRadarChart axes={radarAxes} series={radarSeries} />
+        </div>
+
+        <div className="lg:col-span-7 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock size={16} className="text-[var(--accent)]" />
+              <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                Jakość vs Szybkość Odpowiedzi (ms)
+              </h3>
+            </div>
+            <span className="text-[10.5px] text-[var(--fg-dim)]">
+              Lewy górny róg = szybkość i jakość
+            </span>
+          </div>
+
+          <LatencyQualityScatterChart
+            points={scatterPoints}
+            onSelectPoint={(id) =>
+              matrixMode === 'ocr'
+                ? onToggleComparedOcr(id)
+                : onToggleComparedTranslator(id)
+            }
+          />
+        </div>
+      </div>
+
+      {/* Matrix Table */}
+      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 overflow-x-auto">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex flex-col gap-0.5">
+            <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
+              {matrixMode === 'ocr'
+                ? 'Zestawienie Silników OCR'
+                : 'Zestawienie Silników Tłumaczy'}
+            </h3>
+            <span className="text-[11px] text-[var(--fg-dim)]">
+              Wyłącznie autentyczne pomiary. Zaznacz do 4 przetestowanych silników, aby porównać je na wykresie radarowym.
+            </span>
+          </div>
+
+          {/* Simple vs Expert Toggle */}
+          <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[11px]">
+            <button
+              type="button"
+              data-testid="matrix-view-simple"
+              onClick={() => setTableViewMode('simple')}
+              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                tableViewMode === 'simple'
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {t('benchmarks.simpleView', { defaultValue: 'Widok prosty' })}
+            </button>
+            <button
+              type="button"
+              data-testid="matrix-view-expert"
+              onClick={() => setTableViewMode('expert')}
+              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                tableViewMode === 'expert'
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {t('benchmarks.expertView', { defaultValue: 'Widok ekspercki' })}
+            </button>
+          </div>
+        </div>
+
+        {matrixMode === 'ocr' ? (
+          <table className="w-full text-left border-collapse min-w-[640px]">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
+                <th className="py-2 px-2">Silnik OCR</th>
+                <th
+                  className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                  onClick={() => onSort('overallScore')}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    Ogółem <ArrowUpDown size={11} />
+                  </span>
+                </th>
+                {tableViewMode === 'simple' ? (
+                  <>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('textAccuracy')}
+                    >
+                      Dokładność tekstu
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('warmP50Ms')}
+                    >
+                      Szybkość
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('ghostingFree')}
+                    >
+                      Czystość tła
+                    </th>
+                  </>
+                ) : (
+                  <>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('textAccuracy')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        Tekst <HelpTip text="100 - Character Error Rate (CER)" size={11} />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('boundsIoU')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        IoU <HelpTip text="Intersection over Union dopasowania ramek tekstu" size={11} />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('ghostingFree')}
+                    >
+                      Brak Przebijania
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('layoutFit')}
+                    >
+                      Układ
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('cjkSupport')}
+                    >
+                      CJK
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('separationScore')}
+                    >
+                      Separacja
+                    </th>
+                    <th className="py-2 px-2">FP Puste</th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('warmP50Ms')}
+                    >
+                      Warm P50 / P99
+                    </th>
+                  </>
+                )}
+                <th className="py-2 px-2 text-right">Akcja</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
+              {[...ocrPartition.tested, ...ocrPartition.pending].map((e) => {
+                const isCompared = comparedOcrIds.includes(e.id);
+                const consistency = getLiveOcrConsistency(e);
+                const activeProf = getActiveExecutionProfile(e.id);
+                const warmMs = e.warmP50Ms || e.avgLatencyMs;
+                const speedVerdict = formatSpeedVerdict(warmMs);
+                const accVerdict = formatAccuracyVerdict(e.scores.textAccuracy);
+
+                return (
+                  <tr
+                    key={e.id}
+                    onClick={() => e.tested && onToggleComparedOcr(e.id)}
+                    className={`transition-colors ${
+                      e.tested ? 'cursor-pointer' : 'opacity-85'
+                    } ${
+                      isCompared
+                        ? 'bg-[var(--accent)]/10 hover:bg-[var(--accent)]/15'
+                        : 'hover:bg-[var(--panel-hover)]'
+                    }`}
+                  >
+                    <td className="py-2.5 px-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={!e.tested}
+                          checked={e.tested && isCompared}
+                          onChange={() => {}}
+                          aria-label={`Porównaj ${e.name} na wykresie radarowym`}
+                          className="accent-[var(--accent)] cursor-pointer disabled:opacity-30"
+                        />
+                        <EngineIcon id={e.id} size={16} />
+                        <div className="flex flex-col">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-[var(--fg-heading)]">
+                              {e.name}
+                            </span>
+                            {e.tested && (
+                              <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                                {e.testedScenesCount}/{e.totalScenesCount}
+                              </span>
+                            )}
+                            {consistency.warningKind === 'device_mismatch' && (
+                              <span
+                                title={consistency.message || undefined}
+                                className="text-[9.5px] font-mono text-amber-400 font-semibold"
+                              >
+                                ({(consistency.recordedDevice || 'cpu').toUpperCase()}≠{activeProf.device.toUpperCase()})
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-[var(--fg-dim)]">
+                            {e.badge}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    {e.tested ? (
+                      tableViewMode === 'simple' ? (
+                        <>
+                          <td className="py-2.5 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
+                                e.overallScore >= 88
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : e.overallScore >= 75
+                                    ? 'bg-sky-500/15 text-sky-400'
+                                    : 'bg-amber-500/15 text-amber-400'
+                              }`}
+                            >
+                              {e.overallScore} pkt
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-2 tabular-nums">
+                            <div className="flex items-center gap-2">
+                              <MetricBarCell value={e.scores.textAccuracy} />
+                              <span className="text-[10.5px] text-[var(--fg-dim)]">
+                                {t(accVerdict.labelKey, { defaultValue: accVerdict.defaultLabel })}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2 tabular-nums">
+                            <div className="flex flex-col leading-tight">
+                              <span className="font-mono font-bold text-[var(--fg-heading)]">
+                                {warmMs} ms
+                              </span>
+                              <span className="text-[10px] text-[var(--fg-dim)]">
+                                {t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel })}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2">
+                            <MetricBarCell value={e.scores.ghostingFree} />
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-2 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
+                                e.overallScore >= 88
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : e.overallScore >= 75
+                                    ? 'bg-sky-500/15 text-sky-400'
+                                    : 'bg-amber-500/15 text-amber-400'
+                              }`}
+                            >
+                              {e.overallScore}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.textAccuracy} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.boundsIoU} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.ghostingFree} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.layoutFit} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.cjkSupport} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.separationScore ?? 100} /></td>
+                          <td className="py-2 px-2 font-mono text-[11px] tabular-nums">
+                            {(e.emptyFrameTestedCount ?? 0) > 0 && e.emptyFrameCleanScore !== null ? (
+                              <span
+                                className={
+                                  (e.falsePositiveCount ?? 0) === 0 ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'
+                                }
+                              >
+                                {e.emptyFrameCleanScore}% ({e.falsePositiveCount} FP)
+                              </span>
+                            ) : (
+                              <span className="text-[var(--fg-dim)]">—</span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums">
+                            <div className="flex flex-col leading-tight">
+                              <span className="font-bold">{warmMs} ms</span>
+                              <span className="text-[9.5px] text-[var(--fg-dim)]">
+                                {e.hasColdStartOutlier && e.coldStartMs
+                                  ? `Cold ${(e.coldStartMs / 1000).toFixed(1)}s • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`
+                                  : `śr. ${e.avgLatencyMs} • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`}
+                              </span>
+                            </div>
+                          </td>
+                        </>
+                      )
+                    ) : (
+                      <td colSpan={tableViewMode === 'simple' ? 4 : 9} className="py-2 px-2">
+                        {renderPendingStatusBadge(e)}
+                      </td>
+                    )}
+
+                    <td
+                      className="py-2 px-2 text-right"
+                      onClick={(ev) => ev.stopPropagation()}
+                    >
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {e.tested && consistency.missingCount > 0 && (
+                          <button
+                            type="button"
+                            disabled={Boolean(testingEngineId) || isBatchRunning}
+                            onClick={() =>
+                              onTestSingleOcr(e.id, undefined, false, { onlyMissing: true })
+                            }
+                            className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/35 text-sky-300 text-[10px] font-bold transition-colors cursor-pointer"
+                          >
+                            Doprofiluj ({consistency.missingCount})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={Boolean(testingEngineId) || isBatchRunning}
+                          onClick={() => onTestSingleOcr(e.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {getTestActionLabel(e)}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <table className="w-full text-left border-collapse min-w-[640px]">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
+                <th className="py-2 px-2">Silnik Tłumacza</th>
+                <th
+                  className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                  onClick={() => onSort('overallScore')}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    Ogółem <ArrowUpDown size={11} />
+                  </span>
+                </th>
+                {tableViewMode === 'simple' ? (
+                  <>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('supportedQualityScore')}
+                    >
+                      Jakość przekładu
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('warmP50Ms')}
+                    >
+                      Szybkość
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('hudLengthFit')}
+                    >
+                      Zwięzłość HUD
+                    </th>
+                  </>
+                ) : (
+                  <>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('supportedQualityScore')}
+                    >
+                      Jakość par
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('reliabilityScore')}
+                    >
+                      Kompletność
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('contextualQuality')}
+                    >
+                      chrF++
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('domainTerminology')}
+                    >
+                      Terminologia
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('hudLengthFit')}
+                    >
+                      Zwięzłość HUD
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('formattingPreservation')}
+                    >
+                      Tagi ASS/SRT
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('asianLanguages')}
+                    >
+                      JA / ZH / KO
+                    </th>
+                    <th
+                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      onClick={() => onSort('warmP50Ms')}
+                    >
+                      Warm P50 / P99
+                    </th>
+                  </>
+                )}
+                <th className="py-2 px-2 text-right">Akcja</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
+              {[...translatorPartition.tested, ...translatorPartition.pending].map((e) => {
+                const isCompared = comparedTranslatorIds.includes(e.id);
+                const warmMs = e.warmP50Ms || e.avgLatencyMs;
+                const speedVerdict = formatSpeedVerdict(warmMs);
+                const qualVerdict = formatAccuracyVerdict(e.supportedQualityScore);
+
+                return (
+                  <tr
+                    key={e.id}
+                    onClick={() => e.tested && onToggleComparedTranslator(e.id)}
+                    className={`transition-colors ${
+                      e.tested ? 'cursor-pointer' : 'opacity-85'
+                    } ${
+                      isCompared
+                        ? 'bg-[var(--accent)]/10 hover:bg-[var(--accent)]/15'
+                        : 'hover:bg-[var(--panel-hover)]'
+                    }`}
+                  >
+                    <td className="py-2.5 px-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={!e.tested}
+                          checked={e.tested && isCompared}
+                          onChange={() => {}}
+                          aria-label={`Porównaj ${e.name} na wykresie radarowym`}
+                          className="accent-[var(--accent)] cursor-pointer disabled:opacity-30"
+                        />
+                        <EngineIcon id={e.id} size={16} />
+                        <div className="flex flex-col">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-[var(--fg-heading)]">
+                              {e.name}
+                            </span>
+                            {e.tested && (
+                              <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                                {e.testedSamplesCount}/{e.totalSamplesCount}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-[var(--fg-dim)]">
+                            {e.specialization}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    {e.tested ? (
+                      tableViewMode === 'simple' ? (
+                        <>
+                          <td className="py-2.5 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
+                                e.overallScore >= 88
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : e.overallScore >= 75
+                                    ? 'bg-sky-500/15 text-sky-400'
+                                    : 'bg-amber-500/15 text-amber-400'
+                              }`}
+                            >
+                              {e.overallScore} pkt
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-2 tabular-nums">
+                            <div className="flex items-center gap-2">
+                              <MetricBarCell value={e.supportedQualityScore} suffix=" pkt" />
+                              <span className="text-[10.5px] text-[var(--fg-dim)]">
+                                {t(qualVerdict.labelKey, { defaultValue: qualVerdict.defaultLabel })}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2 tabular-nums">
+                            <div className="flex flex-col leading-tight">
+                              <span className="font-mono font-bold text-[var(--fg-heading)]">
+                                {warmMs} ms
+                              </span>
+                              <span className="text-[10px] text-[var(--fg-dim)]">
+                                {t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel })}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2">
+                            <MetricBarCell value={e.scores.hudLengthFit} />
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-2 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
+                                e.overallScore >= 88
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : e.overallScore >= 75
+                                    ? 'bg-sky-500/15 text-sky-400'
+                                    : 'bg-amber-500/15 text-amber-400'
+                              }`}
+                            >
+                              {e.overallScore}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.supportedQualityScore} suffix=" pkt" /></td>
+                          <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-sky-400 font-semibold">
+                            {e.scores.reliabilityScore}% ({e.testedSamplesCount}/{e.totalSamplesCount})
+                          </td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.contextualQuality} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.domainTerminology} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.hudLengthFit} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.formattingPreservation} /></td>
+                          <td className="py-2 px-2"><MetricBarCell value={e.scores.asianLanguages} /></td>
+                          <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums">
+                            <div className="flex flex-col leading-tight">
+                              <span className="font-bold">{warmMs} ms</span>
+                              <span className="text-[9.5px] text-[var(--fg-dim)]">
+                                śr. {e.avgLatencyMs} • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
+                              </span>
+                            </div>
+                          </td>
+                        </>
+                      )
+                    ) : (
+                      <td colSpan={tableViewMode === 'simple' ? 4 : 9} className="py-2 px-2">
+                        {renderPendingStatusBadge(e)}
+                      </td>
+                    )}
+
+                    <td
+                      className="py-2 px-2 text-right"
+                      onClick={(ev) => ev.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() => onTestSingleTranslator(e.id)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {getTestActionLabel(e)}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+};

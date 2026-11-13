@@ -23,11 +23,11 @@ export function getSeriesColor(index: number): string {
 export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
   axes,
   series,
-  size = 310,
+  size = 380,
 }) => {
   const cx = size / 2;
   const cy = size / 2;
-  const radius = size * 0.34;
+  const radius = size * 0.355;
   const levels = [25, 50, 75, 100];
   const n = axes.length;
 
@@ -40,119 +40,130 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
     };
   };
 
+  if (series.length === 0) {
+    return (
+      <div className="flex items-center justify-center flex-1 min-h-[260px] w-full text-[12px] text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-lg px-4 text-center">
+        Zaznacz co najmniej jeden przetestowany silnik w tabeli poniżej, aby porównać profile.
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col items-center gap-3 w-full">
-      <svg
-        viewBox={`0 0 ${size} ${size}`}
-        className="w-full max-w-[330px] h-auto select-none overflow-visible"
-        role="img"
-        aria-label="Wykres radarowy porównujący silniki"
-      >
-        {/* Concentric grid polygons */}
-        {levels.map((lvl) => {
-          const pts = axes
-            .map((_, idx) => {
-              const p = getPoint(idx, lvl);
-              return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-            })
-            .join(' ');
-          return (
-            <polygon
-              key={lvl}
-              points={pts}
-              fill="none"
-              stroke="var(--border)"
-              strokeWidth={lvl === 100 ? 1.4 : 0.9}
-              strokeDasharray={lvl === 100 ? undefined : '3 3'}
-            />
-          );
-        })}
-
-        {/* Axis spokes & labels */}
-        {axes.map((label, idx) => {
-          const outer = getPoint(idx, 100);
-          const labelPt = getPoint(idx, 129);
-          const textAnchor =
-            Math.abs(labelPt.x - cx) < 12
-              ? 'middle'
-              : labelPt.x > cx
-                ? 'start'
-                : 'end';
-          return (
-            <g key={label}>
-              <line
-                x1={cx}
-                y1={cy}
-                x2={outer.x}
-                y2={outer.y}
-                stroke="var(--border)"
-                strokeWidth={1}
-              />
-              <text
-                x={labelPt.x}
-                y={labelPt.y}
-                textAnchor={textAnchor}
-                dominantBaseline="middle"
-                fill="var(--fg)"
-                className="text-[10px] font-semibold"
-              >
-                {label}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Series Polygons */}
-        {series.map((s) => {
-          const pts = s.values
-            .map((v, idx) => {
-              const p = getPoint(idx, v);
-              return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-            })
-            .join(' ');
-
-          return (
-            <g key={s.id}>
+    <div className="flex flex-col items-center justify-between gap-2 w-full flex-1 min-h-0">
+      <div className="w-full flex-1 flex items-center justify-center min-h-[260px]">
+        <svg
+          viewBox={`-68 0 ${size + 136} ${size}`}
+          className="w-full max-w-[740px] max-h-[500px] h-auto select-none overflow-visible"
+          role="img"
+          aria-label="Wykres radarowy porównujący silniki"
+        >
+          {/* Concentric grid polygons */}
+          {levels.map((lvl) => {
+            const pts = axes
+              .map((_, idx) => {
+                const p = getPoint(idx, lvl);
+                return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+              })
+              .join(' ');
+            return (
               <polygon
+                key={lvl}
                 points={pts}
-                fill={s.color}
-                fillOpacity={0.18}
-                stroke={s.color}
-                strokeWidth={2.2}
+                fill="none"
+                stroke="var(--border)"
+                strokeWidth={lvl === 100 ? 1.4 : 0.9}
+                strokeDasharray={lvl === 100 ? undefined : '3 3'}
               />
-              {s.values.map((v, idx) => {
-                const p = getPoint(idx, v);
-                return (
-                  <circle
-                    key={`${s.id}-${idx}`}
-                    cx={p.x}
-                    cy={p.y}
-                    r={3.5}
-                    fill={s.color}
-                    stroke="var(--panel)"
-                    strokeWidth={1.2}
-                  >
-                    <title>{`${s.name} — ${axes[idx]}: ${v}/100`}</title>
-                  </circle>
-                );
-              })}
-            </g>
-          );
-        })}
-      </svg>
+            );
+          })}
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center justify-center gap-3 px-2">
+          {/* Axis spokes & labels */}
+          {axes.map((label, idx) => {
+            const outer = getPoint(idx, 100);
+            const labelPt = getPoint(idx, 120);
+            const textAnchor =
+              Math.abs(labelPt.x - cx) < 12
+                ? 'middle'
+                : labelPt.x > cx
+                  ? 'start'
+                  : 'end';
+            const dy = labelPt.y < cy - radius * 0.85 ? -6 : labelPt.y > cy + radius * 0.85 ? 7 : 0;
+            return (
+              <g key={label}>
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={outer.x}
+                  y2={outer.y}
+                  stroke="var(--border)"
+                  strokeWidth={1}
+                />
+                <text
+                  x={labelPt.x}
+                  y={labelPt.y + dy}
+                  textAnchor={textAnchor}
+                  dominantBaseline="middle"
+                  fill="var(--fg)"
+                  className="text-[11px] font-semibold"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Series Polygons */}
+          {series.map((s) => {
+            const pts = s.values
+              .map((v, idx) => {
+                const p = getPoint(idx, v);
+                return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+              })
+              .join(' ');
+
+            return (
+              <g key={s.id}>
+                <polygon
+                  points={pts}
+                  fill={s.color}
+                  fillOpacity={0.16}
+                  stroke={s.color}
+                  strokeWidth={2.4}
+                />
+                {s.values.map((v, idx) => {
+                  const p = getPoint(idx, v);
+                  return (
+                    <circle
+                      key={`${s.id}-${idx}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r={4}
+                      fill={s.color}
+                      stroke="var(--panel)"
+                      strokeWidth={1.3}
+                    >
+                      <title>{`${s.name} — ${axes[idx]}: ${v}/100`}</title>
+                    </circle>
+                  );
+                })}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Clean Legend */}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-2 pt-1">
         {series.map((s) => (
           <div
             key={s.id}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg)] bg-[var(--control-bg)] px-2.5 py-1 rounded-lg border border-[var(--border)]"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fg-heading)]"
           >
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: s.color }}
             />
-            <span className="truncate max-w-[160px]">{s.name}</span>
+            <span className="truncate max-w-[220px]">{s.name}</span>
           </div>
         ))}
       </div>

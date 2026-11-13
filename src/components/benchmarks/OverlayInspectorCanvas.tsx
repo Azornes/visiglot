@@ -30,6 +30,8 @@ export type InspectorLayerMode =
   | 'bounds_geometry'
   | 'original_source';
 
+import { clampSplitPercent } from './benchmarkPresentation';
+
 export interface OverlayInspectorCanvasProps {
   scene: VisualBenchmarkScene;
   evaluation: VisualOverlayEvaluation;
@@ -37,6 +39,11 @@ export interface OverlayInspectorCanvasProps {
   selectedBlockId: string | null;
   onSelectBlock: (blockId: string) => void;
   onPixelQualityComputed?: (quality: PixelInpaintQualityResult | null) => void;
+  splitCompare?: boolean;
+  splitPercent?: number;
+  onSplitPercentChange?: (pct: number) => void;
+  originalBadgeText?: string;
+  overlayBadgeText?: string;
 }
 
 export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
@@ -46,12 +53,20 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   selectedBlockId,
   onSelectBlock,
   onPixelQualityComputed,
+  splitCompare = false,
+  splitPercent = 50,
+  onSplitPercentChange,
+  originalBadgeText = 'Oryginał',
+  overlayBadgeText = 'Tłumaczenie',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const onPixelQualityComputedRef = useRef(onPixelQualityComputed);
   onPixelQualityComputedRef.current = onPixelQualityComputed;
   const [loadedAssetRev, setLoadedAssetRev] = useState(0);
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const clampedSplit = clampSplitPercent(splitPercent);
 
   useEffect(() => {
     const assetUrl = scene.assetUrl;
@@ -679,7 +694,138 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         });
       }
     }
-  }, [scene, evaluation, layerMode, selectedBlockId, loadedAssetRev]);
+
+    // Composite interactive Before / After Split-View if enabled
+    if (splitCompare && layerMode !== 'original_source' && typeof document !== 'undefined') {
+      const origCanvas = document.createElement('canvas');
+      origCanvas.width = canvas.width;
+      origCanvas.height = canvas.height;
+      const octx = origCanvas.getContext('2d');
+      if (octx) {
+        octx.save();
+        octx.scale(dpr, dpr);
+        if (loadedAssetImg) {
+          octx.drawImage(loadedAssetImg, 0, 0, w, h);
+        } else if (cleanFrameSnapshot) {
+          const tempClean = document.createElement('canvas');
+          tempClean.width = canvas.width;
+          tempClean.height = canvas.height;
+          const tcCtx = tempClean.getContext('2d');
+          if (tcCtx) {
+            tcCtx.putImageData(cleanFrameSnapshot, 0, 0);
+            octx.drawImage(tempClean, 0, 0, canvas.width, canvas.height, 0, 0, w, h);
+          }
+        } else {
+          const grad = octx.createLinearGradient(0, 0, w, h);
+          grad.addColorStop(0, scene.primaryBgHex);
+          grad.addColorStop(1, scene.secondaryBgHex);
+          octx.fillStyle = grad;
+          octx.fillRect(0, 0, w, h);
+        }
+
+        // Draw original source text on origCanvas if procedural scene
+        if (!loadedAssetImg) {
+          for (let i = 0; i < scene.blocks.length; i++) {
+            const gt = scene.blocks[i];
+            octx.save();
+            const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
+            if (angleRad !== 0) {
+              const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
+              const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
+              octx.translate(cx, cy);
+              octx.rotate(angleRad);
+              octx.translate(-cx, -cy);
+            }
+            const weight = gt.isBold ? 700 : 400;
+            octx.font = `${weight} ${gt.fontSize}px "Roboto Condensed", system-ui, sans-serif`;
+            if (gt.writingMode === 'vertical-rl') {
+              const cols = gt.sourceText.split('\n');
+              const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
+              octx.textAlign = 'center';
+              octx.textBaseline = 'top';
+              cols.forEach((colStr, colIdx) => {
+                const chars = Array.from(colStr.trim());
+                const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
+                const charStep = Math.min(
+                  gt.fontSize + 3,
+                  (gt.tightBounds.h - 4) / Math.max(1, chars.length)
+                );
+                const startY =
+                  gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - charStep * chars.length) / 2);
+                chars.forEach((ch, chIdx) => {
+                  const cy = startY + chIdx * charStep;
+                  if (gt.hasDropShadow || gt.strokeColor) {
+                    octx.fillStyle = gt.strokeColor || 'rgba(0, 0, 0, 0.8)';
+                    octx.fillText(ch, cx + 1.5, cy + 1.5);
+                  }
+                  octx.fillStyle = gt.textColor;
+                  octx.fillText(ch, cx, cy);
+                });
+              });
+            } else {
+              octx.textBaseline = 'top';
+              const explicitLines = gt.sourceText.includes('\n') ? gt.sourceText.split('\n') : null;
+              const lines: string[] = [];
+              if (explicitLines) {
+                lines.push(...explicitLines);
+              } else {
+                const words = gt.sourceText.split(' ');
+                if (gt.lineCount <= 1 || words.length <= 1) {
+                  lines.push(gt.sourceText);
+                } else {
+                  const perLine = Math.ceil(words.length / gt.lineCount);
+                  for (let k = 0; k < words.length; k += perLine) {
+                    lines.push(words.slice(k, k + perLine).join(' '));
+                  }
+                }
+              }
+              const lh = gt.tightBounds.h / Math.max(1, lines.length);
+              lines.forEach((lineStr, idx) => {
+                const ly = gt.tightBounds.y + idx * lh;
+                let lx = gt.tightBounds.x;
+                if (gt.alignment === 'center') {
+                  lx = gt.tightBounds.x + (gt.tightBounds.w - octx.measureText(lineStr).width) / 2;
+                }
+                if (gt.hasDropShadow) {
+                  octx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+                  octx.fillText(lineStr, lx + (gt.shadowOffsetPx?.dx ?? 3), ly + (gt.shadowOffsetPx?.dy ?? 3));
+                }
+                if (gt.strokeColor) {
+                  octx.strokeStyle = gt.strokeColor;
+                  octx.lineWidth = 3;
+                  octx.lineJoin = 'round';
+                  octx.strokeText(lineStr, lx, ly);
+                }
+                octx.fillStyle = gt.textColor;
+                octx.fillText(lineStr, lx, ly);
+              });
+            }
+            octx.restore();
+          }
+        }
+        octx.restore();
+
+        const splitW = Math.round((w * clampedSplit) / 100);
+        const splitSrcW = Math.round((canvas.width * clampedSplit) / 100);
+        if (splitSrcW > 0 && splitW > 0) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(
+            origCanvas,
+            0,
+            0,
+            splitSrcW,
+            canvas.height,
+            0,
+            0,
+            splitSrcW,
+            canvas.height
+          );
+          ctx.restore();
+        }
+      }
+    }
+  }, [scene, evaluation, layerMode, selectedBlockId, loadedAssetRev, splitCompare, clampedSplit]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -699,8 +845,34 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     }
   };
 
+  const updateSplitFromClientX = (clientX: number) => {
+    const el = containerRef.current;
+    if (!el || !onSplitPercentChange) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    onSplitPercentChange(clampSplitPercent(pct));
+  };
+
+  useEffect(() => {
+    if (!isDraggingSplit) return;
+    const handleMove = (e: PointerEvent) => {
+      updateSplitFromClientX(e.clientX);
+    };
+    const handleUp = () => setIsDraggingSplit(false);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+    };
+  });
+
   return (
-    <div className="relative w-full overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-lg">
+    <div
+      ref={containerRef}
+      className="relative w-full overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-xs"
+    >
       <canvas
         ref={canvasRef}
         onClick={handleCanvasClick}
@@ -709,6 +881,48 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         className="w-full h-auto block cursor-pointer"
         style={{ aspectRatio: `${scene.width} / ${scene.height}` }}
       />
+
+      {splitCompare && layerMode !== 'original_source' && (
+        <>
+          <div className="pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide border border-white/20">
+            {originalBadgeText}
+          </div>
+          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-[var(--accent)]/90 text-white text-[10px] font-bold tracking-wide border border-white/20">
+            {overlayBadgeText}
+          </div>
+
+          <div
+            role="slider"
+            tabIndex={0}
+            data-testid="inspector-split-slider"
+            aria-label={overlayBadgeText}
+            aria-valuemin={5}
+            aria-valuemax={95}
+            aria-valuenow={clampedSplit}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setIsDraggingSplit(true);
+              updateSplitFromClientX(e.clientX);
+            }}
+            onKeyDown={(e) => {
+              if (!onSplitPercentChange) return;
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                onSplitPercentChange(clampSplitPercent(clampedSplit - 5));
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                onSplitPercentChange(clampSplitPercent(clampedSplit + 5));
+              }
+            }}
+            style={{ left: `${clampedSplit}%` }}
+            className="absolute inset-y-0 -ml-[1px] w-[2px] bg-white shadow-[0_0_8px_rgba(0,0,0,0.85)] cursor-ew-resize z-10 flex items-center justify-center focus:outline-none"
+          >
+            <div className="w-7 h-7 rounded-full bg-[var(--accent)] border-2 border-white shadow-md flex items-center justify-center text-white text-[10px] font-bold select-none">
+              &#8596;
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };
