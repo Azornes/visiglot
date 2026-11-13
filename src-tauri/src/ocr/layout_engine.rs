@@ -178,10 +178,27 @@ pub fn should_merge_lines(
     let upper_line_h = upper.font_size.map(|f| f as f32).unwrap_or_else(|| upper_h / line_count);
     let lower_line_h = lower.font_size.map(|f| f as f32).unwrap_or(lower_h);
 
-    // 1. Font scale homogeneity (line heights must not differ by more than 45%)
+    // 1. Font scale homogeneity (line heights must not differ by more than 45%,
+    // or 22% when explicit pixel-measured font_size values are available on both lines)
     let max_h = upper_line_h.max(lower_line_h);
     let min_h = upper_line_h.min(lower_line_h);
     if max_h > 0.0 && (max_h - min_h) / max_h > 0.45 {
+        return false;
+    }
+    if let (Some(fs1), Some(fs2)) = (upper.font_size, lower.font_size) {
+        let fmax = fs1.max(fs2) as f32;
+        let fdiff = (fs1 as f32 - fs2 as f32).abs();
+        if fmax > 0.0 && fdiff / fmax > 0.22 {
+            return false;
+        }
+    }
+
+    // 1b. Bold heading vs non-bold body paragraph guard:
+    // A bold single-line heading must NEVER absorb a regular-weight body paragraph below it.
+    if upper.line_count.unwrap_or(1) == 1
+        && upper.is_bold == Some(true)
+        && lower.is_bold == Some(false)
+    {
         return false;
     }
 
@@ -209,9 +226,10 @@ pub fn should_merge_lines(
         return false;
     }
 
-    // 2. Vertical proximity check: gap must be between -4px and 1.5x line height (max 28px)
+    // 2. Vertical proximity check: paragraph line-spacing is <= ~0.9x line height (max 20px).
+    // Wider gaps (e.g. 25px card title-to-body gaps or inter-paragraph breaks) must stay separate.
     let vertical_gap = lower.y - (upper.y + upper.height as i32);
-    if vertical_gap < -4 || vertical_gap > (min_h * 1.5).clamp(20.0, 28.0) as i32 {
+    if vertical_gap < -4 || vertical_gap > (min_h * 0.90).clamp(11.0, 20.0) as i32 {
         return false;
     }
 
@@ -234,6 +252,17 @@ pub fn should_merge_lines(
         || center_diff < (min_h * 1.5).max(35.0)
         || (overlap_ratio > 0.60 && min_w >= 120.0);
     if !is_aligned {
+        return false;
+    }
+
+    // 3b. Intentional-Break (Reverse-Wrap) Invariant:
+    // If left-aligned `upper` stopped well short of `lower`'s width (e.g. a card title or the final
+    // short line of a previous paragraph), the first word of `lower` would have fit on `upper`.
+    // Therefore `upper` ended intentionally and must NEVER merge into `lower`.
+    if left_diff <= (min_h * 1.2).max(25.0)
+        && lower_w > upper_w * 1.22
+        && (lower_w - upper_w) >= 50.0
+    {
         return false;
     }
 
@@ -307,6 +336,7 @@ pub fn group_lines_into_smart_blocks(img: &RgbaImage, lines: &mut Vec<DetectedLi
         }
 
         let mut curr = lines[i].clone();
+        let mut last_merged_line = lines[i].clone();
         merged_flags[i] = true;
         let mut line_count = 1usize;
         let mut single_line_heights: Vec<u32> = vec![curr.height];
@@ -314,7 +344,7 @@ pub fn group_lines_into_smart_blocks(img: &RgbaImage, lines: &mut Vec<DetectedLi
         loop {
             let mut best_j: Option<usize> = None;
             let mut best_v_gap = i32::MAX;
-            let curr_bottom = curr.y + curr.height as i32;
+            let curr_bottom = last_merged_line.y + last_merged_line.height as i32;
 
             for j in (i + 1)..lines.len() {
                 if merged_flags[j] {
@@ -323,14 +353,16 @@ pub fn group_lines_into_smart_blocks(img: &RgbaImage, lines: &mut Vec<DetectedLi
 
                 let next = &lines[j];
                 let v_gap = next.y - curr_bottom;
-                if v_gap > 28 {
+                if v_gap > 22 {
                     break;
                 }
                 if v_gap < -4 {
                     continue;
                 }
 
-                if should_merge_lines(img, &curr, next, container_right_edge) && v_gap < best_v_gap {
+                if should_merge_lines(img, &last_merged_line, next, container_right_edge)
+                    && v_gap < best_v_gap
+                {
                     best_v_gap = v_gap;
                     best_j = Some(j);
                 }
@@ -359,6 +391,7 @@ pub fn group_lines_into_smart_blocks(img: &RgbaImage, lines: &mut Vec<DetectedLi
                 curr.height = (union_max_y - union_y).max(1) as u32;
                 curr.words.extend(next.words.clone());
                 curr.line_count = Some(line_count);
+                last_merged_line = next.clone();
             } else {
                 break;
             }
@@ -1010,5 +1043,84 @@ mod tests {
             0,
             "Gap between individual letters must have alpha = 0"
         );
+    }
+
+    #[test]
+    fn test_card_header_does_not_merge_with_wider_body_paragraph() {
+        let img = RgbaImage::from_pixel(760, 420, Rgba([34, 34, 32, 255]));
+        let mut lines = vec![
+            DetectedLine {
+                text: "Hardware Acceleration (CUDA / DirectML)".to_string(),
+                x: 56,
+                y: 118,
+                width: 360,
+                height: 20,
+                font_size: Some(18),
+                is_bold: Some(true),
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Executes neural OCR and local ONNX translation models directly on your graphics card".to_string(),
+                x: 56,
+                y: 152,
+                width: 703,
+                height: 21,
+                font_size: Some(15),
+                is_bold: Some(false),
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "to keep latency below 50 milliseconds during fullscreen gameplay.".to_string(),
+                x: 56,
+                y: 179,
+                width: 490,
+                height: 21,
+                font_size: Some(15),
+                is_bold: Some(false),
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_smart_blocks(&img, &mut lines);
+
+        assert_eq!(lines.len(), 2, "Card header must remain separate from 2-line body paragraph");
+        assert_eq!(lines[0].text, "Hardware Acceleration (CUDA / DirectML)");
+        assert!(lines[1].text.contains("Executes neural OCR"));
+        assert!(lines[1].text.contains("fullscreen gameplay."));
+    }
+
+    #[test]
+    fn test_short_last_line_of_paragraph_does_not_merge_with_next_paragraph() {
+        let img = RgbaImage::from_pixel(760, 420, Rgba([34, 34, 32, 255]));
+        let mut lines = vec![
+            DetectedLine {
+                text: "First paragraph line one wrapping cleanly at column width".to_string(),
+                x: 56,
+                y: 40,
+                width: 600,
+                height: 18,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "short ending.".to_string(),
+                x: 56,
+                y: 65,
+                width: 120,
+                height: 18,
+                ..Default::default()
+            },
+            DetectedLine {
+                text: "Second paragraph starts here and spans full width of the container".to_string(),
+                x: 56,
+                y: 94,
+                width: 610,
+                height: 18,
+                ..Default::default()
+            },
+        ];
+
+        group_lines_into_smart_blocks(&img, &mut lines);
+
+        assert_eq!(lines.len(), 2, "Two paragraphs separated after a short ending line must stay separate");
     }
 }
