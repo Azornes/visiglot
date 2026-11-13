@@ -4,6 +4,7 @@ export interface RenderSceneOptions {
   offsetX?: number;
   offsetY?: number;
   noiseSeed?: number;
+  realismLevel?: 'clean' | 'compressed_hud';
 }
 
 /**
@@ -11,8 +12,9 @@ export interface RenderSceneOptions {
  * at exact 1:1 pixel coordinates (`scene.width` x `scene.height`) and returns
  * the base64-encoded PNG payload (without `data:image/png;base64,` prefix).
  *
- * Used both by the live in-app OCR Benchmark Runner (sending real PNGs to
- * `api.ocrImageStructured` in Rust Tauri) and by automated verification scripts.
+ * When `realismLevel === 'compressed_hud'`, adds real-world game capture / screentone
+ * grain, 8x8 macroblock luminance variance, translucent HUD scanlines, and slight haloing
+ * around strokes so OCR robustness against lossy frames is genuinely stress-tested.
  */
 export function renderSceneSourceToCanvas(
   canvas: HTMLCanvasElement,
@@ -26,6 +28,7 @@ export function renderSceneSourceToCanvas(
 
   const w = scene.width;
   const h = scene.height;
+  const isCompressedHud = options?.realismLevel === 'compressed_hud';
   ctx.clearRect(0, 0, w, h);
 
   const offsetX = options?.offsetX ?? 0;
@@ -96,13 +99,43 @@ export function renderSceneSourceToCanvas(
     ctx.fillRect(0, 0, w, h);
   }
 
+  // Optional 3D backdrop light streaks / HUD scanline texture under text in compressed_hud mode
+  if (isCompressedHud) {
+    ctx.save();
+    ctx.strokeStyle =
+      scene.backgroundKind === 'manga_screentone' || scene.backgroundKind === 'two_column_doc'
+        ? 'rgba(15, 23, 42, 0.045)'
+        : 'rgba(148, 163, 184, 0.07)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < h; y += 6) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    // Simulated 8x8 macroblock compression tiles behind UI elements
+    let tileSeed = (options?.noiseSeed ?? 13) * 7919 + 104729;
+    for (let by = 0; by < h; by += 16) {
+      for (let bx = 0; bx < w; bx += 16) {
+        tileSeed = (tileSeed * 1664525 + 1013904223) >>> 0;
+        const alpha = ((tileSeed % 100) / 100) * 0.045;
+        ctx.fillStyle =
+          (tileSeed & 1) === 0
+            ? `rgba(255,255,255,${alpha.toFixed(3)})`
+            : `rgba(0,0,0,${alpha.toFixed(3)})`;
+        ctx.fillRect(bx, by, 16, 16);
+      }
+    }
+    ctx.restore();
+  }
+
   // 2. Draw UI containers & original ground-truth text blocks
   for (const gt of scene.blocks) {
     ctx.save();
 
     // Draw container background
     if (gt.blockKind === 'single_line_widget') {
-      ctx.fillStyle = gt.bgColor;
+      ctx.fillStyle = isCompressedHud ? 'rgba(15, 23, 42, 0.72)' : gt.bgColor;
       ctx.strokeStyle = '#475569';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -110,7 +143,7 @@ export function renderSceneSourceToCanvas(
       ctx.fill();
       ctx.stroke();
     } else if (scene.backgroundKind === 'manga_screentone') {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = isCompressedHud ? '#f7f7f2' : '#ffffff';
       ctx.strokeStyle = '#18181b';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -118,7 +151,7 @@ export function renderSceneSourceToCanvas(
       ctx.fill();
       ctx.stroke();
     } else if (scene.backgroundKind === 'visual_novel_hud') {
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+      ctx.fillStyle = isCompressedHud ? 'rgba(9, 13, 22, 0.74)' : 'rgba(9, 13, 22, 0.88)';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -146,10 +179,10 @@ export function renderSceneSourceToCanvas(
 
     lines.forEach((ln, idx) => {
       const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
-      if (gt.hasDropShadow) {
-        const dx = gt.shadowOffsetPx?.dx ?? 2;
-        const dy = gt.shadowOffsetPx?.dy ?? 2;
-        ctx.fillStyle = gt.strokeColor || '#090b10';
+      if (gt.hasDropShadow || isCompressedHud) {
+        const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
+        const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
+        ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
         ctx.fillText(ln, tx + dx, ly + dy);
       }
       ctx.fillStyle = gt.textColor;
@@ -161,17 +194,23 @@ export function renderSceneSourceToCanvas(
 
   ctx.restore();
 
-  const noiseSeed = options?.noiseSeed ?? 0;
-  if (noiseSeed > 0) {
+  const noiseSeed = options?.noiseSeed ?? (isCompressedHud ? 42 : 0);
+  if (noiseSeed > 0 || isCompressedHud) {
     ctx.save();
-    let seed = noiseSeed * 9301 + 49297;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-    for (let i = 0; i < 42; i++) {
+    let seed = (noiseSeed || 42) * 9301 + 49297;
+    const count = isCompressedHud ? 260 : 42;
+    for (let i = 0; i < count; i++) {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       const nx = seed % Math.max(1, w);
       seed = (seed * 1664525 + 1013904223) >>> 0;
       const ny = seed % Math.max(1, h);
-      ctx.fillRect(nx, ny, 2, 2);
+      ctx.fillStyle =
+        isCompressedHud && (i & 1) === 0
+          ? 'rgba(15, 23, 42, 0.06)'
+          : isCompressedHud
+            ? 'rgba(255, 255, 255, 0.055)'
+            : 'rgba(255, 255, 255, 0.03)';
+      ctx.fillRect(nx, ny, isCompressedHud ? 3 : 2, isCompressedHud ? 2 : 2);
     }
     ctx.restore();
   }
@@ -190,3 +229,51 @@ export function renderSceneSourceToBase64Png(
   const commaIdx = dataUrl.indexOf(',');
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
 }
+
+/**
+ * Decodes any user-supplied PNG, JPEG, or WebP screenshot Blob/File onto an HTML5 Canvas,
+ * converting it to clean 1:1 base64 PNG for direct `api.ocrImageStructured` evaluation.
+ */
+export async function readImageBlobToBase64Png(file: Blob): Promise<{
+  base64Png: string;
+  previewDataUrl: string;
+  width: number;
+  height: number;
+}> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    throw new Error('readImageBlobToBase64Png requires a browser DOM environment');
+  }
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Nie udało się odczytać pliku obrazu'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Nieprawidłowy lub uszkodzony obraz PNG/JPEG/WebP'));
+    el.src = rawDataUrl;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, img.naturalWidth || img.width);
+  canvas.height = Math.max(1, img.naturalHeight || img.height);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Brak kontekstu 2D Canvas');
+  ctx.drawImage(img, 0, 0);
+
+  const previewDataUrl = canvas.toDataURL('image/png');
+  const commaIdx = previewDataUrl.indexOf(',');
+  const base64Png = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : previewDataUrl;
+
+  return {
+    base64Png,
+    previewDataUrl,
+    width: canvas.width,
+    height: canvas.height,
+  };
+}
+

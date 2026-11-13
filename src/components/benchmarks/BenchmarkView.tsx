@@ -34,6 +34,9 @@ import {
   Hourglass,
   Bug,
   Copy,
+  Activity,
+  Image as ImageIcon,
+  ClipboardPaste,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
@@ -41,8 +44,12 @@ import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../utils/soundEffects';
 import { EngineIcon } from '../common/EngineIcons';
-import { renderSceneSourceToBase64Png } from '../../services/sceneCanvasRenderer';
 import {
+  renderSceneSourceToBase64Png,
+  readImageBlobToBase64Png,
+} from '../../services/sceneCanvasRenderer';
+import {
+  BENCHMARK_SCHEMA_VERSION,
   BENCHMARK_USE_CASES,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
@@ -63,6 +70,10 @@ import {
   resolveSceneOcrLang,
   evaluateSubtitleChunkBatch,
   evaluateFrameStability,
+  evaluateBurstStressResult,
+  assessProfileConsistency,
+  getMissingSceneIds,
+  computeCer,
   cleanOcrTextVisiglot,
   SUBTITLE_CHUNK_BENCHMARK_PACKS,
   NOISY_OCR_E2E_SAMPLES,
@@ -70,6 +81,7 @@ import {
   saveUserSubtitleChunkBenchmark,
   saveUserNoisyOcrBenchmark,
   saveUserOcrStabilityReport,
+  saveUserTranslatorBurstReport,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -81,6 +93,8 @@ import {
   type SubtitleChunkBenchmarkResult,
   type NoisyOcrE2eResult,
   type FrameStabilityReport,
+  type BurstStressReport,
+  type BurstStressTrial,
 } from '../../services/benchmarkEngine';
 import {
   EngineRadarChart,
@@ -205,6 +219,26 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [chunkBenchResult, setChunkBenchResult] = useState<SubtitleChunkBenchmarkResult | null>(null);
   const [noisyBenchResult, setNoisyBenchResult] = useState<NoisyOcrE2eResult | null>(null);
   const [stabilityReport, setStabilityReport] = useState<FrameStabilityReport | null>(null);
+  const [realismLevel, setRealismLevel] = useState<'clean' | 'compressed_hud'>('clean');
+  const [burstTranslatorId, setBurstTranslatorId] = useState<string>('GoogleFree');
+  const [burstReport, setBurstReport] = useState<BurstStressReport | null>(null);
+
+  // Real User Screenshot OCR Lab state (Tab 4)
+  const [customShotPreview, setCustomShotPreview] = useState<string | null>(null);
+  const [customShotBase64, setCustomShotBase64] = useState<string | null>(null);
+  const [customShotDims, setCustomShotDims] = useState<{ width: number; height: number } | null>(null);
+  const [customShotOcrId, setCustomShotOcrId] = useState<string>('windows_ocr');
+  const [customShotLang, setCustomShotLang] = useState<string>('auto');
+  const [customShotGroundTruth, setCustomShotGroundTruth] = useState<string>('');
+  const [customShotResult, setCustomShotResult] = useState<{
+    recognizedText: string;
+    cleanedText: string;
+    linesCount: number;
+    rustInpaintCount: number;
+    durationMs: number;
+    cerAccuracyPct: number | null;
+    strippedIcons: number;
+  } | null>(null);
 
   // Sync current empirical store to AppSettings.plugin_configs
   const syncEmpiricalStoreToSettings = useCallback(() => {
@@ -585,21 +619,52 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     [settings.ocr]
   );
 
+  const getLiveOcrConsistency = useCallback(
+    (engine: OcrEngineBenchmarkProfile) => {
+      const activeProf = getActiveExecutionProfile(engine.id);
+      return assessProfileConsistency({
+        id: engine.id,
+        tested: engine.tested,
+        testedScenesCount: engine.testedScenesCount ?? 0,
+        totalScenesCount: engine.totalScenesCount ?? VISUAL_BENCHMARK_SCENES.length,
+        warmP50Ms: engine.warmP50Ms || engine.avgLatencyMs,
+        executionProfile: engine.executionProfile,
+        activeDevice: activeProf.device,
+        datasetVersion: engine.datasetVersion,
+        currentSchemaVersion: BENCHMARK_SCHEMA_VERSION,
+      });
+    },
+    [getActiveExecutionProfile]
+  );
+
   const handleTestSingleOcr = useCallback(
     async (
       engineId: string,
       onlySceneId?: string,
-      silentToast = false
+      silentToast = false,
+      options?: { onlyMissing?: boolean; realismLevel?: 'clean' | 'compressed_hud' }
     ): Promise<boolean> => {
       setTestingEngineId(engineId);
       const store = getMergedEmpiricalStore();
       const existingScenes: Record<string, RawMeasuredOcrScene> = {
         ...(store.ocr[engineId]?.scenes || {}),
       };
+      const effectiveRealism = options?.realismLevel ?? realismLevel;
 
       const scenesToRun = onlySceneId
         ? VISUAL_BENCHMARK_SCENES.filter((s) => s.id === onlySceneId)
-        : VISUAL_BENCHMARK_SCENES;
+        : options?.onlyMissing
+          ? (() => {
+              const missingIds = new Set(
+                getMissingSceneIds(
+                  VISUAL_BENCHMARK_SCENES.map((s) => s.id),
+                  existingScenes
+                )
+              );
+              const filtered = VISUAL_BENCHMARK_SCENES.filter((s) => missingIds.has(s.id));
+              return filtered.length > 0 ? filtered : VISUAL_BENCHMARK_SCENES;
+            })()
+          : VISUAL_BENCHMARK_SCENES;
 
       let lastError: string | null = null;
       let coldStartMs: number | null = store.ocr[engineId]?.coldStartMs ?? null;
@@ -617,13 +682,48 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         msg.includes('klucz API') ||
         msg.includes('zablokowany');
 
+      const mapRawLines = (rawLines: Array<{
+        text: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        inpaint_bounds?: { x: number; y: number; w: number; h: number };
+        safe_bounds?: { x: number; y: number; w: number; h: number };
+        tight_bounds?: { x: number; y: number; w: number; h: number };
+        text_color?: string;
+        bg_color?: string;
+        words?: Array<{ text: string; x: number; y: number; width: number; height: number }>;
+      }>) =>
+        rawLines.map((l) => ({
+          text: l.text,
+          x: l.x,
+          y: l.y,
+          width: l.width,
+          height: l.height,
+          ...(l.inpaint_bounds ? { inpaint_bounds: l.inpaint_bounds } : {}),
+          ...(l.safe_bounds ? { safe_bounds: l.safe_bounds } : {}),
+          ...(l.tight_bounds ? { tight_bounds: l.tight_bounds } : {}),
+          ...(l.text_color ? { text_color: l.text_color } : {}),
+          ...(l.bg_color ? { bg_color: l.bg_color } : {}),
+          words: (l.words || []).map((w) => ({
+            text: w.text,
+            x: w.x,
+            y: w.y,
+            width: w.width,
+            height: w.height,
+          })),
+        }));
+
       // Explicit Warmup pass on full-suite runs so cold model-load spikes do not distort Warm P50
       if (!onlySceneId && scenesToRun.length >= 2) {
         const warmScene = scenesToRun[0];
         setTestingProgressText(
           `Rozgrzewka modelu (Cold Start) dla ${engineId}...`
         );
-        const warmPng = renderSceneSourceToBase64Png(warmScene);
+        const warmPng = renderSceneSourceToBase64Png(warmScene, {
+          realismLevel: effectiveRealism,
+        });
         const warmLang = resolveSceneOcrLang(warmScene);
         const wt0 = performance.now();
         try {
@@ -640,20 +740,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               success: true,
               durationMs: wDur,
               recognizedText: wText,
-              lines: wLines.map((l) => ({
-                text: l.text,
-                x: l.x,
-                y: l.y,
-                width: l.width,
-                height: l.height,
-                words: (l.words || []).map((w) => ({
-                  text: w.text,
-                  x: w.x,
-                  y: w.y,
-                  width: w.width,
-                  height: w.height,
-                })),
-              })),
+              lines: mapRawLines(wLines),
             };
           }
         } catch (err) {
@@ -668,11 +755,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       for (let i = 0; i < scenesToRun.length; i++) {
         const scene = scenesToRun[i];
         setTestingProgressText(
-          `OCR na żywo (${engineId}): scena ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})...`
+          `OCR na żywo (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD Kompresja' : 'Czysty PNG'}): scena ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})...`
         );
 
         // Render PNG BEFORE starting performance.now() so Canvas encoding is never billed to OCR latency
-        const base64Png = renderSceneSourceToBase64Png(scene);
+        const base64Png = renderSceneSourceToBase64Png(scene, {
+          realismLevel: effectiveRealism,
+        });
         const ocrLang = resolveSceneOcrLang(scene);
         const t0 = performance.now();
         try {
@@ -693,20 +782,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             success: true,
             durationMs,
             recognizedText,
-            lines: rawLines.map((l) => ({
-              text: l.text,
-              x: l.x,
-              y: l.y,
-              width: l.width,
-              height: l.height,
-              words: (l.words || []).map((w) => ({
-                text: w.text,
-                x: w.x,
-                y: w.y,
-                width: w.width,
-                height: w.height,
-              })),
-            })),
+            lines: mapRawLines(rawLines),
           };
         } catch (err) {
           const durationMs = Math.max(1, Math.round(performance.now() - t0));
@@ -760,6 +836,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         tested,
         testedInEnvironment: 'user_pc_live',
         testedAt: new Date().toISOString(),
+        datasetVersion: BENCHMARK_SCHEMA_VERSION,
+        realismLevel: effectiveRealism,
         successCount: succeededScenes.length,
         totalScenes: VISUAL_BENCHMARK_SCENES.length,
         avgLatencyMs,
@@ -810,9 +888,143 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       getActiveExecutionProfile,
       inspectorTranslatorId,
       onShowToast,
+      realismLevel,
       syncEmpiricalStoreToSettings,
     ]
   );
+
+  const handleRunBurstStressTest = useCallback(
+    async (translatorId: string) => {
+      setTestingEngineId(translatorId);
+      const probePhrases = [
+        'Press [E] to open the ancient iron gate.',
+        'Critical hit deals 120% bonus fire damage.',
+        'Restore default keybindings and audio settings.',
+        'Warning: enemy reinforcements arriving in 10 seconds.',
+        'Saving mission progress to cloud checkpoint.',
+      ];
+      const trials: BurstStressTrial[] = [];
+      try {
+        for (let i = 0; i < probePhrases.length; i++) {
+          setTestingProgressText(
+            `Test serii Burst 5x (${translatorId}): zapytanie ${i + 1}/${probePhrases.length}...`
+          );
+          const t0 = performance.now();
+          try {
+            const out = await api.translateText(
+              probePhrases[i],
+              'en',
+              'pl',
+              translatorId
+            );
+            const dur = Math.max(1, Math.round(performance.now() - t0));
+            const cleanOut = (out || '').trim();
+            const untranslated =
+              !cleanOut ||
+              cleanOut.toLowerCase() === probePhrases[i].toLowerCase();
+            trials.push({
+              success: !untranslated,
+              durationMs: dur,
+              emptyOrUntranslated: untranslated,
+            });
+          } catch (err) {
+            const dur = Math.max(1, Math.round(performance.now() - t0));
+            trials.push({
+              success: false,
+              durationMs: dur,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+          if (i < probePhrases.length - 1) {
+            await new Promise((r) => setTimeout(r, 220));
+          }
+        }
+
+        const report = evaluateBurstStressResult(translatorId, trials);
+        saveUserTranslatorBurstReport(translatorId, report);
+        setBurstReport(report);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Burst 5x (${translatorId}): ${report.burstSuccessRatePct}% sukcesu, P95 ${report.burstP95Ms} ms, wynik ${report.burstScore}/100`,
+          report.rateLimitedCount > 0 ? 'info' : 'success'
+        );
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleCustomScreenshotFile = useCallback(
+    async (file: Blob) => {
+      try {
+        const decoded = await readImageBlobToBase64Png(file);
+        setCustomShotPreview(decoded.previewDataUrl);
+        setCustomShotBase64(decoded.base64Png);
+        setCustomShotDims({ width: decoded.width, height: decoded.height });
+        setCustomShotResult(null);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(msg, 'error');
+      }
+    },
+    [onShowToast]
+  );
+
+  const handleRunCustomScreenshotOcr = useCallback(async () => {
+    if (!customShotBase64) return;
+    setTestingEngineId(customShotOcrId);
+    setTestingProgressText(
+      `OCR na Twoim zrzucie ekranu (${customShotOcrId})...`
+    );
+    const t0 = performance.now();
+    try {
+      const structured = await api.ocrImageStructured(
+        customShotBase64,
+        customShotLang,
+        customShotOcrId
+      );
+      const durationMs = Math.max(1, Math.round(performance.now() - t0));
+      const lines = Array.isArray(structured.lines) ? structured.lines : [];
+      const recognizedText = (
+        structured.recognized_text || lines.map((l) => l.text).join('\n')
+      ).trim();
+      const cleaned = cleanOcrTextVisiglot(recognizedText);
+      const rustInpaintCount = lines.filter((l) => Boolean(l.inpaint_bounds)).length;
+      const gt = customShotGroundTruth.trim();
+      const cerAccuracyPct = gt
+        ? Math.max(0, Math.round(100 - computeCer(cleaned.cleaned || recognizedText, gt)))
+        : null;
+
+      setCustomShotResult({
+        recognizedText,
+        cleanedText: cleaned.cleaned,
+        linesCount: lines.length,
+        rustInpaintCount,
+        durationMs,
+        cerAccuracyPct,
+        strippedIcons: cleaned.strippedIconArtifacts + cleaned.strippedNoiseLines,
+      });
+      soundEffects.playSuccessChime();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      soundEffects.playErrorTone();
+      onShowToast?.(`Błąd OCR na zrzucie (${customShotOcrId}): ${msg}`, 'error');
+    } finally {
+      setTestingEngineId(null);
+      setTestingProgressText('');
+    }
+  }, [
+    customShotBase64,
+    customShotGroundTruth,
+    customShotLang,
+    customShotOcrId,
+    onShowToast,
+  ]);
 
   const handleTestOcrStability = useCallback(
     async (ocrId: string) => {
@@ -2023,6 +2235,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                   const { engine, taskScore } = item;
                   const isCurrent =
                     (settings.ocr.active_engine || 'windows_ocr') === engine.id;
+                  const consistency = getLiveOcrConsistency(engine);
+                  const activeProf = getActiveExecutionProfile(engine.id);
                   return (
                     <div
                       key={engine.id}
@@ -2044,6 +2258,24 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                               <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                                 Pokrycie {engine.testedScenesCount}/{engine.totalScenesCount} ({engine.reliabilityScore ?? 100}%)
                               </span>
+                              {consistency.warningKind === 'device_mismatch' && (
+                                <span
+                                  data-testid={`ocr-device-warning-${engine.id}`}
+                                  title={consistency.message || undefined}
+                                  className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                >
+                                  ⚠ {consistency.title}
+                                </span>
+                              )}
+                              {consistency.warningKind === 'partial_legacy' && (
+                                <span
+                                  data-testid={`ocr-partial-warning-${engine.id}`}
+                                  title={consistency.message || undefined}
+                                  className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35"
+                                >
+                                  Niepełny ({consistency.missingCount} brak.)
+                                </span>
+                              )}
                               {engine.role === 'layout_detector' && (
                                 <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-400 border border-purple-500/35">
                                   DETEKTOR UKŁADU
@@ -2067,6 +2299,24 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {(consistency.missingCount > 0 || consistency.warningKind === 'device_mismatch') && (
+                            <button
+                              type="button"
+                              disabled={Boolean(testingEngineId) || isBatchRunning}
+                              onClick={() =>
+                                handleTestSingleOcr(engine.id, undefined, false, {
+                                  onlyMissing:
+                                    consistency.warningKind !== 'device_mismatch' &&
+                                    consistency.missingCount > 0,
+                                })
+                              }
+                              className="px-2 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10px] font-bold transition-colors cursor-pointer"
+                            >
+                              {consistency.warningKind === 'device_mismatch'
+                                ? `Odśwież (${activeProf.device.toUpperCase()})`
+                                : `Doprofiluj (${consistency.missingCount})`}
+                            </button>
+                          )}
                           <span
                             className={`px-2 py-1 rounded-lg font-mono font-bold text-[12px] border ${getScoreCellColor(
                               taskScore
@@ -2504,6 +2754,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
                   {filteredOcrList.map((e) => {
                     const isCompared = comparedOcrIds.includes(e.id);
+                    const consistency = getLiveOcrConsistency(e);
+                    const activeProf = getActiveExecutionProfile(e.id);
                     return (
                       <tr
                         key={e.id}
@@ -2535,6 +2787,22 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                                 {e.tested && (
                                   <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                                     {e.testedScenesCount}/{e.totalScenesCount}
+                                  </span>
+                                )}
+                                {consistency.warningKind === 'device_mismatch' && (
+                                  <span
+                                    title={consistency.message || undefined}
+                                    className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35"
+                                  >
+                                    {(consistency.recordedDevice || 'cpu').toUpperCase()}≠{activeProf.device.toUpperCase()}
+                                  </span>
+                                )}
+                                {consistency.warningKind === 'partial_legacy' && (
+                                  <span
+                                    title={consistency.message || undefined}
+                                    className="text-[9px] font-mono px-1 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                                  >
+                                    -{consistency.missingCount} scen
                                   </span>
                                 )}
                                 {e.role === 'layout_detector' && (
@@ -2640,14 +2908,29 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                           className="py-2 px-2 text-right"
                           onClick={(ev) => ev.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            disabled={Boolean(testingEngineId) || isBatchRunning}
-                            onClick={() => handleTestSingleOcr(e.id)}
-                            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer"
-                          >
-                            {getTestActionLabel(e)}
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {e.tested && consistency.missingCount > 0 && (
+                              <button
+                                type="button"
+                                disabled={Boolean(testingEngineId) || isBatchRunning}
+                                onClick={() =>
+                                  handleTestSingleOcr(e.id, undefined, false, { onlyMissing: true })
+                                }
+                                className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/35 text-sky-300 text-[10px] font-bold transition-colors cursor-pointer"
+                                title="Zmierz wyłącznie brakujące nowe sceny i zachowaj poprzednie"
+                              >
+                                Doprofiluj ({consistency.missingCount})
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={Boolean(testingEngineId) || isBatchRunning}
+                              onClick={() => handleTestSingleOcr(e.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer"
+                            >
+                              {getTestActionLabel(e)}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -2963,7 +3246,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 : 'bg-amber-500/10 border-amber-500/30'
             }`}
           >
-            <div className="flex items-center gap-2.5 text-[12px]">
+            <div className="flex items-center gap-2.5 text-[12px] flex-wrap">
               {inspectorEvaluation.hasRealOcrSceneData ? (
                 <>
                   <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
@@ -2974,6 +3257,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                     Ramki słów i linii na tej scenie pochodzą z realnego zrzutu Canvas PNG przepuszczonego przez silnik{' '}
                     <code className="font-mono font-bold">{inspectorOcrId}</code>.
                   </span>
+                  {inspectorEvaluation.usesRustLayoutGeometry && (
+                    <span
+                      data-testid="rust-layout-geometry-badge"
+                      className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35"
+                    >
+                      Geometria z Rust layout_engine.rs
+                    </span>
+                  )}
                 </>
               ) : (
                 <>
@@ -3292,11 +3583,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             </div>
           </div>
 
-          {/* Active Hardware & Execution Profile Banner */}
+          {/* Active Hardware & Execution Profile Banner + Realism Mode Toggle */}
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-2 font-bold text-[var(--fg-heading)]">
+            <div className="flex items-center gap-2 font-bold text-[var(--fg-heading)] flex-wrap">
               <Cpu size={14} className="text-[var(--accent)]" />
               <span>Profil Wykonania Sprzętowego Visiglot (z Ustawień):</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
+                Schema: {BENCHMARK_SCHEMA_VERSION}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
               <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
@@ -3308,9 +3602,33 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
                 PP-DocLayout: {(settings.ocr.pp_doclayout_device || 'cpu').toUpperCase()}
               </span>
-              <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-                Język OCR: scene-aware (auto/eng)
-              </span>
+              <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 font-sans">
+                <button
+                  type="button"
+                  data-testid="realism-mode-clean"
+                  onClick={() => setRealismLevel('clean')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                    realismLevel === 'clean'
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  Czysty PNG
+                </button>
+                <button
+                  type="button"
+                  data-testid="realism-mode-compressed"
+                  onClick={() => setRealismLevel('compressed_hud')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                    realismLevel === 'compressed_hud'
+                      ? 'bg-amber-500 text-black'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                  title="Dodaje makrobloki, przeplot HUD, halację i lekki szum jak na prawdziwym zrzucie z gry"
+                >
+                  Realistyczny HUD (Kompresja + Szum)
+                </button>
+              </div>
             </div>
           </div>
 
@@ -3481,7 +3799,39 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                         </div>
                       </td>
                       <td className="py-2.5 px-2 select-text text-[var(--fg)] font-medium">
-                        {ev.outputText}
+                        <div className="flex flex-col gap-1">
+                          <span>{ev.outputText}</span>
+                          {((ev.chattyPenalty ?? 0) > 0 ||
+                            (ev.untranslatedPenalty ?? 0) > 0 ||
+                            (ev.matchedReference &&
+                              ev.matchedReference !== selectedCorpusSample.referenceTranslation)) && (
+                            <div className="flex flex-wrap items-center gap-1 text-[9.5px] font-mono">
+                              {(ev.chattyPenalty ?? 0) > 0 && (
+                                <span className="px-1.5 py-0.2 rounded bg-red-500/15 text-red-400 border border-red-500/30 font-bold">
+                                  Gadatliwy LLM (-{ev.chattyPenalty} pkt)
+                                </span>
+                              )}
+                              {(ev.untranslatedPenalty ?? 0) > 0 && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
+                                  Nieprzetłumaczone (-{ev.untranslatedPenalty} pkt
+                                  {typeof ev.cjkLeakPct === 'number' && ev.cjkLeakPct > 0
+                                    ? `, CJK ${ev.cjkLeakPct}%`
+                                    : ''}
+                                  )
+                                </span>
+                              )}
+                              {ev.matchedReference &&
+                                ev.matchedReference !== selectedCorpusSample.referenceTranslation && (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                                    title={`Dopasowano do alternatywnej referencji: ${ev.matchedReference}`}
+                                  >
+                                    Multi-Ref
+                                  </span>
+                                )}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-2">
                         <span
@@ -3754,6 +4104,286 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       {chunkBenchResult.evaluation.alignmentError}
                     </span>
                   )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3 & 4. Translator Burst 5x Stress Lab & Real User Screenshot Upload Lab */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* 3. Burst 5x Translator Stress Tester */}
+            <div
+              data-testid="burst-stress-lab"
+              className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <Activity size={16} className="text-[var(--accent)]" />
+                  <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    Test Przeciążeniowy Burst 5× (Rate-Limit &amp; Degradacja P95)
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                  HTTP 429 • burst P95
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Silnik tłumacza do testu Burst 5x"
+                  value={burstTranslatorId}
+                  onChange={(e) => setBurstTranslatorId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11.5px] font-semibold text-[var(--fg-heading)] flex-1 min-w-[180px]"
+                >
+                  {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
+                    <option key={tr.id} value={tr.id}>
+                      {tr.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  data-testid="run-burst-stress-btn"
+                  disabled={Boolean(testingEngineId) || isBatchRunning}
+                  onClick={() => handleRunBurstStressTest(burstTranslatorId)}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Zap size={13} />
+                  <span>Uruchom Burst 5×</span>
+                </button>
+              </div>
+
+              {(() => {
+                const activeBurst =
+                  (burstReport && burstReport.translatorId === burstTranslatorId
+                    ? burstReport
+                    : null) ||
+                  TRANSLATOR_ENGINE_BENCHMARKS.find((t) => t.id === burstTranslatorId)
+                    ?.burstStressReport;
+                if (!activeBurst) {
+                  return (
+                    <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
+                      Wysyła serię 5 szybkich zapytań jedno po drugim (jak podczas szybkiego przewijania napisów lub dialogu w grze), mierząc spadek opóźnienia P95 i odporność na limit zapytań HTTP 429.
+                    </p>
+                  );
+                }
+                return (
+                  <div
+                    data-testid="burst-stress-result"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]"
+                  >
+                    <div className="p-2 rounded-lg bg-[var(--control-bg)]/70 border border-[var(--border)]">
+                      <div className="text-[9.5px] text-[var(--fg-dim)]">Sukces Burst</div>
+                      <div className="font-bold text-emerald-400">
+                        {activeBurst.burstSuccessRatePct}%
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[var(--control-bg)]/70 border border-[var(--border)]">
+                      <div className="text-[9.5px] text-[var(--fg-dim)]">Bazowy &rarr; P95</div>
+                      <div className="font-bold text-[var(--fg-heading)]">
+                        {activeBurst.baselineMs} &rarr; {activeBurst.burstP95Ms} ms
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[var(--control-bg)]/70 border border-[var(--border)]">
+                      <div className="text-[9.5px] text-[var(--fg-dim)]">Degradacja / 429</div>
+                      <div
+                        className={`font-bold ${
+                          activeBurst.rateLimitedCount > 0 ? 'text-red-400' : 'text-sky-400'
+                        }`}
+                      >
+                        {activeBurst.degradationRatio}x ({activeBurst.rateLimitedCount}×429)
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[var(--control-bg)]/70 border border-[var(--border)]">
+                      <div className="text-[9.5px] text-[var(--fg-dim)]">Ocena Burst</div>
+                      <div className="font-bold text-[var(--accent)]">
+                        {activeBurst.burstScore}/100
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* 4. Real Screenshot Upload / Clipboard OCR Lab */}
+            <div
+              data-testid="custom-screenshot-lab"
+              onPaste={(ev) => {
+                const items = ev.clipboardData?.items;
+                if (!items) return;
+                for (let i = 0; i < items.length; i++) {
+                  if (items[i].type.startsWith('image/')) {
+                    const blob = items[i].getAsFile();
+                    if (blob) {
+                      ev.preventDefault();
+                      handleCustomScreenshotFile(blob);
+                      break;
+                    }
+                  }
+                }
+              }}
+              className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <ImageIcon size={16} className="text-[var(--accent)]" />
+                  <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    Test na Twoim Prawdziwym Zrzucie Ekranu (Upload / Schowek)
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                  Ctrl+V • PNG/WebP/JPG
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer">
+                  <Upload size={13} />
+                  <span>Wybierz plik zrzutu</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    data-testid="custom-screenshot-file-input"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleCustomScreenshotFile(file);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  data-testid="custom-screenshot-paste-btn"
+                  onClick={async () => {
+                    try {
+                      if (!navigator.clipboard?.read) {
+                        onShowToast?.('Wklej obraz skrótem Ctrl+V bezpośrednio na tę kartę.', 'info');
+                        return;
+                      }
+                      const clipItems = await navigator.clipboard.read();
+                      for (const item of clipItems) {
+                        const imgType = item.types.find((tp) => tp.startsWith('image/'));
+                        if (imgType) {
+                          const blob = await item.getType(imgType);
+                          await handleCustomScreenshotFile(blob);
+                          return;
+                        }
+                      }
+                      onShowToast?.('Schowek nie zawiera obrazu (skopiuj fragment ekranu lub PrintScreen).', 'info');
+                    } catch {
+                      onShowToast?.('Kliknij tę kartę i naciśnij Ctrl+V, aby wkleić obraz ze schowka.', 'info');
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ClipboardPaste size={13} />
+                  <span>Wklej ze Schowka</span>
+                </button>
+
+                <select
+                  aria-label="Silnik OCR dla własnego zrzutu"
+                  value={customShotOcrId}
+                  onChange={(e) => setCustomShotOcrId(e.target.value)}
+                  className="px-2 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-heading)]"
+                >
+                  {OCR_ENGINE_BENCHMARKS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Język własnego zrzutu"
+                  value={customShotLang}
+                  onChange={(e) => setCustomShotLang(e.target.value)}
+                  className="px-2 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-mono font-semibold text-[var(--fg-heading)]"
+                >
+                  <option value="auto">auto</option>
+                  <option value="en">en</option>
+                  <option value="ja">ja</option>
+                  <option value="zh">zh</option>
+                  <option value="ko">ko</option>
+                  <option value="de">de</option>
+                  <option value="fr">fr</option>
+                  <option value="ru">ru</option>
+                  <option value="uk">uk</option>
+                  <option value="ar">ar</option>
+                </select>
+
+                <button
+                  type="button"
+                  data-testid="run-custom-screenshot-btn"
+                  disabled={!customShotBase64 || Boolean(testingEngineId) || isBatchRunning}
+                  onClick={handleRunCustomScreenshotOcr}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Play size={13} />
+                  <span>Uruchom OCR na Zrzucie</span>
+                </button>
+              </div>
+
+              <input
+                type="text"
+                value={customShotGroundTruth}
+                onChange={(e) => setCustomShotGroundTruth(e.target.value)}
+                placeholder="Opcjonalny wzorzec tekstu (Ground Truth) do obliczenia dokładności 100-CER..."
+                aria-label="Opcjonalny tekst wzorcowy Ground Truth"
+                className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+              />
+
+              {customShotPreview ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
+                  <div className="p-2 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)] flex flex-col gap-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-[var(--fg-dim)]">
+                      <span>Podgląd zrzutu</span>
+                      {customShotDims && (
+                        <span>
+                          {customShotDims.width}×{customShotDims.height}px
+                        </span>
+                      )}
+                    </div>
+                    <img
+                      src={customShotPreview}
+                      alt="Podgląd wgranego zrzutu ekranu"
+                      className="w-full max-h-[140px] object-contain rounded border border-[var(--border)]/60 bg-black/30"
+                    />
+                  </div>
+                  <div className="p-2 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)] flex flex-col gap-1.5 min-h-[120px]">
+                    {customShotResult ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
+                            {customShotResult.durationMs} ms
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)]">
+                            Linii: {customShotResult.linesCount}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                            Rust Inpaint: {customShotResult.rustInpaintCount}
+                          </span>
+                          {customShotResult.cerAccuracyPct !== null && (
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-bold">
+                              100-CER: {customShotResult.cerAccuracyPct}%
+                            </span>
+                          )}
+                        </div>
+                        <pre className="font-mono text-[10.5px] text-[var(--fg-heading)] whitespace-pre-wrap break-words max-h-[100px] overflow-y-auto">
+                          {customShotResult.cleanedText || customShotResult.recognizedText || '(brak tekstu)'}
+                        </pre>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-[var(--fg-dim)] my-auto">
+                        Obraz gotowy ({customShotDims?.width}×{customShotDims?.height}px). Kliknij &bdquo;Uruchom OCR na Zrzucie&rdquo;, aby zmierzyć czas, wykryte linie i ramki Rust layout_engine.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
+                  Wgraj prawdziwy zrzut ekranu z gry, mangi lub aplikacji (PNG/WebP/JPG) albo wklej ze schowka (Ctrl+V), aby przetestować wybrany silnik OCR poza syntetycznymi scenami.
                 </div>
               )}
             </div>
