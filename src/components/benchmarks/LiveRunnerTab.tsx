@@ -17,6 +17,8 @@ import {
   Play,
   Scale,
   ShieldAlert,
+  Sparkles,
+  Square,
   Subtitles,
   Swords,
   Trophy,
@@ -57,6 +59,7 @@ import {
   type TranslationBenchmarkSample,
   type TranslationSampleEvaluation,
 } from '../../services/benchmarkEngine';
+import type { MissingBenchmarksSummary } from './benchmarkPresentation';
 
 type LabGroup = 'all' | 'corpus' | 'hud' | 'subtitles' | 'regression';
 
@@ -72,6 +75,9 @@ export interface LiveRunnerTabProps {
   testingEngineId: string | null;
   isBatchRunning: boolean;
   liveSummary: LiveBenchmarkRunSummary | null;
+  missingSummary: MissingBenchmarksSummary;
+  onFillAllMissingBenchmarks: (includePending: boolean) => void;
+  onCancelBatch: () => void;
   onBatchTestPendingOnPc: () => void;
   onExportJson: () => void;
   onImportJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -186,6 +192,9 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   testingEngineId,
   isBatchRunning,
   liveSummary,
+  missingSummary,
+  onFillAllMissingBenchmarks,
+  onCancelBatch,
   onBatchTestPendingOnPc,
   onExportJson,
   onImportJson,
@@ -266,9 +275,14 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   const { t } = useTranslation();
   const [showAdvancedLabs, setShowAdvancedLabs] = useState<boolean>(false);
   const [activeLabGroup, setActiveLabGroup] = useState<LabGroup>('all');
+  const [includePendingInMissing, setIncludePendingInMissing] = useState<boolean>(false);
 
   const showGroup = (group: Exclude<LabGroup, 'all'>) =>
     activeLabGroup === 'all' || activeLabGroup === group;
+
+  const missingActionCount =
+    missingSummary.totalMissingQuickItems +
+    (includePendingInMissing ? missingSummary.totalPendingEngines : 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -321,6 +335,112 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
               className="hidden"
             />
           </label>
+        </div>
+      </div>
+
+      {/* PRIMARY ZONE 1B: One-Click Fill Missing Benchmarks */}
+      <div
+        data-testid="missing-benchmarks-panel"
+        className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
+      >
+        <div className="flex flex-col gap-2 min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-[var(--accent)] shrink-0" />
+            <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
+              {t('benchmarks.fillMissingTitle', {
+                defaultValue: 'Uzupełnij brakujące pomiary i nowe testy',
+              })}
+            </h3>
+          </div>
+          <p className="text-[11.5px] text-[var(--fg-dim)] leading-snug">
+            {t('benchmarks.fillMissingSubtitle', {
+              defaultValue:
+                'Uruchamia wyłącznie brakujące sceny Real-World PNG, Puste Klatki FP, Tategaki/SFX, brakujące próbki tłumaczy oraz testy stabilności klatek bez powtarzania gotowych testów.',
+            })}
+          </p>
+
+          {missingSummary.totalMissingQuickItems === 0 &&
+          missingSummary.totalPendingEngines === 0 ? (
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+              <CheckCircle2 size={14} />
+              <span>
+                {t('benchmarks.allBenchmarksComplete', {
+                  defaultValue:
+                    'Komplet pomiarów — wszystkie sceny, pakiety i próbki są uzupełnione!',
+                })}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums">
+              <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
+                Sceny OCR: <strong className="text-[var(--accent)]">{missingSummary.totalMissingOcrScenes}</strong>{' '}
+                ({missingSummary.testedOcrWithMissingScenes.length} siln.)
+              </span>
+              <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
+                Próbki tłumaczy: <strong className="text-sky-400">{missingSummary.totalMissingTranslatorSamples}</strong>{' '}
+                ({missingSummary.testedTranslatorsWithMissingSamples.length} siln.)
+              </span>
+              <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
+                Test stabilności: <strong className="text-amber-400">{missingSummary.testedOcrWithoutStabilityIds.length}</strong> OCR
+              </span>
+              {missingSummary.totalPendingEngines > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
+                  Oczekujące silniki: <strong>{missingSummary.totalPendingEngines}</strong>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 lg:shrink-0">
+          {missingSummary.totalPendingEngines > 0 && (
+            <label className="inline-flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                data-testid="include-pending-toggle"
+                checked={includePendingInMissing}
+                disabled={isBatchRunning || Boolean(testingEngineId)}
+                onChange={(e) => setIncludePendingInMissing(e.target.checked)}
+                className="accent-[var(--accent)] cursor-pointer"
+              />
+              <span className="tabular-nums">
+                {t('benchmarks.fillMissingIncludePending', {
+                  count: missingSummary.totalPendingEngines,
+                  defaultValue: `Dołącz nieprzetestowane silniki (${missingSummary.totalPendingEngines})`,
+                })}
+              </span>
+            </label>
+          )}
+
+          <div className="flex items-center gap-2">
+            {isBatchRunning && (
+              <button
+                type="button"
+                data-testid="stop-batch-btn"
+                onClick={onCancelBatch}
+                className="px-3.5 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 font-bold text-[12px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Square size={13} />
+                <span>{t('benchmarks.stopBatchBtn', { defaultValue: 'Zatrzymaj' })}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="fill-missing-benchmarks-btn"
+              disabled={isBatchRunning || Boolean(testingEngineId) || missingActionCount === 0}
+              onClick={() => onFillAllMissingBenchmarks(includePendingInMissing)}
+              className="px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[12px] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap tabular-nums"
+            >
+              <Play size={14} />
+              <span>
+                {t('benchmarks.fillMissingBtn', {
+                  count: missingActionCount,
+                  defaultValue: `Uzupełnij brakujące (${missingActionCount})`,
+                })}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 

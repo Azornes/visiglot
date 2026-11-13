@@ -669,6 +669,13 @@
     "pendingSectionTitle": "Engines zum Testen oder Konfigurieren ({{count}})",
     "showList": "Liste anzeigen",
     "hideList": "Liste ausblenden",
+    "fillMissingTitle": "Fehlende Benchmark-Messungen ergänzen",
+    "fillMissingSubtitle": "Führt nur fehlende Real-World-PNGs, Leerbild-FPs, Tategaki/SFX, fehlende Übersetzer-Proben und Bildstabilitätstests aus, ohne fertige Messungen zu wiederholen.",
+    "fillMissingBtn": "Fehlende ergänzen ({{count}})",
+    "fillMissingIncludePending": "Ungetestete Engines einbeziehen ({{count}})",
+    "stopBatchBtn": "Stopp",
+    "allBenchmarksComplete": "Alle Messungen vollständig — alle Szenen und Korpusproben sind aktuell!",
+    "fillMissingScenesBtn": "Fehlende ({{count}})",
     "verdict": {
       "speedUnknown": "Nicht gemessen",
       "speedInstant": "Blitzschnell",

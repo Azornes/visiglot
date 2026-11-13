@@ -669,6 +669,13 @@
     "pendingSectionTitle": "Silniki do przetestowania lub wymagające konfiguracji ({{count}})",
     "showList": "Rozwiń listę",
     "hideList": "Zwiń listę",
+    "fillMissingTitle": "Uzupełnij brakujące pomiary i nowe testy",
+    "fillMissingSubtitle": "Uruchamia wyłącznie brakujące sceny Real-World PNG, Puste Klatki FP, Tategaki/SFX, brakujące próbki tłumaczy oraz testy stabilności klatek bez powtarzania gotowych testów.",
+    "fillMissingBtn": "Uzupełnij brakujące ({{count}})",
+    "fillMissingIncludePending": "Dołącz nieprzetestowane silniki ({{count}})",
+    "stopBatchBtn": "Zatrzymaj",
+    "allBenchmarksComplete": "Komplet pomiarów — wszystkie sceny, pakiety i próbki są uzupełnione!",
+    "fillMissingScenesBtn": "Brakujące ({{count}})",
     "verdict": {
       "speedUnknown": "Brak pomiaru",
       "speedInstant": "Błyskawiczny",

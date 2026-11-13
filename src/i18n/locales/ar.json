@@ -669,6 +669,13 @@
     "pendingSectionTitle": "محركات بانتظار الاختبار أو الإعداد ({{count}})",
     "showList": "عرض القائمة",
     "hideList": "إخفاء القائمة",
+    "fillMissingTitle": "استكمال القياسات المفقودة والاختبارات الجديدة",
+    "fillMissingSubtitle": "يشغل فقط مشاهد Real-World PNG والإطارات الفارغة المفقودة وعينات المترجمين الناقصة واختبار الثبات دون إعادة تشغيل المكتمل.",
+    "fillMissingBtn": "استكمال المفقود ({{count}})",
+    "fillMissingIncludePending": "تضمين المحركات غير المختبرة ({{count}})",
+    "stopBatchBtn": "إيقاف",
+    "allBenchmarksComplete": "اكتملت جميع القياسات — كافة المشاهد والعينات محدّثة!",
+    "fillMissingScenesBtn": "المفقودة ({{count}})",
     "verdict": {
       "speedUnknown": "غير مقاس",
       "speedInstant": "فوري",

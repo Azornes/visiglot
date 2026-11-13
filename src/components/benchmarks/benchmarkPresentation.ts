@@ -262,3 +262,186 @@ export function getScoreTextClass(score: number): string {
   if (score >= 55) return 'text-amber-400';
   return 'text-red-400';
 }
+
+export interface MeasuredSceneStatusMap {
+  [sceneId: string]: { success?: boolean } | undefined;
+}
+
+export interface MeasuredTranslatorSampleEntry {
+  success: boolean;
+  translatedText: string;
+  durationMs: number;
+  error?: string;
+}
+
+export interface MissingOcrGapEntry {
+  id: string;
+  name: string;
+  missingSceneIds: string[];
+  missingCoreCount: number;
+  missingRealWorldCount: number;
+  missingEmptyFrameCount: number;
+  missingExtendedCount: number;
+}
+
+export interface MissingTranslatorGapEntry {
+  id: string;
+  name: string;
+  missingSampleKeys: string[];
+}
+
+export interface MissingBenchmarksSummary {
+  testedOcrWithMissingScenes: MissingOcrGapEntry[];
+  totalMissingOcrScenes: number;
+  testedOcrWithoutStabilityIds: string[];
+  testedTranslatorsWithMissingSamples: MissingTranslatorGapEntry[];
+  totalMissingTranslatorSamples: number;
+  pendingOcrIds: string[];
+  pendingTranslatorIds: string[];
+  totalMissingQuickItems: number;
+  totalPendingEngines: number;
+}
+
+export function computeMissingBenchmarksSummary(params: {
+  ocrEngines: ReadonlyArray<{ id: string; name: string; tested: boolean }>;
+  translatorEngines: ReadonlyArray<{ id: string; name: string; tested: boolean }>;
+  recordedOcr: Record<
+    string,
+    { scenes?: MeasuredSceneStatusMap; stabilityReport?: unknown } | undefined
+  >;
+  recordedTranslators: Record<
+    string,
+    { samples?: Record<string, { success?: boolean } | undefined> } | undefined
+  >;
+  allSceneIds: readonly string[];
+  coreSceneIds: readonly string[];
+  realWorldSceneIds: readonly string[];
+  emptyFrameSceneIds: readonly string[];
+  corpusSampleKeys: readonly string[];
+}): MissingBenchmarksSummary {
+  const coreSet = new Set(params.coreSceneIds);
+  const rwSet = new Set(params.realWorldSceneIds);
+  const emptySet = new Set(params.emptyFrameSceneIds);
+
+  const testedOcrWithMissingScenes: MissingOcrGapEntry[] = [];
+  const testedOcrWithoutStabilityIds: string[] = [];
+  const pendingOcrIds: string[] = [];
+  let totalMissingOcrScenes = 0;
+
+  for (const ocr of params.ocrEngines) {
+    if (!ocr.tested) {
+      pendingOcrIds.push(ocr.id);
+      continue;
+    }
+    const raw = params.recordedOcr[ocr.id];
+    const scenes = raw?.scenes || {};
+    const missingSceneIds = params.allSceneIds.filter((sid) => !scenes[sid]?.success);
+    if (missingSceneIds.length > 0) {
+      let missingCoreCount = 0;
+      let missingRealWorldCount = 0;
+      let missingEmptyFrameCount = 0;
+      let missingExtendedCount = 0;
+      for (const sid of missingSceneIds) {
+        if (coreSet.has(sid)) missingCoreCount++;
+        else if (rwSet.has(sid)) missingRealWorldCount++;
+        else if (emptySet.has(sid)) missingEmptyFrameCount++;
+        else missingExtendedCount++;
+      }
+      testedOcrWithMissingScenes.push({
+        id: ocr.id,
+        name: ocr.name,
+        missingSceneIds,
+        missingCoreCount,
+        missingRealWorldCount,
+        missingEmptyFrameCount,
+        missingExtendedCount,
+      });
+      totalMissingOcrScenes += missingSceneIds.length;
+    }
+    if (!raw?.stabilityReport) {
+      testedOcrWithoutStabilityIds.push(ocr.id);
+    }
+  }
+
+  const testedTranslatorsWithMissingSamples: MissingTranslatorGapEntry[] = [];
+  const pendingTranslatorIds: string[] = [];
+  let totalMissingTranslatorSamples = 0;
+
+  for (const tr of params.translatorEngines) {
+    if (!tr.tested) {
+      pendingTranslatorIds.push(tr.id);
+      continue;
+    }
+    const raw = params.recordedTranslators[tr.id];
+    const samples = raw?.samples || {};
+    const missingSampleKeys = params.corpusSampleKeys.filter((k) => !samples[k]?.success);
+    if (missingSampleKeys.length > 0) {
+      testedTranslatorsWithMissingSamples.push({
+        id: tr.id,
+        name: tr.name,
+        missingSampleKeys,
+      });
+      totalMissingTranslatorSamples += missingSampleKeys.length;
+    }
+  }
+
+  return {
+    testedOcrWithMissingScenes,
+    totalMissingOcrScenes,
+    testedOcrWithoutStabilityIds,
+    testedTranslatorsWithMissingSamples,
+    totalMissingTranslatorSamples,
+    pendingOcrIds,
+    pendingTranslatorIds,
+    totalMissingQuickItems:
+      totalMissingOcrScenes +
+      totalMissingTranslatorSamples +
+      testedOcrWithoutStabilityIds.length,
+    totalPendingEngines: pendingOcrIds.length + pendingTranslatorIds.length,
+  };
+}
+
+export function mergeTranslatorSampleMaps(
+  existingSamples: Record<string, MeasuredTranslatorSampleEntry> | undefined,
+  newSamples: Record<string, MeasuredTranslatorSampleEntry>
+): {
+  samples: Record<string, MeasuredTranslatorSampleEntry>;
+  successCount: number;
+  avgLatencyMs: number | null;
+  p95LatencyMs: number | null;
+} {
+  const merged: Record<string, MeasuredTranslatorSampleEntry> = {
+    ...(existingSamples || {}),
+  };
+  for (const [key, entry] of Object.entries(newSamples)) {
+    const prev = merged[key];
+    // Preserve prior successful sample if a partial re-probe failed transiently
+    if (prev?.success && !entry.success) continue;
+    merged[key] = entry;
+  }
+
+  const succeededLatencies: number[] = [];
+  let successCount = 0;
+  for (const entry of Object.values(merged)) {
+    if (entry.success) {
+      successCount++;
+      if (entry.durationMs > 0) {
+        succeededLatencies.push(entry.durationMs);
+      }
+    }
+  }
+  succeededLatencies.sort((a, b) => a - b);
+  const avgLatencyMs =
+    succeededLatencies.length > 0
+      ? Math.round(succeededLatencies.reduce((a, b) => a + b, 0) / succeededLatencies.length)
+      : null;
+  const p95LatencyMs =
+    succeededLatencies.length > 0
+      ? succeededLatencies[
+          Math.min(succeededLatencies.length - 1, Math.floor(succeededLatencies.length * 0.95))
+        ]
+      : null;
+
+  return { samples: merged, successCount, avgLatencyMs, p95LatencyMs };
+}
+
