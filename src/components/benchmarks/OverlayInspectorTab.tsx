@@ -316,8 +316,16 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             )}
             <span className="text-[11px] font-semibold truncate text-[var(--fg-heading)]">
               {inspectorEvaluation.hasRealOcrSceneData
-                ? 'Realny skan aktywny'
-                : 'Scena oczekuje'}
+                ? inspectorEvaluation.hasRealOcrBoundingBoxes === false
+                  ? t('benchmarks.realTextOnlyScanActive', {
+                      defaultValue: 'Realny skan (tylko tekst)',
+                    })
+                  : t('benchmarks.realScanActive', {
+                      defaultValue: 'Realny skan aktywny',
+                    })
+                : t('benchmarks.scenePending', {
+                    defaultValue: 'Scena oczekuje',
+                  })}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

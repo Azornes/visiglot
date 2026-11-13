@@ -435,11 +435,37 @@ test('multi-reference chrF++, LLM chatty/leakage penalties, Rust inpaint_bounds,
   assert.equal(ppFull.testedScenesCount, 12);
   assert.equal(ppFull.profileConsistency?.hasWarning, false);
 
-  const ocrPartial = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'ocr_space')!;
-  assert.equal(ocrPartial.tested, true);
-  assert.equal(ocrPartial.testedScenesCount, 6);
-  assert.equal(ocrPartial.profileConsistency?.hasWarning, true);
-  assert.equal(ocrPartial.profileConsistency?.missingCount, 6);
+  const ocrCompleted = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'ocr_space')!;
+  assert.equal(ocrCompleted.tested, true);
+  assert.equal(ocrCompleted.testedScenesCount, 12);
+  assert.equal(ocrCompleted.profileConsistency?.hasWarning, false);
+
+  // Simulated partial 6/12 OCR engine still raises missingCount=6 consistency warning
+  const partialScenes: Record<string, any> = {};
+  VISUAL_BENCHMARK_SCENES.slice(0, 6).forEach((sc) => {
+    partialScenes[sc.id] = {
+      success: true,
+      durationMs: 250,
+      recognizedText: sc.blocks.map((b) => b.sourceText).join('\n'),
+      lines: [],
+    };
+  });
+  saveUserMeasuredOcrEngine({
+    id: 'baidu',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    datasetVersion: '2026.11.v2',
+    successCount: 6,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: 250,
+    p95LatencyMs: 250,
+    errorReason: null,
+    scenes: partialScenes,
+  });
+  const baiduPartial = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'baidu')!;
+  assert.equal(baiduPartial.profileConsistency?.hasWarning, true);
+  assert.equal(baiduPartial.profileConsistency?.missingCount, 6);
 
   // Rust inpaint_bounds & safe_bounds from ocrImageStructured propagate through evaluateOverlayAndGhosting
   const menuScene = VISUAL_BENCHMARK_SCENES[0];
@@ -558,6 +584,40 @@ test('layout detector role exclusion, placeholder preservation, and specialized 
     93
   );
   assert.equal(hydrateUserMeasuredBenchmarksFromJson(exportedJson), true);
+});
+
+test('text-only OCR engines (lines=[], recognizedText non-empty) mark hasRealOcrSceneData=true without boxes and compute real CER', () => {
+  const menuScene = VISUAL_BENCHMARK_SCENES[0];
+  saveUserMeasuredOcrEngine({
+    id: 'tesseract',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 1,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: 600,
+    p95LatencyMs: 600,
+    errorReason: null,
+    scenes: {
+      [menuScene.id]: {
+        success: true,
+        durationMs: 600,
+        recognizedText: 'CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN',
+        lines: [],
+      },
+    },
+  });
+
+  const evalTesseract = evaluateOverlayAndGhosting(menuScene, 'tesseract', 'GoogleFree', 0);
+  assert.equal(evalTesseract.hasRealOcrSceneData, true);
+  assert.equal(evalTesseract.hasRealOcrBoundingBoxes, false);
+  assert.equal(evalTesseract.avgBboxIoUPct, 0);
+  assert.equal(evalTesseract.blocks[0].recognizedText, 'CHRONICLES OF AETHERIA');
+  assert.equal(evalTesseract.blocks[0].isRealOcrMeasurement, true);
+  // Blocks absent from recognizedText should report real missing CER instead of faked 0%
+  const lastBlock = evalTesseract.blocks[evalTesseract.blocks.length - 1];
+  assert.equal(lastBlock.recognizedText, '');
+  assert.ok(lastBlock.cerPct >= 90);
 });
 
 

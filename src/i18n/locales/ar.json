@@ -676,6 +676,9 @@
     "stopBatchBtn": "إيقاف",
     "allBenchmarksComplete": "اكتملت جميع القياسات — كافة المشاهد والعينات محدّثة!",
     "fillMissingScenesBtn": "المفقودة ({{count}})",
+    "realScanActive": "الفحص الحقيقي نشط",
+    "realTextOnlyScanActive": "فحص حقيقي (نص فقط)",
+    "scenePending": "المشهد قيد الانتظار",
     "verdict": {
       "speedUnknown": "غير مقاس",
       "speedInstant": "فوري",
