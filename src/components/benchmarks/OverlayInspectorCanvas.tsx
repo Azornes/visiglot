@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
+import { drawEmptyFrameProceduralChrome } from '../../services/sceneCanvasRenderer';
 import type {
   BlockOverlayEvaluation,
   VisualBenchmarkScene,
@@ -42,6 +43,27 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   onSelectBlock,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
+  const [loadedAssetRev, setLoadedAssetRev] = useState(0);
+
+  useEffect(() => {
+    const assetUrl = scene.assetUrl;
+    if (!assetUrl || imageCacheRef.current[assetUrl] || typeof Image === 'undefined') {
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      imageCacheRef.current[assetUrl] = img;
+      setLoadedAssetRev((r) => r + 1);
+    };
+    img.src = assetUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [scene.assetUrl]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -61,15 +83,24 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // 1. Draw Scene Background (I_clean)
-    const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, scene.primaryBgHex);
-    grad.addColorStop(1, scene.secondaryBgHex);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    const loadedAssetImg = scene.assetUrl ? imageCacheRef.current[scene.assetUrl] : undefined;
 
-    // Draw scene-specific structural decorations (buttons, cards, screentone, code gutter, etc.)
-    if (scene.backgroundKind === '3d_game_banner') {
+    if (loadedAssetImg) {
+      ctx.drawImage(loadedAssetImg, 0, 0, w, h);
+    } else {
+      // 1. Draw Scene Background (I_clean)
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, scene.primaryBgHex);
+      grad.addColorStop(1, scene.secondaryBgHex);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      if (scene.isEmptyFrame && scene.blocks.length === 0) {
+        drawEmptyFrameProceduralChrome(ctx, scene, w, h);
+      }
+
+      // Draw scene-specific structural decorations (buttons, cards, screentone, code gutter, etc.)
+      if (!scene.isEmptyFrame && scene.backgroundKind === '3d_game_banner') {
       // Decorative fantasy banner & button frames
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
       ctx.lineWidth = 2;
@@ -220,12 +251,28 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       linesY.forEach((ly, idx) => {
         ctx.fillText(String(idx + 10), 20, ly);
       });
-    } else if (scene.backgroundKind === 'low_contrast_noisy') {
+    } else if (!scene.isEmptyFrame && scene.backgroundKind === 'low_contrast_noisy') {
       // Subtle diagonal noise bands
       ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
       for (let i = 0; i < w; i += 24) {
         ctx.fillRect(i, 0, 12, h);
       }
+    }
+    } // end procedural fallback when !loadedAssetImg
+
+    if (scene.isEmptyFrame && scene.blocks.length === 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(14, h - 38, 354, 24, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('TEST ANTY-HALUCYNACJI: 0 ZNAKÓW TEKSTU NA SCENIE', 24, h - 22);
+      ctx.restore();
     }
 
     // Helper to draw original source text for a block (simulating I_text)
@@ -277,12 +324,16 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       if (!ev) continue;
 
       if (layerMode === 'original_source') {
-        drawOriginalBlockText(i, 1.0);
+        if (!loadedAssetImg) {
+          drawOriginalBlockText(i, 1.0);
+        }
         continue;
       }
 
-      // First draw the original source text on the canvas (so any un-inpainted edge or shadow naturally bleeds through!)
-      drawOriginalBlockText(i, 1.0);
+      // First draw the original source text on the canvas (unless raster PNG already contains authentic glyphs)
+      if (!loadedAssetImg) {
+        drawOriginalBlockText(i, 1.0);
+      }
 
       // Next, apply Visiglot's real pixel-exact Onion-Peel per-letter Inpainting inside `ev.inpaintBounds`
       const rx = Math.max(0, Math.min(w - 1, Math.round(ev.inpaintBounds.x)));
@@ -444,7 +495,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     }
 
     ctx.restore();
-  }, [scene, evaluation, layerMode, selectedBlockId]);
+  }, [scene, evaluation, layerMode, selectedBlockId, loadedAssetRev]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
