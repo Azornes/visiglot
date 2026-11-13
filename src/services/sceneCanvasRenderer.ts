@@ -158,11 +158,15 @@ export function renderSceneSourceToCanvas(
       ctx.fill();
       ctx.stroke();
     } else if (scene.backgroundKind === 'manga_screentone') {
-      ctx.fillStyle = isCompressedHud ? '#f7f7f2' : '#ffffff';
-      ctx.strokeStyle = '#18181b';
+      const isDarkNarration =
+        gt.bgColor.toLowerCase() === '#18181b' ||
+        gt.id.includes('narration') ||
+        gt.id.includes('narrator');
+      ctx.fillStyle = isDarkNarration ? gt.bgColor : isCompressedHud ? '#f7f7f2' : '#ffffff';
+      ctx.strokeStyle = isDarkNarration ? '#fbbf24' : '#18181b';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(gt.safeBounds.x, gt.safeBounds.y, gt.safeBounds.w, gt.safeBounds.h, 16);
+      ctx.roundRect(gt.safeBounds.x, gt.safeBounds.y, gt.safeBounds.w, gt.safeBounds.h, isDarkNarration ? 6 : 16);
       ctx.fill();
       ctx.stroke();
     } else if (scene.backgroundKind === 'visual_novel_hud') {
@@ -175,34 +179,77 @@ export function renderSceneSourceToCanvas(
       ctx.stroke();
     }
 
-    // Draw original source text inside tightBounds
+    // Apply optional SFX rotation around block center
+    const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
+    if (angleRad !== 0) {
+      const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
+      const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate(angleRad);
+      ctx.translate(-cx, -cy);
+    }
+
     const fontWeight = gt.isBold ? '700' : '500';
     ctx.font = `${fontWeight} ${gt.fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.textBaseline = 'middle';
 
-    const align = gt.alignment || 'left';
-    ctx.textAlign = align;
-    const tx =
-      align === 'center'
-        ? gt.tightBounds.x + gt.tightBounds.w / 2
-        : align === 'right'
-          ? gt.tightBounds.x + gt.tightBounds.w
-          : gt.tightBounds.x;
+    if (gt.writingMode === 'vertical-rl') {
+      // Draw vertical columns right-to-left, characters stacked top-to-bottom
+      const cols = gt.sourceText.split('\n');
+      const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      cols.forEach((colStr, colIdx) => {
+        const chars = Array.from(colStr.trim());
+        const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
+        const charStep = Math.min(
+          gt.fontSize + 3,
+          (gt.tightBounds.h - 4) / Math.max(1, chars.length)
+        );
+        const totalColH = charStep * chars.length;
+        const startY = gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - totalColH) / 2);
+        chars.forEach((ch, chIdx) => {
+          const cy = startY + chIdx * charStep;
+          if (gt.hasDropShadow || gt.strokeColor) {
+            ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.72)';
+            ctx.fillText(ch, cx + 1.5, cy + 1.5);
+          }
+          ctx.fillStyle = gt.textColor;
+          ctx.fillText(ch, cx, cy);
+        });
+      });
+    } else {
+      // Draw standard horizontal original source text inside tightBounds
+      ctx.textBaseline = 'middle';
+      const align = gt.alignment || 'left';
+      ctx.textAlign = align;
+      const tx =
+        align === 'center'
+          ? gt.tightBounds.x + gt.tightBounds.w / 2
+          : align === 'right'
+            ? gt.tightBounds.x + gt.tightBounds.w
+            : gt.tightBounds.x;
 
-    const lines = gt.sourceText.split('\n');
-    const lineHeight = gt.tightBounds.h / Math.max(1, lines.length);
+      const lines = gt.sourceText.split('\n');
+      const lineHeight = gt.tightBounds.h / Math.max(1, lines.length);
 
-    lines.forEach((ln, idx) => {
-      const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
-      if (gt.hasDropShadow || isCompressedHud) {
-        const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
-        const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
-        ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
-        ctx.fillText(ln, tx + dx, ly + dy);
-      }
-      ctx.fillStyle = gt.textColor;
-      ctx.fillText(ln, tx, ly);
-    });
+      lines.forEach((ln, idx) => {
+        const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
+        if (gt.hasDropShadow || isCompressedHud) {
+          const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
+          const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
+          ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
+          ctx.fillText(ln, tx + dx, ly + dy);
+        }
+        if (gt.strokeColor) {
+          ctx.strokeStyle = gt.strokeColor;
+          ctx.lineWidth = 3;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(ln, tx, ly);
+        }
+        ctx.fillStyle = gt.textColor;
+        ctx.fillText(ln, tx, ly);
+      });
+    }
 
     ctx.restore();
   }
@@ -379,6 +426,64 @@ export function renderSceneSourceToBase64Png(
   }
   const canvas = document.createElement('canvas');
   renderSceneSourceToCanvas(canvas, scene, options);
+  const dataUrl = canvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+}
+
+/**
+ * Renders 1 of 8 HUD Churn sequence frames: text stays 100% static while animated chrome
+ * (pulsing radar ring, scanline sweep, corner cursor flash, and sensor grain) changes across frames.
+ */
+export function renderHudChurnFrameToBase64Png(
+  scene: VisualBenchmarkScene,
+  frameIndex: number,
+  options?: RenderSceneOptions
+): string {
+  if (typeof document === 'undefined') {
+    throw new Error('renderHudChurnFrameToBase64Png requires a browser DOM environment');
+  }
+  const canvas = document.createElement('canvas');
+  renderSceneSourceToCanvas(canvas, scene, {
+    ...options,
+    noiseSeed: (options?.noiseSeed ?? 11) + frameIndex * 17,
+  });
+
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.save();
+
+    // Moving faint scanline glow behind HUD margins
+    const bandY = ((frameIndex * 49) % Math.max(40, h - 30)) + 10;
+    const bandGrad = ctx.createLinearGradient(0, bandY - 8, 0, bandY + 8);
+    bandGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    bandGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.09)');
+    bandGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(0, bandY - 8, w, 16);
+
+    // Animated rotating reticle emblem in top-right corner outside main text blocks
+    const rx = w - 44;
+    const ry = 42;
+    const pulseR = 14 + (frameIndex % 4) * 2.5;
+    const ang = (frameIndex / 8) * Math.PI * 2;
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(rx, ry, pulseR, ang, ang + Math.PI * 1.35);
+    ctx.stroke();
+
+    // Blinking non-text indicator bar in bottom-left margin on even frames
+    if (frameIndex % 2 === 0) {
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.72)';
+      ctx.fillRect(14, h - 18, 18, 4);
+    }
+
+    ctx.restore();
+  }
+
   const dataUrl = canvas.toDataURL('image/png');
   const commaIdx = dataUrl.indexOf(',');
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;

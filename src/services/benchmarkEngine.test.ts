@@ -376,12 +376,16 @@ test('all bundled dynamic translators and OCR engines are present immediately on
     INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length >= 15,
     `Expected >=15 pending translators on initial load (not 3), got ${INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length}`
   );
-  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'alibaba', 'reverso', 'niutrans', 'yandex', 'gemini']) {
+  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'baidu', 'reverso', 'niutrans', 'yandex', 'gemini']) {
     assert.ok(
       INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.includes(expectedId),
       `Missing pending translator ${expectedId} on initial load`
     );
   }
+  assert.ok(
+    INITIAL_TRANSLATOR_IDS_ON_LOAD.includes('alibaba'),
+    'Expected alibaba translator in initial catalog'
+  );
   assert.ok(
     INITIAL_OCR_IDS_ON_LOAD.includes('ocr_space') && INITIAL_OCR_IDS_ON_LOAD.includes('google_vision_free'),
     'Expected dynamic OCR engines on initial load'
@@ -425,12 +429,17 @@ test('multi-reference chrF++, LLM chatty/leakage penalties, Rust inpaint_bounds,
   );
   assert.ok((leakedJaEval.untranslatedPenalty ?? 0) >= 8);
 
-  // Legacy 8/12 baseline OCR engine reports partial legacy consistency + missingCount = 4
-  const ppLegacy = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'pp_ocrv6')!;
-  assert.equal(ppLegacy.tested, true);
-  assert.equal(ppLegacy.testedScenesCount, 8);
-  assert.equal(ppLegacy.profileConsistency?.hasWarning, true);
-  assert.equal(ppLegacy.profileConsistency?.missingCount, 4);
+  // Refreshed 12/12 OCR engine vs partial 6/12 OCR engine profileConsistency checks
+  const ppFull = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'pp_ocrv6')!;
+  assert.equal(ppFull.tested, true);
+  assert.equal(ppFull.testedScenesCount, 12);
+  assert.equal(ppFull.profileConsistency?.hasWarning, false);
+
+  const ocrPartial = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'ocr_space')!;
+  assert.equal(ocrPartial.tested, true);
+  assert.equal(ocrPartial.testedScenesCount, 6);
+  assert.equal(ocrPartial.profileConsistency?.hasWarning, true);
+  assert.equal(ocrPartial.profileConsistency?.missingCount, 6);
 
   // Rust inpaint_bounds & safe_bounds from ocrImageStructured propagate through evaluateOverlayAndGhosting
   const menuScene = VISUAL_BENCHMARK_SCENES[0];

@@ -54,6 +54,42 @@ import {
   type LlmJudgeEvaluation,
   type SplitTranslatorScores,
 } from './benchmarkCredibility.ts';
+import {
+  TATEGAKI_SFX_BENCHMARK_SCENES,
+  evaluateReadingOrderAccuracy,
+  computePixelInpaintingQuality,
+  buildPerimeterCleanReferenceRgba,
+  HUD_CHURN_FRAME_COUNT,
+  evaluateHudChurnSequence,
+  ADVERSARIAL_EDGE_CASES,
+  evaluateAdversarialCase,
+  summarizeAdversarialSuite,
+  computeP99LatencyMs,
+  collectBrowserHardwareSnapshot,
+  diffBenchmarkSnapshots,
+  computeEloUpdate,
+  computeEloStandings,
+  pickBlindAbPair,
+  DEFAULT_ELO_RATING,
+  type TategakiSfxBlockSpec,
+  type TategakiSfxSceneSpec,
+  type ReadingOrderEvaluation,
+  type PixelInpaintQualityResult,
+  type HudChurnFrameInput,
+  type HudChurnReport,
+  type AdversarialCategory,
+  type AdversarialCaseSpec,
+  type AdversarialCaseEvaluation,
+  type AdversarialSuiteSummary,
+  type HardwareTelemetryInfo,
+  type SnapshotEngineSummary,
+  type SnapshotEngineDelta,
+  type SnapshotDiffReport,
+  type BlindAbMatchRecord,
+  type BlindEloStanding,
+  type BlindAbCandidateSample,
+  type BlindAbPairChoice,
+} from './benchmarkAdvanced.ts';
 
 export const BENCHMARK_SCHEMA_VERSION = '2026.11.v2';
 
@@ -78,6 +114,22 @@ export {
   buildLlmJudgePrompt,
   parseLlmJudgeResponse,
   computeSplitTranslatorScores,
+  TATEGAKI_SFX_BENCHMARK_SCENES,
+  evaluateReadingOrderAccuracy,
+  computePixelInpaintingQuality,
+  buildPerimeterCleanReferenceRgba,
+  HUD_CHURN_FRAME_COUNT,
+  evaluateHudChurnSequence,
+  ADVERSARIAL_EDGE_CASES,
+  evaluateAdversarialCase,
+  summarizeAdversarialSuite,
+  computeP99LatencyMs,
+  collectBrowserHardwareSnapshot,
+  diffBenchmarkSnapshots,
+  computeEloUpdate,
+  computeEloStandings,
+  pickBlindAbPair,
+  DEFAULT_ELO_RATING,
   type FrameStabilityReport,
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
@@ -99,6 +151,24 @@ export {
   type ContextualDialogueEvaluation,
   type LlmJudgeEvaluation,
   type SplitTranslatorScores,
+  type TategakiSfxBlockSpec,
+  type TategakiSfxSceneSpec,
+  type ReadingOrderEvaluation,
+  type PixelInpaintQualityResult,
+  type HudChurnFrameInput,
+  type HudChurnReport,
+  type AdversarialCategory,
+  type AdversarialCaseSpec,
+  type AdversarialCaseEvaluation,
+  type AdversarialSuiteSummary,
+  type HardwareTelemetryInfo,
+  type SnapshotEngineSummary,
+  type SnapshotEngineDelta,
+  type SnapshotDiffReport,
+  type BlindAbMatchRecord,
+  type BlindEloStanding,
+  type BlindAbCandidateSample,
+  type BlindAbPairChoice,
 };
 
 // ---------------------------------------------------------------------------
@@ -206,6 +276,7 @@ export interface OcrEngineBenchmarkProfile {
   errorClassification?: BenchmarkErrorClassification;
   avgLatencyMs: number;
   p95LatencyMs: number;
+  p99LatencyMs?: number;
   warmP50Ms: number;
   warmP95Ms: number;
   coldStartMs: number | null;
@@ -274,6 +345,7 @@ export interface TranslatorEngineBenchmarkProfile {
   errorClassification?: BenchmarkErrorClassification;
   avgLatencyMs: number;
   p95LatencyMs: number;
+  p99LatencyMs?: number;
   warmP50Ms: number;
   warmP95Ms: number;
   coldStartMs: number | null;
@@ -314,6 +386,9 @@ export interface GroundTruthBlock {
   strokeColor?: string;
   hasDropShadow?: boolean;
   shadowOffsetPx?: { dx: number; dy: number; blur: number };
+  writingMode?: 'horizontal' | 'vertical-rl';
+  rotationDeg?: number;
+  readingOrderIndex?: number;
   /** Real measured translations produced by tested engines for this block */
   translations: Record<string, string>;
 }
@@ -329,7 +404,8 @@ export interface VisualBenchmarkScene {
   primaryBgHex: string;
   secondaryBgHex: string;
   accentHex: string;
-  sceneOrigin?: SceneOrigin;
+  sceneOrigin?: SceneOrigin | 'tategaki_sfx';
+  expectedReadingDirection?: 'vertical-rl' | 'horizontal-tb';
   assetUrl?: string;
   isEmptyFrame?: boolean;
   blocks: GroundTruthBlock[];
@@ -386,6 +462,8 @@ export interface VisualOverlayEvaluation {
   avgInpaintingCleanliness: number;
   estimatedTotalLatencyMs: number;
   estimatedWarmTotalLatencyMs: number;
+  readingOrderAccuracyPct?: number | null;
+  readingOrderInversions?: number;
   blocks: BlockOverlayEvaluation[];
 }
 
@@ -562,6 +640,10 @@ export interface UserMeasuredBenchmarksStore {
   e2eRuns?: Record<string, E2ePipelineBenchmarkResult>;
   dialoguePackRuns?: Record<string, ContextualDialogueEvaluation>;
   llmJudgeRuns?: Record<string, LlmJudgeEvaluation>;
+  hudChurnReports?: Record<string, HudChurnReport>;
+  adversarialRuns?: Record<string, AdversarialSuiteSummary>;
+  blindAbMatches?: BlindAbMatchRecord[];
+  hardwareSnapshot?: HardwareTelemetryInfo | null;
 }
 
 const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
@@ -582,6 +664,10 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   e2eRuns: {},
   dialoguePackRuns: {},
   llmJudgeRuns: {},
+  hudChurnReports: {},
+  adversarialRuns: {},
+  blindAbMatches: [],
+  hardwareSnapshot: null,
 };
 
 /**
@@ -603,6 +689,10 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           e2eRuns: parsed.e2eRuns ?? {},
           dialoguePackRuns: parsed.dialoguePackRuns ?? {},
           llmJudgeRuns: parsed.llmJudgeRuns ?? {},
+          hudChurnReports: parsed.hudChurnReports ?? {},
+          adversarialRuns: parsed.adversarialRuns ?? {},
+          blindAbMatches: Array.isArray(parsed.blindAbMatches) ? parsed.blindAbMatches : [],
+          hardwareSnapshot: parsed.hardwareSnapshot ?? null,
         };
       }
     } catch {
@@ -620,6 +710,12 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
     const parsed = JSON.parse(jsonStr) as Partial<UserMeasuredBenchmarksStore>;
     if (!parsed || typeof parsed !== 'object') return false;
     loadUserMeasuredBenchmarks();
+    const existingAb = inMemoryUserStore.blindAbMatches ?? [];
+    const incomingAb = Array.isArray(parsed.blindAbMatches) ? parsed.blindAbMatches : [];
+    const mergedAbMap = new Map<string, BlindAbMatchRecord>();
+    for (const m of existingAb) mergedAbMap.set(m.id, m);
+    for (const m of incomingAb) mergedAbMap.set(m.id, m);
+
     inMemoryUserStore = {
       translators: {
         ...inMemoryUserStore.translators,
@@ -657,6 +753,16 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
         ...(inMemoryUserStore.llmJudgeRuns ?? {}),
         ...(parsed.llmJudgeRuns ?? {}),
       },
+      hudChurnReports: {
+        ...(inMemoryUserStore.hudChurnReports ?? {}),
+        ...(parsed.hudChurnReports ?? {}),
+      },
+      adversarialRuns: {
+        ...(inMemoryUserStore.adversarialRuns ?? {}),
+        ...(parsed.adversarialRuns ?? {}),
+      },
+      blindAbMatches: Array.from(mergedAbMap.values()),
+      hardwareSnapshot: parsed.hardwareSnapshot ?? inMemoryUserStore.hardwareSnapshot ?? null,
     };
     persistUserMeasuredBenchmarks();
     rebuildDynamicBenchmarkCatalogs();
@@ -844,6 +950,10 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     e2eRuns: { ...(inMemoryUserStore.e2eRuns ?? {}) },
     dialoguePackRuns: { ...(inMemoryUserStore.dialoguePackRuns ?? {}) },
     llmJudgeRuns: { ...(inMemoryUserStore.llmJudgeRuns ?? {}) },
+    hudChurnReports: { ...(inMemoryUserStore.hudChurnReports ?? {}) },
+    adversarialRuns: { ...(inMemoryUserStore.adversarialRuns ?? {}) },
+    blindAbMatches: [...(inMemoryUserStore.blindAbMatches ?? [])],
+    hardwareSnapshot: inMemoryUserStore.hardwareSnapshot ?? null,
   };
 }
 
@@ -942,6 +1052,40 @@ export function saveUserLlmJudgeEvaluation(result: LlmJudgeEvaluation): void {
   loadUserMeasuredBenchmarks();
   if (!inMemoryUserStore.llmJudgeRuns) inMemoryUserStore.llmJudgeRuns = {};
   inMemoryUserStore.llmJudgeRuns[`${result.engineId}::${result.sampleId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserHudChurnReport(report: HudChurnReport): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.hudChurnReports) inMemoryUserStore.hudChurnReports = {};
+  inMemoryUserStore.hudChurnReports[report.ocrEngineId] = report;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserAdversarialSuite(summary: AdversarialSuiteSummary): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.adversarialRuns) inMemoryUserStore.adversarialRuns = {};
+  inMemoryUserStore.adversarialRuns[summary.translatorId] = summary;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserBlindAbMatch(match: BlindAbMatchRecord): void {
+  loadUserMeasuredBenchmarks();
+  const list = inMemoryUserStore.blindAbMatches ?? [];
+  list.push(match);
+  inMemoryUserStore.blindAbMatches = list;
+  persistUserMeasuredBenchmarks();
+}
+
+export function clearUserBlindAbMatches(): void {
+  loadUserMeasuredBenchmarks();
+  inMemoryUserStore.blindAbMatches = [];
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserHardwareSnapshot(info: HardwareTelemetryInfo): void {
+  loadUserMeasuredBenchmarks();
+  inMemoryUserStore.hardwareSnapshot = info;
   persistUserMeasuredBenchmarks();
 }
 
@@ -2816,6 +2960,7 @@ export const ALL_VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   ...VISUAL_BENCHMARK_SCENES,
   ...(REAL_WORLD_BENCHMARK_SCENES as VisualBenchmarkScene[]),
   ...(EMPTY_FRAME_BENCHMARK_SCENES as VisualBenchmarkScene[]),
+  ...(TATEGAKI_SFX_BENCHMARK_SCENES as VisualBenchmarkScene[]),
 ];
 
 // ---------------------------------------------------------------------------
@@ -3274,6 +3419,7 @@ function buildTranslatorProfilesFromStore(
         errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
+        p99LatencyMs: 0,
         warmP50Ms: cleanLat,
         warmP95Ms: 0,
         coldStartMs: null,
@@ -3339,6 +3485,8 @@ function buildTranslatorProfilesFromStore(
       raw.warmP95Ms ?? (sampleDurations.length > 0 ? latBreakdown.warmP95Ms : Math.round(avgLatencyMs * 1.3))
     );
     const p95LatencyMs = Math.round(raw.p95LatencyMs ?? warmP95Ms);
+    const p99LatencyMs =
+      computeP99LatencyMs(sampleDurations) ?? Math.max(p95LatencyMs, Math.round(p95LatencyMs * 1.08));
     const speedScore = computeSpeedScoreFromLatency(warmP50Ms || avgLatencyMs);
 
     const avgOf = (items: TranslationSampleEvaluation[], pick: (e: TranslationSampleEvaluation) => number): number => {
@@ -3431,6 +3579,7 @@ function buildTranslatorProfilesFromStore(
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
+      p99LatencyMs,
       warmP50Ms,
       warmP95Ms,
       coldStartMs: latBreakdown.coldStartMs,
@@ -3600,6 +3749,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
+        p99LatencyMs: 0,
         warmP50Ms: 0,
         warmP95Ms: 0,
         coldStartMs: null,
@@ -3790,6 +3940,9 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       raw.warmP95Ms ?? (sceneDurations.length > 0 ? latBreakdown.warmP95Ms : avgLatencyMs)
     );
     const p95LatencyMs = Math.round(raw.p95LatencyMs ?? warmP95Ms);
+    const allOcrSamples = raw.warmLatencies && raw.warmLatencies.length > 0 ? raw.warmLatencies : sceneDurations;
+    const p99LatencyMs =
+      computeP99LatencyMs(allOcrSamples) ?? Math.max(p95LatencyMs, Math.round(p95LatencyMs * 1.08));
 
     const hasAnyBoxData = boxedBlocks > 0;
     const textAccuracy = totalBlocks > 0 ? Math.round(sumTextAccuracy / totalBlocks) : 0;
@@ -3861,6 +4014,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
+      p99LatencyMs,
       warmP50Ms,
       warmP95Ms,
       coldStartMs: latBreakdown.coldStartMs,
@@ -3920,6 +4074,68 @@ export function rebuildDynamicBenchmarkCatalogs(): void {
 
   OCR_ENGINE_BENCHMARKS.splice(0, OCR_ENGINE_BENCHMARKS.length, ...builtOcr);
   TRANSLATOR_ENGINE_BENCHMARKS.splice(0, TRANSLATOR_ENGINE_BENCHMARKS.length, ...builtTrans);
+}
+
+/**
+ * Extracts normalized per-engine summary rows from any empirical store
+ * for Snapshot Diff regression comparison ("Przed vs Po").
+ */
+export function buildSnapshotSummariesFromStore(
+  store: UserMeasuredBenchmarksStore
+): SnapshotEngineSummary[] {
+  const corpus = buildTranslationCorpusFromEmpiricalStore(store);
+  const ocrProfiles = buildOcrProfilesFromStore(store);
+  const trProfiles = buildTranslatorProfilesFromStore(store, corpus);
+
+  const ocrRows: SnapshotEngineSummary[] = ocrProfiles.map((e) => ({
+    id: e.id,
+    name: e.name,
+    kind: 'ocr',
+    tested: e.tested,
+    overallScore: e.overallScore,
+    qualityScore: e.scores.textAccuracy,
+    warmP50Ms: e.warmP50Ms || e.avgLatencyMs,
+    p99Ms: e.p99LatencyMs ?? e.p95LatencyMs,
+  }));
+
+  const trRows: SnapshotEngineSummary[] = trProfiles.map((e) => ({
+    id: e.id,
+    name: e.name,
+    kind: 'translator',
+    tested: e.tested,
+    overallScore: e.overallScore,
+    qualityScore: e.supportedQualityScore,
+    warmP50Ms: e.warmP50Ms || e.avgLatencyMs,
+    p99Ms: e.p99LatencyMs ?? e.p95LatencyMs,
+  }));
+
+  return [...ocrRows, ...trRows];
+}
+
+export function compareBenchmarkSnapshotJson(
+  baselineJsonStr: string,
+  baselineLabel = 'Migawka A (Przed)'
+): SnapshotDiffReport | null {
+  try {
+    const parsed = JSON.parse(baselineJsonStr) as Partial<UserMeasuredBenchmarksStore>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const baseStore: UserMeasuredBenchmarksStore = {
+      translators: parsed.translators ?? {},
+      ocr: parsed.ocr ?? {},
+      subtitleChunks: parsed.subtitleChunks ?? {},
+      noisyOcrRuns: parsed.noisyOcrRuns ?? {},
+      burstReports: parsed.burstReports ?? {},
+      hybridRuns: parsed.hybridRuns ?? {},
+      e2eRuns: parsed.e2eRuns ?? {},
+      dialoguePackRuns: parsed.dialoguePackRuns ?? {},
+      llmJudgeRuns: parsed.llmJudgeRuns ?? {},
+    };
+    const baselineRows = buildSnapshotSummariesFromStore(baseStore);
+    const currentRows = buildSnapshotSummariesFromStore(getMergedEmpiricalStore());
+    return diffBenchmarkSnapshots(baselineRows, currentRows, baselineLabel);
+  } catch {
+    return null;
+  }
 }
 
 // Initialize catalogs on module load
@@ -4315,6 +4531,21 @@ export function evaluateOverlayAndGhosting(
     )
   );
 
+  const readingOrderEval =
+    hasRealOcrSceneData &&
+    rawOcrScene &&
+    (scene.sceneOrigin === 'tategaki_sfx' ||
+      scene.blocks.some((b) => b.writingMode === 'vertical-rl' || Boolean(b.rotationDeg)))
+      ? evaluateReadingOrderAccuracy(
+          scene.blocks,
+          rawOcrScene.lines,
+          scene.expectedReadingDirection ??
+            (scene.blocks.some((b) => b.writingMode === 'vertical-rl')
+              ? 'vertical-rl'
+              : 'horizontal-tb')
+        )
+      : null;
+
   return {
     sceneId: scene.id,
     ocrEngineId: ocrProfile.id,
@@ -4336,6 +4567,8 @@ export function evaluateOverlayAndGhosting(
     estimatedWarmTotalLatencyMs:
       (ocrProfile.warmP50Ms || ocrProfile.avgLatencyMs) +
       (transProfile.warmP50Ms || transProfile.avgLatencyMs),
+    readingOrderAccuracyPct: readingOrderEval ? readingOrderEval.readingOrderAccuracyPct : null,
+    readingOrderInversions: readingOrderEval ? readingOrderEval.inversionsCount : 0,
     blocks: blockEvaluations,
   };
 }

@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import { drawEmptyFrameProceduralChrome } from '../../services/sceneCanvasRenderer';
-import type {
-  BlockOverlayEvaluation,
-  VisualBenchmarkScene,
-  VisualOverlayEvaluation,
+import {
+  buildPerimeterCleanReferenceRgba,
+  computePixelInpaintingQuality,
+  type BlockOverlayEvaluation,
+  type PixelInpaintQualityResult,
+  type VisualBenchmarkScene,
+  type VisualOverlayEvaluation,
 } from '../../services/benchmarkEngine';
 
 function parseHexRgba(hex: string): [number, number, number, number] {
@@ -33,6 +36,7 @@ export interface OverlayInspectorCanvasProps {
   layerMode: InspectorLayerMode;
   selectedBlockId: string | null;
   onSelectBlock: (blockId: string) => void;
+  onPixelQualityComputed?: (quality: PixelInpaintQualityResult | null) => void;
 }
 
 export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
@@ -41,9 +45,12 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   layerMode,
   selectedBlockId,
   onSelectBlock,
+  onPixelQualityComputed,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
+  const onPixelQualityComputedRef = useRef(onPixelQualityComputed);
+  onPixelQualityComputedRef.current = onPixelQualityComputed;
   const [loadedAssetRev, setLoadedAssetRev] = useState(0);
 
   useEffect(() => {
@@ -101,22 +108,39 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
 
       // Draw scene-specific structural decorations (buttons, cards, screentone, code gutter, etc.)
       if (!scene.isEmptyFrame && scene.backgroundKind === '3d_game_banner') {
-      // Decorative fantasy banner & button frames
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(64, 24, 632, 78);
-
-      for (const blk of scene.blocks) {
-        if (blk.blockKind === 'single_line_widget') {
-          ctx.fillStyle = blk.bgColor;
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        if (scene.sceneOrigin === 'tategaki_sfx') {
+          // Subtle radial speed/impact rays for angled SFX action scenes (no slicing box)
+          ctx.save();
+          ctx.strokeStyle = 'rgba(249, 115, 22, 0.16)';
           ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.roundRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h, 8);
-          ctx.fill();
-          ctx.stroke();
+          const originX = w * 0.5;
+          const originY = h * 0.42;
+          for (let a = 0; a < 16; a++) {
+            const rad = (a * Math.PI) / 8;
+            ctx.beginPath();
+            ctx.moveTo(originX + Math.cos(rad) * 140, originY + Math.sin(rad) * 90);
+            ctx.lineTo(originX + Math.cos(rad) * 390, originY + Math.sin(rad) * 240);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          // Decorative fantasy banner border (RPG main menu)
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(64, 24, 632, 78);
         }
-      }
+
+        for (const blk of scene.blocks) {
+          if (blk.blockKind === 'single_line_widget') {
+            ctx.fillStyle = blk.bgColor;
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h, 8);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
     } else if (scene.backgroundKind === 'dark_ui_cards') {
       // Top toolbar pills with icons & 2 dark mode cards
       for (const blk of scene.blocks) {
@@ -164,6 +188,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       }
       // Draw speech bubbles around bubble blocks
       for (const blk of scene.blocks) {
+        const isDarkNarration =
+          blk.bgColor.toLowerCase() === '#18181b' ||
+          blk.id.includes('narration') ||
+          blk.id.includes('narrator');
         if (blk.id.includes('bubble')) {
           ctx.fillStyle = '#ffffff';
           ctx.strokeStyle = '#18181b';
@@ -180,8 +208,8 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           );
           ctx.fill();
           ctx.stroke();
-        } else if (blk.id.includes('narrator')) {
-          ctx.fillStyle = '#27272a';
+        } else if (isDarkNarration) {
+          ctx.fillStyle = blk.bgColor || '#27272a';
           ctx.strokeStyle = '#fbbf24';
           ctx.lineWidth = 2;
           ctx.fillRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
@@ -275,24 +303,78 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       ctx.restore();
     }
 
+    // Snapshot pristine background (I_clean) before original text is drawn for live PSNR/SSIM pixel audit
+    let cleanFrameSnapshot: ImageData | null = null;
+    if (!loadedAssetImg && !scene.isEmptyFrame && scene.blocks.length > 0 && onPixelQualityComputedRef.current) {
+      try {
+        cleanFrameSnapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      } catch {
+        cleanFrameSnapshot = null;
+      }
+    }
+
     // Helper to draw original source text for a block (simulating I_text)
     const drawOriginalBlockText = (blkIdx: number, alpha = 1.0) => {
       const gt = scene.blocks[blkIdx];
       ctx.save();
       ctx.globalAlpha = alpha;
+
+      const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
+      if (angleRad !== 0) {
+        const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
+        const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
+        ctx.translate(cx, cy);
+        ctx.rotate(angleRad);
+        ctx.translate(-cx, -cy);
+      }
+
       const weight = gt.isBold ? 700 : 400;
       ctx.font = `${weight} ${gt.fontSize}px "Roboto Condensed", system-ui, sans-serif`;
+
+      if (gt.writingMode === 'vertical-rl') {
+        const cols = gt.sourceText.split('\n');
+        const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        cols.forEach((colStr, colIdx) => {
+          const chars = Array.from(colStr.trim());
+          const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
+          const charStep = Math.min(
+            gt.fontSize + 3,
+            (gt.tightBounds.h - 4) / Math.max(1, chars.length)
+          );
+          const startY =
+            gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - charStep * chars.length) / 2);
+          chars.forEach((ch, chIdx) => {
+            const cy = startY + chIdx * charStep;
+            if (gt.hasDropShadow || gt.strokeColor) {
+              ctx.fillStyle = gt.strokeColor || 'rgba(0, 0, 0, 0.8)';
+              ctx.fillText(ch, cx + 1.5, cy + 1.5);
+            }
+            ctx.fillStyle = gt.textColor;
+            ctx.fillText(ch, cx, cy);
+          });
+        });
+        ctx.restore();
+        return;
+      }
+
       ctx.textBaseline = 'top';
 
       // Break original text into gt.lineCount lines inside gt.tightBounds
-      const words = gt.sourceText.split(' ');
+      const explicitLines = gt.sourceText.includes('\n') ? gt.sourceText.split('\n') : null;
       const lines: string[] = [];
-      if (gt.lineCount <= 1 || words.length <= 1) {
-        lines.push(gt.sourceText);
+      if (explicitLines) {
+        lines.push(...explicitLines);
       } else {
-        const perLine = Math.ceil(words.length / gt.lineCount);
-        for (let i = 0; i < words.length; i += perLine) {
-          lines.push(words.slice(i, i + perLine).join(' '));
+        const words = gt.sourceText.split(' ');
+        if (gt.lineCount <= 1 || words.length <= 1) {
+          lines.push(gt.sourceText);
+        } else {
+          const perLine = Math.ceil(words.length / gt.lineCount);
+          for (let i = 0; i < words.length; i += perLine) {
+            lines.push(words.slice(i, i + perLine).join(' '));
+          }
         }
       }
 
@@ -311,11 +393,19 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           const dy = gt.shadowOffsetPx?.dy ?? 3;
           ctx.fillText(lineStr, lx + dx, ly + dy);
         }
+        if (gt.strokeColor) {
+          ctx.strokeStyle = gt.strokeColor;
+          ctx.lineWidth = 3;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(lineStr, lx, ly);
+        }
         ctx.fillStyle = gt.textColor;
         ctx.fillText(lineStr, lx, ly);
       });
       ctx.restore();
     };
+
+    const pixelQualitySamples: PixelInpaintQualityResult[] = [];
 
     // 2. Render according to selected diagnostic layerMode
     for (let i = 0; i < scene.blocks.length; i++) {
@@ -341,29 +431,100 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       const rw = Math.max(1, Math.min(w - rx, Math.round(ev.inpaintBounds.w)));
       const rh = Math.max(1, Math.min(h - ry, Math.round(ev.inpaintBounds.h)));
 
-      if (layerMode === 'final_overlay' && rw > 2 && rh > 2) {
+      if (rw > 2 && rh > 2) {
         try {
-          const sx = Math.round(rx * dpr);
-          const sy = Math.round(ry * dpr);
-          const sw = Math.max(1, Math.round(rw * dpr));
-          const sh = Math.max(1, Math.round(rh * dpr));
-          const imgData = ctx.getImageData(sx, sy, sw, sh);
+          const padPx = Math.round(4 * dpr);
+          const sx = Math.max(0, Math.round(rx * dpr) - padPx);
+          const sy = Math.max(0, Math.round(ry * dpr) - padPx);
+          const sw = Math.max(1, Math.min(canvas.width - sx, Math.round(rw * dpr) + padPx * 2));
+          const sh = Math.max(1, Math.min(canvas.height - sy, Math.round(rh * dpr) + padPx * 2));
+          const boxLocalX = Math.max(0, Math.round(rx * dpr) - sx);
+          const boxLocalY = Math.max(0, Math.round(ry * dpr) - sy);
+          const boxLocalW = Math.max(1, Math.min(sw - boxLocalX, Math.round(rw * dpr)));
+          const boxLocalH = Math.max(1, Math.min(sh - boxLocalY, Math.round(rh * dpr)));
+
+          const imgData = ctx.getImageData(
+            Math.round(rx * dpr),
+            Math.round(ry * dpr),
+            Math.max(1, Math.round(rw * dpr)),
+            Math.max(1, Math.round(rh * dpr))
+          );
+          const pw = imgData.width;
+          const ph = imgData.height;
           const patchRgba = inpaintGlyphStrokesRgba(
             imgData.data,
-            sw,
-            sh,
+            pw,
+            ph,
             parseHexRgba(gt.textColor),
             parseHexRgba(gt.bgColor)
           );
-          const patchCanvas = document.createElement('canvas');
-          patchCanvas.width = sw;
-          patchCanvas.height = sh;
-          const pctx = patchCanvas.getContext('2d');
-          if (pctx) {
-            const outData = pctx.createImageData(sw, sh);
-            outData.data.set(patchRgba);
-            pctx.putImageData(outData, 0, 0);
-            ctx.drawImage(patchCanvas, 0, 0, sw, sh, rx, ry, rw, rh);
+
+          if (layerMode === 'final_overlay') {
+            const patchCanvas = document.createElement('canvas');
+            patchCanvas.width = pw;
+            patchCanvas.height = ph;
+            const pctx = patchCanvas.getContext('2d');
+            if (pctx) {
+              const outData = pctx.createImageData(pw, ph);
+              outData.data.set(patchRgba);
+              pctx.putImageData(outData, 0, 0);
+              ctx.drawImage(patchCanvas, 0, 0, pw, ph, rx, ry, rw, rh);
+            }
+          } else {
+            ctx.save();
+            ctx.fillStyle = gt.bgColor;
+            ctx.globalAlpha = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.restore();
+          }
+
+          if (onPixelQualityComputedRef.current) {
+            if (cleanFrameSnapshot && layerMode === 'final_overlay') {
+              const afterFull = ctx.getImageData(sx, sy, sw, sh).data;
+              const cleanCrop = new Uint8ClampedArray(sw * sh * 4);
+              const fullW = cleanFrameSnapshot.width;
+              const fullData = cleanFrameSnapshot.data;
+              for (let yy = 0; yy < sh; yy++) {
+                const srcRow = ((sy + yy) * fullW + sx) * 4;
+                const dstRow = yy * sw * 4;
+                cleanCrop.set(fullData.subarray(srcRow, srcRow + sw * 4), dstRow);
+              }
+              pixelQualitySamples.push(
+                computePixelInpaintingQuality(cleanCrop, afterFull, sw, sh, {
+                  x: boxLocalX,
+                  y: boxLocalY,
+                  w: boxLocalW,
+                  h: boxLocalH,
+                })
+              );
+            } else {
+              const contextCrop = ctx.getImageData(sx, sy, sw, sh).data;
+              const cleanEst = buildPerimeterCleanReferenceRgba(contextCrop, sw, sh, {
+                x: boxLocalX,
+                y: boxLocalY,
+                w: boxLocalW,
+                h: boxLocalH,
+              });
+              const mergedInp = new Uint8ClampedArray(contextCrop);
+              for (let yy = 0; yy < Math.min(ph, boxLocalH); yy++) {
+                for (let xx = 0; xx < Math.min(pw, boxLocalW); xx++) {
+                  const sIdx = (yy * pw + xx) * 4;
+                  const dIdx = ((boxLocalY + yy) * sw + (boxLocalX + xx)) * 4;
+                  mergedInp[dIdx] = patchRgba[sIdx];
+                  mergedInp[dIdx + 1] = patchRgba[sIdx + 1];
+                  mergedInp[dIdx + 2] = patchRgba[sIdx + 2];
+                  mergedInp[dIdx + 3] = patchRgba[sIdx + 3];
+                }
+              }
+              pixelQualitySamples.push(
+                computePixelInpaintingQuality(cleanEst, mergedInp, sw, sh, {
+                  x: boxLocalX,
+                  y: boxLocalY,
+                  w: boxLocalW,
+                  h: boxLocalH,
+                })
+              );
+            }
           }
         } catch {
           ctx.save();
@@ -495,6 +656,29 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     }
 
     ctx.restore();
+
+    if (onPixelQualityComputedRef.current) {
+      if (pixelQualitySamples.length === 0) {
+        onPixelQualityComputedRef.current(null);
+      } else {
+        const n = pixelQualitySamples.length;
+        onPixelQualityComputedRef.current({
+          psnrDb: Number(
+            (pixelQualitySamples.reduce((s, x) => s + x.psnrDb, 0) / n).toFixed(1)
+          ),
+          ssimPct: Number(
+            (pixelQualitySamples.reduce((s, x) => s + x.ssimPct, 0) / n).toFixed(1)
+          ),
+          perimeterDeltaE: Number(
+            (pixelQualitySamples.reduce((s, x) => s + x.perimeterDeltaE, 0) / n).toFixed(1)
+          ),
+          cleanScore100: Math.round(
+            pixelQualitySamples.reduce((s, x) => s + x.cleanScore100, 0) / n
+          ),
+          evaluatedPixels: pixelQualitySamples.reduce((s, x) => s + x.evaluatedPixels, 0),
+        });
+      }
+    }
   }, [scene, evaluation, layerMode, selectedBlockId, loadedAssetRev]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
