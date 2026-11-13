@@ -166,14 +166,17 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [testingProgressText, setTestingProgressText] = useState<string>('');
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
 
-  // Sync dynamic extensions into benchmark engine so standalone manifests appear automatically
+  // Sync live dynamic extensions (including any custom user plugins) into benchmark engine
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api.getDynamicTranslators().catch(() => []),
-      api.getDynamicOcrEngines().catch(() => []),
-    ]).then(([trans, ocr]) => {
-      if (!cancelled && (trans.length > 0 || ocr.length > 0)) {
+    Promise.allSettled([
+      api.getDynamicTranslators(),
+      api.getDynamicOcrEngines(),
+    ]).then(([transRes, ocrRes]) => {
+      if (cancelled) return;
+      const trans = transRes.status === 'fulfilled' ? transRes.value : [];
+      const ocr = ocrRes.status === 'fulfilled' ? ocrRes.value : [];
+      if (trans.length > 0 || ocr.length > 0) {
         registerDynamicExtensionMetadata(trans, ocr);
         setCatalogRevision((r) => r + 1);
       }
@@ -271,9 +274,19 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return counts;
   }, [ocrPendingCategorized]);
 
+  useEffect(() => {
+    if (ocrPendingFilter !== 'all' && (ocrCategoryCounts[ocrPendingFilter] || 0) === 0) {
+      setOcrPendingFilter('all');
+    }
+  }, [ocrPendingFilter, ocrCategoryCounts]);
+
   const filteredOcrPending = useMemo(() => {
+    const activeCat =
+      ocrPendingFilter !== 'all' && (ocrCategoryCounts[ocrPendingFilter] || 0) === 0
+        ? 'all'
+        : ocrPendingFilter;
     return ocrPendingCategorized.filter(({ engine, classification }) => {
-      if (ocrPendingFilter !== 'all' && classification.category !== ocrPendingFilter) {
+      if (activeCat !== 'all' && classification.category !== activeCat) {
         return false;
       }
       if (ocrSearchQuery.trim()) {
@@ -285,7 +298,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
       return true;
     });
-  }, [ocrPendingCategorized, ocrPendingFilter, ocrSearchQuery]);
+  }, [ocrPendingCategorized, ocrPendingFilter, ocrCategoryCounts, ocrSearchQuery]);
 
   // Memoized categorized Translator pending items with diagnosis & counts
   const translatorPendingCategorized = useMemo(() => {
@@ -309,9 +322,23 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return counts;
   }, [translatorPendingCategorized]);
 
+  useEffect(() => {
+    if (
+      translatorPendingFilter !== 'all' &&
+      (translatorCategoryCounts[translatorPendingFilter] || 0) === 0
+    ) {
+      setTranslatorPendingFilter('all');
+    }
+  }, [translatorPendingFilter, translatorCategoryCounts]);
+
   const filteredTranslatorPending = useMemo(() => {
+    const activeCat =
+      translatorPendingFilter !== 'all' &&
+      (translatorCategoryCounts[translatorPendingFilter] || 0) === 0
+        ? 'all'
+        : translatorPendingFilter;
     return translatorPendingCategorized.filter(({ engine, classification }) => {
-      if (translatorPendingFilter !== 'all' && classification.category !== translatorPendingFilter) {
+      if (activeCat !== 'all' && classification.category !== activeCat) {
         return false;
       }
       if (translatorSearchQuery.trim()) {
@@ -323,7 +350,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
       return true;
     });
-  }, [translatorPendingCategorized, translatorPendingFilter, translatorSearchQuery]);
+  }, [translatorPendingCategorized, translatorPendingFilter, translatorCategoryCounts, translatorSearchQuery]);
 
   const selectedScene = useMemo(
     () =>

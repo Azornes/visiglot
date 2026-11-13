@@ -10,12 +10,41 @@ import type {
 } from '../types';
 
 import { createDefaultAppSettings } from '../utils/settings.ts';
+import {
+  BUNDLED_DYNAMIC_OCR_META,
+  BUNDLED_DYNAMIC_TRANSLATORS_META,
+} from '../services/bundledDynamicMeta.ts';
 
 const BROWSER_SETTINGS_KEY = 'visiglot_browser_settings_v1';
 
-const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = [];
+const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = BUNDLED_DYNAMIC_TRANSLATORS_META.map((m) => ({
+  id: m.id,
+  name: m.name,
+  version: '1.0.0',
+  description: m.specialization,
+  author: 'Visiglot Extensions',
+  enabled: true,
+  priority: 50,
+  path: `extensions/translators/${m.id}`,
+  executionType: m.category === 'llm' ? 'llm' : m.category === 'api_key' ? 'api' : 'scraper',
+  specialization: m.specialization,
+  bestFor: m.bestFor,
+  weaknesses: m.weaknesses,
+}));
 
-const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = [];
+const DEFAULT_DYNAMIC_OCR: DynamicExtensionInfo[] = BUNDLED_DYNAMIC_OCR_META.map((m) => ({
+  id: m.id,
+  name: m.name,
+  version: '1.0.0',
+  description: m.bestFor[0] || m.name,
+  author: 'Visiglot Extensions',
+  enabled: true,
+  priority: 50,
+  path: `extensions/ocr/${m.id}`,
+  executionType: 'scraper',
+  bestFor: m.bestFor,
+  weaknesses: m.weaknesses,
+}));
 
 const DEFAULT_NATIVE_PLUGINS: NativePluginInfo[] = [
   { id: 'windows_ocr', name: 'Windows.Media.Ocr (WinRT)', file_name: 'visiglot_windows_ocr.dll', path: 'plugins/visiglot_windows_ocr.dll', has_ocr: true, has_translator: false },
