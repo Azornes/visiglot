@@ -159,8 +159,19 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
   };
 
   const originalLineCount = line.line_count ?? 1;
-  const singleLineH = tight.h / Math.max(1, originalLineCount);
-  const isBold = (line.is_bold ?? false) || singleLineH >= 28;
+  const wordHeights = (line.words || [])
+    .filter((w) => w.height > 0 && (w.width >= 6 || w.text.trim().length >= 2))
+    .map((w) => w.height)
+    .sort((a, b) => a - b);
+  const medianWordH =
+    wordHeights.length > 0 ? wordHeights[Math.floor(wordHeights.length / 2)] : null;
+  const rawBoxLineH = tight.h / Math.max(1, originalLineCount);
+  const singleLineH =
+    originalLineCount > 1
+      ? medianWordH !== null
+        ? Math.min(rawBoxLineH, medianWordH)
+        : Math.round(tight.h / (originalLineCount * 1.35 - 0.35))
+      : rawBoxLineH;
   const kind =
     line.block_kind ??
     (originalLineCount > 1 || text.length >= 50
@@ -168,6 +179,10 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
       : singleLineH >= 26
         ? 'header'
         : 'single_line_widget');
+  const isBold =
+    line.is_bold !== undefined
+      ? line.is_bold
+      : kind !== 'paragraph' && originalLineCount === 1 && singleLineH >= 28;
 
   // Alignment-aware maximum horizontal expansion inside safe_bounds
   const leftSlack = Math.max(0, tight.x - safe.x);
@@ -233,7 +248,9 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
   // Reconstruct original font size from backend-measured cap height or physical line height (up to 160px for display titles)
   const heightDerivedFs = Math.round(singleLineH * (singleLineH >= 36 ? 0.92 : 0.82));
   const detectedFs =
-    line.font_size && line.font_size >= heightDerivedFs * 0.75
+    line.font_size &&
+    line.font_size > 0 &&
+    (originalLineCount > 1 || kind === 'paragraph' || line.font_size >= heightDerivedFs * 0.72)
       ? line.font_size
       : heightDerivedFs;
   const baseSize = Math.max(10, Math.min(160, detectedFs + fontSizeOffset));
@@ -247,7 +264,12 @@ export function solveBlockLayout(line: DetectedLine, fontSizeOffset = 0): Solved
     originalLineCount === 1 && isAllCaps && charAspectRatio < 0.56
       ? Math.max(76, Math.min(96, Math.round((charAspectRatio / 0.56) * 100)))
       : 100;
-  const fontWeight = singleLineH >= 36 || (isBold && isAllCaps) ? 700 : isBold ? 600 : 400;
+  const fontWeight =
+    (kind !== 'paragraph' && originalLineCount === 1 && singleLineH >= 36) || (isBold && isAllCaps)
+      ? 700
+      : isBold
+        ? 600
+        : 400;
 
   const words = text.split(/\s+/);
 
@@ -377,7 +399,7 @@ function finalizeLayout(
   solvedFontSizePx: number,
   fontStretchPct: number,
   letterSpacingEm: number,
-  isBold: boolean,
+  _isBold: boolean,
   fontWeight: number,
   isAllCaps: boolean,
   isSingleLine: boolean
@@ -398,17 +420,17 @@ function finalizeLayout(
     x = tight.x;
   }
 
-  const topTrim = getTopTrimOffsetPx(solvedFontSizePx, isBold);
+  const boxH = Math.round(Math.max(tight.h, evalResult.usedH));
   const y = isSingleLine
-    ? Math.max(0, Math.round(tight.y + (tight.h - evalResult.usedH) * 0.5 - topTrim * 0.35))
-    : Math.max(0, Math.round(tight.y - topTrim));
+    ? Math.max(0, Math.round(tight.y + (tight.h - boxH) * 0.5))
+    : Math.max(0, Math.round(tight.y));
 
   return {
     renderBox: {
       x: Math.max(0, Math.round(x)),
       y,
       w: Math.round(targetW),
-      h: Math.round(Math.max(tight.h, evalResult.usedH)),
+      h: boxH,
     },
     maxAllowedW: Math.round(maxAllowedW),
     lines: evalResult.lines,

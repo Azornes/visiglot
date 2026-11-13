@@ -1282,6 +1282,27 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             dominant_rgb.0, dominant_rgb.1, dominant_rgb.2
         ));
         line.accent_color = accent_rgb.map(|a| format!("#{:02x}{:02x}{:02x}", a.0, a.1, a.2));
+
+        // Measure per-line typography before grouping so headers and body lines keep distinct roles
+        if line.font_size.is_none() || line.is_bold.is_none() {
+            let line_typo = measure_block_typography_from_image(
+                &img,
+                img_w,
+                img_h,
+                lx,
+                ly,
+                lw,
+                lh,
+                bg_lum,
+                is_dark_bg,
+            );
+            if line.font_size.is_none() {
+                line.font_size = Some(line_typo.font_size);
+            }
+            if line.is_bold.is_none() {
+                line.is_bold = Some(line_typo.is_bold || line_typo.is_header);
+            }
+        }
     }
 
     // 2. Consolidate wrapped multi-line paragraphs and bullet items into unified blocks

@@ -243,3 +243,96 @@ test('parseHexRgba and buildGlyphStrokeTextShadow helpers format accurately', ()
   assert.ok(shadow.includes('#191918'));
   assert.equal(shadow.split(',').length, 12);
 });
+
+test('solveBlockLayout preserves normal body fontSize and regular weight even when tight_bounds.h is tall from inter-line gap or over-merge', () => {
+  const overTallParagraph: DetectedLine = {
+    text: 'Hardware Acceleration (CUDA / DirectML) Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency',
+    translated_text:
+      'Wykonuje neuronowe modele OCR i lokalne tłumaczenia ONNX bezpośrednio na karcie graficznej, aby utrzymać opóźnienie poniżej 50 milisekund podczas gry.',
+    x: 56,
+    y: 118,
+    width: 703,
+    height: 66,
+    words: [
+      { text: 'Hardware Acceleration (CUDA / DirectML)', x: 56, y: 118, width: 360, height: 20 },
+      { text: 'Executes neural OCR...', x: 56, y: 163, width: 703, height: 21 },
+    ],
+    font_size: 15,
+    is_bold: false,
+    line_count: 2,
+    block_kind: 'paragraph',
+    tight_bounds: { x: 56, y: 118, w: 703, h: 66 },
+    safe_bounds: { x: 24, y: 76, w: 736, h: 184 },
+  };
+
+  const solved = solveBlockLayout(overTallParagraph, 0);
+  assert.ok(
+    solved.fontSizePx <= 16,
+    `Expected body paragraph fontSizePx <= 16, got ${solved.fontSizePx}`
+  );
+  assert.equal(solved.fontWeight, 400, 'Body paragraph must stay regular weight (400)');
+});
+
+test('solveBlockLayout keeps single-line renderBox vertically centered on tight_bounds without upward topTrim drift', () => {
+  const titleLine: DetectedLine = {
+    text: 'CHRONICLES OF AETHERIA',
+    translated_text: 'KRONIKI ETERII',
+    x: 109,
+    y: 43,
+    width: 543,
+    height: 40,
+    words: [],
+    font_size: 42,
+    is_bold: true,
+    line_count: 1,
+    block_kind: 'header',
+    alignment: 'center',
+    tight_bounds: { x: 109, y: 43, w: 543, h: 40 },
+    safe_bounds: { x: 70, y: 28, w: 620, h: 72 },
+  };
+  const solvedTitle = solveBlockLayout(titleLine, 0);
+  const titleCenter = solvedTitle.renderBox.y + solvedTitle.renderBox.h * 0.5;
+  const origCenter = 43 + 40 * 0.5;
+  assert.ok(
+    Math.abs(titleCenter - origCenter) <= 1,
+    `Single-line renderBox center (${titleCenter}) must match tight_bounds center (${origCenter})`
+  );
+
+  const btnLine: DetectedLine = {
+    text: 'CONTINUE CAMPAIGN',
+    translated_text: 'KONTYNUUJ KAMPANIĘ',
+    x: 270,
+    y: 143,
+    width: 221,
+    height: 20,
+    words: [],
+    font_size: 20,
+    is_bold: true,
+    line_count: 1,
+    block_kind: 'single_line_widget',
+    alignment: 'center',
+    tight_bounds: { x: 270, y: 143, w: 221, h: 20 },
+    safe_bounds: { x: 220, y: 132, w: 320, h: 44 },
+  };
+  const solvedBtn = solveBlockLayout(btnLine, 0);
+  assert.equal(solvedBtn.renderBox.y, 143, '20px button renderBox.y must not lift above tight_bounds.y');
+
+  const multiLine: DetectedLine = {
+    text: 'Break the obsidian seal before\nthe Wardens awaken the titan.',
+    translated_text: 'Złam obsydianową pieczęć,\nzanim Strażnicy obudzą tytana.',
+    x: 78,
+    y: 95,
+    width: 236,
+    height: 47,
+    words: [],
+    font_size: 16,
+    is_bold: false,
+    line_count: 2,
+    block_kind: 'paragraph',
+    alignment: 'left',
+    tight_bounds: { x: 78, y: 95, w: 236, h: 47 },
+    safe_bounds: { x: 74, y: 90, w: 368, h: 66 },
+  };
+  const solvedMulti = solveBlockLayout(multiLine, 0);
+  assert.equal(solvedMulti.renderBox.y, 95, 'Multi-line paragraph renderBox.y must anchor to tight_bounds.y');
+});

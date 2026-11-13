@@ -44,6 +44,7 @@ export interface OverlayInspectorCanvasProps {
   onSplitPercentChange?: (pct: number) => void;
   originalBadgeText?: string;
   overlayBadgeText?: string;
+  textOnlyCanvasBadge?: string;
 }
 
 export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
@@ -58,6 +59,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   onSplitPercentChange,
   originalBadgeText = 'Oryginał',
   overlayBadgeText = 'Tłumaczenie',
+  textOnlyCanvasBadge = 'Symulacja na ramkach GT (brak ramek OCR)',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -923,6 +925,18 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           </div>
         </>
       )}
+
+      {evaluation.hasRealOcrSceneData &&
+        evaluation.hasRealOcrBoundingBoxes === false &&
+        !scene.isEmptyFrame &&
+        layerMode !== 'original_source' && (
+          <div
+            data-testid="canvas-text-only-gt-badge"
+            className="pointer-events-none absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-950/90 text-amber-300 text-[10px] font-bold tracking-wide border border-amber-500/45 shadow-sm"
+          >
+            {textOnlyCanvasBadge}
+          </div>
+        )}
     </div>
   );
 };
@@ -933,7 +947,7 @@ function drawSolvedTranslation(
   ev: BlockOverlayEvaluation,
   alpha: number
 ) {
-  const { solvedLayout, topTrimOffsetPx } = ev;
+  const { solvedLayout } = ev;
   ctx.save();
   ctx.globalAlpha = alpha;
 
@@ -941,9 +955,15 @@ function drawSolvedTranslation(
   ctx.font = `${solvedLayout.fontWeight} ${solvedLayout.fontSizePx}px "Roboto Condensed", system-ui, sans-serif`;
   ctx.textBaseline = 'top';
 
+  const totalTextH = solvedLayout.lines.length * solvedLayout.lineHeightPx;
+  const verticalPad =
+    solvedLayout.lines.length === 1
+      ? Math.max(0, (solvedLayout.renderBox.h - solvedLayout.fontSizePx) * 0.5)
+      : Math.max(0, (solvedLayout.renderBox.h - totalTextH) * 0.5);
+
   solvedLayout.lines.forEach((lineStr, idx) => {
     const lineY =
-      solvedLayout.renderBox.y - topTrimOffsetPx + idx * solvedLayout.lineHeightPx;
+      solvedLayout.renderBox.y + verticalPad + idx * solvedLayout.lineHeightPx;
     const rawLineW = ctx.measureText(lineStr).width * stretchScaleX;
 
     let lineX = solvedLayout.renderBox.x;
