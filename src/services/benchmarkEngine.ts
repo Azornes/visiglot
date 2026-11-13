@@ -14,6 +14,10 @@ import {
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
 } from './benchmarkMetrics.ts';
+import {
+  BUNDLED_DYNAMIC_OCR_META,
+  BUNDLED_DYNAMIC_TRANSLATORS_META,
+} from './bundledDynamicMeta.ts';
 
 export {
   cleanOcrTextVisiglot,
@@ -2869,8 +2873,26 @@ export function registerDynamicExtensionMetadata(
   translators: DynamicExtensionInfo[] = [],
   ocr: DynamicExtensionInfo[] = []
 ): void {
-  registeredDynamicTranslators = translators;
-  registeredDynamicOcr = ocr;
+  if (translators.length > 0) {
+    const mergedTr = new Map<string, DynamicExtensionInfo>();
+    for (const item of registeredDynamicTranslators) {
+      if (item?.id) mergedTr.set(item.id.toLowerCase(), item);
+    }
+    for (const item of translators) {
+      if (item?.id) mergedTr.set(item.id.toLowerCase(), item);
+    }
+    registeredDynamicTranslators = Array.from(mergedTr.values());
+  }
+  if (ocr.length > 0) {
+    const mergedOcr = new Map<string, DynamicExtensionInfo>();
+    for (const item of registeredDynamicOcr) {
+      if (item?.id) mergedOcr.set(item.id.toLowerCase(), item);
+    }
+    for (const item of ocr) {
+      if (item?.id) mergedOcr.set(item.id.toLowerCase(), item);
+    }
+    registeredDynamicOcr = Array.from(mergedOcr.values());
+  }
   rebuildDynamicBenchmarkCatalogs();
 }
 
@@ -2884,23 +2906,47 @@ function buildTranslatorProfilesFromStore(
     sampleByRawKey.set(smp.id, smp);
   }
 
-  // Combine static meta and dynamic extension manifests (manifest is source of truth!)
-  const combinedMeta = TRANSLATOR_ENGINE_STATIC_META.map((m) => ({ ...m }));
+  // Combine static meta, bundled dynamic defaults, runtime manifests, and any user-measured keys
+  const combinedMeta: TranslatorEngineStaticMeta[] = [
+    ...TRANSLATOR_ENGINE_STATIC_META.map((m) => ({ ...m })),
+  ];
   const seenIds = new Set(combinedMeta.map((m) => m.id.toLowerCase()));
+
+  for (const bundled of BUNDLED_DYNAMIC_TRANSLATORS_META) {
+    const key = bundled.id.toLowerCase();
+    if (!seenIds.has(key)) {
+      combinedMeta.push({ ...bundled });
+      seenIds.add(key);
+    }
+  }
 
   for (const ext of registeredDynamicTranslators) {
     const existing = combinedMeta.find((m) => m.id.toLowerCase() === ext.id.toLowerCase());
+    const hasSecret = Boolean(
+      ext.configSchema?.some(
+        (f) => f.type === 'secret' || f.id.toLowerCase().includes('key') || f.id.toLowerCase().includes('token')
+      )
+    );
+    const derivedCat: TranslatorEngineBenchmarkProfile['category'] =
+      ext.executionType === 'llm'
+        ? 'llm'
+        : ext.executionType === 'api' || hasSecret
+          ? 'api_key'
+          : 'web_free';
     if (existing) {
       if (ext.specialization) existing.specialization = ext.specialization;
       if (ext.bestFor && ext.bestFor.length > 0) existing.bestFor = ext.bestFor;
       if (ext.weaknesses && ext.weaknesses.length > 0) existing.weaknesses = ext.weaknesses;
       if (ext.name) existing.name = ext.name;
+      if (ext.executionType === 'llm' || ext.executionType === 'api' || hasSecret) {
+        existing.category = derivedCat;
+      }
+      if (ext.version) existing.badge = `JS v${ext.version}`;
     } else {
-      const isApi = ext.executionType === 'api' || Boolean(ext.configSchema?.some((f) => f.type === 'secret'));
       combinedMeta.push({
         id: ext.id,
         name: ext.name || ext.id,
-        category: (isApi ? 'api_key' : 'web_free') as TranslatorEngineBenchmarkProfile['category'],
+        category: derivedCat,
         badge: `JS v${ext.version || '1.0'}`,
         specialization: ext.specialization || 'Dynamiczna wtyczka QuickJS',
         defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
@@ -2909,6 +2955,22 @@ function buildTranslatorProfilesFromStore(
       });
       seenIds.add(ext.id.toLowerCase());
     }
+  }
+
+  for (const [id, rawEntry] of Object.entries(inMemoryUserStore.translators)) {
+    const key = id.toLowerCase();
+    if (key === 'qcri' || seenIds.has(key)) continue;
+    combinedMeta.push({
+      id,
+      name: rawEntry?.name || id,
+      category: 'web_free',
+      badge: 'MODUŁ',
+      specialization: 'Zewnętrzna lub zapisana wtyczka tłumacza',
+      defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
+      bestFor: ['Tłumaczenie tekstu'],
+      weaknesses: ['Wymaga przetestowania na PC'],
+    });
+    seenIds.add(key);
   }
 
   return combinedMeta.map((meta) => {
@@ -3159,8 +3221,18 @@ function findBestPlainTextAccuracy(
 }
 
 function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngineBenchmarkProfile[] {
-  const combinedMeta = OCR_ENGINE_STATIC_META.map((m) => ({ ...m }));
+  const combinedMeta: OcrEngineStaticMeta[] = [
+    ...OCR_ENGINE_STATIC_META.map((m) => ({ ...m })),
+  ];
   const seenIds = new Set(combinedMeta.map((m) => m.id.toLowerCase()));
+
+  for (const bundled of BUNDLED_DYNAMIC_OCR_META) {
+    const key = bundled.id.toLowerCase();
+    if (!seenIds.has(key)) {
+      combinedMeta.push({ ...bundled });
+      seenIds.add(key);
+    }
+  }
 
   for (const ext of registeredDynamicOcr) {
     const existing = combinedMeta.find((m) => m.id.toLowerCase() === ext.id.toLowerCase());
@@ -3168,6 +3240,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       if (ext.name) existing.name = ext.name;
       if (ext.bestFor && ext.bestFor.length > 0) existing.bestFor = ext.bestFor;
       if (ext.weaknesses && ext.weaknesses.length > 0) existing.weaknesses = ext.weaknesses;
+      if (ext.version) existing.badge = `JS v${ext.version}`;
     } else {
       combinedMeta.push({
         id: ext.id,
@@ -3182,6 +3255,23 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       });
       seenIds.add(ext.id.toLowerCase());
     }
+  }
+
+  for (const [id, rawEntry] of Object.entries(inMemoryUserStore.ocr)) {
+    const key = id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    combinedMeta.push({
+      id,
+      name: rawEntry?.name || id,
+      category: 'web_free',
+      badge: 'MODUŁ',
+      vramOrDiskMb: 0,
+      supportsWordBoxes: true,
+      defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
+      bestFor: ['Rozpoznawanie tekstu OCR'],
+      weaknesses: [],
+    });
+    seenIds.add(key);
   }
 
   return combinedMeta.map((meta) => {

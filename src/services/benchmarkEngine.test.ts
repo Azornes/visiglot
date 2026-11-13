@@ -49,6 +49,11 @@ function loadBundledManifests(subdir: string) {
   return results;
 }
 
+// Capture catalog state immediately on module import (before any IPC/bootstrap call)
+const INITIAL_TRANSLATOR_IDS_ON_LOAD = TRANSLATOR_ENGINE_BENCHMARKS.map((e) => e.id);
+const INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD = getTopEnginesForUseCase('inplace_game_hud').translatorPending.map((e) => e.id);
+const INITIAL_OCR_IDS_ON_LOAD = OCR_ENGINE_BENCHMARKS.map((e) => e.id);
+
 // Bootstrap benchmark catalog with dynamic extensions from manifests
 registerDynamicExtensionMetadata(
   loadBundledManifests('translators'),
@@ -355,5 +360,34 @@ test('getRecommendedEnginesForUseCase dynamically merges extension manifest reco
   const manhwa = getRecommendedEnginesForUseCase('manhwa_ko');
   assert.ok(manhwa.translatorIds.includes('lara'));
   assert.ok(manhwa.translatorIds.includes('fallback'));
+});
+
+test('all bundled dynamic translators and OCR engines are present immediately on load and never drop to 3', () => {
+  assert.ok(
+    INITIAL_TRANSLATOR_IDS_ON_LOAD.length >= 36,
+    `Expected >=36 translators on initial load, got ${INITIAL_TRANSLATOR_IDS_ON_LOAD.length}`
+  );
+  assert.ok(
+    INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length >= 15,
+    `Expected >=15 pending translators on initial load (not 3), got ${INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length}`
+  );
+  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'alibaba', 'reverso', 'niutrans', 'yandex', 'gemini']) {
+    assert.ok(
+      INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.includes(expectedId),
+      `Missing pending translator ${expectedId} on initial load`
+    );
+  }
+  assert.ok(
+    INITIAL_OCR_IDS_ON_LOAD.includes('ocr_space') && INITIAL_OCR_IDS_ON_LOAD.includes('google_vision_free'),
+    'Expected dynamic OCR engines on initial load'
+  );
+
+  // Calling registerDynamicExtensionMetadata with empty arrays must never wipe existing catalogs
+  registerDynamicExtensionMetadata([], []);
+  const pendingAfterEmpty = getTopEnginesForUseCase('inplace_game_hud').translatorPending.map((e) => e.id);
+  assert.ok(
+    pendingAfterEmpty.length >= 15,
+    `Empty registerDynamicExtensionMetadata([], []) must not drop translators to 3 (got ${pendingAfterEmpty.length})`
+  );
 });
 
