@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCopy,
   ClipboardPaste,
   Cpu,
+  Database,
   Download,
   Film,
   FlaskConical,
   Gamepad2,
   GitCompare,
   Image as ImageIcon,
+  Languages,
   Layers,
   MessageSquare,
   Play,
@@ -21,6 +25,7 @@ import {
   Square,
   Subtitles,
   Swords,
+  TrendingDown,
   Trophy,
   Upload,
   Zap,
@@ -36,7 +41,11 @@ import {
   CONTEXTUAL_DIALOGUE_PACKS,
   CROSS_LANG_TRANSLATION_SAMPLES,
   DICTIONARY_BENCHMARK_SAMPLES,
+  DIACRITICS_RTL_OCR_SCENES,
   EMPTY_FRAME_BENCHMARK_SCENES,
+  FUZZY_CACHE_SCENARIOS,
+  GLOSSARY_COMPLIANCE_PACKS,
+  HUD_BATCH_BENCHMARK_PACKS,
   HUD_CHURN_FRAME_COUNT,
   NOISY_OCR_E2E_SAMPLES,
   OCR_ENGINE_BENCHMARKS,
@@ -46,12 +55,18 @@ import {
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
   type AdversarialSuiteSummary,
+  type AssSrtDeepAuditResult,
   type BlindAbPairChoice,
   type BurstStressReport,
   type ContextualDialogueEvaluation,
+  type DegradationSweepReport,
+  type DiacriticsRtlOcrReport,
   type E2ePipelineBenchmarkResult,
   type FrameStabilityReport,
+  type FuzzyCacheBenchmarkResult,
+  type GlossaryComplianceResult,
   type HardwareTelemetryInfo,
+  type HudBatchBenchmarkResult,
   type HudChurnReport,
   type LiveBenchmarkRunSummary,
   type LlmJudgeEvaluation,
@@ -181,6 +196,21 @@ export interface LiveRunnerTabProps {
   onVoteBlindAb: (winner: 'a' | 'b' | 'tie') => void;
   onResetBlindAb: () => void;
   onNextBlindSeed: () => void;
+  onCopyMarkdownReport: () => void;
+  selectedHudBatchPackId: string;
+  onChangeSelectedHudBatchPackId: (id: string) => void;
+  hudBatchResult: HudBatchBenchmarkResult | null;
+  onRunHudBatchTest: (translatorId: string, packId: string) => void;
+  diacriticsRtlReport: DiacriticsRtlOcrReport | null;
+  onRunDiacriticsRtlTest: (ocrId: string) => void;
+  degradationSweepReport: DegradationSweepReport | null;
+  onRunDegradationSweep: (ocrId: string) => void;
+  assDeepAuditResult: AssSrtDeepAuditResult | null;
+  onRunAssDeepAudit: (translatorId: string) => void;
+  glossaryResult: GlossaryComplianceResult | null;
+  onRunGlossaryCompliance: (translatorId: string) => void;
+  fuzzyCacheReport: FuzzyCacheBenchmarkResult | null;
+  onRunFuzzyCacheBenchmark: () => void;
   getScoreCellColor: (score: number) => string;
 }
 
@@ -277,6 +307,21 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   onVoteBlindAb,
   onResetBlindAb,
   onNextBlindSeed,
+  onCopyMarkdownReport,
+  selectedHudBatchPackId,
+  onChangeSelectedHudBatchPackId,
+  hudBatchResult,
+  onRunHudBatchTest,
+  diacriticsRtlReport,
+  onRunDiacriticsRtlTest,
+  degradationSweepReport,
+  onRunDegradationSweep,
+  assDeepAuditResult,
+  onRunAssDeepAudit,
+  glossaryResult,
+  onRunGlossaryCompliance,
+  fuzzyCacheReport,
+  onRunFuzzyCacheBenchmark,
   getScoreCellColor,
 }) => {
   const { t } = useTranslation();
@@ -321,6 +366,16 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                 ? 'Testowanie oczekujących silników...'
                 : `Przetestuj oczekujące (${pendingOcrCount + pendingTranslatorCount})`}
             </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="copy-markdown-report-btn"
+            onClick={onCopyMarkdownReport}
+            className="px-3 py-2.5 rounded-xl bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <ClipboardCopy size={14} className="text-[var(--accent)]" />
+            <span>Kopiuj Raport Markdown</span>
           </button>
 
           <button
@@ -807,10 +862,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'all', label: 'Wszystkie laboratoria (10)' },
-                  { id: 'corpus', label: 'Korpus & Sędzia LLM' },
-                  { id: 'hud', label: 'HUD, Stabilność & E2E' },
-                  { id: 'subtitles', label: 'Napisy, Dialogi & Adversarial' },
+                  { id: 'all', label: 'Wszystkie laboratoria (16)' },
+                  { id: 'corpus', label: 'Korpus, Glosariusz & LLM' },
+                  { id: 'hud', label: 'HUD, Diakrytyki, Degradacja & Cache' },
+                  { id: 'subtitles', label: 'Napisy ASS/CPS, Dialogi & Adversarial' },
                   { id: 'regression', label: 'Regresja JSON & Arena A/B' },
                 ] as const
               ).map((grp) => (
@@ -1069,6 +1124,62 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     </tbody>
                   </table>
                 </div>
+
+                {/* User Glossary Compliance Lab */}
+                <div
+                  data-testid="glossary-compliance-lab"
+                  className="mt-2 pt-3 border-t border-[var(--border)] flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <BookOpen size={15} className="text-[var(--accent)]" />
+                      <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                        {GLOSSARY_COMPLIANCE_PACKS[0].title}
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label="Silnik do testu Glosariusza RPG"
+                        value={selectedLabTranslatorId}
+                        onChange={(e) => onChangeSelectedLabTranslatorId(e.target.value)}
+                        className="px-2 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-heading)]"
+                      >
+                        {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
+                          <option key={tr.id} value={tr.id}>{tr.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        data-testid="run-glossary-compliance-btn"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() => onRunGlossaryCompliance(selectedLabTranslatorId)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Testuj Glosariusz (5 linii)
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono">
+                    {GLOSSARY_COMPLIANCE_PACKS[0].glossary.map((g) => (
+                      <span
+                        key={g.sourceTerm}
+                        className="px-2 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)] text-[var(--fg)]"
+                      >
+                        {g.sourceTerm} → <strong className="text-[var(--accent)]">{g.displayTarget}</strong>
+                      </span>
+                    ))}
+                  </div>
+                  {glossaryResult && (
+                    <div
+                      data-testid="glossary-compliance-result"
+                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] font-mono text-[11px] tabular-nums"
+                    >
+                      <span>Zgodność słownika: <strong className="text-emerald-400">{glossaryResult.glossaryAdherencePct}%</strong> ({glossaryResult.termsMatched}/{glossaryResult.termsExpected})</span>
+                      <span>Spójność terminów: <strong className="text-sky-400">{glossaryResult.consistentTermsPct}%</strong></span>
+                      <span>Wynik: <strong className="text-[var(--accent)]">{glossaryResult.compositeScore}/100</strong></span>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1316,6 +1427,199 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* Point 1: HUD Multi-Block Batching Benchmark */}
+                <div
+                  data-testid="hud-batch-lab"
+                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <Layers size={15} className="text-[var(--accent)]" />
+                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                        Batching Game HUD (1 Zapytanie vs N Linii)
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="run-hud-batch-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={() => onRunHudBatchTest(selectedLabTranslatorId, selectedHudBatchPackId)}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Testuj Batch HUD ({selectedLabTranslatorId})
+                    </button>
+                  </div>
+                  <select
+                    aria-label="Zestaw bloków HUD do testu batchingu"
+                    value={selectedHudBatchPackId}
+                    onChange={(e) => onChangeSelectedHudBatchPackId(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold"
+                  >
+                    {HUD_BATCH_BENCHMARK_PACKS.map((pk) => (
+                      <option key={pk.id} value={pk.id}>{pk.title}</option>
+                    ))}
+                  </select>
+                  {hudBatchResult && (
+                    <div data-testid="hud-batch-result" className="grid grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums">
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Integralność</span>
+                        <span className="font-bold text-emerald-400">{hudBatchResult.batchIntegrityPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Zysk Czasu</span>
+                        <span className="font-bold text-sky-400">{hudBatchResult.latencyReductionPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Zmienne %s</span>
+                        <span className="font-bold">{hudBatchResult.placeholderPreservationPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Ocena</span>
+                        <span className="font-bold text-[var(--accent)]">{hudBatchResult.compositeScore}/100</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Point 3: Noise / Compression / Scale Degradation Sweep */}
+                <div
+                  data-testid="degradation-sweep-lab"
+                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <TrendingDown size={15} className="text-[var(--accent)]" />
+                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                        Krzywa Degradacji OCR (4 Etapy: PNG → Q55 → 0.75× → Szum)
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="run-degradation-sweep-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={() => onRunDegradationSweep(stabilityOcrId)}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Krzywa ({stabilityOcrId})
+                    </button>
+                  </div>
+                  {degradationSweepReport ? (
+                    <div data-testid="degradation-sweep-result" className="flex flex-col gap-2 font-mono text-[10.5px] tabular-nums">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {degradationSweepReport.stages.map((st) => (
+                          <div key={st.stageId} className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                            <span className="text-[9px] text-[var(--fg-dim)] block truncate">{st.label}</span>
+                            <span className={`font-bold ${st.cerAccuracyPct >= 85 ? 'text-emerald-400' : 'text-red-400'}`}>
+                              {st.cerAccuracyPct}% • {st.durationMs}ms
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span>Punkt załamania (&lt;85%): <strong className="text-amber-400">{degradationSweepReport.breakingPointLabel}</strong></span>
+                        <span>Odporność: <strong className="text-[var(--accent)]">{degradationSweepReport.resilienceScore100}/100</strong></span>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Mierzy spadek dokładności CER kolejno na PNG, stream JPEG Q55, skali 0.75× oraz rozmytym szumie HUD.
+                    </span>
+                  )}
+                </div>
+
+                {/* Point 2: EU Diacritics (PL/DE/FR) & Cyrillic / Arabic RTL OCR */}
+                <div
+                  data-testid="diacritics-rtl-lab"
+                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <Languages size={15} className="text-[var(--accent)]" />
+                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                        OCR Diakrytyki PL/DE/FR &amp; Cyrylica/RTL ({DIACRITICS_RTL_OCR_SCENES.length} sceny)
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="run-diacritics-rtl-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={() => onRunDiacriticsRtlTest(stabilityOcrId)}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Test Diakrytyków ({stabilityOcrId})
+                    </button>
+                  </div>
+                  {diacriticsRtlReport ? (
+                    <div data-testid="diacritics-rtl-result" className="grid grid-cols-3 gap-2 font-mono text-[10.5px] tabular-nums">
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Diakrytyki EU</span>
+                        <span className="font-bold text-emerald-400">
+                          {diacriticsRtlReport.diacriticAccuracyPct}% ({diacriticsRtlReport.diacriticsPreserved}/{diacriticsRtlReport.diacriticsExpected})
+                        </span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Cyrylica / RTL</span>
+                        <span className="font-bold text-sky-400">{diacriticsRtlReport.cyrillicArabicAccuracyPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Ogółem</span>
+                        <span className="font-bold text-[var(--accent)]">{diacriticsRtlReport.compositeScore}/100</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Sprawdza polskie ogonki (ąęćłńóśźż), niemieckie umlauty (äöüß), cyrylicę i kierunek RTL.
+                    </span>
+                  )}
+                </div>
+
+                {/* Point 6: Fuzzy Cache Hit Rate + cleaner.rs Simulation */}
+                <div
+                  data-testid="fuzzy-cache-lab"
+                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <Database size={15} className="text-[var(--accent)]" />
+                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                        Fuzzy Cache + cleaner.rs ({FUZZY_CACHE_SCENARIOS[0].frames.length} klatek)
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="run-fuzzy-cache-btn"
+                      onClick={onRunFuzzyCacheBenchmark}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Symuluj Fuzzy Cache
+                    </button>
+                  </div>
+                  {fuzzyCacheReport ? (
+                    <div data-testid="fuzzy-cache-result" className="grid grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums">
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Exact Cache</span>
+                        <span className="font-bold text-amber-400">{fuzzyCacheReport.exactCacheHitPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Fuzzy + Cleaner</span>
+                        <span className="font-bold text-emerald-400">{fuzzyCacheReport.cleanedFuzzyHitPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Zaoszczędzone API</span>
+                        <span className="font-bold text-sky-400">{fuzzyCacheReport.apiCallsSavedPct}%</span>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span className="text-[9px] text-[var(--fg-dim)] block">Fałszywe Hit</span>
+                        <span className="font-bold">{fuzzyCacheReport.falseHitCount}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Porównuje naiwny cache Exact Match vs znormalizowany Fuzzy Cache (Levenshtein ≤1 po cleaner.rs).
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1418,6 +1722,48 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     {dialogueEvalResult && (
                       <div data-testid="contextual-dialogue-result" className="text-[11px] font-mono text-emerald-400 font-bold">
                         Wynik {dialogueEvalResult.compositeScore}/100 • Płeć {dialogueEvalResult.genderConsistencyPct}% • Rejestr {dialogueEvalResult.registerConsistencyPct}%
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Point 4: Deep ASS/SRT Audit (\pos, \c&H, {\p1}, \N, <= 20 CPS) */}
+                  <div
+                    data-testid="ass-deep-audit-lab"
+                    className="pt-2 border-t border-[var(--border)]/60 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--fg-heading)]">
+                        <Subtitles size={14} className="text-[var(--accent)]" />
+                        Deep Audit ASS/SRT (&#123;\pos&#125;, &#123;\p1&#125;, \N, ≤20 CPS)
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="run-ass-deep-audit-btn"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() => onRunAssDeepAudit(selectedLabTranslatorId)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold cursor-pointer"
+                      >
+                        Audit ASS + CPS ({selectedLabTranslatorId})
+                      </button>
+                    </div>
+                    {assDeepAuditResult && (
+                      <div data-testid="ass-deep-audit-result" className="grid grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums">
+                        <div className="p-1.5 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">CPS ≤20</span>
+                          <span className="font-bold text-emerald-400">{assDeepAuditResult.cpsCompliancePct}% ({assDeepAuditResult.maxObservedCps})</span>
+                        </div>
+                        <div className="p-1.5 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Łamanie \N</span>
+                          <span className="font-bold text-sky-400">{assDeepAuditResult.newlineBreakPreservationPct}%</span>
+                        </div>
+                        <div className="p-1.5 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Tagi ASS</span>
+                          <span className="font-bold">{assDeepAuditResult.tagPreservationPct}%</span>
+                        </div>
+                        <div className="p-1.5 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Wynik</span>
+                          <span className="font-bold text-[var(--accent)]">{assDeepAuditResult.compositeScore} pkt</span>
+                        </div>
                       </div>
                     )}
                   </div>

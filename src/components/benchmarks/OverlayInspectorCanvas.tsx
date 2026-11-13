@@ -391,6 +391,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         return;
       }
 
+      if (gt.direction && 'direction' in ctx) {
+        ctx.direction = gt.direction;
+      }
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
 
       // Break original text into gt.lineCount lines inside gt.tightBounds
@@ -417,6 +421,9 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         if (gt.alignment === 'center') {
           const mw = ctx.measureText(lineStr).width;
           lx = gt.tightBounds.x + (gt.tightBounds.w - mw) / 2;
+        } else if (gt.alignment === 'right') {
+          const mw = ctx.measureText(lineStr).width;
+          lx = gt.tightBounds.x + gt.tightBounds.w - mw;
         }
 
         if (gt.hasDropShadow) {
@@ -780,6 +787,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
                 });
               });
             } else {
+              if (gt.direction && 'direction' in octx) {
+                octx.direction = gt.direction;
+              }
+              octx.textAlign = 'left';
               octx.textBaseline = 'top';
               const explicitLines = gt.sourceText.includes('\n') ? gt.sourceText.split('\n') : null;
               const lines: string[] = [];
@@ -802,6 +813,8 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
                 let lx = gt.tightBounds.x;
                 if (gt.alignment === 'center') {
                   lx = gt.tightBounds.x + (gt.tightBounds.w - octx.measureText(lineStr).width) / 2;
+                } else if (gt.alignment === 'right') {
+                  lx = gt.tightBounds.x + gt.tightBounds.w - octx.measureText(lineStr).width;
                 }
                 if (gt.hasDropShadow) {
                   octx.fillStyle = 'rgba(0, 0, 0, 0.85)';
