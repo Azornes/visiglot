@@ -134,18 +134,22 @@ use crate::TtsEngine;
 #[cfg(feature = "tts_client")]
 use std::time::Duration;
 
+#[cfg(feature = "tts_client")]
 fn default_tts_model() -> String {
     "tts-1".to_string()
 }
 
+#[cfg(feature = "tts_client")]
 fn default_tts_voice() -> String {
     "alloy".to_string()
 }
 
+#[cfg(feature = "tts_client")]
 fn default_custom_tts_model() -> String {
     "kokoro".to_string()
 }
 
+#[cfg(feature = "tts_client")]
 fn default_tts_speed() -> f32 {
     1.0
 }
