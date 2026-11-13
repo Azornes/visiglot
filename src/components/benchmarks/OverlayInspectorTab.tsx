@@ -19,6 +19,7 @@ import {
   isBenchmarkConfigError,
   OCR_ENGINE_BENCHMARKS,
   REAL_WORLD_BENCHMARK_SCENES,
+  SCALE_STRESS_BENCHMARK_SCENES,
   TATEGAKI_SFX_BENCHMARK_SCENES,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
@@ -142,6 +143,14 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             </optgroup>
             <optgroup label={`Pionowe CJK & SFX (${TATEGAKI_SFX_BENCHMARK_SCENES.length})`}>
               {TATEGAKI_SFX_BENCHMARK_SCENES.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
+                  {sc.title}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={`Skalowanie & Mały HUD 1440p (${SCALE_STRESS_BENCHMARK_SCENES.length})`}>
+              {SCALE_STRESS_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
                   {sc.title}

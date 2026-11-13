@@ -144,15 +144,45 @@ export function renderSceneSourceToCanvas(
     drawEmptyFrameProceduralChrome(ctx, scene, w, h);
   }
 
+  // Optional frosted translucent HUD panel for scale_stress scenes
+  if (scene.sceneOrigin === 'scale_stress' && scene.backgroundKind === 'rpg_tooltip') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(19, 26, 41, 0.94)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(228, 66, 286, 146, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (scene.sceneOrigin === 'scale_stress' && scene.backgroundKind === 'low_contrast_noisy') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(18, 248, 348, 102, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // 3. Draw UI containers & original ground-truth text blocks
   for (const gt of scene.blocks) {
     ctx.save();
 
     // Draw container background
     if (gt.blockKind === 'single_line_widget') {
-      ctx.fillStyle = isCompressedHud ? 'rgba(15, 23, 42, 0.72)' : gt.bgColor;
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1.5;
+      if (scene.sceneOrigin === 'scale_stress') {
+        ctx.fillStyle = scene.backgroundKind === 'low_contrast_noisy'
+          ? 'rgba(25, 35, 52, 0.42)'
+          : 'rgba(19, 26, 41, 0.78)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      } else {
+        ctx.fillStyle = isCompressedHud ? 'rgba(15, 23, 42, 0.72)' : gt.bgColor;
+        ctx.strokeStyle = '#475569';
+      }
+      ctx.lineWidth = scene.sceneOrigin === 'scale_stress' ? 1 : 1.5;
       ctx.beginPath();
       ctx.roundRect(gt.safeBounds.x, gt.safeBounds.y, gt.safeBounds.w, gt.safeBounds.h, 6);
       ctx.fill();

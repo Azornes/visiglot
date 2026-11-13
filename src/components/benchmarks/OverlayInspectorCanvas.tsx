@@ -235,22 +235,28 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       }
     } else if (scene.backgroundKind === 'rpg_tooltip') {
       ctx.fillStyle = '#181f2c';
-      ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = scene.sceneOrigin === 'scale_stress' ? '#38bdf8' : '#a855f7';
+      ctx.lineWidth = scene.sceneOrigin === 'scale_stress' ? 1.5 : 2;
       ctx.beginPath();
-      ctx.roundRect(156, 20, 448, 355, 10);
+      if (scene.sceneOrigin === 'scale_stress') {
+        ctx.roundRect(228, 66, 286, 146, 8);
+      } else {
+        ctx.roundRect(156, 20, 448, 355, 10);
+      }
       ctx.fill();
       ctx.stroke();
 
-      // Horizontal dividers inside tooltip
-      ctx.strokeStyle = 'rgba(168, 85, 247, 0.28)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(172, 108);
-      ctx.lineTo(588, 108);
-      ctx.moveTo(172, 252);
-      ctx.lineTo(588, 252);
-      ctx.stroke();
+      if (scene.sceneOrigin !== 'scale_stress') {
+        // Horizontal dividers inside tooltip
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(172, 108);
+        ctx.lineTo(588, 108);
+        ctx.moveTo(172, 252);
+        ctx.lineTo(588, 252);
+        ctx.stroke();
+      }
     } else if (scene.backgroundKind === 'two_column_doc') {
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#cbd5e1';
@@ -301,6 +307,15 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
       for (let i = 0; i < w; i += 24) {
         ctx.fillRect(i, 0, 12, h);
+      }
+      if (scene.sceneOrigin === 'scale_stress') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(18, 248, 348, 102, 8);
+        ctx.fill();
+        ctx.stroke();
       }
     }
     } // end procedural fallback when !loadedAssetImg

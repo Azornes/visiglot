@@ -683,6 +683,10 @@
     "textOnlyOverlayNotice": "Diese Engine liefert nur Klartext ohne Koordinatenrahmen (IoU 0%). Overlay-Vorschau und Layout-Wert nutzen die Ground-Truth-Referenzrahmen der Szene — die Engine erkennt keine Textpositionen.",
     "textOnlyCanvasBadge": "GT-Rahmen-Simulation (keine OCR-Boxen)",
     "scenePending": "Szene ausstehend",
+    "measuredE2eLabel": "E2E gemessen",
+    "modeledE2eLabel": "Modelliert E2E",
+    "testE2ePairBtn": "E2E-Paar testen",
+    "dictionarySectionTitle": "Kontextwörterbücher & Stichwörter (Einzelwörter)",
     "verdict": {
       "speedUnknown": "Nicht gemessen",
       "speedInstant": "Blitzschnell",

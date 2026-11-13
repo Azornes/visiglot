@@ -28,6 +28,17 @@ import {
   saveUserHybridPipelineResult,
   exportAllMeasuredBenchmarksJson,
   hydrateUserMeasuredBenchmarksFromJson,
+  REAL_WORLD_BENCHMARK_SCENES,
+  EMPTY_FRAME_BENCHMARK_SCENES,
+  SCALE_STRESS_BENCHMARK_SCENES,
+  ALL_VISUAL_BENCHMARK_SCENES,
+  CROSS_LANG_TRANSLATION_SAMPLES,
+  DICTIONARY_BENCHMARK_SAMPLES,
+  classifyOcrDeviceBucket,
+  saveUserPixelInpaintReport,
+  evaluateRecommendedE2eCombo,
+  saveUserE2ePipelineRun,
+  getMergedEmpiricalStore,
 } from './benchmarkEngine.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -662,6 +673,177 @@ test('text-only OCR engines (lines=[], recognizedText non-empty) mark hasRealOcr
   assert.equal(lastBlock.recognizedText, '');
   assert.ok(lastBlock.cerPct >= 90);
 });
+
+test('credibility improvements #1-#5: RW/FP scoring, pixel PSNR/SSIM blend, E2E combo, dictionary exclusion, device buckets, scale stress', () => {
+  // #5a. Device bucket classification & 2 scale stress scenes appended to ALL without changing core 12
+  assert.equal(VISUAL_BENCHMARK_SCENES.length, 12);
+  assert.equal(SCALE_STRESS_BENCHMARK_SCENES.length, 2);
+  assert.ok(
+    SCALE_STRESS_BENCHMARK_SCENES.every((sc) =>
+      ALL_VISUAL_BENCHMARK_SCENES.some((allSc) => allSc.id === sc.id)
+    )
+  );
+  assert.equal(
+    classifyOcrDeviceBucket({ id: 'pp_ocrv6:small', category: 'offline', executionProfile: null }),
+    'gpu'
+  );
+  assert.equal(
+    classifyOcrDeviceBucket({ id: 'windows_ocr', category: 'offline', executionProfile: { device: 'cpu' } }),
+    'cpu'
+  );
+  assert.equal(
+    classifyOcrDeviceBucket({ id: 'ocr_space', category: 'web_free', executionProfile: null }),
+    'cloud'
+  );
+
+  // #4. Dedicated dictionary exclusion + extended cross_lang/dictionary corpora
+  const ranking = getTopEnginesForUseCase('inplace_game_hud');
+  assert.equal(
+    ranking.translatorRanked.some((r) => r.engine.id === 'cambridge' || r.engine.id === 'linguee'),
+    false,
+    'Dictionary engines must not rank in main MT podium'
+  );
+  assert.equal(
+    ranking.translatorPending.some((p) => p.id === 'cambridge' || p.id === 'linguee'),
+    false,
+    'Dictionary engines must not clutter main MT pending list'
+  );
+  assert.ok(ranking.dictionaryEngines.some((d) => d.id === 'cambridge'));
+  assert.ok(ranking.dictionaryEngines.some((d) => d.id === 'linguee'));
+  assert.equal(CROSS_LANG_TRANSLATION_SAMPLES.length, 4);
+  assert.equal(DICTIONARY_BENCHMARK_SAMPLES.length, 5);
+
+  const crossSample = CROSS_LANG_TRANSLATION_SAMPLES[0];
+  const crossEval = evaluateTranslationSample(
+    crossSample.referenceTranslation,
+    {
+      ...crossSample,
+      domain: crossSample.domain as any,
+      domainLabel: 'Cross-Lang',
+      engineOutputs: {},
+    },
+    'GoogleFree'
+  );
+  assert.equal(crossEval.chrfScore, 100);
+  assert.ok(crossEval.compositeScore >= 85);
+
+  // #2. Pixel inpaint report persistence + idempotency + ghostingFree blend
+  const beforeRapid = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'rapid_ocr')!;
+  const prevGhosting = beforeRapid.scores.ghostingFree;
+  const savedFirst = saveUserPixelInpaintReport('rapid_ocr', VISUAL_BENCHMARK_SCENES[0].id, {
+    psnrDb: 48.5,
+    ssimPct: 97.2,
+    perimeterDeltaE: 1.4,
+    cleanScore100: 98,
+    evaluatedPixels: 1400,
+    verdictLabel: 'Czysty',
+  });
+  assert.equal(savedFirst, true);
+  const savedDuplicate = saveUserPixelInpaintReport('rapid_ocr', VISUAL_BENCHMARK_SCENES[0].id, {
+    psnrDb: 48.5,
+    ssimPct: 97.2,
+    perimeterDeltaE: 1.4,
+    cleanScore100: 98,
+    evaluatedPixels: 1400,
+    verdictLabel: 'Czysty',
+  });
+  assert.equal(savedDuplicate, false);
+  const afterRapid = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'rapid_ocr')!;
+  assert.ok(afterRapid.avgPixelPsnrDb && afterRapid.avgPixelPsnrDb >= 48);
+  assert.ok(afterRapid.avgPixelSsimPct && afterRapid.avgPixelSsimPct >= 97);
+  assert.ok(afterRapid.scores.ghostingFree >= Math.min(prevGhosting, 90));
+
+  // #1. Real-world PNG score & empty-frame FP hallucination penalty adjust OCR score
+  const rwTestScenes: Record<string, any> = {};
+  VISUAL_BENCHMARK_SCENES.slice(0, 2).forEach((sc) => {
+    rwTestScenes[sc.id] = {
+      success: true,
+      durationMs: 240,
+      recognizedText: sc.blocks.map((b) => b.sourceText).join('\n'),
+      lines: sc.blocks.map((b) => ({
+        text: b.sourceText,
+        x: b.tightBounds.x,
+        y: b.tightBounds.y,
+        width: b.tightBounds.w,
+        height: b.tightBounds.h,
+      })),
+    };
+  });
+  saveUserMeasuredOcrEngine({
+    id: 'baidu',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 2,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: 240,
+    p95LatencyMs: 240,
+    errorReason: null,
+    scenes: rwTestScenes,
+  });
+  const baseBaidu = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'baidu')!.overallScore;
+
+  // Now record heavy hallucination on empty frame -> score drops
+  rwTestScenes[EMPTY_FRAME_BENCHMARK_SCENES[0].id] = {
+    success: true,
+    durationMs: 220,
+    recognizedText: 'HALLUCINATED TEXT LINES FROM RADAR UI ARTIFACTS',
+    lines: [{ text: 'HALLUCINATED TEXT LINES FROM RADAR UI ARTIFACTS', x: 10, y: 10, width: 200, height: 20 }],
+  };
+  rwTestScenes[REAL_WORLD_BENCHMARK_SCENES[0].id] = {
+    success: true,
+    durationMs: 260,
+    recognizedText: '',
+    lines: [],
+  };
+  saveUserMeasuredOcrEngine({
+    id: 'baidu',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 2,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: 240,
+    p95LatencyMs: 240,
+    errorReason: null,
+    scenes: rwTestScenes,
+  });
+  const penalizedBaidu = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'baidu')!;
+  assert.equal(penalizedBaidu.emptyFrameTestedCount, 1);
+  assert.ok((penalizedBaidu.emptyFrameCleanScore ?? 100) < 60);
+  assert.ok(penalizedBaidu.overallScore < baseBaidu);
+
+  // #3. Joint E2E combo ranking transitions from modeled_pipeline -> measured_e2e
+  const topBefore = evaluateRecommendedE2eCombo(
+    ranking.ocrRanked,
+    ranking.translatorRanked,
+    getMergedEmpiricalStore()
+  );
+  assert.ok(topBefore !== null);
+  saveUserE2ePipelineRun({
+    sceneId: VISUAL_BENCHMARK_SCENES[0].id,
+    sceneTitle: VISUAL_BENCHMARK_SCENES[0].title,
+    sceneOrigin: 'synthetic',
+    ocrEngineId: ranking.ocrRanked[0].engine.id,
+    translatorId: ranking.translatorRanked[0].engine.id,
+    testedAt: new Date().toISOString(),
+    ocrDurationMs: 210,
+    translateDurationMs: 140,
+    totalDurationMs: 350,
+    blocksTotal: 4,
+    blocksRecognized: 4,
+    avgOcrAccuracyPct: 95,
+    e2eTranslationChrfPct: 91,
+    avgOverflowPct: 0,
+    e2eScore: 94,
+    blocks: [],
+  });
+  const afterE2e = getTopEnginesForUseCase('inplace_game_hud').recommendedE2eCombo;
+  assert.ok(afterE2e !== null);
+  assert.equal(afterE2e?.source, 'measured_e2e');
+  assert.ok((afterE2e?.measuredE2eScenesCount ?? 0) >= 1);
+});
+
 
 
 

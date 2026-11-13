@@ -41,6 +41,8 @@ import {
   EMPTY_FRAME_BENCHMARK_SCENES,
   ALL_VISUAL_BENCHMARK_SCENES,
   TRANSLATION_BENCHMARK_CORPUS,
+  CROSS_LANG_TRANSLATION_SAMPLES,
+  DICTIONARY_BENCHMARK_SAMPLES,
   HUD_CHURN_FRAME_COUNT,
   ADVERSARIAL_EDGE_CASES,
   evaluateOverlayAndGhosting,
@@ -92,6 +94,7 @@ import {
   saveUserBlindAbMatch,
   clearUserBlindAbMatches,
   saveUserHardwareSnapshot,
+  saveUserPixelInpaintReport,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -235,6 +238,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     TRANSLATION_BENCHMARK_CORPUS[0].id
   );
   const [corpusDomainFilter, setCorpusDomainFilter] = useState<string>('all');
+  const [corpusDirection, setCorpusDirection] = useState<'main' | 'cross_lang' | 'dictionary'>(
+    'main'
+  );
 
   // Visiglot Specialized Labs state (Tab 4)
   const [selectedChunkPackId, setSelectedChunkPackId] = useState<string>(
@@ -555,6 +561,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       ),
     [selectedScene, inspectorOcrId, inspectorTranslatorId, fontSizeOffset, catalogRevision]
   );
+
+  useEffect(() => {
+    if (!pixelInpaintQuality || selectedScene.isEmptyFrame) return;
+    if (saveUserPixelInpaintReport(inspectorOcrId, selectedScene.id, pixelInpaintQuality)) {
+      setCatalogRevision((r) => r + 1);
+    }
+  }, [inspectorOcrId, selectedScene.id, selectedScene.isEmptyFrame, pixelInpaintQuality]);
 
   const activeBlockEval = useMemo(() => {
     if (selectedBlockId) {
@@ -1729,6 +1742,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         });
 
         saveUserE2ePipelineRun(res);
+        setCatalogRevision((r) => r + 1);
         setE2eResult(res);
         syncEmpiricalStoreToSettings();
         soundEffects.playSuccessChime();
@@ -1746,6 +1760,112 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
     },
     [onShowToast, realismLevel, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunTrueE2ePipelineFromAdvisor = useCallback(
+    (ocrId: string, translatorId: string) => {
+      const targetSceneId =
+        selectedUseCaseId === 'manga_ja' ||
+        selectedUseCaseId === 'manhua_zh' ||
+        selectedUseCaseId === 'manhwa_ko'
+          ? 'scene_manga_bubbles'
+          : selectedUseCaseId === 'dark_ui_buttons'
+            ? 'scene_dark_saas_toolbar'
+            : VISUAL_BENCHMARK_SCENES[0].id;
+      setE2eOcrId(ocrId);
+      setE2eTranslatorId(translatorId);
+      setE2eSceneId(targetSceneId);
+      void handleRunTrueE2ePipeline(ocrId, translatorId, targetSceneId);
+    },
+    [handleRunTrueE2ePipeline, selectedUseCaseId]
+  );
+
+  const handleRunExtendedCorpusPack = useCallback(
+    async (translatorId: string, mode: 'cross_lang' | 'dictionary') => {
+      const pack =
+        mode === 'dictionary' ? DICTIONARY_BENCHMARK_SAMPLES : CROSS_LANG_TRANSLATION_SAMPLES;
+      const existingRecord = getMergedEmpiricalStore().translators[translatorId];
+      const existingSamples = existingRecord?.samples;
+      setTestingEngineId(translatorId);
+      setTestingProgressText(
+        `Korpus ${mode === 'dictionary' ? 'Słownikowy' : 'Cross-Lang'} (${translatorId}: 0/${pack.length})...`
+      );
+      const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
+      let okCount = 0;
+      let lastError: string | null = null;
+
+      try {
+        for (let i = 0; i < pack.length; i++) {
+          if (cancelBatchRef.current) break;
+          const sample = pack[i];
+          setTestingProgressText(
+            `Korpus ${mode === 'dictionary' ? 'Słownikowy' : 'Cross-Lang'} (${translatorId}): ${i + 1}/${pack.length}...`
+          );
+          const t0 = performance.now();
+          try {
+            const out = await api.translateText(
+              sample.sourceText,
+              sample.sourceLang,
+              sample.targetLang,
+              translatorId
+            );
+            const durationMs = Math.max(1, Math.round(performance.now() - t0));
+            const trimmed = (out || '').trim();
+            if (!trimmed) throw new Error('Pusta odpowiedź tłumacza');
+            newSamples[sample.rawSampleKey] = {
+              success: true,
+              durationMs,
+              translatedText: trimmed,
+            };
+            okCount++;
+          } catch (err) {
+            const durationMs = Math.max(1, Math.round(performance.now() - t0));
+            const msg = err instanceof Error ? err.message : String(err);
+            lastError = msg;
+            newSamples[sample.rawSampleKey] = {
+              success: false,
+              durationMs,
+              translatedText: '',
+              error: msg,
+            };
+          }
+        }
+
+        const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
+        saveUserMeasuredTranslatorEngine({
+          id: translatorId,
+          tested: merged.successCount > 0 || Boolean(existingRecord?.tested),
+          testedInEnvironment: 'user_pc_live',
+          testedAt: new Date().toISOString(),
+          successCount: merged.successCount,
+          totalSamples: existingRecord?.totalSamples || TRANSLATION_BENCHMARK_CORPUS.length,
+          avgLatencyMs: merged.avgLatencyMs,
+          p95LatencyMs: merged.p95LatencyMs,
+          burstStressReport: existingRecord?.burstStressReport,
+          errorReason: okCount > 0 ? null : lastError,
+          samples: merged.samples,
+        });
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        if (okCount > 0) {
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `${translatorId} (${mode === 'dictionary' ? 'Słownik' : 'Cross-Lang'}): ${okCount}/${pack.length} próbek OK`,
+            'success'
+          );
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            `Nie udało się zmierzyć ${translatorId}: ${lastError || 'błąd połączenia'}`,
+            'error'
+          );
+        }
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
   );
 
   const handleRunContextualDialoguePack = useCallback(
@@ -2782,12 +2902,54 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     }));
   }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision]);
 
-  const filteredCorpusSamples = useMemo(
-    () =>
-      corpusDomainFilter === 'all'
+  const filteredCorpusSamples = useMemo((): TranslationBenchmarkSample[] => {
+    if (corpusDirection === 'main') {
+      return corpusDomainFilter === 'all'
         ? TRANSLATION_BENCHMARK_CORPUS
-        : TRANSLATION_BENCHMARK_CORPUS.filter((s) => s.domain === corpusDomainFilter),
-    [corpusDomainFilter, catalogRevision]
+        : TRANSLATION_BENCHMARK_CORPUS.filter((s) => s.domain === corpusDomainFilter);
+    }
+    const store = getMergedEmpiricalStore();
+    const srcList =
+      corpusDirection === 'dictionary'
+        ? DICTIONARY_BENCHMARK_SAMPLES
+        : CROSS_LANG_TRANSLATION_SAMPLES;
+    return srcList.map((item) => {
+      const engineOutputs: Record<string, string> = {};
+      for (const [engId, rec] of Object.entries(store.translators)) {
+        const s = rec.samples?.[item.rawSampleKey];
+        if (s?.success && s.translatedText?.trim()) {
+          engineOutputs[engId] = s.translatedText;
+        }
+      }
+      return {
+        id: item.id,
+        rawSampleKey: item.rawSampleKey,
+        domain: item.domain as BenchmarkUseCaseId,
+        domainLabel: corpusDirection === 'dictionary' ? 'Słownik' : 'Cross-Lang',
+        sourceLang: item.sourceLang,
+        targetLang: item.targetLang,
+        sourceText: item.sourceText,
+        referenceTranslation: item.referenceTranslation,
+        referenceTranslations: item.referenceTranslations,
+        requiredTerms: item.requiredTerms,
+        maxHudLengthRatio: item.maxHudLengthRatio,
+        engineOutputs,
+      };
+    });
+  }, [corpusDirection, corpusDomainFilter, catalogRevision]);
+
+  const handleChangeCorpusDirection = useCallback(
+    (dir: 'main' | 'cross_lang' | 'dictionary') => {
+      setCorpusDirection(dir);
+      const firstId =
+        dir === 'dictionary'
+          ? DICTIONARY_BENCHMARK_SAMPLES[0]?.id
+          : dir === 'cross_lang'
+            ? CROSS_LANG_TRANSLATION_SAMPLES[0]?.id
+            : TRANSLATION_BENCHMARK_CORPUS[0]?.id;
+      if (firstId) setSelectedCorpusSampleId(firstId);
+    },
+    []
   );
 
   const selectedCorpusSample = useMemo(
@@ -2958,6 +3120,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           selectedUseCaseId={selectedUseCaseId}
           onSelectUseCase={setSelectedUseCaseId}
           useCaseRanking={useCaseRanking}
+          onRunTrueE2ePipelineFromAdvisor={handleRunTrueE2ePipelineFromAdvisor}
           testingEngineId={testingEngineId}
           isBatchRunning={isBatchRunning}
           onApplyCombo={handleApplyCombo}
@@ -3098,6 +3261,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onRunCustomScreenshotOcr={handleRunCustomScreenshotOcr}
           onShowToast={onShowToast}
           onNavigateSettings={onNavigateSettings}
+          corpusDirection={corpusDirection}
+          onChangeCorpusDirection={handleChangeCorpusDirection}
+          onRunExtendedCorpusPack={handleRunExtendedCorpusPack}
           corpusDomainFilter={corpusDomainFilter}
           onChangeCorpusDomainFilter={(dom) => {
             setCorpusDomainFilter(dom);

@@ -29,10 +29,176 @@ export interface TategakiSfxBlockSpec {
 }
 
 export interface TategakiSfxSceneSpec extends Omit<CredibilitySceneSpec, 'blocks' | 'sceneOrigin'> {
-  sceneOrigin: 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx';
+  sceneOrigin: 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx' | 'scale_stress';
   expectedReadingDirection: 'vertical-rl' | 'horizontal-tb';
   blocks: TategakiSfxBlockSpec[];
 }
+
+export const SCALE_STRESS_BENCHMARK_SCENES: TategakiSfxSceneSpec[] = [
+  {
+    id: 'scene_scale_1440p_tiny_rpg',
+    title: 'SS-1. Skalowanie 1440p: Mini-Tooltip RPG (9.5–10px)',
+    categoryLabel: 'Skalowanie • Mały Tekst 1440p',
+    description:
+      'Gęsto upakowane statystyki mikrotekstem 9.5–10px z bardzo małym marginesem safe_bounds. Testuje limit rozdzielczości OCR bez rozmywania liter i przelewania tekstu.',
+    width: 760,
+    height: 420,
+    backgroundKind: 'rpg_tooltip',
+    primaryBgHex: '#0b101b',
+    secondaryBgHex: '#151c2c',
+    accentHex: '#38bdf8',
+    sceneOrigin: 'scale_stress',
+    expectedReadingDirection: 'horizontal-tb',
+    blocks: [
+      {
+        id: 'ss_rpg_header',
+        sourceText: 'CHRONOMANCER SIGNET',
+        lang: 'en',
+        tightBounds: { x: 248, y: 84, w: 224, h: 16 },
+        safeBounds: { x: 240, y: 78, w: 248, h: 26 },
+        fontSize: 11,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#fde047',
+        bgColor: '#131a29',
+        translations: {
+          GoogleFree: 'SYGNET CHRONOMANTY',
+          lara: 'SYGNET CHRONOMANTY',
+        },
+      },
+      {
+        id: 'ss_rpg_stat1',
+        sourceText: '+14.5% Cooldown Reduction',
+        lang: 'en',
+        tightBounds: { x: 248, y: 120, w: 184, h: 13 },
+        safeBounds: { x: 242, y: 116, w: 236, h: 20 },
+        fontSize: 10,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#7dd3fc',
+        bgColor: '#131a29',
+        translations: {
+          GoogleFree: '+14.5% Skrócenie Czasu Odnowienia',
+          lara: '+14,5% Redukcja Odnowienia',
+        },
+      },
+      {
+        id: 'ss_rpg_stat2',
+        sourceText: '+280 Mana Regen / 5s',
+        lang: 'en',
+        tightBounds: { x: 248, y: 148, w: 164, h: 13 },
+        safeBounds: { x: 242, y: 144, w: 236, h: 20 },
+        fontSize: 10,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#bae6fd',
+        bgColor: '#131a29',
+        translations: {
+          GoogleFree: '+280 Regeneracji Many / 5s',
+          lara: '+280 Reg. Many / 5s',
+        },
+      },
+      {
+        id: 'ss_rpg_lore',
+        sourceText: 'Press [ALT] to compare equipped ring stats',
+        lang: 'en',
+        tightBounds: { x: 248, y: 182, w: 234, h: 12 },
+        safeBounds: { x: 242, y: 178, w: 256, h: 19 },
+        fontSize: 9.5,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#94a3b8',
+        bgColor: '#131a29',
+        translations: {
+          GoogleFree: 'Naciśnij [ALT], aby porównać pierścień',
+          lara: 'Wciśnij [ALT], by porównać pierścień',
+        },
+      },
+    ],
+  },
+  {
+    id: 'scene_scale_translucent_hud',
+    title: 'SS-2. Przezroczysty HUD Czat na Tle Sceny 3D (10.5–11px)',
+    categoryLabel: 'Skalowanie • Półprzezroczysty HUD',
+    description:
+      'Mały czat drużyny i komunikaty taktyczne (10.5–11px) renderowane na półprzezroczystym panelu na tle szumów gry 3D. Sprawdza odporność na niski kontrast i cienką obwódkę.',
+    width: 760,
+    height: 420,
+    backgroundKind: 'low_contrast_noisy',
+    primaryBgHex: '#273244',
+    secondaryBgHex: '#111827',
+    accentHex: '#22d3ee',
+    sceneOrigin: 'scale_stress',
+    expectedReadingDirection: 'horizontal-tb',
+    blocks: [
+      {
+        id: 'ss_hud_squad',
+        sourceText: '[SQUAD] Sniper spotted on West Ridge!',
+        lang: 'en',
+        tightBounds: { x: 34, y: 266, w: 258, h: 14 },
+        safeBounds: { x: 26, y: 260, w: 316, h: 24 },
+        fontSize: 10.5,
+        isBold: true,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#a7f3d0',
+        bgColor: '#192334',
+        hasDropShadow: true,
+        translations: {
+          GoogleFree: '[ODDZIAŁ] Snajper na zachodniej grani!',
+          lara: '[DRUŻYNA] Snajper na zachodnim wzgórzu!',
+        },
+      },
+      {
+        id: 'ss_hud_ping',
+        sourceText: '[PING] Supply Drop arriving in 15s (Grid C4)',
+        lang: 'en',
+        tightBounds: { x: 34, y: 294, w: 282, h: 14 },
+        safeBounds: { x: 26, y: 288, w: 328, h: 24 },
+        fontSize: 10.5,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#fde68a',
+        bgColor: '#192334',
+        hasDropShadow: true,
+        translations: {
+          GoogleFree: '[PING] Zrzut zaopatrzenia za 15s (Sektor C4)',
+          lara: '[PING] Zrzut zaopatrzenia za 15s (C4)',
+        },
+      },
+      {
+        id: 'ss_hud_voice',
+        sourceText: 'Hold [V] for Push-to-Talk • 32 ms ping',
+        lang: 'en',
+        tightBounds: { x: 34, y: 322, w: 246, h: 14 },
+        safeBounds: { x: 26, y: 316, w: 316, h: 24 },
+        fontSize: 10,
+        isBold: false,
+        lineCount: 1,
+        blockKind: 'single_line_widget',
+        alignment: 'left',
+        textColor: '#cbd5e1',
+        bgColor: '#192334',
+        hasDropShadow: true,
+        translations: {
+          GoogleFree: 'Przytrzymaj [V], aby mówić • 32 ms',
+          lara: 'Trzymaj [V] (Push-to-Talk) • 32 ms',
+        },
+      },
+    ],
+  },
+];
 
 export const TATEGAKI_SFX_BENCHMARK_SCENES: TategakiSfxSceneSpec[] = [
   {

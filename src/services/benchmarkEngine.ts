@@ -42,6 +42,9 @@ import {
   buildLlmJudgePrompt,
   parseLlmJudgeResponse,
   computeSplitTranslatorScores,
+  evaluateRealWorldOcrSceneScores,
+  DICTIONARY_BENCHMARK_SAMPLES,
+  CROSS_LANG_TRANSLATION_SAMPLES,
   type SceneOrigin,
   type EmptyFrameFpEvaluation,
   type EmptyFrameProfileStats,
@@ -53,9 +56,12 @@ import {
   type ContextualDialogueEvaluation,
   type LlmJudgeEvaluation,
   type SplitTranslatorScores,
+  type RealWorldOcrEvaluation,
+  type ExtendedCorpusSample,
 } from './benchmarkCredibility.ts';
 import {
   TATEGAKI_SFX_BENCHMARK_SCENES,
+  SCALE_STRESS_BENCHMARK_SCENES,
   evaluateReadingOrderAccuracy,
   computePixelInpaintingQuality,
   buildPerimeterCleanReferenceRgba,
@@ -114,7 +120,11 @@ export {
   buildLlmJudgePrompt,
   parseLlmJudgeResponse,
   computeSplitTranslatorScores,
+  evaluateRealWorldOcrSceneScores,
+  DICTIONARY_BENCHMARK_SAMPLES,
+  CROSS_LANG_TRANSLATION_SAMPLES,
   TATEGAKI_SFX_BENCHMARK_SCENES,
+  SCALE_STRESS_BENCHMARK_SCENES,
   evaluateReadingOrderAccuracy,
   computePixelInpaintingQuality,
   buildPerimeterCleanReferenceRgba,
@@ -151,6 +161,8 @@ export {
   type ContextualDialogueEvaluation,
   type LlmJudgeEvaluation,
   type SplitTranslatorScores,
+  type RealWorldOcrEvaluation,
+  type ExtendedCorpusSample,
   type TategakiSfxBlockSpec,
   type TategakiSfxSceneSpec,
   type ReadingOrderEvaluation,
@@ -246,10 +258,29 @@ export interface OcrExecutionProfile {
   langMode?: string;
 }
 
+export type OcrDeviceBucket = 'gpu' | 'cpu' | 'cloud';
+
+export function classifyOcrDeviceBucket(
+  profile: Pick<OcrEngineBenchmarkProfile, 'id' | 'category' | 'executionProfile'>
+): OcrDeviceBucket {
+  const dev = (profile.executionProfile?.device || '').toLowerCase();
+  if (dev.includes('directml') || dev.includes('cuda') || dev.includes('gpu') || dev.includes('vulkan')) {
+    return 'gpu';
+  }
+  if (dev.includes('cloud') || profile.category === 'web_free' || profile.category === 'api_key') {
+    return 'cloud';
+  }
+  if (!dev && (profile.id.startsWith('pp_ocrv') || profile.id === 'rapid_ocr')) {
+    return 'gpu';
+  }
+  return 'cpu';
+}
+
 export interface OcrEngineBenchmarkProfile {
   id: string;
   name: string;
   category: 'offline' | 'web_free' | 'api_key';
+  deviceBucket: OcrDeviceBucket;
   badge: string;
   role?: 'ocr' | 'layout_detector';
   /** True ONLY if this engine was actually executed against real images and measured empirically */
@@ -300,6 +331,11 @@ export interface OcrEngineBenchmarkProfile {
   falsePositiveRatePct?: number;
   emptyFrameCleanScore?: number | null;
   realWorldTestedCount?: number;
+  realWorldScore?: number | null;
+  avgPixelCleanScore100?: number | null;
+  avgPixelPsnrDb?: number | null;
+  avgPixelSsimPct?: number | null;
+  pixelAuditScenesCount?: number;
 }
 
 export interface TranslatorTaskScores {
@@ -325,6 +361,7 @@ export interface TranslatorEngineBenchmarkProfile {
   id: string;
   name: string;
   category: 'web_free' | 'api_key' | 'llm' | 'offline';
+  role?: 'translator' | 'dictionary';
   badge: string;
   specialization: string;
   /** True ONLY if this engine was actually executed live against the benchmark corpus */
@@ -354,10 +391,26 @@ export interface TranslatorEngineBenchmarkProfile {
   overallScore: number;
   /** Pure translation quality strictly over supported/tested pairs (independent of coverage %) */
   supportedQualityScore: number;
+  crossLangScore?: number | null;
+  crossLangTestedCount?: number;
+  dictionaryScore?: number | null;
+  dictionaryTestedCount?: number;
   scores: TranslatorTaskScores;
   useCaseScores: Record<BenchmarkUseCaseId, number>;
   bestFor: string[];
   weaknesses: string[];
+}
+
+export interface RecommendedE2eCombo {
+  ocrId: string;
+  ocrName: string;
+  translatorId: string;
+  translatorName: string;
+  combinedScore: number;
+  estimatedWarmLatencyMs: number;
+  ocrCleanerResiliencePct: number | null;
+  measuredE2eScenesCount: number;
+  source: 'measured_e2e' | 'modeled_pipeline';
 }
 
 export type SceneBackgroundKind =
@@ -632,6 +685,12 @@ export interface NoisyOcrE2eResult {
   deltaScore: number;
 }
 
+export interface PersistedPixelInpaintReport extends PixelInpaintQualityResult {
+  ocrEngineId: string;
+  sceneId: string;
+  measuredAt?: string;
+}
+
 export interface UserMeasuredBenchmarksStore {
   translators: Record<string, RawMeasuredTranslatorEngine>;
   ocr: Record<string, RawMeasuredOcrEngine>;
@@ -645,6 +704,7 @@ export interface UserMeasuredBenchmarksStore {
   hudChurnReports?: Record<string, HudChurnReport>;
   adversarialRuns?: Record<string, AdversarialSuiteSummary>;
   blindAbMatches?: BlindAbMatchRecord[];
+  pixelInpaintReports?: Record<string, PersistedPixelInpaintReport>;
   hardwareSnapshot?: HardwareTelemetryInfo | null;
 }
 
@@ -669,6 +729,7 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   hudChurnReports: {},
   adversarialRuns: {},
   blindAbMatches: [],
+  pixelInpaintReports: {},
   hardwareSnapshot: null,
 };
 
@@ -694,6 +755,7 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           hudChurnReports: parsed.hudChurnReports ?? {},
           adversarialRuns: parsed.adversarialRuns ?? {},
           blindAbMatches: Array.isArray(parsed.blindAbMatches) ? parsed.blindAbMatches : [],
+          pixelInpaintReports: parsed.pixelInpaintReports ?? {},
           hardwareSnapshot: parsed.hardwareSnapshot ?? null,
         };
       }
@@ -764,6 +826,10 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
         ...(parsed.adversarialRuns ?? {}),
       },
       blindAbMatches: Array.from(mergedAbMap.values()),
+      pixelInpaintReports: {
+        ...(inMemoryUserStore.pixelInpaintReports ?? {}),
+        ...(parsed.pixelInpaintReports ?? {}),
+      },
       hardwareSnapshot: parsed.hardwareSnapshot ?? inMemoryUserStore.hardwareSnapshot ?? null,
     };
     persistUserMeasuredBenchmarks();
@@ -957,6 +1023,7 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     hudChurnReports: { ...(inMemoryUserStore.hudChurnReports ?? {}) },
     adversarialRuns: { ...(inMemoryUserStore.adversarialRuns ?? {}) },
     blindAbMatches: [...(inMemoryUserStore.blindAbMatches ?? [])],
+    pixelInpaintReports: { ...(inMemoryUserStore.pixelInpaintReports ?? {}) },
     hardwareSnapshot: inMemoryUserStore.hardwareSnapshot ?? null,
   };
 }
@@ -1091,6 +1158,37 @@ export function saveUserHardwareSnapshot(info: HardwareTelemetryInfo): void {
   loadUserMeasuredBenchmarks();
   inMemoryUserStore.hardwareSnapshot = info;
   persistUserMeasuredBenchmarks();
+}
+
+export function saveUserPixelInpaintReport(
+  ocrEngineId: string,
+  sceneId: string,
+  quality: PixelInpaintQualityResult
+): boolean {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.pixelInpaintReports) {
+    inMemoryUserStore.pixelInpaintReports = {};
+  }
+  const key = `${ocrEngineId}::${sceneId}`;
+  const prev = inMemoryUserStore.pixelInpaintReports[key];
+  if (
+    prev &&
+    prev.cleanScore100 === quality.cleanScore100 &&
+    prev.psnrDb === quality.psnrDb &&
+    prev.ssimPct === quality.ssimPct &&
+    prev.perimeterDeltaE === quality.perimeterDeltaE
+  ) {
+    return false;
+  }
+  inMemoryUserStore.pixelInpaintReports[key] = {
+    ...quality,
+    ocrEngineId,
+    sceneId,
+    measuredAt: new Date().toISOString(),
+  };
+  persistUserMeasuredBenchmarks();
+  rebuildDynamicBenchmarkCatalogs();
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -2965,6 +3063,7 @@ export const ALL_VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   ...(REAL_WORLD_BENCHMARK_SCENES as VisualBenchmarkScene[]),
   ...(EMPTY_FRAME_BENCHMARK_SCENES as VisualBenchmarkScene[]),
   ...(TATEGAKI_SFX_BENCHMARK_SCENES as VisualBenchmarkScene[]),
+  ...(SCALE_STRESS_BENCHMARK_SCENES as VisualBenchmarkScene[]),
 ];
 
 // ---------------------------------------------------------------------------
@@ -3186,6 +3285,7 @@ interface TranslatorEngineStaticMeta {
   id: string;
   name: string;
   category: 'web_free' | 'api_key' | 'llm' | 'offline';
+  role?: 'translator' | 'dictionary';
   badge: string;
   specialization: string;
   defaultPendingReason: string;
@@ -3408,6 +3508,7 @@ function buildTranslatorProfilesFromStore(
         id: meta.id,
         name: meta.name,
         category: meta.category,
+        role: meta.role ?? 'translator',
         badge: meta.badge,
         specialization: meta.specialization,
         tested: false,
@@ -3431,6 +3532,10 @@ function buildTranslatorProfilesFromStore(
         avgLengthExpansionRatio: 0,
         overallScore: 0,
         supportedQualityScore: 0,
+        crossLangScore: null,
+        crossLangTestedCount: 0,
+        dictionaryScore: null,
+        dictionaryTestedCount: 0,
         scores: {
           contextualQuality: 0,
           domainTerminology: 0,
@@ -3566,10 +3671,31 @@ function buildTranslatorProfilesFromStore(
       totalCount: totalSamples,
     });
 
+    const crossLangEvals: TranslationSampleEvaluation[] = [];
+    for (const smp of CROSS_LANG_TRANSLATION_SAMPLES) {
+      const rawSmp = raw.samples?.[smp.rawSampleKey] ?? raw.samples?.[smp.id];
+      if (rawSmp && rawSmp.success && rawSmp.translatedText.trim().length > 0) {
+        crossLangEvals.push(evaluateTranslationSample(rawSmp.translatedText, smp, meta.id));
+      }
+    }
+    const crossLangScore =
+      crossLangEvals.length > 0 ? avgOf(crossLangEvals, (e) => e.compositeScore) : null;
+
+    const dictEvals: TranslationSampleEvaluation[] = [];
+    for (const smp of DICTIONARY_BENCHMARK_SAMPLES) {
+      const rawSmp = raw.samples?.[smp.rawSampleKey] ?? raw.samples?.[smp.id];
+      if (rawSmp && rawSmp.success && rawSmp.translatedText.trim().length > 0) {
+        dictEvals.push(evaluateTranslationSample(rawSmp.translatedText, smp, meta.id));
+      }
+    }
+    const dictionaryScore =
+      dictEvals.length > 0 ? avgOf(dictEvals, (e) => e.compositeScore) : null;
+
     return {
       id: meta.id,
       name: meta.name,
       category: meta.category,
+      role: meta.role ?? 'translator',
       badge: meta.badge,
       specialization: meta.specialization,
       tested: true,
@@ -3579,7 +3705,7 @@ function buildTranslatorProfilesFromStore(
       testedSamplesCount: testedCount,
       totalSamplesCount: totalSamples,
       datasetVersion: raw.datasetVersion ?? null,
-      burstStressReport: store.burstReports?.[meta.id] ?? raw.burstStressReport ?? null,
+      burstStressReport: store.burstReports?.[meta.id] ?? raw?.burstStressReport ?? null,
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
@@ -3591,6 +3717,10 @@ function buildTranslatorProfilesFromStore(
       avgLengthExpansionRatio,
       overallScore,
       supportedQualityScore: splitScores.supportedQualityScore,
+      crossLangScore,
+      crossLangTestedCount: crossLangEvals.length,
+      dictionaryScore,
+      dictionaryTestedCount: dictEvals.length,
       scores: {
         contextualQuality,
         domainTerminology,
@@ -3740,6 +3870,11 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         id: meta.id,
         name: meta.name,
         category: meta.category,
+        deviceBucket: classifyOcrDeviceBucket({
+          id: meta.id,
+          category: meta.category,
+          executionProfile: raw?.executionProfile ?? null,
+        }),
         badge: meta.badge,
         role: meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr',
         tested: false,
@@ -3802,6 +3937,11 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         falsePositiveRatePct: 0,
         emptyFrameCleanScore: null,
         realWorldTestedCount: 0,
+        realWorldScore: null,
+        avgPixelCleanScore100: null,
+        avgPixelPsnrDb: null,
+        avgPixelSsimPct: null,
+        pixelAuditScenesCount: 0,
       };
     }
 
@@ -3969,9 +4109,39 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
     const boundsIoU = hasAnyBoxData ? Math.round(sumIoU / boxedBlocks) : 0;
     const padX = hasAnyBoxData ? Math.round(sumPadX / boxedBlocks) : 0;
     const padY = hasAnyBoxData ? Math.round(sumPadY / boxedBlocks) : 0;
-    const ghostingFree = hasAnyBoxData
+    const geometricGhostingFree = hasAnyBoxData
       ? Math.max(0, Math.min(100, Math.round(sumEmpiricalGhostingFree / boxedBlocks)))
       : 0;
+    const pixelReportsForEngine = Object.values(store.pixelInpaintReports ?? {}).filter(
+      (r) => r.ocrEngineId === meta.id
+    );
+    const pixelAuditScenesCount = pixelReportsForEngine.length;
+    const avgPixelCleanScore100 =
+      pixelAuditScenesCount > 0
+        ? Math.round(
+            pixelReportsForEngine.reduce((s, r) => s + r.cleanScore100, 0) / pixelAuditScenesCount
+          )
+        : null;
+    const avgPixelPsnrDb =
+      pixelAuditScenesCount > 0
+        ? Number(
+            (
+              pixelReportsForEngine.reduce((s, r) => s + r.psnrDb, 0) / pixelAuditScenesCount
+            ).toFixed(1)
+          )
+        : null;
+    const avgPixelSsimPct =
+      pixelAuditScenesCount > 0
+        ? Number(
+            (
+              pixelReportsForEngine.reduce((s, r) => s + r.ssimPct, 0) / pixelAuditScenesCount
+            ).toFixed(1)
+          )
+        : null;
+    const ghostingFree =
+      hasAnyBoxData && avgPixelCleanScore100 !== null
+        ? Math.max(0, Math.min(100, Math.round(geometricGhostingFree * 0.65 + avgPixelCleanScore100 * 0.35)))
+        : geometricGhostingFree;
     const layoutFit = hasAnyBoxData
       ? Math.max(0, Math.min(100, Math.round(sumEmpiricalLayoutFit / boxedBlocks)))
       : 0;
@@ -3998,14 +4168,29 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
     );
 
     const emptyStats = aggregateEmptyFrameStats(raw.scenes);
-    const realWorldTestedCount = REAL_WORLD_BENCHMARK_SCENES.filter(
-      (s) => Boolean(raw.scenes?.[s.id]?.success)
-    ).length;
+    const rwEval = evaluateRealWorldOcrSceneScores(raw.scenes, {
+      computeIoU: computeBoundingBoxIoU,
+      findPlainAcc: findBestPlainTextAccuracy,
+    });
+    let finalOverallScore = coverageStats.overallScore;
+    if (rwEval.testedCount > 0) {
+      finalOverallScore = finalOverallScore * 0.82 + rwEval.realWorldScore * 0.18;
+    }
+    if (emptyStats.emptyFrameTestedCount > 0 && emptyStats.emptyFrameCleanScore !== null) {
+      const hallucinationPenalty = ((100 - emptyStats.emptyFrameCleanScore) / 100) * 10;
+      finalOverallScore -= hallucinationPenalty;
+    }
+    finalOverallScore = Number(Math.max(0, Math.min(100, finalOverallScore)).toFixed(1));
 
     return {
       id: meta.id,
       name: meta.name,
       category: meta.category,
+      deviceBucket: classifyOcrDeviceBucket({
+        id: meta.id,
+        category: meta.category,
+        executionProfile: raw.executionProfile ?? null,
+      }),
       badge: meta.badge,
       role: meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr',
       tested: true,
@@ -4041,7 +4226,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       hasColdStartOutlier: latBreakdown.hasColdStartOutlier,
       vramOrDiskMb: meta.vramOrDiskMb,
       supportsWordBoxes: meta.supportsWordBoxes,
-      overallScore: coverageStats.overallScore,
+      overallScore: finalOverallScore,
       scores: {
         textAccuracy,
         boundsIoU,
@@ -4066,7 +4251,12 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       falsePositiveCount: emptyStats.falsePositiveCount,
       falsePositiveRatePct: emptyStats.falsePositiveRatePct,
       emptyFrameCleanScore: emptyStats.emptyFrameCleanScore,
-      realWorldTestedCount,
+      realWorldTestedCount: rwEval.testedCount,
+      realWorldScore: rwEval.testedCount > 0 ? rwEval.realWorldScore : null,
+      avgPixelCleanScore100,
+      avgPixelPsnrDb,
+      avgPixelSsimPct,
+      pixelAuditScenesCount,
     };
   });
 }
@@ -4149,6 +4339,7 @@ export function compareBenchmarkSnapshotJson(
       e2eRuns: parsed.e2eRuns ?? {},
       dialoguePackRuns: parsed.dialoguePackRuns ?? {},
       llmJudgeRuns: parsed.llmJudgeRuns ?? {},
+      pixelInpaintReports: parsed.pixelInpaintReports ?? {},
     };
     const baselineRows = buildSnapshotSummariesFromStore(baseStore);
     const currentRows = buildSnapshotSummariesFromStore(getMergedEmpiricalStore());
@@ -4854,13 +5045,94 @@ export function evaluateHybridPipelineCombo(
  * Returns ranked OCR and Translator engines for a given use case ID.
  * ONLY engines that have been empirically tested (`tested === true`) are ranked on the podium!
  */
+export function evaluateRecommendedE2eCombo(
+  ocrRanked: Array<{ engine: OcrEngineBenchmarkProfile; taskScore: number }>,
+  translatorRanked: Array<{ engine: TranslatorEngineBenchmarkProfile; taskScore: number }>,
+  store: UserMeasuredBenchmarksStore
+): RecommendedE2eCombo | null {
+  if (ocrRanked.length === 0 || translatorRanked.length === 0) return null;
+
+  const topOcrs = ocrRanked.slice(0, 4);
+  const topTranslators = translatorRanked.slice(0, 5);
+  let best: RecommendedE2eCombo | null = null;
+
+  for (const ocrItem of topOcrs) {
+    for (const trItem of topTranslators) {
+      const ocr = ocrItem.engine;
+      const tr = trItem.engine;
+      const ocrWarm = Math.max(0, ocr.warmP50Ms || ocr.avgLatencyMs);
+      const trWarm = Math.max(0, tr.warmP50Ms || tr.avgLatencyMs);
+      const estWarmLatencyMs = Math.round(ocrWarm + trWarm);
+      const latencyPenalty = estWarmLatencyMs > 1500
+        ? Math.min(12, ((estWarmLatencyMs - 1500) / 1000) * 4)
+        : 0;
+      const modeledScore = ocrItem.taskScore * 0.5 + trItem.taskScore * 0.5 - latencyPenalty;
+
+      const e2ePrefix = `${ocr.id}+${tr.id}::`;
+      const matchingE2e = Object.entries(store.e2eRuns ?? {})
+        .filter(([k]) => k.startsWith(e2ePrefix))
+        .map(([, v]) => v);
+      const noisyPrefix = `${tr.id}::`;
+      const matchingNoisy = Object.entries(store.noisyOcrRuns ?? {})
+        .filter(([k]) => k.startsWith(noisyPrefix))
+        .map(([, v]) => v);
+
+      const ocrCleanerResiliencePct =
+        matchingNoisy.length > 0
+          ? Math.round(
+              matchingNoisy.reduce((s, r) => s + r.cleanedCompositeScore, 0) / matchingNoisy.length
+            )
+          : null;
+
+      let combinedScore = modeledScore;
+      let source: RecommendedE2eCombo['source'] = 'modeled_pipeline';
+      if (matchingE2e.length > 0) {
+        const avgE2e =
+          matchingE2e.reduce((s, r) => s + r.e2eScore, 0) / matchingE2e.length;
+        combinedScore = modeledScore * 0.55 + avgE2e * 0.45;
+        source = 'measured_e2e';
+      }
+      const roundedScore = Number(Math.max(0, Math.min(100, combinedScore)).toFixed(1));
+
+      if (!best || roundedScore > best.combinedScore) {
+        best = {
+          ocrId: ocr.id,
+          ocrName: ocr.name,
+          translatorId: tr.id,
+          translatorName: tr.name,
+          combinedScore: roundedScore,
+          estimatedWarmLatencyMs: estWarmLatencyMs,
+          ocrCleanerResiliencePct,
+          measuredE2eScenesCount: matchingE2e.length,
+          source,
+        };
+      }
+    }
+  }
+
+  return best;
+}
+
 export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
   ocrRanked: Array<{ engine: OcrEngineBenchmarkProfile; taskScore: number }>;
   layoutDetectors: OcrEngineBenchmarkProfile[];
   translatorRanked: Array<{ engine: TranslatorEngineBenchmarkProfile; taskScore: number }>;
+  dictionaryEngines: TranslatorEngineBenchmarkProfile[];
   ocrPending: OcrEngineBenchmarkProfile[];
   translatorPending: TranslatorEngineBenchmarkProfile[];
+  recommendedE2eCombo: RecommendedE2eCombo | null;
 } {
+  const applyRwAndEmptyAdjustment = (baseScore: number, e: OcrEngineBenchmarkProfile): number => {
+    let adjusted = baseScore;
+    if ((e.realWorldTestedCount ?? 0) > 0 && e.realWorldScore !== null && e.realWorldScore !== undefined) {
+      adjusted = adjusted * 0.82 + e.realWorldScore * 0.18;
+    }
+    if ((e.emptyFrameTestedCount ?? 0) > 0 && e.emptyFrameCleanScore !== null && e.emptyFrameCleanScore !== undefined) {
+      adjusted -= ((100 - e.emptyFrameCleanScore) / 100) * 10;
+    }
+    return Math.round(Math.max(0, Math.min(100, adjusted)));
+  };
+
   const scoreOcrForUseCase = (e: OcrEngineBenchmarkProfile): number => {
     if (!e.tested || e.role === 'layout_detector') return 0;
     const s = e.scores;
@@ -4903,14 +5175,13 @@ export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
         return Math.round(e.overallScore);
     }
     if (raw <= 0) return 0;
-    return Math.round(
-      computeOcrCoverageAdjustedScore(
-        raw * 0.84,
-        s.speedScore,
-        e.testedScenesCount ?? 0,
-        e.totalScenesCount ?? VISUAL_BENCHMARK_SCENES.length
-      ).overallScore
-    );
+    const baseCov = computeOcrCoverageAdjustedScore(
+      raw * 0.84,
+      s.speedScore,
+      e.testedScenesCount ?? 0,
+      e.totalScenesCount ?? VISUAL_BENCHMARK_SCENES.length
+    ).overallScore;
+    return applyRwAndEmptyAdjustment(baseCov, e);
   };
 
   const ocrRanked = OCR_ENGINE_BENCHMARKS.filter(
@@ -4929,7 +5200,13 @@ export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
 
   const ocrPending = OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
 
-  const translatorRanked = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested)
+  const dictionaryEngines = TRANSLATOR_ENGINE_BENCHMARKS.filter(
+    (e) => e.role === 'dictionary'
+  );
+
+  const translatorRanked = TRANSLATOR_ENGINE_BENCHMARKS.filter(
+    (e) => e.tested && e.role !== 'dictionary'
+  )
     .map((engine) => ({
       engine,
       taskScore: engine.useCaseScores[useCaseId] ?? 0,
@@ -4937,9 +5214,25 @@ export function getTopEnginesForUseCase(useCaseId: BenchmarkUseCaseId): {
     .filter((item) => item.taskScore > 0)
     .sort((a, b) => b.taskScore - a.taskScore);
 
-  const translatorPending = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
+  const translatorPending = TRANSLATOR_ENGINE_BENCHMARKS.filter(
+    (e) => !e.tested && e.role !== 'dictionary'
+  );
 
-  return { ocrRanked, layoutDetectors, translatorRanked, ocrPending, translatorPending };
+  const recommendedE2eCombo = evaluateRecommendedE2eCombo(
+    ocrRanked,
+    translatorRanked,
+    getMergedEmpiricalStore()
+  );
+
+  return {
+    ocrRanked,
+    layoutDetectors,
+    translatorRanked,
+    dictionaryEngines,
+    ocrPending,
+    translatorPending,
+    recommendedE2eCombo,
+  };
 }
 
 export function runLocalBenchmarkSuite(activeTranslatorId = 'GoogleFree'): LiveBenchmarkRunSummary {
