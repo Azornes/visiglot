@@ -21,6 +21,7 @@ import { matchOcrLinesToBlocks, resolveSceneOcrLang } from './benchmarkMetrics.t
 import {
   VISUAL_BENCHMARK_SCENES,
   ALL_VISUAL_BENCHMARK_SCENES,
+  SCALE_STRESS_BENCHMARK_SCENES,
   TRANSLATOR_ENGINE_BENCHMARKS,
   evaluateOverlayAndGhosting,
 } from './benchmarkEngine.ts';
@@ -32,7 +33,8 @@ test('Real-World PNG pack and combined visual scenes satisfy structure and PNG i
   assert.equal(VISUAL_BENCHMARK_SCENES.length, 12);
   assert.equal(REAL_WORLD_BENCHMARK_SCENES.length, 3);
   assert.equal(EMPTY_FRAME_BENCHMARK_SCENES.length, 2);
-  assert.equal(ALL_VISUAL_BENCHMARK_SCENES.length, 19);
+  assert.equal(SCALE_STRESS_BENCHMARK_SCENES.length, 2);
+  assert.equal(ALL_VISUAL_BENCHMARK_SCENES.length, 21);
 
   for (const scene of REAL_WORLD_BENCHMARK_SCENES) {
     assert.equal(scene.sceneOrigin, 'real_world');

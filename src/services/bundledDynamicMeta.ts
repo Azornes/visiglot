@@ -4,6 +4,7 @@ export interface BundledDynamicTranslatorMeta {
   id: string;
   name: string;
   category: TranslatorEngineBenchmarkProfile['category'];
+  role?: 'translator' | 'dictionary';
   badge: string;
   specialization: string;
   defaultPendingReason: string;
@@ -77,6 +78,7 @@ export const BUNDLED_DYNAMIC_TRANSLATORS_META: BundledDynamicTranslatorMeta[] = 
     id: 'cambridge',
     name: 'Cambridge Dictionary',
     category: 'web_free',
+    role: 'dictionary',
     badge: 'JS v1.0.0',
     specialization: 'Słownik Akademicki',
     defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
@@ -173,6 +175,7 @@ export const BUNDLED_DYNAMIC_TRANSLATORS_META: BundledDynamicTranslatorMeta[] = 
     id: 'linguee',
     name: 'Linguee Context',
     category: 'web_free',
+    role: 'dictionary',
     badge: 'JS v1.0.0',
     specialization: 'Słownik Korpusowy',
     defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',

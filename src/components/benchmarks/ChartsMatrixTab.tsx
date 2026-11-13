@@ -14,6 +14,7 @@ import {
   classifyBenchmarkError,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
+  type OcrDeviceBucket,
   type OcrEngineBenchmarkProfile,
   type TranslatorEngineBenchmarkProfile,
 } from '../../services/benchmarkEngine';
@@ -146,6 +147,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [tableViewMode, setTableViewMode] = useState<'simple' | 'expert'>('simple');
+  const [ocrDeviceFilter, setOcrDeviceFilter] = useState<'all' | OcrDeviceBucket>('all');
 
   // Compute real counts per status for the active domain so 0-count chips never clutter UI
   const statusCounts = useMemo(() => {
@@ -188,9 +190,17 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
     [statusCounts, t]
   );
 
+  const hardwareFilteredOcrList = useMemo(
+    () =>
+      ocrDeviceFilter === 'all'
+        ? filteredOcrList
+        : filteredOcrList.filter((e) => e.deviceBucket === ocrDeviceFilter),
+    [filteredOcrList, ocrDeviceFilter]
+  );
+
   const ocrPartition = useMemo(
-    () => splitEnginesByTested(filteredOcrList),
-    [filteredOcrList]
+    () => splitEnginesByTested(hardwareFilteredOcrList),
+    [hardwareFilteredOcrList]
   );
   const translatorPartition = useMemo(
     () => splitEnginesByTested(filteredTranslatorList),
@@ -236,6 +246,33 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {matrixMode === 'ocr' && (
+            <div className="flex items-center gap-1 pr-2 border-r border-[var(--border)]">
+              {(
+                [
+                  { id: 'all', label: 'Wszystkie' },
+                  { id: 'gpu', label: 'GPU' },
+                  { id: 'cpu', label: 'CPU' },
+                  { id: 'cloud', label: 'Cloud' },
+                ] as const
+              ).map((hw) => (
+                <button
+                  key={hw.id}
+                  type="button"
+                  data-testid={`ocr-device-filter-${hw.id}`}
+                  onClick={() => setOcrDeviceFilter(hw.id)}
+                  className={`px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold border cursor-pointer transition-colors ${
+                    ocrDeviceFilter === hw.id
+                      ? 'bg-sky-500/20 border-sky-500/45 text-sky-300'
+                      : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {hw.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-1">
             {filterChips.map((st) => (
               <button
@@ -480,6 +517,18 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             <span className="font-bold text-[var(--fg-heading)]">
                               {e.name}
                             </span>
+                            <span
+                              data-testid={`matrix-ocr-bucket-${e.id}`}
+                              className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border ${
+                                e.deviceBucket === 'gpu'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                  : e.deviceBucket === 'cloud'
+                                    ? 'bg-purple-500/15 text-purple-300 border-purple-500/35'
+                                    : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                              }`}
+                            >
+                              {e.deviceBucket}
+                            </span>
                             {e.tested && (
                               <span className="text-[10px] font-mono text-[var(--fg-dim)]">
                                 {e.testedScenesCount}/{e.totalScenesCount}
@@ -556,7 +605,16 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           </td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.textAccuracy} /></td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.boundsIoU} /></td>
-                          <td className="py-2 px-2"><MetricBarCell value={e.scores.ghostingFree} /></td>
+                          <td className="py-2 px-2">
+                            <div className="flex flex-col gap-0.5">
+                              <MetricBarCell value={e.scores.ghostingFree} />
+                              {e.avgPixelPsnrDb !== null && e.avgPixelPsnrDb !== undefined && (
+                                <span className="text-[9px] font-mono text-sky-300 tabular-nums">
+                                  PSNR {e.avgPixelPsnrDb}dB • SSIM {e.avgPixelSsimPct}%
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.layoutFit} /></td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.cjkSupport} /></td>
                           <td className="py-2 px-2"><MetricBarCell value={e.separationScore ?? 100} /></td>
@@ -743,10 +801,23 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         />
                         <EngineIcon id={e.id} size={16} />
                         <div className="flex flex-col">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-bold text-[var(--fg-heading)]">
                               {e.name}
                             </span>
+                            {e.role === 'dictionary' && (
+                              <span
+                                data-testid={`translator-role-badge-${e.id}`}
+                                className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35"
+                              >
+                                SŁOWNIK
+                              </span>
+                            )}
+                            {e.crossLangScore !== null && e.crossLangScore !== undefined && (
+                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 tabular-nums">
+                                Cross-Lang {e.crossLangScore}%
+                              </span>
+                            )}
                             {e.tested && (
                               <span className="text-[10px] font-mono text-[var(--fg-dim)]">
                                 {e.testedSamplesCount}/{e.totalSamplesCount}

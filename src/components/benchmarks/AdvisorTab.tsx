@@ -31,6 +31,7 @@ import {
   type BenchmarkUseCaseId,
   type HybridCropEvaluation,
   type OcrEngineBenchmarkProfile,
+  type RecommendedE2eCombo,
   type TranslatorEngineBenchmarkProfile,
 } from '../../services/benchmarkEngine';
 import { computePodiumLayout } from './podiumLayout';
@@ -53,9 +54,12 @@ export interface AdvisorTabProps {
     ocrRanked: Array<{ engine: OcrEngineBenchmarkProfile; taskScore: number }>;
     layoutDetectors: OcrEngineBenchmarkProfile[];
     translatorRanked: Array<{ engine: TranslatorEngineBenchmarkProfile; taskScore: number }>;
+    dictionaryEngines?: TranslatorEngineBenchmarkProfile[];
     ocrPending: OcrEngineBenchmarkProfile[];
     translatorPending: TranslatorEngineBenchmarkProfile[];
+    recommendedE2eCombo?: RecommendedE2eCombo | null;
   };
+  onRunTrueE2ePipelineFromAdvisor?: (ocrId: string, translatorId: string) => void;
   testingEngineId: string | null;
   isBatchRunning: boolean;
   onApplyCombo: (ocrId: string, translatorId: string) => void;
@@ -169,6 +173,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   selectedUseCaseId,
   onSelectUseCase,
   useCaseRanking,
+  onRunTrueE2ePipelineFromAdvisor,
   testingEngineId,
   isBatchRunning,
   onApplyCombo,
@@ -328,7 +333,17 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
       </div>
 
       {/* 2. Hero Recommendation Banner + Current vs Recommended Delta */}
-      {useCaseRanking.ocrRanked[0] && useCaseRanking.translatorRanked[0] ? (
+      {useCaseRanking.ocrRanked[0] && useCaseRanking.translatorRanked[0] ? (() => {
+        const e2eCombo = useCaseRanking.recommendedE2eCombo;
+        const heroOcrItem =
+          (e2eCombo && useCaseRanking.ocrRanked.find((x) => x.engine.id === e2eCombo.ocrId)) ||
+          useCaseRanking.ocrRanked[0];
+        const heroTranslatorItem =
+          (e2eCombo &&
+            useCaseRanking.translatorRanked.find((x) => x.engine.id === e2eCombo.translatorId)) ||
+          useCaseRanking.translatorRanked[0];
+
+        return (
         <div className="bg-[var(--panel)] border border-[var(--border-strong)] rounded-xl p-4 flex flex-col gap-3">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div className="flex flex-col gap-1.5 flex-1 min-w-0">
@@ -336,6 +351,25 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
                   POLECANY ZESTAW #1
                 </span>
+                {e2eCombo && (
+                  <span
+                    data-testid="hero-e2e-badge"
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border tabular-nums ${
+                      e2eCombo.source === 'measured_e2e'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                        : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                    }`}
+                  >
+                    Pipeline E2E: {e2eCombo.combinedScore} pkt • ~{e2eCombo.estimatedWarmLatencyMs} ms (
+                    {e2eCombo.source === 'measured_e2e'
+                      ? `${t('benchmarks.measuredE2eLabel', { defaultValue: 'Pomiar E2E' })} ${e2eCombo.measuredE2eScenesCount}`
+                      : t('benchmarks.modeledE2eLabel', { defaultValue: 'Modelowany E2E' })}
+                    {e2eCombo.ocrCleanerResiliencePct !== null
+                      ? ` • Cleaner ${e2eCombo.ocrCleanerResiliencePct}%`
+                      : ''}
+                    )
+                  </span>
+                )}
                 <h3 className="text-[15px] font-bold text-[var(--fg-heading)]">
                   {t(selectedUseCase.titleKey, {
                     defaultValue: selectedUseCase.defaultTitle,
@@ -361,16 +395,16 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
                   <EngineIcon
-                    id={useCaseRanking.ocrRanked[0].engine.id}
+                    id={heroOcrItem.engine.id}
                     size={20}
                   />
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
-                    OCR • {useCaseRanking.ocrRanked[0].taskScore}/100
+                    OCR • {heroOcrItem.taskScore}/100
                   </span>
                   <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    {useCaseRanking.ocrRanked[0].engine.name}
+                    {heroOcrItem.engine.name}
                   </span>
                 </div>
               </div>
@@ -380,38 +414,62 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
                   <EngineIcon
-                    id={useCaseRanking.translatorRanked[0].engine.id}
+                    id={heroTranslatorItem.engine.id}
                     size={20}
                   />
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] uppercase font-mono text-[var(--fg-dim)] tabular-nums">
-                    Tłumacz • {useCaseRanking.translatorRanked[0].taskScore}/100
+                    Tłumacz • {heroTranslatorItem.taskScore}/100
                   </span>
                   <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    {useCaseRanking.translatorRanked[0].engine.name}
+                    {heroTranslatorItem.engine.name}
                   </span>
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="apply-recommended-combo-btn"
-                onClick={() =>
-                  onApplyCombo(
-                    useCaseRanking.ocrRanked[0].engine.id,
-                    useCaseRanking.translatorRanked[0].engine.id
-                  )
-                }
-                className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <Zap size={14} />
-                <span>
-                  {t('benchmarks.applyComboBtn', {
-                    defaultValue: 'Aktywuj ten zestaw',
-                  })}
-                </span>
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {onRunTrueE2ePipelineFromAdvisor && (
+                  <button
+                    type="button"
+                    data-testid="run-advisor-e2e-btn"
+                    disabled={Boolean(testingEngineId) || isBatchRunning}
+                    onClick={() =>
+                      onRunTrueE2ePipelineFromAdvisor(
+                        heroOcrItem.engine.id,
+                        heroTranslatorItem.engine.id
+                      )
+                    }
+                    className="px-3 py-2 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border-strong)] text-[var(--fg-heading)] font-bold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <FlaskConical size={13} className="text-sky-400" />
+                    <span>
+                      {t('benchmarks.testE2ePairBtn', {
+                        defaultValue: 'Testuj E2E pary',
+                      })}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="apply-recommended-combo-btn"
+                  onClick={() =>
+                    onApplyCombo(
+                      heroOcrItem.engine.id,
+                      heroTranslatorItem.engine.id
+                    )
+                  }
+                  className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-bold text-[12px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Zap size={14} />
+                  <span>
+                    {t('benchmarks.applyComboBtn', {
+                      defaultValue: 'Aktywuj ten zestaw',
+                    })}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -477,7 +535,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             </div>
           )}
         </div>
-      ) : (
+        );
+      })() : (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
@@ -584,6 +643,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                         <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
                           {engine.name}
+                        </span>
+                        <span
+                          data-testid={`ocr-device-bucket-${engine.id}`}
+                          className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border ${
+                            engine.deviceBucket === 'gpu'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                              : engine.deviceBucket === 'cloud'
+                                ? 'bg-purple-500/15 text-purple-300 border-purple-500/35'
+                                : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                          }`}
+                        >
+                          {engine.deviceBucket}
                         </span>
                         {isCurrent && (
                           <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
@@ -744,6 +815,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                           </span>
                         </div>
                       </div>
+                      {(engine.pixelAuditScenesCount ?? 0) > 0 && engine.avgPixelPsnrDb !== null && (
+                        <div className="text-[10px] font-mono text-sky-300 bg-sky-500/10 border border-sky-500/25 rounded-lg px-2 py-1 tabular-nums">
+                          Pixel Inpainting ({engine.pixelAuditScenesCount} scen): PSNR {engine.avgPixelPsnrDb} dB • SSIM {engine.avgPixelSsimPct}% • Czystość {engine.avgPixelCleanScore100}/100
+                        </div>
+                      )}
                       <div className="flex flex-col gap-0.5 text-[var(--fg)]">
                         {engine.bestFor.map((point, pIdx) => (
                           <div key={pIdx} className="flex items-start gap-1.5">
@@ -1108,6 +1184,75 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             )}
           </div>
         )}
+
+      {/* 4b. Dedicated Context Dictionary Engines Card */}
+      {(useCaseRanking.dictionaryEngines?.length ?? 0) > 0 && (
+        <div
+          data-testid="dictionary-engines-card"
+          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <BookOpen size={15} className="text-purple-400 shrink-0" />
+              <h3 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                {t('benchmarks.dictionarySectionTitle', {
+                  defaultValue: 'Słowniki kontekstowe i hasła (pojedyncze słowa)',
+                })}
+              </h3>
+              <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                ({useCaseRanking.dictionaryEngines?.length ?? 0})
+              </span>
+            </div>
+            <span className="text-[10.5px] text-[var(--fg-dim)]">
+              Osobna rola: nie mieszają się z rankingiem pełnozdaniowych tłumaczy MT
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {useCaseRanking.dictionaryEngines?.map((dict) => (
+              <div
+                key={dict.id}
+                data-testid={`dictionary-engine-card-${dict.id}`}
+                className="p-2.5 rounded-xl bg-[var(--control-bg)]/45 border border-[var(--border)] flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                    <EngineIcon id={dict.id} size={15} />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[12px] font-bold text-[var(--fg-heading)] truncate">
+                        {dict.name}
+                      </span>
+                      <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35">
+                        SŁOWNIK
+                      </span>
+                    </div>
+                    <span className="text-[10.5px] text-[var(--fg-dim)] truncate">
+                      {dict.dictionaryScore !== null && dict.dictionaryScore !== undefined
+                        ? `Jakość haseł: ${dict.dictionaryScore}/100 (${dict.dictionaryTestedCount ?? 0}/5)`
+                        : dict.specialization}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={Boolean(testingEngineId) || isBatchRunning}
+                  onClick={() => onTestSingleTranslator(dict.id)}
+                  className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold text-[var(--fg-heading)] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  {testingEngineId === dict.id
+                    ? 'Testowanie...'
+                    : dict.tested
+                      ? 'Odśwież'
+                      : 'Testuj słownik'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 5. Collapsible Pending / Untested Engines Section */}
       {totalPendingCount > 0 && (

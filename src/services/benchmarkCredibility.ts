@@ -97,7 +97,7 @@ export function calcRectOverflowPct(inner: Rect, outer: Rect): number {
 // 1. Scene Origins, Real-World Raster PNG Pack & Empty-Frame FP Pack
 // ---------------------------------------------------------------------------
 
-export type SceneOrigin = 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx';
+export type SceneOrigin = 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx' | 'scale_stress';
 
 export interface CredibilityBlockSpec {
   id: string;
@@ -1184,3 +1184,270 @@ export function computeSplitTranslatorScores(params: {
     totalCount: params.totalCount,
   };
 }
+
+// ---------------------------------------------------------------------------
+// 5. Real-World PNG OCR Scoring & Dictionary / Cross-Language Corpora
+// ---------------------------------------------------------------------------
+
+export interface RealWorldOcrEvaluation {
+  testedCount: number;
+  realWorldScore: number;
+  avgTextAccuracy: number;
+  avgIoU: number;
+}
+
+export function evaluateRealWorldOcrSceneScores(
+  rawScenes:
+    | Record<
+        string,
+        {
+          success: boolean;
+          recognizedText: string;
+          lines?: OcrLineLike[];
+        }
+      >
+    | undefined,
+  deps: {
+    computeIoU: (a: Rect, b: Rect) => number;
+    findPlainAcc: (gtText: string, plainLines: string[], fullText: string) => number;
+  }
+): RealWorldOcrEvaluation {
+  if (!rawScenes) {
+    return { testedCount: 0, realWorldScore: 0, avgTextAccuracy: 0, avgIoU: 0 };
+  }
+
+  let testedCount = 0;
+  let totalAccSum = 0;
+  let totalBlocksCount = 0;
+  let iouSum = 0;
+  let boxedCount = 0;
+
+  for (const scene of REAL_WORLD_BENCHMARK_SCENES) {
+    const raw = rawScenes[scene.id];
+    if (!raw || !raw.success) continue;
+    testedCount++;
+
+    const lines = Array.isArray(raw.lines) ? raw.lines : [];
+    const hasBoxes = lines.length > 0;
+    const matchReport = hasBoxes
+      ? matchOcrLinesToBlocks(
+          scene.blocks.map((b) => ({
+            id: b.id,
+            sourceText: b.sourceText,
+            lang: b.lang,
+            tightBounds: b.tightBounds,
+            safeBounds: b.safeBounds,
+            lineCount: b.lineCount,
+          })),
+          lines
+        )
+      : null;
+
+    const plainLines = !hasBoxes
+      ? (raw.recognizedText || '')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+      : [];
+
+    for (const blk of scene.blocks) {
+      totalBlocksCount++;
+      let acc = 0;
+      if (matchReport) {
+        const agg = matchReport.matchesByBlockId[blk.id];
+        if (agg && agg.unionRect) {
+          acc = Math.max(0, 100 - calcCerPct(agg.recognizedText, blk.sourceText));
+          boxedCount++;
+          iouSum += deps.computeIoU(agg.unionRect, blk.tightBounds);
+        }
+      } else if ((raw.recognizedText || '').trim().length > 0) {
+        acc = deps.findPlainAcc(blk.sourceText, plainLines, raw.recognizedText);
+      }
+      totalAccSum += acc;
+    }
+  }
+
+  if (testedCount === 0 || totalBlocksCount === 0) {
+    return { testedCount: 0, realWorldScore: 0, avgTextAccuracy: 0, avgIoU: 0 };
+  }
+
+  const avgTextAccuracy = Math.round(totalAccSum / totalBlocksCount);
+  const avgIoU = boxedCount > 0 ? Math.round(iouSum / boxedCount) : 0;
+  const realWorldScore = boxedCount > 0
+    ? Number((avgTextAccuracy * 0.65 + avgIoU * 0.35).toFixed(1))
+    : Number((avgTextAccuracy * 0.88).toFixed(1));
+
+  return {
+    testedCount,
+    realWorldScore,
+    avgTextAccuracy,
+    avgIoU,
+  };
+}
+
+export interface ExtendedCorpusSample {
+  id: string;
+  rawSampleKey: string;
+  domain:
+    | 'inplace_game_hud'
+    | 'manga_ja'
+    | 'manhua_zh'
+    | 'manhwa_ko'
+    | 'dark_ui_buttons'
+    | 'ghosting_3d_shadows'
+    | 'subtitles_srt_ass'
+    | 'rpg_items_tech'
+    | 'offline_privacy'
+    | 'nordic_arabic_slavic';
+  sourceText: string;
+  sourceLang: string;
+  targetLang: string;
+  referenceTranslation: string;
+  referenceTranslations?: string[];
+  requiredTerms: string[];
+  maxHudLengthRatio: number;
+  notes: string;
+}
+
+/**
+ * Dedicated corpus for dictionary/headword engines (e.g. Cambridge Dictionary, Linguee Context)
+ * so single-word lookups are benchmarked fairly rather than failing sentence-level MT tests.
+ */
+export const DICTIONARY_BENCHMARK_SAMPLES: ExtendedCorpusSample[] = [
+  {
+    id: 'dict_ambush',
+    rawSampleKey: 'dict_ambush',
+    domain: 'rpg_items_tech',
+    sourceText: 'ambush',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    referenceTranslation: 'zasadzka',
+    referenceTranslations: ['zasadzka', 'czatowanie', 'zrobić zasadzkę'],
+    requiredTerms: ['zasadzk'],
+    maxHudLengthRatio: 2.4,
+    notes: 'Pojedynczy termin RPG / akcji: słownik musi zwrócić hasło „zasadzka” zamiast abstrakcji.',
+  },
+  {
+    id: 'dict_shield',
+    rawSampleKey: 'dict_shield',
+    domain: 'rpg_items_tech',
+    sourceText: 'shield',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    referenceTranslation: 'tarcza',
+    referenceTranslations: ['tarcza', 'osłona', 'chronić'],
+    requiredTerms: ['tarcz'],
+    maxHudLengthRatio: 2.2,
+    notes: 'Rzeczownik ekwipunku RPG: tarcza / osłona.',
+  },
+  {
+    id: 'dict_potion',
+    rawSampleKey: 'dict_potion',
+    domain: 'rpg_items_tech',
+    sourceText: 'potion',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    referenceTranslation: 'eliksir',
+    referenceTranslations: ['eliksir', 'mikstura', 'napój leczniczy'],
+    requiredTerms: ['eliksir'],
+    maxHudLengthRatio: 2.2,
+    notes: 'Przedmiot alchemiczny w grach fantasy.',
+  },
+  {
+    id: 'dict_resilient',
+    rawSampleKey: 'dict_resilient',
+    domain: 'rpg_items_tech',
+    sourceText: 'resilient',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    referenceTranslation: 'odporny',
+    referenceTranslations: ['odporny', 'wytrzymały', 'elastyczny'],
+    requiredTerms: ['odporn'],
+    maxHudLengthRatio: 2.2,
+    notes: 'Przymiotnik cechy postaci / pancerza.',
+  },
+  {
+    id: 'dict_artifact',
+    rawSampleKey: 'dict_artifact',
+    domain: 'rpg_items_tech',
+    sourceText: 'artifact',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    referenceTranslation: 'artefakt',
+    referenceTranslations: ['artefakt', 'relikt'],
+    requiredTerms: ['artefakt'],
+    maxHudLengthRatio: 2.0,
+    notes: 'Klasyczny termin RPG / sci-fi.',
+  },
+];
+
+/**
+ * Cross-Language pairs (-> EN / -> DE) to verify translators outside PL-only evaluation,
+ * especially Asian -> English pivot quality for Manhua, Manga & Manhwa.
+ */
+export const CROSS_LANG_TRANSLATION_SAMPLES: ExtendedCorpusSample[] = [
+  {
+    id: 'cross_zh_en_xianxia',
+    rawSampleKey: 'cross_zh_en',
+    domain: 'manhua_zh',
+    sourceText: '师兄小心，他已经突破到元婴后期了！',
+    sourceLang: 'zh',
+    targetLang: 'en',
+    referenceTranslation: 'Watch out, Senior Brother, he has broken through to the Late Nascent Soul stage!',
+    referenceTranslations: [
+      'Be careful senior brother, he has already broken through to the late Nascent Soul realm!',
+      'Careful Senior Brother, he reached the late Nascent Soul stage!',
+    ],
+    requiredTerms: ['nascent soul', 'senior'],
+    maxHudLengthRatio: 2.3,
+    notes: 'Kultywacja Xianxia ZH->EN: poprawne „Nascent Soul” (元婴) oraz zwrot „Senior Brother”.',
+  },
+  {
+    id: 'cross_ja_en_keigo',
+    rawSampleKey: 'cross_ja_en',
+    domain: 'manga_ja',
+    sourceText: '先輩、無茶な戦い方をしたら命がいくつあっても足りませんよ！',
+    sourceLang: 'ja',
+    targetLang: 'en',
+    referenceTranslation: 'Senpai, if you keep fighting so recklessly, even nine lives will not be enough!',
+    referenceTranslations: [
+      'Senpai, fighting so recklessly will get you killed!',
+      'Senior, if you fight that recklessly, no amount of lives will be enough!',
+    ],
+    requiredTerms: ['reckless'],
+    maxHudLengthRatio: 2.2,
+    notes: 'Manga JA->EN: zachowanie tonu ostrzeżenia i grzecznościowego Senpai.',
+  },
+  {
+    id: 'cross_ko_en_system',
+    rawSampleKey: 'cross_ko_en',
+    domain: 'manhwa_ko',
+    sourceText: '[시스템 알림] S급 던전 게이트가 개방되었습니다.',
+    sourceLang: 'ko',
+    targetLang: 'en',
+    referenceTranslation: '[System Notice] An S-Rank dungeon gate has been opened.',
+    referenceTranslations: [
+      '[System] S-Rank Dungeon Gate has opened.',
+      '[System Alert] An S-Grade dungeon gate has opened.',
+    ],
+    requiredTerms: ['system', 'dungeon', 'gate'],
+    maxHudLengthRatio: 2.0,
+    notes: 'Manhwa System KO->EN: zachowanie nawiasu systemowego [System ...] oraz rangi S.',
+  },
+  {
+    id: 'cross_en_de_hud',
+    rawSampleKey: 'cross_en_de',
+    domain: 'inplace_game_hud',
+    sourceText: 'Hold [SHIFT] + [E] to breach the Vault',
+    sourceLang: 'en',
+    targetLang: 'de',
+    referenceTranslation: 'Halte [SHIFT] + [E] gedrückt, um den Tresor zu knacken',
+    referenceTranslations: [
+      '[SHIFT] + [E] gedrückt halten, um den Tresor zu öffnen',
+      'Halten Sie [SHIFT] + [E], um den Tresor aufzubrechen',
+    ],
+    requiredTerms: ['[SHIFT]', '[E]', 'tresor'],
+    maxHudLengthRatio: 1.5,
+    notes: 'Kierunek EN->DE HUD: nienaruszone tokeny klawiszy [SHIFT] + [E] i zwięzłość.',
+  },
+];

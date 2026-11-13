@@ -683,6 +683,10 @@
     "textOnlyOverlayNotice": "يُخرج هذا المحرك نصاً فقط دون إحداثيات الإطارات (IoU 0%). تعتمد معاينة الطبقة وتقييم التخطيط على إطارات المشهد المرجعية (Ground Truth) ولا يعكس ذلك تموضعاً فعلياً من المحرك.",
     "textOnlyCanvasBadge": "محاكاة على إطارات GT (بلا إطارات OCR)",
     "scenePending": "المشهد قيد الانتظار",
+    "measuredE2eLabel": "قياس E2E",
+    "modeledE2eLabel": "نموذج E2E",
+    "testE2ePairBtn": "اختبار E2E",
+    "dictionarySectionTitle": "القواميس السياقية والكلمات المفردة",
     "verdict": {
       "speedUnknown": "غير مقاس",
       "speedInstant": "فوري",

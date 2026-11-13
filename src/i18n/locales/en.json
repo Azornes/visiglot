@@ -683,6 +683,10 @@
     "textOnlyOverlayNotice": "This engine outputs plain text without bounding-box coordinates (IoU 0%). The overlay preview and layout score are simulated on Ground-Truth reference boxes — the engine cannot locate text blocks on screen.",
     "textOnlyCanvasBadge": "Simulated on GT boxes (no OCR boxes)",
     "scenePending": "Scene pending",
+    "measuredE2eLabel": "Measured E2E",
+    "modeledE2eLabel": "Modeled E2E",
+    "testE2ePairBtn": "Test E2E Pair",
+    "dictionarySectionTitle": "Contextual Dictionaries & Headwords (single words)",
     "verdict": {
       "speedUnknown": "Not measured",
       "speedInstant": "Instant",

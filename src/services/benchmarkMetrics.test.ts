@@ -31,9 +31,9 @@ test('computeLatencyBreakdown separates cold-start model load spikes from steady
   const rawOcrPath = path.join(rootDir, 'src/data/measuredOcrRaw.json');
   const rawOcr = JSON.parse(fs.readFileSync(rawOcrPath, 'utf8'));
 
-  const tinyDurations = Object.values(rawOcr['pp_ocrv6:tiny'].scenes)
-    .filter((s: any) => s.success)
-    .map((s: any) => s.durationMs as number);
+  const tinyDurations = Object.entries(rawOcr['pp_ocrv6:tiny'].scenes)
+    .filter(([k, s]: [string, any]) => k.startsWith('scene_') && s.success)
+    .map(([, s]: [string, any]) => s.durationMs as number);
   const tinyBreakdown = computeLatencyBreakdown(tinyDurations);
 
   assert.equal(tinyBreakdown.hasColdStartOutlier, true);

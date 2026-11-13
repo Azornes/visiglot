@@ -34,6 +34,8 @@ import {
   BENCHMARK_SCHEMA_VERSION,
   cleanOcrTextVisiglot,
   CONTEXTUAL_DIALOGUE_PACKS,
+  CROSS_LANG_TRANSLATION_SAMPLES,
+  DICTIONARY_BENCHMARK_SAMPLES,
   EMPTY_FRAME_BENCHMARK_SCENES,
   HUD_CHURN_FRAME_COUNT,
   NOISY_OCR_E2E_SAMPLES,
@@ -106,7 +108,9 @@ export interface LiveRunnerTabProps {
   onRunCustomScreenshotOcr: () => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
   onNavigateSettings?: () => void;
-  // Labs state & handlers
+  corpusDirection: 'main' | 'cross_lang' | 'dictionary';
+  onChangeCorpusDirection: (dir: 'main' | 'cross_lang' | 'dictionary') => void;
+  onRunExtendedCorpusPack?: (translatorId: string, mode: 'cross_lang' | 'dictionary') => void;
   corpusDomainFilter: string;
   onChangeCorpusDomainFilter: (dom: string) => void;
   filteredCorpusSamples: TranslationBenchmarkSample[];
@@ -214,6 +218,9 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   onRunCustomScreenshotOcr,
   onShowToast,
   onNavigateSettings,
+  corpusDirection,
+  onChangeCorpusDirection,
+  onRunExtendedCorpusPack,
   corpusDomainFilter,
   onChangeCorpusDomainFilter,
   filteredCorpusSamples,
@@ -828,10 +835,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
                   <div>
                     <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
-                      Wyniki Tłumaczeń z Korpusu ({TRANSLATION_BENCHMARK_CORPUS.length} próbek • {corpusSampleEvaluations.length} silników)
+                      Wyniki Tłumaczeń z Korpusu ({filteredCorpusSamples.length} próbek • {corpusSampleEvaluations.length} silników)
                     </h3>
                     <p className="text-[11px] text-[var(--fg-dim)]">
-                      Autentyczne odpowiedzi zwrócone przez przetestowane silniki w 8 kategoriach zadaniowych.
+                      Autentyczne odpowiedzi silników: korpus → PL, pary Cross-Lang (→ EN/DE) oraz słowniki hasłowe.
                     </p>
                   </div>
 
@@ -844,44 +851,99 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                   >
                     {filteredCorpusSamples.map((s) => (
                       <option key={s.id} value={s.id}>
-                        [{s.domainLabel} • {s.sourceLang.toUpperCase()}] {s.sourceText.slice(0, 52)}
+                        [{s.domainLabel} • {s.sourceLang.toUpperCase()}→{s.targetLang.toUpperCase()}] {s.sourceText.slice(0, 52)}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'all', label: `Wszystkie (${TRANSLATION_BENCHMARK_CORPUS.length})` },
-                      { id: 'inplace_game_hud', label: 'Gry HUD & Keybinds (3)' },
-                      { id: 'dark_ui_buttons', label: 'Ciemne UI / EN+DE (3)' },
-                      { id: 'manga_ja', label: 'Manga & VN JA (3)' },
-                      { id: 'manhua_zh', label: 'Manhua Xianxia ZH (3)' },
-                      { id: 'manhwa_ko', label: 'Manhwa System KO (3)' },
-                      { id: 'rpg_items_tech', label: 'RPG Lore & Logi IT (3)' },
-                      { id: 'subtitles_srt_ass', label: 'Napisy ASS EN/FR (3)' },
-                      { id: 'nordic_arabic_slavic', label: 'RU / UK / AR RTL (3)' },
-                    ] as const
-                  ).map((dom) => {
-                    const active = corpusDomainFilter === dom.id;
-                    return (
+                {/* Corpus Direction / Mode Switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'main', label: `→ PL (${TRANSLATION_BENCHMARK_CORPUS.length})` },
+                        { id: 'cross_lang', label: `Cross-Lang → EN/DE (${CROSS_LANG_TRANSLATION_SAMPLES.length})` },
+                        { id: 'dictionary', label: `Słowniki (${DICTIONARY_BENCHMARK_SAMPLES.length})` },
+                      ] as const
+                    ).map((dir) => (
                       <button
-                        key={dom.id}
+                        key={dir.id}
                         type="button"
-                        data-testid={`corpus-domain-${dom.id}`}
-                        onClick={() => onChangeCorpusDomainFilter(dom.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        data-testid={`corpus-dir-${dir.id}`}
+                        onClick={() => onChangeCorpusDirection(dir.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          corpusDirection === dir.id
+                            ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
                             : 'bg-[var(--panel)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
                         }`}
                       >
-                        {dom.label}
+                        {dir.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+
+                  {corpusDirection !== 'main' && onRunExtendedCorpusPack && (
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label="Silnik do testu Cross-Lang lub Słownika"
+                        value={selectedLabTranslatorId}
+                        onChange={(e) => onChangeSelectedLabTranslatorId(e.target.value)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] text-[var(--fg-heading)] font-semibold"
+                      >
+                        {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
+                          <option key={tr.id} value={tr.id}>
+                            {tr.name} {tr.role === 'dictionary' ? '(Słownik)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        data-testid="run-extended-corpus-btn"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() => onRunExtendedCorpusPack(selectedLabTranslatorId, corpusDirection)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                      >
+                        {corpusDirection === 'dictionary' ? 'Testuj Słownik (5 haseł)' : 'Testuj Cross-Lang (4 pary)'}
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {corpusDirection === 'main' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: `Wszystkie (${TRANSLATION_BENCHMARK_CORPUS.length})` },
+                        { id: 'inplace_game_hud', label: 'Gry HUD & Keybinds (3)' },
+                        { id: 'dark_ui_buttons', label: 'Ciemne UI / EN+DE (3)' },
+                        { id: 'manga_ja', label: 'Manga & VN JA (3)' },
+                        { id: 'manhua_zh', label: 'Manhua Xianxia ZH (3)' },
+                        { id: 'manhwa_ko', label: 'Manhwa System KO (3)' },
+                        { id: 'rpg_items_tech', label: 'RPG Lore & Logi IT (3)' },
+                        { id: 'subtitles_srt_ass', label: 'Napisy ASS EN/FR (3)' },
+                        { id: 'nordic_arabic_slavic', label: 'RU / UK / AR RTL (3)' },
+                      ] as const
+                    ).map((dom) => {
+                      const active = corpusDomainFilter === dom.id;
+                      return (
+                        <button
+                          key={dom.id}
+                          type="button"
+                          data-testid={`corpus-domain-${dom.id}`}
+                          onClick={() => onChangeCorpusDomainFilter(dom.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                              : 'bg-[var(--panel)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
+                          }`}
+                        >
+                          {dom.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[var(--panel)]/60 border border-[var(--border)] rounded-xl p-3">
                   <div className="flex flex-col gap-1">
@@ -938,7 +1000,13 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
-                      {corpusSampleEvaluations.map((ev) => {
+                      {corpusSampleEvaluations.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-4 px-2 text-center text-[11.5px] text-[var(--fg-dim)]">
+                            Brak zmierzonych odpowiedzi dla tej próbki — wybierz silnik powyżej i kliknij test na tym PC.
+                          </td>
+                        </tr>
+                      ) : corpusSampleEvaluations.map((ev) => {
                         const judgeKey = `${ev.engineId}::${selectedCorpusSample.id}`;
                         const judgeEval = llmJudgeByKey[judgeKey];
                         const isJudging = evaluatingJudgeKey === judgeKey;
