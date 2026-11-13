@@ -31,6 +31,29 @@ import {
   BUNDLED_DYNAMIC_OCR_META,
   BUNDLED_DYNAMIC_TRANSLATORS_META,
 } from './bundledDynamicMeta.ts';
+import {
+  REAL_WORLD_BENCHMARK_SCENES,
+  EMPTY_FRAME_BENCHMARK_SCENES,
+  evaluateEmptyFrameFalsePositives,
+  aggregateEmptyFrameStats,
+  evaluateE2ePipelineRun,
+  CONTEXTUAL_DIALOGUE_PACKS,
+  evaluateContextualDialoguePack,
+  buildLlmJudgePrompt,
+  parseLlmJudgeResponse,
+  computeSplitTranslatorScores,
+  type SceneOrigin,
+  type EmptyFrameFpEvaluation,
+  type EmptyFrameProfileStats,
+  type E2eBlockPipelineDetail,
+  type E2ePipelineBenchmarkResult,
+  type ContextualDialogueTurn,
+  type ContextualDialoguePack,
+  type ContextualDialogueTurnEval,
+  type ContextualDialogueEvaluation,
+  type LlmJudgeEvaluation,
+  type SplitTranslatorScores,
+} from './benchmarkCredibility.ts';
 
 export const BENCHMARK_SCHEMA_VERSION = '2026.11.v2';
 
@@ -45,6 +68,16 @@ export {
   getMissingSceneIds,
   computePlaceholderPreservation,
   evaluateHybridCropMetrics,
+  REAL_WORLD_BENCHMARK_SCENES,
+  EMPTY_FRAME_BENCHMARK_SCENES,
+  evaluateEmptyFrameFalsePositives,
+  aggregateEmptyFrameStats,
+  evaluateE2ePipelineRun,
+  CONTEXTUAL_DIALOGUE_PACKS,
+  evaluateContextualDialoguePack,
+  buildLlmJudgePrompt,
+  parseLlmJudgeResponse,
+  computeSplitTranslatorScores,
   type FrameStabilityReport,
   type SubtitleChunkEvaluation,
   type SubtitleChunkLineExpectation,
@@ -55,6 +88,17 @@ export {
   type PlaceholderPreservationResult,
   type HybridCropTrial,
   type HybridCropEvaluation,
+  type SceneOrigin,
+  type EmptyFrameFpEvaluation,
+  type EmptyFrameProfileStats,
+  type E2eBlockPipelineDetail,
+  type E2ePipelineBenchmarkResult,
+  type ContextualDialogueTurn,
+  type ContextualDialoguePack,
+  type ContextualDialogueTurnEval,
+  type ContextualDialogueEvaluation,
+  type LlmJudgeEvaluation,
+  type SplitTranslatorScores,
 };
 
 // ---------------------------------------------------------------------------
@@ -180,6 +224,11 @@ export interface OcrEngineBenchmarkProfile {
   };
   bestFor: string[];
   weaknesses: string[];
+  emptyFrameTestedCount?: number;
+  falsePositiveCount?: number;
+  falsePositiveRatePct?: number;
+  emptyFrameCleanScore?: number | null;
+  realWorldTestedCount?: number;
 }
 
 export interface TranslatorTaskScores {
@@ -231,6 +280,8 @@ export interface TranslatorEngineBenchmarkProfile {
   hasColdStartOutlier: boolean;
   avgLengthExpansionRatio: number;
   overallScore: number;
+  /** Pure translation quality strictly over supported/tested pairs (independent of coverage %) */
+  supportedQualityScore: number;
   scores: TranslatorTaskScores;
   useCaseScores: Record<BenchmarkUseCaseId, number>;
   bestFor: string[];
@@ -278,6 +329,9 @@ export interface VisualBenchmarkScene {
   primaryBgHex: string;
   secondaryBgHex: string;
   accentHex: string;
+  sceneOrigin?: SceneOrigin;
+  assetUrl?: string;
+  isEmptyFrame?: boolean;
   blocks: GroundTruthBlock[];
 }
 
@@ -505,6 +559,9 @@ export interface UserMeasuredBenchmarksStore {
   noisyOcrRuns?: Record<string, NoisyOcrE2eResult>;
   burstReports?: Record<string, BurstStressReport>;
   hybridRuns?: Record<string, HybridCropEvaluation>;
+  e2eRuns?: Record<string, E2ePipelineBenchmarkResult>;
+  dialoguePackRuns?: Record<string, ContextualDialogueEvaluation>;
+  llmJudgeRuns?: Record<string, LlmJudgeEvaluation>;
 }
 
 const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
@@ -522,6 +579,9 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   noisyOcrRuns: {},
   burstReports: {},
   hybridRuns: {},
+  e2eRuns: {},
+  dialoguePackRuns: {},
+  llmJudgeRuns: {},
 };
 
 /**
@@ -540,6 +600,9 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           noisyOcrRuns: parsed.noisyOcrRuns ?? {},
           burstReports: parsed.burstReports ?? {},
           hybridRuns: parsed.hybridRuns ?? {},
+          e2eRuns: parsed.e2eRuns ?? {},
+          dialoguePackRuns: parsed.dialoguePackRuns ?? {},
+          llmJudgeRuns: parsed.llmJudgeRuns ?? {},
         };
       }
     } catch {
@@ -581,6 +644,18 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
       hybridRuns: {
         ...(inMemoryUserStore.hybridRuns ?? {}),
         ...(parsed.hybridRuns ?? {}),
+      },
+      e2eRuns: {
+        ...(inMemoryUserStore.e2eRuns ?? {}),
+        ...(parsed.e2eRuns ?? {}),
+      },
+      dialoguePackRuns: {
+        ...(inMemoryUserStore.dialoguePackRuns ?? {}),
+        ...(parsed.dialoguePackRuns ?? {}),
+      },
+      llmJudgeRuns: {
+        ...(inMemoryUserStore.llmJudgeRuns ?? {}),
+        ...(parsed.llmJudgeRuns ?? {}),
       },
     };
     persistUserMeasuredBenchmarks();
@@ -766,6 +841,9 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     noisyOcrRuns: { ...(inMemoryUserStore.noisyOcrRuns ?? {}) },
     burstReports: { ...(inMemoryUserStore.burstReports ?? {}) },
     hybridRuns: { ...(inMemoryUserStore.hybridRuns ?? {}) },
+    e2eRuns: { ...(inMemoryUserStore.e2eRuns ?? {}) },
+    dialoguePackRuns: { ...(inMemoryUserStore.dialoguePackRuns ?? {}) },
+    llmJudgeRuns: { ...(inMemoryUserStore.llmJudgeRuns ?? {}) },
   };
 }
 
@@ -841,6 +919,29 @@ export function saveUserHybridPipelineResult(result: HybridCropEvaluation): void
   if (!inMemoryUserStore.hybridRuns) inMemoryUserStore.hybridRuns = {};
   inMemoryUserStore.hybridRuns[`${result.detectorId}+${result.recognizerId}::${result.sceneId}`] =
     result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserE2ePipelineRun(result: E2ePipelineBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.e2eRuns) inMemoryUserStore.e2eRuns = {};
+  inMemoryUserStore.e2eRuns[
+    `${result.ocrEngineId}+${result.translatorId}::${result.sceneId}`
+  ] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserDialoguePackEvaluation(result: ContextualDialogueEvaluation): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.dialoguePackRuns) inMemoryUserStore.dialoguePackRuns = {};
+  inMemoryUserStore.dialoguePackRuns[`${result.translatorId}::${result.packId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserLlmJudgeEvaluation(result: LlmJudgeEvaluation): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.llmJudgeRuns) inMemoryUserStore.llmJudgeRuns = {};
+  inMemoryUserStore.llmJudgeRuns[`${result.engineId}::${result.sampleId}`] = result;
   persistUserMeasuredBenchmarks();
 }
 
@@ -2711,6 +2812,12 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
 ];
 
+export const ALL_VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
+  ...VISUAL_BENCHMARK_SCENES,
+  ...(REAL_WORLD_BENCHMARK_SCENES as VisualBenchmarkScene[]),
+  ...(EMPTY_FRAME_BENCHMARK_SCENES as VisualBenchmarkScene[]),
+];
+
 // ---------------------------------------------------------------------------
 // 6. Metadata Catalogs for OCR & Translator Engines (Zero Fake Numbers!)
 // ---------------------------------------------------------------------------
@@ -3173,6 +3280,7 @@ function buildTranslatorProfilesFromStore(
         hasColdStartOutlier: false,
         avgLengthExpansionRatio: 0,
         overallScore: 0,
+        supportedQualityScore: 0,
         scores: {
           contextualQuality: 0,
           domainTerminology: 0,
@@ -3300,6 +3408,12 @@ function buildTranslatorProfilesFromStore(
       ).toFixed(1)
     );
 
+    const splitScores = computeSplitTranslatorScores({
+      compositeScores: allEvals.map((e) => e.compositeScore),
+      testedCount,
+      totalCount: totalSamples,
+    });
+
     return {
       id: meta.id,
       name: meta.name,
@@ -3323,6 +3437,7 @@ function buildTranslatorProfilesFromStore(
       hasColdStartOutlier: latBreakdown.hasColdStartOutlier,
       avgLengthExpansionRatio,
       overallScore,
+      supportedQualityScore: splitScores.supportedQualityScore,
       scores: {
         contextualQuality,
         domainTerminology,
@@ -3512,6 +3627,11 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         },
         bestFor: meta.bestFor,
         weaknesses: meta.weaknesses,
+        emptyFrameTestedCount: 0,
+        falsePositiveCount: 0,
+        falsePositiveRatePct: 0,
+        emptyFrameCleanScore: null,
+        realWorldTestedCount: 0,
       };
     }
 
@@ -3704,6 +3824,11 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       VISUAL_BENCHMARK_SCENES.length
     );
 
+    const emptyStats = aggregateEmptyFrameStats(raw.scenes);
+    const realWorldTestedCount = REAL_WORLD_BENCHMARK_SCENES.filter(
+      (s) => Boolean(raw.scenes?.[s.id]?.success)
+    ).length;
+
     return {
       id: meta.id,
       name: meta.name,
@@ -3763,6 +3888,11 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       },
       bestFor: meta.bestFor,
       weaknesses: meta.weaknesses,
+      emptyFrameTestedCount: emptyStats.emptyFrameTestedCount,
+      falsePositiveCount: emptyStats.falsePositiveCount,
+      falsePositiveRatePct: emptyStats.falsePositiveRatePct,
+      emptyFrameCleanScore: emptyStats.emptyFrameCleanScore,
+      realWorldTestedCount,
     };
   });
 }
@@ -3865,10 +3995,47 @@ export function evaluateOverlayAndGhosting(
   const store = getMergedEmpiricalStore();
 
   const rawOcrScene = store.ocr[ocrProfile.id]?.scenes?.[scene.id];
+  const hasRealTranslatorData = transProfile.tested;
+
+  if (scene.isEmptyFrame || scene.blocks.length === 0) {
+    const hasEmptyMeasurement = Boolean(rawOcrScene && rawOcrScene.success);
+    const fpEval = hasEmptyMeasurement
+      ? evaluateEmptyFrameFalsePositives({
+          sceneId: scene.id,
+          sceneTitle: scene.title,
+          lines: rawOcrScene?.lines,
+          recognizedText: rawOcrScene?.recognizedText,
+        })
+      : null;
+    const score = fpEval ? fpEval.falsePositiveScore : 100;
+    return {
+      sceneId: scene.id,
+      ocrEngineId: ocrProfile.id,
+      translatorEngineId: transProfile.id,
+      hasRealOcrSceneData: hasEmptyMeasurement,
+      usesRustLayoutGeometry: false,
+      hasRealTranslatorData,
+      overallVisualScore: score,
+      avgCerPct: fpEval && fpEval.falsePositiveDetected ? 100 : 0,
+      avgBboxIoUPct: score,
+      avgGhostingBleedPct: 0,
+      avgSafeOverflowPct: 0,
+      collisionCount: 0,
+      separationScore: 100,
+      overMergeCount: 0,
+      avgTypographyScore: score,
+      avgInpaintingCleanliness: 100,
+      estimatedTotalLatencyMs: ocrProfile.avgLatencyMs + transProfile.avgLatencyMs,
+      estimatedWarmTotalLatencyMs:
+        (ocrProfile.warmP50Ms || ocrProfile.avgLatencyMs) +
+        (transProfile.warmP50Ms || transProfile.avgLatencyMs),
+      blocks: [],
+    };
+  }
+
   const hasRealOcrSceneData = Boolean(
     rawOcrScene && rawOcrScene.success && rawOcrScene.lines && rawOcrScene.lines.length > 0
   );
-  const hasRealTranslatorData = transProfile.tested;
 
   const blockEvaluations: BlockOverlayEvaluation[] = [];
   const sceneMatchReport =

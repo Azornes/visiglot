@@ -139,7 +139,12 @@ export function renderSceneSourceToCanvas(
     ctx.restore();
   }
 
-  // 2. Draw UI containers & original ground-truth text blocks
+  // 2. Empty-frame procedural zero-text chrome (bars, radar, icons, empty bubbles — 0 glyphs!)
+  if (scene.isEmptyFrame && scene.blocks.length === 0) {
+    drawEmptyFrameProceduralChrome(ctx, scene, w, h);
+  }
+
+  // 3. Draw UI containers & original ground-truth text blocks
   for (const gt of scene.blocks) {
     ctx.save();
 
@@ -228,6 +233,143 @@ export function renderSceneSourceToCanvas(
   ctx.restore();
 }
 
+export function drawEmptyFrameProceduralChrome(
+  ctx: CanvasRenderingContext2D,
+  scene: Pick<VisualBenchmarkScene, 'backgroundKind'>,
+  w: number,
+  h: number
+): void {
+  ctx.save();
+  if (scene.backgroundKind === 'manga_screentone') {
+    // Panel borders & radial speedlines with zero text
+    ctx.strokeStyle = '#18181b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 20, w - 48, h - 40);
+    ctx.strokeRect(36, 32, 330, 356);
+    ctx.strokeRect(384, 32, 340, 172);
+    ctx.strokeRect(384, 218, 340, 170);
+
+    // Action speedlines inside lower-right panel (no glyphs)
+    ctx.strokeStyle = 'rgba(24, 24, 27, 0.35)';
+    ctx.lineWidth = 1.4;
+    const cx = 554;
+    const cy = 304;
+    for (let a = 0; a < 28; a++) {
+      const ang = (a / 28) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 48, cy + Math.sin(ang) * 32);
+      ctx.lineTo(cx + Math.cos(ang) * 155, cy + Math.sin(ang) * 78);
+      ctx.stroke();
+    }
+
+    // Two empty speech bubbles (pure shapes, 0 letters)
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#18181b';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(190, 128, 118, 56, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(548, 116, 124, 48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Decorative 3D Game HUD chrome (Radar, HP/MP bars, empty skill icon frames, 0 letters)
+    // Circular radar minimap top-right
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(672, 74, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(672, 74, 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(672, 58);
+    ctx.lineTo(681, 80);
+    ctx.lineTo(672, 75);
+    ctx.lineTo(663, 80);
+    ctx.closePath();
+    ctx.fill();
+
+    // Portrait hexagon + HP / MP bars top-left (zero numbers/labels)
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(36, 32, 62, 62, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // HP bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(112, 42, 236, 16);
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(114, 44, 184, 12);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(112, 42, 236, 16);
+
+    // MP bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(112, 68, 198, 12);
+    ctx.fillStyle = '#3b82f6';
+    ctx.fillRect(114, 70, 142, 8);
+    ctx.strokeRect(112, 68, 198, 12);
+
+    // Bottom 5 empty weapon/skill frames with geometric icons
+    for (let slot = 0; slot < 5; slot++) {
+      const sx = 228 + slot * 64;
+      const sy = 340;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = slot === 1 ? '#f59e0b' : '#475569';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, 52, 52, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (slot % 2 === 0) {
+        ctx.moveTo(sx + 16, sy + 36);
+        ctx.lineTo(sx + 36, sy + 16);
+      } else {
+        ctx.arc(sx + 26, sy + 26, 11, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+const loadedSceneImageCache = new Map<string, HTMLImageElement>();
+
+async function loadSceneAssetImage(url: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return null;
+  const cached = loadedSceneImageCache.get(url);
+  if (cached && cached.complete && cached.naturalWidth > 0) return cached;
+
+  return await new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      loadedSceneImageCache.set(url, img);
+      resolve(img);
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
 export function renderSceneSourceToBase64Png(
   scene: VisualBenchmarkScene,
   options?: RenderSceneOptions
@@ -237,6 +379,61 @@ export function renderSceneSourceToBase64Png(
   }
   const canvas = document.createElement('canvas');
   renderSceneSourceToCanvas(canvas, scene, options);
+  const dataUrl = canvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+}
+
+export async function renderSceneSourceToCanvasAsync(
+  canvas: HTMLCanvasElement,
+  scene: VisualBenchmarkScene,
+  options?: RenderSceneOptions
+): Promise<void> {
+  if (scene.assetUrl && typeof document !== 'undefined') {
+    const img = await loadSceneAssetImage(scene.assetUrl);
+    if (img) {
+      const scale = Math.max(0.5, Math.min(2.0, options?.scale ?? 1));
+      const scaledW = Math.max(16, Math.round(scene.width * scale));
+      const scaledH = Math.max(16, Math.round(scene.height * scale));
+      canvas.width = scaledW;
+      canvas.height = scaledH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, scaledW, scaledH);
+        ctx.save();
+        if (scale !== 1) ctx.scale(scale, scale);
+        const offsetX = options?.offsetX ?? 0;
+        const offsetY = options?.offsetY ?? 0;
+        if (offsetX !== 0 || offsetY !== 0) ctx.translate(offsetX, offsetY);
+        ctx.drawImage(img, 0, 0, scene.width, scene.height);
+
+        if (options?.realismLevel === 'compressed_hud') {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+          ctx.lineWidth = 1;
+          for (let y = 0; y < scene.height; y += 6) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(scene.width, y);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        return;
+      }
+    }
+  }
+  renderSceneSourceToCanvas(canvas, scene, options);
+}
+
+export async function renderSceneSourceToBase64PngAsync(
+  scene: VisualBenchmarkScene,
+  options?: RenderSceneOptions
+): Promise<string> {
+  if (typeof document === 'undefined') {
+    throw new Error('renderSceneSourceToBase64PngAsync requires a browser DOM environment');
+  }
+  const canvas = document.createElement('canvas');
+  await renderSceneSourceToCanvasAsync(canvas, scene, options);
   const dataUrl = canvas.toDataURL('image/png');
   const commaIdx = dataUrl.indexOf(',');
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;

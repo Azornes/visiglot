@@ -291,6 +291,14 @@ export function matchOcrLinesToBlocks(
   blocks: readonly GtBlockLike[],
   realLines: readonly OcrLineLike[]
 ): SceneBlockMatchReport {
+  if (blocks.length === 0) {
+    return {
+      matchesByBlockId: {},
+      overMergeCount: 0,
+      iconNoiseCount: 0,
+      separationScore: 100,
+    };
+  }
   const assignedLines = new Map<string, OcrLineLike[]>();
   const overMergeLinks = new Map<string, Set<string>>();
 
@@ -447,7 +455,17 @@ export function matchOcrLinesToBlocks(
  * (e.g. `scene_manga_bubbles` containing `ja` and `zh`) use `'auto'` instead
  * of a hardcoded `'eng'` call.
  */
-export function resolveSceneOcrLang(scene: { blocks: readonly { lang: string }[] }): string {
+export function resolveSceneOcrLang(scene: {
+  id?: string;
+  backgroundKind?: string;
+  blocks: readonly { lang: string }[];
+}): string {
+  if (scene.blocks.length === 0) {
+    if (scene.id?.includes('manga') || scene.backgroundKind === 'manga_screentone') {
+      return 'ja';
+    }
+    return 'eng';
+  }
   const langs = new Set(scene.blocks.map((b) => b.lang.toLowerCase()));
   if (langs.size === 1) {
     const only = Array.from(langs)[0];
