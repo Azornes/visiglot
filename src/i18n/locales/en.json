@@ -669,6 +669,13 @@
     "pendingSectionTitle": "Engines awaiting test or configuration ({{count}})",
     "showList": "Show list",
     "hideList": "Hide list",
+    "fillMissingTitle": "Fill Missing Benchmark Measurements",
+    "fillMissingSubtitle": "Runs only missing Real-World PNG, Empty-Frame FP, Tategaki/SFX, partial translator samples, and frame stability tests without re-running completed scenes.",
+    "fillMissingBtn": "Fill missing ({{count}})",
+    "fillMissingIncludePending": "Also try untested engines ({{count}})",
+    "stopBatchBtn": "Stop",
+    "allBenchmarksComplete": "All measurements complete — all scenes and corpus samples are up to date!",
+    "fillMissingScenesBtn": "Missing ({{count}})",
     "verdict": {
       "speedUnknown": "Not measured",
       "speedInstant": "Instant",

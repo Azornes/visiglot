@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   clampSplitPercent,
   computeActiveVsRecommendedDelta,
+  computeMissingBenchmarksSummary,
   formatAccuracyVerdict,
   formatGhostingVerdict,
   formatSpeedVerdict,
+  mergeTranslatorSampleMaps,
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
   resolveDefaultComparedIds,
@@ -110,3 +112,82 @@ test('canonical engine IDs, verdicts, split clamp, and partition helpers behave 
   assert.equal(split.tested.length, 2);
   assert.equal(split.pending.length, 1);
 });
+
+test('computeMissingBenchmarksSummary detects missing RW/Empty/SFX scenes, stability, partial translators, and pending engines', () => {
+  const summary = computeMissingBenchmarksSummary({
+    ocrEngines: [
+      { id: 'ocr_a', name: 'OCR A', tested: true },
+      { id: 'ocr_pending', name: 'OCR Pending', tested: false },
+    ],
+    translatorEngines: [
+      { id: 'tr_full', name: 'Tr Full', tested: true },
+      { id: 'tr_partial', name: 'Tr Partial', tested: true },
+      { id: 'tr_pending', name: 'Tr Pending', tested: false },
+    ],
+    recordedOcr: {
+      ocr_a: {
+        scenes: {
+          s_core_1: { success: true },
+          s_core_2: { success: false },
+          // s_rw_1, s_empty_1, s_tategaki missing
+        },
+        stabilityReport: undefined,
+      },
+    },
+    recordedTranslators: {
+      tr_full: {
+        samples: { k1: { success: true }, k2: { success: true } },
+      },
+      tr_partial: {
+        samples: { k1: { success: true } },
+      },
+    },
+    allSceneIds: ['s_core_1', 's_core_2', 's_rw_1', 's_empty_1', 's_tategaki'],
+    coreSceneIds: ['s_core_1', 's_core_2'],
+    realWorldSceneIds: ['s_rw_1'],
+    emptyFrameSceneIds: ['s_empty_1'],
+    corpusSampleKeys: ['k1', 'k2'],
+  });
+
+  assert.equal(summary.testedOcrWithMissingScenes.length, 1);
+  assert.deepEqual(summary.testedOcrWithMissingScenes[0].missingSceneIds, [
+    's_core_2',
+    's_rw_1',
+    's_empty_1',
+    's_tategaki',
+  ]);
+  assert.equal(summary.testedOcrWithMissingScenes[0].missingCoreCount, 1);
+  assert.equal(summary.testedOcrWithMissingScenes[0].missingRealWorldCount, 1);
+  assert.equal(summary.testedOcrWithMissingScenes[0].missingEmptyFrameCount, 1);
+  assert.equal(summary.testedOcrWithMissingScenes[0].missingExtendedCount, 1);
+  assert.equal(summary.totalMissingOcrScenes, 4);
+  assert.deepEqual(summary.testedOcrWithoutStabilityIds, ['ocr_a']);
+  assert.equal(summary.testedTranslatorsWithMissingSamples.length, 1);
+  assert.deepEqual(summary.testedTranslatorsWithMissingSamples[0].missingSampleKeys, ['k2']);
+  assert.equal(summary.totalMissingTranslatorSamples, 1);
+  assert.deepEqual(summary.pendingOcrIds, ['ocr_pending']);
+  assert.deepEqual(summary.pendingTranslatorIds, ['tr_pending']);
+  assert.equal(summary.totalMissingQuickItems, 6); // 4 scenes + 1 sample + 1 stability
+  assert.equal(summary.totalPendingEngines, 2);
+});
+
+test('mergeTranslatorSampleMaps preserves earlier successful samples and computes combined latency metrics', () => {
+  const merged = mergeTranslatorSampleMaps(
+    {
+      k1: { success: true, translatedText: 'A', durationMs: 100 },
+      k2: { success: false, translatedText: '', durationMs: 50, error: 'timeout' },
+    },
+    {
+      k1: { success: false, translatedText: '', durationMs: 20, error: 'transient' },
+      k2: { success: true, translatedText: 'B', durationMs: 200 },
+      k3: { success: true, translatedText: 'C', durationMs: 300 },
+    }
+  );
+
+  assert.equal(merged.successCount, 3);
+  assert.equal(merged.samples.k1.translatedText, 'A'); // preserved
+  assert.equal(merged.samples.k2.translatedText, 'B'); // filled
+  assert.equal(merged.avgLatencyMs, 200);
+  assert.equal(merged.p95LatencyMs, 300);
+});
+

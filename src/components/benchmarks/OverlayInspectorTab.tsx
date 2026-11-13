@@ -11,6 +11,7 @@ import {
 import { useTranslation } from '../../i18n';
 import { HelpTip } from '../common/HelpTip';
 import {
+  ALL_VISUAL_BENCHMARK_SCENES,
   EMPTY_FRAME_BENCHMARK_SCENES,
   evaluateEmptyFrameFalsePositives,
   getMergedEmpiricalStore,
@@ -52,6 +53,7 @@ export interface OverlayInspectorTabProps {
   testingEngineId: string | null;
   isBatchRunning: boolean;
   onRunSceneOcr: (ocrId: string, sceneId: string) => void;
+  onFillMissingScenesForOcr: (ocrId: string) => void;
 }
 
 export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
@@ -74,6 +76,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   testingEngineId,
   isBatchRunning,
   onRunSceneOcr,
+  onFillMissingScenesForOcr,
 }) => {
   const { t } = useTranslation();
   const [splitCompare, setSplitCompare] = useState<boolean>(true);
@@ -81,6 +84,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   const [showTechDetails, setShowTechDetails] = useState<boolean>(false);
 
   const ghostVerdict = formatGhostingVerdict(inspectorEvaluation.avgGhostingBleedPct);
+  const recordedScenesForOcr = getMergedEmpiricalStore().ocr[inspectorOcrId]?.scenes || {};
+  const isSceneMeasured = (sceneId: string) => Boolean(recordedScenesForOcr[sceneId]?.success);
+  const missingScenesCount = ALL_VISUAL_BENCHMARK_SCENES.filter(
+    (sc) => !isSceneMeasured(sc.id)
+  ).length;
 
   return (
     <div className="flex flex-col gap-3">
@@ -106,6 +114,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <optgroup label={`Sceny syntetyczne Canvas (${VISUAL_BENCHMARK_SCENES.length})`}>
               {VISUAL_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
+                  {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
                   {sc.title}
                 </option>
               ))}
@@ -113,6 +122,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <optgroup label={`Real-World PNG (${REAL_WORLD_BENCHMARK_SCENES.length})`}>
               {REAL_WORLD_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
+                  {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
                   {sc.title}
                 </option>
               ))}
@@ -120,6 +130,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <optgroup label={`Puste Klatki FP (${EMPTY_FRAME_BENCHMARK_SCENES.length})`}>
               {EMPTY_FRAME_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
+                  {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
                   {sc.title}
                 </option>
               ))}
@@ -127,6 +138,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <optgroup label={`Pionowe CJK & SFX (${TATEGAKI_SFX_BENCHMARK_SCENES.length})`}>
               {TATEGAKI_SFX_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
+                  {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
                   {sc.title}
                 </option>
               ))}
@@ -209,7 +221,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
       </div>
 
       {/* Compact 4-KPI Strip + Real OCR Status Action */}
-      <div className="grid grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(225px,1.45fr)] gap-2.5 items-stretch">
+      <div className="grid grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(285px,1.7fr)] gap-2.5 items-stretch">
         <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>Czystość tła</span>
@@ -308,15 +320,33 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 : 'Scena oczekuje'}
             </span>
           </div>
-          <button
-            type="button"
-            disabled={Boolean(testingEngineId) || isBatchRunning}
-            onClick={() => onRunSceneOcr(inspectorOcrId, selectedScene.id)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
-          >
-            <Eye size={12} />
-            <span>{testingEngineId === inspectorOcrId ? 'Skan...' : 'Skanuj'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={Boolean(testingEngineId) || isBatchRunning}
+              onClick={() => onRunSceneOcr(inspectorOcrId, selectedScene.id)}
+              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+            >
+              <Eye size={12} />
+              <span>{testingEngineId === inspectorOcrId ? 'Skan...' : 'Skanuj'}</span>
+            </button>
+            {missingScenesCount > 0 && (
+              <button
+                type="button"
+                data-testid="inspector-fill-missing-scenes-btn"
+                disabled={Boolean(testingEngineId) || isBatchRunning}
+                onClick={() => onFillMissingScenesForOcr(inspectorOcrId)}
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap tabular-nums"
+              >
+                <span>
+                  {t('benchmarks.fillMissingScenesBtn', {
+                    count: missingScenesCount,
+                    defaultValue: `Brakujące (${missingScenesCount})`,
+                  })}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

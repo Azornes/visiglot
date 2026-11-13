@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   Award,
   BarChart3,
@@ -121,7 +121,12 @@ import {
 } from '../../services/benchmarkEngine';
 import { getSeriesColor } from './BenchmarkCharts';
 import type { InspectorLayerMode } from './OverlayInspectorCanvas';
-import { resolveDefaultComparedIds } from './benchmarkPresentation';
+import {
+  computeMissingBenchmarksSummary,
+  mergeTranslatorSampleMaps,
+  resolveDefaultComparedIds,
+  type MissingBenchmarksSummary,
+} from './benchmarkPresentation';
 import { AdvisorTab } from './AdvisorTab';
 import { ChartsMatrixTab, type MatrixDomainMode, type MatrixStatusFilter } from './ChartsMatrixTab';
 import { OverlayInspectorTab } from './OverlayInspectorTab';
@@ -202,6 +207,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [testingEngineId, setTestingEngineId] = useState<string | null>(null);
   const [testingProgressText, setTestingProgressText] = useState<string>('');
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
+  const cancelBatchRef = useRef<boolean>(false);
 
   // Sync live dynamic extensions (including any custom user plugins) into benchmark engine
   useEffect(() => {
@@ -673,19 +679,37 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   // -------------------------------------------------------------------------
 
   const handleTestSingleTranslator = useCallback(
-    async (engineId: string, silentToast = false): Promise<boolean> => {
-      setTestingEngineId(engineId);
-      setTestingProgressText(`Testowanie tłumacza ${engineId} (0/${TRANSLATION_BENCHMARK_CORPUS.length})...`);
+    async (
+      engineId: string,
+      silentToast = false,
+      options?: { onlyMissing?: boolean }
+    ): Promise<boolean> => {
+      const existingRecord = getMergedEmpiricalStore().translators[engineId];
+      const existingSamples = existingRecord?.samples;
+      const samplesToRun = options?.onlyMissing
+        ? TRANSLATION_BENCHMARK_CORPUS.filter(
+            (s) => !existingSamples?.[s.rawSampleKey]?.success
+          )
+        : TRANSLATION_BENCHMARK_CORPUS;
 
-      const samplesResult: Record<string, RawMeasuredTranslatorSample> = {};
-      const latencies: number[] = [];
-      let successCount = 0;
+      if (samplesToRun.length === 0) {
+        return options?.onlyMissing ? false : Boolean(existingRecord?.tested);
+      }
+
+      setTestingEngineId(engineId);
+      setTestingProgressText(
+        `Testowanie tłumacza ${engineId} (0/${samplesToRun.length})...`
+      );
+
+      const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
+      let newSuccessCount = 0;
       let lastError: string | null = null;
 
-      for (let i = 0; i < TRANSLATION_BENCHMARK_CORPUS.length; i++) {
-        const sample = TRANSLATION_BENCHMARK_CORPUS[i];
+      for (let i = 0; i < samplesToRun.length; i++) {
+        if (cancelBatchRef.current) break;
+        const sample = samplesToRun[i];
         setTestingProgressText(
-          `Testowanie ${engineId}: próbka ${i + 1}/${TRANSLATION_BENCHMARK_CORPUS.length} (${sample.domainLabel})...`
+          `Testowanie ${engineId}: próbka ${i + 1}/${samplesToRun.length} (${sample.domainLabel})...`
         );
 
         const t0 = performance.now();
@@ -706,52 +730,43 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             throw new Error('Zwrócono nieprzetłumaczony lub pusty tekst');
           }
 
-          samplesResult[sample.rawSampleKey] = {
+          newSamples[sample.rawSampleKey] = {
             success: true,
             translatedText: cleanOut,
             durationMs,
           };
-          latencies.push(durationMs);
-          successCount++;
+          newSuccessCount++;
         } catch (err) {
           const durationMs = Math.max(1, Math.round(performance.now() - t0));
           const msg = err instanceof Error ? err.message : String(err);
           lastError = msg;
-          samplesResult[sample.rawSampleKey] = {
+          newSamples[sample.rawSampleKey] = {
             success: false,
             translatedText: '',
             durationMs,
             error: msg,
           };
           // If first 2 samples fail with connection/auth error, stop early to save time
-          if (i === 1 && successCount === 0) {
+          if (i === 1 && newSuccessCount === 0) {
             break;
           }
         }
       }
 
-      latencies.sort((a, b) => a - b);
-      const avgLatencyMs =
-        latencies.length > 0
-          ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
-          : null;
-      const p95LatencyMs =
-        latencies.length > 0
-          ? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
-          : null;
-
-      const tested = successCount > 0;
+      const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
+      const tested = merged.successCount > 0;
       saveUserMeasuredTranslatorEngine({
         id: engineId,
         tested,
         testedInEnvironment: 'user_pc_live',
         testedAt: new Date().toISOString(),
-        successCount,
+        successCount: merged.successCount,
         totalSamples: TRANSLATION_BENCHMARK_CORPUS.length,
-        avgLatencyMs,
-        p95LatencyMs,
+        avgLatencyMs: merged.avgLatencyMs,
+        p95LatencyMs: merged.p95LatencyMs,
+        burstStressReport: existingRecord?.burstStressReport,
         errorReason: tested ? null : lastError,
-        samples: samplesResult,
+        samples: merged.samples,
       });
 
       setCatalogRevision((r) => r + 1);
@@ -761,10 +776,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       setTestingProgressText('');
 
       if (!silentToast) {
-        if (tested) {
+        if (tested && newSuccessCount > 0) {
           soundEffects.playSuccessChime();
           onShowToast?.(
-            `Przetestowano ${engineId}: ${successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${avgLatencyMs} ms)`,
+            `Przetestowano ${engineId}: ${merged.successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${merged.avgLatencyMs} ms)`,
             'success'
           );
           if (!comparedTranslatorIds.includes(engineId)) {
@@ -784,7 +799,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           );
         }
       }
-      return tested;
+      return options?.onlyMissing ? newSuccessCount > 0 : tested;
     },
     [comparedTranslatorIds, onShowToast, syncEmpiricalStoreToSettings]
   );
@@ -845,13 +860,15 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       options?: {
         onlyMissing?: boolean;
         onlySceneIds?: string[];
+        includeExtendedScenes?: boolean;
+        skipIfComplete?: boolean;
         realismLevel?: 'clean' | 'compressed_hud';
       }
     ): Promise<boolean> => {
-      setTestingEngineId(engineId);
       const store = getMergedEmpiricalStore();
+      const existingRecord = store.ocr[engineId];
       const existingScenes: Record<string, RawMeasuredOcrScene> = {
-        ...(store.ocr[engineId]?.scenes || {}),
+        ...(existingRecord?.scenes || {}),
       };
       const effectiveRealism = options?.realismLevel ?? realismLevel;
 
@@ -861,20 +878,34 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           ? ALL_VISUAL_BENCHMARK_SCENES.filter((s) => options.onlySceneIds!.includes(s.id))
           : options?.onlyMissing
             ? (() => {
+                const pool =
+                  options.includeExtendedScenes === false
+                    ? VISUAL_BENCHMARK_SCENES
+                    : ALL_VISUAL_BENCHMARK_SCENES;
                 const missingIds = new Set(
                   getMissingSceneIds(
-                    VISUAL_BENCHMARK_SCENES.map((s) => s.id),
+                    pool.map((s) => s.id),
                     existingScenes
                   )
                 );
-                const filtered = VISUAL_BENCHMARK_SCENES.filter((s) => missingIds.has(s.id));
+                const filtered = pool.filter((s) => missingIds.has(s.id));
+                if (filtered.length === 0 && options.skipIfComplete) {
+                  return [];
+                }
                 return filtered.length > 0 ? filtered : VISUAL_BENCHMARK_SCENES;
               })()
             : VISUAL_BENCHMARK_SCENES;
 
+      if (scenesToRun.length === 0) {
+        return false;
+      }
+
+      setTestingEngineId(engineId);
+
       let lastError: string | null = null;
-      let coldStartMs: number | null = store.ocr[engineId]?.coldStartMs ?? null;
+      let coldStartMs: number | null = existingRecord?.coldStartMs ?? null;
       const warmLatencies: number[] = [];
+      let newSuccessCount = 0;
 
       const isFatalMsg = (msg: string) =>
         msg.includes('nie został znaleziony') ||
@@ -922,7 +953,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         }));
 
       // Explicit Warmup pass on full-suite runs so cold model-load spikes do not distort Warm P50
-      if (!onlySceneId && scenesToRun.length >= 2) {
+      if (!onlySceneId && coldStartMs === null && scenesToRun.length >= 2 && !cancelBatchRef.current) {
         const warmScene = scenesToRun[0];
         setTestingProgressText(
           `Rozgrzewka modelu (Cold Start) dla ${engineId}...`
@@ -959,6 +990,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
 
       for (let i = 0; i < scenesToRun.length; i++) {
+        if (cancelBatchRef.current) break;
         const scene = scenesToRun[i];
         setTestingProgressText(
           `OCR na żywo (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD Kompresja' : 'Czysty PNG'}): scena ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})...`
@@ -990,6 +1022,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             recognizedText,
             lines: mapRawLines(rawLines),
           };
+          newSuccessCount++;
         } catch (err) {
           const durationMs = Math.max(1, Math.round(performance.now() - t0));
           const msg = err instanceof Error ? err.message : String(err);
@@ -1032,7 +1065,12 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           ? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
           : null;
 
-      const warmSorted = (warmLatencies.length > 0 ? warmLatencies : latencies)
+      const mergedWarmLatencies =
+        options?.onlyMissing || onlySceneId || (options?.onlySceneIds && options.onlySceneIds.length > 0)
+          ? [...(existingRecord?.warmLatencies || []), ...warmLatencies]
+          : warmLatencies;
+
+      const warmSorted = (mergedWarmLatencies.length > 0 ? mergedWarmLatencies : latencies)
         .slice()
         .sort((a, b) => a - b);
       const warmP50Ms =
@@ -1057,8 +1095,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         warmP50Ms,
         warmP95Ms,
         coldStartMs,
-        warmLatencies: warmLatencies.length > 0 ? warmLatencies : undefined,
+        warmLatencies: mergedWarmLatencies.length > 0 ? mergedWarmLatencies : undefined,
         executionProfile: getActiveExecutionProfile(engineId),
+        stabilityReport: existingRecord?.stabilityReport,
         errorReason: tested ? null : lastError,
         scenes: existingScenes,
       });
@@ -1070,10 +1109,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       setTestingProgressText('');
 
       if (!silentToast) {
-        if (tested) {
+        if (tested && newSuccessCount > 0) {
           soundEffects.playSuccessChime();
           onShowToast?.(
-            `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length}/${VISUAL_BENCHMARK_SCENES.length} scen (Warm P50: ${warmP50Ms ?? avgLatencyMs} ms)`,
+            `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length} scen zmierzonych (Warm P50: ${warmP50Ms ?? avgLatencyMs} ms)`,
             'success'
           );
           if (!comparedOcrIds.includes(engineId)) {
@@ -1093,7 +1132,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           );
         }
       }
-      return tested;
+      return options?.onlyMissing ? newSuccessCount > 0 : tested;
     },
     [
       comparedOcrIds,
@@ -1957,24 +1996,209 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     onShowToast?.('Zresetowano historię pojedynków A/B oraz ranking Elo (1500)', 'info');
   }, [onShowToast, syncEmpiricalStoreToSettings]);
 
+  const missingSummary = useMemo<MissingBenchmarksSummary>(() => {
+    void catalogRevision;
+    const store = getMergedEmpiricalStore();
+    return computeMissingBenchmarksSummary({
+      ocrEngines: OCR_ENGINE_BENCHMARKS,
+      translatorEngines: TRANSLATOR_ENGINE_BENCHMARKS,
+      recordedOcr: store.ocr,
+      recordedTranslators: store.translators,
+      allSceneIds: ALL_VISUAL_BENCHMARK_SCENES.map((s) => s.id),
+      coreSceneIds: VISUAL_BENCHMARK_SCENES.map((s) => s.id),
+      realWorldSceneIds: REAL_WORLD_BENCHMARK_SCENES.map((s) => s.id),
+      emptyFrameSceneIds: EMPTY_FRAME_BENCHMARK_SCENES.map((s) => s.id),
+      corpusSampleKeys: TRANSLATION_BENCHMARK_CORPUS.map((s) => s.rawSampleKey),
+    });
+  }, [catalogRevision]);
+
+  const handleCancelBatch = useCallback(() => {
+    cancelBatchRef.current = true;
+    setTestingProgressText(
+      t('benchmarks.stoppingBatch', {
+        defaultValue: 'Zatrzymywanie po bieżącym kroku...',
+      })
+    );
+  }, [t]);
+
+  const handleFillMissingScenesForOcr = useCallback(
+    async (ocrId: string) => {
+      cancelBatchRef.current = false;
+      const store = getMergedEmpiricalStore();
+      const missingCount = getMissingSceneIds(
+        ALL_VISUAL_BENCHMARK_SCENES.map((s) => s.id),
+        store.ocr[ocrId]?.scenes
+      ).length;
+      if (missingCount === 0) {
+        onShowToast?.(`Wszystkie sceny dla ${ocrId} są już zmierzone.`, 'info');
+        return;
+      }
+      await handleTestSingleOcr(ocrId, undefined, false, {
+        onlyMissing: true,
+        includeExtendedScenes: true,
+        skipIfComplete: true,
+      });
+    },
+    [handleTestSingleOcr, onShowToast]
+  );
+
+  const handleFillAllMissingBenchmarks = useCallback(
+    async (includePending: boolean) => {
+      cancelBatchRef.current = false;
+      setIsBatchRunning(true);
+      let completedTasks = 0;
+
+      try {
+        // 1. Fill missing scenes on already-tested OCR engines
+        for (const entry of missingSummary.testedOcrWithMissingScenes) {
+          if (cancelBatchRef.current) break;
+          const ok = await handleTestSingleOcr(entry.id, undefined, true, {
+            onlyMissing: true,
+            includeExtendedScenes: true,
+            skipIfComplete: true,
+          });
+          if (ok) completedTasks++;
+        }
+
+        // 2. Fill missing corpus samples on already-tested translators
+        for (const entry of missingSummary.testedTranslatorsWithMissingSamples) {
+          if (cancelBatchRef.current) break;
+          const ok = await handleTestSingleTranslator(entry.id, true, {
+            onlyMissing: true,
+          });
+          if (ok) completedTasks++;
+        }
+
+        // 3. Fill missing 3-frame stability tests on already-tested OCR engines
+        const stabilityScene =
+          VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') ||
+          selectedScene;
+        const stabilityLang = resolveSceneOcrLang(stabilityScene);
+        const perturbations = [
+          { offsetX: 0, offsetY: 0, noiseSeed: 0 },
+          { offsetX: 1, offsetY: 0, noiseSeed: 7 },
+          { offsetX: 0, offsetY: 1, noiseSeed: 19 },
+        ];
+        for (const ocrId of missingSummary.testedOcrWithoutStabilityIds) {
+          if (cancelBatchRef.current) break;
+          setTestingEngineId(ocrId);
+          try {
+            const frameLineSets = [];
+            for (let f = 0; f < perturbations.length; f++) {
+              if (cancelBatchRef.current) break;
+              setTestingProgressText(
+                `Test stabilności Game HUD (${ocrId}): klatka ${f + 1}/3...`
+              );
+              const png = renderSceneSourceToBase64Png(stabilityScene, perturbations[f]);
+              const res = await api.ocrImageStructured(png, stabilityLang, ocrId);
+              frameLineSets.push(
+                (res.lines || []).map((l) => ({
+                  text: l.text,
+                  x: l.x,
+                  y: l.y,
+                  width: l.width,
+                  height: l.height,
+                }))
+              );
+            }
+            if (!cancelBatchRef.current && frameLineSets.length === perturbations.length) {
+              const report = evaluateFrameStability(stabilityScene.blocks, frameLineSets);
+              saveUserOcrStabilityReport(ocrId, report);
+              completedTasks++;
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            logger.warn('Benchmark', `Pominięto stabilność ${ocrId}: ${msg}`);
+          }
+        }
+
+        // 4. Optional: also run completely pending engines across all scenes & corpus
+        if (includePending && !cancelBatchRef.current) {
+          for (const ocrId of missingSummary.pendingOcrIds) {
+            if (cancelBatchRef.current) break;
+            const ok = await handleTestSingleOcr(ocrId, undefined, true, {
+              onlyMissing: true,
+              includeExtendedScenes: true,
+              skipIfComplete: true,
+            });
+            if (ok) completedTasks++;
+          }
+          for (const trId of missingSummary.pendingTranslatorIds) {
+            if (cancelBatchRef.current) break;
+            const ok = await handleTestSingleTranslator(trId, true);
+            if (ok) completedTasks++;
+          }
+        }
+
+        setCatalogRevision((r) => r + 1);
+        setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
+        syncEmpiricalStoreToSettings();
+
+        if (cancelBatchRef.current) {
+          onShowToast?.(
+            `Zatrzymano uzupełnianie benchmarków (zapisano ${completedTasks} postępów).`,
+            'info'
+          );
+        } else if (completedTasks > 0) {
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `Uzupełniono brakujące benchmarki (${completedTasks} silników/testów)!`,
+            'success'
+          );
+        } else {
+          onShowToast?.(
+            'Żaden z brakujących testów nie odpowiedział w tym środowisku (część silników wymaga Windows Desktop lub klucza API).',
+            'info'
+          );
+        }
+      } finally {
+        cancelBatchRef.current = false;
+        setIsBatchRunning(false);
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [
+      handleTestSingleOcr,
+      handleTestSingleTranslator,
+      inspectorTranslatorId,
+      missingSummary,
+      onShowToast,
+      selectedScene,
+      syncEmpiricalStoreToSettings,
+    ]
+  );
+
   const handleBatchTestPendingOnPc = useCallback(async () => {
+    cancelBatchRef.current = false;
     setIsBatchRunning(true);
     let newlyTestedCount = 0;
     try {
       const pendingOcr = OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
       for (const ocr of pendingOcr) {
-        const ok = await handleTestSingleOcr(ocr.id, undefined, true);
+        if (cancelBatchRef.current) break;
+        const ok = await handleTestSingleOcr(ocr.id, undefined, true, {
+          onlyMissing: true,
+          includeExtendedScenes: true,
+          skipIfComplete: true,
+        });
         if (ok) newlyTestedCount++;
       }
 
       const pendingTrans = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
       for (const tr of pendingTrans) {
+        if (cancelBatchRef.current) break;
         const ok = await handleTestSingleTranslator(tr.id, true);
         if (ok) newlyTestedCount++;
       }
 
       setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
-      if (newlyTestedCount > 0) {
+      if (cancelBatchRef.current) {
+        onShowToast?.(
+          `Zatrzymano testowanie oczekujących (przetestowano ${newlyTestedCount}).`,
+          'info'
+        );
+      } else if (newlyTestedCount > 0) {
         soundEffects.playSuccessChime();
         onShowToast?.(
           `Pomyślnie przetestowano ${newlyTestedCount} nowych silników na tym komputerze!`,
@@ -1987,6 +2211,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         );
       }
     } finally {
+      cancelBatchRef.current = false;
       setIsBatchRunning(false);
       setTestingEngineId(null);
       setTestingProgressText('');
@@ -2822,6 +3047,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onRunSceneOcr={(ocrId, sceneId) => {
             void handleTestSingleOcr(ocrId, sceneId);
           }}
+          onFillMissingScenesForOcr={(ocrId) => {
+            void handleFillMissingScenesForOcr(ocrId);
+          }}
         />
       )}
 
@@ -2838,6 +3066,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           testingEngineId={testingEngineId}
           isBatchRunning={isBatchRunning}
           liveSummary={liveSummary}
+          missingSummary={missingSummary}
+          onFillAllMissingBenchmarks={(includePending) => {
+            void handleFillAllMissingBenchmarks(includePending);
+          }}
+          onCancelBatch={handleCancelBatch}
           onBatchTestPendingOnPc={handleBatchTestPendingOnPc}
           onExportJson={handleExportBenchmarksJson}
           onImportJson={handleImportBenchmarksJson}
