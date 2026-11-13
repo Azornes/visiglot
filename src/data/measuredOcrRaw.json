@@ -145,11 +145,169 @@
     "totalScenes": 8
   },
   "mirage_ocr": {
-    "avgLatencyMs": 3211,
+    "avgLatencyMs": 2631,
+    "coldStartMs": 1555,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "cpu",
+      "langMode": "scene-aware (auto/eng)"
+    },
     "id": "mirage_ocr",
     "p95LatencyMs": 3766,
+    "realismLevel": "clean",
     "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 1523,
+        "lines": [
+          {
+            "bg_color": "#27170e",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 422,
+              "x": 167,
+              "y": 63
+            },
+            "safe_bounds": {
+              "h": 88,
+              "w": 467,
+              "x": 146,
+              "y": 48
+            },
+            "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E",
+            "text_color": "#fb923c",
+            "tight_bounds": {
+              "h": 21,
+              "w": 416,
+              "x": 170,
+              "y": 66
+            },
+            "width": 416,
+            "words": [
+              {
+                "height": 21,
+                "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E",
+                "width": 416,
+                "x": 170,
+                "y": 66
+              }
+            ],
+            "x": 170,
+            "y": 66
+          },
+          {
+            "bg_color": "#221330",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 391,
+              "x": 182,
+              "y": 137
+            },
+            "safe_bounds": {
+              "h": 88,
+              "w": 447,
+              "x": 156,
+              "y": 122
+            },
+            "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "text_color": "#c084fc",
+            "tight_bounds": {
+              "h": 21,
+              "w": 385,
+              "x": 185,
+              "y": 140
+            },
+            "width": 385,
+            "words": [
+              {
+                "height": 21,
+                "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+                "width": 385,
+                "x": 185,
+                "y": 140
+              }
+            ],
+            "x": 185,
+            "y": 140
+          },
+          {
+            "bg_color": "#262312",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 172,
+              "x": 296,
+              "y": 211
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 267,
+              "x": 246,
+              "y": 196
+            },
+            "text": "3,850 GOLD COINS",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 21,
+              "w": 166,
+              "x": 299,
+              "y": 214
+            },
+            "width": 166,
+            "words": [
+              {
+                "height": 21,
+                "text": "3,850 GOLD COINS",
+                "width": 166,
+                "x": 299,
+                "y": 214
+              }
+            ],
+            "x": 299,
+            "y": 214
+          },
+          {
+            "bg_color": "#181b24",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 301,
+              "x": 233,
+              "y": 303
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 407,
+              "x": 176,
+              "y": 288
+            },
+            "text": "HOLD [ALT) TO COMPARE ITEM STATS",
+            "text_color": "#93a2b7",
+            "tight_bounds": {
+              "h": 19,
+              "w": 295,
+              "x": 236,
+              "y": 306
+            },
+            "width": 295,
+            "words": [
+              {
+                "height": 19,
+                "text": "HOLD [ALT) TO COMPARE ITEM STATS",
+                "width": 295,
+                "x": 236,
+                "y": 306
+              }
+            ],
+            "x": 236,
+            "y": 306
+          }
+        ],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS\nHOLD [ALT) TO COMPARE ITEM STATS",
+        "success": true
+      },
       "scene_code_editor_docs": {
         "durationMs": 3292,
         "lines": [
@@ -300,6 +458,128 @@
           }
         ],
         "recognizedText": "earch plugins & models.. Filter: All Categories Export Report\nHardware Acceleration (CUDA/DirectML)\nExecutes neural oCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservingt Replaces only individual glyph pix",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 1358,
+        "lines": [
+          {
+            "bg_color": "#11221c",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 487,
+              "x": 58,
+              "y": 40
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 494,
+              "x": 61,
+              "y": 25
+            },
+            "text": "URRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "text_color": "#34d399",
+            "tight_bounds": {
+              "h": 24,
+              "w": 481,
+              "x": 61,
+              "y": 43
+            },
+            "width": 481,
+            "words": [
+              {
+                "height": 24,
+                "text": "URRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+                "width": 481,
+                "x": 61,
+                "y": 43
+              }
+            ],
+            "x": 61,
+            "y": 43
+          },
+          {
+            "bg_color": "#182420",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 631,
+              "x": 47,
+              "y": 123
+            },
+            "safe_bounds": {
+              "h": 206,
+              "w": 655,
+              "x": 48,
+              "y": 84
+            },
+            "text": "Overwatch HQ: Hostile armor spotted near the northern bridgetake cover! take cover!",
+            "text_color": "#f6f9fb",
+            "tight_bounds": {
+              "h": 24,
+              "w": 625,
+              "x": 50,
+              "y": 126
+            },
+            "width": 625,
+            "words": [
+              {
+                "height": 24,
+                "text": "Overwatch HQ: Hostile armor spotted near the northern bridgetake cover!",
+                "width": 625,
+                "x": 50,
+                "y": 126
+              },
+              {
+                "height": 20,
+                "text": "take cover!",
+                "width": 90,
+                "x": 562,
+                "y": 129
+              }
+            ],
+            "x": 50,
+            "y": 126
+          },
+          {
+            "bg_color": "#11221c",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 393,
+              "x": 311,
+              "y": 325
+            },
+            "safe_bounds": {
+              "h": 102,
+              "w": 425,
+              "x": 286,
+              "y": 310
+            },
+            "text": "PULSE RIFLE MK-IV-28 /120 -BURST FIRE",
+            "text_color": "#a7f3d0",
+            "tight_bounds": {
+              "h": 24,
+              "w": 387,
+              "x": 314,
+              "y": 328
+            },
+            "width": 387,
+            "words": [
+              {
+                "height": 24,
+                "text": "PULSE RIFLE MK-IV-28 /120 -BURST FIRE",
+                "width": 387,
+                "x": 314,
+                "y": 328
+              }
+            ],
+            "x": 314,
+            "y": 328
+          }
+        ],
+        "recognizedText": "URRENT OBJECTIVE: SECURE THE EXTRACTION BEACON\nOverwatch HQ: Hostile armor spotted near the northern bridgetake cover! take cover!\nPULSE RIFLE MK-IV-28 /120 -BURST FIRE",
         "success": true
       },
       "scene_game_main_menu": {
@@ -571,6 +851,164 @@
         "recognizedText": "AKEN: CELESTIAL REA\n.EElafo DEI EJ 1\ntbaSHE\nHAPTER APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE Su",
         "success": true
       },
+      "scene_manhwa_system_window": {
+        "durationMs": 1430,
+        "lines": [
+          {
+            "bg_color": "#090b10",
+            "height": 26,
+            "inpaint_bounds": {
+              "h": 32,
+              "w": 453,
+              "x": 151,
+              "y": 48
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 699,
+              "x": 30,
+              "y": 33
+            },
+            "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 26,
+              "w": 447,
+              "x": 154,
+              "y": 51
+            },
+            "width": 447,
+            "words": [
+              {
+                "height": 26,
+                "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+                "width": 447,
+                "x": 154,
+                "y": 51
+              }
+            ],
+            "x": 154,
+            "y": 51
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 26,
+            "inpaint_bounds": {
+              "h": 32,
+              "w": 531,
+              "x": 112,
+              "y": 133
+            },
+            "safe_bounds": {
+              "h": 116,
+              "w": 525,
+              "x": 115,
+              "y": 94
+            },
+            "text": "objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (1/10",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 26,
+              "w": 525,
+              "x": 115,
+              "y": 136
+            },
+            "width": 525,
+            "words": [
+              {
+                "height": 26,
+                "text": "objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (1/10",
+                "width": 525,
+                "x": 115,
+                "y": 136
+              }
+            ],
+            "x": 115,
+            "y": 136
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 638,
+              "x": 56,
+              "y": 211
+            },
+            "safe_bounds": {
+              "h": 135,
+              "w": 696,
+              "x": 27,
+              "y": 172
+            },
+            "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "text_color": "#faa3a3",
+            "tight_bounds": {
+              "h": 24,
+              "w": 632,
+              "x": 59,
+              "y": 214
+            },
+            "width": 632,
+            "words": [
+              {
+                "height": 24,
+                "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+                "width": 632,
+                "x": 59,
+                "y": 214
+              }
+            ],
+            "x": 59,
+            "y": 214
+          },
+          {
+            "bg_color": "#1c1f1d",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 345,
+              "x": 196,
+              "y": 308
+            },
+            "safe_bounds": {
+              "h": 102,
+              "w": 431,
+              "x": 162,
+              "y": 293
+            },
+            "text": "ACCEPT QUEST DECLINE",
+            "text_color": "#4ade80",
+            "tight_bounds": {
+              "h": 24,
+              "w": 339,
+              "x": 199,
+              "y": 311
+            },
+            "width": 339,
+            "words": [
+              {
+                "height": 24,
+                "text": "ACCEPT QUEST",
+                "width": 131,
+                "x": 199,
+                "y": 311
+              },
+              {
+                "height": 23,
+                "text": "DECLINE",
+                "width": 81,
+                "x": 457,
+                "y": 311
+              }
+            ],
+            "x": 199,
+            "y": 311
+          }
+        ],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nobjective: Defeat 10 Iron-Fanged Wolves in the Dungeon (1/10\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.\nACCEPT QUEST DECLINE",
+        "success": true
+      },
       "scene_rpg_item_tooltip": {
         "durationMs": 3314,
         "lines": [
@@ -695,6 +1133,164 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE VALKYRIE\nMythic Two-Handed Greatsword - Item Level 485 Mythic Two-Handed Greatsword - Iter Level 4\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec) -1,.680 (1\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana\nForged in the dying heart of a neutron star,. its edge hums with the forgotten oaths of",
         "success": true
       },
+      "scene_table_patch_notes": {
+        "durationMs": 1578,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 452,
+              "x": 55,
+              "y": 37
+            },
+            "safe_bounds": {
+              "h": 89,
+              "w": 724,
+              "x": 0,
+              "y": 22
+            },
+            "text": "PATCH 2.4.0CLASS BALANCE ADJUSTMENTS",
+            "text_color": "#818cf8",
+            "tight_bounds": {
+              "h": 24,
+              "w": 446,
+              "x": 58,
+              "y": 40
+            },
+            "width": 446,
+            "words": [
+              {
+                "height": 24,
+                "text": "PATCH 2.4.0CLASS BALANCE ADJUSTMENTS",
+                "width": 446,
+                "x": 58,
+                "y": 40
+              }
+            ],
+            "x": 58,
+            "y": 40
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 431,
+              "x": 63,
+              "y": 112
+            },
+            "safe_bounds": {
+              "h": 114,
+              "w": 457,
+              "x": 66,
+              "y": 73
+            },
+            "text": "rost Mage: Glacial Spike base damage increased by 18%",
+            "text_color": "#e0e6ee",
+            "tight_bounds": {
+              "h": 24,
+              "w": 425,
+              "x": 66,
+              "y": 115
+            },
+            "width": 425,
+            "words": [
+              {
+                "height": 24,
+                "text": "rost Mage: Glacial Spike base damage increased by 18%",
+                "width": 425,
+                "x": 66,
+                "y": 115
+              }
+            ],
+            "x": 66,
+            "y": 115
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 509,
+              "x": 63,
+              "y": 188
+            },
+            "safe_bounds": {
+              "h": 112,
+              "w": 503,
+              "x": 66,
+              "y": 149
+            },
+            "text": "hadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18",
+            "text_color": "#e0e6ee",
+            "tight_bounds": {
+              "h": 24,
+              "w": 503,
+              "x": 66,
+              "y": 191
+            },
+            "width": 503,
+            "words": [
+              {
+                "height": 24,
+                "text": "hadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18",
+                "width": 503,
+                "x": 66,
+                "y": 191
+              }
+            ],
+            "x": 66,
+            "y": 191
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 28,
+            "inpaint_bounds": {
+              "h": 34,
+              "w": 499,
+              "x": 56,
+              "y": 262
+            },
+            "safe_bounds": {
+              "h": 197,
+              "w": 530,
+              "x": 54,
+              "y": 223
+            },
+            "text": "Paladin: Divine Aegis shield absorption scaling increased by 12% 12%",
+            "text_color": "#e0e6ee",
+            "tight_bounds": {
+              "h": 28,
+              "w": 493,
+              "x": 59,
+              "y": 265
+            },
+            "width": 493,
+            "words": [
+              {
+                "height": 28,
+                "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+                "width": 491,
+                "x": 59,
+                "y": 265
+              },
+              {
+                "height": 16,
+                "text": "12%",
+                "width": 32,
+                "x": 520,
+                "y": 271
+              }
+            ],
+            "x": 59,
+            "y": 265
+          }
+        ],
+        "recognizedText": "PATCH 2.4.0CLASS BALANCE ADJUSTMENTS\nrost Mage: Glacial Spike base damage increased by 18%\nhadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18\nPaladin: Divine Aegis shield absorption scaling increased by 12% 12%",
+        "success": true
+      },
       "scene_two_column_article": {
         "durationMs": 2603,
         "lines": [
@@ -797,28 +1393,43 @@
         "success": true
       }
     },
-    "successCount": 8,
+    "successCount": 12,
     "tested": true,
-    "testedAt": "2026-11-11T19:47:03.119Z",
+    "testedAt": "2026-11-13T18:57:48.333Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 8
+    "totalScenes": 12,
+    "warmLatencies": [
+      1523,
+      1430,
+      1358,
+      1578
+    ],
+    "warmP50Ms": 1430,
+    "warmP95Ms": 1578
   },
   "ocr_space": {
-    "avgLatencyMs": 726,
+    "avgLatencyMs": 718,
+    "coldStartMs": 1086,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "cloud",
+      "langMode": "scene-aware (auto/eng)"
+    },
     "id": "ocr_space",
-    "p95LatencyMs": 765,
+    "p95LatencyMs": 1064,
+    "realismLevel": "clean",
     "scenes": {
       "scene_arpg_loot_drops": {
-        "durationMs": 58,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "durationMs": 111,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":183}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
       },
       "scene_code_editor_docs": {
-        "durationMs": 21,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "durationMs": 33,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":183}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
@@ -1216,22 +1827,279 @@
         "success": true
       },
       "scene_fps_tactical_hud": {
-        "durationMs": 57,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "durationMs": 67,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":183}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
       },
       "scene_game_main_menu": {
-        "durationMs": 60080,
-        "error": "Błąd wykonania skryptu OCR: Error: Błąd sieci fetch: error sending request for url (https://api.ocr.space/parse/image)\n    at fetch (eval_script:13:37)\n    at recognize (provider.js:29:19)\n",
-        "lines": [],
-        "recognizedText": "",
-        "success": false
+        "durationMs": 573,
+        "lines": [
+          {
+            "bg_color": "#251a12",
+            "height": 30,
+            "inpaint_bounds": {
+              "h": 38,
+              "w": 543,
+              "x": 109,
+              "y": 44
+            },
+            "safe_bounds": {
+              "h": 108,
+              "w": 760,
+              "x": 0,
+              "y": 30
+            },
+            "text": "CHRONICLES OF AETHERIA",
+            "text_color": "#fef3c7",
+            "tight_bounds": {
+              "h": 30,
+              "w": 535,
+              "x": 113,
+              "y": 48
+            },
+            "width": 535,
+            "words": [
+              {
+                "height": 30,
+                "text": "CHRONICLES",
+                "width": 255,
+                "x": 113,
+                "y": 48
+              },
+              {
+                "height": 30,
+                "text": "OF",
+                "width": 52,
+                "x": 382,
+                "y": 48
+              },
+              {
+                "height": 30,
+                "text": "AETHERIA",
+                "width": 202,
+                "x": 446,
+                "y": 48
+              }
+            ],
+            "x": 113,
+            "y": 48
+          },
+          {
+            "bg_color": "#262f42",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 220,
+              "x": 270,
+              "y": 143
+            },
+            "safe_bounds": {
+              "h": 76,
+              "w": 307,
+              "x": 226,
+              "y": 128
+            },
+            "text": "CONTINUE CAMPAIGN",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 14,
+              "w": 214,
+              "x": 273,
+              "y": 146
+            },
+            "width": 214,
+            "words": [
+              {
+                "height": 14,
+                "text": "CONTINUE",
+                "width": 101,
+                "x": 273,
+                "y": 146
+              },
+              {
+                "height": 14,
+                "text": "CAMPAIGN",
+                "width": 106,
+                "x": 381,
+                "y": 146
+              }
+            ],
+            "x": 273,
+            "y": 146
+          },
+          {
+            "bg_color": "#262f42",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 274,
+              "x": 243,
+              "y": 205
+            },
+            "safe_bounds": {
+              "h": 76,
+              "w": 307,
+              "x": 226,
+              "y": 190
+            },
+            "text": "WISHLIST ON STEAM STORE",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 14,
+              "w": 268,
+              "x": 246,
+              "y": 208
+            },
+            "width": 268,
+            "words": [
+              {
+                "height": 14,
+                "text": "WISHLIST",
+                "width": 92,
+                "x": 246,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "ON",
+                "width": 28,
+                "x": 345,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "STEAM",
+                "width": 65,
+                "x": 381,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "STORE",
+                "width": 60,
+                "x": 454,
+                "y": 208
+              }
+            ],
+            "x": 246,
+            "y": 208
+          },
+          {
+            "bg_color": "#262f42",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 296,
+              "x": 232,
+              "y": 267
+            },
+            "safe_bounds": {
+              "h": 76,
+              "w": 307,
+              "x": 226,
+              "y": 252
+            },
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "text_color": "#e2e8f0",
+            "tight_bounds": {
+              "h": 14,
+              "w": 290,
+              "x": 235,
+              "y": 270
+            },
+            "width": 290,
+            "words": [
+              {
+                "height": 14,
+                "text": "GRAPHICS",
+                "width": 98,
+                "x": 235,
+                "y": 270
+              },
+              {
+                "height": 14,
+                "text": "&",
+                "width": 16,
+                "x": 340,
+                "y": 270
+              },
+              {
+                "height": 14,
+                "text": "AUDIO",
+                "width": 64,
+                "x": 362,
+                "y": 270
+              },
+              {
+                "height": 14,
+                "text": "SETTINGS",
+                "width": 93,
+                "x": 432,
+                "y": 270
+              }
+            ],
+            "x": 235,
+            "y": 270
+          },
+          {
+            "bg_color": "#262f42",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 172,
+              "x": 295,
+              "y": 329
+            },
+            "safe_bounds": {
+              "h": 92,
+              "w": 307,
+              "x": 226,
+              "y": 314
+            },
+            "text": "EXIT TO DESKTOP",
+            "text_color": "#fca5a5",
+            "tight_bounds": {
+              "h": 14,
+              "w": 166,
+              "x": 298,
+              "y": 332
+            },
+            "width": 166,
+            "words": [
+              {
+                "height": 14,
+                "text": "EXIT",
+                "width": 41,
+                "x": 298,
+                "y": 332
+              },
+              {
+                "height": 14,
+                "text": "TO",
+                "width": 26,
+                "x": 344,
+                "y": 332
+              },
+              {
+                "height": 14,
+                "text": "DESKTOP",
+                "width": 87,
+                "x": 377,
+                "y": 332
+              }
+            ],
+            "x": 298,
+            "y": 332
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "success": true
       },
       "scene_low_contrast_stress": {
-        "durationMs": 48,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "durationMs": 117,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":183}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
@@ -1644,46 +2512,1060 @@
         "success": true
       },
       "scene_manhwa_system_window": {
-        "durationMs": 58,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "durationMs": 31,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":183}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
       },
       "scene_rpg_item_tooltip": {
-        "durationMs": 57,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
-        "lines": [],
-        "recognizedText": "",
-        "success": false
+        "durationMs": 769,
+        "lines": [
+          {
+            "bg_color": "#090b10",
+            "height": 16,
+            "inpaint_bounds": {
+              "h": 22,
+              "w": 434,
+              "x": 163,
+              "y": 39
+            },
+            "safe_bounds": {
+              "h": 53,
+              "w": 699,
+              "x": 30,
+              "y": 24
+            },
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "text_color": "#c084fc",
+            "tight_bounds": {
+              "h": 16,
+              "w": 428,
+              "x": 166,
+              "y": 42
+            },
+            "width": 428,
+            "words": [
+              {
+                "height": 16,
+                "text": "ASTRAL",
+                "width": 81,
+                "x": 166,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "BLADE",
+                "width": 67,
+                "x": 255,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "OF",
+                "width": 27,
+                "x": 329,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "THE",
+                "width": 41,
+                "x": 363,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "FALLEN",
+                "width": 74,
+                "x": 412,
+                "y": 42
+              },
+              {
+                "height": 16,
+                "text": "VALKYRIE",
+                "width": 100,
+                "x": 494,
+                "y": 42
+              }
+            ],
+            "x": 166,
+            "y": 42
+          },
+          {
+            "bg_color": "#181f2c",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 316,
+              "x": 188,
+              "y": 78
+            },
+            "safe_bounds": {
+              "h": 44.199997,
+              "w": 407,
+              "x": 176,
+              "y": 73.8
+            },
+            "text": "Mythic Two-Handed Greatsword • Item Level 485",
+            "text_color": "#f6bb24",
+            "tight_bounds": {
+              "h": 13,
+              "w": 310,
+              "x": 191,
+              "y": 81
+            },
+            "width": 310,
+            "words": [
+              {
+                "height": 13,
+                "text": "Mythic",
+                "width": 42,
+                "x": 191,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "Two-Handed",
+                "width": 81,
+                "x": 237,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "Greatsword",
+                "width": 72,
+                "x": 323,
+                "y": 81
+              },
+              {
+                "height": 3,
+                "text": "•",
+                "width": 4,
+                "x": 401,
+                "y": 85
+              },
+              {
+                "height": 10,
+                "text": "Item",
+                "width": 28,
+                "x": 410,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "Level",
+                "width": 31,
+                "x": 443,
+                "y": 81
+              },
+              {
+                "height": 10,
+                "text": "485",
+                "width": 23,
+                "x": 478,
+                "y": 81
+              }
+            ],
+            "x": 191,
+            "y": 81
+          },
+          {
+            "bg_color": "#181f2c",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 353,
+              "x": 188,
+              "y": 122
+            },
+            "safe_bounds": {
+              "h": 50,
+              "w": 407,
+              "x": 176,
+              "y": 107
+            },
+            "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 14,
+              "w": 347,
+              "x": 191,
+              "y": 125
+            },
+            "width": 347,
+            "words": [
+              {
+                "height": 14,
+                "text": "Physical",
+                "width": 55,
+                "x": 191,
+                "y": 125
+              },
+              {
+                "height": 14,
+                "text": "Damage:",
+                "width": 61,
+                "x": 252,
+                "y": 125
+              },
+              {
+                "height": 13,
+                "text": "1,240",
+                "width": 37,
+                "x": 319,
+                "y": 125
+              },
+              {
+                "height": 2,
+                "text": "-",
+                "width": 4,
+                "x": 361,
+                "y": 131
+              },
+              {
+                "height": 13,
+                "text": "1,680",
+                "width": 38,
+                "x": 371,
+                "y": 125
+              },
+              {
+                "height": 13,
+                "text": "(1.40",
+                "width": 34,
+                "x": 414,
+                "y": 125
+              },
+              {
+                "height": 13,
+                "text": "Attacks/sec)",
+                "width": 85,
+                "x": 453,
+                "y": 125
+              }
+            ],
+            "x": 191,
+            "y": 125
+          },
+          {
+            "bg_color": "#181f2c",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 360,
+              "x": 188,
+              "y": 158
+            },
+            "safe_bounds": {
+              "h": 61,
+              "w": 397.32,
+              "x": 176,
+              "y": 143
+            },
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "text_color": "#49db7e",
+            "tight_bounds": {
+              "h": 14,
+              "w": 354,
+              "x": 191,
+              "y": 161
+            },
+            "width": 354,
+            "words": [
+              {
+                "height": 11,
+                "text": "+24.5%",
+                "width": 50,
+                "x": 191,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Critical",
+                "width": 46,
+                "x": 246,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Strike",
+                "width": 37,
+                "x": 298,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Chance",
+                "width": 49,
+                "x": 340,
+                "y": 161
+              },
+              {
+                "height": 14,
+                "text": "against",
+                "width": 48,
+                "x": 394,
+                "y": 161
+              },
+              {
+                "height": 11,
+                "text": "Frozen",
+                "width": 44,
+                "x": 448,
+                "y": 161
+              },
+              {
+                "height": 14,
+                "text": "Targets",
+                "width": 49,
+                "x": 496,
+                "y": 161
+              }
+            ],
+            "x": 191,
+            "y": 161
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 425,
+              "x": 188,
+              "y": 205
+            },
+            "safe_bounds": {
+              "h": 109,
+              "w": 483,
+              "x": 159,
+              "y": 179
+            },
+            "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+            "text_color": "#36b9f3",
+            "tight_bounds": {
+              "h": 14,
+              "w": 419,
+              "x": 191,
+              "y": 208
+            },
+            "width": 419,
+            "words": [
+              {
+                "height": 14,
+                "text": "Equip:",
+                "width": 40,
+                "x": 191,
+                "y": 208
+              },
+              {
+                "height": 14,
+                "text": "Landing",
+                "width": 53,
+                "x": 237,
+                "y": 208
+              },
+              {
+                "height": 8,
+                "text": "a",
+                "width": 7,
+                "x": 295,
+                "y": 211
+              },
+              {
+                "height": 14,
+                "text": "Killing",
+                "width": 41,
+                "x": 308,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "Blow",
+                "width": 32,
+                "x": 355,
+                "y": 208
+              },
+              {
+                "height": 10,
+                "text": "restores",
+                "width": 53,
+                "x": 392,
+                "y": 209
+              },
+              {
+                "height": 11,
+                "text": "18%",
+                "width": 26,
+                "x": 450,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "Stamina",
+                "width": 53,
+                "x": 481,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "and",
+                "width": 24,
+                "x": 540,
+                "y": 208
+              },
+              {
+                "height": 11,
+                "text": "Mana.",
+                "width": 40,
+                "x": 570,
+                "y": 208
+              }
+            ],
+            "x": 191,
+            "y": 208
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 572,
+              "x": 188,
+              "y": 289
+            },
+            "safe_bounds": {
+              "h": 170,
+              "w": 601,
+              "x": 159,
+              "y": 250
+            },
+            "text": "Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of thi",
+            "text_color": "#f6bb23",
+            "tight_bounds": {
+              "h": 13,
+              "w": 569,
+              "x": 191,
+              "y": 292
+            },
+            "width": 569,
+            "words": [
+              {
+                "height": 13,
+                "text": "Forged",
+                "width": 49,
+                "x": 191,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "in",
+                "width": 10,
+                "x": 246,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "the",
+                "width": 20,
+                "x": 261,
+                "y": 292
+              },
+              {
+                "height": 13,
+                "text": "dying",
+                "width": 35,
+                "x": 285,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "heart",
+                "width": 33,
+                "x": 325,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "of",
+                "width": 13,
+                "x": 362,
+                "y": 292
+              },
+              {
+                "height": 7,
+                "text": "a",
+                "width": 7,
+                "x": 379,
+                "y": 295
+              },
+              {
+                "height": 9,
+                "text": "neutron",
+                "width": 49,
+                "x": 391,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "star,",
+                "width": 24,
+                "x": 445,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "its",
+                "width": 13,
+                "x": 475,
+                "y": 292
+              },
+              {
+                "height": 13,
+                "text": "edge",
+                "width": 31,
+                "x": 493,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "hums",
+                "width": 34,
+                "x": 529,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "with",
+                "width": 27,
+                "x": 567,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "the",
+                "width": 21,
+                "x": 598,
+                "y": 292
+              },
+              {
+                "height": 13,
+                "text": "forgotten",
+                "width": 60,
+                "x": 623,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "oaths",
+                "width": 35,
+                "x": 687,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "of",
+                "width": 13,
+                "x": 726,
+                "y": 292
+              },
+              {
+                "height": 10,
+                "text": "thi",
+                "width": 17,
+                "x": 743,
+                "y": 292
+              }
+            ],
+            "x": 191,
+            "y": 292
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\nForged in the dying heart of a neutron star, its edge hums with the forgotten oaths of thi",
+        "success": true
       },
       "scene_table_patch_notes": {
-        "durationMs": 59,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
+        "durationMs": 36,
+        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":183}\n    at recognize (provider.js:33:62)\n",
         "lines": [],
         "recognizedText": "",
         "success": false
       },
       "scene_two_column_article": {
-        "durationMs": 57,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
-        "lines": [],
-        "recognizedText": "",
-        "success": false
+        "durationMs": 447,
+        "lines": [
+          {
+            "bg_color": "#f8fafc",
+            "height": 16,
+            "inpaint_bounds": {
+              "h": 22,
+              "w": 613,
+              "x": 51,
+              "y": 37
+            },
+            "safe_bounds": {
+              "h": 94,
+              "w": 760,
+              "x": 0,
+              "y": 22
+            },
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "text_color": "#1e293b",
+            "tight_bounds": {
+              "h": 16,
+              "w": 607,
+              "x": 54,
+              "y": 40
+            },
+            "width": 607,
+            "words": [
+              {
+                "height": 16,
+                "text": "ARCHITECTURAL",
+                "width": 175,
+                "x": 54,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "BENCHMARK:",
+                "width": 142,
+                "x": 237,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "IN-PLACE",
+                "width": 97,
+                "x": 388,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "LAYOUT",
+                "width": 82,
+                "x": 493,
+                "y": 40
+              },
+              {
+                "height": 16,
+                "text": "SOLVER",
+                "width": 78,
+                "x": 583,
+                "y": 40
+              }
+            ],
+            "x": 54,
+            "y": 40
+          },
+          {
+            "bg_color": "#f8fafc",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 708,
+              "x": 52,
+              "y": 144
+            },
+            "safe_bounds": {
+              "h": 196,
+              "w": 737,
+              "x": 23,
+              "y": 105
+            },
+            "text": "Multi-line paragraphs must strictly preserve the origadredtiklyroastingtestethaa trard abedenter",
+            "text_color": "#354256",
+            "tight_bounds": {
+              "h": 14,
+              "w": 705,
+              "x": 55,
+              "y": 147
+            },
+            "width": 705,
+            "words": [
+              {
+                "height": 11,
+                "text": "Multi-line",
+                "width": 65,
+                "x": 55,
+                "y": 147
+              },
+              {
+                "height": 14,
+                "text": "paragraphs",
+                "width": 75,
+                "x": 126,
+                "y": 147
+              },
+              {
+                "height": 10,
+                "text": "must",
+                "width": 32,
+                "x": 207,
+                "y": 148
+              },
+              {
+                "height": 14,
+                "text": "strictly",
+                "width": 45,
+                "x": 244,
+                "y": 147
+              },
+              {
+                "height": 11,
+                "text": "preserve",
+                "width": 57,
+                "x": 294,
+                "y": 150
+              },
+              {
+                "height": 11,
+                "text": "the",
+                "width": 21,
+                "x": 356,
+                "y": 147
+              },
+              {
+                "height": 14,
+                "text": "origadredtiklyroastingtestethaa",
+                "width": 258,
+                "x": 382,
+                "y": 147
+              },
+              {
+                "height": 11,
+                "text": "trard",
+                "width": 32,
+                "x": 643,
+                "y": 147
+              },
+              {
+                "height": 11,
+                "text": "abedenter",
+                "width": 82,
+                "x": 678,
+                "y": 147
+              }
+            ],
+            "x": 55,
+            "y": 147
+          },
+          {
+            "bg_color": "#eff6ff",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 580,
+              "x": 51,
+              "y": 319
+            },
+            "safe_bounds": {
+              "h": 140,
+              "w": 606,
+              "x": 54,
+              "y": 280
+            },
+            "text": "Table 1.4 - Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+            "text_color": "#1d4ed8",
+            "tight_bounds": {
+              "h": 14,
+              "w": 574,
+              "x": 54,
+              "y": 322
+            },
+            "width": 574,
+            "words": [
+              {
+                "height": 11,
+                "text": "Table",
+                "width": 37,
+                "x": 54,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "1.4",
+                "width": 19,
+                "x": 97,
+                "y": 322
+              },
+              {
+                "height": 2,
+                "text": "-",
+                "width": 15,
+                "x": 121,
+                "y": 328
+              },
+              {
+                "height": 14,
+                "text": "Sub-pixel",
+                "width": 65,
+                "x": 141,
+                "y": 322
+              },
+              {
+                "height": 14,
+                "text": "cap-height",
+                "width": 76,
+                "x": 211,
+                "y": 322
+              },
+              {
+                "height": 14,
+                "text": "alignment",
+                "width": 71,
+                "x": 292,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "reduces",
+                "width": 53,
+                "x": 368,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "vertical",
+                "width": 51,
+                "x": 426,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "baseline",
+                "width": 56,
+                "x": 483,
+                "y": 322
+              },
+              {
+                "height": 11,
+                "text": "drift",
+                "width": 31,
+                "x": 544,
+                "y": 322
+              },
+              {
+                "height": 10,
+                "text": "to",
+                "width": 14,
+                "x": 580,
+                "y": 323
+              },
+              {
+                "height": 14,
+                "text": "0px.",
+                "width": 29,
+                "x": 599,
+                "y": 322
+              }
+            ],
+            "x": 54,
+            "y": 322
+          }
+        ],
+        "recognizedText": "[Note: the 'helloworld' demo key is for testing only, not for production. Get your own free OCR API key at https://ocr.space/ocrapi/freekey]\nARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve the origadredtiklyroastingtestethaa trard abedenter\nTable 1.4 - Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+        "success": true
       },
       "scene_visual_novel_subtitles": {
-        "durationMs": 39,
-        "error": "OCR.space HTTP 429: {\"error\":\"E581: Rate limit reached for the shared 'helloworld' demo key. Your request itself is fine. To continue, get a free personal OCR A",
-        "lines": [],
-        "recognizedText": "",
-        "success": false
+        "durationMs": 1064,
+        "lines": [
+          {
+            "bg_color": "#1f1930",
+            "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 190,
+              "x": 72,
+              "y": 242
+            },
+            "safe_bounds": {
+              "h": 80,
+              "w": 199,
+              "x": 70,
+              "y": 227
+            },
+            "text": "Archmage Seraphina",
+            "text_color": "#f472b6",
+            "tight_bounds": {
+              "h": 18,
+              "w": 184,
+              "x": 75,
+              "y": 245
+            },
+            "width": 184,
+            "words": [
+              {
+                "height": 18,
+                "text": "Archmage",
+                "width": 90,
+                "x": 75,
+                "y": 245
+              },
+              {
+                "height": 18,
+                "text": "Seraphina",
+                "width": 87,
+                "x": 172,
+                "y": 245
+              }
+            ],
+            "x": 75,
+            "y": 245
+          },
+          {
+            "bg_color": "#0b0d18",
+            "height": 29,
+            "inpaint_bounds": {
+              "h": 35,
+              "w": 682,
+              "x": 76,
+              "y": 308
+            },
+            "safe_bounds": {
+              "h": 151,
+              "w": 690,
+              "x": 70,
+              "y": 269
+            },
+            "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadel will col",
+            "text_color": "#f6f8fa",
+            "tight_bounds": {
+              "h": 29,
+              "w": 676,
+              "x": 79,
+              "y": 311
+            },
+            "width": 676,
+            "words": [
+              {
+                "height": 15,
+                "text": "\"Wait!",
+                "width": 51,
+                "x": 79,
+                "y": 313
+              },
+              {
+                "height": 14,
+                "text": "If",
+                "width": 12,
+                "x": 138,
+                "y": 314
+              },
+              {
+                "height": 14,
+                "text": "you",
+                "width": 31,
+                "x": 154,
+                "y": 318
+              },
+              {
+                "height": 14,
+                "text": "break",
+                "width": 48,
+                "x": 192,
+                "y": 314
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 27,
+                "x": 245,
+                "y": 314
+              },
+              {
+                "height": 14,
+                "text": "seal",
+                "width": 32,
+                "x": 278,
+                "y": 314
+              },
+              {
+                "height": 10,
+                "text": "on",
+                "width": 21,
+                "x": 317,
+                "y": 318
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 28,
+                "x": 344,
+                "y": 314
+              },
+              {
+                "height": 15,
+                "text": "obsidian",
+                "width": 72,
+                "x": 378,
+                "y": 313
+              },
+              {
+                "height": 14,
+                "text": "altar",
+                "width": 39,
+                "x": 456,
+                "y": 314
+              },
+              {
+                "height": 13,
+                "text": "now,",
+                "width": 39,
+                "x": 501,
+                "y": 318
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 27,
+                "x": 546,
+                "y": 314
+              },
+              {
+                "height": 15,
+                "text": "entire",
+                "width": 50,
+                "x": 579,
+                "y": 313
+              },
+              {
+                "height": 15,
+                "text": "citadel",
+                "width": 56,
+                "x": 634,
+                "y": 313
+              },
+              {
+                "height": 29,
+                "text": "will",
+                "width": 30,
+                "x": 695,
+                "y": 311
+              },
+              {
+                "height": 14,
+                "text": "col",
+                "width": 24,
+                "x": 731,
+                "y": 314
+              }
+            ],
+            "x": 79,
+            "y": 311
+          }
+        ],
+        "recognizedText": "[Note: the 'helloworld' demo key is for testing only, not for production. Get your own free OCR API key at https://ocr.space/ocrapi/freekey]\nArchmage Seraphina\n\"Wait! If you break the seal on the obsidian altar now, the entire citadel will co",
+        "success": true
       }
     },
-    "successCount": 2,
+    "successCount": 6,
     "tested": true,
-    "testedAt": "2026-11-11T21:26:23.161Z",
+    "testedAt": "2026-11-13T18:57:57.723Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 12
+    "totalScenes": 12,
+    "warmP50Ms": 687,
+    "warmP95Ms": 1064
   },
   "pp_doclayout": {
     "avgLatencyMs": 1132,
@@ -1722,11 +3604,170 @@
     "totalScenes": 12
   },
   "pp_ocrv6": {
-    "avgLatencyMs": 4279,
+    "avgLatencyMs": 2943,
+    "coldStartMs": 759,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "gpu",
+      "langMode": "scene-aware (auto/eng)",
+      "tier": "tiny"
+    },
     "id": "pp_ocrv6",
     "p95LatencyMs": 30841,
+    "realismLevel": "clean",
     "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 283,
+        "lines": [
+          {
+            "bg_color": "#27170e",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 432,
+              "x": 164,
+              "y": 64
+            },
+            "safe_bounds": {
+              "h": 90,
+              "w": 467,
+              "x": 146,
+              "y": 49
+            },
+            "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+            "text_color": "#fb923c",
+            "tight_bounds": {
+              "h": 24,
+              "w": 426,
+              "x": 167,
+              "y": 67
+            },
+            "width": 426,
+            "words": [
+              {
+                "height": 24,
+                "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+                "width": 426,
+                "x": 167,
+                "y": 67
+              }
+            ],
+            "x": 167,
+            "y": 67
+          },
+          {
+            "bg_color": "#221330",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 365,
+              "x": 198,
+              "y": 140
+            },
+            "safe_bounds": {
+              "h": 85,
+              "w": 447,
+              "x": 156,
+              "y": 125
+            },
+            "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "text_color": "#c084fc",
+            "tight_bounds": {
+              "h": 19,
+              "w": 359,
+              "x": 201,
+              "y": 143
+            },
+            "width": 359,
+            "words": [
+              {
+                "height": 19,
+                "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+                "width": 359,
+                "x": 201,
+                "y": 143
+              }
+            ],
+            "x": 201,
+            "y": 143
+          },
+          {
+            "bg_color": "#262312",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 171,
+              "x": 294,
+              "y": 211
+            },
+            "safe_bounds": {
+              "h": 100,
+              "w": 267,
+              "x": 246,
+              "y": 196
+            },
+            "text": "3,850 GOLD COINS",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 22,
+              "w": 165,
+              "x": 297,
+              "y": 214
+            },
+            "width": 165,
+            "words": [
+              {
+                "height": 22,
+                "text": "3,850 GOLD COINS",
+                "width": 165,
+                "x": 297,
+                "y": 214
+              }
+            ],
+            "x": 297,
+            "y": 214
+          },
+          {
+            "bg_color": "#181b24",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 288,
+              "x": 236,
+              "y": 304
+            },
+            "safe_bounds": {
+              "h": 98,
+              "w": 407,
+              "x": 176,
+              "y": 289
+            },
+            "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+            "text_color": "#93a2b7",
+            "tight_bounds": {
+              "h": 20,
+              "w": 282,
+              "x": 239,
+              "y": 307
+            },
+            "width": 282,
+            "words": [
+              {
+                "height": 20,
+                "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+                "width": 282,
+                "x": 239,
+                "y": 307
+              }
+            ],
+            "x": 239,
+            "y": 307
+          }
+        ],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E]\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS\nHOLD [ALT] TO COMPARE ITEM STATS",
+        "success": true
+      },
       "scene_code_editor_docs": {
         "durationMs": 329,
         "lines": [
@@ -1881,6 +3922,121 @@
           }
         ],
         "recognizedText": "Search plugins & models.\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA/ DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 271,
+        "lines": [
+          {
+            "bg_color": "#11221c",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 498,
+              "x": 50,
+              "y": 42
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 507,
+              "x": 48,
+              "y": 27
+            },
+            "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "text_color": "#34d399",
+            "tight_bounds": {
+              "h": 21,
+              "w": 492,
+              "x": 53,
+              "y": 45
+            },
+            "width": 492,
+            "words": [
+              {
+                "height": 21,
+                "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+                "width": 492,
+                "x": 53,
+                "y": 45
+              }
+            ],
+            "x": 53,
+            "y": 45
+          },
+          {
+            "bg_color": "#182420",
+            "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 611,
+              "x": 48,
+              "y": 125
+            },
+            "safe_bounds": {
+              "h": 205,
+              "w": 640,
+              "x": 48,
+              "y": 86
+            },
+            "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+            "text_color": "#f7f9fb",
+            "tight_bounds": {
+              "h": 23,
+              "w": 605,
+              "x": 51,
+              "y": 128
+            },
+            "width": 605,
+            "words": [
+              {
+                "height": 23,
+                "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+                "width": 605,
+                "x": 51,
+                "y": 128
+              }
+            ],
+            "x": 51,
+            "y": 128
+          },
+          {
+            "bg_color": "#11221c",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 375,
+              "x": 324,
+              "y": 329
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 425,
+              "x": 286,
+              "y": 314
+            },
+            "text": "PULSE RIFLE MK-IV· 28/120· BURST FIRE",
+            "text_color": "#a7f3d0",
+            "tight_bounds": {
+              "h": 19,
+              "w": 369,
+              "x": 327,
+              "y": 332
+            },
+            "width": 369,
+            "words": [
+              {
+                "height": 19,
+                "text": "PULSE RIFLE MK-IV· 28/120· BURST FIRE",
+                "width": 369,
+                "x": 327,
+                "y": 332
+              }
+            ],
+            "x": 327,
+            "y": 332
+          }
+        ],
+        "recognizedText": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON\nOverwatch HQ: Hostile armor spotted near the northern bridge — take cover!\nPULSE RIFLE MK-IV· 28/120· BURST FIRE",
         "success": true
       },
       "scene_game_main_menu": {
@@ -2096,6 +4252,193 @@
         "recognizedText": "AWAKEN: CELESTIAL REA\n..二D畫压云说①「虚空0劍聖」本办!？\n他的丹田已经彻底碎裂，居然还能在雷劫中强行实\nCHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
         "success": true
       },
+      "scene_manhwa_system_window": {
+        "durationMs": 272,
+        "lines": [
+          {
+            "bg_color": "#090b10",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 456,
+              "x": 152,
+              "y": 51
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 699,
+              "x": 30,
+              "y": 36
+            },
+            "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 22,
+              "w": 450,
+              "x": 155,
+              "y": 54
+            },
+            "width": 450,
+            "words": [
+              {
+                "height": 22,
+                "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+                "width": 450,
+                "x": 155,
+                "y": 54
+              }
+            ],
+            "x": 155,
+            "y": 54
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 550,
+              "x": 105,
+              "y": 134
+            },
+            "safe_bounds": {
+              "h": 116,
+              "w": 608,
+              "x": 76,
+              "y": 95
+            },
+            "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 24,
+              "w": 544,
+              "x": 108,
+              "y": 137
+            },
+            "width": 544,
+            "words": [
+              {
+                "height": 24,
+                "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+                "width": 544,
+                "x": 108,
+                "y": 137
+              }
+            ],
+            "x": 108,
+            "y": 137
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 627,
+              "x": 66,
+              "y": 212
+            },
+            "safe_bounds": {
+              "h": 136,
+              "w": 685,
+              "x": 37,
+              "y": 173
+            },
+            "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "text_color": "#faa3a3",
+            "tight_bounds": {
+              "h": 23,
+              "w": 621,
+              "x": 69,
+              "y": 215
+            },
+            "width": 621,
+            "words": [
+              {
+                "height": 23,
+                "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+                "width": 621,
+                "x": 69,
+                "y": 215
+              }
+            ],
+            "x": 69,
+            "y": 215
+          },
+          {
+            "bg_color": "#0f2922",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 137,
+              "x": 197,
+              "y": 311
+            },
+            "safe_bounds": {
+              "h": 98,
+              "w": 205,
+              "x": 162,
+              "y": 296
+            },
+            "text": "ACCEPT QUEST",
+            "text_color": "#4ade80",
+            "tight_bounds": {
+              "h": 20,
+              "w": 131,
+              "x": 200,
+              "y": 314
+            },
+            "width": 131,
+            "words": [
+              {
+                "height": 20,
+                "text": "ACCEPT QUEST",
+                "width": 131,
+                "x": 200,
+                "y": 314
+              }
+            ],
+            "x": 200,
+            "y": 314
+          },
+          {
+            "bg_color": "#2d1418",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 84,
+              "x": 457,
+              "y": 310
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 191,
+              "x": 402,
+              "y": 295
+            },
+            "text": "DECLINE",
+            "text_color": "#f87171",
+            "tight_bounds": {
+              "h": 21,
+              "w": 78,
+              "x": 460,
+              "y": 313
+            },
+            "width": 78,
+            "words": [
+              {
+                "height": 21,
+                "text": "DECLINE",
+                "width": 78,
+                "x": 460,
+                "y": 313
+              }
+            ],
+            "x": 460,
+            "y": 313
+          }
+        ],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nObjective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.\nACCEPT QUEST\nDECLINE",
+        "success": true
+      },
       "scene_rpg_item_tooltip": {
         "durationMs": 465,
         "lines": [
@@ -2199,6 +4542,157 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_table_patch_notes": {
+        "durationMs": 252,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 458,
+              "x": 54,
+              "y": 39
+            },
+            "safe_bounds": {
+              "h": 87,
+              "w": 729,
+              "x": 0,
+              "y": 24
+            },
+            "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+            "text_color": "#818cf8",
+            "tight_bounds": {
+              "h": 20,
+              "w": 452,
+              "x": 57,
+              "y": 42
+            },
+            "width": 452,
+            "words": [
+              {
+                "height": 20,
+                "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+                "width": 452,
+                "x": 57,
+                "y": 42
+              }
+            ],
+            "x": 57,
+            "y": 42
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 448,
+              "x": 52,
+              "y": 112
+            },
+            "safe_bounds": {
+              "h": 114,
+              "w": 475,
+              "x": 54,
+              "y": 73
+            },
+            "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+            "text_color": "#e1e7ef",
+            "tight_bounds": {
+              "h": 24,
+              "w": 442,
+              "x": 55,
+              "y": 115
+            },
+            "width": 442,
+            "words": [
+              {
+                "height": 24,
+                "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+                "width": 442,
+                "x": 55,
+                "y": 115
+              }
+            ],
+            "x": 55,
+            "y": 115
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 553,
+              "x": 52,
+              "y": 188
+            },
+            "safe_bounds": {
+              "h": 114,
+              "w": 580,
+              "x": 54,
+              "y": 149
+            },
+            "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+            "text_color": "#e1e7ef",
+            "tight_bounds": {
+              "h": 23,
+              "w": 547,
+              "x": 55,
+              "y": 191
+            },
+            "width": 547,
+            "words": [
+              {
+                "height": 23,
+                "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+                "width": 547,
+                "x": 55,
+                "y": 191
+              }
+            ],
+            "x": 55,
+            "y": 191
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 26,
+            "inpaint_bounds": {
+              "h": 32,
+              "w": 507,
+              "x": 52,
+              "y": 264
+            },
+            "safe_bounds": {
+              "h": 195,
+              "w": 534,
+              "x": 54,
+              "y": 225
+            },
+            "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+            "text_color": "#e1e7ef",
+            "tight_bounds": {
+              "h": 26,
+              "w": 501,
+              "x": 55,
+              "y": 267
+            },
+            "width": 501,
+            "words": [
+              {
+                "height": 26,
+                "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+                "width": 501,
+                "x": 55,
+                "y": 267
+              }
+            ],
+            "x": 55,
+            "y": 267
+          }
+        ],
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
       "scene_two_column_article": {
         "durationMs": 380,
         "lines": [
@@ -2294,40 +4788,96 @@
         "success": true
       }
     },
-    "successCount": 8,
+    "successCount": 12,
     "tested": true,
-    "testedAt": "2026-11-11T19:46:28.357Z",
+    "testedAt": "2026-11-13T18:57:31.303Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 8
+    "totalScenes": 12,
+    "warmLatencies": [
+      283,
+      272,
+      271,
+      252
+    ],
+    "warmP50Ms": 271,
+    "warmP95Ms": 283
   },
   "pp_ocrv6:medium": {
-    "avgLatencyMs": 484,
+    "avgLatencyMs": 343,
+    "coldStartMs": 1864,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "gpu",
+      "langMode": "scene-aware (auto/eng)",
+      "tier": "medium"
+    },
     "id": "pp_ocrv6:medium",
-    "p95LatencyMs": 1694,
+    "p95LatencyMs": 524,
+    "realismLevel": "clean",
     "scenes": {
       "scene_arpg_loot_drops": {
-        "durationMs": 329,
+        "durationMs": 328,
         "lines": [
           {
-            "height": 27,
+            "bg_color": "#27170e",
+            "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 432,
+              "x": 164,
+              "y": 63
+            },
+            "safe_bounds": {
+              "h": 90,
+              "w": 467,
+              "x": 146,
+              "y": 48
+            },
             "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
-            "width": 428,
+            "text_color": "#fb923c",
+            "tight_bounds": {
+              "h": 25,
+              "w": 426,
+              "x": 167,
+              "y": 66
+            },
+            "width": 426,
             "words": [
               {
-                "height": 27,
+                "height": 25,
                 "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
-                "width": 428,
-                "x": 166,
-                "y": 65
+                "width": 426,
+                "x": 167,
+                "y": 66
               }
             ],
-            "x": 166,
-            "y": 65
+            "x": 167,
+            "y": 66
           },
           {
+            "bg_color": "#221330",
             "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 366,
+              "x": 198,
+              "y": 139
+            },
+            "safe_bounds": {
+              "h": 87,
+              "w": 447,
+              "x": 156,
+              "y": 124
+            },
             "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "text_color": "#c084fc",
+            "tight_bounds": {
+              "h": 21,
+              "w": 360,
+              "x": 201,
+              "y": 142
+            },
             "width": 360,
             "words": [
               {
@@ -2342,8 +4892,28 @@
             "y": 142
           },
           {
+            "bg_color": "#262312",
             "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 172,
+              "x": 294,
+              "y": 212
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 267,
+              "x": 246,
+              "y": 197
+            },
             "text": "3,850 GOLD COINS",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 21,
+              "w": 166,
+              "x": 297,
+              "y": 215
+            },
             "width": 166,
             "words": [
               {
@@ -2358,8 +4928,28 @@
             "y": 215
           },
           {
+            "bg_color": "#181b24",
             "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 287,
+              "x": 237,
+              "y": 305
+            },
+            "safe_bounds": {
+              "h": 96,
+              "w": 407,
+              "x": 176,
+              "y": 290
+            },
             "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+            "text_color": "#93a2b7",
+            "tight_bounds": {
+              "h": 18,
+              "w": 281,
+              "x": 240,
+              "y": 308
+            },
             "width": 281,
             "words": [
               {
@@ -2378,11 +4968,31 @@
         "success": true
       },
       "scene_code_editor_docs": {
-        "durationMs": 250,
+        "durationMs": 277,
         "lines": [
           {
+            "bg_color": "#10151c",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 526,
+              "x": 70,
+              "y": 53
+            },
+            "safe_bounds": {
+              "h": 135,
+              "w": 584,
+              "x": 41,
+              "y": 14
+            },
             "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+            "text_color": "#89929c",
+            "tight_bounds": {
+              "h": 22,
+              "w": 520,
+              "x": 73,
+              "y": 56
+            },
             "width": 520,
             "words": [
               {
@@ -2397,8 +5007,28 @@
             "y": 56
           },
           {
+            "bg_color": "#0d1117",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 481,
+              "x": 69,
+              "y": 150
+            },
+            "safe_bounds": {
+              "h": 158,
+              "w": 539,
+              "x": 40,
+              "y": 111
+            },
             "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+            "text_color": "#ce9621",
+            "tight_bounds": {
+              "h": 20,
+              "w": 475,
+              "x": 72,
+              "y": 153
+            },
             "width": 475,
             "words": [
               {
@@ -2413,8 +5043,28 @@
             "y": 153
           },
           {
+            "bg_color": "#161b22",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 532,
+              "x": 70,
+              "y": 270
+            },
+            "safe_bounds": {
+              "h": 189,
+              "w": 590,
+              "x": 41,
+              "y": 231
+            },
             "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+            "text_color": "#3fb950",
+            "tight_bounds": {
+              "h": 22,
+              "w": 526,
+              "x": 73,
+              "y": 273
+            },
             "width": 526,
             "words": [
               {
@@ -2433,11 +5083,31 @@
         "success": true
       },
       "scene_dark_saas_toolbar": {
-        "durationMs": 824,
+        "durationMs": 524,
         "lines": [
           {
+            "bg_color": "#262624",
             "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 189,
+              "x": 58,
+              "y": 35
+            },
+            "safe_bounds": {
+              "h": 94,
+              "w": 225,
+              "x": 61,
+              "y": 20
+            },
             "text": "Search plugins & models...",
+            "text_color": "#a6a09c",
+            "tight_bounds": {
+              "h": 18,
+              "w": 183,
+              "x": 61,
+              "y": 38
+            },
             "width": 183,
             "words": [
               {
@@ -2452,8 +5122,28 @@
             "y": 38
           },
           {
+            "bg_color": "#2c2c2a",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 155,
+              "x": 327,
+              "y": 34
+            },
+            "safe_bounds": {
+              "h": 95,
+              "w": 171,
+              "x": 326,
+              "y": 19
+            },
             "text": "Filter: All Categories",
+            "text_color": "#faf9f5",
+            "tight_bounds": {
+              "h": 20,
+              "w": 149,
+              "x": 330,
+              "y": 37
+            },
             "width": 149,
             "words": [
               {
@@ -2468,8 +5158,28 @@
             "y": 37
           },
           {
+            "bg_color": "#d97757",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 112,
+              "x": 563,
+              "y": 34
+            },
+            "safe_bounds": {
+              "h": 95,
+              "w": 147,
+              "x": 544,
+              "y": 19
+            },
             "text": "Export Report",
+            "text_color": "#1f2328",
+            "tight_bounds": {
+              "h": 20,
+              "w": 106,
+              "x": 566,
+              "y": 37
+            },
             "width": 106,
             "words": [
               {
@@ -2484,8 +5194,28 @@
             "y": 37
           },
           {
+            "bg_color": "#0d1323",
             "height": 66,
+            "inpaint_bounds": {
+              "h": 82,
+              "w": 712,
+              "x": 48,
+              "y": 110
+            },
+            "safe_bounds": {
+              "h": 184,
+              "w": 736,
+              "x": 24,
+              "y": 76
+            },
             "text": "Hardware Acceleration (CUDA / DirectML) Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+            "text_color": "#faf9f5",
+            "tight_bounds": {
+              "h": 66,
+              "w": 703,
+              "x": 56,
+              "y": 118
+            },
             "width": 703,
             "words": [
               {
@@ -2507,8 +5237,28 @@
             "y": 118
           },
           {
+            "bg_color": "#0b101c",
             "height": 67,
+            "inpaint_bounds": {
+              "h": 83,
+              "w": 713,
+              "x": 47,
+              "y": 256
+            },
+            "safe_bounds": {
+              "h": 198,
+              "w": 737,
+              "x": 23,
+              "y": 222
+            },
             "text": "Per-Letter Stroke Inpainting Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+            "text_color": "#faf9f5",
+            "tight_bounds": {
+              "h": 67,
+              "w": 704,
+              "x": 55,
+              "y": 264
+            },
             "width": 704,
             "words": [
               {
@@ -2534,27 +5284,67 @@
         "success": true
       },
       "scene_fps_tactical_hud": {
-        "durationMs": 409,
+        "durationMs": 275,
         "lines": [
           {
-            "height": 17,
+            "bg_color": "#11221c",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 498,
+              "x": 49,
+              "y": 43
+            },
+            "safe_bounds": {
+              "h": 96,
+              "w": 507,
+              "x": 48,
+              "y": 28
+            },
             "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "text_color": "#34d399",
+            "tight_bounds": {
+              "h": 19,
+              "w": 492,
+              "x": 52,
+              "y": 46
+            },
             "width": 492,
             "words": [
               {
-                "height": 17,
+                "height": 19,
                 "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
                 "width": 492,
                 "x": 52,
-                "y": 47
+                "y": 46
               }
             ],
             "x": 52,
-            "y": 47
+            "y": 46
           },
           {
+            "bg_color": "#182420",
             "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 612,
+              "x": 47,
+              "y": 125
+            },
+            "safe_bounds": {
+              "h": 206,
+              "w": 640,
+              "x": 48,
+              "y": 86
+            },
             "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+            "text_color": "#f7f9fb",
+            "tight_bounds": {
+              "h": 24,
+              "w": 606,
+              "x": 50,
+              "y": 128
+            },
             "width": 606,
             "words": [
               {
@@ -2569,8 +5359,28 @@
             "y": 128
           },
           {
+            "bg_color": "#11221c",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 376,
+              "x": 324,
+              "y": 329
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 425,
+              "x": 286,
+              "y": 314
+            },
             "text": "PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+            "text_color": "#a7f3d0",
+            "tight_bounds": {
+              "h": 19,
+              "w": 370,
+              "x": 327,
+              "y": 332
+            },
             "width": 370,
             "words": [
               {
@@ -2589,17 +5399,37 @@
         "success": true
       },
       "scene_game_main_menu": {
-        "durationMs": 1694,
+        "durationMs": 373,
         "lines": [
           {
+            "bg_color": "#291b11",
             "height": 40,
+            "inpaint_bounds": {
+              "h": 50,
+              "w": 553,
+              "x": 104,
+              "y": 38
+            },
+            "safe_bounds": {
+              "h": 114,
+              "w": 760,
+              "x": 0,
+              "y": 25
+            },
             "text": "CHRONICLES OF AETHERIA",
-            "width": 542,
+            "text_color": "#fef3c7",
+            "tight_bounds": {
+              "h": 40,
+              "w": 543,
+              "x": 109,
+              "y": 43
+            },
+            "width": 543,
             "words": [
               {
                 "height": 40,
                 "text": "CHRONICLES OF AETHERIA",
-                "width": 542,
+                "width": 543,
                 "x": 109,
                 "y": 43
               }
@@ -2608,8 +5438,28 @@
             "y": 43
           },
           {
+            "bg_color": "#262f42",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 227,
+              "x": 267,
+              "y": 140
+            },
+            "safe_bounds": {
+              "h": 76,
+              "w": 307,
+              "x": 226,
+              "y": 125
+            },
             "text": "CONTINUE CAMPAIGN",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 20,
+              "w": 221,
+              "x": 270,
+              "y": 143
+            },
             "width": 221,
             "words": [
               {
@@ -2624,8 +5474,28 @@
             "y": 143
           },
           {
+            "bg_color": "#262f42",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 279,
+              "x": 241,
+              "y": 202
+            },
+            "safe_bounds": {
+              "h": 75,
+              "w": 307,
+              "x": 226,
+              "y": 187
+            },
             "text": "WISHLIST ON STEAM STORE",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 20,
+              "w": 273,
+              "x": 244,
+              "y": 205
+            },
             "width": 273,
             "words": [
               {
@@ -2640,53 +5510,113 @@
             "y": 205
           },
           {
+            "bg_color": "#262f42",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 300,
+              "x": 231,
+              "y": 263
+            },
+            "safe_bounds": {
+              "h": 77,
+              "w": 307,
+              "x": 226,
+              "y": 248
+            },
             "text": "GRAPHICS & AUDIO SETTINGS",
-            "width": 295,
+            "text_color": "#e2e8f0",
+            "tight_bounds": {
+              "h": 22,
+              "w": 294,
+              "x": 234,
+              "y": 266
+            },
+            "width": 294,
             "words": [
               {
                 "height": 22,
                 "text": "GRAPHICS & AUDIO SETTINGS",
-                "width": 295,
-                "x": 233,
+                "width": 294,
+                "x": 234,
                 "y": 266
               }
             ],
-            "x": 233,
+            "x": 234,
             "y": 266
           },
           {
-            "height": 22,
+            "bg_color": "#262f42",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 178,
+              "x": 292,
+              "y": 326
+            },
+            "safe_bounds": {
+              "h": 98,
+              "w": 307,
+              "x": 226,
+              "y": 311
+            },
             "text": "EXIT TO DESKTOP",
-            "width": 173,
+            "text_color": "#fca5a5",
+            "tight_bounds": {
+              "h": 20,
+              "w": 172,
+              "x": 295,
+              "y": 329
+            },
+            "width": 172,
             "words": [
               {
-                "height": 22,
+                "height": 20,
                 "text": "EXIT TO DESKTOP",
-                "width": 173,
+                "width": 172,
                 "x": 295,
-                "y": 328
+                "y": 329
               }
             ],
             "x": 295,
-            "y": 328
+            "y": 329
           }
         ],
         "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
         "success": true
       },
       "scene_low_contrast_stress": {
-        "durationMs": 356,
+        "durationMs": 397,
         "lines": [
           {
-            "height": 25,
+            "bg_color": "#3e4b5f",
+            "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 639,
+              "x": 62,
+              "y": 56
+            },
+            "safe_bounds": {
+              "h": 102,
+              "w": 760,
+              "x": 0,
+              "y": 41
+            },
             "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
-            "width": 634,
+            "text_color": "#94a3b8",
+            "tight_bounds": {
+              "h": 24,
+              "w": 633,
+              "x": 65,
+              "y": 59
+            },
+            "width": 633,
             "words": [
               {
-                "height": 25,
+                "height": 24,
                 "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
-                "width": 634,
+                "width": 633,
                 "x": 65,
                 "y": 59
               }
@@ -2695,8 +5625,28 @@
             "y": 59
           },
           {
+            "bg_color": "#3d4b5e",
             "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 654,
+              "x": 106,
+              "y": 157
+            },
+            "safe_bounds": {
+              "h": 161,
+              "w": 683,
+              "x": 77,
+              "y": 118
+            },
             "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+            "text_color": "#cad4e0",
+            "tight_bounds": {
+              "h": 23,
+              "w": 650,
+              "x": 109,
+              "y": 160
+            },
             "width": 650,
             "words": [
               {
@@ -2711,8 +5661,28 @@
             "y": 160
           },
           {
+            "bg_color": "#2f3542",
             "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 532,
+              "x": 106,
+              "y": 280
+            },
+            "safe_bounds": {
+              "h": 179,
+              "w": 555,
+              "x": 102,
+              "y": 241
+            },
             "text": "Telemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+            "text_color": "#919fb4",
+            "tight_bounds": {
+              "h": 17,
+              "w": 526,
+              "x": 109,
+              "y": 283
+            },
             "width": 526,
             "words": [
               {
@@ -2731,11 +5701,31 @@
         "success": true
       },
       "scene_manga_bubbles": {
-        "durationMs": 305,
+        "durationMs": 313,
         "lines": [
           {
+            "bg_color": "#ffffff",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 275,
+              "x": 241,
+              "y": 65
+            },
+            "safe_bounds": {
+              "h": 73,
+              "w": 444,
+              "x": 70,
+              "y": 50
+            },
             "text": "AWAKEN: CELESTIAL REA",
+            "text_color": "#cc2525",
+            "tight_bounds": {
+              "h": 20,
+              "w": 269,
+              "x": 244,
+              "y": 68
+            },
             "width": 269,
             "words": [
               {
@@ -2750,8 +5740,28 @@
             "y": 68
           },
           {
+            "bg_color": "#f9f9f7",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 363,
+              "x": 14,
+              "y": 124
+            },
+            "safe_bounds": {
+              "h": 40,
+              "w": 503,
+              "x": 0,
+              "y": 109
+            },
             "text": "この霊圧は伝説の「虚空の剣聖」なのか！?",
+            "text_color": "#17171b",
+            "tight_bounds": {
+              "h": 22,
+              "w": 357,
+              "x": 17,
+              "y": 127
+            },
             "width": 357,
             "words": [
               {
@@ -2766,8 +5776,28 @@
             "y": 127
           },
           {
+            "bg_color": "#f9f9f7",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 395,
+              "x": 365,
+              "y": 150
+            },
+            "safe_bounds": {
+              "h": 82,
+              "w": 494,
+              "x": 266,
+              "y": 153
+            },
             "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行突",
+            "text_color": "#18181b",
+            "tight_bounds": {
+              "h": 22,
+              "w": 391,
+              "x": 368,
+              "y": 153
+            },
             "width": 391,
             "words": [
               {
@@ -2782,8 +5812,28 @@
             "y": 153
           },
           {
+            "bg_color": "#27272a",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 612,
+              "x": 74,
+              "y": 326
+            },
+            "safe_bounds": {
+              "h": 133,
+              "w": 606,
+              "x": 77,
+              "y": 287
+            },
             "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+            "text_color": "#f9f1b0",
+            "tight_bounds": {
+              "h": 19,
+              "w": 606,
+              "x": 77,
+              "y": 329
+            },
             "width": 606,
             "words": [
               {
@@ -2802,11 +5852,31 @@
         "success": true
       },
       "scene_manhwa_system_window": {
-        "durationMs": 364,
+        "durationMs": 409,
         "lines": [
           {
+            "bg_color": "#090b10",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 457,
+              "x": 152,
+              "y": 53
+            },
+            "safe_bounds": {
+              "h": 96,
+              "w": 699,
+              "x": 30,
+              "y": 38
+            },
             "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 20,
+              "w": 451,
+              "x": 155,
+              "y": 56
+            },
             "width": 451,
             "words": [
               {
@@ -2821,8 +5891,28 @@
             "y": 56
           },
           {
+            "bg_color": "#090b10",
             "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 550,
+              "x": 105,
+              "y": 135
+            },
+            "safe_bounds": {
+              "h": 117,
+              "w": 608,
+              "x": 76,
+              "y": 96
+            },
             "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 23,
+              "w": 544,
+              "x": 108,
+              "y": 138
+            },
             "width": 544,
             "words": [
               {
@@ -2837,8 +5927,28 @@
             "y": 138
           },
           {
+            "bg_color": "#090b10",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 625,
+              "x": 68,
+              "y": 214
+            },
+            "safe_bounds": {
+              "h": 135,
+              "w": 683,
+              "x": 39,
+              "y": 175
+            },
             "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "text_color": "#faa3a3",
+            "tight_bounds": {
+              "h": 20,
+              "w": 619,
+              "x": 71,
+              "y": 217
+            },
             "width": 619,
             "words": [
               {
@@ -2853,8 +5963,28 @@
             "y": 217
           },
           {
+            "bg_color": "#0f2922",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 139,
+              "x": 196,
+              "y": 311
+            },
+            "safe_bounds": {
+              "h": 98,
+              "w": 205,
+              "x": 162,
+              "y": 296
+            },
             "text": "ACCEPT QUEST",
+            "text_color": "#4ade80",
+            "tight_bounds": {
+              "h": 20,
+              "w": 133,
+              "x": 199,
+              "y": 314
+            },
             "width": 133,
             "words": [
               {
@@ -2869,8 +5999,28 @@
             "y": 314
           },
           {
+            "bg_color": "#2d1418",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 84,
+              "x": 457,
+              "y": 311
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 191,
+              "x": 402,
+              "y": 296
+            },
             "text": "DECLINE",
+            "text_color": "#f87171",
+            "tight_bounds": {
+              "h": 19,
+              "w": 78,
+              "x": 460,
+              "y": 314
+            },
             "width": 78,
             "words": [
               {
@@ -2889,11 +6039,31 @@
         "success": true
       },
       "scene_rpg_item_tooltip": {
-        "durationMs": 359,
+        "durationMs": 365,
         "lines": [
           {
+            "bg_color": "#090b10",
             "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 439,
+              "x": 161,
+              "y": 37
+            },
+            "safe_bounds": {
+              "h": 51,
+              "w": 699,
+              "x": 30,
+              "y": 22
+            },
             "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "text_color": "#c084fc",
+            "tight_bounds": {
+              "h": 20,
+              "w": 433,
+              "x": 164,
+              "y": 40
+            },
             "width": 433,
             "words": [
               {
@@ -2908,8 +6078,28 @@
             "y": 40
           },
           {
+            "bg_color": "#19212e",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 323,
+              "x": 185,
+              "y": 74
+            },
+            "safe_bounds": {
+              "h": 48.199997,
+              "w": 407,
+              "x": 176,
+              "y": 69.8
+            },
             "text": "Mythic Two-Handed Greatsword • Item Level 485",
+            "text_color": "#f7bc24",
+            "tight_bounds": {
+              "h": 19,
+              "w": 317,
+              "x": 188,
+              "y": 77
+            },
             "width": 317,
             "words": [
               {
@@ -2924,8 +6114,28 @@
             "y": 77
           },
           {
+            "bg_color": "#202836",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 359,
+              "x": 185,
+              "y": 119
+            },
+            "safe_bounds": {
+              "h": 49,
+              "w": 407,
+              "x": 176,
+              "y": 104
+            },
             "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 19,
+              "w": 353,
+              "x": 188,
+              "y": 122
+            },
             "width": 353,
             "words": [
               {
@@ -2940,8 +6150,28 @@
             "y": 122
           },
           {
+            "bg_color": "#181f2c",
             "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 366,
+              "x": 185,
+              "y": 154
+            },
+            "safe_bounds": {
+              "h": 57,
+              "w": 400.8,
+              "x": 176,
+              "y": 145
+            },
             "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "text_color": "#49db7e",
+            "tight_bounds": {
+              "h": 21,
+              "w": 360,
+              "x": 188,
+              "y": 157
+            },
             "width": 360,
             "words": [
               {
@@ -2956,8 +6186,28 @@
             "y": 157
           },
           {
+            "bg_color": "#090b10",
             "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 432,
+              "x": 185,
+              "y": 203
+            },
+            "safe_bounds": {
+              "h": 103,
+              "w": 490,
+              "x": 156,
+              "y": 182
+            },
             "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+            "text_color": "#37baf4",
+            "tight_bounds": {
+              "h": 17,
+              "w": 426,
+              "x": 188,
+              "y": 206
+            },
             "width": 426,
             "words": [
               {
@@ -2972,8 +6222,28 @@
             "y": 206
           },
           {
+            "bg_color": "#090b10",
             "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 575,
+              "x": 185,
+              "y": 286
+            },
+            "safe_bounds": {
+              "h": 173,
+              "w": 604,
+              "x": 156,
+              "y": 247
+            },
             "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+            "text_color": "#f6bb23",
+            "tight_bounds": {
+              "h": 18,
+              "w": 571,
+              "x": 188,
+              "y": 289
+            },
             "width": 571,
             "words": [
               {
@@ -2992,11 +6262,31 @@
         "success": true
       },
       "scene_table_patch_notes": {
-        "durationMs": 403,
+        "durationMs": 290,
         "lines": [
           {
+            "bg_color": "#0e1527",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 460,
+              "x": 53,
+              "y": 39
+            },
+            "safe_bounds": {
+              "h": 89,
+              "w": 730,
+              "x": 0,
+              "y": 24
+            },
             "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+            "text_color": "#818cf8",
+            "tight_bounds": {
+              "h": 22,
+              "w": 454,
+              "x": 56,
+              "y": 42
+            },
             "width": 454,
             "words": [
               {
@@ -3011,8 +6301,28 @@
             "y": 42
           },
           {
+            "bg_color": "#1e2436",
             "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 449,
+              "x": 52,
+              "y": 114
+            },
+            "safe_bounds": {
+              "h": 114,
+              "w": 476,
+              "x": 54,
+              "y": 75
+            },
             "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+            "text_color": "#e1e7ef",
+            "tight_bounds": {
+              "h": 24,
+              "w": 443,
+              "x": 55,
+              "y": 117
+            },
             "width": 443,
             "words": [
               {
@@ -3027,8 +6337,28 @@
             "y": 117
           },
           {
+            "bg_color": "#1e2436",
             "height": 24,
+            "inpaint_bounds": {
+              "h": 30,
+              "w": 554,
+              "x": 52,
+              "y": 190
+            },
+            "safe_bounds": {
+              "h": 113,
+              "w": 581,
+              "x": 54,
+              "y": 151
+            },
             "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+            "text_color": "#e1e7ef",
+            "tight_bounds": {
+              "h": 24,
+              "w": 548,
+              "x": 55,
+              "y": 193
+            },
             "width": 548,
             "words": [
               {
@@ -3043,8 +6373,28 @@
             "y": 193
           },
           {
+            "bg_color": "#1e2436",
             "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 508,
+              "x": 51,
+              "y": 265
+            },
+            "safe_bounds": {
+              "h": 194,
+              "w": 534,
+              "x": 54,
+              "y": 226
+            },
             "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+            "text_color": "#e1e7ef",
+            "tight_bounds": {
+              "h": 25,
+              "w": 502,
+              "x": 54,
+              "y": 268
+            },
             "width": 502,
             "words": [
               {
@@ -3063,11 +6413,31 @@
         "success": true
       },
       "scene_two_column_article": {
-        "durationMs": 271,
+        "durationMs": 306,
         "lines": [
           {
+            "bg_color": "#f8fafc",
             "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 617,
+              "x": 50,
+              "y": 34
+            },
+            "safe_bounds": {
+              "h": 100,
+              "w": 760,
+              "x": 0,
+              "y": 19
+            },
             "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "text_color": "#1e293b",
+            "tight_bounds": {
+              "h": 22,
+              "w": 611,
+              "x": 53,
+              "y": 37
+            },
             "width": 611,
             "words": [
               {
@@ -3082,8 +6452,28 @@
             "y": 37
           },
           {
+            "bg_color": "#f8fafc",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 711,
+              "x": 49,
+              "y": 141
+            },
+            "safe_bounds": {
+              "h": 201,
+              "w": 740,
+              "x": 20,
+              "y": 102
+            },
             "text": "Multi-line paragraphs must strictly preserve the origWmadrreadtigkalymastiidthetethaa trardsabedereoter",
+            "text_color": "#344256",
+            "tight_bounds": {
+              "h": 19,
+              "w": 707,
+              "x": 52,
+              "y": 144
+            },
             "width": 707,
             "words": [
               {
@@ -3098,8 +6488,28 @@
             "y": 144
           },
           {
+            "bg_color": "#eff6ff",
             "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 586,
+              "x": 48,
+              "y": 316
+            },
+            "safe_bounds": {
+              "h": 143,
+              "w": 612,
+              "x": 51,
+              "y": 277
+            },
             "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+            "text_color": "#1d4ed8",
+            "tight_bounds": {
+              "h": 19,
+              "w": 580,
+              "x": 51,
+              "y": 319
+            },
             "width": 580,
             "words": [
               {
@@ -3118,27 +6528,67 @@
         "success": true
       },
       "scene_visual_novel_subtitles": {
-        "durationMs": 238,
+        "durationMs": 257,
         "lines": [
           {
-            "height": 25,
+            "bg_color": "#1f1930",
+            "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 197,
+              "x": 69,
+              "y": 239
+            },
+            "safe_bounds": {
+              "h": 82,
+              "w": 199,
+              "x": 70,
+              "y": 224
+            },
             "text": "Archmage Seraphina",
-            "width": 192,
+            "text_color": "#f472b6",
+            "tight_bounds": {
+              "h": 23,
+              "w": 191,
+              "x": 72,
+              "y": 242
+            },
+            "width": 191,
             "words": [
               {
-                "height": 25,
+                "height": 23,
                 "text": "Archmage Seraphina",
-                "width": 192,
-                "x": 71,
-                "y": 241
+                "width": 191,
+                "x": 72,
+                "y": 242
               }
             ],
-            "x": 71,
-            "y": 241
+            "x": 72,
+            "y": 242
           },
           {
+            "bg_color": "#0b0d18",
             "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 688,
+              "x": 72,
+              "y": 307
+            },
+            "safe_bounds": {
+              "h": 151,
+              "w": 690,
+              "x": 70,
+              "y": 269
+            },
             "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadel will coll",
+            "text_color": "#f7f9fb",
+            "tight_bounds": {
+              "h": 25,
+              "w": 684,
+              "x": 75,
+              "y": 310
+            },
             "width": 684,
             "words": [
               {
@@ -3159,9 +6609,25 @@
     },
     "successCount": 12,
     "tested": true,
-    "testedAt": "2026-11-13T17:49:48.571Z",
+    "testedAt": "2026-11-13T18:57:27.119Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 12
+    "totalScenes": 12,
+    "warmLatencies": [
+      373,
+      524,
+      313,
+      365,
+      306,
+      257,
+      277,
+      397,
+      328,
+      409,
+      275,
+      290
+    ],
+    "warmP50Ms": 313,
+    "warmP95Ms": 524
   },
   "pp_ocrv6:tiny": {
     "avgLatencyMs": 2565,
@@ -5007,11 +8473,274 @@
     "totalScenes": 12
   },
   "windows_ocr": {
-    "avgLatencyMs": 274,
+    "avgLatencyMs": 234,
+    "coldStartMs": 177,
+    "datasetVersion": "2026.11.v2",
     "errorReason": null,
+    "executionProfile": {
+      "device": "cpu",
+      "langMode": "scene-aware (auto/eng)"
+    },
     "id": "windows_ocr",
     "p95LatencyMs": 418,
+    "realismLevel": "clean",
     "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 172,
+        "lines": [
+          {
+            "bg_color": "#27170e",
+            "height": 16,
+            "inpaint_bounds": {
+              "h": 22,
+              "w": 424,
+              "x": 168,
+              "y": 69
+            },
+            "safe_bounds": {
+              "h": 88,
+              "w": 467,
+              "x": 146,
+              "y": 54
+            },
+            "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+            "text_color": "#fb923c",
+            "tight_bounds": {
+              "h": 16,
+              "w": 418,
+              "x": 171,
+              "y": 72
+            },
+            "width": 418,
+            "words": [
+              {
+                "height": 13,
+                "text": "LEGENDARY:",
+                "width": 113,
+                "x": 171,
+                "y": 72
+              },
+              {
+                "height": 13,
+                "text": "FROSTBOURNE",
+                "width": 134,
+                "x": 291,
+                "y": 72
+              },
+              {
+                "height": 13,
+                "text": "GREATSWORD",
+                "width": 129,
+                "x": 431,
+                "y": 72
+              },
+              {
+                "height": 16,
+                "text": "[E]",
+                "width": 21,
+                "x": 568,
+                "y": 72
+              }
+            ],
+            "x": 171,
+            "y": 72
+          },
+          {
+            "bg_color": "#221330",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 360,
+              "x": 201,
+              "y": 143
+            },
+            "safe_bounds": {
+              "h": 87,
+              "w": 447,
+              "x": 156,
+              "y": 128
+            },
+            "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "text_color": "#c084fc",
+            "tight_bounds": {
+              "h": 13,
+              "w": 354,
+              "x": 204,
+              "y": 146
+            },
+            "width": 354,
+            "words": [
+              {
+                "height": 13,
+                "text": "MYTHIC:",
+                "width": 77,
+                "x": 204,
+                "y": 146
+              },
+              {
+                "height": 13,
+                "text": "AMULET",
+                "width": 76,
+                "x": 287,
+                "y": 146
+              },
+              {
+                "height": 13,
+                "text": "OF",
+                "width": 23,
+                "x": 369,
+                "y": 146
+              },
+              {
+                "height": 13,
+                "text": "THE",
+                "width": 36,
+                "x": 398,
+                "y": 146
+              },
+              {
+                "height": 13,
+                "text": "FALLEN",
+                "width": 65,
+                "x": 440,
+                "y": 146
+              },
+              {
+                "height": 13,
+                "text": "STAR",
+                "width": 47,
+                "x": 511,
+                "y": 146
+              }
+            ],
+            "x": 204,
+            "y": 146
+          },
+          {
+            "bg_color": "#262312",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 166,
+              "x": 297,
+              "y": 216
+            },
+            "safe_bounds": {
+              "h": 93,
+              "w": 267,
+              "x": 246,
+              "y": 201
+            },
+            "text": "3.850 GOLD COINS",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 15,
+              "w": 160,
+              "x": 300,
+              "y": 219
+            },
+            "width": 160,
+            "words": [
+              {
+                "height": 15,
+                "text": "3.850",
+                "width": 46,
+                "x": 300,
+                "y": 219
+              },
+              {
+                "height": 13,
+                "text": "GOLD",
+                "width": 49,
+                "x": 351,
+                "y": 219
+              },
+              {
+                "height": 13,
+                "text": "COINS",
+                "width": 55,
+                "x": 405,
+                "y": 219
+              }
+            ],
+            "x": 300,
+            "y": 219
+          },
+          {
+            "bg_color": "#181b24",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 281,
+              "x": 240,
+              "y": 308
+            },
+            "safe_bounds": {
+              "h": 45.200012,
+              "w": 407,
+              "x": 176,
+              "y": 303.8
+            },
+            "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+            "text_color": "#92a1b6",
+            "tight_bounds": {
+              "h": 14,
+              "w": 275,
+              "x": 243,
+              "y": 311
+            },
+            "width": 275,
+            "words": [
+              {
+                "height": 11,
+                "text": "HOLD",
+                "width": 42,
+                "x": 243,
+                "y": 311
+              },
+              {
+                "height": 14,
+                "text": "[ALT]",
+                "width": 34,
+                "x": 291,
+                "y": 311
+              },
+              {
+                "height": 11,
+                "text": "TO",
+                "width": 20,
+                "x": 331,
+                "y": 311
+              },
+              {
+                "height": 11,
+                "text": "COMPARE",
+                "width": 73,
+                "x": 356,
+                "y": 311
+              },
+              {
+                "height": 11,
+                "text": "ITEM",
+                "width": 34,
+                "x": 435,
+                "y": 311
+              },
+              {
+                "height": 11,
+                "text": "STATS",
+                "width": 43,
+                "x": 475,
+                "y": 311
+              }
+            ],
+            "x": 243,
+            "y": 311
+          }
+        ],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E] MYTHIC: AMULET OF THE FALLEN STAR 3.850 GOLD COINS HOLD [ALT] TO COMPARE ITEM STATS",
+        "success": true
+      },
       "scene_code_editor_docs": {
         "durationMs": 213,
         "lines": [
@@ -5600,6 +9329,296 @@
         "recognizedText": "Hardware Acceleration (CUDA / DirectML) Executes neural OCR and 'ocal ONNX translation models directly on your graphics card to keep latency Per-Letter Stroke Inpainting Replaces only individual glyph PixelS and drop-shadows with 'ocal background color while preserving t",
         "success": true
       },
+      "scene_fps_tactical_hud": {
+        "durationMs": 164,
+        "lines": [
+          {
+            "bg_color": "#11221c",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 493,
+              "x": 51,
+              "y": 46
+            },
+            "safe_bounds": {
+              "h": 91,
+              "w": 507,
+              "x": 48,
+              "y": 31
+            },
+            "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "text_color": "#34d399",
+            "tight_bounds": {
+              "h": 13,
+              "w": 487,
+              "x": 54,
+              "y": 49
+            },
+            "width": 487,
+            "words": [
+              {
+                "height": 13,
+                "text": "CURRENT",
+                "width": 82,
+                "x": 54,
+                "y": 49
+              },
+              {
+                "height": 13,
+                "text": "OBJECTIVE:",
+                "width": 96,
+                "x": 141,
+                "y": 49
+              },
+              {
+                "height": 13,
+                "text": "SECURE",
+                "width": 65,
+                "x": 243,
+                "y": 49
+              },
+              {
+                "height": 13,
+                "text": "THE",
+                "width": 34,
+                "x": 313,
+                "y": 49
+              },
+              {
+                "height": 13,
+                "text": "EXTRACTION",
+                "width": 110,
+                "x": 353,
+                "y": 49
+              },
+              {
+                "height": 13,
+                "text": "BEACON",
+                "width": 71,
+                "x": 470,
+                "y": 49
+              }
+            ],
+            "x": 54,
+            "y": 49
+          },
+          {
+            "bg_color": "#182420",
+            "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 603,
+              "x": 51,
+              "y": 128
+            },
+            "safe_bounds": {
+              "h": 200,
+              "w": 635,
+              "x": 48,
+              "y": 89
+            },
+            "text": "Overwatch HQ: Hostile armor spotted near the northem bridge — take coverl",
+            "text_color": "#f6f8fa",
+            "tight_bounds": {
+              "h": 18,
+              "w": 597,
+              "x": 54,
+              "y": 131
+            },
+            "width": 597,
+            "words": [
+              {
+                "height": 13,
+                "text": "Overwatch",
+                "width": 83,
+                "x": 54,
+                "y": 132
+              },
+              {
+                "height": 14,
+                "text": "HQ:",
+                "width": 29,
+                "x": 142,
+                "y": 133
+              },
+              {
+                "height": 14,
+                "text": "Hostile",
+                "width": 53,
+                "x": 177,
+                "y": 131
+              },
+              {
+                "height": 9,
+                "text": "armor",
+                "width": 48,
+                "x": 234,
+                "y": 136
+              },
+              {
+                "height": 17,
+                "text": "spotted",
+                "width": 59,
+                "x": 286,
+                "y": 132
+              },
+              {
+                "height": 9,
+                "text": "near",
+                "width": 34,
+                "x": 350,
+                "y": 136
+              },
+              {
+                "height": 13,
+                "text": "the",
+                "width": 26,
+                "x": 388,
+                "y": 132
+              },
+              {
+                "height": 13,
+                "text": "northem",
+                "width": 67,
+                "x": 419,
+                "y": 132
+              },
+              {
+                "height": 18,
+                "text": "bridge",
+                "width": 51,
+                "x": 491,
+                "y": 131
+              },
+              {
+                "height": 2,
+                "text": "—",
+                "width": 18,
+                "x": 546,
+                "y": 140
+              },
+              {
+                "height": 13,
+                "text": "take",
+                "width": 34,
+                "x": 567,
+                "y": 132
+              },
+              {
+                "height": 12,
+                "text": "coverl",
+                "width": 46,
+                "x": 605,
+                "y": 133
+              }
+            ],
+            "x": 54,
+            "y": 131
+          },
+          {
+            "bg_color": "#11221c",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 371,
+              "x": 326,
+              "y": 332
+            },
+            "safe_bounds": {
+              "h": 93,
+              "w": 425,
+              "x": 286,
+              "y": 317
+            },
+            "text": "PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+            "text_color": "#a7f3d0",
+            "tight_bounds": {
+              "h": 15,
+              "w": 365,
+              "x": 329,
+              "y": 335
+            },
+            "width": 365,
+            "words": [
+              {
+                "height": 13,
+                "text": "PULSE",
+                "width": 53,
+                "x": 329,
+                "y": 335
+              },
+              {
+                "height": 13,
+                "text": "RIFLE",
+                "width": 45,
+                "x": 387,
+                "y": 335
+              },
+              {
+                "height": 13,
+                "text": "MK-IV",
+                "width": 53,
+                "x": 438,
+                "y": 335
+              },
+              {
+                "height": 5,
+                "text": "•",
+                "width": 6,
+                "x": 497,
+                "y": 341
+              },
+              {
+                "height": 13,
+                "text": "28",
+                "width": 20,
+                "x": 509,
+                "y": 335
+              },
+              {
+                "height": 15,
+                "text": "/",
+                "width": 10,
+                "x": 533,
+                "y": 335
+              },
+              {
+                "height": 13,
+                "text": "120",
+                "width": 30,
+                "x": 548,
+                "y": 335
+              },
+              {
+                "height": 5,
+                "text": "•",
+                "width": 6,
+                "x": 584,
+                "y": 341
+              },
+              {
+                "height": 13,
+                "text": "BURST",
+                "width": 56,
+                "x": 597,
+                "y": 335
+              },
+              {
+                "height": 13,
+                "text": "FIRE",
+                "width": 36,
+                "x": 658,
+                "y": 335
+              }
+            ],
+            "x": 329,
+            "y": 335
+          }
+        ],
+        "recognizedText": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON Overwatch HQ: Hostile armor spotted near the northem bridge — take coverl PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+        "success": true
+      },
       "scene_game_main_menu": {
         "durationMs": 418,
         "lines": [
@@ -6131,6 +10150,375 @@
         "recognizedText": "A AKEN: CELESTIAL REA APTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SU",
         "success": true
       },
+      "scene_manhwa_system_window": {
+        "durationMs": 129,
+        "lines": [
+          {
+            "bg_color": "#090b10",
+            "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 452,
+              "x": 155,
+              "y": 55
+            },
+            "safe_bounds": {
+              "h": 95,
+              "w": 699,
+              "x": 30,
+              "y": 40
+            },
+            "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "text_color": "#38bdf8",
+            "tight_bounds": {
+              "h": 17,
+              "w": 446,
+              "x": 158,
+              "y": 58
+            },
+            "width": 446,
+            "words": [
+              {
+                "height": 15,
+                "text": "URGENT",
+                "width": 82,
+                "x": 158,
+                "y": 58
+              },
+              {
+                "height": 17,
+                "text": "QUEST:",
+                "width": 70,
+                "x": 247,
+                "y": 58
+              },
+              {
+                "height": 15,
+                "text": "SURVIVAL",
+                "width": 100,
+                "x": 324,
+                "y": 58
+              },
+              {
+                "height": 15,
+                "text": "OF",
+                "width": 26,
+                "x": 430,
+                "y": 58
+              },
+              {
+                "height": 15,
+                "text": "THE",
+                "width": 39,
+                "x": 462,
+                "y": 58
+              },
+              {
+                "height": 15,
+                "text": "WEAKEST",
+                "width": 97,
+                "x": 507,
+                "y": 58
+              }
+            ],
+            "x": 158,
+            "y": 58
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 545,
+              "x": 107,
+              "y": 138
+            },
+            "safe_bounds": {
+              "h": 116,
+              "w": 603,
+              "x": 78,
+              "y": 99
+            },
+            "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 18,
+              "w": 539,
+              "x": 110,
+              "y": 141
+            },
+            "width": 539,
+            "words": [
+              {
+                "height": 18,
+                "text": "Objective:",
+                "width": 85,
+                "x": 110,
+                "y": 141
+              },
+              {
+                "height": 14,
+                "text": "Defeat",
+                "width": 56,
+                "x": 201,
+                "y": 141
+              },
+              {
+                "height": 13,
+                "text": "10",
+                "width": 19,
+                "x": 263,
+                "y": 142
+              },
+              {
+                "height": 18,
+                "text": "Iron-Fanged",
+                "width": 102,
+                "x": 288,
+                "y": 141
+              },
+              {
+                "height": 14,
+                "text": "Wolves",
+                "width": 62,
+                "x": 395,
+                "y": 141
+              },
+              {
+                "height": 14,
+                "text": "in",
+                "width": 16,
+                "x": 461,
+                "y": 141
+              },
+              {
+                "height": 14,
+                "text": "the",
+                "width": 28,
+                "x": 482,
+                "y": 141
+              },
+              {
+                "height": 17,
+                "text": "Dungeon",
+                "width": 77,
+                "x": 515,
+                "y": 142
+              },
+              {
+                "height": 15,
+                "text": "(7/10)",
+                "width": 51,
+                "x": 598,
+                "y": 142
+              }
+            ],
+            "x": 110,
+            "y": 141
+          },
+          {
+            "bg_color": "#090b10",
+            "height": 16,
+            "inpaint_bounds": {
+              "h": 22,
+              "w": 621,
+              "x": 69,
+              "y": 216
+            },
+            "safe_bounds": {
+              "h": 136,
+              "w": 679,
+              "x": 40,
+              "y": 177
+            },
+            "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "text_color": "#f9a3a3",
+            "tight_bounds": {
+              "h": 16,
+              "w": 615,
+              "x": 72,
+              "y": 219
+            },
+            "width": 615,
+            "words": [
+              {
+                "height": 16,
+                "text": "Warning:",
+                "width": 65,
+                "x": 72,
+                "y": 219
+              },
+              {
+                "height": 12,
+                "text": "Failure",
+                "width": 47,
+                "x": 143,
+                "y": 219
+              },
+              {
+                "height": 10,
+                "text": "to",
+                "width": 16,
+                "x": 194,
+                "y": 221
+              },
+              {
+                "height": 16,
+                "text": "complete",
+                "width": 68,
+                "x": 214,
+                "y": 219
+              },
+              {
+                "height": 12,
+                "text": "the",
+                "width": 24,
+                "x": 286,
+                "y": 219
+              },
+              {
+                "height": 14,
+                "text": "quest",
+                "width": 41,
+                "x": 314,
+                "y": 221
+              },
+              {
+                "height": 12,
+                "text": "will",
+                "width": 24,
+                "x": 359,
+                "y": 219
+              },
+              {
+                "height": 16,
+                "text": "trigger",
+                "width": 50,
+                "x": 388,
+                "y": 219
+              },
+              {
+                "height": 16,
+                "text": "teleportation",
+                "width": 95,
+                "x": 442,
+                "y": 219
+              },
+              {
+                "height": 10,
+                "text": "to",
+                "width": 15,
+                "x": 542,
+                "y": 221
+              },
+              {
+                "height": 12,
+                "text": "the",
+                "width": 24,
+                "x": 561,
+                "y": 219
+              },
+              {
+                "height": 16,
+                "text": "Penalty",
+                "width": 53,
+                "x": 590,
+                "y": 219
+              },
+              {
+                "height": 11,
+                "text": "Zone.",
+                "width": 40,
+                "x": 647,
+                "y": 220
+              }
+            ],
+            "x": 72,
+            "y": 219
+          },
+          {
+            "bg_color": "#0f2922",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 134,
+              "x": 198,
+              "y": 314
+            },
+            "safe_bounds": {
+              "h": 93,
+              "w": 205,
+              "x": 162,
+              "y": 299
+            },
+            "text": "ACCEPT QUEST",
+            "text_color": "#4ade80",
+            "tight_bounds": {
+              "h": 15,
+              "w": 128,
+              "x": 201,
+              "y": 317
+            },
+            "width": 128,
+            "words": [
+              {
+                "height": 13,
+                "text": "ACCEPT",
+                "width": 66,
+                "x": 201,
+                "y": 317
+              },
+              {
+                "height": 15,
+                "text": "QUEST",
+                "width": 57,
+                "x": 272,
+                "y": 317
+              }
+            ],
+            "x": 201,
+            "y": 317
+          },
+          {
+            "bg_color": "#2d1418",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 77,
+              "x": 460,
+              "y": 314
+            },
+            "safe_bounds": {
+              "h": 91,
+              "w": 191,
+              "x": 402,
+              "y": 299
+            },
+            "text": "DECLINE",
+            "text_color": "#f87171",
+            "tight_bounds": {
+              "h": 13,
+              "w": 71,
+              "x": 463,
+              "y": 317
+            },
+            "width": 71,
+            "words": [
+              {
+                "height": 13,
+                "text": "DECLINE",
+                "width": 71,
+                "x": 463,
+                "y": 317
+              }
+            ],
+            "x": 463,
+            "y": 317
+          }
+        ],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10) Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone. ACCEPT QUEST DECLINE",
+        "success": true
+      },
       "scene_rpg_item_tooltip": {
         "durationMs": 286,
         "lines": [
@@ -6563,6 +10951,381 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE Mythic Two-Handed Greatsword • Iłem Level 485 Physical Damage: 1.240 - 1.680 (1.40 +24.5% Critical Strike Chance against Frozen Targets Equip: Landing a Killing BIOW restores 18% Stamina and Mana. \"Forged in the dying heart of a neutron star. iłs edge hums with the forgotten oaths o",
         "success": true
       },
+      "scene_table_patch_notes": {
+        "durationMs": 147,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 454,
+              "x": 56,
+              "y": 43
+            },
+            "safe_bounds": {
+              "h": 88,
+              "w": 727,
+              "x": 0,
+              "y": 28
+            },
+            "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+            "text_color": "#818cf8",
+            "tight_bounds": {
+              "h": 14,
+              "w": 448,
+              "x": 59,
+              "y": 46
+            },
+            "width": 448,
+            "words": [
+              {
+                "height": 14,
+                "text": "PATCH",
+                "width": 60,
+                "x": 59,
+                "y": 46
+              },
+              {
+                "height": 14,
+                "text": "2.4.0",
+                "width": 45,
+                "x": 126,
+                "y": 46
+              },
+              {
+                "height": 2,
+                "text": "—",
+                "width": 20,
+                "x": 177,
+                "y": 54
+              },
+              {
+                "height": 14,
+                "text": "CLASS",
+                "width": 59,
+                "x": 203,
+                "y": 46
+              },
+              {
+                "height": 14,
+                "text": "BALANCE",
+                "width": 89,
+                "x": 269,
+                "y": 46
+              },
+              {
+                "height": 14,
+                "text": "ADJUSTMENTS",
+                "width": 143,
+                "x": 364,
+                "y": 46
+              }
+            ],
+            "x": 59,
+            "y": 46
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 441,
+              "x": 56,
+              "y": 117
+            },
+            "safe_bounds": {
+              "h": 115,
+              "w": 472,
+              "x": 54,
+              "y": 78
+            },
+            "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+            "text_color": "#e0e6ee",
+            "tight_bounds": {
+              "h": 18,
+              "w": 435,
+              "x": 59,
+              "y": 120
+            },
+            "width": 435,
+            "words": [
+              {
+                "height": 12,
+                "text": "Frost",
+                "width": 38,
+                "x": 59,
+                "y": 122
+              },
+              {
+                "height": 16,
+                "text": "Mage:",
+                "width": 47,
+                "x": 102,
+                "y": 122
+              },
+              {
+                "height": 14,
+                "text": "Glacial",
+                "width": 51,
+                "x": 153,
+                "y": 120
+              },
+              {
+                "height": 18,
+                "text": "Spike",
+                "width": 41,
+                "x": 210,
+                "y": 120
+              },
+              {
+                "height": 13,
+                "text": "base",
+                "width": 35,
+                "x": 256,
+                "y": 121
+              },
+              {
+                "height": 17,
+                "text": "damage",
+                "width": 63,
+                "x": 295,
+                "y": 121
+              },
+              {
+                "height": 14,
+                "text": "increased",
+                "width": 72,
+                "x": 363,
+                "y": 120
+              },
+              {
+                "height": 17,
+                "text": "by",
+                "width": 19,
+                "x": 440,
+                "y": 121
+              },
+              {
+                "height": 12,
+                "text": "18%",
+                "width": 30,
+                "x": 464,
+                "y": 122
+              }
+            ],
+            "x": 59,
+            "y": 120
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 546,
+              "x": 55,
+              "y": 194
+            },
+            "safe_bounds": {
+              "h": 113,
+              "w": 576,
+              "x": 54,
+              "y": 155
+            },
+            "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+            "text_color": "#e0e6ee",
+            "tight_bounds": {
+              "h": 17,
+              "w": 540,
+              "x": 58,
+              "y": 197
+            },
+            "width": 540,
+            "words": [
+              {
+                "height": 13,
+                "text": "Shadow",
+                "width": 62,
+                "x": 58,
+                "y": 197
+              },
+              {
+                "height": 16,
+                "text": "Rogue:",
+                "width": 52,
+                "x": 125,
+                "y": 198
+              },
+              {
+                "height": 13,
+                "text": "Smoke",
+                "width": 52,
+                "x": 183,
+                "y": 197
+              },
+              {
+                "height": 13,
+                "text": "Bomb",
+                "width": 45,
+                "x": 240,
+                "y": 197
+              },
+              {
+                "height": 13,
+                "text": "cooldown",
+                "width": 76,
+                "x": 289,
+                "y": 197
+              },
+              {
+                "height": 13,
+                "text": "reduced",
+                "width": 62,
+                "x": 370,
+                "y": 197
+              },
+              {
+                "height": 13,
+                "text": "from",
+                "width": 37,
+                "x": 437,
+                "y": 197
+              },
+              {
+                "height": 12,
+                "text": "24",
+                "width": 20,
+                "x": 479,
+                "y": 198
+              },
+              {
+                "height": 9,
+                "text": "sec",
+                "width": 25,
+                "x": 503,
+                "y": 201
+              },
+              {
+                "height": 12,
+                "text": "to",
+                "width": 16,
+                "x": 532,
+                "y": 198
+              },
+              {
+                "height": 12,
+                "text": "18",
+                "width": 16,
+                "x": 553,
+                "y": 198
+              },
+              {
+                "height": 9,
+                "text": "sec",
+                "width": 24,
+                "x": 574,
+                "y": 201
+              }
+            ],
+            "x": 58,
+            "y": 197
+          },
+          {
+            "bg_color": "#1e2436",
+            "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 499,
+              "x": 56,
+              "y": 269
+            },
+            "safe_bounds": {
+              "h": 190,
+              "w": 530,
+              "x": 54,
+              "y": 230
+            },
+            "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+            "text_color": "#e0e6ee",
+            "tight_bounds": {
+              "h": 18,
+              "w": 493,
+              "x": 59,
+              "y": 272
+            },
+            "width": 493,
+            "words": [
+              {
+                "height": 14,
+                "text": "Paladin:",
+                "width": 59,
+                "x": 59,
+                "y": 272
+              },
+              {
+                "height": 14,
+                "text": "Divine",
+                "width": 48,
+                "x": 124,
+                "y": 272
+              },
+              {
+                "height": 18,
+                "text": "Aegis",
+                "width": 43,
+                "x": 176,
+                "y": 272
+              },
+              {
+                "height": 14,
+                "text": "shield",
+                "width": 45,
+                "x": 223,
+                "y": 272
+              },
+              {
+                "height": 18,
+                "text": "absorption",
+                "width": 84,
+                "x": 273,
+                "y": 272
+              },
+              {
+                "height": 18,
+                "text": "scaling",
+                "width": 53,
+                "x": 362,
+                "y": 272
+              },
+              {
+                "height": 14,
+                "text": "increased",
+                "width": 73,
+                "x": 420,
+                "y": 272
+              },
+              {
+                "height": 17,
+                "text": "by",
+                "width": 19,
+                "x": 498,
+                "y": 273
+              },
+              {
+                "height": 12,
+                "text": "12%",
+                "width": 31,
+                "x": 521,
+                "y": 274
+              }
+            ],
+            "x": 59,
+            "y": 272
+          }
+        ],
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS Frost Mage: Glacial Spike base damage increased by 18% Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec Paladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
       "scene_two_column_article": {
         "durationMs": 231,
         "lines": [
@@ -6905,10 +11668,18 @@
         "success": true
       }
     },
-    "successCount": 8,
+    "successCount": 12,
     "tested": true,
-    "testedAt": "2026-11-11T19:46:30.706Z",
+    "testedAt": "2026-11-13T18:57:33.544Z",
     "testedInEnvironment": "user_pc_live",
-    "totalScenes": 8
+    "totalScenes": 12,
+    "warmLatencies": [
+      172,
+      129,
+      164,
+      147
+    ],
+    "warmP50Ms": 147,
+    "warmP95Ms": 172
   }
 }
