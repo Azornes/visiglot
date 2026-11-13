@@ -11,7 +11,7 @@ import {
 // Standalone lightweight pure metrics (zero circular dependency on benchmarkEngine)
 // ---------------------------------------------------------------------------
 
-function levenshtein(a: readonly string[], b: readonly string[]): number {
+export function levenshtein(a: readonly string[], b: readonly string[]): number {
   const m = a.length;
   const n = b.length;
   if (m === 0) return n;
@@ -97,12 +97,13 @@ export function calcRectOverflowPct(inner: Rect, outer: Rect): number {
 // 1. Scene Origins, Real-World Raster PNG Pack & Empty-Frame FP Pack
 // ---------------------------------------------------------------------------
 
-export type SceneOrigin = 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx' | 'scale_stress';
+export type SceneOrigin = 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx' | 'scale_stress' | 'diacritics_rtl';
 
 export interface CredibilityBlockSpec {
   id: string;
   sourceText: string;
   lang: string;
+  direction?: 'ltr' | 'rtl';
   tightBounds: Rect;
   safeBounds: Rect;
   fontSize: number;

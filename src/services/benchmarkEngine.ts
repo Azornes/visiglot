@@ -96,6 +96,45 @@ import {
   type BlindAbCandidateSample,
   type BlindAbPairChoice,
 } from './benchmarkAdvanced.ts';
+import {
+  HUD_BATCH_BENCHMARK_PACKS,
+  evaluateHudBatchTranslation,
+  DIACRITICS_RTL_OCR_SCENES,
+  evaluateDiacriticsAndRtlOcr,
+  DEGRADATION_SWEEP_STAGES,
+  evaluateDegradationSweep,
+  ASS_SRT_AUDIT_PACKS,
+  evaluateAssSrtDeepAudit,
+  GLOSSARY_COMPLIANCE_PACKS,
+  buildGlossaryPrompt,
+  evaluateGlossaryCompliance,
+  FUZZY_CACHE_SCENARIOS,
+  evaluateFuzzyCacheHitRate,
+  LAYOUT_SETTINGS_PRESETS,
+  evaluateLayoutSettingsAb,
+  buildMarkdownBenchmarkReport,
+  type HudBatchBlockItem,
+  type HudBatchPack,
+  type HudBatchBenchmarkResult,
+  type DiacriticsRtlOcrReport,
+  type DegradationSweepStageSpec,
+  type DegradationStageMeasurement,
+  type DegradationSweepReport,
+  type AssSrtAuditLineSpec,
+  type AssSrtAuditPack,
+  type AssSrtDeepAuditResult,
+  type GlossaryRuleSpec,
+  type GlossaryLineSpec,
+  type GlossaryCompliancePack,
+  type GlossaryComplianceResult,
+  type FuzzyCacheFrameSample,
+  type FuzzyCacheScenario,
+  type FuzzyCacheBenchmarkResult,
+  type LayoutSettingsVariant,
+  type LayoutSettingsAbSceneRef,
+  type LayoutSettingsVariantMetrics,
+  type LayoutSettingsAbReport,
+} from './benchmarkExtendedLabs.ts';
 
 export const BENCHMARK_SCHEMA_VERSION = '2026.11.v2';
 
@@ -181,6 +220,43 @@ export {
   type BlindEloStanding,
   type BlindAbCandidateSample,
   type BlindAbPairChoice,
+  HUD_BATCH_BENCHMARK_PACKS,
+  evaluateHudBatchTranslation,
+  DIACRITICS_RTL_OCR_SCENES,
+  evaluateDiacriticsAndRtlOcr,
+  DEGRADATION_SWEEP_STAGES,
+  evaluateDegradationSweep,
+  ASS_SRT_AUDIT_PACKS,
+  evaluateAssSrtDeepAudit,
+  GLOSSARY_COMPLIANCE_PACKS,
+  buildGlossaryPrompt,
+  evaluateGlossaryCompliance,
+  FUZZY_CACHE_SCENARIOS,
+  evaluateFuzzyCacheHitRate,
+  LAYOUT_SETTINGS_PRESETS,
+  evaluateLayoutSettingsAb,
+  buildMarkdownBenchmarkReport,
+  type HudBatchBlockItem,
+  type HudBatchPack,
+  type HudBatchBenchmarkResult,
+  type DiacriticsRtlOcrReport,
+  type DegradationSweepStageSpec,
+  type DegradationStageMeasurement,
+  type DegradationSweepReport,
+  type AssSrtAuditLineSpec,
+  type AssSrtAuditPack,
+  type AssSrtDeepAuditResult,
+  type GlossaryRuleSpec,
+  type GlossaryLineSpec,
+  type GlossaryCompliancePack,
+  type GlossaryComplianceResult,
+  type FuzzyCacheFrameSample,
+  type FuzzyCacheScenario,
+  type FuzzyCacheBenchmarkResult,
+  type LayoutSettingsVariant,
+  type LayoutSettingsAbSceneRef,
+  type LayoutSettingsVariantMetrics,
+  type LayoutSettingsAbReport,
 };
 
 // ---------------------------------------------------------------------------
@@ -440,6 +516,7 @@ export interface GroundTruthBlock {
   hasDropShadow?: boolean;
   shadowOffsetPx?: { dx: number; dy: number; blur: number };
   writingMode?: 'horizontal' | 'vertical-rl';
+  direction?: 'ltr' | 'rtl';
   rotationDeg?: number;
   readingOrderIndex?: number;
   /** Real measured translations produced by tested engines for this block */
@@ -705,6 +782,12 @@ export interface UserMeasuredBenchmarksStore {
   adversarialRuns?: Record<string, AdversarialSuiteSummary>;
   blindAbMatches?: BlindAbMatchRecord[];
   pixelInpaintReports?: Record<string, PersistedPixelInpaintReport>;
+  hudBatchRuns?: Record<string, HudBatchBenchmarkResult>;
+  diacriticOcrRuns?: Record<string, DiacriticsRtlOcrReport>;
+  degradationSweeps?: Record<string, DegradationSweepReport>;
+  assSrtAudits?: Record<string, AssSrtDeepAuditResult>;
+  glossaryRuns?: Record<string, GlossaryComplianceResult>;
+  fuzzyCacheReports?: Record<string, FuzzyCacheBenchmarkResult>;
   hardwareSnapshot?: HardwareTelemetryInfo | null;
 }
 
@@ -730,6 +813,12 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   adversarialRuns: {},
   blindAbMatches: [],
   pixelInpaintReports: {},
+  hudBatchRuns: {},
+  diacriticOcrRuns: {},
+  degradationSweeps: {},
+  assSrtAudits: {},
+  glossaryRuns: {},
+  fuzzyCacheReports: {},
   hardwareSnapshot: null,
 };
 
@@ -756,6 +845,12 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           adversarialRuns: parsed.adversarialRuns ?? {},
           blindAbMatches: Array.isArray(parsed.blindAbMatches) ? parsed.blindAbMatches : [],
           pixelInpaintReports: parsed.pixelInpaintReports ?? {},
+          hudBatchRuns: parsed.hudBatchRuns ?? {},
+          diacriticOcrRuns: parsed.diacriticOcrRuns ?? {},
+          degradationSweeps: parsed.degradationSweeps ?? {},
+          assSrtAudits: parsed.assSrtAudits ?? {},
+          glossaryRuns: parsed.glossaryRuns ?? {},
+          fuzzyCacheReports: parsed.fuzzyCacheReports ?? {},
           hardwareSnapshot: parsed.hardwareSnapshot ?? null,
         };
       }
@@ -829,6 +924,30 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
       pixelInpaintReports: {
         ...(inMemoryUserStore.pixelInpaintReports ?? {}),
         ...(parsed.pixelInpaintReports ?? {}),
+      },
+      hudBatchRuns: {
+        ...(inMemoryUserStore.hudBatchRuns ?? {}),
+        ...(parsed.hudBatchRuns ?? {}),
+      },
+      diacriticOcrRuns: {
+        ...(inMemoryUserStore.diacriticOcrRuns ?? {}),
+        ...(parsed.diacriticOcrRuns ?? {}),
+      },
+      degradationSweeps: {
+        ...(inMemoryUserStore.degradationSweeps ?? {}),
+        ...(parsed.degradationSweeps ?? {}),
+      },
+      assSrtAudits: {
+        ...(inMemoryUserStore.assSrtAudits ?? {}),
+        ...(parsed.assSrtAudits ?? {}),
+      },
+      glossaryRuns: {
+        ...(inMemoryUserStore.glossaryRuns ?? {}),
+        ...(parsed.glossaryRuns ?? {}),
+      },
+      fuzzyCacheReports: {
+        ...(inMemoryUserStore.fuzzyCacheReports ?? {}),
+        ...(parsed.fuzzyCacheReports ?? {}),
       },
       hardwareSnapshot: parsed.hardwareSnapshot ?? inMemoryUserStore.hardwareSnapshot ?? null,
     };
@@ -1024,6 +1143,12 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     adversarialRuns: { ...(inMemoryUserStore.adversarialRuns ?? {}) },
     blindAbMatches: [...(inMemoryUserStore.blindAbMatches ?? [])],
     pixelInpaintReports: { ...(inMemoryUserStore.pixelInpaintReports ?? {}) },
+    hudBatchRuns: { ...(inMemoryUserStore.hudBatchRuns ?? {}) },
+    diacriticOcrRuns: { ...(inMemoryUserStore.diacriticOcrRuns ?? {}) },
+    degradationSweeps: { ...(inMemoryUserStore.degradationSweeps ?? {}) },
+    assSrtAudits: { ...(inMemoryUserStore.assSrtAudits ?? {}) },
+    glossaryRuns: { ...(inMemoryUserStore.glossaryRuns ?? {}) },
+    fuzzyCacheReports: { ...(inMemoryUserStore.fuzzyCacheReports ?? {}) },
     hardwareSnapshot: inMemoryUserStore.hardwareSnapshot ?? null,
   };
 }
@@ -1189,6 +1314,48 @@ export function saveUserPixelInpaintReport(
   persistUserMeasuredBenchmarks();
   rebuildDynamicBenchmarkCatalogs();
   return true;
+}
+
+export function saveUserHudBatchResult(result: HudBatchBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.hudBatchRuns) inMemoryUserStore.hudBatchRuns = {};
+  inMemoryUserStore.hudBatchRuns[`${result.translatorId}::${result.packId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserDiacriticsRtlReport(report: DiacriticsRtlOcrReport): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.diacriticOcrRuns) inMemoryUserStore.diacriticOcrRuns = {};
+  inMemoryUserStore.diacriticOcrRuns[report.ocrEngineId] = report;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserDegradationSweep(report: DegradationSweepReport): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.degradationSweeps) inMemoryUserStore.degradationSweeps = {};
+  inMemoryUserStore.degradationSweeps[`${report.ocrEngineId}::${report.sceneId}`] = report;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserAssSrtAudit(result: AssSrtDeepAuditResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.assSrtAudits) inMemoryUserStore.assSrtAudits = {};
+  inMemoryUserStore.assSrtAudits[`${result.translatorId}::${result.packId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserGlossaryComplianceResult(result: GlossaryComplianceResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.glossaryRuns) inMemoryUserStore.glossaryRuns = {};
+  inMemoryUserStore.glossaryRuns[`${result.translatorId}::${result.packId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserFuzzyCacheReport(report: FuzzyCacheBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.fuzzyCacheReports) inMemoryUserStore.fuzzyCacheReports = {};
+  inMemoryUserStore.fuzzyCacheReports[report.scenarioId] = report;
+  persistUserMeasuredBenchmarks();
 }
 
 // ---------------------------------------------------------------------------
@@ -3064,6 +3231,7 @@ export const ALL_VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   ...(EMPTY_FRAME_BENCHMARK_SCENES as VisualBenchmarkScene[]),
   ...(TATEGAKI_SFX_BENCHMARK_SCENES as VisualBenchmarkScene[]),
   ...(SCALE_STRESS_BENCHMARK_SCENES as VisualBenchmarkScene[]),
+  ...(DIACRITICS_RTL_OCR_SCENES as VisualBenchmarkScene[]),
 ];
 
 // ---------------------------------------------------------------------------

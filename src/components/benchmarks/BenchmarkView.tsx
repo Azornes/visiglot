@@ -29,22 +29,30 @@ import {
   renderSceneSourceToBase64PngAsync,
   renderSceneCropToBase64Png,
   renderHudChurnFrameToBase64Png,
+  renderSceneDegradationStageToBase64Png,
   readImageBlobToBase64Png,
 } from '../../services/sceneCanvasRenderer';
 import { matchOcrLinesToBlocks } from '../../services/benchmarkMetrics';
 import {
   BENCHMARK_SCHEMA_VERSION,
+  BENCHMARK_USE_CASES,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
   REAL_WORLD_BENCHMARK_SCENES,
   EMPTY_FRAME_BENCHMARK_SCENES,
+  DIACRITICS_RTL_OCR_SCENES,
   ALL_VISUAL_BENCHMARK_SCENES,
   TRANSLATION_BENCHMARK_CORPUS,
   CROSS_LANG_TRANSLATION_SAMPLES,
   DICTIONARY_BENCHMARK_SAMPLES,
   HUD_CHURN_FRAME_COUNT,
   ADVERSARIAL_EDGE_CASES,
+  HUD_BATCH_BENCHMARK_PACKS,
+  DEGRADATION_SWEEP_STAGES,
+  ASS_SRT_AUDIT_PACKS,
+  GLOSSARY_COMPLIANCE_PACKS,
+  FUZZY_CACHE_SCENARIOS,
   evaluateOverlayAndGhosting,
   evaluateTranslationSample,
   getTopEnginesForUseCase,
@@ -81,6 +89,14 @@ import {
   compareBenchmarkSnapshotJson,
   computeEloStandings,
   pickBlindAbPair,
+  evaluateHudBatchTranslation,
+  evaluateDiacriticsAndRtlOcr,
+  evaluateDegradationSweep,
+  evaluateAssSrtDeepAudit,
+  buildGlossaryPrompt,
+  evaluateGlossaryCompliance,
+  evaluateFuzzyCacheHitRate,
+  buildMarkdownBenchmarkReport,
   saveUserSubtitleChunkBenchmark,
   saveUserNoisyOcrBenchmark,
   saveUserOcrStabilityReport,
@@ -95,6 +111,12 @@ import {
   clearUserBlindAbMatches,
   saveUserHardwareSnapshot,
   saveUserPixelInpaintReport,
+  saveUserHudBatchResult,
+  saveUserDiacriticsRtlReport,
+  saveUserDegradationSweep,
+  saveUserAssSrtAudit,
+  saveUserGlossaryComplianceResult,
+  saveUserFuzzyCacheReport,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -121,6 +143,12 @@ import {
   type BlindAbMatchRecord,
   type TranslationBenchmarkSample,
   type VisualBenchmarkScene,
+  type HudBatchBenchmarkResult,
+  type DiacriticsRtlOcrReport,
+  type DegradationSweepReport,
+  type AssSrtDeepAuditResult,
+  type GlossaryComplianceResult,
+  type FuzzyCacheBenchmarkResult,
 } from '../../services/benchmarkEngine';
 import { getSeriesColor } from './BenchmarkCharts';
 import type { InspectorLayerMode } from './OverlayInspectorCanvas';
@@ -351,6 +379,33 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [adversarialSuite, setAdversarialSuite] = useState<AdversarialSuiteSummary | null>(() => {
     const store = getMergedEmpiricalStore();
     return store.adversarialRuns?.['GoogleFree'] ?? null;
+  });
+  const [selectedHudBatchPackId, setSelectedHudBatchPackId] = useState<string>(
+    HUD_BATCH_BENCHMARK_PACKS[0].id
+  );
+  const [hudBatchResult, setHudBatchResult] = useState<HudBatchBenchmarkResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.hudBatchRuns ?? {})[0] ?? null;
+  });
+  const [diacriticsRtlReport, setDiacriticsRtlReport] = useState<DiacriticsRtlOcrReport | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.diacriticOcrRuns ?? {})[0] ?? null;
+  });
+  const [degradationSweepReport, setDegradationSweepReport] = useState<DegradationSweepReport | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.degradationSweeps ?? {})[0] ?? null;
+  });
+  const [assDeepAuditResult, setAssDeepAuditResult] = useState<AssSrtDeepAuditResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.assSrtAudits ?? {})[0] ?? null;
+  });
+  const [glossaryResult, setGlossaryResult] = useState<GlossaryComplianceResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.glossaryRuns ?? {})[0] ?? null;
+  });
+  const [fuzzyCacheReport, setFuzzyCacheReport] = useState<FuzzyCacheBenchmarkResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return store.fuzzyCacheReports?.[FUZZY_CACHE_SCENARIOS[0].id] ?? null;
   });
   const [baselineSnapshotJson, setBaselineSnapshotJson] = useState<string | null>(null);
   const [baselineSnapshotLabel, setBaselineSnapshotLabel] = useState<string>('Migawka Bazowa A');
@@ -2120,6 +2175,295 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     onShowToast?.('Zresetowano historię pojedynków A/B oraz ranking Elo (1500)', 'info');
   }, [onShowToast, syncEmpiricalStoreToSettings]);
 
+  const handleRunHudBatchTest = useCallback(
+    async (translatorId: string, packId: string) => {
+      const pack =
+        HUD_BATCH_BENCHMARK_PACKS.find((p) => p.id === packId) || HUD_BATCH_BENCHMARK_PACKS[0];
+      setTestingEngineId(translatorId);
+      setTestingProgressText(`Batch HUD (${translatorId} • ${pack.blocks.length} bloków)...`);
+      const prompt = pack.blocks.map((b) => `${b.index}. ${b.sourceText}`).join('\n');
+      const profile = TRANSLATOR_ENGINE_BENCHMARKS.find((tr) => tr.id === translatorId);
+      const singleAvgMs = profile?.warmP50Ms || profile?.avgLatencyMs || 280;
+      const t0 = performance.now();
+      try {
+        const rawResponse = await api.translateText(
+          prompt,
+          pack.sourceLang,
+          pack.targetLang,
+          translatorId
+        );
+        const batchDurationMs = Math.max(1, Math.round(performance.now() - t0));
+        const res = evaluateHudBatchTranslation({
+          pack,
+          translatorId,
+          rawResponse: rawResponse || '',
+          batchDurationMs,
+          singleBlockAvgMs: singleAvgMs,
+        });
+        saveUserHudBatchResult(res);
+        setHudBatchResult(res);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Batch HUD (${translatorId}): ${res.compositeScore}/100 • Integralność ${res.batchIntegrityPct}%`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd testu Batch HUD (${translatorId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunDiacriticsRtlTest = useCallback(
+    async (ocrId: string) => {
+      setTestingEngineId(ocrId);
+      setTestingProgressText(
+        `Diakrytyki EU & RTL (${ocrId}): testowanie ${DIACRITICS_RTL_OCR_SCENES.length} scen...`
+      );
+      try {
+        const sceneEvaluations = [];
+        for (const sc of DIACRITICS_RTL_OCR_SCENES) {
+          const png = renderSceneSourceToBase64Png(sc as VisualBenchmarkScene, { realismLevel });
+          const ocrLang = resolveSceneOcrLang(sc);
+          const res = await api.ocrImageStructured(png, ocrLang, ocrId);
+          const rawLines = (res.lines || []).map((l) => ({
+            text: l.text,
+            x: l.x,
+            y: l.y,
+            width: l.width,
+            height: l.height,
+          }));
+          sceneEvaluations.push({
+            blocks: sc.blocks,
+            recognizedLines: rawLines,
+            fallbackRecognizedText: res.recognized_text || '',
+          });
+        }
+        const report = evaluateDiacriticsAndRtlOcr({
+          ocrEngineId: ocrId,
+          sceneEvaluations,
+        });
+        saveUserDiacriticsRtlReport(report);
+        setDiacriticsRtlReport(report);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Diakrytyki/RTL (${ocrId}): EU ${report.diacriticAccuracyPct}% • Cyrylica/AR ${report.cyrillicArabicAccuracyPct}%`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd testu diakrytyków (${ocrId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, realismLevel, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunDegradationSweep = useCallback(
+    async (ocrId: string) => {
+      const scene =
+        VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') || selectedScene;
+      const ocrLang = resolveSceneOcrLang(scene);
+      setTestingEngineId(ocrId);
+      try {
+        const rawStages = [];
+        for (let i = 0; i < DEGRADATION_SWEEP_STAGES.length; i++) {
+          const stage = DEGRADATION_SWEEP_STAGES[i];
+          setTestingProgressText(
+            `Krzywa Degradacji (${ocrId}): etap ${i + 1}/${DEGRADATION_SWEEP_STAGES.length} — ${stage.label}...`
+          );
+          const png = await renderSceneDegradationStageToBase64Png(scene, stage);
+          const t0 = performance.now();
+          const res = await api.ocrImageStructured(png, ocrLang, ocrId);
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          rawStages.push({
+            stage,
+            durationMs,
+            lines: (res.lines || []).map((l) => ({
+              text: l.text,
+              x: l.x,
+              y: l.y,
+              width: l.width,
+              height: l.height,
+            })),
+            recognizedText: (res.recognized_text || '').trim(),
+          });
+        }
+        const report = evaluateDegradationSweep({
+          ocrEngineId: ocrId,
+          sceneId: scene.id,
+          blocks: scene.blocks,
+          rawStages,
+        });
+        saveUserDegradationSweep(report);
+        setDegradationSweepReport(report);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Degradacja (${ocrId}): Odporność ${report.resilienceScore100}/100 (${report.breakingPointLabel})`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd krzywej degradacji (${ocrId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, selectedScene, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunAssDeepAudit = useCallback(
+    async (translatorId: string) => {
+      const pack = ASS_SRT_AUDIT_PACKS[0];
+      setTestingEngineId(translatorId);
+      setTestingProgressText(`Deep Audit ASS + CPS (${translatorId})...`);
+      const prompt = pack.lines.map((l) => `${l.index}. ${l.sourceText}`).join('\n');
+      const t0 = performance.now();
+      try {
+        const rawResponse = await api.translateText(
+          prompt,
+          pack.sourceLang,
+          pack.targetLang,
+          translatorId
+        );
+        const durationMs = Math.max(1, Math.round(performance.now() - t0));
+        const res = evaluateAssSrtDeepAudit({
+          pack,
+          translatorId,
+          rawResponse: rawResponse || '',
+          durationMs,
+        });
+        saveUserAssSrtAudit(res);
+        setAssDeepAuditResult(res);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Deep Audit ASS (${translatorId}): ${res.compositeScore}/100 • CPS ≤20: ${res.cpsCompliancePct}%`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd audytu ASS (${translatorId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunGlossaryCompliance = useCallback(
+    async (translatorId: string) => {
+      const pack = GLOSSARY_COMPLIANCE_PACKS[0];
+      setTestingEngineId(translatorId);
+      setTestingProgressText(`Test Glosariusza RPG (${translatorId})...`);
+      const prompt = buildGlossaryPrompt(pack);
+      const t0 = performance.now();
+      try {
+        const rawResponse = await api.translateText(
+          prompt,
+          pack.sourceLang,
+          pack.targetLang,
+          translatorId
+        );
+        const durationMs = Math.max(1, Math.round(performance.now() - t0));
+        const res = evaluateGlossaryCompliance({
+          pack,
+          translatorId,
+          rawResponse: rawResponse || '',
+          durationMs,
+        });
+        saveUserGlossaryComplianceResult(res);
+        setGlossaryResult(res);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Glosariusz (${translatorId}): ${res.glossaryAdherencePct}% zgodności (${res.termsMatched}/${res.termsExpected})`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd testu glosariusza (${translatorId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunFuzzyCacheBenchmark = useCallback(() => {
+    const scenario = FUZZY_CACHE_SCENARIOS[0];
+    const report = evaluateFuzzyCacheHitRate(scenario);
+    saveUserFuzzyCacheReport(report);
+    setFuzzyCacheReport(report);
+    syncEmpiricalStoreToSettings();
+    soundEffects.playSuccessChime();
+    onShowToast?.(
+      `Fuzzy Cache + cleaner.rs: Exact ${report.exactCacheHitPct}% → Fuzzy ${report.cleanedFuzzyHitPct}% (zaoszczędzone ${report.apiCallsSavedPct}% API)`,
+      'success'
+    );
+  }, [onShowToast, syncEmpiricalStoreToSettings]);
+
+  const handleCopyMarkdownReport = useCallback(() => {
+    const useCaseMeta = BENCHMARK_USE_CASES.find((u) => u.id === selectedUseCaseId);
+    const useCaseTitle = useCaseMeta?.defaultTitle || selectedUseCaseId;
+    const topOcrs = OCR_ENGINE_BENCHMARKS.filter((o) => o.tested)
+      .slice()
+      .sort((a, b) => b.overallScore - a.overallScore)
+      .slice(0, 5)
+      .map((o) => ({
+        name: o.name,
+        overallScore: o.overallScore,
+        warmP50Ms: o.warmP50Ms || o.avgLatencyMs,
+        deviceBucket: o.deviceBucket,
+      }));
+    const topTranslators = TRANSLATOR_ENGINE_BENCHMARKS.filter((tr) => tr.tested)
+      .slice()
+      .sort((a, b) => b.overallScore - a.overallScore)
+      .slice(0, 5)
+      .map((tr) => ({
+        name: tr.name,
+        overallScore: tr.overallScore,
+        warmP50Ms: tr.warmP50Ms || tr.avgLatencyMs,
+        chrf: tr.scores.contextualQuality,
+      }));
+    const bestCombo = useCaseRanking.recommendedE2eCombo;
+    const md = buildMarkdownBenchmarkReport({
+      schemaVersion: BENCHMARK_SCHEMA_VERSION,
+      useCaseTitle,
+      hardwareLabel: `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'} wątków`,
+      topOcrs,
+      topTranslators,
+      e2eSummary: bestCombo
+        ? {
+            ocrName: bestCombo.ocrName,
+            translatorName: bestCombo.translatorName,
+            combinedScore: bestCombo.combinedScore,
+            estimatedWarmLatencyMs: bestCombo.estimatedWarmLatencyMs,
+          }
+        : null,
+    });
+    navigator.clipboard?.writeText(md).catch(() => {});
+    soundEffects.playSuccessChime();
+    onShowToast?.('Skopiowano kartę raportu Markdown (GitHub/Discord) do schowka!', 'success');
+  }, [hardwareInfo, onShowToast, selectedUseCaseId, useCaseRanking]);
+
   const missingSummary = useMemo<MissingBenchmarksSummary>(() => {
     void catalogRevision;
     const store = getMergedEmpiricalStore();
@@ -3327,6 +3671,31 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onVoteBlindAb={handleVoteBlindAb}
           onResetBlindAb={handleResetBlindAb}
           onNextBlindSeed={() => setBlindSeed((s) => s + 13)}
+          onCopyMarkdownReport={handleCopyMarkdownReport}
+          selectedHudBatchPackId={selectedHudBatchPackId}
+          onChangeSelectedHudBatchPackId={setSelectedHudBatchPackId}
+          hudBatchResult={hudBatchResult}
+          onRunHudBatchTest={(translatorId, packId) => {
+            void handleRunHudBatchTest(translatorId, packId);
+          }}
+          diacriticsRtlReport={diacriticsRtlReport}
+          onRunDiacriticsRtlTest={(ocrId) => {
+            void handleRunDiacriticsRtlTest(ocrId);
+          }}
+          degradationSweepReport={degradationSweepReport}
+          onRunDegradationSweep={(ocrId) => {
+            void handleRunDegradationSweep(ocrId);
+          }}
+          assDeepAuditResult={assDeepAuditResult}
+          onRunAssDeepAudit={(translatorId) => {
+            void handleRunAssDeepAudit(translatorId);
+          }}
+          glossaryResult={glossaryResult}
+          onRunGlossaryCompliance={(translatorId) => {
+            void handleRunGlossaryCompliance(translatorId);
+          }}
+          fuzzyCacheReport={fuzzyCacheReport}
+          onRunFuzzyCacheBenchmark={handleRunFuzzyCacheBenchmark}
           getScoreCellColor={getScoreCellColor}
         />
       )}

@@ -7,6 +7,8 @@ export interface RenderSceneOptions {
   realismLevel?: 'clean' | 'compressed_hud';
   /** Resolution / DPI scale factor (e.g. 0.75 for 720p tiny HUD, 1.0 native, 1.25 high-DPI) */
   scale?: number;
+  /** Optional Gaussian blur filter radius in pixels for OCR degradation testing */
+  blurPx?: number;
 }
 
 /**
@@ -167,9 +169,16 @@ export function renderSceneSourceToCanvas(
     ctx.restore();
   }
 
+  if (options?.blurPx && options.blurPx > 0 && 'filter' in ctx) {
+    ctx.filter = `blur(${options.blurPx}px)`;
+  }
+
   // 3. Draw UI containers & original ground-truth text blocks
   for (const gt of scene.blocks) {
     ctx.save();
+    if (gt.direction && 'direction' in ctx) {
+      ctx.direction = gt.direction;
+    }
 
     // Draw container background
     if (gt.blockKind === 'single_line_widget') {
@@ -285,6 +294,9 @@ export function renderSceneSourceToCanvas(
   }
 
   ctx.restore();
+  if ('filter' in ctx) {
+    ctx.filter = 'none';
+  }
 
   const noiseSeed = options?.noiseSeed ?? (isCompressedHud ? 42 : 0);
   if (noiseSeed > 0 || isCompressedHud) {
@@ -652,5 +664,55 @@ export async function readImageBlobToBase64Png(file: Blob): Promise<{
     width: canvas.width,
     height: canvas.height,
   };
+}
+
+/**
+ * Renders a scene at a specific degradation sweep stage (scale, blur, compressed HUD chrome,
+ * and optional lossy JPEG Q-factor roundtrip) and returns base64-encoded PNG for OCR testing.
+ */
+export async function renderSceneDegradationStageToBase64Png(
+  scene: VisualBenchmarkScene,
+  stage: {
+    scale: number;
+    realismLevel: 'clean' | 'compressed_hud';
+    blurPx?: number;
+    jpegQuality?: number;
+  }
+): Promise<string> {
+  if (typeof document === 'undefined') {
+    throw new Error('renderSceneDegradationStageToBase64Png requires a browser DOM environment');
+  }
+  const canvas = document.createElement('canvas');
+  await renderSceneSourceToCanvasAsync(canvas, scene, {
+    scale: stage.scale,
+    realismLevel: stage.realismLevel,
+    blurPx: stage.blurPx,
+  });
+
+  if (stage.jpegQuality && stage.jpegQuality > 0 && stage.jpegQuality < 1 && typeof Image !== 'undefined') {
+    const jpegDataUrl = canvas.toDataURL('image/jpeg', stage.jpegQuality);
+    const decoded = await new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = jpegDataUrl;
+    });
+    if (decoded) {
+      const roundtrip = document.createElement('canvas');
+      roundtrip.width = canvas.width;
+      roundtrip.height = canvas.height;
+      const rctx = roundtrip.getContext('2d');
+      if (rctx) {
+        rctx.drawImage(decoded, 0, 0, roundtrip.width, roundtrip.height);
+        const pngUrl = roundtrip.toDataURL('image/png');
+        const idx = pngUrl.indexOf(',');
+        return idx >= 0 ? pngUrl.slice(idx + 1) : pngUrl;
+      }
+    }
+  }
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
 }
 
