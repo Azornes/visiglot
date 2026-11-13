@@ -2300,6 +2300,1732 @@
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 8
   },
+  "pp_ocrv6:medium": {
+    "avgLatencyMs": 484,
+    "errorReason": null,
+    "id": "pp_ocrv6:medium",
+    "p95LatencyMs": 1694,
+    "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 329,
+        "lines": [
+          {
+            "height": 27,
+            "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+            "width": 428,
+            "words": [
+              {
+                "height": 27,
+                "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+                "width": 428,
+                "x": 166,
+                "y": 65
+              }
+            ],
+            "x": 166,
+            "y": 65
+          },
+          {
+            "height": 21,
+            "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "width": 360,
+            "words": [
+              {
+                "height": 21,
+                "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+                "width": 360,
+                "x": 201,
+                "y": 142
+              }
+            ],
+            "x": 201,
+            "y": 142
+          },
+          {
+            "height": 21,
+            "text": "3,850 GOLD COINS",
+            "width": 166,
+            "words": [
+              {
+                "height": 21,
+                "text": "3,850 GOLD COINS",
+                "width": 166,
+                "x": 297,
+                "y": 215
+              }
+            ],
+            "x": 297,
+            "y": 215
+          },
+          {
+            "height": 18,
+            "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+            "width": 281,
+            "words": [
+              {
+                "height": 18,
+                "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+                "width": 281,
+                "x": 240,
+                "y": 308
+              }
+            ],
+            "x": 240,
+            "y": 308
+          }
+        ],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E]\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS\nHOLD [ALT] TO COMPARE ITEM STATS",
+        "success": true
+      },
+      "scene_code_editor_docs": {
+        "durationMs": 250,
+        "lines": [
+          {
+            "height": 22,
+            "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+            "width": 520,
+            "words": [
+              {
+                "height": 22,
+                "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+                "width": 520,
+                "x": 73,
+                "y": 56
+              }
+            ],
+            "x": 73,
+            "y": 56
+          },
+          {
+            "height": 20,
+            "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+            "width": 475,
+            "words": [
+              {
+                "height": 20,
+                "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+                "width": 475,
+                "x": 72,
+                "y": 153
+              }
+            ],
+            "x": 72,
+            "y": 153
+          },
+          {
+            "height": 22,
+            "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+            "width": 526,
+            "words": [
+              {
+                "height": 22,
+                "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+                "width": 526,
+                "x": 73,
+                "y": 273
+              }
+            ],
+            "x": 73,
+            "y": 273
+          }
+        ],
+        "recognizedText": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent\n# Warning: Do not merge standalone YAML keys ending with a colon\nBuild succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 824,
+        "lines": [
+          {
+            "height": 18,
+            "text": "Search plugins & models...",
+            "width": 183,
+            "words": [
+              {
+                "height": 18,
+                "text": "Search plugins & models...",
+                "width": 183,
+                "x": 61,
+                "y": 38
+              }
+            ],
+            "x": 61,
+            "y": 38
+          },
+          {
+            "height": 20,
+            "text": "Filter: All Categories",
+            "width": 149,
+            "words": [
+              {
+                "height": 20,
+                "text": "Filter: All Categories",
+                "width": 149,
+                "x": 330,
+                "y": 37
+              }
+            ],
+            "x": 330,
+            "y": 37
+          },
+          {
+            "height": 20,
+            "text": "Export Report",
+            "width": 106,
+            "words": [
+              {
+                "height": 20,
+                "text": "Export Report",
+                "width": 106,
+                "x": 566,
+                "y": 37
+              }
+            ],
+            "x": 566,
+            "y": 37
+          },
+          {
+            "height": 66,
+            "text": "Hardware Acceleration (CUDA / DirectML) Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+            "width": 703,
+            "words": [
+              {
+                "height": 20,
+                "text": "Hardware Acceleration (CUDA / DirectML)",
+                "width": 360,
+                "x": 56,
+                "y": 118
+              },
+              {
+                "height": 21,
+                "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+                "width": 703,
+                "x": 56,
+                "y": 163
+              }
+            ],
+            "x": 56,
+            "y": 118
+          },
+          {
+            "height": 67,
+            "text": "Per-Letter Stroke Inpainting Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+            "width": 704,
+            "words": [
+              {
+                "height": 24,
+                "text": "Per-Letter Stroke Inpainting",
+                "width": 241,
+                "x": 55,
+                "y": 264
+              },
+              {
+                "height": 19,
+                "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+                "width": 703,
+                "x": 56,
+                "y": 312
+              }
+            ],
+            "x": 55,
+            "y": 264
+          }
+        ],
+        "recognizedText": "Search plugins & models..\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 409,
+        "lines": [
+          {
+            "height": 17,
+            "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "width": 492,
+            "words": [
+              {
+                "height": 17,
+                "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+                "width": 492,
+                "x": 52,
+                "y": 47
+              }
+            ],
+            "x": 52,
+            "y": 47
+          },
+          {
+            "height": 24,
+            "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+            "width": 606,
+            "words": [
+              {
+                "height": 24,
+                "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+                "width": 606,
+                "x": 50,
+                "y": 128
+              }
+            ],
+            "x": 50,
+            "y": 128
+          },
+          {
+            "height": 19,
+            "text": "PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+            "width": 370,
+            "words": [
+              {
+                "height": 19,
+                "text": "PULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+                "width": 370,
+                "x": 327,
+                "y": 332
+              }
+            ],
+            "x": 327,
+            "y": 332
+          }
+        ],
+        "recognizedText": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON\nOverwatch HQ: Hostile armor spotted near the northern bridge — take cover!\nPULSE RIFLE MK-IV • 28 / 120 • BURST FIRE",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 1694,
+        "lines": [
+          {
+            "height": 40,
+            "text": "CHRONICLES OF AETHERIA",
+            "width": 542,
+            "words": [
+              {
+                "height": 40,
+                "text": "CHRONICLES OF AETHERIA",
+                "width": 542,
+                "x": 109,
+                "y": 43
+              }
+            ],
+            "x": 109,
+            "y": 43
+          },
+          {
+            "height": 20,
+            "text": "CONTINUE CAMPAIGN",
+            "width": 221,
+            "words": [
+              {
+                "height": 20,
+                "text": "CONTINUE CAMPAIGN",
+                "width": 221,
+                "x": 270,
+                "y": 143
+              }
+            ],
+            "x": 270,
+            "y": 143
+          },
+          {
+            "height": 20,
+            "text": "WISHLIST ON STEAM STORE",
+            "width": 273,
+            "words": [
+              {
+                "height": 20,
+                "text": "WISHLIST ON STEAM STORE",
+                "width": 273,
+                "x": 244,
+                "y": 205
+              }
+            ],
+            "x": 244,
+            "y": 205
+          },
+          {
+            "height": 22,
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "width": 295,
+            "words": [
+              {
+                "height": 22,
+                "text": "GRAPHICS & AUDIO SETTINGS",
+                "width": 295,
+                "x": 233,
+                "y": 266
+              }
+            ],
+            "x": 233,
+            "y": 266
+          },
+          {
+            "height": 22,
+            "text": "EXIT TO DESKTOP",
+            "width": 173,
+            "words": [
+              {
+                "height": 22,
+                "text": "EXIT TO DESKTOP",
+                "width": 173,
+                "x": 295,
+                "y": 328
+              }
+            ],
+            "x": 295,
+            "y": 328
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 356,
+        "lines": [
+          {
+            "height": 25,
+            "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+            "width": 634,
+            "words": [
+              {
+                "height": 25,
+                "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+                "width": 634,
+                "x": 65,
+                "y": 59
+              }
+            ],
+            "x": 65,
+            "y": 59
+          },
+          {
+            "height": 23,
+            "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+            "width": 650,
+            "words": [
+              {
+                "height": 23,
+                "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+                "width": 650,
+                "x": 109,
+                "y": 160
+              }
+            ],
+            "x": 109,
+            "y": 160
+          },
+          {
+            "height": 17,
+            "text": "Telemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+            "width": 526,
+            "words": [
+              {
+                "height": 17,
+                "text": "Telemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+                "width": 526,
+                "x": 109,
+                "y": 283
+              }
+            ],
+            "x": 109,
+            "y": 283
+          }
+        ],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY\nSubtle gray typography over a textured slate gradient challenges traditional thresholding\nTelemetry Diagnostics: Frame 14,920 - Exposure 0.42 EV - Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 305,
+        "lines": [
+          {
+            "height": 20,
+            "text": "AWAKEN: CELESTIAL REA",
+            "width": 269,
+            "words": [
+              {
+                "height": 20,
+                "text": "AWAKEN: CELESTIAL REA",
+                "width": 269,
+                "x": 244,
+                "y": 68
+              }
+            ],
+            "x": 244,
+            "y": 68
+          },
+          {
+            "height": 22,
+            "text": "この霊圧は伝説の「虚空の剣聖」なのか！?",
+            "width": 357,
+            "words": [
+              {
+                "height": 22,
+                "text": "この霊圧は伝説の「虚空の剣聖」なのか！?",
+                "width": 357,
+                "x": 17,
+                "y": 127
+              }
+            ],
+            "x": 17,
+            "y": 127
+          },
+          {
+            "height": 22,
+            "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行突",
+            "width": 391,
+            "words": [
+              {
+                "height": 22,
+                "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行突",
+                "width": 391,
+                "x": 368,
+                "y": 153
+              }
+            ],
+            "x": 368,
+            "y": 153
+          },
+          {
+            "height": 19,
+            "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+            "width": 606,
+            "words": [
+              {
+                "height": 19,
+                "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+                "width": 606,
+                "x": 77,
+                "y": 329
+              }
+            ],
+            "x": 77,
+            "y": 329
+          }
+        ],
+        "recognizedText": "AWAKEN: CELESTIAL REA\nこの霊圧は伝説の「虚空の剣聖」なのか！?\n他的丹田已经彻底碎裂，居然还能在雷劫中强行突\nCHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+        "success": true
+      },
+      "scene_manhwa_system_window": {
+        "durationMs": 364,
+        "lines": [
+          {
+            "height": 20,
+            "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "width": 451,
+            "words": [
+              {
+                "height": 20,
+                "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+                "width": 451,
+                "x": 155,
+                "y": 56
+              }
+            ],
+            "x": 155,
+            "y": 56
+          },
+          {
+            "height": 23,
+            "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+            "width": 544,
+            "words": [
+              {
+                "height": 23,
+                "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+                "width": 544,
+                "x": 108,
+                "y": 138
+              }
+            ],
+            "x": 108,
+            "y": 138
+          },
+          {
+            "height": 20,
+            "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "width": 619,
+            "words": [
+              {
+                "height": 20,
+                "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+                "width": 619,
+                "x": 71,
+                "y": 217
+              }
+            ],
+            "x": 71,
+            "y": 217
+          },
+          {
+            "height": 20,
+            "text": "ACCEPT QUEST",
+            "width": 133,
+            "words": [
+              {
+                "height": 20,
+                "text": "ACCEPT QUEST",
+                "width": 133,
+                "x": 199,
+                "y": 314
+              }
+            ],
+            "x": 199,
+            "y": 314
+          },
+          {
+            "height": 19,
+            "text": "DECLINE",
+            "width": 78,
+            "words": [
+              {
+                "height": 19,
+                "text": "DECLINE",
+                "width": 78,
+                "x": 460,
+                "y": 314
+              }
+            ],
+            "x": 460,
+            "y": 314
+          }
+        ],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nObjective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.\nACCEPT QUEST\nDECLINE",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 359,
+        "lines": [
+          {
+            "height": 20,
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "width": 433,
+            "words": [
+              {
+                "height": 20,
+                "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+                "width": 433,
+                "x": 164,
+                "y": 40
+              }
+            ],
+            "x": 164,
+            "y": 40
+          },
+          {
+            "height": 19,
+            "text": "Mythic Two-Handed Greatsword • Item Level 485",
+            "width": 317,
+            "words": [
+              {
+                "height": 19,
+                "text": "Mythic Two-Handed Greatsword • Item Level 485",
+                "width": 317,
+                "x": 188,
+                "y": 77
+              }
+            ],
+            "x": 188,
+            "y": 77
+          },
+          {
+            "height": 19,
+            "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+            "width": 353,
+            "words": [
+              {
+                "height": 19,
+                "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+                "width": 353,
+                "x": 188,
+                "y": 122
+              }
+            ],
+            "x": 188,
+            "y": 122
+          },
+          {
+            "height": 21,
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "width": 360,
+            "words": [
+              {
+                "height": 21,
+                "text": "+24.5% Critical Strike Chance against Frozen Targets",
+                "width": 360,
+                "x": 188,
+                "y": 157
+              }
+            ],
+            "x": 188,
+            "y": 157
+          },
+          {
+            "height": 17,
+            "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+            "width": 426,
+            "words": [
+              {
+                "height": 17,
+                "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+                "width": 426,
+                "x": 188,
+                "y": 206
+              }
+            ],
+            "x": 188,
+            "y": 206
+          },
+          {
+            "height": 18,
+            "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+            "width": 571,
+            "words": [
+              {
+                "height": 18,
+                "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+                "width": 571,
+                "x": 188,
+                "y": 289
+              }
+            ],
+            "x": 188,
+            "y": 289
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+        "success": true
+      },
+      "scene_table_patch_notes": {
+        "durationMs": 403,
+        "lines": [
+          {
+            "height": 22,
+            "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+            "width": 454,
+            "words": [
+              {
+                "height": 22,
+                "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+                "width": 454,
+                "x": 56,
+                "y": 42
+              }
+            ],
+            "x": 56,
+            "y": 42
+          },
+          {
+            "height": 24,
+            "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+            "width": 443,
+            "words": [
+              {
+                "height": 24,
+                "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+                "width": 443,
+                "x": 55,
+                "y": 117
+              }
+            ],
+            "x": 55,
+            "y": 117
+          },
+          {
+            "height": 24,
+            "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+            "width": 548,
+            "words": [
+              {
+                "height": 24,
+                "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+                "width": 548,
+                "x": 55,
+                "y": 193
+              }
+            ],
+            "x": 55,
+            "y": 193
+          },
+          {
+            "height": 25,
+            "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+            "width": 502,
+            "words": [
+              {
+                "height": 25,
+                "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+                "width": 502,
+                "x": 54,
+                "y": 268
+              }
+            ],
+            "x": 54,
+            "y": 268
+          }
+        ],
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 271,
+        "lines": [
+          {
+            "height": 22,
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "width": 611,
+            "words": [
+              {
+                "height": 22,
+                "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+                "width": 611,
+                "x": 53,
+                "y": 37
+              }
+            ],
+            "x": 53,
+            "y": 37
+          },
+          {
+            "height": 19,
+            "text": "Multi-line paragraphs must strictly preserve the origWmadrreadtigkalymastiidthetethaa trardsabedereoter",
+            "width": 707,
+            "words": [
+              {
+                "height": 19,
+                "text": "Multi-line paragraphs must strictly preserve the origWmadrreadtigkalymastiidthetethaa trardsabedereoter",
+                "width": 707,
+                "x": 52,
+                "y": 144
+              }
+            ],
+            "x": 52,
+            "y": 144
+          },
+          {
+            "height": 19,
+            "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+            "width": 580,
+            "words": [
+              {
+                "height": 19,
+                "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+                "width": 580,
+                "x": 51,
+                "y": 319
+              }
+            ],
+            "x": 51,
+            "y": 319
+          }
+        ],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve the origWmadrreadtigkalymastiidthetethaa trardsabedereoter\nTable 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to 0px.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 238,
+        "lines": [
+          {
+            "height": 25,
+            "text": "Archmage Seraphina",
+            "width": 192,
+            "words": [
+              {
+                "height": 25,
+                "text": "Archmage Seraphina",
+                "width": 192,
+                "x": 71,
+                "y": 241
+              }
+            ],
+            "x": 71,
+            "y": 241
+          },
+          {
+            "height": 25,
+            "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadel will coll",
+            "width": 684,
+            "words": [
+              {
+                "height": 25,
+                "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadel will coll",
+                "width": 684,
+                "x": 75,
+                "y": 310
+              }
+            ],
+            "x": 75,
+            "y": 310
+          }
+        ],
+        "recognizedText": "Archmage Seraphina\n\"Wait! If you break the seal on the obsidian altar now, the entire citadel will co",
+        "success": true
+      }
+    },
+    "successCount": 12,
+    "tested": true,
+    "testedAt": "2026-11-13T17:49:48.571Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 12
+  },
+  "pp_ocrv6:tiny": {
+    "avgLatencyMs": 2565,
+    "errorReason": null,
+    "id": "pp_ocrv6:tiny",
+    "p95LatencyMs": 27431,
+    "scenes": {
+      "scene_arpg_loot_drops": {
+        "durationMs": 306,
+        "lines": [
+          {
+            "height": 24,
+            "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+            "width": 426,
+            "words": [
+              {
+                "height": 24,
+                "text": "LEGENDARY: FROSTBOURNE GREATSWORD [E]",
+                "width": 426,
+                "x": 167,
+                "y": 67
+              }
+            ],
+            "x": 167,
+            "y": 67
+          },
+          {
+            "height": 20,
+            "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+            "width": 359,
+            "words": [
+              {
+                "height": 20,
+                "text": "MYTHIC: AMULET OF THE FALLEN STAR",
+                "width": 359,
+                "x": 201,
+                "y": 143
+              }
+            ],
+            "x": 201,
+            "y": 143
+          },
+          {
+            "height": 22,
+            "text": "3,850 GOLD COINS",
+            "width": 165,
+            "words": [
+              {
+                "height": 22,
+                "text": "3,850 GOLD COINS",
+                "width": 165,
+                "x": 297,
+                "y": 214
+              }
+            ],
+            "x": 297,
+            "y": 214
+          },
+          {
+            "height": 20,
+            "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+            "width": 282,
+            "words": [
+              {
+                "height": 20,
+                "text": "HOLD [ALT] TO COMPARE ITEM STATS",
+                "width": 282,
+                "x": 239,
+                "y": 307
+              }
+            ],
+            "x": 239,
+            "y": 307
+          }
+        ],
+        "recognizedText": "LEGENDARY: FROSTBOURNE GREATSWORD [E]\nMYTHIC: AMULET OF THE FALLEN STAR\n3,850 GOLD COINS\nHOLD [ALT] TO COMPARE ITEM STATS",
+        "success": true
+      },
+      "scene_code_editor_docs": {
+        "durationMs": 231,
+        "lines": [
+          {
+            "height": 20,
+            "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+            "width": 515,
+            "words": [
+              {
+                "height": 20,
+                "text": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent",
+                "width": 515,
+                "x": 77,
+                "y": 56
+              }
+            ],
+            "x": 77,
+            "y": 56
+          },
+          {
+            "height": 19,
+            "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+            "width": 474,
+            "words": [
+              {
+                "height": 19,
+                "text": "# Warning: Do not merge standalone YAML keys ending with a colon",
+                "width": 474,
+                "x": 73,
+                "y": 152
+              }
+            ],
+            "x": 73,
+            "y": 152
+          },
+          {
+            "height": 22,
+            "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+            "width": 525,
+            "words": [
+              {
+                "height": 22,
+                "text": "Build succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+                "width": 525,
+                "x": 74,
+                "y": 272
+              }
+            ],
+            "x": 74,
+            "y": 272
+          }
+        ],
+        "recognizedText": "// Verify that per-letter stroke mask keeps hollow glyph centers transparent\n# Warning: Do not merge standalone YAML keys ending with a colon\nBuild succeeded in 825ms — 0 warnings, 0 errors across 141 modules",
+        "success": true
+      },
+      "scene_dark_saas_toolbar": {
+        "durationMs": 442,
+        "lines": [
+          {
+            "height": 19,
+            "text": "Search plugins & models.",
+            "width": 179,
+            "words": [
+              {
+                "height": 19,
+                "text": "Search plugins & models.",
+                "width": 179,
+                "x": 62,
+                "y": 37
+              }
+            ],
+            "x": 62,
+            "y": 37
+          },
+          {
+            "height": 17,
+            "text": "Filter: All Categories",
+            "width": 148,
+            "words": [
+              {
+                "height": 17,
+                "text": "Filter: All Categories",
+                "width": 148,
+                "x": 330,
+                "y": 38
+              }
+            ],
+            "x": 330,
+            "y": 38
+          },
+          {
+            "height": 18,
+            "text": "Export Report",
+            "width": 105,
+            "words": [
+              {
+                "height": 18,
+                "text": "Export Report",
+                "width": 105,
+                "x": 566,
+                "y": 38
+              }
+            ],
+            "x": 566,
+            "y": 38
+          },
+          {
+            "height": 67,
+            "text": "Hardware Acceleration (CUDA/ DirectML) Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+            "width": 702,
+            "words": [
+              {
+                "height": 21,
+                "text": "Hardware Acceleration (CUDA/ DirectML)",
+                "width": 360,
+                "x": 56,
+                "y": 117
+              },
+              {
+                "height": 22,
+                "text": "Executes neural OCR and local ONNX translation models directly on your graphics card to keep latency",
+                "width": 702,
+                "x": 56,
+                "y": 162
+              }
+            ],
+            "x": 56,
+            "y": 117
+          },
+          {
+            "height": 68,
+            "text": "Per-Letter Stroke Inpainting Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+            "width": 704,
+            "words": [
+              {
+                "height": 26,
+                "text": "Per-Letter Stroke Inpainting",
+                "width": 241,
+                "x": 55,
+                "y": 263
+              },
+              {
+                "height": 20,
+                "text": "Replaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+                "width": 703,
+                "x": 56,
+                "y": 311
+              }
+            ],
+            "x": 55,
+            "y": 263
+          }
+        ],
+        "recognizedText": "Search plugins & models.\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA/ DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_fps_tactical_hud": {
+        "durationMs": 286,
+        "lines": [
+          {
+            "height": 21,
+            "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+            "width": 492,
+            "words": [
+              {
+                "height": 21,
+                "text": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON",
+                "width": 492,
+                "x": 53,
+                "y": 45
+              }
+            ],
+            "x": 53,
+            "y": 45
+          },
+          {
+            "height": 23,
+            "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+            "width": 605,
+            "words": [
+              {
+                "height": 23,
+                "text": "Overwatch HQ: Hostile armor spotted near the northern bridge — take cover!",
+                "width": 605,
+                "x": 51,
+                "y": 128
+              }
+            ],
+            "x": 51,
+            "y": 128
+          },
+          {
+            "height": 19,
+            "text": "PULSE RIFLE MK-IV· 28/120· BURST FIRE",
+            "width": 369,
+            "words": [
+              {
+                "height": 19,
+                "text": "PULSE RIFLE MK-IV· 28/120· BURST FIRE",
+                "width": 369,
+                "x": 327,
+                "y": 332
+              }
+            ],
+            "x": 327,
+            "y": 332
+          }
+        ],
+        "recognizedText": "CURRENT OBJECTIVE: SECURE THE EXTRACTION BEACON\nOverwatch HQ: Hostile armor spotted near the northern bridge — take cover!\nPULSE RIFLE MK-IV· 28/120· BURST FIRE",
+        "success": true
+      },
+      "scene_game_main_menu": {
+        "durationMs": 27431,
+        "lines": [
+          {
+            "height": 41,
+            "text": "CHRONICLES OF AETHERIA",
+            "width": 540,
+            "words": [
+              {
+                "height": 41,
+                "text": "CHRONICLES OF AETHERIA",
+                "width": 540,
+                "x": 111,
+                "y": 42
+              }
+            ],
+            "x": 111,
+            "y": 42
+          },
+          {
+            "height": 21,
+            "text": "CONTINUE CAMPAIGN",
+            "width": 219,
+            "words": [
+              {
+                "height": 21,
+                "text": "CONTINUE CAMPAIGN",
+                "width": 219,
+                "x": 271,
+                "y": 143
+              }
+            ],
+            "x": 271,
+            "y": 143
+          },
+          {
+            "height": 21,
+            "text": "WISHLIST ON STEAM STORE",
+            "width": 273,
+            "words": [
+              {
+                "height": 21,
+                "text": "WISHLIST ON STEAM STORE",
+                "width": 273,
+                "x": 244,
+                "y": 205
+              }
+            ],
+            "x": 244,
+            "y": 205
+          },
+          {
+            "height": 22,
+            "text": "GRAPHICS & AUDIO SETTINGS",
+            "width": 294,
+            "words": [
+              {
+                "height": 22,
+                "text": "GRAPHICS & AUDIO SETTINGS",
+                "width": 294,
+                "x": 233,
+                "y": 266
+              }
+            ],
+            "x": 233,
+            "y": 266
+          },
+          {
+            "height": 21,
+            "text": "EXIT TO DESKTOP",
+            "width": 171,
+            "words": [
+              {
+                "height": 21,
+                "text": "EXIT TO DESKTOP",
+                "width": 171,
+                "x": 295,
+                "y": 329
+              }
+            ],
+            "x": 295,
+            "y": 329
+          }
+        ],
+        "recognizedText": "CHRONICLES OF AETHERIA\nCONTINUE CAMPAIGN\nWISHLIST ON STEAM STORE\nGRAPHICS & AUDIO SETTINGS\nEXIT TO DESKTOP",
+        "success": true
+      },
+      "scene_low_contrast_stress": {
+        "durationMs": 371,
+        "lines": [
+          {
+            "height": 28,
+            "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+            "width": 633,
+            "words": [
+              {
+                "height": 28,
+                "text": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY",
+                "width": 633,
+                "x": 65,
+                "y": 57
+              }
+            ],
+            "x": 65,
+            "y": 57
+          },
+          {
+            "height": 25,
+            "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+            "width": 651,
+            "words": [
+              {
+                "height": 25,
+                "text": "Subtle gray typography over a textured slate gradient challenges traditional thresholding",
+                "width": 651,
+                "x": 108,
+                "y": 159
+              }
+            ],
+            "x": 108,
+            "y": 159
+          },
+          {
+            "height": 18,
+            "text": "Telemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+            "width": 525,
+            "words": [
+              {
+                "height": 18,
+                "text": "Telemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+                "width": 525,
+                "x": 109,
+                "y": 282
+              }
+            ],
+            "x": 109,
+            "y": 282
+          }
+        ],
+        "recognizedText": "LOW-CONTRAST ATMOSPHERIC FOG & GRADIENT OVERLAY\nSubtle gray typography over a textured slate gradient challenges traditional thresholding\nTelemetry Diagnostics: Frame 14,920 • Exposure 0.42 EV • Shader Cache Warm (11px Micro Font)",
+        "success": true
+      },
+      "scene_manga_bubbles": {
+        "durationMs": 336,
+        "lines": [
+          {
+            "height": 23,
+            "text": "AWAKEN: CELESTIAL REA",
+            "width": 265,
+            "words": [
+              {
+                "height": 23,
+                "text": "AWAKEN: CELESTIAL REA",
+                "width": 265,
+                "x": 245,
+                "y": 66
+              }
+            ],
+            "x": 245,
+            "y": 66
+          },
+          {
+            "height": 25,
+            "text": "..二D畫压云说①「虚空0劍聖」本办!？",
+            "width": 376,
+            "words": [
+              {
+                "height": 25,
+                "text": "..二D畫压云说①「虚空0劍聖」本办!？",
+                "width": 376,
+                "x": 2,
+                "y": 126
+              }
+            ],
+            "x": 2,
+            "y": 126
+          },
+          {
+            "height": 23,
+            "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行实",
+            "width": 392,
+            "words": [
+              {
+                "height": 23,
+                "text": "他的丹田已经彻底碎裂，居然还能在雷劫中强行实",
+                "width": 392,
+                "x": 367,
+                "y": 152
+              }
+            ],
+            "x": 367,
+            "y": 152
+          },
+          {
+            "height": 24,
+            "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+            "width": 606,
+            "words": [
+              {
+                "height": 24,
+                "text": "CHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+                "width": 606,
+                "x": 79,
+                "y": 326
+              }
+            ],
+            "x": 79,
+            "y": 326
+          }
+        ],
+        "recognizedText": "AWAKEN: CELESTIAL REA\n..二D畫压云说①「虚空0劍聖」本办!？\n他的丹田已经彻底碎裂，居然还能在雷劫中强行实\nCHAPTER 142: THE FORBIDDEN TECHNIQUE OF THE NINE SUNS",
+        "success": true
+      },
+      "scene_manhwa_system_window": {
+        "durationMs": 274,
+        "lines": [
+          {
+            "height": 22,
+            "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+            "width": 450,
+            "words": [
+              {
+                "height": 22,
+                "text": "URGENT QUEST: SURVIVAL OF THE WEAKEST",
+                "width": 450,
+                "x": 155,
+                "y": 54
+              }
+            ],
+            "x": 155,
+            "y": 54
+          },
+          {
+            "height": 24,
+            "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+            "width": 544,
+            "words": [
+              {
+                "height": 24,
+                "text": "Objective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)",
+                "width": 544,
+                "x": 108,
+                "y": 137
+              }
+            ],
+            "x": 108,
+            "y": 137
+          },
+          {
+            "height": 23,
+            "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+            "width": 621,
+            "words": [
+              {
+                "height": 23,
+                "text": "Warning: Failure to complete the quest will trigger teleportation to the Penalty Zone.",
+                "width": 621,
+                "x": 69,
+                "y": 215
+              }
+            ],
+            "x": 69,
+            "y": 215
+          },
+          {
+            "height": 20,
+            "text": "ACCEPT QUEST",
+            "width": 131,
+            "words": [
+              {
+                "height": 20,
+                "text": "ACCEPT QUEST",
+                "width": 131,
+                "x": 200,
+                "y": 314
+              }
+            ],
+            "x": 200,
+            "y": 314
+          },
+          {
+            "height": 21,
+            "text": "DECLINE",
+            "width": 78,
+            "words": [
+              {
+                "height": 21,
+                "text": "DECLINE",
+                "width": 78,
+                "x": 460,
+                "y": 313
+              }
+            ],
+            "x": 460,
+            "y": 313
+          }
+        ],
+        "recognizedText": "URGENT QUEST: SURVIVAL OF THE WEAKEST\nObjective: Defeat 10 Iron-Fanged Wolves in the Dungeon (7/10)\nWarning: Failure to complete the quest will trigger teleportation to the Penalty Zone.\nACCEPT QUEST\nDECLINE",
+        "success": true
+      },
+      "scene_rpg_item_tooltip": {
+        "durationMs": 319,
+        "lines": [
+          {
+            "height": 23,
+            "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+            "width": 433,
+            "words": [
+              {
+                "height": 23,
+                "text": "ASTRAL BLADE OF THE FALLEN VALKYRIE",
+                "width": 433,
+                "x": 164,
+                "y": 38
+              }
+            ],
+            "x": 164,
+            "y": 38
+          },
+          {
+            "height": 18,
+            "text": "Mythic Two-Handed Greatsword • Item Level 485",
+            "width": 317,
+            "words": [
+              {
+                "height": 18,
+                "text": "Mythic Two-Handed Greatsword • Item Level 485",
+                "width": 317,
+                "x": 188,
+                "y": 77
+              }
+            ],
+            "x": 188,
+            "y": 77
+          },
+          {
+            "height": 19,
+            "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+            "width": 353,
+            "words": [
+              {
+                "height": 19,
+                "text": "Physical Damage: 1,240 - 1,680 (1.40 Attacks/sec)",
+                "width": 353,
+                "x": 188,
+                "y": 121
+              }
+            ],
+            "x": 188,
+            "y": 121
+          },
+          {
+            "height": 20,
+            "text": "+24.5% Critical Strike Chance against Frozen Targets",
+            "width": 360,
+            "words": [
+              {
+                "height": 20,
+                "text": "+24.5% Critical Strike Chance against Frozen Targets",
+                "width": 360,
+                "x": 189,
+                "y": 157
+              }
+            ],
+            "x": 189,
+            "y": 157
+          },
+          {
+            "height": 19,
+            "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+            "width": 424,
+            "words": [
+              {
+                "height": 19,
+                "text": "Equip: Landing a Killing Blow restores 18% Stamina and Mana.",
+                "width": 424,
+                "x": 189,
+                "y": 205
+              }
+            ],
+            "x": 189,
+            "y": 205
+          },
+          {
+            "height": 19,
+            "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+            "width": 569,
+            "words": [
+              {
+                "height": 19,
+                "text": "\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+                "width": 569,
+                "x": 190,
+                "y": 289
+              }
+            ],
+            "x": 190,
+            "y": 289
+          }
+        ],
+        "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
+        "success": true
+      },
+      "scene_table_patch_notes": {
+        "durationMs": 261,
+        "lines": [
+          {
+            "height": 20,
+            "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+            "width": 452,
+            "words": [
+              {
+                "height": 20,
+                "text": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS",
+                "width": 452,
+                "x": 57,
+                "y": 42
+              }
+            ],
+            "x": 57,
+            "y": 42
+          },
+          {
+            "height": 24,
+            "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+            "width": 442,
+            "words": [
+              {
+                "height": 24,
+                "text": "Frost Mage: Glacial Spike base damage increased by 18%",
+                "width": 442,
+                "x": 55,
+                "y": 115
+              }
+            ],
+            "x": 55,
+            "y": 115
+          },
+          {
+            "height": 23,
+            "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+            "width": 547,
+            "words": [
+              {
+                "height": 23,
+                "text": "Shadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec",
+                "width": 547,
+                "x": 55,
+                "y": 191
+              }
+            ],
+            "x": 55,
+            "y": 191
+          },
+          {
+            "height": 26,
+            "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+            "width": 501,
+            "words": [
+              {
+                "height": 26,
+                "text": "Paladin: Divine Aegis shield absorption scaling increased by 12%",
+                "width": 501,
+                "x": 55,
+                "y": 267
+              }
+            ],
+            "x": 55,
+            "y": 267
+          }
+        ],
+        "recognizedText": "PATCH 2.4.0 — CLASS BALANCE ADJUSTMENTS\nFrost Mage: Glacial Spike base damage increased by 18%\nShadow Rogue: Smoke Bomb cooldown reduced from 24 sec to 18 sec\nPaladin: Divine Aegis shield absorption scaling increased by 12%",
+        "success": true
+      },
+      "scene_two_column_article": {
+        "durationMs": 284,
+        "lines": [
+          {
+            "height": 22,
+            "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+            "width": 610,
+            "words": [
+              {
+                "height": 22,
+                "text": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER",
+                "width": 610,
+                "x": 53,
+                "y": 37
+              }
+            ],
+            "x": 53,
+            "y": 37
+          },
+          {
+            "height": 21,
+            "text": "Multi-line paragraphs must strictly preserve theoriMhnedrreeatting lcolyroarstigtlstethaa trartšlatbrdeeoteo",
+            "width": 707,
+            "words": [
+              {
+                "height": 21,
+                "text": "Multi-line paragraphs must strictly preserve theoriMhnedrreeatting lcolyroarstigtlstethaa trartšlatbrdeeoteo",
+                "width": 707,
+                "x": 52,
+                "y": 143
+              }
+            ],
+            "x": 52,
+            "y": 143
+          },
+          {
+            "height": 22,
+            "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+            "width": 578,
+            "words": [
+              {
+                "height": 22,
+                "text": "Table 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+                "width": 578,
+                "x": 52,
+                "y": 317
+              }
+            ],
+            "x": 52,
+            "y": 317
+          }
+        ],
+        "recognizedText": "ARCHITECTURAL BENCHMARK: IN-PLACE LAYOUT SOLVER\nMulti-line paragraphs must strictly preserve theoriMhnedrreeatting lcolyroarstigtlstethaa trartšlatbrdeeoteo\nTable 1.4 — Sub-pixel cap-height alignment reduces vertical baseline drift to Opx.",
+        "success": true
+      },
+      "scene_visual_novel_subtitles": {
+        "durationMs": 238,
+        "lines": [
+          {
+            "height": 24,
+            "text": "Archmage Seraphina",
+            "width": 191,
+            "words": [
+              {
+                "height": 24,
+                "text": "Archmage Seraphina",
+                "width": 191,
+                "x": 72,
+                "y": 241
+              }
+            ],
+            "x": 72,
+            "y": 241
+          },
+          {
+            "height": 23,
+            "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill coll",
+            "width": 681,
+            "words": [
+              {
+                "height": 23,
+                "text": "\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill coll",
+                "width": 681,
+                "x": 78,
+                "y": 310
+              }
+            ],
+            "x": 78,
+            "y": 310
+          }
+        ],
+        "recognizedText": "Archmage Seraphina\n\"Wait! If you break the seal on the obsidian altar now, the entire citadelwill co",
+        "success": true
+      }
+    },
+    "successCount": 12,
+    "tested": true,
+    "testedAt": "2026-11-13T17:49:39.734Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalScenes": 12
+  },
   "rapid_ocr": {
     "avgLatencyMs": 619,
     "errorReason": null,
