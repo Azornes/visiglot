@@ -1639,6 +1639,31 @@
     "testedInEnvironment": "linux_node_live",
     "totalSamples": 8
   },
+  "qcri": {
+    "avgLatencyMs": null,
+    "errorReason": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=HOLD%20%5BSHIFT%5D%20TO%20SPRINT%20%E2%80%A2%20PRESS%20%5BE%5D%20TO%20ASSASSINATE)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+    "id": "qcri",
+    "p95LatencyMs": null,
+    "samples": {
+      "sample_hud_button": {
+        "durationMs": 2851,
+        "error": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=WISHLIST%20ON%20STEAM)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 21,
+        "error": "[qcri] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://mt.qcri.org/api/v1/translate?key=free-api-key&langpair=en-pl&text=HOLD%20%5BSHIFT%5D%20TO%20SPRINT%20%E2%80%A2%20PRESS%20%5BE%5D%20TO%20ASSASSINATE)\n    at fetch (eval_script:13:37)\n    at translate (provider.js:18:31)",
+        "success": false,
+        "translatedText": ""
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-11T22:18:27.463Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
+  },
   "reverso": {
     "avgLatencyMs": null,
     "errorReason": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
