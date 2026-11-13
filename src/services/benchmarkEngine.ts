@@ -2,6 +2,28 @@ import { solveBlockLayout, getTopTrimOffsetPx, type SolvedLayout } from '../layo
 import type { BlockKind, DetectedLine, DynamicExtensionInfo, HorizontalAlign, Rect } from '../types/index.ts';
 import measuredTranslatorRawJson from '../data/measuredTranslatorRaw.json' with { type: 'json' };
 import measuredOcrRawJson from '../data/measuredOcrRaw.json' with { type: 'json' };
+import {
+  computeLatencyBreakdown,
+  cleanOcrTextVisiglot,
+  matchOcrLinesToBlocks,
+  resolveSceneOcrLang,
+  computeOcrCoverageAdjustedScore,
+  evaluateSubtitleChunkBatch,
+  evaluateFrameStability,
+  type FrameStabilityReport,
+  type SubtitleChunkEvaluation,
+  type SubtitleChunkLineExpectation,
+} from './benchmarkMetrics.ts';
+
+export {
+  cleanOcrTextVisiglot,
+  resolveSceneOcrLang,
+  evaluateSubtitleChunkBatch,
+  evaluateFrameStability,
+  type FrameStabilityReport,
+  type SubtitleChunkEvaluation,
+  type SubtitleChunkLineExpectation,
+};
 
 // ---------------------------------------------------------------------------
 // 1. Core Benchmark Types & Interfaces
@@ -72,11 +94,18 @@ export interface BenchmarkErrorClassification {
   iconName: 'key' | 'shield' | 'hourglass' | 'bug' | 'alert' | 'clock';
 }
 
+export interface OcrExecutionProfile {
+  device?: string;
+  tier?: string;
+  langMode?: string;
+}
+
 export interface OcrEngineBenchmarkProfile {
   id: string;
   name: string;
   category: 'offline' | 'web_free' | 'api_key';
   badge: string;
+  role?: 'ocr' | 'layout_detector';
   /** True ONLY if this engine was actually executed against real images and measured empirically */
   tested: boolean;
   /** True when the user already executed a test on their PC (user_pc_live) and it failed */
@@ -85,6 +114,11 @@ export interface OcrEngineBenchmarkProfile {
   testedInEnvironment?: string | null;
   testedScenesCount?: number;
   totalScenesCount?: number;
+  coverageRatio?: number;
+  reliabilityScore?: number;
+  separationScore?: number;
+  executionProfile?: OcrExecutionProfile | null;
+  stabilityReport?: FrameStabilityReport | null;
   /** Explanation shown when tested === false ("Oczekuje na przetestowanie...") */
   pendingReason?: string | null;
   /** Categorized cause when tested === false or failed on user PC */
@@ -93,6 +127,10 @@ export interface OcrEngineBenchmarkProfile {
   errorClassification?: BenchmarkErrorClassification;
   avgLatencyMs: number;
   p95LatencyMs: number;
+  warmP50Ms: number;
+  warmP95Ms: number;
+  coldStartMs: number | null;
+  hasColdStartOutlier: boolean;
   vramOrDiskMb: number;
   supportsWordBoxes: boolean;
   overallScore: number;
@@ -122,7 +160,7 @@ export interface TranslatorTaskScores {
   asianLanguages: number;
   /** European, Slavic, Nordic & Arabic languages measured on real samples */
   europeanSlavicLanguages: number;
-  /** Real-time latency score computed from measured avgLatencyMs */
+  /** Real-time latency score computed from measured warm P50 latency */
   speedScore: number;
   /** Reliability score (% of benchmark corpus samples successfully translated) */
   reliabilityScore: number;
@@ -150,6 +188,10 @@ export interface TranslatorEngineBenchmarkProfile {
   errorClassification?: BenchmarkErrorClassification;
   avgLatencyMs: number;
   p95LatencyMs: number;
+  warmP50Ms: number;
+  warmP95Ms: number;
+  coldStartMs: number | null;
+  hasColdStartOutlier: boolean;
   avgLengthExpansionRatio: number;
   overallScore: number;
   scores: TranslatorTaskScores;
@@ -222,6 +264,11 @@ export interface BlockOverlayEvaluation {
   topTrimOffsetPx: number;
   /** True if this block evaluation used real OCR bounding boxes from a live OCR run */
   isRealOcrMeasurement?: boolean;
+  /** IDs of other blocks merged into the same OCR box (column/widget over-merge) */
+  overMergedWith?: string[];
+  /** Number of OCR fragments combined into this multi-line block */
+  fragmentCount?: number;
+  hasIconNoise?: boolean;
 }
 
 export interface VisualOverlayEvaluation {
@@ -238,9 +285,12 @@ export interface VisualOverlayEvaluation {
   avgGhostingBleedPct: number;
   avgSafeOverflowPct: number;
   collisionCount: number;
+  separationScore: number;
+  overMergeCount: number;
   avgTypographyScore: number;
   avgInpaintingCleanliness: number;
   estimatedTotalLatencyMs: number;
+  estimatedWarmTotalLatencyMs: number;
   blocks: BlockOverlayEvaluation[];
 }
 
@@ -315,6 +365,9 @@ export interface RawMeasuredTranslatorEngine {
   totalSamples: number;
   avgLatencyMs: number | null;
   p95LatencyMs: number | null;
+  warmP50Ms?: number | null;
+  warmP95Ms?: number | null;
+  coldStartMs?: number | null;
   errorReason?: string | null;
   samples: Record<string, RawMeasuredTranslatorSample>;
 }
@@ -354,13 +407,43 @@ export interface RawMeasuredOcrEngine {
   totalScenes: number;
   avgLatencyMs: number | null;
   p95LatencyMs: number | null;
+  warmP50Ms?: number | null;
+  warmP95Ms?: number | null;
+  coldStartMs?: number | null;
+  warmLatencies?: number[];
+  executionProfile?: OcrExecutionProfile;
+  stabilityReport?: FrameStabilityReport;
   errorReason?: string | null;
   scenes: Record<string, RawMeasuredOcrScene>;
+}
+
+export interface SubtitleChunkBenchmarkResult {
+  packId: string;
+  translatorId: string;
+  testedAt: string;
+  durationMs: number;
+  rawResponse: string;
+  evaluation: SubtitleChunkEvaluation;
+}
+
+export interface NoisyOcrE2eResult {
+  sampleId: string;
+  translatorId: string;
+  testedAt: string;
+  rawOcrText: string;
+  cleanedOcrText: string;
+  translatedRaw: string;
+  translatedCleaned: string;
+  rawCompositeScore: number;
+  cleanedCompositeScore: number;
+  deltaScore: number;
 }
 
 export interface UserMeasuredBenchmarksStore {
   translators: Record<string, RawMeasuredTranslatorEngine>;
   ocr: Record<string, RawMeasuredOcrEngine>;
+  subtitleChunks?: Record<string, SubtitleChunkBenchmarkResult>;
+  noisyOcrRuns?: Record<string, NoisyOcrE2eResult>;
 }
 
 const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
@@ -374,6 +457,8 @@ const baselineOcrRaw: Record<string, RawMeasuredOcrEngine> =
 let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   translators: {},
   ocr: {},
+  subtitleChunks: {},
+  noisyOcrRuns: {},
 };
 
 /**
@@ -388,6 +473,8 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
         inMemoryUserStore = {
           translators: parsed.translators ?? {},
           ocr: parsed.ocr ?? {},
+          subtitleChunks: parsed.subtitleChunks ?? {},
+          noisyOcrRuns: parsed.noisyOcrRuns ?? {},
         };
       }
     } catch {
@@ -413,6 +500,14 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
       ocr: {
         ...inMemoryUserStore.ocr,
         ...(parsed.ocr ?? {}),
+      },
+      subtitleChunks: {
+        ...(inMemoryUserStore.subtitleChunks ?? {}),
+        ...(parsed.subtitleChunks ?? {}),
+      },
+      noisyOcrRuns: {
+        ...(inMemoryUserStore.noisyOcrRuns ?? {}),
+        ...(parsed.noisyOcrRuns ?? {}),
       },
     };
     persistUserMeasuredBenchmarks();
@@ -594,6 +689,8 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
       ...baselineOcrRaw,
       ...inMemoryUserStore.ocr,
     },
+    subtitleChunks: { ...(inMemoryUserStore.subtitleChunks ?? {}) },
+    noisyOcrRuns: { ...(inMemoryUserStore.noisyOcrRuns ?? {}) },
   };
 }
 
@@ -613,6 +710,32 @@ export function saveUserMeasuredTranslatorEngine(result: RawMeasuredTranslatorEn
 export function saveUserMeasuredOcrEngine(result: RawMeasuredOcrEngine): void {
   loadUserMeasuredBenchmarks();
   inMemoryUserStore.ocr[result.id] = result;
+  persistUserMeasuredBenchmarks();
+  rebuildDynamicBenchmarkCatalogs();
+}
+
+export function saveUserSubtitleChunkBenchmark(result: SubtitleChunkBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.subtitleChunks) inMemoryUserStore.subtitleChunks = {};
+  inMemoryUserStore.subtitleChunks[`${result.translatorId}::${result.packId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserNoisyOcrBenchmark(result: NoisyOcrE2eResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.noisyOcrRuns) inMemoryUserStore.noisyOcrRuns = {};
+  inMemoryUserStore.noisyOcrRuns[`${result.translatorId}::${result.sampleId}`] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserOcrStabilityReport(ocrId: string, report: FrameStabilityReport): void {
+  loadUserMeasuredBenchmarks();
+  const existing = inMemoryUserStore.ocr[ocrId] ?? baselineOcrRaw[ocrId];
+  if (!existing) return;
+  inMemoryUserStore.ocr[ocrId] = {
+    ...existing,
+    stabilityReport: report,
+  };
   persistUserMeasuredBenchmarks();
   rebuildDynamicBenchmarkCatalogs();
 }
@@ -2799,6 +2922,7 @@ function buildTranslatorProfilesFromStore(
         ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
         : meta.defaultPendingReason;
       const errorClassification = classifyBenchmarkError(pendingReason, testedOnUserPc);
+      const cleanLat = raw?.warmP50Ms ?? 0;
       return {
         id: meta.id,
         name: meta.name,
@@ -2816,6 +2940,10 @@ function buildTranslatorProfilesFromStore(
         errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
+        warmP50Ms: cleanLat,
+        warmP95Ms: 0,
+        coldStartMs: null,
+        hasColdStartOutlier: false,
         avgLengthExpansionRatio: 0,
         overallScore: 0,
         scores: {
@@ -2848,10 +2976,12 @@ function buildTranslatorProfilesFromStore(
     // Engine WAS actually tested! Compute every single score mathematically from real sample outputs:
     const evalsByDomain = new Map<BenchmarkUseCaseId, TranslationSampleEvaluation[]>();
     const allEvals: TranslationSampleEvaluation[] = [];
+    const sampleDurations: number[] = [];
 
     for (const smp of corpus) {
       const rawSmp = raw.samples?.[smp.rawSampleKey] ?? raw.samples?.[smp.id];
       if (rawSmp && rawSmp.success && rawSmp.translatedText.trim().length > 0) {
+        if (rawSmp.durationMs > 0) sampleDurations.push(rawSmp.durationMs);
         const ev = evaluateTranslationSample(rawSmp.translatedText, smp, meta.id);
         const list = evalsByDomain.get(smp.domain) ?? [];
         list.push(ev);
@@ -2863,9 +2993,18 @@ function buildTranslatorProfilesFromStore(
     const totalSamples = corpus.length;
     const testedCount = allEvals.length;
     const reliabilityScore = Math.round((testedCount / Math.max(1, totalSamples)) * 100);
-    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? 500);
-    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? avgLatencyMs * 1.3);
-    const speedScore = computeSpeedScoreFromLatency(avgLatencyMs);
+    const latBreakdown = computeLatencyBreakdown(sampleDurations, {
+      coldStartMs: raw.coldStartMs,
+    });
+    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? (latBreakdown.avgMs || 500));
+    const warmP50Ms = Math.round(
+      raw.warmP50Ms ?? (sampleDurations.length > 0 ? latBreakdown.warmP50Ms : avgLatencyMs)
+    );
+    const warmP95Ms = Math.round(
+      raw.warmP95Ms ?? (sampleDurations.length > 0 ? latBreakdown.warmP95Ms : Math.round(avgLatencyMs * 1.3))
+    );
+    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? warmP95Ms);
+    const speedScore = computeSpeedScoreFromLatency(warmP50Ms || avgLatencyMs);
 
     const avgOf = (items: TranslationSampleEvaluation[], pick: (e: TranslationSampleEvaluation) => number): number => {
       if (items.length === 0) return 0;
@@ -2949,6 +3088,10 @@ function buildTranslatorProfilesFromStore(
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
+      warmP50Ms,
+      warmP95Ms,
+      coldStartMs: latBreakdown.coldStartMs,
+      hasColdStartOutlier: latBreakdown.hasColdStartOutlier,
       avgLengthExpansionRatio,
       overallScore,
       scores: {
@@ -2966,46 +3109,6 @@ function buildTranslatorProfilesFromStore(
       weaknesses: meta.weaknesses,
     };
   });
-}
-
-/**
- * Matches a ground-truth block against real OCR DetectedLines returned from a live OCR run
- * on that scene, finding the best matching line by vertical/horizontal overlap or text similarity.
- */
-function findMatchingRealOcrLine(
-  gt: GroundTruthBlock,
-  realLines: RawMeasuredOcrLine[]
-): RawMeasuredOcrLine | null {
-  if (!realLines || realLines.length === 0) return null;
-
-  let bestLine: RawMeasuredOcrLine | null = null;
-  let bestScore = -1;
-
-  const gtCenterY = gt.tightBounds.y + gt.tightBounds.h / 2;
-  const gtCenterX = gt.tightBounds.x + gt.tightBounds.w / 2;
-
-  for (const line of realLines) {
-    const lineRect: Rect = { x: line.x, y: line.y, w: line.width, h: line.height };
-    const iou = computeBoundingBoxIoU(lineRect, gt.tightBounds);
-    const lineCenterY = line.y + line.height / 2;
-    const lineCenterX = line.x + line.width / 2;
-    const distY = Math.abs(gtCenterY - lineCenterY);
-    const distX = Math.abs(gtCenterX - lineCenterX);
-
-    const cer = computeCer(line.text, gt.sourceText);
-    const textSim = Math.max(0, 100 - cer);
-
-    // Combine spatial proximity + IoU + text similarity
-    const spatialScore = Math.max(0, 100 - distY * 0.9 - distX * 0.25);
-    const combined = iou * 0.4 + spatialScore * 0.35 + textSim * 0.25;
-
-    if (combined > bestScore && (distY < gt.tightBounds.h * 1.6 || textSim > 45)) {
-      bestScore = combined;
-      bestLine = line;
-    }
-  }
-
-  return bestLine;
 }
 
 /**
@@ -3097,17 +3200,27 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         name: meta.name,
         category: meta.category,
         badge: meta.badge,
+        role: meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr',
         tested: false,
         failedOnUserPc: testedOnUserPc,
         testedAt: raw?.testedAt ?? null,
         testedInEnvironment: raw?.testedInEnvironment ?? null,
         testedScenesCount: 0,
         totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+        coverageRatio: 0,
+        reliabilityScore: 0,
+        separationScore: 0,
+        executionProfile: raw?.executionProfile ?? null,
+        stabilityReport: raw?.stabilityReport ?? null,
         pendingReason,
         errorCategory: errorClassification.category,
         errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
+        warmP50Ms: 0,
+        warmP95Ms: 0,
+        coldStartMs: null,
+        hasColdStartOutlier: false,
         vramOrDiskMb: meta.vramOrDiskMb,
         supportsWordBoxes: meta.supportsWordBoxes,
         overallScore: 0,
@@ -3139,6 +3252,8 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
     let boxedBlocks = 0;
     let sumTextAccuracy = 0;
     let sumIoU = 0;
+    let sumEmpiricalGhostingFree = 0;
+    let sumEmpiricalLayoutFit = 0;
     let sumPadX = 0;
     let sumPadY = 0;
     let cjkAccSum = 0;
@@ -3148,13 +3263,23 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
     let shadowAccSum = 0;
     let shadowCount = 0;
     let testedScenesCount = 0;
+    let sceneSeparationSum = 0;
+    let sceneSeparationCount = 0;
+    const sceneDurations: number[] = [];
 
     for (const scene of VISUAL_BENCHMARK_SCENES) {
       const rawScene = raw.scenes?.[scene.id];
       if (!rawScene || !rawScene.success) continue;
       testedScenesCount++;
+      if (rawScene.durationMs > 0) sceneDurations.push(rawScene.durationMs);
 
       const hasBoxLines = Array.isArray(rawScene.lines) && rawScene.lines.length > 0;
+      const matchReport = hasBoxLines ? matchOcrLinesToBlocks(scene.blocks, rawScene.lines) : null;
+      if (matchReport) {
+        sceneSeparationSum += matchReport.separationScore;
+        sceneSeparationCount++;
+      }
+
       const plainLines = !hasBoxLines
         ? (rawScene.recognizedText || '')
             .split(/\r?\n/)
@@ -3167,23 +3292,79 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         let acc = 0;
         let hasMatchedAcc = false;
 
-        if (hasBoxLines) {
-          const matched = findMatchingRealOcrLine(gt, rawScene.lines);
-          if (matched) {
-            const cer = computeCer(matched.text, gt.sourceText);
+        if (matchReport) {
+          const agg = matchReport.matchesByBlockId[gt.id];
+          if (agg && agg.unionRect) {
+            const cer = computeCer(agg.recognizedText, gt.sourceText);
             acc = Math.max(0, 100 - cer);
             hasMatchedAcc = true;
             boxedBlocks++;
-            const matchedRect: Rect = {
-              x: matched.x,
-              y: matched.y,
-              w: matched.width,
-              h: matched.height,
-            };
+            const matchedRect = agg.unionRect;
             const iou = computeBoundingBoxIoU(matchedRect, gt.tightBounds);
             sumIoU += iou;
-            sumPadX += (matched.width - gt.tightBounds.w) / 2;
-            sumPadY += (matched.height - gt.tightBounds.h) / 2;
+            sumPadX += (matchedRect.w - gt.tightBounds.w) / 2;
+            sumPadY += (matchedRect.h - gt.tightBounds.h) / 2;
+
+            // Empirical inpaint & solveBlockLayout check (no circular formula)
+            const shadowDx = gt.hasDropShadow ? (gt.shadowOffsetPx?.dx ?? 3) : 0;
+            const shadowDy = gt.hasDropShadow ? (gt.shadowOffsetPx?.dy ?? 3) : 0;
+            const fullOrigFootprint: Rect = {
+              x: gt.tightBounds.x,
+              y: gt.tightBounds.y,
+              w: gt.tightBounds.w + shadowDx,
+              h: gt.tightBounds.h + shadowDy,
+            };
+            const inpaintPad = meta.supportsWordBoxes
+              ? Math.max(3, Math.min(12, Math.round(matchedRect.h * 0.12)))
+              : 1;
+            const inpaintBounds: Rect = {
+              x: Math.max(0, matchedRect.x - inpaintPad),
+              y: Math.max(0, matchedRect.y - inpaintPad),
+              w: matchedRect.w + inpaintPad * 2,
+              h: matchedRect.h + inpaintPad * 2,
+            };
+            const uncoveredPct = computeRectOverflowPct(fullOrigFootprint, inpaintBounds);
+            const ghostScore = Math.max(
+              0,
+              Math.min(100, 100 - uncoveredPct * 1.15 - (100 - iou) * 0.12 - agg.overMergedWith.length * 8)
+            );
+            sumEmpiricalGhostingFree += ghostScore;
+
+            const mockTranslated =
+              gt.translations.GoogleFree || Object.values(gt.translations)[0] || gt.sourceText;
+            const solved = solveBlockLayout(
+              {
+                text: agg.recognizedText || gt.sourceText,
+                x: matchedRect.x,
+                y: matchedRect.y,
+                width: matchedRect.w,
+                height: matchedRect.h,
+                words: [],
+                translated_text: mockTranslated,
+                text_color: gt.textColor,
+                bg_color: gt.bgColor,
+                font_size: gt.fontSize,
+                is_bold: gt.isBold,
+                line_count: gt.lineCount,
+                tight_bounds: matchedRect,
+                safe_bounds: gt.safeBounds,
+                block_kind: gt.blockKind,
+                alignment: gt.alignment,
+                inpaint_bounds: inpaintBounds,
+              },
+              0
+            );
+            const overflowPct = computeRectOverflowPct(solved.renderBox, gt.safeBounds);
+            const overMergePenalty = agg.overMergedWith.length * 14;
+            const wrapPenalty =
+              gt.blockKind === 'single_line_widget' && solved.lines.length > 1
+                ? 18
+                : Math.abs(solved.lines.length - gt.lineCount) * 5;
+            const fitScore = Math.max(
+              0,
+              Math.min(100, 100 - overflowPct * 0.7 - overMergePenalty - wrapPenalty - (cer > 8 ? cer * 0.25 : 0))
+            );
+            sumEmpiricalLayoutFit += fitScore;
           }
         } else if (rawScene.recognizedText.trim().length > 0) {
           acc = findBestPlainTextAccuracy(gt.sourceText, plainLines, rawScene.recognizedText);
@@ -3208,33 +3389,50 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       }
     }
 
-    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? 760);
-    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? avgLatencyMs);
+    const latBreakdown = computeLatencyBreakdown(sceneDurations, {
+      coldStartMs: raw.coldStartMs,
+      warmLatencies: raw.warmLatencies,
+    });
+    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? (latBreakdown.avgMs || 760));
+    const warmP50Ms = Math.round(
+      raw.warmP50Ms ?? (sceneDurations.length > 0 ? latBreakdown.warmP50Ms : avgLatencyMs)
+    );
+    const warmP95Ms = Math.round(
+      raw.warmP95Ms ?? (sceneDurations.length > 0 ? latBreakdown.warmP95Ms : avgLatencyMs)
+    );
+    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? warmP95Ms);
+
     const hasAnyBoxData = boxedBlocks > 0;
     const textAccuracy = totalBlocks > 0 ? Math.round(sumTextAccuracy / totalBlocks) : 0;
     const boundsIoU = hasAnyBoxData ? Math.round(sumIoU / boxedBlocks) : 0;
     const padX = hasAnyBoxData ? Math.round(sumPadX / boxedBlocks) : 0;
     const padY = hasAnyBoxData ? Math.round(sumPadY / boxedBlocks) : 0;
     const ghostingFree = hasAnyBoxData
-      ? Math.max(0, Math.min(100, Math.round(boundsIoU * 0.75 + textAccuracy * 0.25)))
+      ? Math.max(0, Math.min(100, Math.round(sumEmpiricalGhostingFree / boxedBlocks)))
       : 0;
     const layoutFit = hasAnyBoxData
-      ? Math.max(0, Math.min(100, Math.round(textAccuracy * 0.55 + boundsIoU * 0.45)))
+      ? Math.max(0, Math.min(100, Math.round(sumEmpiricalLayoutFit / boxedBlocks)))
       : 0;
+    const separationScore =
+      sceneSeparationCount > 0 ? Math.round(sceneSeparationSum / sceneSeparationCount) : 0;
     const cjkSupport = cjkCount > 0 ? Math.round(cjkAccSum / cjkCount) : textAccuracy;
     const darkUiSmallText = darkUiCount > 0 ? Math.round(darkUiAccSum / darkUiCount) : textAccuracy;
     const stylizedShadowText = shadowCount > 0 ? Math.round(shadowAccSum / shadowCount) : textAccuracy;
-    const speedScore = computeSpeedScoreFromLatency(avgLatencyMs);
+    const speedScore = computeSpeedScoreFromLatency(warmP50Ms || avgLatencyMs);
 
-    const overallScore = Number(
-      (
-        textAccuracy * 0.28 +
-        boundsIoU * 0.20 +
-        ghostingFree * 0.18 +
-        layoutFit * 0.14 +
-        cjkSupport * 0.10 +
-        speedScore * 0.10
-      ).toFixed(1)
+    const rawNonSpeedQuality =
+      textAccuracy * 0.26 +
+      boundsIoU * 0.19 +
+      ghostingFree * 0.17 +
+      layoutFit * 0.14 +
+      cjkSupport * 0.08 +
+      (hasAnyBoxData ? separationScore * 0.06 : 0);
+
+    const coverageStats = computeOcrCoverageAdjustedScore(
+      rawNonSpeedQuality,
+      speedScore,
+      testedScenesCount,
+      VISUAL_BENCHMARK_SCENES.length
     );
 
     return {
@@ -3242,18 +3440,28 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       name: meta.name,
       category: meta.category,
       badge: meta.badge,
+      role: meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr',
       tested: true,
       failedOnUserPc: false,
       testedAt: raw.testedAt ?? null,
       testedInEnvironment: raw.testedInEnvironment ?? 'linux_chromium_canvas_live',
       testedScenesCount,
       totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+      coverageRatio: coverageStats.coverageRatio,
+      reliabilityScore: coverageStats.reliabilityScore,
+      separationScore,
+      executionProfile: raw.executionProfile ?? null,
+      stabilityReport: raw.stabilityReport ?? null,
       pendingReason: null,
       avgLatencyMs,
       p95LatencyMs,
+      warmP50Ms,
+      warmP95Ms,
+      coldStartMs: latBreakdown.coldStartMs,
+      hasColdStartOutlier: latBreakdown.hasColdStartOutlier,
       vramOrDiskMb: meta.vramOrDiskMb,
       supportsWordBoxes: meta.supportsWordBoxes,
-      overallScore,
+      overallScore: coverageStats.overallScore,
       scores: {
         textAccuracy,
         boundsIoU,
@@ -3267,7 +3475,7 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       bboxProfile: {
         padX,
         padY,
-        jitterPx: 1.0,
+        jitterPx: raw.stabilityReport?.avgBoxJitterPx ?? 1.0,
         baseCer: Number(((100 - textAccuracy) / 100).toFixed(3)),
         cjkCer: Number(((100 - cjkSupport) / 100).toFixed(3)),
         shadowCer: Number(((100 - stylizedShadowText) / 100).toFixed(3)),
@@ -3382,6 +3590,10 @@ export function evaluateOverlayAndGhosting(
   const hasRealTranslatorData = transProfile.tested;
 
   const blockEvaluations: BlockOverlayEvaluation[] = [];
+  const sceneMatchReport =
+    hasRealOcrSceneData && rawOcrScene
+      ? matchOcrLinesToBlocks(scene.blocks, rawOcrScene.lines)
+      : null;
 
   for (let i = 0; i < scene.blocks.length; i++) {
     const gt = scene.blocks[i];
@@ -3398,17 +3610,23 @@ export function evaluateOverlayAndGhosting(
     let detectedTightBounds: Rect;
     let recognizedText: string;
     let isRealOcrMeasurement = false;
+    let overMergedWith: string[] = [];
+    let fragmentCount = 0;
+    let hasIconNoise = false;
 
-    if (hasRealOcrSceneData && rawOcrScene) {
-      const matchedLine = findMatchingRealOcrLine(gt, rawOcrScene.lines);
-      if (matchedLine) {
+    if (sceneMatchReport) {
+      const agg = sceneMatchReport.matchesByBlockId[gt.id];
+      if (agg && agg.unionRect) {
         detectedTightBounds = {
-          x: matchedLine.x,
-          y: matchedLine.y,
-          w: Math.max(12, matchedLine.width),
-          h: Math.max(8, matchedLine.height),
+          x: agg.unionRect.x,
+          y: agg.unionRect.y,
+          w: Math.max(12, agg.unionRect.w),
+          h: Math.max(8, agg.unionRect.h),
         };
-        recognizedText = matchedLine.text;
+        recognizedText = agg.recognizedText;
+        overMergedWith = agg.overMergedWith;
+        fragmentCount = agg.fragmentCount;
+        hasIconNoise = agg.hasIconNoise;
         isRealOcrMeasurement = true;
       } else {
         // Line missed by OCR engine!
@@ -3581,6 +3799,9 @@ export function evaluateOverlayAndGhosting(
       solvedLayout,
       topTrimOffsetPx,
       isRealOcrMeasurement,
+      overMergedWith,
+      fragmentCount,
+      hasIconNoise,
     });
   }
 
@@ -3617,6 +3838,9 @@ export function evaluateOverlayAndGhosting(
     blockEvaluations.reduce((s, b) => s + b.inpaintingCleanlinessScore, 0) / count
   );
 
+  const separationScore = sceneMatchReport ? sceneMatchReport.separationScore : 100;
+  const overMergeCount = sceneMatchReport ? sceneMatchReport.overMergeCount : 0;
+
   const overallVisualScore = Math.max(
     0,
     Math.min(
@@ -3628,7 +3852,8 @@ export function evaluateOverlayAndGhosting(
           avgInpaintingCleanliness * 0.28 +
           avgTypographyScore * 0.22 +
           (100 - avgSafeOverflowPct) * 0.08 -
-          collisionCount * 10
+          collisionCount * 10 -
+          overMergeCount * 8
         ).toFixed(1)
       )
     )
@@ -3646,10 +3871,196 @@ export function evaluateOverlayAndGhosting(
     avgGhostingBleedPct,
     avgSafeOverflowPct,
     collisionCount,
+    separationScore,
+    overMergeCount,
     avgTypographyScore,
     avgInpaintingCleanliness,
     estimatedTotalLatencyMs: ocrProfile.avgLatencyMs + transProfile.avgLatencyMs,
+    estimatedWarmTotalLatencyMs:
+      (ocrProfile.warmP50Ms || ocrProfile.avgLatencyMs) +
+      (transProfile.warmP50Ms || transProfile.avgLatencyMs),
     blocks: blockEvaluations,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 9. Visiglot Pipeline Specific Benchmarks (Hybrid 2-Stage, Subtitle Chunks, Noisy OCR)
+// ---------------------------------------------------------------------------
+
+export interface SubtitleChunkPack {
+  id: string;
+  title: string;
+  sourceLang: string;
+  targetLang: string;
+  lineCharLimit: number;
+  lines: SubtitleChunkLineExpectation[];
+}
+
+export const SUBTITLE_CHUNK_BENCHMARK_PACKS: SubtitleChunkPack[] = [
+  {
+    id: 'pack_anime_ass_batch',
+    title: 'Paczka Napisów Anime ASS (5 linii z tagami {\\an8}, {\\i1})',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    lineCharLimit: 48,
+    lines: [
+      {
+        index: 1,
+        sourceText: '{\\an8}[Watch out! The ambush begins right now!]',
+        requiredTags: ['{\\an8}'],
+        requiredTerms: ['zasadzk'],
+      },
+      {
+        index: 2,
+        sourceText: '{\\i1}Do not look back until the crimson dawn.{\\i0}',
+        requiredTags: ['{\\i1}', '{\\i0}'],
+        requiredTerms: ['świt'],
+      },
+      {
+        index: 3,
+        sourceText: 'Hold the gate! We only have thirty seconds left.',
+        requiredTags: [],
+        requiredTerms: ['bram|wrot', 'trzydzieści|30'],
+      },
+      {
+        index: 4,
+        sourceText: '{\\c&H00FFFF&}[Skill Activated: Crimson Tempest]{\\r}',
+        requiredTags: ['{\\c&H00FFFF&}', '{\\r}'],
+        requiredTerms: ['umiejętność|zdolność|skill'],
+      },
+      {
+        index: 5,
+        sourceText: 'Retreat to the lower sanctuary immediately!',
+        requiredTags: [],
+        requiredTerms: ['sanktuarium|kryjówk|świątyn'],
+      },
+    ],
+  },
+  {
+    id: 'pack_srt_dialogue_fast',
+    title: 'Dialogi Filmowe SRT (4 krótkie kwestie — limit szerokości)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    lineCharLimit: 44,
+    lines: [
+      {
+        index: 1,
+        sourceText: 'Wait—did you hear that footsteps echo upstairs?',
+        requiredTags: [],
+        requiredTerms: ['krok'],
+      },
+      {
+        index: 2,
+        sourceText: 'Kill the flashlight and stay below the window.',
+        requiredTags: [],
+        requiredTerms: ['latark'],
+      },
+      {
+        index: 3,
+        sourceText: 'Nobody leaves this sector without clearance.',
+        requiredTags: [],
+        requiredTerms: ['sektor'],
+      },
+      {
+        index: 4,
+        sourceText: 'Copy that, moving to extraction point Alpha.',
+        requiredTags: [],
+        requiredTerms: ['alpha|alfa'],
+      },
+    ],
+  },
+];
+
+export interface NoisyOcrSample {
+  id: string;
+  title: string;
+  sourceLang: string;
+  targetLang: string;
+  dirtyOcrInput: string;
+  cleanGroundTruth: string;
+  referenceTranslation: string;
+  requiredTerms: string[];
+}
+
+export const NOISY_OCR_E2E_SAMPLES: NoisyOcrSample[] = [
+  {
+    id: 'noisy_ui_search_pill',
+    title: 'Brudny OCR: Pasek Szukania + Ikony UI + Szum Ramek',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    dirtyOcrInput: '| Q Search plugins & models... ▼\n| ====\n| Helllllo Commander!',
+    cleanGroundTruth: 'Search plugins & models..\nHello Commander!',
+    referenceTranslation: 'Szukaj wtyczek i modeli..\nWitaj Dowódco!',
+    requiredTerms: ['wtycz', 'dowódc'],
+  },
+  {
+    id: 'noisy_rpg_dialog_stutter',
+    title: 'Brudny OCR: Zająknięcia Znaków + Artefakty Krawędzi [|丨]',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    dirtyOcrInput: '丨 Critical Hittttt! Deal 250% fire damage ▼',
+    cleanGroundTruth: 'Critical Hit! Deal 250% fire damage',
+    referenceTranslation: 'Trafienie Krytyczne! Zadaj 250% obrażeń od ognia',
+    requiredTerms: ['250%', 'ogni'],
+  },
+];
+
+export interface HybridPipelineCombo {
+  layoutDetectorId: string;
+  layoutDetectorName: string;
+  recognizerId: string;
+  recognizerName: string;
+  estimatedWarmMs: number;
+  projectedSeparationScore: number;
+  projectedBoundsIoU: number;
+  projectedGhostingFree: number;
+  recommendedUseCases: BenchmarkUseCaseId[];
+  rationale: string;
+}
+
+export function evaluateHybridPipelineCombo(
+  recognizerOcrId: string,
+  useCaseId: BenchmarkUseCaseId
+): HybridPipelineCombo | null {
+  const layoutProfile = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'pp_doclayout');
+  const recProfile =
+    OCR_ENGINE_BENCHMARKS.find((e) => e.id === recognizerOcrId && e.tested && e.role !== 'layout_detector') ||
+    OCR_ENGINE_BENCHMARKS.find((e) => e.tested && e.role !== 'layout_detector' && e.supportsWordBoxes);
+
+  if (!recProfile) return null;
+
+  const detectorWarmMs = layoutProfile?.tested
+    ? Math.min(240, layoutProfile.warmP50Ms || layoutProfile.avgLatencyMs)
+    : 180;
+  const recWarmMs = recProfile.warmP50Ms || recProfile.avgLatencyMs;
+  // Two-stage crops allow PP-DocLayout regions to be recognized faster & cleanly
+  const estimatedWarmMs = Math.round(detectorWarmMs * 0.35 + recWarmMs);
+
+  const baseSep = recProfile.separationScore ?? 78;
+  const projectedSeparationScore = Math.min(98, Math.round(baseSep + (100 - baseSep) * 0.65));
+  const projectedBoundsIoU = Math.min(
+    96,
+    Math.round(recProfile.scores.boundsIoU + (useCaseId.startsWith('mang') || useCaseId.startsWith('manh') ? 8 : 5))
+  );
+  const projectedGhostingFree = Math.min(
+    97,
+    Math.round(recProfile.scores.ghostingFree + 5)
+  );
+
+  return {
+    layoutDetectorId: 'pp_doclayout',
+    layoutDetectorName: layoutProfile?.name || 'PP-DocLayout-S (Układ i Dymki)',
+    recognizerId: recProfile.id,
+    recognizerName: recProfile.name,
+    estimatedWarmMs,
+    projectedSeparationScore,
+    projectedBoundsIoU,
+    projectedGhostingFree,
+    recommendedUseCases: ['manga_ja', 'manhua_zh', 'manhwa_ko', 'rpg_items_tech', 'dark_ui_buttons'],
+    rationale:
+      'Etap 1 (PP-DocLayout-S) wycina dymki, kolumny i karty UI bez sklejania sąsiednich bloków; Etap 2 (' +
+      recProfile.name +
+      ') rozpoznaje czyste wiersze z mniejszą liczbą halucynacji.',
   };
 }
 
