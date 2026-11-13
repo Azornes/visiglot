@@ -16,15 +16,14 @@ export default {
             return cleaned.endsWith("/translate") ? cleaned : `${cleaned}/translate`;
         };
 
-        // Lista instancji (najpierw własna konfiguracja i localhost, potem publiczne mirrory)
+        // Lista instancji (najpierw własna konfiguracja i localhost, potem publiczny mirror)
         const instances = [];
         if (customUrlRaw) {
             instances.push(normalizeTranslateUrl(customUrlRaw));
         }
         for (const fallbackHost of [
             "http://127.0.0.1:5000/translate",
-            "https://translate.terraprint.co/translate",
-            "https://libretranslate.de/translate"
+            "https://translate.terraprint.co/translate"
         ]) {
             if (!instances.includes(fallbackHost)) {
                 instances.push(fallbackHost);
@@ -55,9 +54,23 @@ export default {
                 });
 
                 if (res.ok) {
-                    const json = res.json();
+                    const bodyTrimmed = (res.body || "").trim();
+                    if (bodyTrimmed.startsWith("<")) {
+                        lastError = new Error(`Instancja ${host} zwróciła stronę HTML zamiast API JSON`);
+                        continue;
+                    }
+                    let json = null;
+                    try {
+                        json = res.json();
+                    } catch {
+                        lastError = new Error(`Instancja ${host} zwróciła nieprawidłowy JSON`);
+                        continue;
+                    }
                     if (json && json.translatedText) {
                         return json.translatedText;
+                    }
+                    if (json && json.error) {
+                        lastError = new Error(`LibreTranslate (${host}): ${json.error}`);
                     }
                 } else {
                     lastError = new Error(`Instancja ${host} zwróciła HTTP ${res.status}`);
@@ -67,6 +80,6 @@ export default {
             }
         }
 
-        throw new Error(`Wszystkie instancje LibreTranslate były niedostępne. Ostatni błąd: ${lastError ? lastError.message : "nieznany"}`);
+        throw new Error(`Brak działającej publicznej instancji LibreTranslate — skonfiguruj własny adres serwera lub klucz API (${lastError ? lastError.message : "niedostępne"})`);
     }
 };

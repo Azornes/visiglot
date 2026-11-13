@@ -1,3 +1,15 @@
+function decodeHtmlEntities(str) {
+    return str
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, "\"")
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&ndash;/g, "-")
+        .replace(/&mdash;/g, "—");
+}
+
 export default {
     async translate(text, fromLang, toLang, context) {
         if (!text || !text.trim()) {
@@ -14,7 +26,9 @@ export default {
             "pt": "portuguese",
             "ru": "russian",
             "ja": "japanese",
-            "zh": "chinese"
+            "zh": "chinese",
+            "zh-cn": "chinese",
+            "zh-tw": "chinese"
         };
 
         const rawFrom = (!fromLang || fromLang === "auto") ? "en" : fromLang.toLowerCase();
@@ -37,16 +51,26 @@ export default {
             throw new Error(`Linguee HTTP ${res.status}`);
         }
 
-        const html = res.body;
-
-        // Ekstrakcja tłumaczeń featured
-        const linkRegex = /<a[^>]*class="[^"]*dictLink[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-        let match;
+        const html = res.body || "";
         const results = [];
-        while ((match = linkRegex.exec(html)) !== null) {
-            const cleanText = match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+        let match;
+
+        // Linguee używa pojedynczych lub podwójnych cudzysłowów w class='tag_trans' / class='dictLink'
+        const transRegex = /<span[^>]*class=['"][^'"]*tag_trans[^'"]*['"][^>]*>[\s\S]*?<a[^>]*class=['"][^'"]*dictLink[^'"]*['"][^>]*>([\s\S]*?)<\/a>/g;
+        while ((match = transRegex.exec(html)) !== null) {
+            const cleanText = decodeHtmlEntities(match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
             if (cleanText && cleanText.length > 1 && !results.includes(cleanText)) {
                 results.push(cleanText);
+            }
+        }
+
+        if (results.length === 0) {
+            const featuredRegex = /<a[^>]*class=['"][^'"]*dictLink\s+featured[^'"]*['"][^>]*>([\s\S]*?)<\/a>/g;
+            while ((match = featuredRegex.exec(html)) !== null) {
+                const cleanText = decodeHtmlEntities(match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
+                if (cleanText && cleanText.length > 1 && !results.includes(cleanText)) {
+                    results.push(cleanText);
+                }
             }
         }
 
@@ -54,6 +78,6 @@ export default {
             return results.slice(0, 3).join("; ");
         }
 
-        throw new Error("Linguee nie znalazło pasujących haseł dla podanego zapytania");
+        throw new Error("Linguee nie znalazło pasujących haseł słownikowych dla podanego zapytania");
     }
 };
