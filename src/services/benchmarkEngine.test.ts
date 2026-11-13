@@ -284,6 +284,49 @@ test('classifyBenchmarkError categorizes config, cloudflare/captcha, rate limits
   const pendingState = classifyBenchmarkError('Oczekuje na przetestowanie na Twoim PC — ultralekki model ONNX', false);
   assert.equal(pendingState.category, 'pending');
   assert.equal(pendingState.iconName, 'clock');
+
+  // 7. QuickJS stack traces from upstream outages / unsupported pairs / dict misses must NOT misclassify as script_bug
+  const ddgChallenge = classifyBenchmarkError(
+    '[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:33:19)',
+    true
+  );
+  assert.equal(ddgChallenge.category, 'cloudflare_captcha');
+
+  const ltConfig = classifyBenchmarkError(
+    '[libretranslate] Błąd wykonania skryptu tłumacza: Error: Brak działającej publicznej instancji LibreTranslate — skonfiguruj własny adres serwera lub klucz API\n    at translate (provider.js:83:19)',
+    true
+  );
+  assert.equal(ltConfig.category, 'missing_config');
+
+  const lingva503 = classifyBenchmarkError(
+    '[lingva] Błąd wykonania skryptu tłumacza: Error: Lingva HTTP 503: {"error": {"code": "503"}}\n    at translate (provider.js:34:82)',
+    true
+  );
+  assert.equal(lingva503.category, 'runtime_error');
+
+  const transmartNet = classifyBenchmarkError(
+    '[transmart] Błąd wykonania skryptu tłumacza: Error: Błąd sieci fetch: error sending request for url (https://transmart.qq.com/api/imt)\n    at translate (provider.js:51:34)',
+    true
+  );
+  assert.equal(transmartNet.category, 'runtime_error');
+
+  const youdao102 = classifyBenchmarkError(
+    '[youdao] Błąd wykonania skryptu tłumacza: Error: Youdao API errorCode 102 (para en -> pl nie jest obsługiwana przez darmowy endpoint demo)\n    at translate (provider.js:50:88)',
+    true
+  );
+  assert.equal(youdao102.category, 'runtime_error');
+
+  const lingueeMiss = classifyBenchmarkError(
+    '[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł słownikowych dla podanego zapytania\n    at translate (provider.js:68:19)',
+    true
+  );
+  assert.equal(lingueeMiss.category, 'runtime_error');
+
+  const pons = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'pons')!;
+  assert.ok(pons);
+  assert.equal(pons.tested, true);
+  assert.ok(pons.avgLatencyMs > 0);
+  assert.ok(pons.overallScore > 60);
 });
 
 test('plain-text OCR engine without bounding boxes (capture2text) measures textAccuracy with 0 fake IoU', () => {

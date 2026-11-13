@@ -1,56 +1,74 @@
+function generateUuidV4() {
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === "x" ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
+}
+
+function normalizePonsCode(code) {
+    if (!code || code === "auto") return "";
+    const lower = String(code).toLowerCase().trim();
+    const map = {
+        "zh-cn": "zh",
+        "zh-hans": "zh",
+        "zh-tw": "zh",
+        "zh-hant": "zh",
+        "en-us": "en",
+        "en-gb": "en",
+        "pt-br": "pt",
+        "pt-pt": "pt",
+        "ua": "uk"
+    };
+    return map[lower] || lower.split(/[-_]/)[0];
+}
+
 export default {
     async translate(text, fromLang, toLang, context) {
         if (!text || !text.trim()) {
             return "";
         }
 
-        const langMap = {
-            "pl": "pl",
-            "en": "en",
-            "de": "de",
-            "fr": "fr",
-            "es": "es",
-            "it": "it",
-            "ru": "ru"
+        const from = normalizePonsCode(fromLang);
+        const to = normalizePonsCode(toLang) || "pl";
+
+        const payload = {
+            targetLanguage: to,
+            text: text,
+            impressionId: generateUuidV4()
         };
+        if (from) {
+            payload.sourceLanguage = from;
+        }
 
-        const rawFrom = (!fromLang || fromLang === "auto") ? "en" : fromLang.toLowerCase();
-        const rawTo = (!toLang) ? "pl" : toLang.toLowerCase();
-
-        const from = langMap[rawFrom] || rawFrom;
-        const to = langMap[rawTo] || rawTo;
-
-        const url = `https://en.pons.com/translate/${from}-${to}/${encodeURIComponent(text)}`;
-
-        const res = await context.fetch(url, {
+        const res = await context.fetch("https://api.pons.com/text-translation-web/v4/translate?locale=en", {
+            method: "POST",
             headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
                 "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                "Accept": "text/html,application/xhtml+xml"
+                "Origin": "https://en.pons.com",
+                "Referer": "https://en.pons.com/"
             },
+            body: JSON.stringify(payload),
             timeout: 15
         });
 
         if (!res.ok) {
-            throw new Error(`PONS HTTP ${res.status}`);
+            throw new Error(`PONS API HTTP ${res.status}: ${(res.body || "").slice(0, 120)}`);
         }
 
-        const html = res.body;
-
-        // Wyciąganie tłumaczeń ze znaczników <div class="target"> lub <a ... class="dictLink">
-        const targetRegex = /<div class="target"[^>]*>([\s\S]*?)<\/div>/g;
-        let match;
-        const results = [];
-        while ((match = targetRegex.exec(html)) !== null) {
-            const cleanText = match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-            if (cleanText && !results.includes(cleanText)) {
-                results.push(cleanText);
-            }
+        let json;
+        try {
+            json = res.json();
+        } catch {
+            throw new Error("Nieoczekiwana odpowiedź PONS (nieprawidłowy JSON)");
         }
 
-        if (results.length > 0) {
-            return results.slice(0, 3).join("; ");
+        if (json && typeof json.text === "string" && json.text.trim()) {
+            return json.text.trim();
         }
 
-        throw new Error("PONS nie znalazł definicji ani tłumaczenia dla podanego tekstu");
+        throw new Error("Brak pola text w odpowiedzi PONS API");
     }
 };

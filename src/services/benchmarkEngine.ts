@@ -825,9 +825,9 @@ export function classifyBenchmarkError(
     };
   }
 
-  // 1. Cloudflare / CAPTCHA / Anti-bot / WAF / Challenge (403 forbidden / Just a moment)
+  // 1. Cloudflare / CAPTCHA / Anti-bot / WAF / Challenge (403 forbidden / Just a moment / browser JS challenge)
   const isCloudflareCaptcha =
-    /cloudflare|just a moment|recaptcha|captcha|tokena? recaptcha|403 forbidden|\b403\b|status http 403|waf\b|challenge|human verification|hcaptcha|turnstile|ikona tarczy/i.test(
+    /cloudflare|just a moment|recaptcha|captcha|tokena? recaptcha|403 forbidden|\b403\b|status http 403|waf\b|challenge|human verification|hcaptcha|turnstile|ikona tarczy|x-vqd-hash-1|weryfikacji przeglądarkowej/i.test(
       text
     );
 
@@ -847,9 +847,9 @@ export function classifyBenchmarkError(
     };
   }
 
-  // 2. Missing Configuration / API key / Local binary / Token / Auth 401
+  // 2. Missing Configuration / API key / Self-hosted server / Local binary / Token / Auth 401
   const isMissingConfig =
-    /brak.*klucz|brak.*token|not configured|skonfigurowan|unauthorized|requires.*key|apikey|api_key|secret.*key|app.*id|client.*id|podaj.*klucz|podaj.*token|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|errno["']?:\s*1022/i.test(
+    /brak.*klucz|brak.*token|not configured|skonfigurowan|skonfiguruj własny adres serwera|wymaga własnego serwera|brak działającej publicznej instancji libretranslate|wszystkie instancje libretranslate były niedostępne|unauthorized|requires.*key|apikey|api_key|secret.*key|app.*id|client.*id|podaj.*klucz|podaj.*token|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|errno["']?:\s*1022/i.test(
       text
     ) || (/\b401\b/i.test(text) && !/\b(403|404|429)\b/i.test(text));
 
@@ -858,9 +858,9 @@ export function classifyBenchmarkError(
       category: 'missing_config',
       label: 'Brak klucza API / Konfiguracja',
       badgeLabel: 'Wymaga konfiguracji',
-      shortHint: 'Brak klucza API, tokenu lub ścieżki do programu',
+      shortHint: 'Brak klucza API, tokenu lub własnego serwera',
       description: text,
-      actionHint: 'Wpisz klucz API lub wskaż ścieżkę w Ustawieniach Visiglot.',
+      actionHint: 'Wpisz klucz API, adres własnej instancji lub ścieżkę w Ustawieniach Visiglot.',
       colorClass: 'text-amber-300',
       borderClass: 'border-amber-500/35',
       bgClass: 'bg-amber-500/15',
@@ -892,8 +892,10 @@ export function classifyBenchmarkError(
   }
 
   // 4. Script Bug / Scraper broken / 404 / Missing JSON field / Upstream changed
+  // Note: QuickJS appends "at translate (provider.js:...)" to all JS errors including network/503/pair errors,
+  // so only match genuine parser/endpoint/header failures rather than any generic translate() stack trace.
   const isScriptBug =
-    /\b404\b|not found|brak pola .* w odpowiedzi|brak nagłówka|nieoczekiwana odpowiedź|syntaxerror|unexpected token|is not valid json|nie można sparsować|cannot read propert|undefined is not|at (translate|genvqd|getsid|recognize) \(/i.test(
+    /\b404\b|not found|brak pola .* w odpowiedzi|brak nagłówka|nieoczekiwana odpowiedź|syntaxerror|unexpected token|is not valid json|nie można sparsować|cannot read propert|undefined is not|at (genvqd|getsid|recognize) \(/i.test(
       text
     );
 

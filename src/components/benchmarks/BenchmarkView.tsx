@@ -1012,7 +1012,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           ).trim();
 
           if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
-            throw new Error('Silnik OCR nie zwrócił żadnego tekstu ani linii');
+            throw new Error(
+              engineId === 'pp_doclayout'
+                ? 'Detektor układu PP-DocLayout-S nie wykrył żadnych kontenerów na tej scenie (niska pewność lub brak pliku modelu)'
+                : 'Silnik OCR nie zwrócił żadnego tekstu ani linii'
+            );
           }
 
           warmLatencies.push(durationMs);

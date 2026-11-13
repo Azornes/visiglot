@@ -1,5 +1,20 @@
 let cachedVqd = null;
 
+function getHeaderCI(headers, name) {
+    if (!headers) return null;
+    if (typeof headers.get === "function") {
+        const direct = headers.get(name);
+        if (direct) return direct;
+    }
+    const target = name.toLowerCase();
+    for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === target && headers[key]) {
+            return headers[key];
+        }
+    }
+    return null;
+}
+
 async function getVqd(context) {
     if (cachedVqd) {
         return cachedVqd;
@@ -17,14 +32,10 @@ async function getVqd(context) {
         throw new Error(`Błąd pobierania tokenu sesji DuckDuckGo: HTTP ${res.status}`);
     }
 
-    const vqd = (res.headers && typeof res.headers.get === "function")
-        ? res.headers.get("x-vqd-4")
-        : (res.headers ? res.headers["x-vqd-4"] : null);
+    const vqd = getHeaderCI(res.headers, "x-vqd-4");
 
     if (!vqd) {
-        const vqdHash = (res.headers && typeof res.headers.get === "function")
-            ? res.headers.get("x-vqd-hash-1")
-            : (res.headers ? res.headers["x-vqd-hash-1"] : null);
+        const vqdHash = getHeaderCI(res.headers, "x-vqd-hash-1");
         if (vqdHash) {
             throw new Error("DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS");
         }

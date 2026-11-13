@@ -1755,34 +1755,138 @@
     "totalSamples": 24
   },
   "pons": {
-    "avgLatencyMs": null,
-    "errorReason": "[pons] Błąd wykonania skryptu tłumacza: Error: PONS HTTP 404\n    at translate (provider.js:34:42)",
+    "avgLatencyMs": 128,
+    "datasetVersion": "2026.11.v2",
+    "errorReason": null,
     "id": "pons",
-    "p95LatencyMs": null,
+    "name": "PONS Translator",
+    "p95LatencyMs": 155,
     "samples": {
-      "sample_dark_ui_action": {
-        "durationMs": 29,
-        "error": "PONS HTTP 404",
-        "success": false,
-        "translatedText": ""
-      },
       "sample_hud_button": {
-        "durationMs": 216,
-        "error": "[pons] Błąd wykonania skryptu tłumacza: Error: PONS HTTP 404\n    at translate (provider.js:34:42)",
-        "success": false,
-        "translatedText": ""
+        "durationMs": 290,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAMIE"
       },
       "sample_hud_stealth_prompt": {
-        "durationMs": 63,
-        "error": "[pons] Błąd wykonania skryptu tłumacza: Error: PONS HTTP 404\n    at translate (provider.js:34:42)",
-        "success": false,
-        "translatedText": ""
+        "durationMs": 141,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT] DO SPRINTU • NACIŚNIJ [E], ABY ZABIĆ"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 155,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: STOPIENIE RDZENIA ZA 30 SEKUND — NATYCHMIAST EWAKUOWAĆ"
+      },
+      "sample_dark_ui_action": {
+        "durationMs": 147,
+        "success": true,
+        "translatedText": "Przywróć domyślne przypisania klawiszy"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 152,
+        "success": true,
+        "translatedText": "Włącz sprzętowy V-Sync i potrójne buforowanie (wymaga restartu)"
+      },
+      "sample_dark_ui_de_tooltip": {
+        "durationMs": 155,
+        "success": true,
+        "translatedText": "Zapisz zmiany i wznow sesję w tle"
+      },
+      "sample_manga_ja": {
+        "durationMs": 100,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczył tak lekkomyślnie, stracisz życie!"
+      },
+      "sample_manga_tsundere_ja": {
+        "durationMs": 101,
+        "success": true,
+        "translatedText": "N-nie zrobiłem tego dla ciebie ani nic takiego!Nie zrozum mnie źle!"
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 104,
+        "success": true,
+        "translatedText": "Dlaczego \"Władca Demonów Otchłani\", który miał zostać zapieczętowany tysiąc lat temu, wskrzeszył teraz...!?"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 147,
+        "success": true,
+        "translatedText": "On faktycznie skondensował swoją Narodzoną Duszę podczas niebiańskiego ucisku, wypełniając cały swój dantian prawdziwą energią!"
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 102,
+        "success": true,
+        "translatedText": "Zwykła mrówka ze sceny Fundacji śmie tak bezczelnie działać przede mną?Zalotniając się do śmierci!"
+      },
+      "sample_manhua_alchemy_zh": {
+        "durationMs": 150,
+        "success": true,
+        "translatedText": "Ten dziewięcioobrotowy Złoty Rdzeń zawiera ślad praw Niebiańskiego Dao, wystarczający, by pomóc półstopniowej Boskiej Przemianie przełamać jego wąskie gardło."
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 102,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Pokonałem bossa lochu rangi S i zdobyłem umiejętność Władcy Cienia.]"
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 103,
+        "success": true,
+        "translatedText": "Przed powrotem nie wiedziałem, że ten artefakt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców."
+      },
+      "sample_manhwa_murim_ko": {
+        "durationMs": 99,
+        "success": true,
+        "translatedText": "Dlaczego przywódca mniejszej sekty Boskiej Sekty Tianma pojawił się w tym odległym zajazdzie?"
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 153,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia z zaklęciami Frost rozbijają zamrożone cele, dając 45% bonusu do obrażeń."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 102,
+        "success": true,
+        "translatedText": "(4) Bonus do zestawu: Rzucanie Bloodlust zwiększa szybkość ataku o 25% i skraca czas odnowienia o 12 sekund."
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 100,
+        "success": true,
+        "translatedText": "Błąd śmierci: Nieobsłużone odrzucenie obietnicy w wątku pracownika #3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 102,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań gadać bzdury, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 152,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchajcie uważnie — gdy konwój przekroczy granicę, obowiązkowa jest cisza radiowa. {\\i0}"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 100,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz sobie? Nie ma szans, żebyśmy przeżyli tę burzę!"
+      },
+      "sample_regional_ru": {
+        "durationMs": 101,
+        "success": true,
+        "translatedText": "Uwaga: uwalnianie energii psi rozpocznie się za dwie minuty. Kryjcie się!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 107,
+        "success": true,
+        "translatedText": "Uwaga! Wykryto aktywność anomalną w sektorze Prypecu. Sprawdź filtry w maskach gazowych."
+      },
+      "sample_regional_ar": {
+        "durationMs": 97,
+        "success": true,
+        "translatedText": "Ostrzeżenie systemowe: Wykryto naruszenie bezpieczeństwa na głównym serwerze, prosimy o natychmiastową zmianę hasła."
       }
     },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-13T17:50:22.339Z",
-    "testedInEnvironment": "user_pc_live",
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-13T22:54:18.863Z",
+    "testedInEnvironment": "linux_node_live",
     "totalSamples": 24
   },
   "qcri": {
