@@ -97,7 +97,7 @@ export function calcRectOverflowPct(inner: Rect, outer: Rect): number {
 // 1. Scene Origins, Real-World Raster PNG Pack & Empty-Frame FP Pack
 // ---------------------------------------------------------------------------
 
-export type SceneOrigin = 'synthetic' | 'real_world' | 'empty_frame';
+export type SceneOrigin = 'synthetic' | 'real_world' | 'empty_frame' | 'tategaki_sfx';
 
 export interface CredibilityBlockSpec {
   id: string;

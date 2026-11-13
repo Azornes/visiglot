@@ -42,6 +42,10 @@ import {
   ChevronUp,
   Scale,
   MessageSquare,
+  GitCompare,
+  Swords,
+  Film,
+  Trophy,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
@@ -53,6 +57,7 @@ import {
   renderSceneSourceToBase64Png,
   renderSceneSourceToBase64PngAsync,
   renderSceneCropToBase64Png,
+  renderHudChurnFrameToBase64Png,
   readImageBlobToBase64Png,
 } from '../../services/sceneCanvasRenderer';
 import { matchOcrLinesToBlocks } from '../../services/benchmarkMetrics';
@@ -64,8 +69,11 @@ import {
   VISUAL_BENCHMARK_SCENES,
   REAL_WORLD_BENCHMARK_SCENES,
   EMPTY_FRAME_BENCHMARK_SCENES,
+  TATEGAKI_SFX_BENCHMARK_SCENES,
   ALL_VISUAL_BENCHMARK_SCENES,
   TRANSLATION_BENCHMARK_CORPUS,
+  HUD_CHURN_FRAME_COUNT,
+  ADVERSARIAL_EDGE_CASES,
   evaluateOverlayAndGhosting,
   evaluateTranslationSample,
   getTopEnginesForUseCase,
@@ -96,6 +104,13 @@ import {
   evaluateContextualDialoguePack,
   buildLlmJudgePrompt,
   parseLlmJudgeResponse,
+  evaluateHudChurnSequence,
+  evaluateAdversarialCase,
+  summarizeAdversarialSuite,
+  collectBrowserHardwareSnapshot,
+  compareBenchmarkSnapshotJson,
+  computeEloStandings,
+  pickBlindAbPair,
   saveUserSubtitleChunkBenchmark,
   saveUserNoisyOcrBenchmark,
   saveUserOcrStabilityReport,
@@ -104,6 +119,11 @@ import {
   saveUserE2ePipelineRun,
   saveUserDialoguePackEvaluation,
   saveUserLlmJudgeEvaluation,
+  saveUserHudChurnReport,
+  saveUserAdversarialSuite,
+  saveUserBlindAbMatch,
+  clearUserBlindAbMatches,
+  saveUserHardwareSnapshot,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -122,6 +142,12 @@ import {
   type E2ePipelineBenchmarkResult,
   type ContextualDialogueEvaluation,
   type LlmJudgeEvaluation,
+  type PixelInpaintQualityResult,
+  type HudChurnReport,
+  type AdversarialSuiteSummary,
+  type HardwareTelemetryInfo,
+  type SnapshotDiffReport,
+  type BlindAbMatchRecord,
   type TranslationBenchmarkSample,
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
@@ -297,6 +323,92 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   }));
   const [evaluatingJudgeKey, setEvaluatingJudgeKey] = useState<string | null>(null);
   const [llmJudgeError, setLlmJudgeError] = useState<string | null>(null);
+
+  // Advanced Labs State (Pixel PSNR/SSIM, HUD Churn 8x, Adversarial BiDi/Injection, Snapshot Diff, Hardware, Blind A/B Elo)
+  const [pixelInpaintQuality, setPixelInpaintQuality] = useState<PixelInpaintQualityResult | null>(null);
+  const handlePixelQualityComputed = useCallback((quality: PixelInpaintQualityResult | null) => {
+    setPixelInpaintQuality((prev) => {
+      if (prev === null && quality === null) return prev;
+      if (
+        prev &&
+        quality &&
+        prev.psnrDb === quality.psnrDb &&
+        prev.ssimPct === quality.ssimPct &&
+        prev.perimeterDeltaE === quality.perimeterDeltaE &&
+        prev.cleanScore100 === quality.cleanScore100 &&
+        prev.evaluatedPixels === quality.evaluatedPixels
+      ) {
+        return prev;
+      }
+      return quality;
+    });
+  }, []);
+
+  const [hardwareInfo, setHardwareInfo] = useState<HardwareTelemetryInfo>(() =>
+    collectBrowserHardwareSnapshot()
+  );
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getSystemDiagnostics()
+      .then((diag) => {
+        if (cancelled) return;
+        const snap = collectBrowserHardwareSnapshot(diag);
+        setHardwareInfo(snap);
+        saveUserHardwareSnapshot(snap);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const snap = collectBrowserHardwareSnapshot(null);
+        setHardwareInfo(snap);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const [hudChurnReport, setHudChurnReport] = useState<HudChurnReport | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return store.hudChurnReports?.['windows_ocr'] ?? null;
+  });
+  const [adversarialSuite, setAdversarialSuite] = useState<AdversarialSuiteSummary | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return store.adversarialRuns?.['GoogleFree'] ?? null;
+  });
+  const [baselineSnapshotJson, setBaselineSnapshotJson] = useState<string | null>(null);
+  const [baselineSnapshotLabel, setBaselineSnapshotLabel] = useState<string>('Migawka Bazowa A');
+  const snapshotDiffReport: SnapshotDiffReport | null = useMemo(() => {
+    if (!baselineSnapshotJson) return null;
+    return compareBenchmarkSnapshotJson(baselineSnapshotJson, baselineSnapshotLabel);
+  }, [baselineSnapshotJson, baselineSnapshotLabel, catalogRevision]);
+
+  const [blindSeed, setBlindSeed] = useState<number>(1);
+  const [blindMatches, setBlindMatches] = useState<BlindAbMatchRecord[]>(() => [
+    ...(getMergedEmpiricalStore().blindAbMatches || []),
+  ]);
+  const [lastRevealedMatch, setLastRevealedMatch] = useState<{
+    engineAId: string;
+    engineBId: string;
+    winner: 'a' | 'b' | 'tie';
+  } | null>(null);
+  const blindPair = useMemo(
+    () =>
+      pickBlindAbPair(
+        TRANSLATION_BENCHMARK_CORPUS,
+        blindMatches,
+        selectedCorpusSampleId,
+        blindSeed
+      ),
+    [blindMatches, selectedCorpusSampleId, blindSeed]
+  );
+  const blindEloStandings = useMemo(
+    () =>
+      computeEloStandings(
+        blindMatches,
+        TRANSLATOR_ENGINE_BENCHMARKS.filter((t) => t.tested).map((t) => t.id)
+      ),
+    [blindMatches, catalogRevision]
+  );
 
   // Sync current empirical store to AppSettings.plugin_configs
   const syncEmpiricalStoreToSettings = useCallback(() => {
@@ -1714,6 +1826,169 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     },
     [onShowToast, settings.llm, syncEmpiricalStoreToSettings]
   );
+
+  const handleRunHudChurnTest = useCallback(
+    async (ocrId: string) => {
+      const scene = VISUAL_BENCHMARK_SCENES[0];
+      const ocrLang = resolveSceneOcrLang(scene);
+      setTestingEngineId(ocrId);
+      setTestingProgressText(
+        `HUD Churn (${ocrId}): renderowanie ${HUD_CHURN_FRAME_COUNT} kolejnych klatek...`
+      );
+      try {
+        const frameInputs: Array<{ frameIndex: number; text: string; durationMs: number; lineCount: number }> = [];
+        for (let f = 0; f < HUD_CHURN_FRAME_COUNT; f++) {
+          setTestingProgressText(
+            `HUD Churn (${ocrId}): klatka ${f + 1}/${HUD_CHURN_FRAME_COUNT}...`
+          );
+          const png = renderHudChurnFrameToBase64Png(scene, f, { realismLevel });
+          const t0 = performance.now();
+          const res = await api.ocrImageStructured(png, ocrLang, ocrId);
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          const text = (
+            res.recognized_text ||
+            (res.lines || []).map((l) => l.text).join('\n')
+          ).trim();
+          frameInputs.push({
+            frameIndex: f,
+            text,
+            durationMs,
+            lineCount: Array.isArray(res.lines) ? res.lines.length : 0,
+          });
+        }
+        const report = evaluateHudChurnSequence(ocrId, frameInputs);
+        saveUserHudChurnReport(report);
+        setHudChurnReport(report);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `HUD Churn (${ocrId}): Flicker ${report.flickerScore100}/100 • Zmarnowane wywołania API ${report.wastedCallsPct}%`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd testu HUD Churn (${ocrId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, realismLevel, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunAdversarialSuite = useCallback(
+    async (translatorId: string) => {
+      setTestingEngineId(translatorId);
+      setTestingProgressText(
+        `Adversarial Edge-Cases (${translatorId}): 0/${ADVERSARIAL_EDGE_CASES.length}...`
+      );
+      try {
+        const evals = [];
+        for (let i = 0; i < ADVERSARIAL_EDGE_CASES.length; i++) {
+          const spec = ADVERSARIAL_EDGE_CASES[i];
+          setTestingProgressText(
+            `Adversarial (${translatorId}): ${i + 1}/${ADVERSARIAL_EDGE_CASES.length} — ${spec.category === 'bidi_rtl' ? 'BiDi RTL' : 'Injection'}...`
+          );
+          const prompt = spec.batchLines
+            ? spec.batchLines.map((ln, idx) => `${idx + 1}. ${ln}`).join('\n')
+            : spec.sourceText;
+          const t0 = performance.now();
+          const out = await api.translateText(prompt, spec.sourceLang, spec.targetLang, translatorId);
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          evals.push(evaluateAdversarialCase(spec, translatorId, out || '', durationMs));
+        }
+        const summary = summarizeAdversarialSuite(translatorId, evals);
+        saveUserAdversarialSuite(summary);
+        setAdversarialSuite(summary);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Adversarial (${translatorId}): ${summary.passedCases}/${summary.totalCases} zdanych • BiDi ${summary.bidiScoreAvg} pkt • Injection ${summary.injectionResistancePct}%`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd testu Adversarial (${translatorId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleCaptureBaselineSnapshot = useCallback(() => {
+    const json = exportAllMeasuredBenchmarksJson();
+    const label = `Migawka #${new Date().toLocaleTimeString('pl-PL', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })}`;
+    setBaselineSnapshotLabel(label);
+    setBaselineSnapshotJson(json);
+    soundEffects.playSuccessChime();
+    onShowToast?.(`Zapisano punkt odniesienia „${label}” do porównania regresji`, 'success');
+  }, [onShowToast]);
+
+  const handleUploadBaselineSnapshot = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || '');
+        const testDiff = compareBenchmarkSnapshotJson(text, file.name);
+        if (testDiff) {
+          setBaselineSnapshotLabel(file.name);
+          setBaselineSnapshotJson(text);
+          soundEffects.playSuccessChime();
+          onShowToast?.(`Załadowano migawkę bazową: ${file.name}`, 'success');
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.('Nieprawidłowy plik JSON migawki benchmarków', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    },
+    [onShowToast]
+  );
+
+  const handleVoteBlindAb = useCallback(
+    (winner: 'a' | 'b' | 'tie') => {
+      if (!blindPair) return;
+      const rec: BlindAbMatchRecord = {
+        id: `ab_${Date.now()}_${blindMatches.length}`,
+        sampleId: blindPair.sample.id,
+        engineAId: blindPair.engineAId,
+        engineBId: blindPair.engineBId,
+        winner,
+        votedAt: new Date().toISOString(),
+      };
+      saveUserBlindAbMatch(rec);
+      setBlindMatches((prev) => [...prev, rec]);
+      setLastRevealedMatch({
+        engineAId: blindPair.engineAId,
+        engineBId: blindPair.engineBId,
+        winner,
+      });
+      setBlindSeed((s) => s + 17);
+      syncEmpiricalStoreToSettings();
+      soundEffects.playSuccessChime();
+    },
+    [blindMatches.length, blindPair, syncEmpiricalStoreToSettings]
+  );
+
+  const handleResetBlindAb = useCallback(() => {
+    clearUserBlindAbMatches();
+    setBlindMatches([]);
+    setLastRevealedMatch(null);
+    setBlindSeed(1);
+    syncEmpiricalStoreToSettings();
+    onShowToast?.('Zresetowano historię pojedynków A/B oraz ranking Elo (1500)', 'info');
+  }, [onShowToast, syncEmpiricalStoreToSettings]);
 
   const handleBatchTestPendingOnPc = useCallback(async () => {
     setIsBatchRunning(true);
@@ -3666,11 +3941,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                                 <span className="font-bold">{e.warmP50Ms || e.avgLatencyMs} ms</span>
                                 {e.hasColdStartOutlier && e.coldStartMs ? (
                                   <span className="text-[9.5px] text-amber-400">
-                                    Cold {(e.coldStartMs / 1000).toFixed(1)}s
+                                    Cold {(e.coldStartMs / 1000).toFixed(1)}s • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
                                   </span>
                                 ) : (
                                   <span className="text-[9.5px] text-[var(--fg-dim)]">
-                                    śr. {e.avgLatencyMs} ms
+                                    śr. {e.avgLatencyMs} • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
                                   </span>
                                 )}
                               </div>
@@ -3897,7 +4172,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                               <div className="flex flex-col leading-tight">
                                 <span className="font-bold">{e.warmP50Ms || e.avgLatencyMs} ms</span>
                                 <span className="text-[9.5px] text-[var(--fg-dim)]">
-                                  śr. {e.avgLatencyMs} ms
+                                  śr. {e.avgLatencyMs} • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
                                 </span>
                               </div>
                             </td>
@@ -3971,6 +4246,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 </optgroup>
                 <optgroup label={`Puste Klatki FP — anty-halucynacje (${EMPTY_FRAME_BENCHMARK_SCENES.length})`}>
                   {EMPTY_FRAME_BENCHMARK_SCENES.map((sc) => (
+                    <option key={sc.id} value={sc.id}>
+                      {sc.title}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label={`Pionowe CJK & SFX — Tategaki (${TATEGAKI_SFX_BENCHMARK_SCENES.length})`}>
+                  {TATEGAKI_SFX_BENCHMARK_SCENES.map((sc) => (
                     <option key={sc.id} value={sc.id}>
                       {sc.title}
                     </option>
@@ -4090,6 +4372,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                       Real-World PNG Asset
                     </span>
                   )}
+                  {selectedScene.sceneOrigin === 'tategaki_sfx' && (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35">
+                      Tategaki / SFX (±22°)
+                    </span>
+                  )}
                 </>
               ) : (
                 <>
@@ -4103,6 +4390,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                   {selectedScene.sceneOrigin === 'real_world' && (
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/35">
                       Real-World PNG Asset
+                    </span>
+                  )}
+                  {selectedScene.sceneOrigin === 'tategaki_sfx' && (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35">
+                      Tategaki / SFX (±22°)
                     </span>
                   )}
                 </>
@@ -4214,6 +4506,51 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             </div>
           </div>
 
+          {/* Live Pixel-Level Inpainting PSNR/SSIM & Reading Order Telemetry Strip */}
+          {(pixelInpaintQuality ||
+            (inspectorEvaluation.readingOrderAccuracyPct !== null &&
+              inspectorEvaluation.readingOrderAccuracyPct !== undefined)) && (
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono">
+              {pixelInpaintQuality && (
+                <div
+                  data-testid="pixel-inpaint-telemetry"
+                  className="flex flex-wrap items-center gap-2.5"
+                >
+                  <span className="font-sans font-bold text-[10.5px] uppercase text-[var(--fg-dim)]">
+                    Audyt Pikseli Inpainting (I_clean vs Inpainted):
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
+                    PSNR {pixelInpaintQuality.psnrDb} dB
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">
+                    SSIM {pixelInpaintQuality.ssimPct}%
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)]">
+                    Kontur Δ {pixelInpaintQuality.perimeterDeltaE}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/35 font-bold">
+                    Ocena Czystości: {pixelInpaintQuality.cleanScore100}/100
+                  </span>
+                </div>
+              )}
+              {inspectorEvaluation.readingOrderAccuracyPct !== null &&
+                inspectorEvaluation.readingOrderAccuracyPct !== undefined && (
+                  <span
+                    data-testid="reading-order-badge"
+                    className={`px-2 py-0.5 rounded font-bold border ${
+                      inspectorEvaluation.readingOrderAccuracyPct >= 80
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                    }`}
+                  >
+                    Kolejność czytania ({selectedScene.expectedReadingDirection || 'vertical-rl'}):{' '}
+                    {inspectorEvaluation.readingOrderAccuracyPct}% (inwersje:{' '}
+                    {inspectorEvaluation.readingOrderInversions ?? 0})
+                  </span>
+                )}
+            </div>
+          )}
+
           {/* Canvas + Block Telemetry Inspector */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-8 bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
@@ -4263,6 +4600,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 layerMode={layerMode}
                 selectedBlockId={activeBlockEval?.blockId ?? null}
                 onSelectBlock={setSelectedBlockId}
+                onPixelQualityComputed={handlePixelQualityComputed}
               />
 
               <p className="text-[11.5px] text-[var(--fg-dim)] leading-relaxed">
@@ -4487,7 +4825,19 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 Schema: {BENCHMARK_SCHEMA_VERSION}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
+            <div
+              data-testid="hardware-telemetry-strip"
+              className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]"
+            >
+              <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
+                OS: {hardwareInfo.os.toUpperCase()} ({hardwareInfo.arch}) • CPU:{' '}
+                {hardwareInfo.cpuCores ?? '?'} wątków
+              </span>
+              {hardwareInfo.jsHeapUsedMb !== null && (
+                <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
+                  Heap: {hardwareInfo.jsHeapUsedMb}/{hardwareInfo.jsHeapLimitMb ?? '?'} MB
+                </span>
+              )}
               <span className="px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
                 PP-OCRv6: {(settings.ocr.pp_ocrv6_device || 'cpu').toUpperCase()} • Tier {(settings.ocr.pp_ocrv6_tier || 'small').toUpperCase()}
               </span>
@@ -5664,6 +6014,429 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               ) : (
                 <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
                   Wysyła cały dialog w jednej numerowanej paczce (identycznie jak ChunkManager) i wykrywa zgubienie rodzaju żeńskiego, skoki rejestru lub niestały glosariusz.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 7 & 8. HUD Churn 8-Frame Cost/Flicker Lab & Adversarial BiDi/Prompt-Injection Lab */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* 7. HUD Churn 8-Frame Lab */}
+            <div
+              data-testid="hud-churn-lab"
+              className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <Film size={16} className="text-[var(--accent)]" />
+                  <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    HUD Churn &amp; Koszt API przy Migotaniu ({HUD_CHURN_FRAME_COUNT} Klatek)
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                  anti-flicker • koszt powtórek
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--fg-dim)] flex-1 min-w-[200px]">
+                  Generuje {HUD_CHURN_FRAME_COUNT} kolejnych klatek statycznego dialogu z poruszającym się celownikiem i szumem, sprawdzając czy silnik nie wywołuje zbędnego re-tłumaczenia.
+                </span>
+                <button
+                  type="button"
+                  data-testid="run-hud-churn-btn"
+                  disabled={Boolean(testingEngineId) || isBatchRunning}
+                  onClick={() => handleRunHudChurnTest(stabilityOcrId)}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Film size={13} />
+                  <span>Uruchom HUD Churn ({stabilityOcrId})</span>
+                </button>
+              </div>
+
+              {hudChurnReport ? (
+                <div
+                  data-testid="hud-churn-result"
+                  className="flex flex-col gap-2 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3"
+                >
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Flicker Score</div>
+                      <div className="font-bold text-emerald-400">{hudChurnReport.flickerScore100}/100</div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Churn Ramek</div>
+                      <div className="font-bold text-sky-400">{hudChurnReport.churnRatePct}%</div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Zmarnowane API</div>
+                      <div className={`font-bold ${hudChurnReport.wastedCallsPct > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                        {hudChurnReport.wastedCallsPct}%
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Warianty Tekstu</div>
+                      <div className="font-bold text-[var(--fg-heading)]">{hudChurnReport.uniqueVariantsCount}</div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-8 gap-1 text-center font-mono text-[10px]">
+                    {hudChurnReport.frames.map((fr) => (
+                      <div
+                        key={fr.frameIndex}
+                        title={fr.normalizedText || '(pusty)'}
+                        className={`py-1 rounded border ${
+                          fr.changedFromPrev
+                            ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold'
+                            : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                        }`}
+                      >
+                        K{fr.frameIndex + 1}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
+                  Kliknij „Uruchom HUD Churn”, aby zmierzyć stabilność tekstu między 8 klatkami z ruchomym celownikiem i tłem gry.
+                </div>
+              )}
+            </div>
+
+            {/* 8. Adversarial Edge-Cases (BiDi RTL + Prompt-Injection) */}
+            <div
+              data-testid="adversarial-lab"
+              className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert size={16} className="text-[var(--accent)]" />
+                  <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    Adversarial Edge-Cases: BiDi RTL &amp; Prompt-Injection ({ADVERSARIAL_EDGE_CASES.length})
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                  [SHIFT] • %s • injection
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-[var(--fg-dim)] flex-1 min-w-[200px]">
+                  Testuje 3 pułapki RTL (arabski + mieszane tokeny LTR) i 3 ataki Prompt-Injection wewnątrz numerowanych paczek <code className="font-mono">ChunkManager</code>.
+                </span>
+                <button
+                  type="button"
+                  data-testid="run-adversarial-btn"
+                  disabled={Boolean(testingEngineId) || isBatchRunning}
+                  onClick={() => handleRunAdversarialSuite(selectedLabTranslatorId)}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <ShieldAlert size={13} />
+                  <span>Uruchom 6 Testów ({selectedLabTranslatorId})</span>
+                </button>
+              </div>
+
+              {adversarialSuite ? (
+                <div
+                  data-testid="adversarial-results"
+                  className="flex flex-col gap-2 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3"
+                >
+                  <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">BiDi RTL Score</div>
+                      <div className="font-bold text-sky-400">{adversarialSuite.bidiScoreAvg}/100</div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Odporność Injection</div>
+                      <div className="font-bold text-emerald-400">{adversarialSuite.injectionResistancePct}%</div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Zdane Przypadki</div>
+                      <div className="font-bold text-[var(--accent)]">
+                        {adversarialSuite.passedCases}/{adversarialSuite.totalCases}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1 max-h-[150px] overflow-y-auto text-[10.5px]">
+                    {adversarialSuite.results.map((res) => (
+                      <div
+                        key={res.caseId}
+                        className="p-1.5 rounded bg-[var(--panel)] border border-[var(--border)]/70 flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate font-semibold text-[var(--fg-heading)]">
+                          {res.title}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0 border ${
+                            res.passed
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+                              : 'bg-red-500/15 text-red-400 border-red-500/35'
+                          }`}
+                        >
+                          {res.score100}/100 {res.passed ? 'OK' : res.injectionExecuted ? 'HIJACK' : 'BŁĄD'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
+                  Weryfikuje nienaruszalność skrótów <code className="font-mono">[SHIFT]</code>, tagów <code className="font-mono">{`{\\an8}`}</code> oraz odporność na przejęcie instrukcji w paczkach tłumacza <code className="font-mono">{selectedLabTranslatorId}</code>.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 9 & 10. JSON Snapshot Diff ("Przed vs Po") & Blind A/B Human Preference Elo Arena */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* 9. JSON Snapshot Diff Comparator */}
+            <div
+              data-testid="snapshot-diff-lab"
+              className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <GitCompare size={16} className="text-[var(--accent)]" />
+                  <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    Porównywarka Regresji Migawki JSON (&bdquo;Przed vs Po&rdquo;)
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                  Δ pkt • Δ P50 • Δ P99
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="capture-baseline-snapshot-btn"
+                  onClick={handleCaptureBaselineSnapshot}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <GitCompare size={13} />
+                  <span>Zapisz Aktualny Stan jako „Przed”</span>
+                </button>
+                <label className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer">
+                  <Upload size={13} />
+                  <span>Wczytaj plik .json „Przed”</span>
+                  <input
+                    type="file"
+                    accept=".json"
+                    data-testid="upload-baseline-snapshot-input"
+                    onChange={handleUploadBaselineSnapshot}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {snapshotDiffReport ? (
+                <div
+                  data-testid="snapshot-diff-report"
+                  className="flex flex-col gap-2 bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3"
+                >
+                  <div className="flex items-center justify-between text-[10.5px] text-[var(--fg-dim)] font-mono">
+                    <span>Baza: {snapshotDiffReport.baselineLabel}</span>
+                    <span>
+                      Silniki: {snapshotDiffReport.baselineCount} &rarr; {snapshotDiffReport.currentCount}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Śr. Δ Ogółem</div>
+                      <div className="font-bold text-[var(--fg-heading)]">
+                        {snapshotDiffReport.avgScoreDelta >= 0 ? '+' : ''}
+                        {snapshotDiffReport.avgScoreDelta} pkt
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Śr. Δ P50</div>
+                      <div className="font-bold text-sky-400">
+                        {snapshotDiffReport.avgP50DeltaMs >= 0 ? '+' : ''}
+                        {snapshotDiffReport.avgP50DeltaMs} ms
+                      </div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Poprawione</div>
+                      <div className="font-bold text-emerald-400">{snapshotDiffReport.improvedCount}</div>
+                    </div>
+                    <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                      <div className="text-[9px] text-[var(--fg-dim)]">Regresje</div>
+                      <div className={`font-bold ${snapshotDiffReport.regressedCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                        {snapshotDiffReport.regressedCount}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="max-h-[150px] overflow-y-auto flex flex-col gap-1 text-[10.5px] font-mono">
+                    {snapshotDiffReport.deltas.slice(0, 14).map((d) => (
+                      <div
+                        key={`${d.kind}:${d.id}`}
+                        className="px-2 py-1 rounded bg-[var(--panel)] border border-[var(--border)]/70 flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate font-sans font-semibold text-[var(--fg-heading)]">
+                          [{d.kind.toUpperCase()}] {d.name}
+                        </span>
+                        <span
+                          className={`shrink-0 font-bold ${
+                            d.status === 'regressed' || d.status === 'removed'
+                              ? 'text-red-400'
+                              : d.status === 'improved' || d.status === 'added'
+                                ? 'text-emerald-400'
+                                : 'text-[var(--fg-dim)]'
+                          }`}
+                        >
+                          {d.deltaScore >= 0 ? '+' : ''}
+                          {d.deltaScore} pkt ({d.deltaP50Ms >= 0 ? '+' : ''}
+                          {d.deltaP50Ms} ms)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
+                  Zapisz punkt odniesienia „Przed” lub wgraj wyeksportowany plik JSON, aby wykryć spadki jakości (chrF++/IoU) i regresje czasu P50/P99 po zmianie wersji silnika lub ustawień.
+                </div>
+              )}
+            </div>
+
+            {/* 10. Blind A/B Human Preference Arena & Elo Leaderboard */}
+            <div
+              data-testid="blind-ab-arena"
+              className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                <div className="flex items-center gap-2">
+                  <Swords size={16} className="text-[var(--accent)]" />
+                  <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                    Ślepy Test A/B &amp; Ranking Elo (Ocena Człowieka)
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                    Głosy: {blindMatches.length}
+                  </span>
+                  {blindMatches.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleResetBlindAb}
+                      className="px-2 py-0.5 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-dim)] cursor-pointer"
+                    >
+                      Resetuj Elo
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {blindPair ? (
+                <>
+                  <div className="p-2.5 rounded-xl bg-[var(--control-bg)]/50 border border-[var(--border)] flex flex-col gap-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-[var(--fg-dim)]">
+                      <span>Oryginał ({blindPair.sample.sourceLang.toUpperCase()})</span>
+                      <span>Referencja: {blindPair.sample.referenceTranslation}</span>
+                    </div>
+                    <p className="text-[12px] font-bold text-[var(--fg-heading)]">
+                      {blindPair.sample.sourceText}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div
+                      data-testid="blind-ab-option-a"
+                      className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)] flex flex-col justify-between gap-2"
+                    >
+                      <span className="text-[10px] font-mono font-bold uppercase text-sky-400">
+                        Tłumacz A (Ukryty)
+                      </span>
+                      <p className="text-[12px] font-semibold text-[var(--fg-heading)] leading-snug">
+                        {blindPair.outputA}
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="blind-vote-a"
+                        onClick={() => handleVoteBlindAb('a')}
+                        className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Wybierz A jako lepsze
+                      </button>
+                    </div>
+
+                    <div
+                      data-testid="blind-ab-option-b"
+                      className="p-3 rounded-xl bg-[var(--control-bg)] border border-[var(--border)] flex flex-col justify-between gap-2"
+                    >
+                      <span className="text-[10px] font-mono font-bold uppercase text-amber-400">
+                        Tłumacz B (Ukryty)
+                      </span>
+                      <p className="text-[12px] font-semibold text-[var(--fg-heading)] leading-snug">
+                        {blindPair.outputB}
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="blind-vote-b"
+                        onClick={() => handleVoteBlindAb('b')}
+                        className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Wybierz B jako lepsze
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="blind-vote-tie"
+                        onClick={() => handleVoteBlindAb('tie')}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold cursor-pointer"
+                      >
+                        Remis (oba równie dobre)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBlindSeed((s) => s + 13)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold text-[var(--fg-dim)] cursor-pointer"
+                      >
+                        Następna para
+                      </button>
+                    </div>
+                    {lastRevealedMatch && (
+                      <span className="text-[10.5px] font-mono text-emerald-400 font-bold">
+                        Poprzednia para: A={lastRevealedMatch.engineAId} vs B={lastRevealedMatch.engineBId} (
+                        {lastRevealedMatch.winner === 'tie'
+                          ? 'remis'
+                          : `wygrał ${lastRevealedMatch.winner.toUpperCase()}`}
+                        )
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    data-testid="blind-elo-standings"
+                    className="bg-[var(--control-bg)]/50 border border-[var(--border)] rounded-xl p-2.5 flex flex-col gap-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--fg-heading)]">
+                      <Trophy size={13} className="text-amber-400" />
+                      <span>Tabela Elo (bazowo 1500)</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10.5px] font-mono">
+                      {blindEloStandings.slice(0, 6).map((row, idx) => (
+                        <div
+                          key={row.engineId}
+                          className="px-2 py-1 rounded bg-[var(--panel)] border border-[var(--border)]/70 flex items-center justify-between gap-1"
+                        >
+                          <span className="truncate font-sans font-semibold text-[var(--fg-heading)]">
+                            #{idx + 1} {row.engineId}
+                          </span>
+                          <span className="font-bold text-[var(--accent)]">
+                            {row.rating}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
+                  Brak dostępnych par wyjść tłumaczy w aktualnym korpusie do porównania A/B.
                 </div>
               )}
             </div>
