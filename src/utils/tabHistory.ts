@@ -15,12 +15,15 @@ export type SettingsTabId =
 
 export type PluginSubTabId = 'installed' | 'marketplace';
 
+export type SubtitlesSubView = 'table' | 'manual-input';
+
 export interface NavLocation {
   tab: AppTab;
   settingsTab?: SettingsTabId;
   pluginSubTab?: PluginSubTabId;
   selectedPluginKey?: string | null;
   selectedPluginName?: string | null;
+  subtitlesSubView?: SubtitlesSubView;
 }
 
 export type NavTarget = AppTab | NavLocation;
@@ -68,6 +71,13 @@ export function normalizeNavLocation(target: NavTarget): NavLocation {
   const raw: NavLocation = typeof target === 'string' ? { tab: target } : target;
   const tab: AppTab = isValidAppTab(raw.tab) ? raw.tab : 'ocr';
 
+  if (tab === 'subtitles') {
+    if (raw.subtitlesSubView === 'manual-input') {
+      return { tab: 'subtitles', subtitlesSubView: 'manual-input' };
+    }
+    return { tab: 'subtitles' };
+  }
+
   if (tab !== 'settings') {
     return { tab };
   }
@@ -114,7 +124,8 @@ export function areNavLocationsEqual(a: NavLocation, b: NavLocation): boolean {
     na.tab === nb.tab &&
     na.settingsTab === nb.settingsTab &&
     na.pluginSubTab === nb.pluginSubTab &&
-    (na.selectedPluginKey ?? null) === (nb.selectedPluginKey ?? null)
+    (na.selectedPluginKey ?? null) === (nb.selectedPluginKey ?? null) &&
+    (na.subtitlesSubView ?? 'table') === (nb.subtitlesSubView ?? 'table')
   );
 }
 

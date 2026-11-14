@@ -124,6 +124,9 @@ export function App() {
     setTabHistoryState((prev) => {
       const current = getCurrentLocation(prev);
       if (current.tab === tab) {
+        if (tab === 'subtitles' && current.subtitlesSubView === 'manual-input') {
+          return pushTabHistory(prev, { tab: 'subtitles' });
+        }
         return prev;
       }
       if (tab === 'settings') {
@@ -132,6 +135,18 @@ export function App() {
       return pushTabHistory(prev, { tab });
     });
   }, []);
+
+  const handleNavigateSubtitles = useCallback(
+    (subView: 'table' | 'manual-input') => {
+      setTabHistoryState((prev) =>
+        pushTabHistory(prev, {
+          tab: 'subtitles',
+          subtitlesSubView: subView,
+        })
+      );
+    },
+    []
+  );
 
   const handleNavigateSettings = useCallback(
     (next: {
@@ -797,6 +812,7 @@ export function App() {
             selectedPluginName: null,
           })
         }
+        onNavigateSubtitlesTable={() => handleNavigateSubtitles('table')}
         backEntries={backEntries}
         forwardEntries={forwardEntries}
       />
@@ -1062,6 +1078,9 @@ export function App() {
                     settings={settings}
                     onUpdateSettings={handleUpdateSettings}
                     isActive={activeTab === 'subtitles'}
+                    subtitlesSubView={currentLocation.subtitlesSubView}
+                    onNavigateSubView={handleNavigateSubtitles}
+                    onGoBack={handleGoBack}
                   />
                 </div>
               )}

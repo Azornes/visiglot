@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   FileText,
   FolderOpen,
@@ -56,12 +56,18 @@ interface SubtitleViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   isActive?: boolean;
+  subtitlesSubView?: 'table' | 'manual-input';
+  onNavigateSubView?: (subView: 'table' | 'manual-input') => void;
+  onGoBack?: () => void;
 }
 
 export const SubtitleView = ({
   settings,
   onUpdateSettings,
   isActive = true,
+  subtitlesSubView = 'table',
+  onNavigateSubView,
+  onGoBack,
 }: SubtitleViewProps) => {
   const { t } = useTranslation();
 
@@ -80,6 +86,26 @@ export const SubtitleView = ({
     rawResponse: string;
     errorMessage: string;
   } | null>(null);
+
+  const openManualInput = useCallback(
+    (data: { chunk: SubtitleEntry[]; rawResponse: string; errorMessage: string }) => {
+      setShowManualInput(data);
+      onNavigateSubView?.('manual-input');
+    },
+    [onNavigateSubView]
+  );
+
+  useEffect(() => {
+    if (subtitlesSubView !== 'manual-input' && showManualInput) {
+      setShowManualInput(null);
+    }
+  }, [subtitlesSubView, showManualInput]);
+
+  useEffect(() => {
+    if (subtitlesSubView === 'manual-input' && !showManualInput) {
+      onNavigateSubView?.('table');
+    }
+  }, [subtitlesSubView, showManualInput, onNavigateSubView]);
 
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [showFindDialog, setShowFindDialog] = useState(false);
@@ -623,7 +649,7 @@ export const SubtitleView = ({
           }`
       )
       .join('\n');
-    setShowManualInput({
+    openManualInput({
       chunk,
       rawResponse,
       errorMessage: '',
@@ -764,7 +790,7 @@ export const SubtitleView = ({
         applyChunkTranslations(chunk, res.translations);
         return true;
       } else {
-        setShowManualInput({
+        openManualInput({
           chunk,
           rawResponse: res.raw_response,
           errorMessage: res.error_message || 'Niezgodność liczby zwróconych linii',
@@ -772,7 +798,7 @@ export const SubtitleView = ({
         return false;
       }
     } catch (err: unknown) {
-      setShowManualInput({
+      openManualInput({
         chunk,
         rawResponse: '',
         errorMessage: `Błąd połączenia / API: ${err}`,
@@ -1094,13 +1120,32 @@ export const SubtitleView = ({
     if (showManualInput) {
       applyChunkTranslations(showManualInput.chunk, translations);
       setShowManualInput(null);
-      setStatusMessage('Zastosowano poprawione tłumaczenie');
+      setStatusMessage(t('subtitles.statusManualSuccess', 'Zastosowano poprawione tłumaczenie'));
+      if (onGoBack) {
+        onGoBack();
+      } else {
+        onNavigateSubView?.('table');
+      }
     }
   };
 
   const handleManualInputSkip = () => {
     setShowManualInput(null);
-    setStatusMessage('Pominięto paczkę');
+    setStatusMessage(t('subtitles.statusManualSkipped', 'Pominięto paczkę'));
+    if (onGoBack) {
+      onGoBack();
+    } else {
+      onNavigateSubView?.('table');
+    }
+  };
+
+  const handleManualInputCancel = () => {
+    setShowManualInput(null);
+    if (onGoBack) {
+      onGoBack();
+    } else {
+      onNavigateSubView?.('table');
+    }
   };
 
   const handleExport = async (options: {
@@ -1135,6 +1180,21 @@ export const SubtitleView = ({
     : 0;
   const totalCount = project ? project.entries.length : 0;
   const progressPct = totalCount > 0 ? (translatedCount / totalCount) * 100 : 0;
+
+  if (subtitlesSubView === 'manual-input' && showManualInput) {
+    return (
+      <div className="flex flex-col h-full overflow-hidden p-3 bg-[var(--bg)]">
+        <ManualInputDialog
+          chunk={showManualInput.chunk}
+          rawResponse={showManualInput.rawResponse}
+          errorMessage={showManualInput.errorMessage}
+          onSubmit={handleManualInputSubmit}
+          onSkip={handleManualInputSkip}
+          onCancel={handleManualInputCancel}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1196,17 +1256,6 @@ export const SubtitleView = ({
       )}
 
       {/* Dialogs */}
-      {showManualInput && (
-        <ManualInputDialog
-          chunk={showManualInput.chunk}
-          rawResponse={showManualInput.rawResponse}
-          errorMessage={showManualInput.errorMessage}
-          onSubmit={handleManualInputSubmit}
-          onSkip={handleManualInputSkip}
-          onCancel={() => setShowManualInput(null)}
-        />
-      )}
-
       {showBulkPaste && (
         <BulkPasteDialog
           startIndex={selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0}

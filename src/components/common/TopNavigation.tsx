@@ -40,6 +40,7 @@ export interface TopNavigationProps {
   onSelectTab?: (tab: AppTab) => void;
   onNavigateSettingsRoot?: () => void;
   onNavigateSettingsPluginsList?: () => void;
+  onNavigateSubtitlesTable?: () => void;
   backEntries: TabHistoryItem[];
   forwardEntries: TabHistoryItem[];
 }
@@ -67,6 +68,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onSelectTab,
   onNavigateSettingsRoot,
   onNavigateSettingsPluginsList,
+  onNavigateSubtitlesTable,
   backEntries,
   forwardEntries,
 }) => {
@@ -195,6 +197,9 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   }, [getSettingsTabIcon, getTabIcon]);
 
   const formatLocationLabel = useCallback((loc: NavLocation): string => {
+    if (loc.tab === 'subtitles' && loc.subtitlesSubView === 'manual-input') {
+      return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', 'Korekta')}`;
+    }
     if (loc.tab !== 'settings') {
       return getTabLabel(loc.tab);
     }
@@ -421,6 +426,22 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                   <span className="truncate">{getSettingsTabLabel(activeSettingsTab)}</span>
                 </span>
               )}
+            </>
+          ) : activeTab === 'subtitles' && currentLocation.subtitlesSubView === 'manual-input' ? (
+            <>
+              <button
+                type="button"
+                onClick={onNavigateSubtitlesTable}
+                className="font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer bg-transparent border-none p-0 truncate shrink-0"
+              >
+                {getTabLabel('subtitles')}
+              </button>
+
+              <ChevronRight size={12} className="opacity-50 shrink-0 rtl:rotate-180" />
+
+              <span className="font-medium text-[var(--fg)] truncate">
+                {t('subtitles.manualCorrectionBreadcrumb', 'Korekta')}
+              </span>
             </>
           ) : (
             <span className="font-medium text-[var(--fg)] truncate">{getTabLabel(activeTab)}</span>
