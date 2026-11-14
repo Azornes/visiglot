@@ -1,6 +1,6 @@
 use crate::dynamic_extensions::{
     call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
-    extract_text_or_fields,
+    extract_text_or_fields, inject_plugin_config,
 };
 use rquickjs::{Ctx, Result as QResult, Value};
 
@@ -19,6 +19,17 @@ impl DynamicOcrScriptEngine {
         lang: String,
         client: reqwest::Client,
     ) -> Result<String, String> {
+        self.execute_recognize_with_config(script_code, image_base64, lang, client, None).await
+    }
+
+    pub async fn execute_recognize_with_config(
+        &self,
+        script_code: String,
+        image_base64: String,
+        lang: String,
+        client: reqwest::Client,
+        plugin_config: Option<serde_json::Value>,
+    ) -> Result<String, String> {
         let captcha_token = super::get_captcha_token();
         let lang_clone = lang.clone();
         execute_quickjs_task(
@@ -27,7 +38,12 @@ impl DynamicOcrScriptEngine {
             "OCR",
             vec![("lang", lang_clone)],
             captcha_token,
-            move |ctx| evaluate_ocr_script(ctx, &script_code, &image_base64, &lang),
+            move |ctx| {
+                if let Some(cfg) = plugin_config.as_ref() {
+                    inject_plugin_config(ctx, cfg)?;
+                }
+                evaluate_ocr_script(ctx, &script_code, &image_base64, &lang)
+            },
         )
         .await
     }
@@ -56,4 +72,63 @@ fn evaluate_ocr_script<'js>(
         Some("lines"),
         "Metoda 'recognize' musi zwrócić string lub obiekt z polem 'recognizedText' / 'text'",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_ocr_engine_esm() {
+        let engine = DynamicOcrScriptEngine::new();
+        let client = reqwest::Client::new();
+        let script = r#"
+        export default {
+            async recognize(imageBase64, lang, context) {
+                return `Rozpoznano tekst (${lang}): ${imageBase64}`;
+            }
+        };
+        "#;
+
+        let res = engine
+            .execute_recognize(
+                script.to_string(),
+                "b64data".to_string(),
+                "pl".to_string(),
+                client,
+            )
+            .await;
+        assert!(res.is_ok());
+        assert_eq!(res.unwrap(), "Rozpoznano tekst (pl): b64data");
+    }
+
+    #[tokio::test]
+    async fn test_ocr_engine_with_config() {
+        let engine = DynamicOcrScriptEngine::new();
+        let client = reqwest::Client::new();
+        let script = r#"
+        export default {
+            async recognize(imageBase64, lang, context) {
+                const key = context.apiKey || (context.config && context.config.api_key);
+                return `Key: ${key}, img: ${imageBase64}`;
+            }
+        };
+        "#;
+
+        let cfg = serde_json::json!({
+            "api_key": "custom_key_123"
+        });
+
+        let res = engine
+            .execute_recognize_with_config(
+                script.to_string(),
+                "imgdata".to_string(),
+                "en".to_string(),
+                client,
+                Some(cfg),
+            )
+            .await;
+        assert!(res.is_ok());
+        assert_eq!(res.unwrap(), "Key: custom_key_123, img: imgdata");
+    }
 }
