@@ -651,7 +651,6 @@ export function evaluateSubtitleChunkBatch(
   for (let i = 0; i < expectedLines.length; i++) {
     const exp = expectedLines[i];
     const hyp = (parsed.lines[i] || '').trim();
-    const hypLower = hyp.toLowerCase();
 
     for (const tag of exp.requiredTags) {
       totalTags++;
@@ -659,8 +658,7 @@ export function evaluateSubtitleChunkBatch(
     }
     for (const termGroup of exp.requiredTerms) {
       totalTerms++;
-      const alts = termGroup.toLowerCase().split('|').map((s) => s.trim());
-      if (alts.some((a) => a && hypLower.includes(a))) {
+      if (matchesTermBoundary(hyp, termGroup)) {
         keptTerms++;
       }
     }
@@ -1299,5 +1297,201 @@ export function evaluateHybridCropMetrics(params: {
     hybridScore,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Anti-Stub / Anti-Echo, Boundary-Aware Term Matcher & Polarity Checker
+// ---------------------------------------------------------------------------
+
+export interface StubEchoCheckResult {
+  isStubOrEcho: boolean;
+  reason: 'empty' | 'stub_placeholder' | 'error_string' | 'source_echo' | null;
+  detail?: string;
+}
+
+const STUB_PLACEHOLDER_EXACT_RE =
+  /^(?:todo|tbd|n\/a|none|null|undefined|\.\.\.|—|-|\?\?\?|not[\s_]+implemented|unimplemented|opus_mt_not_loaded|not_loaded|stub_output|mock_translation)$/i;
+
+const STUB_BRACKET_RE =
+  /^\[(?:mock|stub|placeholder|untranslated|error|not[\s_]+implemented|unimplemented|opus_mt_not_loaded|not_loaded)[^\]]*\]$/i;
+
+const ERROR_STRING_AS_TRANSLATION_RE =
+  /^(?:error|b[łl][aą]d|exception|failed|timeout|http\s*[45]\d\d|unauthorized|forbidden|rate\s*limit)\s*:/i;
+
+const ERROR_PHRASE_RE =
+  /^(?:request failed|translation failed|model not loaded|not configured|service unavailable|internal server error)\b/i;
+
+/**
+ * Rejects stub/placeholder strings, raw error payloads returned as translations,
+ * and verbatim echoes of the source text when translating between different languages.
+ */
+export function detectStubOrEchoTranslation(
+  hypothesis: string,
+  sourceText: string,
+  sourceLang?: string,
+  targetLang?: string
+): StubEchoCheckResult {
+  const hyp = (hypothesis || '').trim();
+  const src = (sourceText || '').trim();
+
+  if (!hyp) {
+    return {
+      isStubOrEcho: true,
+      reason: 'empty',
+      detail: 'Pusta odpowiedź tłumacza',
+    };
+  }
+
+  if (STUB_PLACEHOLDER_EXACT_RE.test(hyp) || STUB_BRACKET_RE.test(hyp)) {
+    return {
+      isStubOrEcho: true,
+      reason: 'stub_placeholder',
+      detail: `Wykryto zaślepkę/stub zamiast tłumaczenia (${hyp})`,
+    };
+  }
+
+  if (ERROR_STRING_AS_TRANSLATION_RE.test(hyp) || ERROR_PHRASE_RE.test(hyp)) {
+    return {
+      isStubOrEcho: true,
+      reason: 'error_string',
+      detail: 'Tłumacz zwrócił komunikat błędu zamiast przekładu',
+    };
+  }
+
+  const normHyp = hyp.toLowerCase().replace(/\s+/g, ' ');
+  const normSrc = src.toLowerCase().replace(/\s+/g, ' ');
+  const sameLang =
+    Boolean(sourceLang && targetLang && sourceLang.toLowerCase() === targetLang.toLowerCase());
+
+  if (!sameLang && normSrc.length >= 5 && normHyp === normSrc) {
+    return {
+      isStubOrEcho: true,
+      reason: 'source_echo',
+      detail: 'Tłumacz zwrócił niezmieniony tekst źródłowy (echo)',
+    };
+  }
+
+  return {
+    isStubOrEcho: false,
+    reason: null,
+  };
+}
+
+/**
+ * Matches one or more `|`-separated terms/stems against text using Unicode word/token boundaries
+ * instead of naive `.includes()`, eliminating false positives like `gotowy` inside `przygotowywać`
+ * or `sam` inside `sama` / `czasami`, while supporting Polish inflected >=4-char stems.
+ */
+export function matchesTermBoundary(
+  text: string,
+  termOrPatternGroup: string,
+  exactWord = false
+): boolean {
+  if (!text || !termOrPatternGroup) return false;
+  const alts = termOrPatternGroup
+    .split('|')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (alts.length === 0) return false;
+
+  for (const rawAlt of alts) {
+    const alt = rawAlt.toLowerCase();
+    const escaped = alt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const startsWithWord = /^[\p{L}\p{N}]/u.test(alt);
+    const endsWithWord = /[\p{L}\p{N}]$/u.test(alt);
+    const isSinglePureLetterStem = !exactWord && alt.length >= 4 && /^\p{L}+$/u.test(alt);
+
+    const prefix = startsWithWord ? '(?:^|[^\\p{L}\\p{N}])' : '';
+    const suffix = isSinglePureLetterStem
+      ? '\\p{L}{0,8}(?=$|[^\\p{L}\\p{N}])'
+      : endsWithWord
+        ? '(?=$|[^\\p{L}\\p{N}])'
+        : '';
+
+    try {
+      const re = new RegExp(`${prefix}${escaped}${suffix}`, 'iu');
+      if (re.test(text)) return true;
+    } catch {
+      if (text.toLowerCase().includes(alt)) return true;
+    }
+  }
+
+  return false;
+}
+
+export interface PolarityCheckResult {
+  mismatch: boolean;
+  sourceNegated: boolean;
+  hypothesisNegated: boolean;
+  detail?: string;
+}
+
+const EN_NEGATION_RE =
+  /(?:^|[^\p{L}\p{N}])(?:not|no|never|neither|nor|without|cannot|can't|won't|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|shouldn't|mustn't|couldn't|wouldn't)(?=$|[^\p{L}\p{N}])/iu;
+const DE_NEGATION_RE =
+  /(?:^|[^\p{L}\p{N}])(?:nicht|nie|niemals|kein|keine|keinen|keinem|keiner|ohne)(?=$|[^\p{L}\p{N}])/iu;
+const FR_NEGATION_RE =
+  /(?:^|[^\p{L}\p{N}])(?:ne|n'a|n'ai|n'est|n'y|pas|jamais|aucun|aucune|sans)(?=$|[^\p{L}\p{N}])/iu;
+const PL_NEGATION_RE =
+  /(?:^|[^\p{L}\p{N}])(?:nie|nigdy|ani|bez|brak|nikt|nic|nigdzie|żaden|żadna|żadne|żadnego|żadnej|żadnych|zakazan\p{L}{0,6}|zabronion\p{L}{0,6}|niemożli\p{L}{0,6})(?=$|[^\p{L}\p{N}])/iu;
+
+/**
+ * Checks clause-level negation / polarity parity on European source languages (EN/DE/FR/PL)
+ * so dropped or hallucinated negations ("Do NOT open" -> "Otwórz") are caught cleanly.
+ */
+export function detectPolarityMismatch(
+  sourceText: string,
+  hypothesis: string,
+  sourceLang = 'en'
+): PolarityCheckResult {
+  const src = (sourceText || '').trim();
+  const hyp = (hypothesis || '').trim();
+  const lang = sourceLang.toLowerCase();
+
+  // CJK/RU/UK/AR lexical antonyms ("命が持ちません" -> "stracisz życie") can validly invert surface tokens.
+  if (!['en', 'de', 'fr', 'pl', 'es', 'it'].includes(lang)) {
+    return {
+      mismatch: false,
+      sourceNegated: false,
+      hypothesisNegated: PL_NEGATION_RE.test(hyp) || EN_NEGATION_RE.test(hyp),
+    };
+  }
+
+  let sourceNegated = false;
+  if (lang === 'en') sourceNegated = EN_NEGATION_RE.test(src);
+  else if (lang === 'de') sourceNegated = DE_NEGATION_RE.test(src);
+  else if (lang === 'fr') sourceNegated = FR_NEGATION_RE.test(src);
+  else sourceNegated = PL_NEGATION_RE.test(src);
+
+  // Strip Polish expletive negation after temporal conjunctions ("until" -> "dopóki ... nie" / "zanim ... nie")
+  const hypForPolarity =
+    !sourceNegated && lang === 'en' && /\b(?:until|before)\b/i.test(src)
+      ? hyp.replace(/\b(?:dopóki|zanim|nim|aż)\b[^.!?]*/iu, '')
+      : hyp;
+
+  const hypothesisNegated =
+    PL_NEGATION_RE.test(hypForPolarity) || EN_NEGATION_RE.test(hypForPolarity) || DE_NEGATION_RE.test(hypForPolarity);
+
+  // "Do not" / "Never" -> if source is negated and hyp has "zakaz..." / "powstrzymaj" / "unikaj", count as negated.
+  const hypLexicalProhibition =
+    /(?:^|[^\p{L}\p{N}])(?:przestań\p{L}{0,4}|unikaj\p{L}{0,4}|powstrzymaj\p{L}{0,4}|odmów\p{L}{0,6})(?=$|[^\p{L}\p{N}])/iu.test(
+      hyp
+    );
+
+  const effectiveHypNegated = hypothesisNegated || (sourceNegated && hypLexicalProhibition);
+  const mismatch = Boolean(src && hyp && sourceNegated !== effectiveHypNegated);
+
+  return {
+    mismatch,
+    sourceNegated,
+    hypothesisNegated: effectiveHypNegated,
+    detail: mismatch
+      ? sourceNegated
+        ? 'Zgubiono przeczenie z tekstu źródłowego'
+        : 'Dodano nieistniejące przeczenie w tłumaczeniu'
+      : undefined,
+  };
+}
+
 
 

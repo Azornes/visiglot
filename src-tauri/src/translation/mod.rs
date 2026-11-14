@@ -8,7 +8,35 @@ pub use languages::{get_available_languages, normalize_canonical_code};
 pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
 
+use std::future::Future;
+use std::pin::Pin;
+
 use crate::config::{AppSettings, TranslationSettings};
+
+struct UnavailableTranslatorProvider {
+    requested_id: String,
+    reason: String,
+}
+
+impl TranslationProvider for UnavailableTranslatorProvider {
+    fn name(&self) -> &str {
+        &self.requested_id
+    }
+
+    fn is_available(&self) -> bool {
+        false
+    }
+
+    fn translate<'a>(
+        &'a self,
+        _text: &'a str,
+        _from_lang: &'a str,
+        _to_lang: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
+        let msg = format!("[{}] {}", self.requested_id, self.reason);
+        Box::pin(async move { Err(msg) })
+    }
+}
 
 pub struct TranslationManager;
 
@@ -118,7 +146,13 @@ impl TranslationManager {
         // 0. Sprawdź, czy to wtyczka natywna .dll z prefiksem (np. "plugin:google_free_translator")
         let native_mgr = crate::plugins::get_native_plugin_manager();
         if let Some(stripped) = active.strip_prefix("plugin:") {
-            return Box::new(NativePluginTranslator::new(stripped, config_json));
+            if native_mgr.has_translator(stripped) {
+                return Box::new(NativePluginTranslator::new(stripped, config_json));
+            }
+            return Box::new(UnavailableTranslatorProvider {
+                requested_id: active.to_string(),
+                reason: format!("Natywna wtyczka '{}' nie jest załadowana w plugins/.", stripped),
+            });
         }
 
         // 1. Sprawdź, czy to wtyczka dynamiczna JS z prefiksem (np. "dynamic:bing")
@@ -143,6 +177,16 @@ impl TranslationManager {
             "Grok" | "grok" | "grok_translator" => {
                 Box::new(NativePluginTranslator::new("grok_translator", config_json))
             }
+            "opus_mt" | "opus_mt_translator" => {
+                if native_mgr.has_translator("opus_mt_translator") {
+                    Box::new(NativePluginTranslator::new("opus_mt_translator", config_json))
+                } else {
+                    Box::new(UnavailableTranslatorProvider {
+                        requested_id: active.to_string(),
+                        reason: "Wtyczka lokalna opus_mt_translator nie jest dostępna na tym systemie (brak cichego fallbacku do GoogleFree).".to_string(),
+                    })
+                }
+            }
             other => {
                 let lower = other.to_ascii_lowercase();
                 if dynamic::get_manager().get_translator(&lower).is_some() {
@@ -151,7 +195,13 @@ impl TranslationManager {
                 } else if native_mgr.has_translator(other) {
                     Box::new(NativePluginTranslator::new(other, config_json))
                 } else {
-                    Box::new(NativePluginTranslator::new("google_free_translator", config_json))
+                    Box::new(UnavailableTranslatorProvider {
+                        requested_id: active.to_string(),
+                        reason: format!(
+                            "Nieznany lub niedostępny silnik tłumaczenia '{}' (brak cichego fallbacku do GoogleFree).",
+                            active
+                        ),
+                    })
                 }
             }
         }
@@ -307,5 +357,26 @@ mod tests {
             .expect("gemini fallback config should resolve from llm.providers");
         assert_eq!(gem["api_key"], "gem-llm-key");
         assert_eq!(gem["model"], "gemini-2.5-flash");
+    }
+
+    #[tokio::test]
+    async fn test_unknown_and_unloaded_providers_never_fallback_to_google_free() {
+        let mut settings = TranslationSettings::default();
+        settings.active_provider = "nonexistent_engine_xyz".to_string();
+
+        let provider = TranslationManager::get_provider(&settings);
+        assert!(!provider.is_available());
+        assert_eq!(provider.name(), "nonexistent_engine_xyz");
+
+        let res = TranslationManager::translate(&settings, "Hello", "en", "pl").await;
+        assert!(res.is_err());
+
+        settings.active_provider = "opus_mt".to_string();
+        let opus_provider = TranslationManager::get_provider(&settings);
+        if !crate::plugins::get_native_plugin_manager().has_translator("opus_mt_translator") {
+            assert!(!opus_provider.is_available());
+            let opus_res = TranslationManager::translate(&settings, "Hello", "en", "pl").await;
+            assert!(opus_res.is_err());
+        }
     }
 }
