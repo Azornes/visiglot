@@ -95,7 +95,7 @@ pub async fn test_plugin_health(
         "ocr" => {
             let app_settings = settings_state.get();
             let ocr_settings = OcrEngineManager::effective_ocr_settings(&app_settings);
-            let provider_opt = OcrEngineManager::build_provider(norm_id, &ocr_settings);
+            let provider_opt = OcrEngineManager::build_provider_for_app(Some(&app_settings), norm_id, &ocr_settings);
 
             let (prov_name, provider) = match provider_opt {
                 Some(p) => p,
