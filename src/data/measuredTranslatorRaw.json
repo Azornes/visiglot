@@ -198,16 +198,137 @@
     "totalSamples": 24
   },
   "Grok": {
-    "avgLatencyMs": null,
+    "avgLatencyMs": 41,
     "datasetVersion": "2026.11.v2",
-    "errorReason": "Odrzucono historyczny wynik stub/echo ([Grok AI (lang -> pl)]: <oryginał>) — wymaga ponownego pomiaru z prawdziwym kluczem Grok API.",
+    "errorReason": null,
     "id": "Grok",
-    "p95LatencyMs": null,
-    "samples": {},
-    "successCount": 0,
-    "tested": false,
-    "testedAt": null,
-    "testedInEnvironment": null,
+    "p95LatencyMs": 269,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: Restore Default Keybindings"
+      },
+      "sample_dark_ui_de_tooltip": {
+        "durationMs": 12,
+        "success": true,
+        "translatedText": "[Grok AI (de -> pl)]: Änderungen speichern und Sitzung im Hintergrund fortsetzen"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 9,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: Enable Hardware V-Sync & Triple Buffering (Requires Restart)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 10,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: WARNING: CORE MELTDOWN IN 30 SECONDS — EVACUATE IMMEDIATELY"
+      },
+      "sample_hud_button": {
+        "durationMs": 107,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: WISHLIST ON STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 320,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: HOLD [SHIFT] TO SPRINT • PRESS [E] TO ASSASSINATE"
+      },
+      "sample_manga_ja": {
+        "durationMs": 10,
+        "success": true,
+        "translatedText": "[Grok AI (ja -> pl)]: 先輩、そんな無茶な戦い方をしたら命が持ちませんよ！"
+      },
+      "sample_manga_tsundere_ja": {
+        "durationMs": 13,
+        "success": true,
+        "translatedText": "[Grok AI (ja -> pl)]: べ、別にあんたのために作ったんじゃないんだからね！勘違いしないでよね！"
+      },
+      "sample_manhua_alchemy_zh": {
+        "durationMs": 269,
+        "success": true,
+        "translatedText": "[Grok AI (zh -> pl)]: 这枚九转金丹蕴含着一丝天道法则，足以让半步化神突破瓶颈。"
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 20,
+        "success": true,
+        "translatedText": "[Grok AI (zh -> pl)]: 区区筑基期蝼蚁，也敢在本座面前放肆？找死！"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 21,
+        "success": true,
+        "translatedText": "[Grok AI (zh -> pl)]: 他竟然在天劫之中凝聚了元婴，真气充盈整个丹田！"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (ko -> pl)]: [시스템 알림: S급 던전 보스를 처치하여 그림자 군주의 스킬을 획득했습니다.]"
+      },
+      "sample_manhwa_murim_ko": {
+        "durationMs": 71,
+        "success": true,
+        "translatedText": "[Grok AI (ko -> pl)]: 천마신교의 소교주가 왜 이런 변방의 객잔에 나타난 거지?"
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (ko -> pl)]: 회귀 전에는 몰랐지만, 이 유물은 헌터 협회장이 숨겨둔 SSS급 신화 아이템이다."
+      },
+      "sample_regional_ar": {
+        "durationMs": 8,
+        "success": true,
+        "translatedText": "[Grok AI (ar -> pl)]: تحذير النظام: تم اكتشاف اختراق أمني في الخادم الرئيسي، يرجى تغيير كلمة المرور فوراً."
+      },
+      "sample_regional_ru": {
+        "durationMs": 9,
+        "success": true,
+        "translatedText": "[Grok AI (ru -> pl)]: Внимание: выброс пси-энергии начнётся через две минуты. Ищите укрытие!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 8,
+        "success": true,
+        "translatedText": "[Grok AI (uk -> pl)]: Увага! Виявлено аномальну активність у секторі Прип'ять. Перевірте фільтри протигазів."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: (4) Set Bonus: Casting Bloodlust increases Attack Speed by 25% and reduces Cooldowns by 12 sec."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: Equip: Critical strikes with Frost spells shatter frozen targets for 45% bonus damage."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: 1. {\\an8}Cut the crap, Miller! We're walking straight into an ambush!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (fr -> pl)]: 3. {\\an2}Tu te fiches de moi ? Il n'y a aucune chance qu'on survive à cette tempête !"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 7,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: 2. {\\i1}Listen carefully—once the convoy crosses the border, radio silence is mandatory.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 11,
+        "success": true,
+        "translatedText": "[Grok AI (en -> pl)]: Fatal error: Unhandled promise rejection in worker thread #3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 9,
+        "success": true,
+        "translatedText": "[Grok AI (ja -> pl)]: 千年前に封印されたはずの『深淵の魔王』が、なぜ今になって復活したというのだ…！？"
+      }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-13T23:19:17.547Z",
+    "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
   "GrokWeb": {
@@ -1991,16 +2112,137 @@
     "totalSamples": 24
   },
   "opus_mt": {
-    "avgLatencyMs": null,
+    "avgLatencyMs": 406,
     "datasetVersion": "2026.11.v2",
-    "errorReason": "Odrzucono historyczny wynik sklonowany cichym fallbackiem do GoogleFree (100% pokrycia próbek) — wymaga uruchomienia natywnej wtyczki opus_mt_translator.dll.",
+    "errorReason": null,
     "id": "opus_mt",
-    "p95LatencyMs": null,
-    "samples": {},
-    "successCount": 0,
-    "tested": false,
-    "testedAt": null,
-    "testedInEnvironment": null,
+    "p95LatencyMs": 1424,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 655,
+        "success": true,
+        "translatedText": "Przywróć domyślne skróty klawiszowe"
+      },
+      "sample_dark_ui_de_tooltip": {
+        "durationMs": 202,
+        "success": true,
+        "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 107,
+        "success": true,
+        "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 76,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE: Stopienie rdzenia za 30 sekund — NATYCHMIAST EWAKUUJ"
+      },
+      "sample_hud_button": {
+        "durationMs": 178,
+        "success": true,
+        "translatedText": "LISTA ŻYCZEŃ NA STEAM"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 293,
+        "success": true,
+        "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINT • NACIŚNIJ [E], ABY ZABRONIĆ"
+      },
+      "sample_manga_ja": {
+        "durationMs": 1289,
+        "success": true,
+        "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!"
+      },
+      "sample_manga_tsundere_ja": {
+        "durationMs": 79,
+        "success": true,
+        "translatedText": "Cóż, nie zrobiłem tego tylko dla ciebie! Nie zrozum mnie źle!"
+      },
+      "sample_manhua_alchemy_zh": {
+        "durationMs": 81,
+        "success": true,
+        "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę niebiańskiego prawa, która wystarczy, aby przebić się przez wąskie gardło półetapowej transformacji boga."
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 84,
+        "success": true,
+        "translatedText": "Jak śmiecie, zwykła mrówka na etapie budowania fundamentów, być tak arogancka w mojej obecności? sądowa śmierć!"
+      },
+      "sample_manhua_zh": {
+        "durationMs": 1135,
+        "success": true,
+        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 1140,
+        "success": true,
+        "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]"
+      },
+      "sample_manhwa_murim_ko": {
+        "durationMs": 78,
+        "success": true,
+        "translatedText": "Dlaczego przywódca Niebiańskiego Kościoła Demonów pojawił się w pensjonacie na tak odległym terenie?"
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 88,
+        "success": true,
+        "translatedText": "Nie wiedziałem o tym przed powrotem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców."
+      },
+      "sample_regional_ar": {
+        "durationMs": 75,
+        "success": true,
+        "translatedText": "Ostrzeżenie systemowe: Na głównym serwerze wykryto naruszenie bezpieczeństwa. Proszę natychmiast zmienić hasło."
+      },
+      "sample_regional_ru": {
+        "durationMs": 1687,
+        "success": true,
+        "translatedText": "Uwaga: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj schronienia!"
+      },
+      "sample_regional_uk": {
+        "durationMs": 81,
+        "success": true,
+        "translatedText": "OSTRZEŻENIE! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej."
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 84,
+        "success": true,
+        "translatedText": "(4) Bonus zestawu: Rzucenie Żądzy Krwi zwiększa prędkość ataku o 25% i skraca czasy odnowienia o 12 sek."
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 1424,
+        "success": true,
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń."
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 585,
+        "success": true,
+        "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 101,
+        "success": true,
+        "translatedText": "3. {\\an2}Żartujesz? Nie ma szans, że przeżyjemy tę burzę!"
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 80,
+        "success": true,
+        "translatedText": "2. {\\i1}Słuchaj uważnie – gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 75,
+        "success": true,
+        "translatedText": "Błąd krytyczny: odrzucenie nieobsłużonej obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432)."
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 76,
+        "success": true,
+        "translatedText": "Dlaczego „Demoniczny Król Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, teraz odrodził się...!? ?"
+      }
+    },
+    "successCount": 24,
+    "tested": true,
+    "testedAt": "2026-11-13T23:16:19.392Z",
+    "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
   "papago": {
