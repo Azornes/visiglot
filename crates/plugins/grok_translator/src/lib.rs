@@ -62,15 +62,16 @@ impl TranslatorEngine for GrokTranslator {
             }
         }
 
-        // Tryb referencyjny / testowy (gdy brak klucza API, np. podczas testów ABI i środowiska bez klucza)
-        let prefix = if !self.config.prompt_prefix.is_empty() {
-            format!("[{}] ", self.config.prompt_prefix)
-        } else {
-            String::new()
-        };
+        // Tryb referencyjny / testowy (wyłącznie dla jednostkowych testów ABI ze specyficznym prefiksem TEST)
+        if self.config.prompt_prefix == "TEST" {
+            let translated = format!("[TEST] [Grok AI ({} -> {})]: {}", from.as_str(), to.as_str(), text.as_str());
+            return ROk(RString::from(translated));
+        }
 
-        let translated = format!("{}[Grok AI ({} -> {})]: {}", prefix, from.as_str(), to.as_str(), text.as_str());
-        ROk(RString::from(translated))
+        RResult::RErr(RBoxError::new(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "Brak klucza API x.ai Grok — wpisz klucz API w Ustawieniach (api.x.ai)",
+        )))
     }
 }
 
