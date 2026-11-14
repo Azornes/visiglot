@@ -54,6 +54,16 @@ impl DynamicOcrManager {
         image_bytes: &[u8],
         lang: &str,
     ) -> Result<String, String> {
+        self.recognize_with_config(id, image_bytes, lang, None).await
+    }
+
+    pub async fn recognize_with_config(
+        &self,
+        id: &str,
+        image_bytes: &[u8],
+        lang: &str,
+        plugin_config: Option<serde_json::Value>,
+    ) -> Result<String, String> {
         let provider = self
             .get_provider(id)
             .ok_or_else(|| format!("Nie znaleziono wtyczki OCR o ID '{id}'"))?;
@@ -66,11 +76,12 @@ impl DynamicOcrManager {
 
         self.inner
             .engine()
-            .execute_recognize(
+            .execute_recognize_with_config(
                 provider.script_code,
                 base64_image,
                 lang.to_string(),
                 self.inner.client().clone(),
+                plugin_config,
             )
             .await
     }
