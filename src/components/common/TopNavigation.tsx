@@ -197,8 +197,13 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   }, [getSettingsTabIcon, getTabIcon]);
 
   const formatLocationLabel = useCallback((loc: NavLocation): string => {
-    if (loc.tab === 'subtitles' && loc.subtitlesSubView === 'manual-input') {
-      return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', 'Korekta')}`;
+    if (loc.tab === 'subtitles') {
+      if (loc.subtitlesSubView === 'manual-input') {
+        return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', 'Korekta')}`;
+      }
+      if (loc.subtitlesSubView === 'video-extract') {
+        return `${getTabLabel('subtitles')} › ${t('subtitles.videoExtractBreadcrumb', 'Ścieżki wideo')}`;
+      }
     }
     if (loc.tab !== 'settings') {
       return getTabLabel(loc.tab);
@@ -441,6 +446,22 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
               <span className="font-medium text-[var(--fg)] truncate">
                 {t('subtitles.manualCorrectionBreadcrumb', 'Korekta')}
+              </span>
+            </>
+          ) : activeTab === 'subtitles' && currentLocation.subtitlesSubView === 'video-extract' ? (
+            <>
+              <button
+                type="button"
+                onClick={onNavigateSubtitlesTable}
+                className="font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer bg-transparent border-none p-0 truncate shrink-0"
+              >
+                {getTabLabel('subtitles')}
+              </button>
+
+              <ChevronRight size={12} className="opacity-50 shrink-0 rtl:rotate-180" />
+
+              <span className="font-medium text-[var(--fg)] truncate">
+                {t('subtitles.videoExtractBreadcrumb', 'Ścieżki wideo')}
               </span>
             </>
           ) : (

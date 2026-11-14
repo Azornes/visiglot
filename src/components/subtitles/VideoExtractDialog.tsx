@@ -1,17 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Film, Check, Loader2, FileText, AlertCircle, Eye, AlertTriangle } from 'lucide-react';
+import { Film, Check, Loader2, FileText, AlertCircle, Eye, AlertTriangle, X, FolderOpen } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Modal } from '../common/Modal';
 import type { SubtitleTrackInfo, SubtitleEntry } from '../../types';
 import { extractFileNameFromPath } from '../../services/subtitleOperations';
 
 interface VideoExtractDialogProps {
-  isOpen: boolean;
-  onClose: () => void;
   initialVideoPath?: string | null;
   onSubtitlesExtracted: (subPath: string) => void;
+  onCancel: () => void;
 }
 
 interface TrackPreviewData {
@@ -23,10 +21,9 @@ interface TrackPreviewData {
 }
 
 export const VideoExtractDialog = ({
-  isOpen,
-  onClose,
   initialVideoPath,
   onSubtitlesExtracted,
+  onCancel,
 }: VideoExtractDialogProps) => {
   const { t } = useTranslation();
   const [videoPath, setVideoPath] = useState<string>(initialVideoPath || '');
@@ -80,7 +77,7 @@ export const VideoExtractDialog = ({
         const data: TrackPreviewData = {
           extractedPath,
           totalLines: project.entries.length,
-          sampleEntries: project.entries.slice(0, 8),
+          sampleEntries: project.entries.slice(0, 60),
         };
         setPreviewCache((prev) => ({ ...prev, [trackIdx]: data }));
       } catch (err) {
@@ -131,11 +128,11 @@ export const VideoExtractDialog = ({
   );
 
   useEffect(() => {
-    if (initialVideoPath && isOpen) {
+    if (initialVideoPath) {
       setVideoPath(initialVideoPath);
       void loadTracks(initialVideoPath);
     }
-  }, [initialVideoPath, isOpen, loadTracks]);
+  }, [initialVideoPath, loadTracks]);
 
   const handlePickVideo = async () => {
     try {
@@ -170,7 +167,6 @@ export const VideoExtractDialog = ({
       const cached = previewCacheRef.current[idx];
       if (cached?.extractedPath) {
         onSubtitlesExtracted(cached.extractedPath);
-        onClose();
         return;
       }
 
@@ -180,14 +176,13 @@ export const VideoExtractDialog = ({
       try {
         const extractedPath = await api.extractVideoSubtitles(videoPath, idx);
         onSubtitlesExtracted(extractedPath);
-        onClose();
       } catch (err: unknown) {
         setErrorMessage(`${t('subtitles.extractError')}: ${err}`);
       } finally {
         setIsExtracting(false);
       }
     },
-    [videoPath, tracks, selectedTrackIndex, onSubtitlesExtracted, onClose, t]
+    [videoPath, tracks, selectedTrackIndex, onSubtitlesExtracted, t]
   );
 
   const handleTrackDoubleClick = (track: SubtitleTrackInfo) => {
@@ -200,10 +195,9 @@ export const VideoExtractDialog = ({
   };
 
   useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (!isExtracting) onClose();
+        if (!isExtracting) onCancel();
       } else if (e.key === 'Enter' && !isExtracting && tracks.length > 0) {
         e.preventDefault();
         void handleExtract();
@@ -211,9 +205,7 @@ export const VideoExtractDialog = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isExtracting, tracks, handleExtract, onClose]);
-
-  if (!isOpen) return null;
+  }, [isExtracting, tracks, handleExtract, onCancel]);
 
   const fileName = extractFileNameFromPath(videoPath);
   const selectedTrack = tracks.find((t) => t.track_index === selectedTrackIndex);
@@ -221,88 +213,133 @@ export const VideoExtractDialog = ({
   const isSelectedGraphic = currentPreview?.isGraphic;
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={t('subtitles.extractDialogTitle', 'Wyodrębnij napisy z filmu (FFmpeg)')}
-      icon={<Film size={17} color="var(--accent)" />}
-      maxWidth="880px"
-      footer={
-        <div className="flex items-center justify-between w-full select-none">
-          <span className="text-[11px] text-[var(--fg-dim)] hidden sm:inline">
-            {t('subtitles.doubleClickHint', 'Wskazówka: Podwójne kliknięcie na ścieżce od razu ją ładuje')}
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-md select-none">
+      {/* Sub-view Header */}
+      <div className="px-5 py-3 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--control-bg)] border border-[var(--border)] shrink-0">
+            <Film size={18} color="var(--accent)" />
+          </div>
+          <div className="flex flex-col min-w-0">
+            <h2 className="text-sm font-bold text-[var(--fg-heading)] truncate">
+              {t('subtitles.extractDialogTitle', 'Wyodrębnij napisy z filmu (FFmpeg)')}
+            </h2>
+            <p className="text-xs text-[var(--fg-dim)] truncate">
+              {tracks.length > 0
+                ? t('subtitles.availableTracks', { count: tracks.length })
+                : videoPath
+                ? fileName
+                : t('subtitles.selectVideoPrompt', 'Wybierz plik wideo, aby wykryć i wyodrębnić wbudowane napisy')}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onCancel}
+          className="icon-btn"
+          style={{ width: '28px', height: '28px' }}
+          title={t('common.close', 'Zamknij')}
+          aria-label={t('common.close', 'Zamknij')}
+        >
+          <X size={15} />
+        </button>
+      </div>
+
+      {/* Video Path Bar */}
+      <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between gap-3 text-xs shrink-0 select-none">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <Film size={15} className="text-[var(--accent)] shrink-0" />
+          <span className="text-[var(--fg-dim)] shrink-0 font-medium">
+            {t('subtitles.extractVideoPathLabel', 'Plik wideo:')}
           </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isExtracting}
-              className="btn-secondary text-xs py-2 px-3 cursor-pointer"
-            >
-              {t('common.cancel', 'Anuluj')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleExtract()}
-              disabled={tracks.length === 0 || isExtracting || isSelectedGraphic}
-              className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>{t('subtitles.extracting', 'Wyodrębnianie napisów...')}</span>
-                </>
-              ) : (
-                <>
-                  <Check size={14} />
-                  <span>{t('subtitles.extractAndLoad', 'Załaduj wybrane napisy')}</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        {/* Video Path Bar */}
-        <div className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] flex items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <Film size={15} className="text-[var(--accent)] shrink-0" />
-            <span className="text-[var(--fg-dim)] shrink-0 font-medium">
-              {t('subtitles.extractVideoPathLabel', 'Plik wideo:')}
-            </span>
-            <span className="font-semibold text-[var(--fg-heading)] truncate" title={videoPath}>
-              {fileName || videoPath || '—'}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handlePickVideo}
-            className="btn-secondary text-xs px-2.5 py-1 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <span>{t('subtitles.changeVideo', 'Zmień plik...')}</span>
-          </button>
+          <span className="font-semibold text-[var(--fg-heading)] truncate" title={videoPath}>
+            {fileName || videoPath || '—'}
+          </span>
         </div>
 
+        <button
+          type="button"
+          onClick={handlePickVideo}
+          className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+        >
+          <FolderOpen size={13} />
+          <span>{t('subtitles.changeVideo', 'Zmień plik...')}</span>
+        </button>
+      </div>
+
+      {/* Main Workspace Area */}
+      <div className="flex-1 flex flex-col min-h-0 p-3 sm:p-4 overflow-hidden relative">
         {/* Loading Spinner */}
         {isLoading && (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-[var(--fg-dim)]">
-            <Loader2 size={24} className="animate-spin text-[var(--accent)]" />
-            <span>{t('subtitles.loadingPreview', 'Wczytywanie ścieżek z pliku wideo...')}</span>
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-xs text-[var(--fg-dim)]">
+            <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
+            <span className="font-medium">{t('subtitles.loadingPreview', 'Wczytywanie ścieżek z pliku wideo...')}</span>
           </div>
         )}
 
-        {/* Main Split Layout: Tracks on Left, Live Subtitle Preview on Right */}
-        {!isLoading && tracks.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 min-h-[340px]">
-            {/* Left Column: Track List */}
-            <div className="md:col-span-5 flex flex-col gap-1.5 min-h-0">
-              <label className="text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between">
-                <span>{t('subtitles.availableTracks', { count: tracks.length })}</span>
-              </label>
+        {/* Empty State: No Video Selected */}
+        {!isLoading && !videoPath && (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-4">
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center bg-[var(--control-bg)] border border-[var(--border)] text-[var(--accent)]">
+              <Film size={32} />
+            </div>
+            <div className="flex flex-col gap-1 max-w-md">
+              <h3 className="text-sm font-bold text-[var(--fg-heading)]">
+                {t('subtitles.selectVideoPrompt', 'Wybierz plik wideo, aby wykryć i wyodrębnić wbudowane napisy')}
+              </h3>
+              <p className="text-xs text-[var(--fg-dim)]">
+                {t('subtitles.supportedVideoFormats', 'Obsługiwane formaty: MKV, MP4, WebM, AVI, MOV, M4V, TS, FLV')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handlePickVideo}
+              className="btn-primary flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <FolderOpen size={15} />
+              <span>{t('subtitles.browseVideoFile', 'Wybierz plik wideo')}</span>
+            </button>
+          </div>
+        )}
 
-              <div className="flex flex-col gap-1.5 max-h-[340px] overflow-y-auto pr-1">
+        {/* Empty State: Video loaded but no tracks */}
+        {!isLoading && videoPath && tracks.length === 0 && !errorMessage && (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-4">
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center bg-amber-500/10 border border-amber-500/30 text-amber-400">
+              <AlertTriangle size={32} />
+            </div>
+            <div className="flex flex-col gap-1 max-w-md">
+              <h3 className="text-sm font-bold text-[var(--fg-heading)]">
+                {t('subtitles.noTracksDetected', 'W tym pliku wideo nie wykryto żadnych wbudowanych ścieżek napisów.')}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={handlePickVideo}
+              className="btn-secondary flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <FolderOpen size={15} />
+              <span>{t('subtitles.changeVideo', 'Zmień plik...')}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Split Layout: Tracks List on Left, Live Subtitle Preview on Right */}
+        {!isLoading && tracks.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 h-full min-h-0 overflow-hidden">
+            {/* Left Column: Track List */}
+            <div className="md:col-span-5 lg:col-span-4 flex flex-col min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+              <div className="px-3.5 py-2.5 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
+                <span className="text-xs font-semibold text-[var(--fg)]">
+                  {t('subtitles.availableTracks', { count: tracks.length })}
+                </span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--accent)]">
+                  {tracks.length}
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-2">
                 {tracks.map((tr) => {
                   const isSelected = selectedTrackIndex === tr.track_index;
                   const codec = tr.codec_name.toLowerCase();
@@ -316,9 +353,9 @@ export const VideoExtractDialog = ({
                       key={tr.track_index}
                       onClick={() => handleSelectTrack(tr)}
                       onDoubleClick={() => handleTrackDoubleClick(tr)}
-                      className={`flex flex-col gap-1 p-2.5 rounded-lg border text-xs cursor-pointer transition-all select-none ${
+                      className={`flex flex-col gap-1.5 p-3 rounded-lg border text-xs cursor-pointer transition-all select-none ${
                         isSelected
-                          ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-medium shadow-sm'
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--fg)] font-medium shadow-sm ring-1 ring-[var(--accent)]/30'
                           : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]'
                       }`}
                     >
@@ -360,7 +397,7 @@ export const VideoExtractDialog = ({
 
                       {/* Line count info if available */}
                       {cached && (
-                        <div className="flex items-center justify-between text-[10.5px] text-[var(--fg-dim)] pl-6">
+                        <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] pl-6">
                           <span>
                             {cached.isGraphic
                               ? 'Napisy graficzne (bitmapy)'
@@ -375,11 +412,11 @@ export const VideoExtractDialog = ({
             </div>
 
             {/* Right Column: Live Subtitle Preview */}
-            <div className="md:col-span-7 flex flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden min-h-0">
+            <div className="md:col-span-7 lg:col-span-8 flex flex-col min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
               {/* Preview Header */}
-              <div className="px-3.5 py-2 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg)] truncate">
-                  <Eye size={13} className="text-[var(--accent)] shrink-0" />
+              <div className="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--fg)] truncate">
+                  <Eye size={14} className="text-[var(--accent)] shrink-0" />
                   <span>{t('subtitles.trackPreviewTitle', 'Podgląd zawartości ścieżki')}</span>
                   {selectedTrack && (
                     <span className="text-[11px] font-mono text-[var(--fg-dim)] font-normal truncate">
@@ -389,53 +426,53 @@ export const VideoExtractDialog = ({
                 </div>
 
                 {currentPreview && !currentPreview.isGraphic && currentPreview.totalLines > 0 && (
-                  <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shrink-0">
+                  <span className="text-[11px] font-mono font-medium px-2.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shrink-0">
                     {t('subtitles.totalTrackLines', { count: currentPreview.totalLines })}
                   </span>
                 )}
               </div>
 
               {/* Preview Body */}
-              <div className="flex-1 p-3 overflow-y-auto text-xs font-mono select-text bg-[var(--bg)] flex flex-col">
+              <div className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto text-xs font-mono select-text bg-[var(--bg)] flex flex-col">
                 {isLoadingPreview ? (
-                  <div className="flex-1 flex flex-col items-center justify-center gap-2 py-8 text-[var(--fg-dim)]">
-                    <Loader2 size={20} className="animate-spin text-[var(--accent)]" />
+                  <div className="flex-1 flex flex-col items-center justify-center gap-2.5 py-12 text-[var(--fg-dim)]">
+                    <Loader2 size={24} className="animate-spin text-[var(--accent)]" />
                     <span className="text-xs">{t('subtitles.loadingPreview', 'Wczytywanie próbki dialogów...')}</span>
                   </div>
                 ) : currentPreview?.isGraphic ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6 gap-3">
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-amber-500/10 border border-amber-500/30 text-amber-400">
-                      <AlertTriangle size={24} />
+                  <div className="flex-1 flex flex-col items-center justify-center text-center p-8 gap-3">
+                    <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-amber-500/10 border border-amber-500/30 text-amber-400">
+                      <AlertTriangle size={28} />
                     </div>
-                    <div className="flex flex-col gap-1 max-w-sm">
-                      <h4 className="font-bold text-xs text-[var(--fg-heading)]">Napisy graficzne (PGS / VobSub)</h4>
-                      <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
+                    <div className="flex flex-col gap-1.5 max-w-md">
+                      <h4 className="font-bold text-sm text-[var(--fg-heading)]">Napisy graficzne (PGS / VobSub)</h4>
+                      <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
                         {t('subtitles.graphicSubtitleNotice')}
                       </p>
                     </div>
                   </div>
                 ) : currentPreview?.sampleEntries && currentPreview.sampleEntries.length > 0 ? (
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1.5">
                     {currentPreview.sampleEntries.map((entry, idx) => (
                       <div
                         key={entry.index}
-                        className={`flex items-start gap-2 py-1 px-2 rounded transition-colors ${
-                          idx % 2 === 0 ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'
+                        className={`flex items-start gap-3 py-1.5 px-2.5 rounded-lg transition-colors ${
+                          idx % 2 === 0 ? 'bg-transparent' : 'bg-[var(--control-bg)]/35'
                         }`}
                       >
-                        <span className="text-[var(--fg-dim)] select-none w-5 text-right shrink-0 text-[11px]">
+                        <span className="text-[var(--fg-dim)] select-none w-7 text-right shrink-0 text-[11px] pt-0.5">
                           {idx + 1}.
                         </span>
-                        <span className="text-[10px] text-[var(--accent)] select-none px-1 rounded bg-[var(--control-bg)] shrink-0 mt-0.5">
+                        <span className="text-[10px] font-mono text-[var(--accent)] select-none px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] shrink-0">
                           {entry.start_time.split(',')[0]}
                         </span>
-                        <span className="text-[var(--fg)] break-words whitespace-pre-wrap flex-1 text-xs">
+                        <span className="text-[var(--fg)] break-words whitespace-pre-wrap flex-1 text-xs leading-relaxed">
                           {entry.original_text.replace(/\r?\n/g, ' ')}
                         </span>
                       </div>
                     ))}
 
-                    <div className="mt-3 pt-2 border-t border-[var(--border)] text-[10.5px] text-[var(--fg-dim)] text-center select-none">
+                    <div className="mt-4 pt-2.5 border-t border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center select-none">
                       {t('subtitles.previewLinesCount', {
                         shown: currentPreview.sampleEntries.length,
                         total: currentPreview.totalLines,
@@ -443,8 +480,8 @@ export const VideoExtractDialog = ({
                     </div>
                   </div>
                 ) : currentPreview?.error ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-4 gap-2 text-red-400">
-                    <AlertCircle size={20} />
+                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6 gap-2 text-red-400">
+                    <AlertCircle size={24} />
                     <span className="text-xs">{currentPreview.error}</span>
                   </div>
                 ) : (
@@ -459,12 +496,47 @@ export const VideoExtractDialog = ({
 
         {/* Global Error Banner */}
         {errorMessage && (
-          <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2">
+          <div className="mt-3 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2 shrink-0">
             <AlertCircle size={15} className="shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
           </div>
         )}
       </div>
-    </Modal>
+
+      {/* Sub-view Footer */}
+      <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
+        <span className="text-xs text-[var(--fg-dim)] hidden sm:inline">
+          {t('subtitles.doubleClickHint', 'Wskazówka: Podwójne kliknięcie na ścieżce od razu ją ładuje')}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isExtracting}
+            className="btn-secondary text-xs py-2 px-3.5 cursor-pointer"
+          >
+            {t('common.cancel', 'Anuluj')}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExtract()}
+            disabled={tracks.length === 0 || isExtracting || isSelectedGraphic}
+            className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {isExtracting ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                <span>{t('subtitles.extracting', 'Wyodrębnianie napisów...')}</span>
+              </>
+            ) : (
+              <>
+                <Check size={14} />
+                <span>{t('subtitles.extractAndLoad', 'Załaduj wybrane napisy')}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };

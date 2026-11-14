@@ -124,7 +124,7 @@ export function App() {
     setTabHistoryState((prev) => {
       const current = getCurrentLocation(prev);
       if (current.tab === tab) {
-        if (tab === 'subtitles' && current.subtitlesSubView === 'manual-input') {
+        if (tab === 'subtitles' && current.subtitlesSubView && current.subtitlesSubView !== 'table') {
           return pushTabHistory(prev, { tab: 'subtitles' });
         }
         return prev;
@@ -137,7 +137,7 @@ export function App() {
   }, []);
 
   const handleNavigateSubtitles = useCallback(
-    (subView: 'table' | 'manual-input') => {
+    (subView: 'table' | 'manual-input' | 'video-extract') => {
       setTabHistoryState((prev) =>
         pushTabHistory(prev, {
           tab: 'subtitles',

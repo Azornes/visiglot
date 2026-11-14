@@ -56,8 +56,8 @@ interface SubtitleViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   isActive?: boolean;
-  subtitlesSubView?: 'table' | 'manual-input';
-  onNavigateSubView?: (subView: 'table' | 'manual-input') => void;
+  subtitlesSubView?: 'table' | 'manual-input' | 'video-extract';
+  onNavigateSubView?: (subView: 'table' | 'manual-input' | 'video-extract') => void;
   onGoBack?: () => void;
 }
 
@@ -136,8 +136,43 @@ export const SubtitleView = ({
   const [showShiftLines, setShowShiftLines] = useState(false);
   const [showVideoExtract, setShowVideoExtract] = useState(false);
   const [extractVideoPath, setExtractVideoPath] = useState<string | null>(null);
+  const activeVideoPathRef = useRef<string | null>(null);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
+
+  const openVideoExtract = useCallback(
+    (filePath: string | null) => {
+      activeVideoPathRef.current = filePath;
+      setExtractVideoPath(filePath);
+      setShowVideoExtract(true);
+      onNavigateSubView?.('video-extract');
+    },
+    [onNavigateSubView]
+  );
+
+  const handleVideoExtractCancel = useCallback(() => {
+    setShowVideoExtract(false);
+    setExtractVideoPath(null);
+    activeVideoPathRef.current = null;
+    if (onGoBack) {
+      onGoBack();
+    } else {
+      onNavigateSubView?.('table');
+    }
+  }, [onGoBack, onNavigateSubView]);
+
+  useEffect(() => {
+    if (subtitlesSubView !== 'video-extract') {
+      if (showVideoExtract) {
+        setShowVideoExtract(false);
+      }
+    } else {
+      if (!showVideoExtract) {
+        setExtractVideoPath(activeVideoPathRef.current);
+        setShowVideoExtract(true);
+      }
+    }
+  }, [subtitlesSubView, showVideoExtract]);
 
   // Queue State
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -299,8 +334,7 @@ export const SubtitleView = ({
       if (isVideoFilePath(singlePath)) {
         soundEffects.playSuccessChime();
         setStatusMessage(t('subtitles.openingVideoExtractor', { name: fileName }));
-        setExtractVideoPath(singlePath);
-        setShowVideoExtract(true);
+        openVideoExtract(singlePath);
         return;
       }
 
@@ -512,10 +546,8 @@ export const SubtitleView = ({
 
     if (!filePath) return;
 
-    const lower = filePath.toLowerCase();
-    if (lower.endsWith('.mkv') || lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.avi')) {
-      setExtractVideoPath(filePath);
-      setShowVideoExtract(true);
+    if (isVideoFilePath(filePath)) {
+      openVideoExtract(filePath);
       return;
     }
 
@@ -538,6 +570,18 @@ export const SubtitleView = ({
     setProject(loaded);
     setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
     setStatusMessage(`Załadowano pomyślnie ${loaded.entries.length} napisów`);
+  };
+
+  const handleSubtitlesExtracted = async (extractedPath: string) => {
+    setShowVideoExtract(false);
+    setExtractVideoPath(null);
+    activeVideoPathRef.current = null;
+    if (onGoBack) {
+      onGoBack();
+    } else {
+      onNavigateSubView?.('table');
+    }
+    await loadProjectDirect(extractedPath);
   };
 
   const handleResumeProgress = async (resume: boolean) => {
@@ -1220,6 +1264,18 @@ export const SubtitleView = ({
     );
   }
 
+  if (subtitlesSubView === 'video-extract' && showVideoExtract) {
+    return (
+      <div className="flex flex-col h-full overflow-hidden p-3 bg-[var(--bg)]">
+        <VideoExtractDialog
+          initialVideoPath={extractVideoPath}
+          onSubtitlesExtracted={handleSubtitlesExtracted}
+          onCancel={handleVideoExtractCancel}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex flex-col h-full overflow-hidden p-3 gap-2.5 relative"
@@ -1323,16 +1379,6 @@ export const SubtitleView = ({
           onApplyShift={handleApplyShift}
         />
       )}
-
-      {/* Video Extract Dialog (FFmpeg MKV/MP4 Subtitle Stream Extractor) */}
-      <VideoExtractDialog
-        isOpen={showVideoExtract}
-        onClose={() => setShowVideoExtract(false)}
-        initialVideoPath={extractVideoPath}
-        onSubtitlesExtracted={async (extractedPath) => {
-          await loadProjectDirect(extractedPath);
-        }}
-      />
 
       {/* Resume Progress Dialog */}
       <Modal
@@ -1456,10 +1502,7 @@ export const SubtitleView = ({
 
             <button
               type="button"
-              onClick={() => {
-                setExtractVideoPath(null);
-                setShowVideoExtract(true);
-              }}
+              onClick={() => openVideoExtract(null)}
               className="btn-secondary flex items-center gap-1.5"
               title={t('tooltips.extractSubtitles')}
             >
