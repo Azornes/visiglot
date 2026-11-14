@@ -169,6 +169,10 @@ test('isVideoFilePath recognizes .mkv, .mp4, .webm, .avi with case insensitivity
   assert.equal(isVideoFilePath('clip.MP4'), true);
   assert.equal(isVideoFilePath('/var/media.webm'), true);
   assert.equal(isVideoFilePath('test.AVI'), true);
+  assert.equal(isVideoFilePath('clip.mov'), true);
+  assert.equal(isVideoFilePath('recording.M4V'), true);
+  assert.equal(isVideoFilePath('stream.ts'), true);
+  assert.equal(isVideoFilePath('video.flv'), true);
   assert.equal(isVideoFilePath('subtitles.srt'), false);
   assert.equal(isVideoFilePath(''), false);
 });
