@@ -734,6 +734,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       } else if (ocrId === 'pp_ocrv6:small' || ocrId === 'pp_ocrv6') {
         activeOcr = 'pp_ocrv6';
         ppocrTier = 'small';
+      } else if (ocrId === 'google_vision_free') {
+        activeOcr = 'google_free';
       }
 
       const updated: AppSettings = {
@@ -788,6 +790,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       } else if (ocrId === 'pp_ocrv6:small' || ocrId === 'pp_ocrv6') {
         activeOcr = 'pp_ocrv6';
         ppocrTier = 'small';
+      } else if (ocrId === 'google_vision_free') {
+        activeOcr = 'google_free';
       }
       onUpdateSettings({
         ...settings,

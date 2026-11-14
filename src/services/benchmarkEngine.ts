@@ -3727,22 +3727,6 @@ const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     ],
   },
   {
-    id: 'google_free',
-    name: 'Google Vision Free (.DLL)',
-    category: 'web_free',
-    badge: 'NATYWNY .DLL',
-    vramOrDiskMb: 0,
-    supportsWordBoxes: true,
-    defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wtyczka natywna google_free_ocr.dll na Windows',
-    bestFor: [
-      'Darmowy wariant Google Lens/Vision realizowany przez natywną wtyczkę .dll na Windows',
-    ],
-    weaknesses: [
-      'Wymaga uruchomienia aplikacji desktopowej na systemie Windows',
-    ],
-  },
-  {
     id: 'baidu',
     name: 'Baidu AIP Cloud OCR',
     category: 'api_key',
@@ -4447,7 +4431,9 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
   }
 
   return combinedMeta.map((meta) => {
-    const raw = store.ocr[meta.id];
+    const raw =
+      store.ocr[meta.id] ||
+      (meta.id === 'google_vision_free' ? store.ocr['google_free'] : undefined);
     const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
 
     if (!isTested || !raw) {
@@ -4983,7 +4969,11 @@ export function getOcrBenchmarkById(id: string): OcrEngineBenchmarkProfile {
   const clean = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
   return (
     OCR_ENGINE_BENCHMARKS.find(
-      (e) => e.id.toLowerCase() === clean || clean.includes(e.id.toLowerCase())
+      (e) =>
+        e.id.toLowerCase() === clean ||
+        clean.includes(e.id.toLowerCase()) ||
+        (clean === 'google_free' && e.id === 'google_vision_free') ||
+        (clean === 'google_vision_free' && e.id === 'google_free')
     ) || OCR_ENGINE_BENCHMARKS[0]
   );
 }
