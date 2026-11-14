@@ -284,6 +284,11 @@ export const SubtitleTableView = ({
     <div
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onDragStart={(e) => {
+        if (e.target instanceof HTMLElement && !e.target.closest('input, textarea')) {
+          e.preventDefault();
+        }
+      }}
       className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col focus:outline-none focus:border-[var(--accent)] shadow-sm"
     >
       {/* Table Header (Agent Monitor Style) */}

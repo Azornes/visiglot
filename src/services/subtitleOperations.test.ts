@@ -12,6 +12,7 @@ import {
   extractFileNameFromPath,
   categorizeDroppedFiles,
   createQueueItemsFromPaths,
+  isDragEventWithFiles,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -216,4 +217,21 @@ test('createQueueItemsFromPaths generates valid pending queue entries', () => {
   assert.equal(items[1].fileName, 'ep2.ass');
   assert.ok(items[0].id && items[1].id);
   assert.notEqual(items[0].id, items[1].id);
+});
+
+test('isDragEventWithFiles discriminates file drags from internal text selection drags', () => {
+  // OS file drop (Explorer)
+  assert.equal(isDragEventWithFiles(['Files']), true);
+  assert.equal(isDragEventWithFiles(['text/plain', 'Files']), true);
+  assert.equal(isDragEventWithFiles(null, [{ kind: 'file' }]), true);
+
+  // Selected DOM text drag
+  assert.equal(isDragEventWithFiles(['text/plain']), false);
+  assert.equal(isDragEventWithFiles(['text/plain', 'text/html']), false);
+  assert.equal(isDragEventWithFiles(['text/html'], [{ kind: 'string' }]), false);
+
+  // Empty / undefined cases
+  assert.equal(isDragEventWithFiles([]), false);
+  assert.equal(isDragEventWithFiles(null), false);
+  assert.equal(isDragEventWithFiles(undefined), false);
 });

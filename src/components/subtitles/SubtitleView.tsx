@@ -49,6 +49,7 @@ import {
   extractFileNameFromPath,
   categorizeDroppedFiles,
   createQueueItemsFromPaths,
+  isDragEventWithFiles,
 } from '../../services/subtitleOperations';
 
 interface SubtitleViewProps {
@@ -310,8 +311,12 @@ export const SubtitleView = ({
             cleanup = await webview.onDragDropEvent((event) => {
               if (!isMounted || !isActiveRef.current) return;
               const payload = event.payload;
-              if (payload.type === 'enter' || payload.type === 'over') {
-                setIsDraggingOver(true);
+              if (payload.type === 'enter') {
+                if (payload.paths && payload.paths.length > 0) {
+                  setIsDraggingOver(true);
+                }
+              } else if (payload.type === 'over') {
+                // Keep active state if already dragging files
               } else if (payload.type === 'drop') {
                 setIsDraggingOver(false);
                 html5DragCounter.current = 0;
@@ -337,8 +342,12 @@ export const SubtitleView = ({
               cleanup = await win.onDragDropEvent((event) => {
                 if (!isMounted || !isActiveRef.current) return;
                 const payload = event.payload;
-                if (payload.type === 'enter' || payload.type === 'over') {
-                  setIsDraggingOver(true);
+                if (payload.type === 'enter') {
+                  if (payload.paths && payload.paths.length > 0) {
+                    setIsDraggingOver(true);
+                  }
+                } else if (payload.type === 'over') {
+                  // Keep active state if already dragging files
                 } else if (payload.type === 'drop') {
                   setIsDraggingOver(false);
                   html5DragCounter.current = 0;
@@ -380,9 +389,13 @@ export const SubtitleView = ({
     };
   }, []);
 
-  // HTML5 Drag & Drop Fallback Handlers
+  // HTML5 Drag & Drop Fallback Handlers (strictly external file drops, ignoring text selection)
+  const isEventWithFiles = (e: React.DragEvent): boolean => {
+    return isDragEventWithFiles(e.dataTransfer?.types, e.dataTransfer?.items);
+  };
+
   const handleHtml5DragEnter = (e: React.DragEvent) => {
-    if (!isActiveRef.current) return;
+    if (!isActiveRef.current || !isEventWithFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     html5DragCounter.current += 1;
@@ -390,14 +403,14 @@ export const SubtitleView = ({
   };
 
   const handleHtml5DragOver = (e: React.DragEvent) => {
-    if (!isActiveRef.current) return;
+    if (!isActiveRef.current || !isEventWithFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = 'copy';
   };
 
   const handleHtml5DragLeave = (e: React.DragEvent) => {
-    if (!isActiveRef.current) return;
+    if (!isActiveRef.current || !isEventWithFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     html5DragCounter.current = Math.max(0, html5DragCounter.current - 1);
@@ -407,7 +420,7 @@ export const SubtitleView = ({
   };
 
   const handleHtml5Drop = (e: React.DragEvent) => {
-    if (!isActiveRef.current) return;
+    if (!isActiveRef.current || !isEventWithFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     html5DragCounter.current = 0;
