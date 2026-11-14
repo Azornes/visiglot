@@ -197,6 +197,33 @@ import {
   type ScraperPreflightItemResult,
   type ScraperPreflightReport,
 } from './benchmarkPhase3Labs.ts';
+import {
+  computeTailLatencyStability,
+  buildOcrScoreAttribution,
+  buildTranslatorScoreAttribution,
+  analyzeOcrSimilarityOverlap,
+  extractCloneMatchEvidence,
+  PENDING_ACTION_BUCKET_META,
+  classifyPendingActionBucket,
+  groupPendingEnginesByAction,
+  computeHudFrameBudget,
+  type ScoreAttributionComponent,
+  type ScoreAttributionBreakdown,
+  type TailLatencyStability,
+  type OcrSimilarityAnalysis,
+  type HeatmapColumn,
+  type HeatmapCell,
+  type HeatmapRow,
+  type HeatmapMatrix,
+  type CloneMatchEvidence,
+  type EngineDrilldownSampleItem,
+  type EngineDrilldownReport,
+  type HeadToHeadDiffItem,
+  type HeadToHeadDiffReport,
+  type PendingActionBucketId,
+  type PendingActionBucketMeta,
+  type HudFrameBudget,
+} from './benchmarkInsights.ts';
 
 export const BENCHMARK_SCHEMA_VERSION = '2026.11.v2';
 
@@ -379,6 +406,31 @@ export {
   type ScraperPreflightStatus,
   type ScraperPreflightItemResult,
   type ScraperPreflightReport,
+  computeTailLatencyStability,
+  buildOcrScoreAttribution,
+  buildTranslatorScoreAttribution,
+  analyzeOcrSimilarityOverlap,
+  extractCloneMatchEvidence,
+  PENDING_ACTION_BUCKET_META,
+  classifyPendingActionBucket,
+  groupPendingEnginesByAction,
+  computeHudFrameBudget,
+  type ScoreAttributionComponent,
+  type ScoreAttributionBreakdown,
+  type TailLatencyStability,
+  type OcrSimilarityAnalysis,
+  type HeatmapColumn,
+  type HeatmapCell,
+  type HeatmapRow,
+  type HeatmapMatrix,
+  type CloneMatchEvidence,
+  type EngineDrilldownSampleItem,
+  type EngineDrilldownReport,
+  type HeadToHeadDiffItem,
+  type HeadToHeadDiffReport,
+  type PendingActionBucketId,
+  type PendingActionBucketMeta,
+  type HudFrameBudget,
 };
 
 // ---------------------------------------------------------------------------
@@ -540,6 +592,12 @@ export interface OcrEngineBenchmarkProfile {
   avgPixelPsnrDb?: number | null;
   avgPixelSsimPct?: number | null;
   pixelAuditScenesCount?: number;
+  tailLatencyRatio?: number;
+  isTailUnstable?: boolean;
+  tailSeverityLabel?: string;
+  scoreAttribution?: ScoreAttributionBreakdown | null;
+  similarToOcrId?: string | null;
+  ocrSimilarityPct?: number;
 }
 
 export interface TranslatorTaskScores {
@@ -603,6 +661,10 @@ export interface TranslatorEngineBenchmarkProfile {
   contrastiveTestedPairs?: number;
   cloneOfEngineId?: string | null;
   cloneOverlapPct?: number;
+  tailLatencyRatio?: number;
+  isTailUnstable?: boolean;
+  tailSeverityLabel?: string;
+  scoreAttribution?: ScoreAttributionBreakdown | null;
   provenanceKind?: ExecutionProvenanceKind;
   provenanceLabel?: string;
   isSimulated?: boolean;
@@ -4089,6 +4151,10 @@ function buildTranslatorProfilesFromStore(
         contrastiveTestedPairs,
         cloneOfEngineId: null,
         cloneOverlapPct: 0,
+        tailLatencyRatio: 1,
+        isTailUnstable: false,
+        tailSeverityLabel: 'Stabilny (1×)',
+        scoreAttribution: null,
         scores: {
           contextualQuality: 0,
           domainTerminology: 0,
@@ -4259,6 +4325,21 @@ function buildTranslatorProfilesFromStore(
       );
     }
 
+    const tailStats = computeTailLatencyStability(warmP50Ms || avgLatencyMs, p95LatencyMs);
+    const scoreAttribution = buildTranslatorScoreAttribution({
+      overallScore,
+      supportedQualityScore: splitScores.supportedQualityScore,
+      avgSampleComposite,
+      testedCount,
+      totalCount: totalSamples,
+      speedScore,
+      warmP50Ms: warmP50Ms || avgLatencyMs,
+      p95LatencyMs,
+      reliabilityScore,
+      cloneOfEngineId: cloneInfo?.cloneOfEngineId ?? null,
+      cloneOverlapPct: cloneInfo?.overlapPct ?? 0,
+    });
+
     return {
       id: meta.id,
       name: meta.name,
@@ -4296,6 +4377,10 @@ function buildTranslatorProfilesFromStore(
       contrastiveTestedPairs,
       cloneOfEngineId: cloneInfo?.cloneOfEngineId ?? null,
       cloneOverlapPct: cloneInfo?.overlapPct ?? 0,
+      tailLatencyRatio: tailStats.tailRatio,
+      isTailUnstable: tailStats.isTailUnstable,
+      tailSeverityLabel: tailStats.label,
+      scoreAttribution,
       scores: {
         contextualQuality,
         domainTerminology,
@@ -4430,6 +4515,17 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
     seenIds.add(key);
   }
 
+  const ocrSimilarityInputs = combinedMeta.map((meta) => {
+    const raw = store.ocr[meta.id];
+    return {
+      id: meta.id,
+      tested: Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs),
+      role: (meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr') as 'ocr' | 'layout_detector',
+      scenes: raw?.scenes ?? {},
+    };
+  });
+  const ocrSimilarityMap = analyzeOcrSimilarityOverlap(ocrSimilarityInputs);
+
   return combinedMeta.map((meta) => {
     const raw =
       store.ocr[meta.id] ||
@@ -4527,6 +4623,12 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
         avgPixelPsnrDb: null,
         avgPixelSsimPct: null,
         pixelAuditScenesCount: 0,
+        tailLatencyRatio: 1,
+        isTailUnstable: false,
+        tailSeverityLabel: 'Stabilny (1×)',
+        scoreAttribution: null,
+        similarToOcrId: null,
+        ocrSimilarityPct: 0,
       };
     }
 
@@ -4777,12 +4879,38 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
 
     const envStr = raw.testedInEnvironment ?? 'linux_chromium_canvas_live';
     const provenance = classifyExecutionProvenance(envStr, true);
+    const ocrSim = ocrSimilarityMap[meta.id];
     const weaknesses = [...meta.weaknesses];
+    if (ocrSim) {
+      weaknesses.unshift(
+        `Wysokie podobieństwo tekstowe OCR: ${ocrSim.similarityPct}% wspólnych odczytów z ${ocrSim.similarToEngineId}`
+      );
+    }
     if (provenance.isSimulated) {
       weaknesses.unshift(
         'Pomiar z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego'
       );
     }
+
+    const tailStats = computeTailLatencyStability(warmP50Ms || avgLatencyMs, p95LatencyMs);
+    const scoreAttribution = buildOcrScoreAttribution({
+      overallScore: finalOverallScore,
+      syntheticScore,
+      realWorldScore: rwEval.testedCount > 0 ? rwEval.realWorldScore : null,
+      realWorldTestedCount: rwEval.testedCount,
+      hasGeometryData,
+      textAccuracy,
+      boundsIoU,
+      ghostingFree,
+      falsePositiveRatePct: emptyStats.falsePositiveRatePct,
+      emptyFrameTestedCount: emptyStats.emptyFrameTestedCount,
+      emptyFrameCleanScore: emptyStats.emptyFrameCleanScore,
+      testedScenesCount,
+      totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
+      warmP50Ms: warmP50Ms || avgLatencyMs,
+      p95LatencyMs,
+      pixelAuditScenesCount,
+    });
 
     return {
       id: meta.id,
@@ -4864,6 +4992,12 @@ function buildOcrProfilesFromStore(store: UserMeasuredBenchmarksStore): OcrEngin
       avgPixelPsnrDb,
       avgPixelSsimPct,
       pixelAuditScenesCount,
+      tailLatencyRatio: tailStats.tailRatio,
+      isTailUnstable: tailStats.isTailUnstable,
+      tailSeverityLabel: tailStats.label,
+      scoreAttribution,
+      similarToOcrId: ocrSim?.similarToEngineId ?? null,
+      ocrSimilarityPct: ocrSim?.similarityPct ?? 0,
     };
   });
 }
@@ -6021,5 +6155,567 @@ export function runLocalBenchmarkSuite(activeTranslatorId = 'GoogleFree'): LiveB
       (totalDurationMs / Math.max(1, VISUAL_BENCHMARK_SCENES.length * Math.max(1, testedOcrEngines.length))).toFixed(3)
     ),
     engineSceneScores,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Benchmark Insights: Drill-Down, Language/Domain Heatmap, Head-to-Head Diff
+// ---------------------------------------------------------------------------
+
+function scoreSingleOcrSceneForReport(
+  scene: VisualBenchmarkScene,
+  ocrId: string,
+  hasGeometryData: boolean,
+  rawScene?: RawMeasuredOcrScene
+): { score: number; recognizedText: string; referenceText: string; issues: string[]; durationMs: number } {
+  const durationMs = rawScene?.durationMs ?? 0;
+  if (scene.isEmptyFrame) {
+    const fp = evaluateEmptyFrameFalsePositives({
+      sceneId: scene.id,
+      sceneTitle: scene.title,
+      lines: rawScene?.lines,
+      recognizedText: rawScene?.recognizedText,
+    });
+    const issues: string[] = [];
+    if (fp.falsePositiveDetected) {
+      issues.push(`Halucynacja na pustej klatce: ${fp.hallucinatedLinesCount} linii / ${fp.hallucinatedCharsCount} znaków`);
+    }
+    return {
+      score: fp.falsePositiveScore,
+      recognizedText: (rawScene?.recognizedText || '').trim() || '(brak wykrytego tekstu)',
+      referenceText: '(pusta klatka — oczekiwano 0 znaków)',
+      issues,
+      durationMs,
+    };
+  }
+
+  const ev = evaluateOverlayAndGhosting(scene, ocrId, 'GoogleFree', 0);
+  const referenceText = scene.blocks.map((b) => b.sourceText).join(' | ');
+  const recognizedText =
+    rawScene?.recognizedText?.trim() ||
+    ev.blocks.map((b) => b.recognizedText).filter(Boolean).join(' | ') ||
+    '(brak odczytu)';
+  const issues: string[] = [];
+  if (ev.avgCerPct >= 15) issues.push(`Wysoki błąd CER: ${ev.avgCerPct}%`);
+  if (hasGeometryData && ev.avgBboxIoUPct < 60) issues.push(`Słabe ramki IoU: ${ev.avgBboxIoUPct}%`);
+  if (ev.avgGhostingBleedPct >= 6) issues.push(`Przebijanie (ghosting): ${ev.avgGhostingBleedPct}%`);
+  if (ev.overMergeCount > 0) issues.push(`Sklejone bloki (over-merge): ${ev.overMergeCount}`);
+  if (ev.collisionCount > 0) issues.push(`Kolizje nakładki: ${ev.collisionCount}`);
+  if (!hasGeometryData) issues.push('Brak ramek (tylko tekst)');
+
+  const textAcc = Math.max(0, 100 - ev.avgCerPct);
+  const score = hasGeometryData
+    ? Math.round(ev.overallVisualScore * 0.5 + textAcc * 0.5)
+    : Math.round(textAcc);
+
+  return { score, recognizedText, referenceText, issues, durationMs };
+}
+
+export function buildEngineDrilldownReport(
+  engineType: 'ocr' | 'translator',
+  engineId: string
+): EngineDrilldownReport | null {
+  const store = getMergedEmpiricalStore();
+
+  if (engineType === 'translator') {
+    const profile = TRANSLATOR_ENGINE_BENCHMARKS.find((t) => t.id === engineId);
+    if (!profile) return null;
+    const raw = store.translators[engineId];
+    const pool = [...TRANSLATION_BENCHMARK_CORPUS, ...CROSS_LANG_TRANSLATION_SAMPLES];
+    const items: EngineDrilldownSampleItem[] = [];
+
+    for (const smp of pool) {
+      const rawSmp = raw?.samples?.[smp.rawSampleKey] ?? raw?.samples?.[smp.id];
+      const hasText = Boolean(rawSmp?.success && rawSmp.translatedText?.trim());
+      if (!hasText) {
+        if (rawSmp && !rawSmp.success) {
+          items.push({
+            id: smp.id,
+            label: smp.id,
+            subLabel: `${smp.sourceLang.toUpperCase()}→${smp.targetLang.toUpperCase()} • ${smp.domain}`,
+            sourceText: smp.sourceText,
+            outputText: rawSmp.error || '(błąd tłumaczenia)',
+            referenceText: smp.referenceTranslation,
+            score: 0,
+            durationMs: rawSmp.durationMs ?? 0,
+            issues: ['Próbka nieudana / pusty wynik'],
+          });
+        }
+        continue;
+      }
+
+      const ev = evaluateTranslationSample(rawSmp!.translatedText, smp, engineId);
+      const issues: string[] = [];
+      if (ev.isStubOrEcho) issues.push(`Stub/Echo (${ev.stubReason || 'kopia źródła'})`);
+      if (ev.polarityMismatch) issues.push(`Błąd negacji: ${ev.polarityDetail || 'odwrócony sens'}`);
+      if (ev.termHitRatePct < 100 && smp.requiredTerms.length > 0) {
+        issues.push(`Terminologia ${ev.termHitRatePct}%`);
+      }
+      if (ev.tagPreservationPct < 100) issues.push(`Utrata tagów ASS/SRT (${ev.tagPreservationPct}%)`);
+      if ((ev.placeholderPreservationPct ?? 100) < 100) {
+        issues.push(`Brak placeholderów: ${(ev.missingPlaceholders || []).join(', ')}`);
+      }
+      if (ev.lengthRatio > smp.maxHudLengthRatio) {
+        issues.push(`Za długie do HUD (×${ev.lengthRatio.toFixed(2)} vs max ×${smp.maxHudLengthRatio})`);
+      }
+      if ((ev.cjkLeakPct ?? 0) > 0) issues.push(`Wyciek CJK (${ev.cjkLeakPct}%)`);
+      if (ev.chrfScore < 45) issues.push(`Niskie podobieństwo chrF++ (${ev.chrfScore}%)`);
+
+      items.push({
+        id: smp.id,
+        label: smp.id,
+        subLabel: `${smp.sourceLang.toUpperCase()}→${smp.targetLang.toUpperCase()} • ${smp.domain}`,
+        sourceText: smp.sourceText,
+        outputText: rawSmp!.translatedText.trim(),
+        referenceText: ev.matchedReference || smp.referenceTranslation,
+        score: ev.compositeScore,
+        durationMs: rawSmp?.durationMs ?? 0,
+        issues,
+      });
+    }
+
+    const sortedAsc = [...items].sort((a, b) => a.score - b.score);
+    const worstSamples = sortedAsc.slice(0, 3);
+    const bestSamples = [...sortedAsc].reverse().slice(0, 2);
+
+    let cloneEvidence: CloneMatchEvidence[] | undefined;
+    if (profile.cloneOfEngineId) {
+      const canRaw = store.translators[profile.cloneOfEngineId];
+      if (raw?.samples && canRaw?.samples) {
+        cloneEvidence = extractCloneMatchEvidence({
+          suspectSamples: raw.samples,
+          canonicalSamples: canRaw.samples,
+          corpusItems: TRANSLATION_BENCHMARK_CORPUS,
+        }).slice(0, 8);
+      }
+    }
+
+    const tailStability = computeTailLatencyStability(
+      profile.warmP50Ms || profile.avgLatencyMs,
+      profile.p95LatencyMs
+    );
+
+    return {
+      engineType: 'translator',
+      engineId: profile.id,
+      engineName: profile.name,
+      badge: profile.badge,
+      tested: profile.tested,
+      provenanceLabel: profile.provenanceLabel || 'Nieznane',
+      overallScore: profile.overallScore,
+      warmP50Ms: profile.warmP50Ms || profile.avgLatencyMs,
+      p95LatencyMs: profile.p95LatencyMs,
+      p99LatencyMs: profile.p99LatencyMs ?? profile.p95LatencyMs,
+      coldStartMs: profile.coldStartMs,
+      tailStability,
+      attribution: profile.scoreAttribution ?? null,
+      worstSamples,
+      bestSamples,
+      cloneOfEngineId: profile.cloneOfEngineId ?? null,
+      cloneOverlapPct: profile.cloneOverlapPct ?? 0,
+      cloneEvidence,
+    };
+  }
+
+  const profile = OCR_ENGINE_BENCHMARKS.find((o) => o.id === engineId);
+  if (!profile) return null;
+  const raw = store.ocr[engineId];
+  const allScenes: VisualBenchmarkScene[] = [
+    ...VISUAL_BENCHMARK_SCENES,
+    ...REAL_WORLD_BENCHMARK_SCENES,
+    ...EMPTY_FRAME_BENCHMARK_SCENES,
+  ];
+  const items: EngineDrilldownSampleItem[] = [];
+
+  for (const scene of allScenes) {
+    const rawScene = raw?.scenes?.[scene.id];
+    if (!rawScene || !rawScene.success) continue;
+    const scored = scoreSingleOcrSceneForReport(
+      scene,
+      engineId,
+      profile.hasGeometryData,
+      rawScene
+    );
+    items.push({
+      id: scene.id,
+      label: scene.title,
+      subLabel: scene.categoryLabel,
+      sourceText: scored.referenceText,
+      outputText: scored.recognizedText,
+      referenceText: scored.referenceText,
+      score: scored.score,
+      durationMs: scored.durationMs,
+      issues: scored.issues,
+    });
+  }
+
+  const sortedAsc = [...items].sort((a, b) => a.score - b.score);
+  const worstSamples = sortedAsc.slice(0, 3);
+  const bestSamples = [...sortedAsc].reverse().slice(0, 2);
+
+  let cloneEvidence: CloneMatchEvidence[] | undefined;
+  if (profile.similarToOcrId) {
+    const canRaw = store.ocr[profile.similarToOcrId];
+    if (raw?.scenes && canRaw?.scenes) {
+      const suspectAsSamples: Record<string, { success: boolean; translatedText: string }> = {};
+      const canonicalAsSamples: Record<string, { success: boolean; translatedText: string }> = {};
+      const sceneCorpus: Array<{ rawSampleKey: string; id: string; sourceText: string }> = [];
+      for (const sc of VISUAL_BENCHMARK_SCENES) {
+        const sA = raw.scenes[sc.id];
+        const sB = canRaw.scenes[sc.id];
+        if (sA?.success && sB?.success) {
+          suspectAsSamples[sc.id] = { success: true, translatedText: sA.recognizedText || '' };
+          canonicalAsSamples[sc.id] = { success: true, translatedText: sB.recognizedText || '' };
+          sceneCorpus.push({
+            rawSampleKey: sc.id,
+            id: sc.id,
+            sourceText: sc.title,
+          });
+        }
+      }
+      cloneEvidence = extractCloneMatchEvidence({
+        suspectSamples: suspectAsSamples,
+        canonicalSamples: canonicalAsSamples,
+        corpusItems: sceneCorpus,
+      }).slice(0, 8);
+    }
+  }
+
+  const tailStability = computeTailLatencyStability(
+    profile.warmP50Ms || profile.avgLatencyMs,
+    profile.p95LatencyMs
+  );
+
+  return {
+    engineType: 'ocr',
+    engineId: profile.id,
+    engineName: profile.name,
+    badge: profile.badge,
+    tested: profile.tested,
+    provenanceLabel: profile.provenanceLabel || 'Nieznane',
+    overallScore: profile.overallScore,
+    warmP50Ms: profile.warmP50Ms || profile.avgLatencyMs,
+    p95LatencyMs: profile.p95LatencyMs,
+    p99LatencyMs: profile.p99LatencyMs ?? profile.p95LatencyMs,
+    coldStartMs: profile.coldStartMs,
+    tailStability,
+    attribution: profile.scoreAttribution ?? null,
+    worstSamples,
+    bestSamples,
+    similarToOcrId: profile.similarToOcrId ?? null,
+    ocrSimilarityPct: profile.ocrSimilarityPct ?? 0,
+    cloneEvidence,
+  };
+}
+
+export function buildLanguageDomainHeatmap(
+  mode: 'ocr' | 'translator',
+  options?: { includeSimulated?: boolean }
+): HeatmapMatrix {
+  const store = getMergedEmpiricalStore();
+
+  if (mode === 'translator') {
+    const columns: HeatmapColumn[] = [
+      { key: 'en', label: 'EN→PL' },
+      { key: 'ja', label: 'JA→PL' },
+      { key: 'zh', label: 'ZH→PL' },
+      { key: 'ko', label: 'KO→PL' },
+      { key: 'de', label: 'DE→PL' },
+      { key: 'other_eu', label: 'AR/RU/SV' },
+      { key: 'hud', label: 'HUD UI' },
+      { key: 'subs', label: 'Napisy ASS' },
+    ];
+    const trusted = filterTrustedProfiles(
+      TRANSLATOR_ENGINE_BENCHMARKS.filter((t) => t.tested && t.role !== 'dictionary'),
+      options
+    );
+    const pool = [...TRANSLATION_BENCHMARK_CORPUS, ...CROSS_LANG_TRANSLATION_SAMPLES];
+
+    const rows: HeatmapRow[] = trusted.map((tr) => {
+      const raw = store.translators[tr.id];
+      const buckets: Record<string, number[]> = {
+        en: [],
+        ja: [],
+        zh: [],
+        ko: [],
+        de: [],
+        other_eu: [],
+        hud: [],
+        subs: [],
+      };
+      for (const smp of pool) {
+        const rs = raw?.samples?.[smp.rawSampleKey] ?? raw?.samples?.[smp.id];
+        if (!rs?.success || !rs.translatedText?.trim()) continue;
+        const stub = detectStubOrEchoTranslation(
+          rs.translatedText,
+          smp.sourceText,
+          smp.sourceLang,
+          smp.targetLang
+        );
+        if (stub.isStubOrEcho) continue;
+        const score = evaluateTranslationSample(rs.translatedText, smp, tr.id).compositeScore;
+        const lang = (smp.sourceLang || '').toLowerCase();
+        if (lang === 'en') buckets.en.push(score);
+        else if (lang === 'ja') buckets.ja.push(score);
+        else if (lang === 'zh') buckets.zh.push(score);
+        else if (lang === 'ko') buckets.ko.push(score);
+        else if (lang === 'de') buckets.de.push(score);
+        else if (['ar', 'ru', 'sv', 'fr', 'es'].includes(lang)) buckets.other_eu.push(score);
+
+        if (smp.domain === 'inplace_game_hud' || smp.domain === 'dark_ui_buttons') {
+          buckets.hud.push(score);
+        } else if (smp.domain === 'subtitles_srt_ass') {
+          buckets.subs.push(score);
+        }
+      }
+
+      const cells: Record<string, HeatmapCell> = {};
+      for (const col of columns) {
+        const vals = buckets[col.key] || [];
+        const avg =
+          vals.length > 0
+            ? Math.round(vals.reduce((s, x) => s + x, 0) / vals.length)
+            : null;
+        cells[col.key] = {
+          score: avg,
+          count: vals.length,
+          detail: avg !== null ? `${avg} pkt (${vals.length} próbek)` : 'Brak próbek',
+        };
+      }
+      return {
+        engineId: tr.id,
+        engineName: tr.name,
+        badge: tr.badge,
+        overallScore: tr.overallScore,
+        cells,
+      };
+    });
+
+    return { mode: 'translator', columns, rows };
+  }
+
+  const columns: HeatmapColumn[] = [
+    { key: 'en_hud', label: 'EN HUD' },
+    { key: 'ja_manga', label: 'JA Manga' },
+    { key: 'cjk_zhko', label: 'ZH/KO CJK' },
+    { key: 'dark_ui', label: 'Ciemne UI' },
+    { key: 'shadow_3d', label: 'Cień 3D' },
+    { key: 'rw_png', label: 'RW PNG' },
+    { key: 'empty_fp', label: 'Puste FP' },
+  ];
+  const trustedOcr = filterTrustedProfiles(
+    OCR_ENGINE_BENCHMARKS.filter((o) => o.tested && o.role !== 'layout_detector'),
+    options
+  );
+
+  const rows: HeatmapRow[] = trustedOcr.map((ocr) => {
+    const raw = store.ocr[ocr.id];
+    const buckets: Record<string, number[]> = {
+      en_hud: [],
+      ja_manga: [],
+      cjk_zhko: [],
+      dark_ui: [],
+      shadow_3d: [],
+      rw_png: [],
+      empty_fp: [],
+    };
+
+    for (const scene of VISUAL_BENCHMARK_SCENES) {
+      const rs = raw?.scenes?.[scene.id];
+      if (!rs?.success) continue;
+      const hasBoxes = Array.isArray(rs.lines) && rs.lines.length > 0;
+      const matchRep = hasBoxes ? matchOcrLinesToBlocks(scene.blocks, rs.lines) : null;
+      const plainLines = !hasBoxes
+        ? (rs.recognizedText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+        : [];
+
+      for (const gt of scene.blocks) {
+        let acc = 0;
+        if (matchRep) {
+          const agg = matchRep.matchesByBlockId[gt.id];
+          if (agg?.unionRect) {
+            acc = Math.max(0, 100 - computeCer(agg.recognizedText, gt.sourceText));
+          }
+        } else if (rs.recognizedText?.trim()) {
+          acc = findBestPlainTextAccuracy(gt.sourceText, plainLines, rs.recognizedText);
+        }
+
+        if (gt.lang === 'en') buckets.en_hud.push(acc);
+        if (gt.lang === 'ja') buckets.ja_manga.push(acc);
+        if (gt.lang === 'zh' || gt.lang === 'ko') buckets.cjk_zhko.push(acc);
+        if (scene.backgroundKind === 'dark_ui_cards') buckets.dark_ui.push(acc);
+        if (gt.hasDropShadow) buckets.shadow_3d.push(acc);
+      }
+    }
+
+    if ((ocr.realWorldTestedCount ?? 0) > 0 && ocr.realWorldScore !== null && ocr.realWorldScore !== undefined) {
+      buckets.rw_png.push(Math.round(ocr.realWorldScore));
+    }
+    for (const emptySc of EMPTY_FRAME_BENCHMARK_SCENES) {
+      const rs = raw?.scenes?.[emptySc.id];
+      if (rs?.success) {
+        const fp = evaluateEmptyFrameFalsePositives({
+          sceneId: emptySc.id,
+          sceneTitle: emptySc.title,
+          lines: rs.lines,
+          recognizedText: rs.recognizedText,
+        });
+        buckets.empty_fp.push(fp.falsePositiveScore);
+      }
+    }
+
+    const cells: Record<string, HeatmapCell> = {};
+    for (const col of columns) {
+      const vals = buckets[col.key] || [];
+      const avg =
+        vals.length > 0
+          ? Math.round(vals.reduce((s, x) => s + x, 0) / vals.length)
+          : null;
+      cells[col.key] = {
+        score: avg,
+        count: vals.length,
+        detail:
+          avg !== null
+            ? col.key === 'rw_png'
+              ? `${avg} pkt (${ocr.realWorldTestedCount ?? 1} scen PNG)`
+              : `${avg}% (${vals.length})`
+            : 'Nieprzetestowane',
+      };
+    }
+
+    return {
+      engineId: ocr.id,
+      engineName: ocr.name,
+      badge: ocr.badge,
+      overallScore: ocr.overallScore,
+      cells,
+    };
+  });
+
+  return { mode: 'ocr', columns, rows };
+}
+
+export function buildHeadToHeadDiffReport(
+  type: 'ocr' | 'translator',
+  engineAId: string,
+  engineBId: string
+): HeadToHeadDiffReport | null {
+  const store = getMergedEmpiricalStore();
+
+  if (type === 'translator') {
+    const profA = TRANSLATOR_ENGINE_BENCHMARKS.find((t) => t.id === engineAId);
+    const profB = TRANSLATOR_ENGINE_BENCHMARKS.find((t) => t.id === engineBId);
+    if (!profA || !profB) return null;
+    const rawA = store.translators[engineAId]?.samples ?? {};
+    const rawB = store.translators[engineBId]?.samples ?? {};
+    const pool = [...TRANSLATION_BENCHMARK_CORPUS, ...CROSS_LANG_TRANSLATION_SAMPLES];
+    const items: HeadToHeadDiffItem[] = [];
+
+    for (const smp of pool) {
+      const sA = rawA[smp.rawSampleKey] ?? rawA[smp.id];
+      const sB = rawB[smp.rawSampleKey] ?? rawB[smp.id];
+      if (!sA?.success || !sB?.success) continue;
+      if (!sA.translatedText?.trim() || !sB.translatedText?.trim()) continue;
+      const evA = evaluateTranslationSample(sA.translatedText, smp, engineAId);
+      const evB = evaluateTranslationSample(sB.translatedText, smp, engineBId);
+      const deltaAB = Number((evA.compositeScore - evB.compositeScore).toFixed(1));
+      items.push({
+        id: smp.id,
+        label: `${smp.id} (${smp.sourceLang.toUpperCase()}→${smp.targetLang.toUpperCase()})`,
+        sourceText: smp.sourceText,
+        referenceText: evA.matchedReference || smp.referenceTranslation,
+        outputA: sA.translatedText.trim(),
+        outputB: sB.translatedText.trim(),
+        scoreA: evA.compositeScore,
+        scoreB: evB.compositeScore,
+        deltaAB,
+        durationMsA: sA.durationMs ?? 0,
+        durationMsB: sB.durationMs ?? 0,
+      });
+    }
+
+    items.sort((x, y) => Math.abs(y.deltaAB) - Math.abs(x.deltaAB));
+    const aWinsCount = items.filter((i) => i.deltaAB > 1.5).length;
+    const bWinsCount = items.filter((i) => i.deltaAB < -1.5).length;
+    const tiesCount = items.length - aWinsCount - bWinsCount;
+    const avgDeltaAB =
+      items.length > 0
+        ? Number((items.reduce((s, i) => s + i.deltaAB, 0) / items.length).toFixed(1))
+        : 0;
+
+    return {
+      type: 'translator',
+      engineAId: profA.id,
+      engineAName: profA.name,
+      engineBId: profB.id,
+      engineBName: profB.name,
+      comparedCount: items.length,
+      aWinsCount,
+      bWinsCount,
+      tiesCount,
+      avgDeltaAB,
+      topAWins: items.filter((i) => i.deltaAB > 1.5).slice(0, 4),
+      topBWins: items.filter((i) => i.deltaAB < -1.5).slice(0, 4),
+      allItems: items,
+    };
+  }
+
+  const profA = OCR_ENGINE_BENCHMARKS.find((o) => o.id === engineAId);
+  const profB = OCR_ENGINE_BENCHMARKS.find((o) => o.id === engineBId);
+  if (!profA || !profB) return null;
+  const rawA = store.ocr[engineAId]?.scenes ?? {};
+  const rawB = store.ocr[engineBId]?.scenes ?? {};
+  const allScenes: VisualBenchmarkScene[] = [
+    ...VISUAL_BENCHMARK_SCENES,
+    ...REAL_WORLD_BENCHMARK_SCENES,
+    ...EMPTY_FRAME_BENCHMARK_SCENES,
+  ];
+  const items: HeadToHeadDiffItem[] = [];
+
+  for (const sc of allScenes) {
+    const sA = rawA[sc.id];
+    const sB = rawB[sc.id];
+    if (!sA?.success || !sB?.success) continue;
+    const evA = scoreSingleOcrSceneForReport(sc, engineAId, profA.hasGeometryData, sA);
+    const evB = scoreSingleOcrSceneForReport(sc, engineBId, profB.hasGeometryData, sB);
+    const deltaAB = Number((evA.score - evB.score).toFixed(1));
+    items.push({
+      id: sc.id,
+      label: sc.title,
+      sourceText: evA.referenceText,
+      referenceText: evA.referenceText,
+      outputA: evA.recognizedText,
+      outputB: evB.recognizedText,
+      scoreA: evA.score,
+      scoreB: evB.score,
+      deltaAB,
+      durationMsA: evA.durationMs,
+      durationMsB: evB.durationMs,
+    });
+  }
+
+  items.sort((x, y) => Math.abs(y.deltaAB) - Math.abs(x.deltaAB));
+  const aWinsCount = items.filter((i) => i.deltaAB > 1.5).length;
+  const bWinsCount = items.filter((i) => i.deltaAB < -1.5).length;
+  const tiesCount = items.length - aWinsCount - bWinsCount;
+  const avgDeltaAB =
+    items.length > 0
+      ? Number((items.reduce((s, i) => s + i.deltaAB, 0) / items.length).toFixed(1))
+      : 0;
+
+  return {
+    type: 'ocr',
+    engineAId: profA.id,
+    engineAName: profA.name,
+    engineBId: profB.id,
+    engineBName: profB.name,
+    comparedCount: items.length,
+    aWinsCount,
+    bWinsCount,
+    tiesCount,
+    avgDeltaAB,
+    topAWins: items.filter((i) => i.deltaAB > 1.5).slice(0, 4),
+    topBWins: items.filter((i) => i.deltaAB < -1.5).slice(0, 4),
+    allItems: items,
   };
 }

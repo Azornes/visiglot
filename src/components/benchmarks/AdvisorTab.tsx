@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   BookOpen,
   Check,
@@ -9,6 +10,7 @@ import {
   Eye,
   FlaskConical,
   Gamepad2,
+  GitCompare,
   Globe,
   Layers,
   Lock,
@@ -25,11 +27,15 @@ import { EngineIcon } from '../common/EngineIcons';
 import { HelpTip } from '../common/HelpTip';
 import {
   BENCHMARK_USE_CASES,
+  computeHudFrameBudget,
+  groupPendingEnginesByAction,
+  PENDING_ACTION_BUCKET_META,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
   type HybridCropEvaluation,
   type OcrEngineBenchmarkProfile,
+  type PendingActionBucketId,
   type RecommendedE2eCombo,
   type TranslatorEngineBenchmarkProfile,
 } from '../../services/benchmarkEngine';
@@ -133,6 +139,13 @@ export interface AdvisorTabProps {
     onTest: () => void,
     testBtnLabel: string
   ) => React.ReactNode;
+  onInspectEngine?: (type: 'ocr' | 'translator', engineId: string) => void;
+  onOpenHeadToHeadDiff?: (
+    type: 'ocr' | 'translator',
+    engineAId: string,
+    engineBId?: string
+  ) => void;
+  onNavigateSettings?: () => void;
 }
 
 const HYBRID_SHOWCASE_CASES: BenchmarkUseCaseId[] = [
@@ -205,6 +218,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   filteredTranslatorPending,
   renderPendingFilterBar,
   renderPendingEngineCard,
+  onInspectEngine,
+  onOpenHeadToHeadDiff,
+  onNavigateSettings,
 }) => {
   const { t } = useTranslation();
   const [expandedDetailsIds, setExpandedDetailsIds] = useState<Record<string, boolean>>({});
@@ -212,6 +228,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   const [showAllTranslators, setShowAllTranslators] = useState(false);
   const [isHybridExpanded, setIsHybridExpanded] = useState(false);
   const [showPendingSection, setShowPendingSection] = useState(false);
+  const [pendingViewMode, setPendingViewMode] = useState<'buckets' | 'filter'>('buckets');
 
   const selectedUseCase = useMemo(
     () =>
@@ -278,6 +295,25 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   const hasNoTestedPair =
     useCaseRanking.ocrRanked.length === 0 || useCaseRanking.translatorRanked.length === 0;
   const shouldShowPendingContent = showPendingSection || hasNoTestedPair;
+
+  const pendingActionBuckets = useMemo(() => {
+    const ocrGrouped = groupPendingEnginesByAction(useCaseRanking.ocrPending);
+    const transGrouped = groupPendingEnginesByAction(useCaseRanking.translatorPending);
+    return {
+      needs_user_config: [
+        ...ocrGrouped.needs_user_config.map((e) => ({ kind: 'ocr' as const, engine: e })),
+        ...transGrouped.needs_user_config.map((e) => ({ kind: 'translator' as const, engine: e })),
+      ],
+      needs_web_session: [
+        ...ocrGrouped.needs_web_session.map((e) => ({ kind: 'ocr' as const, engine: e })),
+        ...transGrouped.needs_web_session.map((e) => ({ kind: 'translator' as const, engine: e })),
+      ],
+      upstream_blocked: [
+        ...ocrGrouped.upstream_blocked.map((e) => ({ kind: 'ocr' as const, engine: e })),
+        ...transGrouped.upstream_blocked.map((e) => ({ kind: 'translator' as const, engine: e })),
+      ],
+    };
+  }, [useCaseRanking.ocrPending, useCaseRanking.translatorPending]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -493,6 +529,63 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             </div>
           </div>
 
+          {/* Live HUD E2E Frame Budget Split Bar */}
+          {(() => {
+            const hudBudget = computeHudFrameBudget({
+              ocrWarmMs: heroOcrItem.engine.warmP50Ms || heroOcrItem.engine.avgLatencyMs,
+              translatorWarmMs:
+                heroTranslatorItem.engine.warmP50Ms || heroTranslatorItem.engine.avgLatencyMs,
+              coldStartMs: heroOcrItem.engine.coldStartMs,
+            });
+            const tierBadgeCls =
+              hudBudget.tier === 'smooth_hud'
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                : hudBudget.tier === 'readable_hud'
+                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+            return (
+              <div
+                data-testid="hero-hud-budget-bar"
+                className="pt-2.5 border-t border-[var(--border)]/70 flex flex-col gap-1.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-[var(--fg-heading)]">
+                      Budżet klatki Live HUD (Warm P50):
+                    </span>
+                    <span className={`px-2 py-0.5 rounded font-mono font-bold border tabular-nums ${tierBadgeCls}`}>
+                      {hudBudget.totalWarmMs} ms • {hudBudget.tierLabel}
+                    </span>
+                    <span className="text-[10px] font-mono text-[var(--fg-dim)]">
+                      [{e2eCombo?.source === 'measured_e2e' ? 'Pomiar E2E' : 'Szacunek sumaryczny'}]
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 font-mono text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                    <span>OCR: <strong className="text-[var(--accent)]">{hudBudget.ocrWarmMs} ms ({hudBudget.ocrSharePct}%)</strong></span>
+                    <span>Tłumacz: <strong className="text-sky-400">{hudBudget.translatorWarmMs} ms ({hudBudget.translatorSharePct}%)</strong></span>
+                    {hudBudget.coldStartMs !== null && (
+                      <span className="text-amber-300">
+                        Cold Start: {(hudBudget.coldStartMs / 1000).toFixed(1)}s
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="w-full h-2 rounded-full bg-[var(--control-bg)] overflow-hidden flex border border-[var(--border)]/60">
+                  <div
+                    className="h-full bg-[var(--accent)] transition-all"
+                    style={{ width: `${hudBudget.ocrSharePct}%` }}
+                    title={`OCR: ${hudBudget.ocrWarmMs} ms (${hudBudget.ocrSharePct}%)`}
+                  />
+                  <div
+                    className="h-full bg-sky-400 transition-all"
+                    style={{ width: `${hudBudget.translatorSharePct}%` }}
+                    title={`Tłumacz: ${hudBudget.translatorWarmMs} ms (${hudBudget.translatorSharePct}%)`}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Current vs Recommended Delta Comparison Strip */}
           {activeDelta && (
             <div
@@ -684,6 +777,34 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                             Tylko tekst
                           </span>
                         )}
+                        {engine.similarToOcrId && (
+                          <span
+                            data-testid={`advisor-ocr-similarity-${engine.id}`}
+                            title={`Wykryto ${engine.ocrSimilarityPct}% wspólnych odczytów z ${engine.similarToOcrId}`}
+                            className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                          >
+                            Podobny OCR ({engine.ocrSimilarityPct}%)
+                          </span>
+                        )}
+                        {engine.isTailUnstable && (
+                          <span
+                            data-testid={`advisor-tail-badge-${engine.id}`}
+                            title={engine.tailSeverityLabel}
+                            className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          >
+                            Niestabilny P95 ({engine.tailLatencyRatio}×)
+                          </span>
+                        )}
+                        <span
+                          data-testid={`advisor-ocr-pixel-audit-${engine.id}`}
+                          className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border tabular-nums ${
+                            (engine.pixelAuditScenesCount ?? 0) > 0
+                              ? 'bg-emerald-500/12 text-emerald-300 border-emerald-500/35'
+                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)] border-[var(--border)]'
+                          }`}
+                        >
+                          Audyt pikseli: {engine.pixelAuditScenesCount ?? 0}/12
+                        </span>
                         {engine.provenanceLabel && (
                           <span
                             data-testid={`advisor-ocr-provenance-${engine.id}`}
@@ -829,6 +950,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   {/* Expandable Technical Details */}
                   {isDetailsOpen && (
                     <div className="pt-2 border-t border-[var(--border)]/50 flex flex-col gap-2 text-[11px]">
+                      {engine.scoreAttribution && (
+                        <div className="p-2 rounded-lg bg-[var(--panel)]/80 border border-[var(--border)]/70 flex flex-col gap-1">
+                          <span className="text-[10.5px] font-mono text-[var(--fg-heading)]">
+                            Wzór: {engine.scoreAttribution.formulaSummary}
+                          </span>
+                          {engine.scoreAttribution.bottleneckHint && (
+                            <span className="text-[10.5px] text-amber-300">
+                              {engine.scoreAttribution.bottleneckHint}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums bg-[var(--panel)]/60 rounded-lg p-2">
                         <div>
                           <span className="text-[var(--fg-dim)] block text-[9.5px]">IoU Ramek</span>
@@ -881,6 +1014,37 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                           </div>
                         )}
                       </div>
+                      {(onInspectEngine || onOpenHeadToHeadDiff) && (
+                        <div className="flex items-center gap-2 pt-1">
+                          {onInspectEngine && (
+                            <button
+                              type="button"
+                              data-testid={`advisor-drilldown-${engine.id}`}
+                              onClick={() => onInspectEngine('ocr', engine.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Activity size={12} />
+                              <span>Pełna diagnostyka i najgorsze sceny</span>
+                            </button>
+                          )}
+                          {onOpenHeadToHeadDiff && useCaseRanking.ocrRanked[0] && (
+                            <button
+                              type="button"
+                              data-testid={`advisor-diff-${engine.id}`}
+                              onClick={() => {
+                                const opp =
+                                  useCaseRanking.ocrRanked.find((x) => x.engine.id !== engine.id)?.engine.id ||
+                                  engine.id;
+                                onOpenHeadToHeadDiff('ocr', engine.id, opp);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <GitCompare size={12} />
+                              <span>Porównaj A ↔ B</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -978,12 +1142,23 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                           {engine.name}
                         </span>
                         {engine.cloneOfEngineId && (
-                          <span
+                          <button
+                            type="button"
                             data-testid={`advisor-clone-badge-${engine.id}`}
-                            title={`Wykryto ${engine.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${engine.cloneOfEngineId}`}
-                            className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                            onClick={() => onInspectEngine?.('translator', engine.id)}
+                            title={`Wykryto ${engine.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${engine.cloneOfEngineId}. Kliknij, aby zobaczyć dowody.`}
+                            className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
                           >
                             Klon z {engine.cloneOfEngineId} ({engine.cloneOverlapPct ?? 100}%)
+                          </button>
+                        )}
+                        {engine.isTailUnstable && (
+                          <span
+                            data-testid={`advisor-tail-badge-${engine.id}`}
+                            title={engine.tailSeverityLabel}
+                            className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          >
+                            Niestabilny P95 ({engine.tailLatencyRatio}×)
                           </span>
                         )}
                         {engine.contrastiveScore !== null && engine.contrastiveScore !== undefined && (
@@ -1095,6 +1270,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
 
                   {isDetailsOpen && (
                     <div className="pt-2 border-t border-[var(--border)]/50 flex flex-col gap-2 text-[11px]">
+                      {engine.scoreAttribution && (
+                        <div className="p-2 rounded-lg bg-[var(--panel)]/80 border border-[var(--border)]/70 flex flex-col gap-1">
+                          <span className="text-[10.5px] font-mono text-[var(--fg-heading)]">
+                            Wzór: {engine.scoreAttribution.formulaSummary}
+                          </span>
+                          {engine.scoreAttribution.bottleneckHint && (
+                            <span className="text-[10.5px] text-amber-300">
+                              {engine.scoreAttribution.bottleneckHint}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums bg-[var(--panel)]/60 rounded-lg p-2">
                         <div>
                           <span className="text-[var(--fg-dim)] block text-[9.5px]">Kompletność</span>
@@ -1132,6 +1319,37 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                           </div>
                         )}
                       </div>
+                      {(onInspectEngine || onOpenHeadToHeadDiff) && (
+                        <div className="flex items-center gap-2 pt-1">
+                          {onInspectEngine && (
+                            <button
+                              type="button"
+                              data-testid={`advisor-drilldown-${engine.id}`}
+                              onClick={() => onInspectEngine('translator', engine.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Activity size={12} />
+                              <span>Pełna diagnostyka i najgorsze próbki</span>
+                            </button>
+                          )}
+                          {onOpenHeadToHeadDiff && useCaseRanking.translatorRanked[0] && (
+                            <button
+                              type="button"
+                              data-testid={`advisor-diff-${engine.id}`}
+                              onClick={() => {
+                                const opp =
+                                  useCaseRanking.translatorRanked.find((x) => x.engine.id !== engine.id)?.engine.id ||
+                                  engine.id;
+                                onOpenHeadToHeadDiff('translator', engine.id, opp);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <GitCompare size={12} />
+                              <span>Porównaj A ↔ B</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1349,22 +1567,140 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               </span>
             </div>
 
-            <button
-              type="button"
-              data-testid="toggle-pending-section-btn"
-              onClick={() => setShowPendingSection((v) => !v)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg)] flex items-center gap-1 cursor-pointer"
-            >
-              <span>
-                {shouldShowPendingContent
-                  ? t('benchmarks.hideList', { defaultValue: 'Zwiń listę' })
-                  : t('benchmarks.showList', { defaultValue: 'Rozwiń listę' })}
-              </span>
-              {shouldShowPendingContent ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            </button>
+            <div className="flex items-center gap-2">
+              {shouldShowPendingContent && (
+                <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[10.5px]">
+                  <button
+                    type="button"
+                    data-testid="pending-mode-buckets"
+                    onClick={() => setPendingViewMode('buckets')}
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                      pendingViewMode === 'buckets'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    3 grupy akcji
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="pending-mode-filter"
+                    onClick={() => setPendingViewMode('filter')}
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                      pendingViewMode === 'filter'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    Podział OCR / Tłumacze
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="toggle-pending-section-btn"
+                onClick={() => setShowPendingSection((v) => !v)}
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg)] flex items-center gap-1 cursor-pointer"
+              >
+                <span>
+                  {shouldShowPendingContent
+                    ? t('benchmarks.hideList', { defaultValue: 'Zwiń listę' })
+                    : t('benchmarks.showList', { defaultValue: 'Rozwiń listę' })}
+                </span>
+                {shouldShowPendingContent ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            </div>
           </div>
 
-          {shouldShowPendingContent && (
+          {shouldShowPendingContent && pendingViewMode === 'buckets' && (
+            <div data-testid="pending-action-buckets" className="flex flex-col gap-4 pt-2 border-t border-[var(--border)]">
+              {(
+                ['needs_user_config', 'needs_web_session', 'upstream_blocked'] as PendingActionBucketId[]
+              ).map((bucketId) => {
+                const items = pendingActionBuckets[bucketId];
+                const meta = PENDING_ACTION_BUCKET_META[bucketId];
+                return (
+                  <div
+                    key={bucketId}
+                    data-testid={`pending-bucket-${bucketId}`}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/25 p-3 flex flex-col gap-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-col gap-0.5">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border ${
+                              bucketId === 'needs_user_config'
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                : bucketId === 'needs_web_session'
+                                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                                  : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                            }`}
+                          >
+                            {items.length === 1
+                              ? '1 silnik'
+                              : items.length >= 2 && items.length <= 4
+                                ? `${items.length} silniki`
+                                : `${items.length} silników`}
+                          </span>
+                          <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
+                            {meta.title}
+                          </h4>
+                        </div>
+                        <span className="text-[11px] text-[var(--fg-dim)]">{meta.subtitle}</span>
+                      </div>
+                      {bucketId === 'needs_user_config' && onNavigateSettings && (
+                        <button
+                          type="button"
+                          data-testid="bucket-open-settings-btn"
+                          onClick={onNavigateSettings}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-amber-500/40 text-amber-300 text-[10.5px] font-bold cursor-pointer transition-colors"
+                        >
+                          Otwórz Ustawienia (klucze / modele)
+                        </button>
+                      )}
+                    </div>
+
+                    {items.length === 0 ? (
+                      <span className="text-[11px] text-[var(--fg-dim)] italic">
+                        Brak silników w tej grupie.
+                      </span>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                        {items.map(({ kind, engine }) => {
+                          const classification = engine.errorClassification || {
+                            category: 'pending' as const,
+                            label: meta.actionHint,
+                            badgeLabel: kind === 'ocr' ? 'OCR' : 'Tłumacz',
+                            shortHint: meta.actionHint,
+                            description: engine.pendingReason || meta.subtitle,
+                            actionHint: meta.actionHint,
+                            colorClass: 'text-[var(--fg-dim)]',
+                            borderClass: 'border-[var(--border)]',
+                            bgClass: 'bg-[var(--control-bg)]/40',
+                            badgeClass: 'bg-[var(--panel)] text-[var(--fg-dim)]',
+                            iconName: 'clock' as const,
+                          };
+                          return renderPendingEngineCard(
+                            engine,
+                            classification,
+                            () =>
+                              kind === 'ocr'
+                                ? onTestSingleOcr(engine.id)
+                                : onTestSingleTranslator(engine.id),
+                            kind === 'ocr' ? 'Testuj OCR' : 'Testuj Tłumacza'
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {shouldShowPendingContent && pendingViewMode === 'filter' && (
             <div className="flex flex-col gap-5 pt-2 border-t border-[var(--border)]">
               {useCaseRanking.ocrPending.length > 0 && (
                 <div className="flex flex-col gap-2.5">
