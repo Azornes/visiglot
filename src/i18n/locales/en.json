@@ -265,7 +265,9 @@
     "deselectAll": "Deselect",
     "batchDeleted": "Deleted {{count}} entries",
     "batchCopied": "Copied {{count}} entries to clipboard",
-    "rangeSelect": "Range"
+    "rangeSelect": "Range",
+    "addToBenchmark": "Add to Benchmark",
+    "addedToBenchmark": "Added entry as a private benchmark regression scene"
   },
   "settings": {
     "title": "Application Settings",

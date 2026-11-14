@@ -1066,6 +1066,28 @@ export function App() {
                   onToggleFavorite={handleToggleFavorite}
                   onRestoreItem={handleRestoreHistoryItem}
                   onRestoreBatchItems={handleRestoreBatchHistoryItems}
+                  onAddToBenchmark={async (item) => {
+                    const {
+                      buildCustomSceneFromHistoryItem,
+                      saveUserCustomScene,
+                      exportAllMeasuredBenchmarksJson,
+                    } = await import('./services/benchmarkEngine');
+                    const scene = buildCustomSceneFromHistoryItem(item);
+                    saveUserCustomScene(scene);
+                    if (settings) {
+                      const nextConfigs = {
+                        ...(settings.plugin_configs || {}),
+                        visiglot_measured_benchmarks: {
+                          json: exportAllMeasuredBenchmarksJson(),
+                        },
+                      };
+                      handleUpdateSettings({
+                        ...settings,
+                        plugin_configs: nextConfigs,
+                      });
+                    }
+                    showToast(t('history.addedToBenchmark'), 'success');
+                  }}
                 />
               )}
 

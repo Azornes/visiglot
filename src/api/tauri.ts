@@ -22,6 +22,7 @@ import type {
   SubtitleProject,
   SubtitleTrackInfo,
   SystemDiagnostics,
+  ProcessResourceMetrics,
   SystemFontFamily,
   TextCleanSettings,
   TtsAudioResult,
@@ -675,5 +676,9 @@ export const api = {
 
   async getSystemDiagnostics(): Promise<SystemDiagnostics> {
     return await invoke<SystemDiagnostics>('get_system_diagnostics');
+  },
+
+  async getProcessResourceMetrics(): Promise<ProcessResourceMetrics> {
+    return await invoke<ProcessResourceMetrics>('get_process_resource_metrics');
   },
 };

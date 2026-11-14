@@ -135,6 +135,45 @@ import {
   type LayoutSettingsVariantMetrics,
   type LayoutSettingsAbReport,
 } from './benchmarkExtendedLabs.ts';
+import {
+  evaluateProcessResourceDelta,
+  parseColorToRgb,
+  computeRelativeLuminance,
+  computeWcagContrastRatio,
+  sampleAverageRgbFromRgba,
+  evaluateBlockWcagReadability,
+  aggregateFrameWcagReadability,
+  SPEECH_BENCHMARK_SAMPLES,
+  TTS_BENCHMARK_PROMPTS,
+  synthesizeBenchmarkWavBase64,
+  computeSpeechWerPct,
+  evaluateSttBenchmark,
+  evaluateTtsBenchmark,
+  HYBRID_COMBO_PRESETS,
+  compareHybridVsSingleStage,
+  SCRAPER_PREFLIGHT_ENGINES,
+  evaluateScraperPreflightItem,
+  summarizeScraperPreflightReport,
+  buildCustomRegressionScene,
+  buildCustomSceneFromHistoryItem,
+  type ProcessResourceDelta,
+  type RgbTuple,
+  type WcagContrastGrade,
+  type WcagBlockReadability,
+  type WcagFrameReadabilitySummary,
+  type SpeechBenchmarkSample,
+  type TtsBenchmarkPrompt,
+  type SttSampleTrialResult,
+  type SttBenchmarkResult,
+  type TtsPromptTrialResult,
+  type TtsBenchmarkResult,
+  type HybridComboPreset,
+  type HybridVsSingleComparison,
+  type ScraperPreflightTarget,
+  type ScraperPreflightStatus,
+  type ScraperPreflightItemResult,
+  type ScraperPreflightReport,
+} from './benchmarkPhase3Labs.ts';
 
 export const BENCHMARK_SCHEMA_VERSION = '2026.11.v2';
 
@@ -257,6 +296,43 @@ export {
   type LayoutSettingsAbSceneRef,
   type LayoutSettingsVariantMetrics,
   type LayoutSettingsAbReport,
+  evaluateProcessResourceDelta,
+  parseColorToRgb,
+  computeRelativeLuminance,
+  computeWcagContrastRatio,
+  sampleAverageRgbFromRgba,
+  evaluateBlockWcagReadability,
+  aggregateFrameWcagReadability,
+  SPEECH_BENCHMARK_SAMPLES,
+  TTS_BENCHMARK_PROMPTS,
+  synthesizeBenchmarkWavBase64,
+  computeSpeechWerPct,
+  evaluateSttBenchmark,
+  evaluateTtsBenchmark,
+  HYBRID_COMBO_PRESETS,
+  compareHybridVsSingleStage,
+  SCRAPER_PREFLIGHT_ENGINES,
+  evaluateScraperPreflightItem,
+  summarizeScraperPreflightReport,
+  buildCustomRegressionScene,
+  buildCustomSceneFromHistoryItem,
+  type ProcessResourceDelta,
+  type RgbTuple,
+  type WcagContrastGrade,
+  type WcagBlockReadability,
+  type WcagFrameReadabilitySummary,
+  type SpeechBenchmarkSample,
+  type TtsBenchmarkPrompt,
+  type SttSampleTrialResult,
+  type SttBenchmarkResult,
+  type TtsPromptTrialResult,
+  type TtsBenchmarkResult,
+  type HybridComboPreset,
+  type HybridVsSingleComparison,
+  type ScraperPreflightTarget,
+  type ScraperPreflightStatus,
+  type ScraperPreflightItemResult,
+  type ScraperPreflightReport,
 };
 
 // ---------------------------------------------------------------------------
@@ -789,6 +865,12 @@ export interface UserMeasuredBenchmarksStore {
   glossaryRuns?: Record<string, GlossaryComplianceResult>;
   fuzzyCacheReports?: Record<string, FuzzyCacheBenchmarkResult>;
   hardwareSnapshot?: HardwareTelemetryInfo | null;
+  customScenes?: VisualBenchmarkScene[];
+  resourceTelemetry?: Record<string, ProcessResourceDelta>;
+  speechRuns?: Record<string, SttBenchmarkResult>;
+  ttsRuns?: Record<string, TtsBenchmarkResult>;
+  hybridStageComparisons?: Record<string, HybridVsSingleComparison>;
+  preflightLastRun?: ScraperPreflightReport | null;
 }
 
 const USER_BENCHMARKS_STORAGE_KEY = 'visiglot_measured_benchmarks_v1';
@@ -820,6 +902,12 @@ let inMemoryUserStore: UserMeasuredBenchmarksStore = {
   glossaryRuns: {},
   fuzzyCacheReports: {},
   hardwareSnapshot: null,
+  customScenes: [],
+  resourceTelemetry: {},
+  speechRuns: {},
+  ttsRuns: {},
+  hybridStageComparisons: {},
+  preflightLastRun: null,
 };
 
 /**
@@ -852,6 +940,12 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
           glossaryRuns: parsed.glossaryRuns ?? {},
           fuzzyCacheReports: parsed.fuzzyCacheReports ?? {},
           hardwareSnapshot: parsed.hardwareSnapshot ?? null,
+          customScenes: Array.isArray(parsed.customScenes) ? parsed.customScenes : [],
+          resourceTelemetry: parsed.resourceTelemetry ?? {},
+          speechRuns: parsed.speechRuns ?? {},
+          ttsRuns: parsed.ttsRuns ?? {},
+          hybridStageComparisons: parsed.hybridStageComparisons ?? {},
+          preflightLastRun: parsed.preflightLastRun ?? null,
         };
       }
     } catch {
@@ -874,6 +968,12 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
     const mergedAbMap = new Map<string, BlindAbMatchRecord>();
     for (const m of existingAb) mergedAbMap.set(m.id, m);
     for (const m of incomingAb) mergedAbMap.set(m.id, m);
+
+    const existingScenes = inMemoryUserStore.customScenes ?? [];
+    const incomingScenes = Array.isArray(parsed.customScenes) ? parsed.customScenes : [];
+    const mergedScenesMap = new Map<string, VisualBenchmarkScene>();
+    for (const s of existingScenes) mergedScenesMap.set(s.id, s);
+    for (const s of incomingScenes) mergedScenesMap.set(s.id, s);
 
     inMemoryUserStore = {
       translators: {
@@ -950,6 +1050,24 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
         ...(parsed.fuzzyCacheReports ?? {}),
       },
       hardwareSnapshot: parsed.hardwareSnapshot ?? inMemoryUserStore.hardwareSnapshot ?? null,
+      customScenes: Array.from(mergedScenesMap.values()),
+      resourceTelemetry: {
+        ...(inMemoryUserStore.resourceTelemetry ?? {}),
+        ...(parsed.resourceTelemetry ?? {}),
+      },
+      speechRuns: {
+        ...(inMemoryUserStore.speechRuns ?? {}),
+        ...(parsed.speechRuns ?? {}),
+      },
+      ttsRuns: {
+        ...(inMemoryUserStore.ttsRuns ?? {}),
+        ...(parsed.ttsRuns ?? {}),
+      },
+      hybridStageComparisons: {
+        ...(inMemoryUserStore.hybridStageComparisons ?? {}),
+        ...(parsed.hybridStageComparisons ?? {}),
+      },
+      preflightLastRun: parsed.preflightLastRun ?? inMemoryUserStore.preflightLastRun ?? null,
     };
     persistUserMeasuredBenchmarks();
     rebuildDynamicBenchmarkCatalogs();
@@ -1150,6 +1268,12 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
     glossaryRuns: { ...(inMemoryUserStore.glossaryRuns ?? {}) },
     fuzzyCacheReports: { ...(inMemoryUserStore.fuzzyCacheReports ?? {}) },
     hardwareSnapshot: inMemoryUserStore.hardwareSnapshot ?? null,
+    customScenes: [...(inMemoryUserStore.customScenes ?? [])],
+    resourceTelemetry: { ...(inMemoryUserStore.resourceTelemetry ?? {}) },
+    speechRuns: { ...(inMemoryUserStore.speechRuns ?? {}) },
+    ttsRuns: { ...(inMemoryUserStore.ttsRuns ?? {}) },
+    hybridStageComparisons: { ...(inMemoryUserStore.hybridStageComparisons ?? {}) },
+    preflightLastRun: inMemoryUserStore.preflightLastRun ?? null,
   };
 }
 
@@ -1355,6 +1479,61 @@ export function saveUserFuzzyCacheReport(report: FuzzyCacheBenchmarkResult): voi
   loadUserMeasuredBenchmarks();
   if (!inMemoryUserStore.fuzzyCacheReports) inMemoryUserStore.fuzzyCacheReports = {};
   inMemoryUserStore.fuzzyCacheReports[report.scenarioId] = report;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserCustomScene(scene: VisualBenchmarkScene): void {
+  loadUserMeasuredBenchmarks();
+  const list = [...(inMemoryUserStore.customScenes ?? [])].filter((s) => s.id !== scene.id);
+  list.unshift(scene);
+  inMemoryUserStore.customScenes = list.slice(0, 25);
+  persistUserMeasuredBenchmarks();
+}
+
+export function deleteUserCustomScene(sceneId: string): void {
+  loadUserMeasuredBenchmarks();
+  inMemoryUserStore.customScenes = (inMemoryUserStore.customScenes ?? []).filter(
+    (s) => s.id !== sceneId
+  );
+  persistUserMeasuredBenchmarks();
+}
+
+export function getUserCustomScenes(): VisualBenchmarkScene[] {
+  loadUserMeasuredBenchmarks();
+  return [...(inMemoryUserStore.customScenes ?? [])];
+}
+
+export function saveUserResourceTelemetry(delta: ProcessResourceDelta): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.resourceTelemetry) inMemoryUserStore.resourceTelemetry = {};
+  inMemoryUserStore.resourceTelemetry[delta.engineId] = delta;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserSttBenchmark(result: SttBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.speechRuns) inMemoryUserStore.speechRuns = {};
+  inMemoryUserStore.speechRuns[result.engineId] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserTtsBenchmark(result: TtsBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.ttsRuns) inMemoryUserStore.ttsRuns = {};
+  inMemoryUserStore.ttsRuns[result.engineId] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserHybridComparison(comparison: HybridVsSingleComparison): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.hybridStageComparisons) inMemoryUserStore.hybridStageComparisons = {};
+  inMemoryUserStore.hybridStageComparisons[comparison.id] = comparison;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserPreflightReport(report: ScraperPreflightReport): void {
+  loadUserMeasuredBenchmarks();
+  inMemoryUserStore.preflightLastRun = report;
   persistUserMeasuredBenchmarks();
 }
 
@@ -3233,6 +3412,12 @@ export const ALL_VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   ...(SCALE_STRESS_BENCHMARK_SCENES as VisualBenchmarkScene[]),
   ...(DIACRITICS_RTL_OCR_SCENES as VisualBenchmarkScene[]),
 ];
+
+export function getAllVisualBenchmarkScenesWithCustom(): VisualBenchmarkScene[] {
+  const custom = getUserCustomScenes();
+  if (custom.length === 0) return ALL_VISUAL_BENCHMARK_SCENES;
+  return [...ALL_VISUAL_BENCHMARK_SCENES, ...custom];
+}
 
 // ---------------------------------------------------------------------------
 // 6. Metadata Catalogs for OCR & Translator Engines (Zero Fake Numbers!)

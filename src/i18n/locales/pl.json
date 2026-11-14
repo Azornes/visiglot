@@ -265,7 +265,9 @@
     "deselectAll": "Odznacz",
     "batchDeleted": "Usunięto {{count}} wpisów",
     "batchCopied": "Skopiowano {{count}} wpisów do schowka",
-    "rangeSelect": "Zakres"
+    "rangeSelect": "Zakres",
+    "addToBenchmark": "Dodaj do Benchmarka",
+    "addedToBenchmark": "Dodano wpis jako własną scenę regresyjną w Benchmarkach"
   },
   "settings": {
     "title": "Ustawienia programu",

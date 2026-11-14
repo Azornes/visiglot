@@ -18,6 +18,7 @@ import {
   evaluateEmptyFrameFalsePositives,
   evaluateLayoutSettingsAb,
   getMergedEmpiricalStore,
+  getUserCustomScenes,
   isBenchmarkConfigError,
   LAYOUT_SETTINGS_PRESETS,
   OCR_ENGINE_BENCHMARKS,
@@ -30,6 +31,7 @@ import {
   type PixelInpaintQualityResult,
   type VisualBenchmarkScene,
   type VisualOverlayEvaluation,
+  type WcagFrameReadabilitySummary,
 } from '../../services/benchmarkEngine';
 import {
   OverlayInspectorCanvas,
@@ -59,6 +61,7 @@ export interface OverlayInspectorTabProps {
   isBatchRunning: boolean;
   onRunSceneOcr: (ocrId: string, sceneId: string) => void;
   onFillMissingScenesForOcr: (ocrId: string) => void;
+  customScenes?: VisualBenchmarkScene[];
 }
 
 export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
@@ -82,11 +85,14 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   isBatchRunning,
   onRunSceneOcr,
   onFillMissingScenesForOcr,
+  customScenes,
 }) => {
   const { t } = useTranslation();
   const [splitCompare, setSplitCompare] = useState<boolean>(true);
   const [splitPercent, setSplitPercent] = useState<number>(48);
   const [showTechDetails, setShowTechDetails] = useState<boolean>(false);
+  const [wcagSummary, setWcagSummary] = useState<WcagFrameReadabilitySummary | null>(null);
+  const resolvedCustomScenes = customScenes ?? getUserCustomScenes();
   const [abVariantAId, setAbVariantAId] = useState<string>(LAYOUT_SETTINGS_PRESETS[0].id);
   const [abVariantBId, setAbVariantBId] = useState<string>(LAYOUT_SETTINGS_PRESETS[1].id);
   const [abScope, setAbScope] = useState<'current' | 'all_12'>('current');
@@ -190,6 +196,16 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </option>
               ))}
             </optgroup>
+            {resolvedCustomScenes.length > 0 && (
+              <optgroup label={`Moje Sceny Regresyjne (${resolvedCustomScenes.length})`}>
+                {resolvedCustomScenes.map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    {isSceneMeasured(sc.id) ? '✓ ' : '★ '}
+                    {sc.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
 
@@ -272,8 +288,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         </div>
       </div>
 
-      {/* Compact 4-KPI Strip + Real OCR Status Action */}
-      <div className="grid grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(285px,1.7fr)] gap-2.5 items-stretch">
+      {/* Compact 5-KPI Strip + Real OCR Status Action */}
+      <div className="grid grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(265px,1.6fr)] gap-2.5 items-stretch">
         <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>Czystość tła</span>
@@ -366,6 +382,48 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               {inspectorEvaluation.estimatedWarmTotalLatencyMs > 0
                 ? `~${inspectorEvaluation.estimatedWarmTotalLatencyMs} ms`
                 : 'Brak ms'}
+            </span>
+          </div>
+        </div>
+
+        <div
+          data-testid="wcag-contrast-kpi"
+          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center"
+        >
+          <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
+            <span>Czytelność WCAG</span>
+            <HelpTip
+              text="Kontrast luminancji WCAG 2.1 wyrenderowanego tłumaczenia (wraz z obrysem ochronnym) względem próbkowanego tła pod tekstem. Minimum AA: 4.5:1 (tekst zwykły) lub 3.0:1 (duży tekst HUD)."
+              size={11}
+            />
+          </div>
+          <div className="flex items-baseline justify-between gap-1.5">
+            <span
+              data-testid="metric-wcag-ratio"
+              className={`text-[16px] font-mono font-bold tabular-nums ${
+                !wcagSummary || wcagSummary.overallGrade === 'AAA' || wcagSummary.overallGrade === 'AA'
+                  ? 'text-emerald-400'
+                  : wcagSummary.overallGrade === 'AA Large'
+                    ? 'text-amber-400'
+                    : 'text-red-400'
+              }`}
+            >
+              {wcagSummary && wcagSummary.totalBlocks > 0
+                ? `${wcagSummary.minContrastRatio}:1`
+                : '—'}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold ${
+                !wcagSummary || wcagSummary.overallGrade === 'AAA' || wcagSummary.overallGrade === 'AA'
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : wcagSummary.overallGrade === 'AA Large'
+                    ? 'bg-amber-500/15 text-amber-400'
+                    : 'bg-red-500/15 text-red-400'
+              }`}
+            >
+              {wcagSummary && wcagSummary.totalBlocks > 0
+                ? `${wcagSummary.overallGrade} (${wcagSummary.aaPassCount}/${wcagSummary.totalBlocks})`
+                : 'N/D'}
             </span>
           </div>
         </div>
@@ -501,6 +559,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             selectedBlockId={activeBlockEval?.blockId ?? null}
             onSelectBlock={onSelectBlock}
             onPixelQualityComputed={onPixelQualityComputed}
+            onWcagContrastComputed={setWcagSummary}
             splitCompare={splitCompare}
             splitPercent={splitPercent}
             onSplitPercentChange={setSplitPercent}
@@ -664,6 +723,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pr-1">
             {inspectorEvaluation.blocks.map((blk) => {
               const isSel = activeBlockEval?.blockId === blk.blockId;
+              const blkWcag = wcagSummary?.blocks.find((w) => w.blockId === blk.blockId);
               return (
                 <button
                   key={blk.blockId}
@@ -678,13 +738,29 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   <span className="text-[11.5px] font-medium truncate">
                     {blk.translatedText || blk.recognizedText || blk.blockId}
                   </span>
-                  <span
-                    className={`text-[10.5px] font-mono font-bold shrink-0 tabular-nums ${
-                      blk.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
-                    }`}
-                  >
-                    {blk.ghostingBleedPct}%
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] tabular-nums">
+                    {blkWcag && (
+                      <span
+                        title={`Kontrast WCAG: ${blkWcag.effectiveContrastRatio}:1 (${blkWcag.grade})`}
+                        className={`px-1 py-0.5 rounded border ${
+                          blkWcag.grade === 'AAA' || blkWcag.grade === 'AA'
+                            ? 'border-emerald-500/35 text-emerald-400 bg-emerald-500/10'
+                            : blkWcag.grade === 'AA Large'
+                              ? 'border-amber-500/35 text-amber-400 bg-amber-500/10'
+                              : 'border-red-500/35 text-red-400 bg-red-500/10'
+                        }`}
+                      >
+                        {blkWcag.effectiveContrastRatio}:1
+                      </span>
+                    )}
+                    <span
+                      className={`font-bold ${
+                        blk.ghostingBleedPct <= 2.5 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {blk.ghostingBleedPct}%
+                    </span>
+                  </div>
                 </button>
               );
             })}

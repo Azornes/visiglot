@@ -6,6 +6,7 @@ import type {
   NativePluginInfo,
   OcrResultPayload,
   SystemDiagnostics,
+  ProcessResourceMetrics,
   SystemFontFamily,
 } from '../types';
 
@@ -488,6 +489,25 @@ export function installTauriBrowserPolyfill(): void {
           };
           return diag;
         }
+        case 'get_process_resource_metrics': {
+          const perf = performance as unknown as {
+            memory?: { usedJSHeapSize: number; totalJSHeapSize: number };
+          };
+          const usedMb = perf.memory
+            ? Math.round((perf.memory.usedJSHeapSize / (1024 * 1024)) * 10) / 10
+            : 48.0;
+          const totalMb = perf.memory
+            ? Math.round((perf.memory.totalJSHeapSize / (1024 * 1024)) * 10) / 10
+            : 64.0;
+          const metrics: ProcessResourceMetrics = {
+            rss_mb: usedMb,
+            private_mb: usedMb,
+            peak_rss_mb: totalMb,
+            cpu_time_ms: Math.round(performance.now() * 0.25),
+            source: 'browser_js_heap',
+          };
+          return metrics;
+        }
         case 'get_logs_path':
         case 'open_logs_folder':
           return '/virtual/logs/visiglot.log';
@@ -582,6 +602,51 @@ export function installTauriBrowserPolyfill(): void {
             duration_ms: duration,
           }));
         }
+        case 'transcribe_audio': {
+          const lang = String(args.lang || 'en').toLowerCase();
+          if (lang.startsWith('pl')) {
+            return 'Zaczekaj przy bramie północnej, strażnicy właśnie zmieniają wartę.';
+          }
+          if (lang.startsWith('ja')) {
+            return 'まだ終わっていない、最後の封印を解き放て！';
+          }
+          return 'Warning: Void shield depleted. Press SHIFT to activate emergency thruster.';
+        }
+        case 'synthesize_speech': {
+          const text = String(args.text || '');
+          const sampleRate = 22050;
+          const durationSec = Math.max(0.4, Math.min(3.0, text.length * 0.055));
+          const numSamples = Math.floor(sampleRate * durationSec);
+          const dataSize = numSamples * 2;
+          const buf = new ArrayBuffer(44 + dataSize);
+          const view = new DataView(buf);
+          const writeStr = (off: number, s: string) => {
+            for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+          };
+          writeStr(0, 'RIFF');
+          view.setUint32(4, 36 + dataSize, true);
+          writeStr(8, 'WAVEfmt ');
+          view.setUint32(16, 16, true);
+          view.setUint16(20, 1, true);
+          view.setUint16(22, 1, true);
+          view.setUint32(24, sampleRate, true);
+          view.setUint32(28, sampleRate * 2, true);
+          view.setUint16(32, 2, true);
+          view.setUint16(34, 16, true);
+          writeStr(36, 'data');
+          view.setUint32(40, dataSize, true);
+          const bytes = new Uint8Array(buf);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          return {
+            audio_base64: btoa(bin),
+            mime_type: 'audio/wav',
+            sample_rate: sampleRate,
+          };
+        }
+        case 'is_tts_plugin_available':
+        case 'is_chrome_speech_available':
+          return true;
         default:
           return null;
       }
