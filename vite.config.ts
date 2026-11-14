@@ -1,17 +1,20 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig, type PluginOption } from 'vite'
+import { defineConfig } from 'vite'
 
-const preventStdinClosePlugin = (): PluginOption => ({
-  name: 'prevent-stdin-close',
-  configureServer() {
-    process.stdin.resume()
-  },
-})
+// Prevent Vite from prematurely exiting when spawned by Tauri CLI or background scripts without an active TTY stdin
+process.stdin.removeAllListeners('end')
+const origStdinOn = process.stdin.on.bind(process.stdin)
+process.stdin.on = function (event: string, ...args: unknown[]) {
+  if (event === 'end') {
+    return this
+  }
+  return Reflect.apply(origStdinOn, this, [event, ...args])
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [preventStdinClosePlugin(), react(), tailwindcss()],
+  plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1',
     port: 5173,
