@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Play, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2 } from 'lucide-react';
 import type { QueueItem } from '../../types';
-import { isSupportedSubtitleOrVideoPath } from '../../services/subtitleOperations';
+import { isSupportedSubtitleOrVideoPath, isDragEventWithFiles } from '../../services/subtitleOperations';
 
 interface QueuePanelProps {
   queue: QueueItem[];
@@ -25,15 +25,18 @@ export const QueuePanel = ({
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const handleDragOver = (e: React.DragEvent) => {
+    if (!isDragEventWithFiles(e.dataTransfer?.types, e.dataTransfer?.items)) return;
     e.preventDefault();
     setIsDraggingOver(true);
   };
 
-  const handleDragLeave = () => {
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!isDragEventWithFiles(e.dataTransfer?.types, e.dataTransfer?.items)) return;
     setIsDraggingOver(false);
   };
 
   const handleDrop = (e: React.DragEvent) => {
+    if (!isDragEventWithFiles(e.dataTransfer?.types, e.dataTransfer?.items)) return;
     e.preventDefault();
     setIsDraggingOver(false);
 

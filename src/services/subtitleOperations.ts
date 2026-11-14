@@ -239,3 +239,17 @@ export function createQueueItemsFromPaths(paths: string[]): QueueItem[] {
     translatedLines: 0,
   }));
 }
+
+/**
+ * Determines whether a drag event involves external files (and not internal text selection or DOM elements).
+ */
+export function isDragEventWithFiles(
+  types?: readonly string[] | DOMStringList | null,
+  items?: ArrayLike<{ kind?: string }> | null
+): boolean {
+  if (items && items.length > 0) {
+    return Array.from(items).some((item) => item.kind === 'file');
+  }
+  if (!types || types.length === 0) return false;
+  return Array.from(types).includes('Files');
+}
