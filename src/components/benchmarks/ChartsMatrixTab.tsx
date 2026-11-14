@@ -35,6 +35,7 @@ import {
   getScoreTextClass,
   splitEnginesByTested,
 } from './benchmarkPresentation';
+import { BenchmarkTestButton } from './BenchmarkTestButton';
 
 export type MatrixDomainMode = 'ocr' | 'translator';
 export type MatrixStatusFilter =
@@ -69,6 +70,8 @@ export interface ChartsMatrixTabProps {
   filteredTranslatorList: TranslatorEngineBenchmarkProfile[];
   testingEngineId: string | null;
   isBatchRunning: boolean;
+  onStopTest: () => void;
+  isStopping?: boolean;
   onTestSingleOcr: (
     engineId: string,
     onlySceneId?: string,
@@ -150,6 +153,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   filteredTranslatorList,
   testingEngineId,
   isBatchRunning,
+  onStopTest,
+  isStopping = false,
   onTestSingleOcr,
   onTestSingleTranslator,
   getLiveOcrConsistency,
@@ -845,14 +850,16 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             Doprofiluj ({consistency.missingCount})
                           </button>
                         )}
-                        <button
-                          type="button"
-                          disabled={Boolean(testingEngineId) || isBatchRunning}
-                          onClick={() => onTestSingleOcr(e.id)}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {getTestActionLabel(e)}
-                        </button>
+                        <BenchmarkTestButton
+                          engineId={e.id}
+                          testingEngineId={testingEngineId}
+                          isStopping={isStopping}
+                          isBatchRunning={isBatchRunning}
+                          testActionLabel={getTestActionLabel(e)}
+                          onTest={() => onTestSingleOcr(e.id)}
+                          onStopTest={onStopTest}
+                          data-testid={`test-ocr-${e.id}`}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -1168,14 +1175,16 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             <span>Diagnostyka</span>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          disabled={Boolean(testingEngineId) || isBatchRunning}
-                          onClick={() => onTestSingleTranslator(e.id)}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {getTestActionLabel(e)}
-                        </button>
+                        <BenchmarkTestButton
+                          engineId={e.id}
+                          testingEngineId={testingEngineId}
+                          isStopping={isStopping}
+                          isBatchRunning={isBatchRunning}
+                          testActionLabel={getTestActionLabel(e)}
+                          onTest={() => onTestSingleTranslator(e.id)}
+                          onStopTest={onStopTest}
+                          data-testid={`test-translator-${e.id}`}
+                        />
                       </div>
                     </td>
                   </tr>
