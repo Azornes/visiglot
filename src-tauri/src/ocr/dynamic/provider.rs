@@ -6,10 +6,15 @@ use std::pin::Pin;
 pub struct DynamicOcrProvider {
     pub id: String,
     pub name: String,
+    pub plugin_config: Option<serde_json::Value>,
 }
 
 impl DynamicOcrProvider {
     pub fn new(id: &str) -> Self {
+        Self::with_config(id, None)
+    }
+
+    pub fn with_config(id: &str, plugin_config: Option<serde_json::Value>) -> Self {
         let name = if let Some(p) = get_manager().get_provider(id) {
             p.manifest.name
         } else {
@@ -19,6 +24,7 @@ impl DynamicOcrProvider {
         Self {
             id: id.to_string(),
             name,
+            plugin_config,
         }
     }
 }
@@ -41,7 +47,9 @@ impl OcrProvider for DynamicOcrProvider {
         lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let raw = get_manager().recognize(&self.id, image_bytes, lang).await?;
+            let raw = get_manager()
+                .recognize_with_config(&self.id, image_bytes, lang, self.plugin_config.clone())
+                .await?;
             Ok(crate::ocr::color_analysis::extract_ocr_text(&raw))
         })
     }
@@ -52,7 +60,9 @@ impl OcrProvider for DynamicOcrProvider {
         lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<crate::ocr::trait_def::OcrStructuredResult, String>> + Send + 'a>> {
         Box::pin(async move {
-            let raw = get_manager().recognize(&self.id, image_bytes, lang).await?;
+            let raw = get_manager()
+                .recognize_with_config(&self.id, image_bytes, lang, self.plugin_config.clone())
+                .await?;
             Ok(crate::ocr::color_analysis::parse_and_enrich_structured_result(&raw, image_bytes))
         })
     }

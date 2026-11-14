@@ -65,6 +65,7 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
         "capture2text" | "capture2text_ocr" => Cow::Borrowed("capture2text"),
         "google_api" | "google_vision" | "google_vision_ocr" => Cow::Borrowed("google_vision_ocr"),
         "mirage" | "mirage_ocr" | "cactus" | "cactus_mirage" => Cow::Borrowed("mirage_ocr"),
+        "ocr_space" | "ocrspace" => Cow::Borrowed("ocr_space"),
         _ => {
             if clean == trimmed {
                 Cow::Borrowed(trimmed)
@@ -182,7 +183,48 @@ impl OcrEngineManager {
         ocr
     }
 
+    /// Resolves per-plugin configuration for dynamic JS OCR engines from `AppSettings.plugin_configs`.
+    pub fn resolve_dynamic_ocr_config(
+        app_settings: &crate::config::AppSettings,
+        plugin_id: &str,
+    ) -> Option<serde_json::Value> {
+        let clean_id = plugin_id.strip_prefix("dynamic:").unwrap_or(plugin_id).trim();
+        let lower = clean_id.to_ascii_lowercase();
+        let mut merged = serde_json::Map::new();
+
+        for key in [
+            plugin_id,
+            clean_id,
+            lower.as_str(),
+            &format!("dynamic:{plugin_id}"),
+            &format!("dynamic:{clean_id}"),
+            &format!("dynamic:{lower}"),
+            &format!("{lower}_ocr"),
+            &format!("dynamic:{lower}_ocr"),
+        ] {
+            if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(key) {
+                for (k, v) in map {
+                    merged.insert(k.clone(), v.clone());
+                }
+            }
+        }
+
+        if merged.is_empty() {
+            None
+        } else {
+            Some(serde_json::Value::Object(merged))
+        }
+    }
+
     pub fn build_provider(
+        engine_id: &str,
+        settings: &OcrSettings,
+    ) -> Option<(String, Box<dyn OcrProvider>)> {
+        Self::build_provider_for_app(None, engine_id, settings)
+    }
+
+    pub fn build_provider_for_app(
+        app_settings: Option<&crate::config::AppSettings>,
         engine_id: &str,
         settings: &OcrSettings,
     ) -> Option<(String, Box<dyn OcrProvider>)> {
@@ -219,9 +261,10 @@ impl OcrEngineManager {
                 Some(("Windows OCR".to_string(), Box::new(NativePluginOcr::new("windows_ocr", &config_json))))
             }
             "google_free" => {
+                let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_ocr_config(app, "google_vision_free"));
                 Some((
                     "Google Vision Free".to_string(),
-                    Box::new(dynamic::DynamicOcrProvider::new("google_vision_free")),
+                    Box::new(dynamic::DynamicOcrProvider::with_config("google_vision_free", dyn_cfg)),
                 ))
             }
             "tesseract" => {
@@ -250,9 +293,10 @@ impl OcrEngineManager {
                 let clean_id = other.strip_prefix("dynamic:").unwrap_or(other);
                 for dyn_p in dynamic::get_dynamic_ocr_providers() {
                     if dyn_p.manifest.id == clean_id {
+                        let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_ocr_config(app, clean_id));
                         return Some((
                             dyn_p.manifest.name.clone(),
-                            Box::new(dynamic::DynamicOcrProvider::new(&dyn_p.manifest.id)),
+                            Box::new(dynamic::DynamicOcrProvider::with_config(&dyn_p.manifest.id, dyn_cfg)),
                         ));
                     }
                 }
@@ -276,15 +320,25 @@ impl OcrEngineManager {
         image_bytes: &[u8],
         lang: &str,
     ) -> Vec<MultiOcrResult> {
+        Self::run_ocr_multi_for_app(None, engines, settings, image_bytes, lang).await
+    }
+
+    pub async fn run_ocr_multi_for_app(
+        app_settings: Option<&crate::config::AppSettings>,
+        engines: &[String],
+        settings: &OcrSettings,
+        image_bytes: &[u8],
+        lang: &str,
+    ) -> Vec<MultiOcrResult> {
         let mut providers = Vec::new();
         for engine_id in engines {
-            if let Some((name, provider)) = Self::build_provider(engine_id, settings) {
+            if let Some((name, provider)) = Self::build_provider_for_app(app_settings, engine_id, settings) {
                 providers.push((engine_id.clone(), name, provider));
             }
         }
 
         if providers.is_empty() {
-            if let Some((name, provider)) = Self::build_provider("windows_ocr", settings) {
+            if let Some((name, provider)) = Self::build_provider_for_app(app_settings, "windows_ocr", settings) {
                 providers.push(("windows_ocr".to_string(), name, provider));
             }
         }
@@ -326,6 +380,15 @@ impl OcrEngineManager {
     }
 
     pub async fn run_ocr(
+        settings: &OcrSettings,
+        image_bytes: &[u8],
+        lang: &str,
+    ) -> Result<String, String> {
+        Self::run_ocr_for_app(None, settings, image_bytes, lang).await
+    }
+
+    pub async fn run_ocr_for_app(
+        app_settings: Option<&crate::config::AppSettings>,
         settings: &OcrSettings,
         image_bytes: &[u8],
         lang: &str,
@@ -377,7 +440,7 @@ impl OcrEngineManager {
             enabled_ids.push("windows_ocr".to_string());
         }
 
-        let results = Self::run_ocr_multi(&enabled_ids, settings, image_bytes, lang).await;
+        let results = Self::run_ocr_multi_for_app(app_settings, &enabled_ids, settings, image_bytes, lang).await;
 
         if results.len() == 1 {
             let res = &results[0];
@@ -532,5 +595,22 @@ mod tests {
         let resolved = OcrEngineManager::effective_ocr_settings(&app_settings);
         assert_eq!(resolved.capture2text_exe_path, "C:\\Tools\\Capture2Text_CLI.exe");
         assert_eq!(resolved.tesseract_exe_path, "C:\\Tools\\tesseract.exe");
+    }
+
+    #[test]
+    fn test_resolve_dynamic_ocr_config() {
+        let mut app = crate::config::AppSettings::default();
+        app.plugin_configs.insert(
+            "ocr_space".to_string(),
+            serde_json::json!({ "api_key": "test_personal_key" }),
+        );
+        let cfg = OcrEngineManager::resolve_dynamic_ocr_config(&app, "ocr_space").unwrap();
+        assert_eq!(cfg["api_key"], "test_personal_key");
+
+        let cfg_dyn = OcrEngineManager::resolve_dynamic_ocr_config(&app, "dynamic:ocr_space").unwrap();
+        assert_eq!(cfg_dyn["api_key"], "test_personal_key");
+
+        let cfg_none = OcrEngineManager::resolve_dynamic_ocr_config(&app, "non_existent_plugin");
+        assert!(cfg_none.is_none());
     }
 }
