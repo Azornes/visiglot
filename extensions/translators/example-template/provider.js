@@ -13,28 +13,11 @@ export default {
      * @param {object} context - Obiekt z narzędziami udostępnionymi przez Rust
      * @returns {Promise<string|object>} - Przetłumaczony tekst lub obiekt { translatedText: "..." }
      */
-    async translate(text, fromLang, toLang, _context) {
+    async translate(text, _fromLang, _toLang, _context) {
         if (!text || !text.trim()) {
             return "";
         }
 
-        console.log(`[Szablon] Tłumaczę: "${text}" z ${fromLang} do ${toLang}`);
-
-        // Wykonaj zapytanie sieciowe przez natywnego klienta Rust (reqwest):
-        // const res = await context.fetch("https://twoje-api.pl/translate", {
-        //     method: "POST",
-        //     headers: {
-        //         "Content-Type": "application/json"
-        //     },
-        //     body: JSON.stringify({
-        //         q: text,
-        //         from: fromLang,
-        //         to: toLang
-        //     })
-        // });
-        // const data = res.json();
-        // return data.translated_text;
-
-        return `[Tłumaczenie]: ${text}`;
+        throw new Error("Wtyczka 'Przykładowy Szablon Wtyczki' jest przykładowym szablonem deweloperskim — zaimplementuj logikę pobierania tłumaczeń w extensions/translators/example-template/provider.js lub wyłącz wtyczkę w Ustawieniach.");
     }
 };
