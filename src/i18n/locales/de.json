@@ -265,7 +265,9 @@
     "deselectAll": "Auswahl aufheben",
     "batchDeleted": "{{count}} Einträge gelöscht",
     "batchCopied": "{{count}} Einträge in die Zwischenablage kopiert",
-    "rangeSelect": "Bereich"
+    "rangeSelect": "Bereich",
+    "addToBenchmark": "Zum Benchmark hinzufügen",
+    "addedToBenchmark": "Eintrag als eigene Regressions-Szene hinzugefügt"
   },
   "settings": {
     "title": "Einstellungen",

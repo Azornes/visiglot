@@ -25,6 +25,7 @@ import {
   Volume2,
   RotateCcw,
   CheckSquare,
+  FlaskConical,
 } from 'lucide-react';
 import type { HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale, formatDate, formatRelativeTime } from '../../i18n';
@@ -45,6 +46,7 @@ interface HistoryViewProps {
   onToggleFavorite?: (id: string) => void;
   onRestoreItem?: (item: HistoryItem, index?: number) => void;
   onRestoreBatchItems?: (items: HistoryItem[]) => void;
+  onAddToBenchmark?: (item: HistoryItem) => void;
 }
 
 // Helper: Calculate text statistics (words & characters)
@@ -145,6 +147,7 @@ export const HistoryView = ({
   onToggleFavorite,
   onRestoreItem,
   onRestoreBatchItems,
+  onAddToBenchmark,
 }: HistoryViewProps) => {
   const { t, i18n } = useTranslation();
   const currentLocale = normalizeLocale(i18n.language);
@@ -1084,6 +1087,21 @@ export const HistoryView = ({
                       </button>
                     )}
 
+                    {onAddToBenchmark && (
+                      <button
+                        type="button"
+                        data-testid={`history-add-benchmark-btn-${item.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddToBenchmark(item);
+                        }}
+                        className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-emerald-400"
+                        title={t('history.addToBenchmark')}
+                      >
+                        <FlaskConical size={12} />
+                      </button>
+                    )}
+
                     {onDeleteItem && (
                       <button
                         type="button"
@@ -1256,6 +1274,22 @@ export const HistoryView = ({
                         title={t('history.useInOcr')}
                       >
                         <ArrowUpRight size={13} />
+                      </button>
+                    )}
+
+                    {/* Add as Custom Regression Scene in Benchmarks */}
+                    {onAddToBenchmark && (
+                      <button
+                        type="button"
+                        data-testid={`history-add-benchmark-btn-${item.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddToBenchmark(item);
+                        }}
+                        className="icon-btn p-1.5 rounded hover:bg-emerald-500/15 text-emerald-400 hover:text-emerald-300 transition-colors"
+                        title={t('history.addToBenchmark')}
+                      >
+                        <FlaskConical size={13} />
                       </button>
                     )}
 

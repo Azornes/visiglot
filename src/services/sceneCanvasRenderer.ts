@@ -620,6 +620,35 @@ export function renderSceneCropToBase64Png(
 }
 
 /**
+ * Crops a rectangular sub-region directly from an already-rendered source HTMLCanvasElement
+ * and returns a base64-encoded PNG (used by live 2-Stage Hybrid OCR detector -> recognizer).
+ */
+export function cropRectFromCanvasToBase64Png(
+  sourceCanvas: HTMLCanvasElement,
+  cropRect: { x: number; y: number; w: number; h: number },
+  padPx = 8
+): string {
+  if (typeof document === 'undefined') {
+    throw new Error('cropRectFromCanvasToBase64Png requires a browser DOM environment');
+  }
+  const sx = Math.max(0, Math.floor(cropRect.x - padPx));
+  const sy = Math.max(0, Math.floor(cropRect.y - padPx));
+  const sw = Math.max(12, Math.min(sourceCanvas.width - sx, Math.ceil(cropRect.w + padPx * 2)));
+  const sh = Math.max(12, Math.min(sourceCanvas.height - sy, Math.ceil(cropRect.h + padPx * 2)));
+
+  const cropCanvas = document.createElement('canvas');
+  cropCanvas.width = sw;
+  cropCanvas.height = sh;
+  const cctx = cropCanvas.getContext('2d');
+  if (cctx) {
+    cctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  }
+  const dataUrl = cropCanvas.toDataURL('image/png');
+  const commaIdx = dataUrl.indexOf(',');
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+}
+
+/**
  * Decodes any user-supplied PNG, JPEG, or WebP screenshot Blob/File onto an HTML5 Canvas,
  * converting it to clean 1:1 base64 PNG for direct `api.ocrImageStructured` evaluation.
  */

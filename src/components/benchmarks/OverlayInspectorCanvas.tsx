@@ -2,12 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import { drawEmptyFrameProceduralChrome } from '../../services/sceneCanvasRenderer';
 import {
+  aggregateFrameWcagReadability,
   buildPerimeterCleanReferenceRgba,
   computePixelInpaintingQuality,
+  evaluateBlockWcagReadability,
+  sampleAverageRgbFromRgba,
   type BlockOverlayEvaluation,
   type PixelInpaintQualityResult,
   type VisualBenchmarkScene,
   type VisualOverlayEvaluation,
+  type WcagBlockReadability,
+  type WcagFrameReadabilitySummary,
 } from '../../services/benchmarkEngine';
 
 function parseHexRgba(hex: string): [number, number, number, number] {
@@ -39,6 +44,7 @@ export interface OverlayInspectorCanvasProps {
   selectedBlockId: string | null;
   onSelectBlock: (blockId: string) => void;
   onPixelQualityComputed?: (quality: PixelInpaintQualityResult | null) => void;
+  onWcagContrastComputed?: (summary: WcagFrameReadabilitySummary | null) => void;
   splitCompare?: boolean;
   splitPercent?: number;
   onSplitPercentChange?: (pct: number) => void;
@@ -54,6 +60,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   selectedBlockId,
   onSelectBlock,
   onPixelQualityComputed,
+  onWcagContrastComputed,
   splitCompare = false,
   splitPercent = 50,
   onSplitPercentChange,
@@ -66,6 +73,8 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const onPixelQualityComputedRef = useRef(onPixelQualityComputed);
   onPixelQualityComputedRef.current = onPixelQualityComputed;
+  const onWcagContrastComputedRef = useRef(onWcagContrastComputed);
+  onWcagContrastComputedRef.current = onWcagContrastComputed;
   const [loadedAssetRev, setLoadedAssetRev] = useState(0);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const clampedSplit = clampSplitPercent(splitPercent);
@@ -445,6 +454,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     };
 
     const pixelQualitySamples: PixelInpaintQualityResult[] = [];
+    const wcagSamples: WcagBlockReadability[] = [];
 
     // 2. Render according to selected diagnostic layerMode
     for (let i = 0; i < scene.blocks.length; i++) {
@@ -630,6 +640,36 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         continue;
       }
 
+      // Sample inpainted canvas background pixels inside solvedLayout.renderBox for WCAG 2.1 contrast audit
+      if (onWcagContrastComputedRef.current) {
+        try {
+          const rbx = Math.max(0, Math.min(w - 1, Math.round(ev.solvedLayout.renderBox.x)));
+          const rby = Math.max(0, Math.min(h - 1, Math.round(ev.solvedLayout.renderBox.y)));
+          const rbw = Math.max(1, Math.min(w - rbx, Math.round(ev.solvedLayout.renderBox.w)));
+          const rbh = Math.max(1, Math.min(h - rby, Math.round(ev.solvedLayout.renderBox.h)));
+          const bgImgData = ctx.getImageData(
+            Math.round(rbx * dpr),
+            Math.round(rby * dpr),
+            Math.max(1, Math.round(rbw * dpr)),
+            Math.max(1, Math.round(rbh * dpr))
+          );
+          const bgSampleRgb = sampleAverageRgbFromRgba(bgImgData.data);
+          wcagSamples.push(
+            evaluateBlockWcagReadability({
+              blockId: gt.id,
+              fontSizePx: ev.solvedLayout.fontSizePx,
+              isBold: ev.solvedLayout.fontWeight >= 600,
+              textColorHex: gt.textColor,
+              bgSampleRgb,
+              strokeColorHex: gt.strokeColor || gt.bgColor,
+              hasStrokeHalo: true,
+            })
+          );
+        } catch {
+          // Ignore canvas read errors
+        }
+      }
+
       // Draw solved translated text (for 'final_overlay' and 'bounds_geometry')
       drawSolvedTranslation(ctx, gt, ev, 1.0);
 
@@ -717,6 +757,12 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
           evaluatedPixels: pixelQualitySamples.reduce((s, x) => s + x.evaluatedPixels, 0),
         });
       }
+    }
+
+    if (onWcagContrastComputedRef.current) {
+      onWcagContrastComputedRef.current(
+        wcagSamples.length > 0 ? aggregateFrameWcagReadability(wcagSamples) : null
+      );
     }
 
     // Composite interactive Before / After Split-View if enabled

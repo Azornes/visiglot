@@ -265,7 +265,9 @@
     "deselectAll": "إلغاء التحديد",
     "batchDeleted": "تم حذف {{count}} من العناصر",
     "batchCopied": "تم نسخ {{count}} من العناصر إلى الحافظة",
-    "rangeSelect": "نطاق"
+    "rangeSelect": "نطاق",
+    "addToBenchmark": "أضف إلى المقارنة",
+    "addedToBenchmark": "تمت إضافة الإدخال كمشهد اختبار خاص"
   },
   "settings": {
     "title": "إعدادات التطبيق",

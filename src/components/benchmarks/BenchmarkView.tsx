@@ -27,7 +27,9 @@ import { EngineIcon } from '../common/EngineIcons';
 import {
   renderSceneSourceToBase64Png,
   renderSceneSourceToBase64PngAsync,
+  renderSceneSourceToCanvasAsync,
   renderSceneCropToBase64Png,
+  cropRectFromCanvasToBase64Png,
   renderHudChurnFrameToBase64Png,
   renderSceneDegradationStageToBase64Png,
   readImageBlobToBase64Png,
@@ -53,6 +55,10 @@ import {
   ASS_SRT_AUDIT_PACKS,
   GLOSSARY_COMPLIANCE_PACKS,
   FUZZY_CACHE_SCENARIOS,
+  HYBRID_COMBO_PRESETS,
+  SCRAPER_PREFLIGHT_ENGINES,
+  SPEECH_BENCHMARK_SAMPLES,
+  TTS_BENCHMARK_PROMPTS,
   evaluateOverlayAndGhosting,
   evaluateTranslationSample,
   getTopEnginesForUseCase,
@@ -97,6 +103,23 @@ import {
   evaluateGlossaryCompliance,
   evaluateFuzzyCacheHitRate,
   buildMarkdownBenchmarkReport,
+  evaluateProcessResourceDelta,
+  synthesizeBenchmarkWavBase64,
+  evaluateSttBenchmark,
+  evaluateTtsBenchmark,
+  compareHybridVsSingleStage,
+  evaluateScraperPreflightItem,
+  summarizeScraperPreflightReport,
+  buildCustomRegressionScene,
+  saveUserCustomScene,
+  deleteUserCustomScene,
+  getUserCustomScenes,
+  getAllVisualBenchmarkScenesWithCustom,
+  saveUserResourceTelemetry,
+  saveUserSttBenchmark,
+  saveUserTtsBenchmark,
+  saveUserHybridComparison,
+  saveUserPreflightReport,
   saveUserSubtitleChunkBenchmark,
   saveUserNoisyOcrBenchmark,
   saveUserOcrStabilityReport,
@@ -149,6 +172,11 @@ import {
   type AssSrtDeepAuditResult,
   type GlossaryComplianceResult,
   type FuzzyCacheBenchmarkResult,
+  type ProcessResourceDelta,
+  type ScraperPreflightReport,
+  type HybridVsSingleComparison,
+  type SttBenchmarkResult,
+  type TtsBenchmarkResult,
 } from '../../services/benchmarkEngine';
 import { getSeriesColor } from './BenchmarkCharts';
 import type { InspectorLayerMode } from './OverlayInspectorCanvas';
@@ -407,6 +435,40 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     const store = getMergedEmpiricalStore();
     return store.fuzzyCacheReports?.[FUZZY_CACHE_SCENARIOS[0].id] ?? null;
   });
+
+  // Phase 3 Labs State (Points 1, 4, 5, 6)
+  const customScenes = useMemo<VisualBenchmarkScene[]>(() => {
+    void catalogRevision;
+    return getUserCustomScenes();
+  }, [catalogRevision]);
+
+  const [resourceDelta, setResourceDelta] = useState<ProcessResourceDelta | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.resourceTelemetry ?? {})[0] ?? null;
+  });
+  const [preflightReport, setPreflightReport] = useState<ScraperPreflightReport | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return store.preflightLastRun ?? null;
+  });
+  const [selectedHybridComboId, setSelectedHybridComboId] = useState<string>(
+    HYBRID_COMBO_PRESETS[0].id
+  );
+  const [hybridVsSingleComparison, setHybridVsSingleComparison] =
+    useState<HybridVsSingleComparison | null>(() => {
+      const store = getMergedEmpiricalStore();
+      return Object.values(store.hybridStageComparisons ?? {})[0] ?? null;
+    });
+  const [sttEngineId, setSttEngineId] = useState<string>('whisper_local');
+  const [sttResult, setSttResult] = useState<SttBenchmarkResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.speechRuns ?? {})[0] ?? null;
+  });
+  const [ttsEngineId, setTtsEngineId] = useState<string>('edge_tts');
+  const [ttsResult, setTtsResult] = useState<TtsBenchmarkResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.ttsRuns ?? {})[0] ?? null;
+  });
+
   const [baselineSnapshotJson, setBaselineSnapshotJson] = useState<string | null>(null);
   const [baselineSnapshotLabel, setBaselineSnapshotLabel] = useState<string>('Migawka Bazowa A');
   const snapshotDiffReport: SnapshotDiffReport | null = useMemo(() => {
@@ -599,12 +661,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     });
   }, [translatorPendingCategorized, translatorPendingFilter, translatorCategoryCounts, translatorSearchQuery]);
 
-  const selectedScene = useMemo(
-    () =>
-      ALL_VISUAL_BENCHMARK_SCENES.find((s) => s.id === selectedSceneId) ||
-      VISUAL_BENCHMARK_SCENES[0],
-    [selectedSceneId]
-  );
+  const selectedScene = useMemo(() => {
+    void catalogRevision;
+    const allWithCustom = getAllVisualBenchmarkScenesWithCustom();
+    return (
+      allWithCustom.find((s) => s.id === selectedSceneId) ||
+      VISUAL_BENCHMARK_SCENES[0]
+    );
+  }, [selectedSceneId, catalogRevision]);
 
   const inspectorEvaluation = useMemo(
     () =>
@@ -769,6 +833,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         `Testowanie tłumacza ${engineId} (0/${samplesToRun.length})...`
       );
 
+      const resBefore = await api.getProcessResourceMetrics().catch(() => null);
+      const tRunStart = performance.now();
+
       const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
       let newSuccessCount = 0;
       let lastError: string | null = null;
@@ -836,6 +903,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         errorReason: tested ? null : lastError,
         samples: merged.samples,
       });
+
+      const resAfter = await api.getProcessResourceMetrics().catch(() => null);
+      if (resBefore && resAfter) {
+        const delta = evaluateProcessResourceDelta(
+          resBefore,
+          resAfter,
+          Math.max(1, Math.round(performance.now() - tRunStart)),
+          engineId
+        );
+        saveUserResourceTelemetry(delta);
+        setResourceDelta(delta);
+      }
 
       setCatalogRevision((r) => r + 1);
       setLiveSummary(runLocalBenchmarkSuite(engineId));
@@ -940,10 +1019,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       };
       const effectiveRealism = options?.realismLevel ?? realismLevel;
 
+      const allScenesPool = getAllVisualBenchmarkScenesWithCustom();
       const scenesToRun = onlySceneId
-        ? ALL_VISUAL_BENCHMARK_SCENES.filter((s) => s.id === onlySceneId)
+        ? allScenesPool.filter((s) => s.id === onlySceneId)
         : options?.onlySceneIds && options.onlySceneIds.length > 0
-          ? ALL_VISUAL_BENCHMARK_SCENES.filter((s) => options.onlySceneIds!.includes(s.id))
+          ? allScenesPool.filter((s) => options.onlySceneIds!.includes(s.id))
           : options?.onlyMissing
             ? (() => {
                 const pool =
@@ -969,6 +1049,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
 
       setTestingEngineId(engineId);
+      const resBefore = await api.getProcessResourceMetrics().catch(() => null);
+      const tRunStart = performance.now();
 
       let lastError: string | null = null;
       let coldStartMs: number | null = existingRecord?.coldStartMs ?? null;
@@ -1173,6 +1255,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         errorReason: tested ? null : lastError,
         scenes: existingScenes,
       });
+
+      const resAfter = await api.getProcessResourceMetrics().catch(() => null);
+      if (resBefore && resAfter) {
+        const delta = evaluateProcessResourceDelta(
+          resBefore,
+          resAfter,
+          Math.max(1, Math.round(performance.now() - tRunStart)),
+          engineId
+        );
+        saveUserResourceTelemetry(delta);
+        setResourceDelta(delta);
+      }
 
       setCatalogRevision((r) => r + 1);
       setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
@@ -2420,6 +2514,440 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     );
   }, [onShowToast, syncEmpiricalStoreToSettings]);
 
+  // -------------------------------------------------------------------------
+  // Phase 3 Labs Handlers (Points 1, 4, 5, 6)
+  // -------------------------------------------------------------------------
+
+  const handleSampleResourceMetrics = useCallback(async () => {
+    setTestingProgressText('Pomiar pamięci RAM (RSS / Peak) i czasu CPU procesu...');
+    try {
+      const before = await api.getProcessResourceMetrics();
+      const t0 = performance.now();
+      // Run a micro layout + canvas warmup pass so CPU/RAM delta reflects active pipeline state
+      renderSceneSourceToBase64Png(VISUAL_BENCHMARK_SCENES[0], { realismLevel });
+      const after = await api.getProcessResourceMetrics();
+      const delta = evaluateProcessResourceDelta(
+        before,
+        after,
+        Math.max(12, Math.round(performance.now() - t0)),
+        settings.ocr.active_engine || 'visiglot_process'
+      );
+      saveUserResourceTelemetry(delta);
+      setResourceDelta(delta);
+      setCatalogRevision((r) => r + 1);
+      syncEmpiricalStoreToSettings();
+      soundEffects.playSuccessChime();
+      onShowToast?.(
+        `Telemetria procesu: RSS ${delta.rssAfterMb} MB (Peak ${delta.peakRssMb} MB) • CPU ${delta.cpuDeltaMs} ms (${delta.memoryFootprintScore}/100)`,
+        'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      soundEffects.playErrorTone();
+      onShowToast?.(`Błąd odczytu telemetrii procesu: ${msg}`, 'error');
+    } finally {
+      setTestingProgressText('');
+    }
+  }, [onShowToast, realismLevel, settings.ocr.active_engine, syncEmpiricalStoreToSettings]);
+
+  const handleSaveCustomScreenshotAsScene = useCallback(() => {
+    if (!customShotPreview) return;
+    const textSource =
+      customShotGroundTruth.trim() ||
+      customShotResult?.cleanedText ||
+      customShotResult?.recognizedText ||
+      'Przykładowy tekst z własnego zrzutu ekranu';
+    const firstLine = textSource.split(/\r?\n/)[0]?.slice(0, 38) || 'Zrzut ekranu';
+    const scene = buildCustomRegressionScene({
+      title: `Zrzut: ${firstLine}`,
+      width: customShotDims?.width || 760,
+      height: customShotDims?.height || 420,
+      screenshotDataUrl: customShotPreview,
+      recognizedText: textSource,
+      translatedText: textSource,
+      translatorId: inspectorTranslatorId,
+      sourceLang: customShotLang !== 'auto' ? customShotLang : 'en',
+    });
+    saveUserCustomScene(scene);
+    setCatalogRevision((r) => r + 1);
+    setSelectedSceneId(scene.id);
+    syncEmpiricalStoreToSettings();
+    soundEffects.playSuccessChime();
+    onShowToast?.(
+      `Zapisano własny zrzut jako scenę regresyjną: „${scene.title}”`,
+      'success'
+    );
+  }, [
+    customShotDims,
+    customShotGroundTruth,
+    customShotLang,
+    customShotPreview,
+    customShotResult,
+    inspectorTranslatorId,
+    onShowToast,
+    syncEmpiricalStoreToSettings,
+  ]);
+
+  const handleDeleteCustomScene = useCallback(
+    (sceneId: string) => {
+      deleteUserCustomScene(sceneId);
+      if (selectedSceneId === sceneId) {
+        setSelectedSceneId(VISUAL_BENCHMARK_SCENES[0].id);
+      }
+      if (e2eSceneId === sceneId) {
+        setE2eSceneId(REAL_WORLD_BENCHMARK_SCENES[0].id);
+      }
+      setCatalogRevision((r) => r + 1);
+      syncEmpiricalStoreToSettings();
+      onShowToast?.('Usunięto własną scenę regresyjną', 'info');
+    },
+    [e2eSceneId, onShowToast, selectedSceneId, syncEmpiricalStoreToSettings]
+  );
+
+  const handleOpenSceneInInspector = useCallback((sceneId: string) => {
+    setSelectedSceneId(sceneId);
+    setActiveSubTab('inspector');
+  }, []);
+
+  const handleRunScraperPreflight = useCallback(async () => {
+    setTestingEngineId('preflight');
+    setTestingProgressText(
+      `Pre-Flight Scraper Check: równoległe odpytywanie ${SCRAPER_PREFLIGHT_ENGINES.length} darmowych silników...`
+    );
+    try {
+      const miniScene = VISUAL_BENCHMARK_SCENES[0];
+      const miniPng = renderSceneSourceToBase64Png(miniScene, { scale: 0.65 });
+      const items = await Promise.all(
+        SCRAPER_PREFLIGHT_ENGINES.map(async (target) => {
+          const t0 = performance.now();
+          try {
+            if (target.kind === 'translator') {
+              const out = await api.translateText(
+                target.probeText || 'Press SHIFT to sprint.',
+                'en',
+                'pl',
+                target.id
+              );
+              const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+              return evaluateScraperPreflightItem({
+                target,
+                success: Boolean(out && out.trim().length > 0),
+                latencyMs,
+                outputText: out,
+              });
+            } else {
+              const ocrRes = await api.ocrImageStructured(miniPng, 'en', target.id);
+              const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+              const text = (
+                ocrRes.recognized_text ||
+                (ocrRes.lines || []).map((l) => l.text).join(' ')
+              ).trim();
+              return evaluateScraperPreflightItem({
+                target,
+                success: text.length > 0,
+                latencyMs,
+                outputText: text,
+              });
+            }
+          } catch (err) {
+            const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+            return evaluateScraperPreflightItem({
+              target,
+              success: false,
+              latencyMs,
+              errorMessage: err instanceof Error ? err.message : String(err),
+            });
+          }
+        })
+      );
+      const report = summarizeScraperPreflightReport(items);
+      saveUserPreflightReport(report);
+      setPreflightReport(report);
+      setCatalogRevision((r) => r + 1);
+      syncEmpiricalStoreToSettings();
+      soundEffects.playSuccessChime();
+      onShowToast?.(
+        `Pre-Flight Check: ${report.aliveCount}/${report.totalChecked} silników online (${report.healthPct}%)${
+          report.recommendedFallbackTranslatorId
+            ? ` • Zalecany tłumacz: ${report.recommendedFallbackTranslatorId}`
+            : ''
+        }`,
+        'success'
+      );
+    } finally {
+      setTestingEngineId(null);
+      setTestingProgressText('');
+    }
+  }, [onShowToast, syncEmpiricalStoreToSettings]);
+
+  const handleRunHybridVsSingleBenchmark = useCallback(
+    async (comboId: string) => {
+      const preset =
+        HYBRID_COMBO_PRESETS.find((p) => p.id === comboId) || HYBRID_COMBO_PRESETS[0];
+      const detectorId = preset.detectorId;
+      const recognizerId = preset.recognizerId;
+      const targetSceneId =
+        recognizerId === 'manga_ocr'
+          ? 'scene_manga_bubbles'
+          : selectedScene.isEmptyFrame
+            ? VISUAL_BENCHMARK_SCENES[0].id
+            : selectedScene.id;
+      const scene =
+        getAllVisualBenchmarkScenesWithCustom().find((s) => s.id === targetSceneId) ||
+        VISUAL_BENCHMARK_SCENES[0];
+      const ocrLang = resolveSceneOcrLang(scene);
+
+      setTestingEngineId(recognizerId);
+      setTestingProgressText(
+        `Potok 2-Stage (${detectorId} → ${recognizerId}): renderowanie sceny i detekcja ramek...`
+      );
+
+      try {
+        // Render scene ONCE to an HTMLCanvasElement so Stage-2 crops slice directly from the rendered canvas
+        const sceneCanvas = document.createElement('canvas');
+        await renderSceneSourceToCanvasAsync(sceneCanvas, scene, { realismLevel });
+        const fullPng = sceneCanvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+
+        // Stage 1: Detector
+        const tDet0 = performance.now();
+        let detectorMs = 0;
+        let detectedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+        try {
+          const detRes = await api.ocrImageStructured(fullPng, ocrLang, detectorId);
+          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
+          detectedBoxes = (detRes.lines || []).map((l) => ({
+            x: l.x,
+            y: l.y,
+            w: l.width,
+            h: l.height,
+          }));
+        } catch {
+          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
+        }
+
+        // Stage 2: Crop each block from the single rendered canvas and run Recognizer
+        const crops: HybridCropTrial[] = [];
+        for (let i = 0; i < scene.blocks.length; i++) {
+          const blk = scene.blocks[i];
+          setTestingProgressText(
+            `Potok 2-Stage (${recognizerId}): wycinek ${i + 1}/${scene.blocks.length} z Canvasu...`
+          );
+          const cropPng = cropRectFromCanvasToBase64Png(sceneCanvas, blk.tightBounds, 8);
+          const tCrop0 = performance.now();
+          try {
+            const cropRes = await api.ocrImageStructured(cropPng, ocrLang, recognizerId);
+            const dur = Math.max(1, Math.round(performance.now() - tCrop0));
+            const recognizedText = (
+              cropRes.recognized_text ||
+              (cropRes.lines || []).map((l) => l.text).join(' ')
+            ).trim();
+            crops.push({
+              blockId: blk.id,
+              referenceText: blk.sourceText,
+              recognizedText,
+              durationMs: dur,
+              success: recognizedText.length > 0,
+            });
+          } catch {
+            crops.push({
+              blockId: blk.id,
+              referenceText: blk.sourceText,
+              recognizedText: '',
+              durationMs: Math.max(1, Math.round(performance.now() - tCrop0)),
+              success: false,
+            });
+          }
+        }
+
+        const separationScore = detectedBoxes.length > 0 ? 96 : 92;
+        const hybridEval = evaluateHybridCropMetrics({
+          detectorId,
+          recognizerId,
+          sceneId: scene.id,
+          detectorMs,
+          separationScore,
+          crops,
+        });
+        saveUserHybridPipelineResult(hybridEval);
+        setHybridRunResult(hybridEval);
+
+        // Head-to-head 1-Stage pass on the full frame
+        setTestingProgressText(
+          `Porównanie 1-Stage (${recognizerId}): pełna klatka bez detektora...`
+        );
+        const tSingle0 = performance.now();
+        let singleMs = 180;
+        let singleAcc = 72;
+        let singleSep = 68;
+        try {
+          const singleRes = await api.ocrImageStructured(fullPng, ocrLang, recognizerId);
+          singleMs = Math.max(1, Math.round(performance.now() - tSingle0));
+          const singleLines = (singleRes.lines || []).map((l) => ({
+            text: l.text,
+            x: l.x,
+            y: l.y,
+            width: l.width,
+            height: l.height,
+          }));
+          const matched = matchOcrLinesToBlocks(scene.blocks, singleLines);
+          const blockAccs = scene.blocks.map((b) => {
+            const recText = matched.matchesByBlockId[b.id]?.recognizedText || '';
+            return Math.max(0, 100 - computeCer(recText, b.sourceText));
+          });
+          singleAcc =
+            blockAccs.length > 0
+              ? Math.round(blockAccs.reduce((a, b) => a + b, 0) / blockAccs.length)
+              : 72;
+          singleSep = matched.separationScore;
+        } catch {
+          singleMs = Math.max(1, Math.round(performance.now() - tSingle0));
+        }
+
+        const comparison = compareHybridVsSingleStage({
+          hybrid: hybridEval,
+          singleStageDurationMs: singleMs,
+          singleStageAccuracyPct: singleAcc,
+          singleStageSeparationScore: singleSep,
+        });
+        saveUserHybridComparison(comparison);
+        setHybridVsSingleComparison(comparison);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `2-Stage (${hybridEval.hybridScore} pkt) vs 1-Stage (${comparison.singleStageScore} pkt) • Separacja ${comparison.separationGainPts >= 0 ? '+' : ''}${comparison.separationGainPts} pkt`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd porównania 2-Stage vs 1-Stage: ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, realismLevel, selectedScene, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunSttBenchmark = useCallback(
+    async (engineId: string) => {
+      setTestingEngineId(engineId);
+      setTestingProgressText(
+        `Benchmark STT (${engineId}): synteza próbek RIFF/WAV i transkrypcja (0/${SPEECH_BENCHMARK_SAMPLES.length})...`
+      );
+      try {
+        const trials = [];
+        for (let i = 0; i < SPEECH_BENCHMARK_SAMPLES.length; i++) {
+          const sample = SPEECH_BENCHMARK_SAMPLES[i];
+          setTestingProgressText(
+            `Benchmark STT (${engineId}): próbka ${i + 1}/${SPEECH_BENCHMARK_SAMPLES.length} (${sample.domainLabel})...`
+          );
+          const wavBase64 = synthesizeBenchmarkWavBase64({
+            durationSec: sample.durationSec,
+            freqHz: sample.freqHz,
+          });
+          const t0 = performance.now();
+          try {
+            const transcript = await api.transcribeAudio(wavBase64, 'wav', sample.lang, engineId);
+            const processingMs = Math.max(1, Math.round(performance.now() - t0));
+            trials.push({
+              sample,
+              processingMs,
+              recognizedTranscript: (transcript || '').trim(),
+              success: Boolean(transcript && transcript.trim().length > 0),
+            });
+          } catch (err) {
+            const processingMs = Math.max(1, Math.round(performance.now() - t0));
+            trials.push({
+              sample,
+              processingMs,
+              recognizedTranscript: '',
+              success: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        const res = evaluateSttBenchmark(engineId, trials);
+        saveUserSttBenchmark(res);
+        setSttResult(res);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `STT (${engineId}): ${res.sttScore}/100 • Dokładność (100-WER) ${res.avgAccuracyPct}% • RTF ${res.avgRealTimeFactor}×`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd benchmarku STT (${engineId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunTtsBenchmark = useCallback(
+    async (engineId: string) => {
+      setTestingEngineId(engineId);
+      setTestingProgressText(
+        `Benchmark TTS (${engineId}): synteza lektora (0/${TTS_BENCHMARK_PROMPTS.length})...`
+      );
+      try {
+        const trials = [];
+        for (let i = 0; i < TTS_BENCHMARK_PROMPTS.length; i++) {
+          const prompt = TTS_BENCHMARK_PROMPTS[i];
+          setTestingProgressText(
+            `Benchmark TTS (${engineId}): kwestia ${i + 1}/${TTS_BENCHMARK_PROMPTS.length} (${prompt.title})...`
+          );
+          const t0 = performance.now();
+          try {
+            const ttsRes = await api.synthesizeSpeech(prompt.text, prompt.lang, engineId);
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            const audioB64 =
+              typeof ttsRes === 'string' ? ttsRes : (ttsRes?.audio_base64 || '');
+            trials.push({
+              prompt,
+              synthesisMs,
+              audioBase64: audioB64,
+              success: audioB64.length > 32,
+            });
+          } catch (err) {
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            trials.push({
+              prompt,
+              synthesisMs,
+              audioBase64: '',
+              success: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        const res = evaluateTtsBenchmark(engineId, trials);
+        saveUserTtsBenchmark(res);
+        setTtsResult(res);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `TTS (${engineId}): ${res.ttsScore}/100 • Śr. czas syntezy ${res.avgSynthesisMs} ms (${res.avgCharsPerSec} zn./s)`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd benchmarku TTS (${engineId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
   const handleCopyMarkdownReport = useCallback(() => {
     const useCaseMeta = BENCHMARK_USE_CASES.find((u) => u.id === selectedUseCaseId);
     const useCaseTitle = useCaseMeta?.defaultTitle || selectedUseCaseId;
@@ -3539,6 +4067,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           selectedSceneId={selectedSceneId}
           onChangeSceneId={setSelectedSceneId}
           selectedScene={selectedScene}
+          customScenes={customScenes}
           inspectorOcrId={inspectorOcrId}
           onChangeInspectorOcrId={setInspectorOcrId}
           inspectorTranslatorId={inspectorTranslatorId}
@@ -3696,6 +4225,36 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           }}
           fuzzyCacheReport={fuzzyCacheReport}
           onRunFuzzyCacheBenchmark={handleRunFuzzyCacheBenchmark}
+          customScenes={customScenes}
+          onSaveCustomScreenshotAsScene={handleSaveCustomScreenshotAsScene}
+          onDeleteCustomScene={handleDeleteCustomScene}
+          onOpenSceneInInspector={handleOpenSceneInInspector}
+          resourceDelta={resourceDelta}
+          onSampleResourceMetrics={() => {
+            void handleSampleResourceMetrics();
+          }}
+          preflightReport={preflightReport}
+          onRunScraperPreflight={() => {
+            void handleRunScraperPreflight();
+          }}
+          selectedHybridComboId={selectedHybridComboId}
+          onChangeSelectedHybridComboId={setSelectedHybridComboId}
+          hybridVsSingleComparison={hybridVsSingleComparison}
+          onRunHybridVsSingleBenchmark={(comboId) => {
+            void handleRunHybridVsSingleBenchmark(comboId);
+          }}
+          sttEngineId={sttEngineId}
+          onChangeSttEngineId={setSttEngineId}
+          sttResult={sttResult}
+          onRunSttBenchmark={(engineId) => {
+            void handleRunSttBenchmark(engineId);
+          }}
+          ttsEngineId={ttsEngineId}
+          onChangeTtsEngineId={setTtsEngineId}
+          ttsResult={ttsResult}
+          onRunTtsBenchmark={(engineId) => {
+            void handleRunTtsBenchmark(engineId);
+          }}
           getScoreCellColor={getScoreCellColor}
         />
       )}

@@ -10,6 +10,7 @@ import {
   Cpu,
   Database,
   Download,
+  Eye,
   Film,
   FlaskConical,
   Gamepad2,
@@ -18,16 +19,20 @@ import {
   Languages,
   Layers,
   MessageSquare,
+  Mic,
   Play,
+  Radar,
   Scale,
   ShieldAlert,
   Sparkles,
   Square,
   Subtitles,
   Swords,
+  Trash2,
   TrendingDown,
   Trophy,
   Upload,
+  Volume2,
   Zap,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
@@ -47,12 +52,16 @@ import {
   GLOSSARY_COMPLIANCE_PACKS,
   HUD_BATCH_BENCHMARK_PACKS,
   HUD_CHURN_FRAME_COUNT,
+  HYBRID_COMBO_PRESETS,
   NOISY_OCR_E2E_SAMPLES,
   OCR_ENGINE_BENCHMARKS,
   REAL_WORLD_BENCHMARK_SCENES,
+  SCRAPER_PREFLIGHT_ENGINES,
+  SPEECH_BENCHMARK_SAMPLES,
   SUBTITLE_CHUNK_BENCHMARK_PACKS,
   TRANSLATION_BENCHMARK_CORPUS,
   TRANSLATOR_ENGINE_BENCHMARKS,
+  TTS_BENCHMARK_PROMPTS,
   VISUAL_BENCHMARK_SCENES,
   type AdversarialSuiteSummary,
   type AssSrtDeepAuditResult,
@@ -68,13 +77,19 @@ import {
   type HardwareTelemetryInfo,
   type HudBatchBenchmarkResult,
   type HudChurnReport,
+  type HybridVsSingleComparison,
   type LiveBenchmarkRunSummary,
   type LlmJudgeEvaluation,
   type NoisyOcrE2eResult,
+  type ProcessResourceDelta,
+  type ScraperPreflightReport,
   type SnapshotDiffReport,
+  type SttBenchmarkResult,
   type SubtitleChunkBenchmarkResult,
   type TranslationBenchmarkSample,
   type TranslationSampleEvaluation,
+  type TtsBenchmarkResult,
+  type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import type { MissingBenchmarksSummary } from './benchmarkPresentation';
 
@@ -211,6 +226,27 @@ export interface LiveRunnerTabProps {
   onRunGlossaryCompliance: (translatorId: string) => void;
   fuzzyCacheReport: FuzzyCacheBenchmarkResult | null;
   onRunFuzzyCacheBenchmark: () => void;
+  // Phase 3 Labs (Points 1, 4, 5, 6)
+  customScenes: VisualBenchmarkScene[];
+  onSaveCustomScreenshotAsScene: () => void;
+  onDeleteCustomScene: (sceneId: string) => void;
+  onOpenSceneInInspector: (sceneId: string) => void;
+  resourceDelta: ProcessResourceDelta | null;
+  onSampleResourceMetrics: () => void;
+  preflightReport: ScraperPreflightReport | null;
+  onRunScraperPreflight: () => void;
+  selectedHybridComboId: string;
+  onChangeSelectedHybridComboId: (id: string) => void;
+  hybridVsSingleComparison: HybridVsSingleComparison | null;
+  onRunHybridVsSingleBenchmark: (comboId: string) => void;
+  sttEngineId: string;
+  onChangeSttEngineId: (id: string) => void;
+  sttResult: SttBenchmarkResult | null;
+  onRunSttBenchmark: (engineId: string) => void;
+  ttsEngineId: string;
+  onChangeTtsEngineId: (id: string) => void;
+  ttsResult: TtsBenchmarkResult | null;
+  onRunTtsBenchmark: (engineId: string) => void;
   getScoreCellColor: (score: number) => string;
 }
 
@@ -322,6 +358,26 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   onRunGlossaryCompliance,
   fuzzyCacheReport,
   onRunFuzzyCacheBenchmark,
+  customScenes,
+  onSaveCustomScreenshotAsScene,
+  onDeleteCustomScene,
+  onOpenSceneInInspector,
+  resourceDelta,
+  onSampleResourceMetrics,
+  preflightReport,
+  onRunScraperPreflight,
+  selectedHybridComboId,
+  onChangeSelectedHybridComboId,
+  hybridVsSingleComparison,
+  onRunHybridVsSingleBenchmark,
+  sttEngineId,
+  onChangeSttEngineId,
+  sttResult,
+  onRunSttBenchmark,
+  ttsEngineId,
+  onChangeTtsEngineId,
+  ttsResult,
+  onRunTtsBenchmark,
   getScoreCellColor,
 }) => {
   const { t } = useTranslation();
@@ -527,9 +583,28 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           <span>
             PP-OCRv6: {(settings.ocr.pp_ocrv6_device || 'cpu').toUpperCase()}
           </span>
+          {resourceDelta && (
+            <span
+              data-testid="live-resource-telemetry"
+              className="px-2 py-0.5 rounded bg-emerald-500/12 border border-emerald-500/30 text-emerald-300 font-semibold"
+              title={`Proces: RSS ${resourceDelta.rssAfterMb} MB (Δ ${resourceDelta.rssDeltaMb >= 0 ? '+' : ''}${resourceDelta.rssDeltaMb} MB) • Peak ${resourceDelta.peakRssMb} MB • CPU ${resourceDelta.cpuDeltaMs} ms (${resourceDelta.cpuUtilizationPct}%)`}
+            >
+              RAM {resourceDelta.rssAfterMb} MB (Δ{resourceDelta.rssDeltaMb >= 0 ? '+' : ''}
+              {resourceDelta.rssDeltaMb} MB) • CPU {resourceDelta.cpuDeltaMs} ms
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="sample-resource-metrics-btn"
+            disabled={isBatchRunning || Boolean(testingEngineId)}
+            onClick={onSampleResourceMetrics}
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-amber-300 text-[10.5px] font-bold cursor-pointer"
+          >
+            Pomiar RAM/CPU
+          </button>
           <button
             type="button"
             data-testid="run-realworld-pack-btn"
@@ -751,6 +826,17 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             <Play size={13} />
             <span>Uruchom OCR na Zrzucie</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="save-custom-scene-btn"
+            disabled={!customShotPreview || Boolean(testingEngineId) || isBatchRunning}
+            onClick={onSaveCustomScreenshotAsScene}
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles size={13} />
+            <span>Zapisz jako Scenę Regresyjną</span>
+          </button>
         </div>
 
         <input
@@ -798,7 +884,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                 </>
               ) : (
                 <span className="text-[11px] text-[var(--fg-dim)] my-auto">
-                  Obraz gotowy ({customShotDims?.width}×{customShotDims?.height}px). Kliknij „Uruchom OCR na Zrzucie”.
+                  Obraz gotowy ({customShotDims?.width}×{customShotDims?.height}px). Kliknij „Uruchom OCR na Zrzucie” lub „Zapisz jako Scenę Regresyjną”.
                 </span>
               )}
             </div>
@@ -806,6 +892,49 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
         ) : (
           <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
             Wgraj zrzut ekranu (PNG/WebP/JPG) lub wklej obraz ze schowka (Ctrl+V), aby przetestować OCR na własnych grafikach.
+          </div>
+        )}
+
+        {customScenes.length > 0 && (
+          <div
+            data-testid="custom-scenes-list"
+            className="pt-2 border-t border-[var(--border)]/60 flex flex-col gap-1.5"
+          >
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--fg-dim)]">
+              Moje Sceny Regresyjne ({customScenes.length}) — z Historii i Zrzutów:
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {customScenes.map((sc) => (
+                <div
+                  key={sc.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px]"
+                >
+                  <span className="font-semibold text-[var(--fg-heading)] truncate max-w-[220px]">
+                    {sc.title}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid={`open-custom-scene-${sc.id}`}
+                    onClick={() => onOpenSceneInInspector(sc.id)}
+                    className="px-1.5 py-0.5 rounded bg-[var(--accent)]/15 hover:bg-[var(--accent)]/30 text-[var(--accent)] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    title="Otwórz w Inspektorze Nakładania"
+                  >
+                    <Eye size={11} />
+                    <span>Inspektor</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`delete-custom-scene-${sc.id}`}
+                    aria-label={`Usuń scenę ${sc.title}`}
+                    onClick={() => onDeleteCustomScene(sc.id)}
+                    className="p-0.5 rounded hover:bg-red-500/20 text-[var(--fg-dim)] hover:text-red-400 cursor-pointer"
+                    title="Usuń własną scenę regresyjną"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -862,11 +991,11 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'all', label: 'Wszystkie laboratoria (16)' },
+                  { id: 'all', label: 'Wszystkie laboratoria (20)' },
                   { id: 'corpus', label: 'Korpus, Glosariusz & LLM' },
-                  { id: 'hud', label: 'HUD, Diakrytyki, Degradacja & Cache' },
-                  { id: 'subtitles', label: 'Napisy ASS/CPS, Dialogi & Adversarial' },
-                  { id: 'regression', label: 'Regresja JSON & Arena A/B' },
+                  { id: 'hud', label: 'HUD, Hybryda 2-Stage & Pre-Flight' },
+                  { id: 'subtitles', label: 'Napisy ASS, Mowa STT/TTS & Adversarial' },
+                  { id: 'regression', label: 'Regresja JSON, RAM/CPU & Arena A/B' },
                 ] as const
               ).map((grp) => (
                 <button
@@ -1362,6 +1491,9 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                         {ALL_VISUAL_BENCHMARK_SCENES.map((sc) => (
                           <option key={sc.id} value={sc.id}>{sc.title}</option>
                         ))}
+                        {customScenes.map((sc) => (
+                          <option key={sc.id} value={sc.id}>★ {sc.title}</option>
+                        ))}
                       </select>
                     </div>
 
@@ -1620,6 +1752,161 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     </span>
                   )}
                 </div>
+
+                {/* Point 5: Live 2-Stage Hybrid OCR Matrix vs 1-Stage OCR */}
+                <div
+                  data-testid="hybrid-pipeline-lab"
+                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <Layers size={15} className="text-[var(--accent)]" />
+                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                        Potok Hybrydowy 2-Stage vs 1-Stage OCR
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="run-hybrid-pipeline-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={() => onRunHybridVsSingleBenchmark(selectedHybridComboId)}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Porównaj 2-Stage vs 1-Stage
+                    </button>
+                  </div>
+
+                  <select
+                    aria-label="Wybierz parę Detektor + Rozpoznawacz 2-Stage"
+                    data-testid="hybrid-combo-select"
+                    value={selectedHybridComboId}
+                    onChange={(e) => onChangeSelectedHybridComboId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-heading)]"
+                  >
+                    {HYBRID_COMBO_PRESETS.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {hybridVsSingleComparison ? (
+                    <div
+                      data-testid="hybrid-pipeline-result"
+                      className="flex flex-col gap-2 font-mono text-[10.5px] tabular-nums"
+                    >
+                      <div className="grid grid-cols-4 gap-2">
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">2-Stage Wynik</span>
+                          <span className="font-bold text-emerald-400">
+                            {hybridVsSingleComparison.hybrid.hybridScore}/100
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">1-Stage Wynik</span>
+                          <span className="font-bold text-sky-400">
+                            {hybridVsSingleComparison.singleStageScore}/100
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Zysk Separacji</span>
+                          <span className="font-bold text-[var(--accent)]">
+                            {hybridVsSingleComparison.separationGainPts >= 0 ? '+' : ''}
+                            {hybridVsSingleComparison.separationGainPts} pkt
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Czas 2-Stage</span>
+                          <span className="font-bold">
+                            {hybridVsSingleComparison.hybrid.totalWarmMs} ms
+                          </span>
+                        </div>
+                      </div>
+                      <span className="font-sans text-[11px] text-[var(--fg-dim)]">
+                        {hybridVsSingleComparison.recommendationNote}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Wykonuje detekcję ramek (PP-DocLayout-S), wycina dymki na Canvasie i porównuje z pojedynczym przebiegiem 1-Stage OCR.
+                    </span>
+                  )}
+                </div>
+
+                {/* Point 6B: Pre-Flight Scraper Health Check */}
+                <div
+                  data-testid="scraper-preflight-lab"
+                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <Radar size={15} className="text-[var(--accent)]" />
+                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                        Pre-Flight Scraper Check ({SCRAPER_PREFLIGHT_ENGINES.length} silników)
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="run-scraper-preflight-btn"
+                      disabled={Boolean(testingEngineId) || isBatchRunning}
+                      onClick={onRunScraperPreflight}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Sprawdź Kondycję Przed Grą
+                    </button>
+                  </div>
+
+                  {preflightReport ? (
+                    <div
+                      data-testid="scraper-preflight-result"
+                      className="flex flex-col gap-2 text-[10.5px] font-mono tabular-nums"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                        <span>
+                          Dostępne:{' '}
+                          <strong className="text-emerald-400">
+                            {preflightReport.aliveCount}/{preflightReport.totalChecked}
+                          </strong>{' '}
+                          ({preflightReport.healthPct}%)
+                        </span>
+                        {preflightReport.recommendedFallbackTranslatorId && (
+                          <span className="text-sky-400">
+                            Najszybszy tłumacz: <strong>{preflightReport.recommendedFallbackTranslatorId}</strong>
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[130px] overflow-y-auto">
+                        {preflightReport.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="px-2 py-1 rounded bg-[var(--panel)] border border-[var(--border)] flex items-center justify-between gap-2"
+                          >
+                            <span className="font-semibold text-[var(--fg-heading)] truncate">
+                              {item.id}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold ${
+                                item.status === 'alive'
+                                  ? 'text-emerald-400'
+                                  : item.status === 'rate_limited'
+                                    ? 'text-amber-400'
+                                    : 'text-red-400'
+                              }`}
+                            >
+                              {item.status === 'alive'
+                                ? `OK (${item.latencyMs}ms)`
+                                : item.statusLabel}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--fg-dim)]">
+                      Szybki ping darmowych scraperów i lokalnego OCR przed sesją gry — wykrywa blokady Cloudflare, limity 429 i sugeruje najszybszy silnik zapasowy.
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1859,7 +2146,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                           <span className="text-[9px] text-[var(--fg-dim)] block">Injection</span>
                           <span className="font-bold text-emerald-400">{adversarialSuite.injectionResistancePct}%</span>
                         </div>
-                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                         <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
                           <span className="text-[9px] text-[var(--fg-dim)] block">Zdane</span>
                           <span className="font-bold text-[var(--accent)]">
                             {adversarialSuite.passedCases}/{adversarialSuite.totalCases}
@@ -1868,76 +2155,233 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {/* Point 4: Speech-to-Text (STT) & Text-to-Speech (TTS) Audio Benchmarks */}
+                  <div
+                    data-testid="speech-tts-lab"
+                    className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                      <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[var(--fg-heading)]">
+                        <Mic size={15} className="text-[var(--accent)]" />
+                        Laboratorium Mowy: STT ({SPEECH_BENCHMARK_SAMPLES.length}) &amp; TTS ({TTS_BENCHMARK_PROMPTS.length})
+                      </span>
+                      <Volume2 size={14} className="text-sky-400" />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <select
+                        aria-label="Silnik rozpoznawania mowy STT"
+                        data-testid="stt-engine-select"
+                        value={sttEngineId}
+                        onChange={(e) => onChangeSttEngineId(e.target.value)}
+                        className="px-2 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold"
+                      >
+                        <option value="whisper_local">Whisper Local (ONNX / C-ABI)</option>
+                        <option value="groq_whisper">Groq Whisper Large-v3 Turbo</option>
+                        <option value="openai_whisper">OpenAI Whisper-1 API</option>
+                        <option value="google_speech">Google Web Speech STT</option>
+                      </select>
+                      <button
+                        type="button"
+                        data-testid="run-stt-benchmark-btn"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() => onRunSttBenchmark(sttEngineId)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Testuj STT (WAV → Tekst)
+                      </button>
+                    </div>
+
+                    {sttResult && (
+                      <div
+                        data-testid="stt-benchmark-result"
+                        className="grid grid-cols-3 gap-2 font-mono text-[10.5px] tabular-nums"
+                      >
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Dokładność (100-WER)</span>
+                          <span className="font-bold text-emerald-400">{sttResult.avgAccuracyPct}%</span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">RTF (Czas/Audio)</span>
+                          <span className="font-bold text-sky-400">{sttResult.avgRealTimeFactor}×</span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Wynik STT</span>
+                          <span className="font-bold text-[var(--accent)]">{sttResult.sttScore}/100</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-[var(--border)]/60 flex flex-wrap items-center justify-between gap-2">
+                      <select
+                        aria-label="Silnik syntezy mowy TTS"
+                        data-testid="tts-engine-select"
+                        value={ttsEngineId}
+                        onChange={(e) => onChangeTtsEngineId(e.target.value)}
+                        className="px-2 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold"
+                      >
+                        <option value="edge_tts">Microsoft Edge Neural TTS</option>
+                        <option value="windows_sapi">Windows SAPI / OneCore</option>
+                        <option value="elevenlabs">ElevenLabs Turbo v2.5</option>
+                        <option value="openai_tts">OpenAI TTS-1</option>
+                      </select>
+                      <button
+                        type="button"
+                        data-testid="run-tts-benchmark-btn"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() => onRunTtsBenchmark(ttsEngineId)}
+                        className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        Testuj TTS (Synteza Lektora)
+                      </button>
+                    </div>
+
+                    {ttsResult && (
+                      <div
+                        data-testid="tts-benchmark-result"
+                        className="grid grid-cols-3 gap-2 font-mono text-[10.5px] tabular-nums"
+                      >
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Śr. Synteza</span>
+                          <span className="font-bold text-emerald-400">{ttsResult.avgSynthesisMs} ms</span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Prędkość</span>
+                          <span className="font-bold text-sky-400">{ttsResult.avgCharsPerSec} zn./s</span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Wynik TTS</span>
+                          <span className="font-bold text-[var(--accent)]">{ttsResult.ttsScore}/100</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* REGRESSION SNAPSHOT DIFF & BLIND A/B ARENA */}
+            {/* REGRESSION SNAPSHOT DIFF, PROCESS TELEMETRY & BLIND A/B ARENA */}
             {showGroup('regression') && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div
-                  data-testid="snapshot-diff-lab"
-                  className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
-                    <div className="flex items-center gap-2">
-                      <GitCompare size={15} className="text-[var(--accent)]" />
-                      <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                        Porównywarka Regresji JSON (&bdquo;Przed vs Po&rdquo;)
-                      </h3>
+                <div className="flex flex-col gap-4">
+                  <div
+                    data-testid="snapshot-diff-lab"
+                    className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                      <div className="flex items-center gap-2">
+                        <GitCompare size={15} className="text-[var(--accent)]" />
+                        <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                          Porównywarka Regresji JSON (&bdquo;Przed vs Po&rdquo;)
+                        </h3>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      data-testid="capture-baseline-snapshot-btn"
-                      onClick={onCaptureBaselineSnapshot}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <GitCompare size={13} />
-                      <span>Zapisz Stan jako „Przed”</span>
-                    </button>
-                    <label className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer">
-                      <Upload size={13} />
-                      <span>Wczytaj .json</span>
-                      <input
-                        type="file"
-                        accept=".json"
-                        data-testid="upload-baseline-snapshot-input"
-                        onChange={onUploadBaselineSnapshot}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="capture-baseline-snapshot-btn"
+                        onClick={onCaptureBaselineSnapshot}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <GitCompare size={13} />
+                        <span>Zapisz Stan jako „Przed”</span>
+                      </button>
+                      <label className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer">
+                        <Upload size={13} />
+                        <span>Wczytaj .json</span>
+                        <input
+                          type="file"
+                          accept=".json"
+                          data-testid="upload-baseline-snapshot-input"
+                          onChange={onUploadBaselineSnapshot}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {snapshotDiffReport && (
+                      <div data-testid="snapshot-diff-report" className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px] tabular-nums">
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Śr. Δ Ogółem</span>
+                          <span className="font-bold">
+                            {snapshotDiffReport.avgScoreDelta >= 0 ? '+' : ''}
+                            {snapshotDiffReport.avgScoreDelta} pkt
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Śr. Δ P50</span>
+                          <span className="font-bold text-sky-400">
+                            {snapshotDiffReport.avgP50DeltaMs >= 0 ? '+' : ''}
+                            {snapshotDiffReport.avgP50DeltaMs} ms
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Poprawione</span>
+                          <span className="font-bold text-emerald-400">{snapshotDiffReport.improvedCount}</span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Regresje</span>
+                          <span className={`font-bold ${snapshotDiffReport.regressedCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                            {snapshotDiffReport.regressedCount}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {snapshotDiffReport && (
-                    <div data-testid="snapshot-diff-report" className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px] tabular-nums">
-                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
-                        <span className="text-[9px] text-[var(--fg-dim)] block">Śr. Δ Ogółem</span>
-                        <span className="font-bold">
-                          {snapshotDiffReport.avgScoreDelta >= 0 ? '+' : ''}
-                          {snapshotDiffReport.avgScoreDelta} pkt
-                        </span>
+                  {/* Point 1: Process RAM & CPU Telemetry Card */}
+                  <div
+                    data-testid="resource-telemetry-lab"
+                    className="bg-[var(--control-bg)]/35 border border-[var(--border)] rounded-xl p-4 flex flex-col gap-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                      <div className="flex items-center gap-2">
+                        <Cpu size={15} className="text-[var(--accent)]" />
+                        <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                          Telemetria Procesu: RAM (RSS / Peak) &amp; Czas CPU
+                        </h3>
                       </div>
-                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
-                        <span className="text-[9px] text-[var(--fg-dim)] block">Śr. Δ P50</span>
-                        <span className="font-bold text-sky-400">
-                          {snapshotDiffReport.avgP50DeltaMs >= 0 ? '+' : ''}
-                          {snapshotDiffReport.avgP50DeltaMs} ms
-                        </span>
-                      </div>
-                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
-                        <span className="text-[9px] text-[var(--fg-dim)] block">Poprawione</span>
-                        <span className="font-bold text-emerald-400">{snapshotDiffReport.improvedCount}</span>
-                      </div>
-                      <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
-                        <span className="text-[9px] text-[var(--fg-dim)] block">Regresje</span>
-                        <span className={`font-bold ${snapshotDiffReport.regressedCount > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                          {snapshotDiffReport.regressedCount}
-                        </span>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={onSampleResourceMetrics}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Odśwież Telemetrię
+                      </button>
                     </div>
-                  )}
+                    {resourceDelta ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums">
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Working Set (RSS)</span>
+                          <span className="font-bold text-emerald-400">
+                            {resourceDelta.rssAfterMb} MB (Δ{resourceDelta.rssDeltaMb >= 0 ? '+' : ''}
+                            {resourceDelta.rssDeltaMb})
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Szczyt (Peak RSS)</span>
+                          <span className="font-bold text-sky-400">{resourceDelta.peakRssMb} MB</span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Czas CPU</span>
+                          <span className="font-bold text-amber-400">
+                            {resourceDelta.cpuDeltaMs} ms ({resourceDelta.cpuUtilizationPct}%)
+                          </span>
+                        </div>
+                        <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                          <span className="text-[9px] text-[var(--fg-dim)] block">Lekkość Zasobów</span>
+                          <span className="font-bold text-[var(--accent)]">
+                            {resourceDelta.memoryFootprintScore}/100
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--fg-dim)]">
+                        Mierzy natywny narzut pamięci RAM (Working Set / VmRSS) oraz czas procesora przed i po uruchomieniu silnika OCR/tłumacza.
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div

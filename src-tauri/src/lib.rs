@@ -310,6 +310,7 @@ pub fn run() {
             commands::open_logs_folder,
             commands::get_logs_path,
             commands::get_system_diagnostics,
+            commands::get_process_resource_metrics,
             commands::get_recent_backend_logs,
         ])
         .on_window_event(|window, event| {

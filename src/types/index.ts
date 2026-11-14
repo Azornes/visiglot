@@ -651,3 +651,11 @@ export interface SystemDiagnostics {
   log_file: string;
 }
 
+export interface ProcessResourceMetrics {
+  rss_mb: number;
+  private_mb: number;
+  peak_rss_mb: number;
+  cpu_time_ms: number;
+  source: string;
+}
+
