@@ -171,7 +171,11 @@ export function isVideoFilePath(filePath: string): boolean {
     lower.endsWith('.mkv') ||
     lower.endsWith('.mp4') ||
     lower.endsWith('.webm') ||
-    lower.endsWith('.avi')
+    lower.endsWith('.avi') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.m4v') ||
+    lower.endsWith('.ts') ||
+    lower.endsWith('.flv')
   );
 }
 

@@ -1258,7 +1258,7 @@ export const SubtitleView = ({
               </p>
             </div>
             <div className="flex items-center gap-1.5 flex-wrap justify-center mt-1">
-              {['.SRT', '.ASS', '.SSA', '.MKV', '.MP4', '.WEBM', '.AVI'].map((ext) => (
+              {['.SRT', '.ASS', '.SSA', '.MKV', '.MP4', '.WEBM', '.AVI', '.MOV'].map((ext) => (
                 <span
                   key={ext}
                   className="px-2 py-0.5 rounded text-[11px] font-mono font-medium tracking-wide"
