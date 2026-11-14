@@ -15,6 +15,11 @@ import {
   Hash,
   ArrowUpDown,
   Languages,
+  X,
+  Eraser,
+  AlertTriangle,
+  Trash2,
+  UploadCloud,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -24,6 +29,8 @@ import type {
 } from '../../types';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
+import { soundEffects } from '../../utils/soundEffects';
+import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { ManualInputDialog } from './ManualInputDialog';
 import { BulkPasteDialog } from './BulkPasteDialog';
@@ -38,16 +45,22 @@ import { Modal } from '../common/Modal';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,
+  isVideoFilePath,
+  extractFileNameFromPath,
+  categorizeDroppedFiles,
+  createQueueItemsFromPaths,
 } from '../../services/subtitleOperations';
 
 interface SubtitleViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
+  isActive?: boolean;
 }
 
 export const SubtitleView = ({
   settings,
   onUpdateSettings,
+  isActive = true,
 }: SubtitleViewProps) => {
   const { t } = useTranslation();
 
@@ -77,23 +90,97 @@ export const SubtitleView = ({
   const [showShiftLines, setShowShiftLines] = useState(false);
   const [showVideoExtract, setShowVideoExtract] = useState(false);
   const [extractVideoPath, setExtractVideoPath] = useState<string | null>(null);
+  const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
+  const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
 
   // Queue State
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [isQueueProcessing] = useState(false);
   const [showQueuePanel, setShowQueuePanel] = useState(false);
 
-  // Global keydown for Ctrl+G (Go to line)
+  // Drag & Drop State
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const html5DragCounter = useRef(0);
+  const lastDropTimeRef = useRef<number>(0);
+
+  const isActiveRef = useRef<boolean>(isActive);
   useEffect(() => {
+    isActiveRef.current = isActive;
+    if (!isActive) {
+      setIsDraggingOver(false);
+      html5DragCounter.current = 0;
+    }
+  }, [isActive]);
+
+  const projectRef = useRef<SubtitleProject | null>(project);
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
+
+  const showQueuePanelRef = useRef<boolean>(showQueuePanel);
+  useEffect(() => {
+    showQueuePanelRef.current = showQueuePanel;
+  }, [showQueuePanel]);
+
+  // Global keydown shortcuts matching desktop subtitle apps (Ctrl+G, Ctrl+F, Ctrl+Shift+V, Ctrl+S, Ctrl+E, F5, Esc)
+  useEffect(() => {
+    if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         setShowGoToLine(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setShowFindDialog(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        setShowBulkPaste(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (project) {
+          api.saveProgress(project);
+          setStatusMessage(t('subtitles.savedProgress', 'Zapisano postęp tłumaczenia'));
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        if (project) {
+          setShowExportDialog(true);
+        }
+        return;
+      }
+      if (!isInput && e.key === 'F5') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleTranslateAll(false);
+        } else {
+          handleTranslateSelected();
+        }
+        return;
+      }
+      if (e.key === 'Escape' && isTranslating) {
+        e.preventDefault();
+        handleStopTranslation();
+        return;
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isActive, project, isTranslating, selectedIndices]);
 
   // Auto-save interval (e.g. every 5 minutes)
   useEffect(() => {
@@ -133,6 +220,212 @@ export const SubtitleView = ({
     setStatusMessage(
       `Przesunięto wiersze (${direction === 'down' ? '+1 w dół' : '-1 w górę'}) od wiersza #${startIndex + 1}`
     );
+  };
+
+  // Process Dropped Subtitle & Video Files
+  const handleProcessDroppedPaths = async (paths: string[]) => {
+    if (!paths || paths.length === 0 || !isActiveRef.current) return;
+
+    // Prevent duplicate triggers if both Tauri and HTML5 fire
+    const now = Date.now();
+    if (now - lastDropTimeRef.current < 400) return;
+    lastDropTimeRef.current = now;
+
+    const { subtitlePaths, allValidPaths, invalidPaths } = categorizeDroppedFiles(paths);
+
+    if (allValidPaths.length === 0) {
+      soundEffects.playErrorTone();
+      setStatusMessage(t('subtitles.unsupportedDropFormat'));
+      logger.warn('SubtitleView', 'Dropped unsupported files', invalidPaths);
+      return;
+    }
+
+    if (allValidPaths.length === 1) {
+      const singlePath = allValidPaths[0];
+      const fileName = extractFileNameFromPath(singlePath);
+
+      if (isVideoFilePath(singlePath)) {
+        soundEffects.playSuccessChime();
+        setStatusMessage(t('subtitles.openingVideoExtractor', { name: fileName }));
+        setExtractVideoPath(singlePath);
+        setShowVideoExtract(true);
+        return;
+      }
+
+      // If Queue Panel is currently open, user might want to add to queue
+      if (showQueuePanelRef.current) {
+        const newItems = createQueueItemsFromPaths([singlePath]);
+        setQueue((prev) => [...prev, ...newItems]);
+        soundEffects.playSuccessChime();
+        setStatusMessage(t('subtitles.fileAddedToQueue', { name: fileName }));
+        if (!projectRef.current) {
+          await handleOpenFile(singlePath);
+        }
+      } else {
+        // Direct open in editor
+        soundEffects.playSuccessChime();
+        await handleOpenFile(singlePath);
+      }
+      return;
+    }
+
+    // Multiple files dropped (batch queue processing)
+    const newItems = createQueueItemsFromPaths(allValidPaths);
+    setQueue((prev) => [...prev, ...newItems]);
+    setShowQueuePanel(true);
+    soundEffects.playSuccessChime();
+    setStatusMessage(t('subtitles.multipleFilesAddedToQueue', { count: allValidPaths.length }));
+
+    // If no project loaded and first file is a subtitle file, load it into the editor
+    if (!projectRef.current && subtitlePaths.length > 0) {
+      await handleOpenFile(subtitlePaths[0]);
+    }
+  };
+
+  // Register Tauri 2 Native Window/Webview Drag & Drop Listener
+  useEffect(() => {
+    let isMounted = true;
+    let unlistenFn: (() => void) | null = null;
+
+    const setupTauriDropListener = async () => {
+      try {
+        const internals = (globalThis as unknown as {
+          __TAURI_INTERNALS__?: {
+            metadata?: {
+              currentWebview?: { label?: string };
+              currentWindow?: { label?: string };
+            };
+          };
+        }).__TAURI_INTERNALS__;
+
+        if (!internals) return;
+
+        let cleanup: (() => void) | undefined;
+
+        // 1. Try getCurrentWebview().onDragDropEvent
+        try {
+          const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+          const webview = getCurrentWebview();
+          if (webview && typeof webview.onDragDropEvent === 'function') {
+            cleanup = await webview.onDragDropEvent((event) => {
+              if (!isMounted || !isActiveRef.current) return;
+              const payload = event.payload;
+              if (payload.type === 'enter' || payload.type === 'over') {
+                setIsDraggingOver(true);
+              } else if (payload.type === 'drop') {
+                setIsDraggingOver(false);
+                html5DragCounter.current = 0;
+                if (payload.paths && payload.paths.length > 0) {
+                  handleProcessDroppedPaths(payload.paths);
+                }
+              } else if (payload.type === 'leave') {
+                setIsDraggingOver(false);
+                html5DragCounter.current = 0;
+              }
+            });
+          }
+        } catch (wvErr) {
+          logger.warn('SubtitleView', 'getCurrentWebview onDragDropEvent fallback', wvErr);
+        }
+
+        // 2. Fallback to getCurrentWindow().onDragDropEvent
+        if (!cleanup) {
+          try {
+            const { getCurrentWindow } = await import('@tauri-apps/api/window');
+            const win = getCurrentWindow();
+            if (win && typeof win.onDragDropEvent === 'function') {
+              cleanup = await win.onDragDropEvent((event) => {
+                if (!isMounted || !isActiveRef.current) return;
+                const payload = event.payload;
+                if (payload.type === 'enter' || payload.type === 'over') {
+                  setIsDraggingOver(true);
+                } else if (payload.type === 'drop') {
+                  setIsDraggingOver(false);
+                  html5DragCounter.current = 0;
+                  if (payload.paths && payload.paths.length > 0) {
+                    handleProcessDroppedPaths(payload.paths);
+                  }
+                } else if (payload.type === 'leave') {
+                  setIsDraggingOver(false);
+                  html5DragCounter.current = 0;
+                }
+              });
+            }
+          } catch (winErr) {
+            logger.warn('SubtitleView', 'getCurrentWindow onDragDropEvent fallback', winErr);
+          }
+        }
+
+        if (isMounted && cleanup) {
+          unlistenFn = cleanup;
+        } else if (cleanup) {
+          cleanup();
+        }
+      } catch (err) {
+        logger.warn('SubtitleView', 'Tauri drag-drop setup failed', err);
+      }
+    };
+
+    setupTauriDropListener();
+
+    return () => {
+      isMounted = false;
+      if (unlistenFn) {
+        try {
+          unlistenFn();
+        } catch (err) {
+          logger.warn('SubtitleView', 'Failed to unlisten drag-drop event', err);
+        }
+      }
+    };
+  }, []);
+
+  // HTML5 Drag & Drop Fallback Handlers
+  const handleHtml5DragEnter = (e: React.DragEvent) => {
+    if (!isActiveRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    html5DragCounter.current += 1;
+    setIsDraggingOver(true);
+  };
+
+  const handleHtml5DragOver = (e: React.DragEvent) => {
+    if (!isActiveRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleHtml5DragLeave = (e: React.DragEvent) => {
+    if (!isActiveRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    html5DragCounter.current = Math.max(0, html5DragCounter.current - 1);
+    if (html5DragCounter.current === 0) {
+      setIsDraggingOver(false);
+    }
+  };
+
+  const handleHtml5Drop = (e: React.DragEvent) => {
+    if (!isActiveRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    html5DragCounter.current = 0;
+    setIsDraggingOver(false);
+
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const paths: string[] = [];
+      for (let i = 0; i < e.dataTransfer.files.length; i++) {
+        const file = e.dataTransfer.files[i];
+        const p = (file as unknown as { path?: string }).path;
+        if (p) {
+          paths.push(p);
+        }
+      }
+      if (paths.length > 0) {
+        handleProcessDroppedPaths(paths);
+      }
+    }
   };
 
   // Open Subtitle File
@@ -282,16 +575,93 @@ export const SubtitleView = ({
     setStatusMessage(`Wyczyszczono tłumaczenie dla ${indices.length} wierszy`);
   };
 
-  const handleDeleteEntries = (indices: number[]) => {
+  const handleClearSelection = () => {
+    setSelectedIndices([]);
+    setStatusMessage(t('subtitles.selectionCleared', 'Wyczyszczono zaznaczenie'));
+  };
+
+  const handleSelectAll = () => {
     if (!project) return;
+    setSelectedIndices(project.entries.map((e) => e.index));
+    setStatusMessage(
+      t('subtitles.allSelected', 'Zaznaczono wszystkie wiersze ({{count}})', {
+        count: project.entries.length,
+      })
+    );
+  };
+
+  const handleManualInputSelected = (indices: number[]) => {
+    if (!project || indices.length === 0) return;
+    const chunk = project.entries.filter((e) => indices.includes(e.index));
+    if (chunk.length === 0) return;
+    const rawResponse = chunk
+      .map(
+        (e, idx) =>
+          `${idx + 1}. ${
+            e.translated_text
+              ? e.translated_text.replace(/\n/g, ' ')
+              : e.original_text.replace(/\n/g, ' ')
+          }`
+      )
+      .join('\n');
+    setShowManualInput({
+      chunk,
+      rawResponse,
+      errorMessage: '',
+    });
+  };
+
+  const handleBulkPasteFromIndex = (index: number) => {
+    if (!project) return;
+    setSelectedIndices([index]);
+    setShowBulkPaste(true);
+  };
+
+  const handleClearAllTranslations = () => {
+    if (!project) return;
+    setShowClearAllConfirm(true);
+  };
+
+  const confirmClearAllTranslations = () => {
+    if (!project) return;
+    const updatedEntries = project.entries.map((e) => ({
+      ...e,
+      translated_text: '',
+      is_translated: false,
+      is_edited: false,
+    }));
+    const updatedProject = { ...project, entries: updatedEntries };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
+    setShowClearAllConfirm(false);
+    setStatusMessage(
+      t('subtitles.allTranslationsCleared', 'Wyczyszczono wszystkie tłumaczenia w projekcie')
+    );
+  };
+
+  const handleDeleteEntriesRequest = (indices: number[]) => {
+    if (!project || indices.length === 0) return;
+    setDeleteEntriesConfirm(indices);
+  };
+
+  const confirmDeleteEntries = () => {
+    if (!project || !deleteEntriesConfirm) return;
+    const indices = deleteEntriesConfirm;
     const filtered = project.entries.filter((e) => !indices.includes(e.index));
     const reindexed = filtered.map((e, i) => ({ ...e, index: i + 1 }));
 
     const updatedProject = { ...project, entries: reindexed };
     setProject(updatedProject);
-    setSelectedIndices(reindexed.length > 0 ? [1] : []);
+    setSelectedIndices(
+      reindexed.length > 0 ? [Math.min(indices[0], reindexed.length)] : []
+    );
     api.saveProgress(updatedProject);
-    setStatusMessage(`Usunięto całkowicie ${indices.length} napisów`);
+    setStatusMessage(
+      t('subtitles.deletedEntriesMsg', 'Usunięto całkowicie {{count}} napisów', {
+        count: indices.length,
+      })
+    );
+    setDeleteEntriesConfirm(null);
   };
 
   const handleBulkPaste = (pastedLines: string[]) => {
@@ -395,28 +765,30 @@ export const SubtitleView = ({
   };
 
   const applyChunkTranslations = (chunk: SubtitleEntry[], translations: string[]) => {
-    if (!project) return;
-    const chunkIndices = chunk.map((e) => e.index);
-    const transMap = new Map<number, string>();
-    chunk.forEach((entry, i) => {
-      transMap.set(entry.index, translations[i] || '');
-    });
+    setProject((prev) => {
+      if (!prev) return prev;
+      const chunkIndices = chunk.map((e) => e.index);
+      const transMap = new Map<number, string>();
+      chunk.forEach((entry, i) => {
+        transMap.set(entry.index, translations[i] || '');
+      });
 
-    const updated = project.entries.map((e) => {
-      if (chunkIndices.includes(e.index)) {
-        const text = transMap.get(e.index) || '';
-        return {
-          ...e,
-          translated_text: text,
-          is_translated: text.trim().length > 0,
-        };
-      }
-      return e;
-    });
+      const updated = prev.entries.map((e) => {
+        if (chunkIndices.includes(e.index)) {
+          const text = transMap.get(e.index) || '';
+          return {
+            ...e,
+            translated_text: text,
+            is_translated: text.trim().length > 0,
+          };
+        }
+        return e;
+      });
 
-    const updatedProject = { ...project, entries: updated };
-    setProject(updatedProject);
-    api.saveProgress(updatedProject);
+      const updatedProject = { ...prev, entries: updated };
+      api.saveProgress(updatedProject);
+      return updatedProject;
+    });
   };
 
   const handleTranslateSelected = async () => {
@@ -509,7 +881,64 @@ export const SubtitleView = ({
   const progressPct = totalCount > 0 ? (translatedCount / totalCount) * 100 : 0;
 
   return (
-    <div className="flex flex-col h-full overflow-hidden p-3 gap-2.5">
+    <div
+      className="flex flex-col h-full overflow-hidden p-3 gap-2.5 relative"
+      onDragEnter={handleHtml5DragEnter}
+      onDragOver={handleHtml5DragOver}
+      onDragLeave={handleHtml5DragLeave}
+      onDrop={handleHtml5Drop}
+    >
+      {/* Drag & Drop Visual Overlay */}
+      {isDraggingOver && (
+        <div
+          className="absolute inset-0 z-50 rounded-xl flex flex-col items-center justify-center p-6 text-center pointer-events-none select-none transition-all duration-150 animate-in fade-in"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--bg) 88%, transparent)',
+            backdropFilter: 'blur(8px)',
+            border: '2px dashed var(--accent)',
+            boxShadow: '0 0 30px color-mix(in srgb, var(--accent) 30%, transparent)',
+          }}
+        >
+          <div className="flex flex-col items-center gap-3 max-w-md pointer-events-none select-none">
+            <div
+              className="w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg animate-pulse"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--accent) 15%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--accent) 35%, transparent)',
+              }}
+            >
+              <UploadCloud size={32} color="var(--accent)" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-lg font-bold text-[var(--fg-heading)]">
+                {t('subtitles.dropTitle')}
+              </h3>
+              <p className="text-xs text-[var(--fg-dim)]">
+                {t('subtitles.dropSubtitle')}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap justify-center mt-1">
+              {['.SRT', '.ASS', '.SSA', '.MKV', '.MP4', '.WEBM', '.AVI'].map((ext) => (
+                <span
+                  key={ext}
+                  className="px-2 py-0.5 rounded text-[11px] font-mono font-medium tracking-wide"
+                  style={{
+                    backgroundColor: 'var(--panel)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--fg)',
+                  }}
+                >
+                  {ext}
+                </span>
+              ))}
+            </div>
+            <p className="text-[11px] text-[var(--fg-dim)] opacity-75 mt-1">
+              {t('subtitles.dropHint')}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Dialogs */}
       {showManualInput && (
         <ManualInputDialog
@@ -608,6 +1037,81 @@ export const SubtitleView = ({
         </p>
       </Modal>
 
+      {/* Clear All Translations Modal */}
+      <Modal
+        isOpen={showClearAllConfirm}
+        onClose={() => setShowClearAllConfirm(false)}
+        title={t('subtitles.clearAllTranslationsConfirmTitle', 'Wyczyścić wszystkie tłumaczenia?')}
+        icon={<AlertTriangle size={18} color="var(--c-errored)" />}
+        maxWidth="480px"
+        bodyClassName="text-xs"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowClearAllConfirm(false)}
+              className="btn-secondary"
+            >
+              Anuluj
+            </button>
+            <button
+              type="button"
+              onClick={confirmClearAllTranslations}
+              className="btn-primary"
+              style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
+            >
+              <Eraser size={14} />
+              <span>{t('subtitles.clearTranslations', 'Wyczyść tłumaczenia')}</span>
+            </button>
+          </>
+        }
+      >
+        <p className="text-[var(--fg-dim)] leading-relaxed">
+          {t(
+            'subtitles.clearAllTranslationsConfirmMsg',
+            'Czy na pewno chcesz wyczyścić wszystkie przetłumaczone teksty w tym projekcie? Oryginalne linie i znaczniki czasu pozostaną nienaruszone. Operacji nie można cofnąć.'
+          )}
+        </p>
+      </Modal>
+
+      {/* Delete Entries Confirm Modal */}
+      <Modal
+        isOpen={Boolean(deleteEntriesConfirm)}
+        onClose={() => setDeleteEntriesConfirm(null)}
+        title={t('subtitles.deleteEntriesConfirmTitle', 'Usuń zaznaczone napisy')}
+        icon={<AlertTriangle size={18} color="var(--c-errored)" />}
+        maxWidth="480px"
+        bodyClassName="text-xs"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteEntriesConfirm(null)}
+              className="btn-secondary"
+            >
+              Anuluj
+            </button>
+            <button
+              type="button"
+              onClick={confirmDeleteEntries}
+              className="btn-primary"
+              style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
+            >
+              <Trash2 size={14} />
+              <span>{t('subtitles.deleteEntries', 'Usuń zaznaczone napisy całkowicie')}</span>
+            </button>
+          </>
+        }
+      >
+        <p className="text-[var(--fg-dim)] leading-relaxed">
+          {t(
+            'subtitles.deleteEntriesConfirmMsg',
+            'Czy na pewno chcesz całkowicie usunąć {{count}} zaznaczonych napisów (wraz z czasem i tekstem)? Pozostałe napisy zostaną przenumerowane.',
+            { count: deleteEntriesConfirm?.length || 0 }
+          )}
+        </p>
+      </Modal>
+
       {/* Project Status & Top Control Panel (Agent Monitor Style) */}
       <div className="settings-card">
         <div className="settings-card-header flex flex-wrap items-center justify-between gap-2.5" style={{ padding: '7px 12px' }}>
@@ -697,6 +1201,15 @@ export const SubtitleView = ({
             </button>
             <button
               type="button"
+              onClick={handleClearAllTranslations}
+              disabled={!project}
+              className="icon-btn icon-btn-danger"
+              title={t('subtitles.clearAllTranslations', 'Wyczyść wszystkie tłumaczenia')}
+            >
+              <Eraser size={14} />
+            </button>
+            <button
+              type="button"
               onClick={() => setShowQueuePanel(!showQueuePanel)}
               className={`filter-chip ${showQueuePanel ? 'active' : ''}`}
             >
@@ -731,6 +1244,30 @@ export const SubtitleView = ({
                 <Play size={13} fill="currentColor" />
                 <span>Przetłumacz pozostałe</span>
               </button>
+
+              {selectedIndices.length > 0 && (
+                <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-xs select-none">
+                  <span className="text-[var(--fg-dim)]">{t('subtitles.selectedLabel', 'Zaznaczono')}:</span>
+                  <span className="font-semibold text-[var(--accent)] font-mono">{selectedIndices.length}</span>
+                  <button
+                    type="button"
+                    onClick={handleClearSelection}
+                    className="ml-1 text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:underline flex items-center gap-0.5 font-medium transition cursor-pointer"
+                    title={t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')}
+                  >
+                    <X size={12} />
+                    <span>{t('subtitles.deselectAll', 'Odznacz')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectAll}
+                    className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:underline ml-1 cursor-pointer"
+                    title={t('subtitles.selectAll', 'Zaznacz wszystkie (Ctrl+A)')}
+                  >
+                    <span>{t('subtitles.selectAllShort', 'Wszystkie')}</span>
+                  </button>
+                </div>
+              )}
 
               {isTranslating && (
                 <button
@@ -767,7 +1304,7 @@ export const SubtitleView = ({
 
             {/* Language Pair, Prompt Profile & Chunk Size Selectors */}
             <div className="flex items-center flex-wrap gap-2.5 text-xs">
-              <div className="flex items-center gap-1.5 bg-[var(--control-bg)] px-2 py-1 rounded-lg border border-[var(--border)]">
+              <div className="flex items-center gap-1.5 bg-[var(--control-bg)] px-2 py-0.5 rounded-lg border border-[var(--border)]">
                 <Languages size={13} className="text-[var(--accent)] shrink-0" />
                 <span className="text-[var(--fg-dim)] text-[11px] font-medium">Język:</span>
                 <LanguageSelect
@@ -782,7 +1319,7 @@ export const SubtitleView = ({
                     })
                   }
                   includeAuto
-                  className="!py-0.5 !px-2 !pr-6 !text-[11.5px] !h-6"
+                  selectClassName="!h-[30px] !min-h-0 !text-xs !py-0 !px-2"
                 />
                 <span className="text-[var(--fg-dim)] font-bold">&rarr;</span>
                 <LanguageSelect
@@ -796,7 +1333,7 @@ export const SubtitleView = ({
                       },
                     })
                   }
-                  className="!py-0.5 !px-2 !pr-6 !text-[11.5px] !h-6"
+                  selectClassName="!h-[30px] !min-h-0 !text-xs !py-0 !px-2"
                 />
               </div>
 
@@ -879,11 +1416,17 @@ export const SubtitleView = ({
           selectedIndices={selectedIndices}
           activeTranslatingIndices={activeTranslatingIndices}
           onSelectIndex={handleSelectIndex}
+          onClearSelection={handleClearSelection}
+          onSelectAll={handleSelectAll}
           onEditCell={handleEditCell}
           onShiftTranslationsUp={handleShiftTranslationsUp}
           onShiftTranslationsDown={handleShiftTranslationsDown}
           onDeleteTranslations={handleDeleteTranslations}
-          onDeleteEntries={handleDeleteEntries}
+          onDeleteEntries={handleDeleteEntriesRequest}
+          onTranslateSelected={handleTranslateSelected}
+          onManualInputSelected={handleManualInputSelected}
+          onBulkPasteFromIndex={handleBulkPasteFromIndex}
+          onClearAllTranslations={handleClearAllTranslations}
         />
       ) : (
         <div className="flex-1 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">

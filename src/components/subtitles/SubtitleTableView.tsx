@@ -1,17 +1,37 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { SubtitleEntry } from '../../types';
-import { ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
+import { useTranslation } from '../../i18n';
+import {
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  Play,
+  CheckSquare,
+  Square,
+  MinusSquare,
+  Copy,
+  Edit3,
+  ClipboardPaste,
+  Eraser,
+} from 'lucide-react';
+import { writeTextToClipboard } from '../../utils/clipboard';
 
 interface SubtitleTableViewProps {
   entries: SubtitleEntry[];
   selectedIndices: number[];
   activeTranslatingIndices: number[];
   onSelectIndex: (index: number, isMulti: boolean, isRange: boolean) => void;
+  onClearSelection: () => void;
+  onSelectAll: () => void;
   onEditCell: (index: number, field: 'original' | 'translated', value: string) => void;
   onShiftTranslationsUp: (indices: number[]) => void;
   onShiftTranslationsDown: (indices: number[]) => void;
   onDeleteTranslations: (indices: number[]) => void;
   onDeleteEntries: (indices: number[]) => void;
+  onTranslateSelected?: (indices: number[]) => void;
+  onManualInputSelected?: (indices: number[]) => void;
+  onBulkPasteFromIndex?: (index: number) => void;
+  onClearAllTranslations?: () => void;
 }
 
 export const SubtitleTableView = ({
@@ -19,12 +39,20 @@ export const SubtitleTableView = ({
   selectedIndices,
   activeTranslatingIndices,
   onSelectIndex,
+  onClearSelection,
+  onSelectAll,
   onEditCell,
   onShiftTranslationsUp,
   onShiftTranslationsDown,
   onDeleteTranslations,
   onDeleteEntries,
+  onTranslateSelected,
+  onManualInputSelected,
+  onBulkPasteFromIndex,
+  onClearAllTranslations,
 }: SubtitleTableViewProps) => {
+  const { t } = useTranslation();
+
   const [editingCell, setEditingCell] = useState<{
     index: number;
     field: 'original' | 'translated';
@@ -35,8 +63,9 @@ export const SubtitleTableView = ({
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
-    index: number;
-    field: 'original' | 'translated';
+    target: 'row' | 'table';
+    index?: number;
+    field?: 'original' | 'translated';
   } | null>(null);
 
   const editInputRef = useRef<HTMLInputElement>(null);
@@ -48,7 +77,7 @@ export const SubtitleTableView = ({
     }
   }, [editingCell]);
 
-  // Close context menu on outside click
+  // Close context menu on outside click or escape
   useEffect(() => {
     const handleWindowClick = () => setContextMenu(null);
     window.addEventListener('click', handleWindowClick);
@@ -76,44 +105,155 @@ export const SubtitleTableView = ({
     setEditingCell(null);
   };
 
-  const handleContextMenu = (index: number, field: 'original' | 'translated', e: React.MouseEvent) => {
+  const openContextMenu = useCallback(
+    (
+      clientX: number,
+      clientY: number,
+      target: 'row' | 'table',
+      index?: number,
+      field?: 'original' | 'translated'
+    ) => {
+      const zoom =
+        (typeof document !== 'undefined'
+          ? parseFloat(
+              document.documentElement.style.zoom ||
+                window.getComputedStyle(document.documentElement).zoom
+            )
+          : 1) || 1;
+      const menuWidth = 280;
+      const menuHeight = target === 'row' ? 440 : 180;
+      const clickX = clientX / zoom;
+      const clickY = clientY / zoom;
+      const windowW = window.innerWidth / zoom;
+      const windowH = window.innerHeight / zoom;
+
+      const x =
+        clickX + menuWidth > windowW
+          ? Math.max(10, windowW - menuWidth - 10)
+          : clickX;
+      const y =
+        clickY + menuHeight > windowH
+          ? Math.max(10, windowH - menuHeight - 10)
+          : clickY;
+
+      setContextMenu({ x, y, target, index, field });
+    },
+    []
+  );
+
+  const handleRowContextMenu = (
+    index: number,
+    field: 'original' | 'translated' | undefined,
+    e: React.MouseEvent
+  ) => {
     e.preventDefault();
+    e.stopPropagation();
+
+    // If right-clicked row is not in current selection, select it
     if (!selectedIndices.includes(index)) {
       onSelectIndex(index, false, false);
     }
-    const zoom =
-      (typeof document !== 'undefined'
-        ? parseFloat(document.documentElement.style.zoom || window.getComputedStyle(document.documentElement).zoom)
-        : 1) || 1;
-    const maxX = (window.innerWidth / zoom) - 270;
-    const maxY = (window.innerHeight / zoom) - 200;
-    const clickX = e.clientX / zoom;
-    const clickY = e.clientY / zoom;
 
-    setContextMenu({
-      x: Math.max(10, Math.min(clickX, maxX)),
-      y: Math.max(10, Math.min(clickY, maxY)),
-      index,
-      field,
-    });
+    openContextMenu(e.clientX, e.clientY, 'row', index, field);
+  };
+
+  const handleTableContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    openContextMenu(e.clientX, e.clientY, 'table');
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (editingCell) return;
+    if (editingCell) {
+      if (e.key === 'Escape') {
+        cancelEdit();
+      }
+      return;
+    }
+
+    // Escape clears selection
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClearSelection();
+      return;
+    }
+
+    // Ctrl+A / Cmd+A selects all
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      onSelectAll();
+      return;
+    }
+
+    // Delete clears translations; Shift+Delete deletes entries completely
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      if (selectedIndices.length > 0) {
+        if (e.shiftKey) {
+          onDeleteEntries(selectedIndices);
+        } else {
+          onDeleteTranslations(selectedIndices);
+        }
+      }
+      return;
+    }
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const current = selectedIndices.length > 0 ? selectedIndices[selectedIndices.length - 1] : 0;
+      const current =
+        selectedIndices.length > 0
+          ? selectedIndices[selectedIndices.length - 1]
+          : 0;
       if (current < entries.length) {
         onSelectIndex(current + 1, false, false);
       }
-    } else if (e.key === 'ArrowUp') {
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
       e.preventDefault();
       const current = selectedIndices.length > 0 ? selectedIndices[0] : 1;
       if (current > 1) {
         onSelectIndex(current - 1, false, false);
       }
-    } else if (e.key === 'Enter') {
+      return;
+    }
+
+    if (e.key === 'PageDown') {
+      e.preventDefault();
+      const current =
+        selectedIndices.length > 0
+          ? selectedIndices[selectedIndices.length - 1]
+          : 0;
+      const target = Math.min(entries.length, current + 10);
+      onSelectIndex(target, false, false);
+      return;
+    }
+
+    if (e.key === 'PageUp') {
+      e.preventDefault();
+      const current = selectedIndices.length > 0 ? selectedIndices[0] : 1;
+      const target = Math.max(1, current - 10);
+      onSelectIndex(target, false, false);
+      return;
+    }
+
+    if (e.key === 'Home') {
+      e.preventDefault();
+      if (entries.length > 0) {
+        onSelectIndex(1, false, false);
+      }
+      return;
+    }
+
+    if (e.key === 'End') {
+      e.preventDefault();
+      if (entries.length > 0) {
+        onSelectIndex(entries.length, false, false);
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
       e.preventDefault();
       if (selectedIndices.length > 0) {
         const idx = selectedIndices[0];
@@ -122,8 +262,23 @@ export const SubtitleTableView = ({
           startEditing(idx, 'translated', entry.translated_text);
         }
       }
+      return;
     }
   };
+
+  const allSelected = entries.length > 0 && selectedIndices.length === entries.length;
+  const someSelected = selectedIndices.length > 0 && !allSelected;
+
+  const effectiveIndices =
+    selectedIndices.length > 0
+      ? selectedIndices
+      : contextMenu?.index
+      ? [contextMenu.index]
+      : [];
+  const selectedEntries = entries.filter((e) => effectiveIndices.includes(e.index));
+  const canShiftUp = effectiveIndices.length > 0 && Math.min(...effectiveIndices) > 1;
+  const canShiftDown =
+    effectiveIndices.length > 0 && Math.max(...effectiveIndices) < entries.length;
 
   return (
     <div
@@ -132,15 +287,53 @@ export const SubtitleTableView = ({
       className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col focus:outline-none focus:border-[var(--accent)] shadow-sm"
     >
       {/* Table Header (Agent Monitor Style) */}
-      <div className="grid grid-cols-[54px_180px_1fr_1fr] bg-[var(--panel)] text-[11px] font-semibold text-[var(--fg-dim)] uppercase tracking-wider py-1.5 px-2.5 border-b border-[var(--border)] select-none">
-        <div className="text-center">#</div>
-        <div>Czas (Start &rarr; Koniec)</div>
-        <div>Tekst Oryginalny</div>
-        <div>Tekst Przetłumaczony</div>
+      <div className="grid grid-cols-[54px_180px_1fr_1fr] bg-[var(--panel)] text-[11px] font-semibold text-[var(--fg-dim)] uppercase tracking-wider py-1.5 px-2.5 border-b border-[var(--border)] select-none items-center">
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (allSelected || selectedIndices.length > 0) {
+                onClearSelection();
+              } else {
+                onSelectAll();
+              }
+            }}
+            className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition cursor-pointer flex items-center justify-center"
+            title={
+              allSelected
+                ? t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')
+                : t('subtitles.selectAll', 'Zaznacz wszystko (Ctrl+A)')
+            }
+          >
+            {allSelected ? (
+              <CheckSquare size={13} className="text-[var(--accent)]" />
+            ) : someSelected ? (
+              <MinusSquare size={13} className="text-[var(--accent)]" />
+            ) : (
+              <Square size={13} />
+            )}
+          </button>
+        </div>
+        <div>{t('subtitles.colStart', 'Czas (Start → Koniec)')}</div>
+        <div>{t('subtitles.colOriginal', 'Tekst Oryginalny')}</div>
+        <div>{t('subtitles.colTranslation', 'Tekst Przetłumaczony')}</div>
       </div>
 
       {/* Table Body */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--border)] font-mono text-xs select-text">
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            onClearSelection();
+          }
+        }}
+        onContextMenu={(e) => {
+          if (e.target === e.currentTarget) {
+            handleTableContextMenu(e);
+          }
+        }}
+        className="flex-1 overflow-y-auto divide-y divide-[var(--border)] font-mono text-xs select-text"
+      >
         {entries.map((entry) => {
           const isSelected = selectedIndices.includes(entry.index);
           const isTranslating = activeTranslatingIndices.includes(entry.index);
@@ -148,11 +341,13 @@ export const SubtitleTableView = ({
           // Row background color based on status (Agent Monitor palette)
           let rowStyle = 'hover:bg-[var(--panel-hover)]';
           if (isSelected) {
-            rowStyle = 'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
+            rowStyle =
+              'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
           } else if (isTranslating) {
             rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
           } else if (entry.is_edited) {
-            rowStyle = 'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
+            rowStyle =
+              'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
           } else if (entry.is_translated) {
             rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
           }
@@ -162,6 +357,7 @@ export const SubtitleTableView = ({
               key={entry.index}
               id={`sub-row-${entry.index}`}
               onClick={(e) => handleRowClick(entry.index, e)}
+              onContextMenu={(e) => handleRowContextMenu(entry.index, undefined, e)}
               className={`grid grid-cols-[54px_180px_1fr_1fr] py-1.5 px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
             >
               {/* Index */}
@@ -176,12 +372,17 @@ export const SubtitleTableView = ({
 
               {/* Original Text */}
               <div
-                onDoubleClick={() => startEditing(entry.index, 'original', entry.original_text)}
-                onContextMenu={(e) => handleContextMenu(entry.index, 'original', e)}
+                onDoubleClick={() =>
+                  startEditing(entry.index, 'original', entry.original_text)
+                }
+                onContextMenu={(e) =>
+                  handleRowContextMenu(entry.index, 'original', e)
+                }
                 className="pr-3 text-[var(--fg)] truncate select-text content-font"
                 title={entry.original_text}
               >
-                {editingCell?.index === entry.index && editingCell?.field === 'original' ? (
+                {editingCell?.index === entry.index &&
+                editingCell?.field === 'original' ? (
                   <input
                     ref={editInputRef}
                     type="text"
@@ -201,12 +402,17 @@ export const SubtitleTableView = ({
 
               {/* Translated Text */}
               <div
-                onDoubleClick={() => startEditing(entry.index, 'translated', entry.translated_text)}
-                onContextMenu={(e) => handleContextMenu(entry.index, 'translated', e)}
+                onDoubleClick={() =>
+                  startEditing(entry.index, 'translated', entry.translated_text)
+                }
+                onContextMenu={(e) =>
+                  handleRowContextMenu(entry.index, 'translated', e)
+                }
                 className="pr-2 truncate select-text content-font"
                 title={entry.translated_text}
               >
-                {editingCell?.index === entry.index && editingCell?.field === 'translated' ? (
+                {editingCell?.index === entry.index &&
+                editingCell?.field === 'translated' ? (
                   <input
                     ref={editInputRef}
                     type="text"
@@ -239,38 +445,73 @@ export const SubtitleTableView = ({
       </div>
 
       {/* Floating Context Menu (Agent Monitor Style) */}
-      {contextMenu && (
+      {contextMenu && contextMenu.target === 'row' && (
         <div
           style={{ top: contextMenu.y, left: contextMenu.x }}
-          className="fixed z-50 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-lg shadow-2xl p-1.5 text-xs flex flex-col gap-1 w-64 select-none animate-in fade-in zoom-in-95"
+          className="fixed z-50 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-lg shadow-2xl p-1.5 text-xs flex flex-col gap-1 w-68 select-none animate-in fade-in zoom-in-95"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-2 py-1 text-[10px] text-[var(--fg-dim)] uppercase font-bold border-b border-[var(--border)]">
-            Akcje dla zaznaczenia ({selectedIndices.length} linii)
+          <div className="px-2 py-1 text-[10px] text-[var(--fg-dim)] uppercase font-bold border-b border-[var(--border)] flex items-center justify-between">
+            <span>
+              {t('subtitles.selectionActions', 'Akcje dla zaznaczenia ({{count}})', {
+                count: effectiveIndices.length,
+              })}
+            </span>
+            <span className="font-mono text-[var(--accent)] text-[10px]">
+              #{effectiveIndices.length > 1 ? `${effectiveIndices[0]}..${effectiveIndices[effectiveIndices.length - 1]}` : effectiveIndices[0]}
+            </span>
           </div>
+
+          {onTranslateSelected && (
+            <button
+              type="button"
+              onClick={() => {
+                onTranslateSelected(effectiveIndices);
+                setContextMenu(null);
+              }}
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            >
+              <Play size={13} color="var(--c-working)" />
+              <span>{t('subtitles.translateSelected', 'Przetłumacz zaznaczone')}</span>
+            </button>
+          )}
 
           <button
             type="button"
+            disabled={!canShiftUp}
             onClick={() => {
-              onShiftTranslationsUp(selectedIndices);
-              setContextMenu(null);
+              if (canShiftUp) {
+                onShiftTranslationsUp(effectiveIndices);
+                setContextMenu(null);
+              }
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition"
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-left transition ${
+              canShiftUp
+                ? 'hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer'
+                : 'opacity-40 cursor-not-allowed text-[var(--fg-dim)]'
+            }`}
           >
             <ArrowUp size={13} color="var(--c-working)" />
-            Przesuń tłumaczenie w górę (Up)
+            <span>{t('subtitles.shiftUp', 'Przesuń tłumaczenie w górę (Up)')}</span>
           </button>
 
           <button
             type="button"
+            disabled={!canShiftDown}
             onClick={() => {
-              onShiftTranslationsDown(selectedIndices);
-              setContextMenu(null);
+              if (canShiftDown) {
+                onShiftTranslationsDown(effectiveIndices);
+                setContextMenu(null);
+              }
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition"
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-left transition ${
+              canShiftDown
+                ? 'hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer'
+                : 'opacity-40 cursor-not-allowed text-[var(--fg-dim)]'
+            }`}
           >
             <ArrowDown size={13} color="var(--c-working)" />
-            Przesuń tłumaczenie w dół (Down)
+            <span>{t('subtitles.shiftDown', 'Przesuń tłumaczenie w dół (Down)')}</span>
           </button>
 
           <div className="border-t border-[var(--border)] my-0.5" />
@@ -278,26 +519,168 @@ export const SubtitleTableView = ({
           <button
             type="button"
             onClick={() => {
-              onDeleteTranslations(selectedIndices);
+              onDeleteTranslations(effectiveIndices);
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-awaiting_permission)] text-left transition"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-awaiting_permission)] text-left transition cursor-pointer"
           >
-            <Trash2 size={13} />
-            Wyczyść tłumaczenia
+            <Eraser size={13} />
+            <span>{t('subtitles.clearTranslations', 'Wyczyść tłumaczenia')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
-              onDeleteEntries(selectedIndices);
+              onDeleteEntries(effectiveIndices);
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition font-semibold"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition font-semibold cursor-pointer"
           >
             <Trash2 size={13} />
-            Usuń zaznaczone napisy (wraz z czasem)
+            <span>{t('subtitles.deleteEntries', 'Usuń zaznaczone napisy całkowicie')}</span>
           </button>
+
+          <div className="border-t border-[var(--border)] my-0.5" />
+
+          {onManualInputSelected && (
+            <button
+              type="button"
+              onClick={() => {
+                onManualInputSelected(effectiveIndices);
+                setContextMenu(null);
+              }}
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            >
+              <Edit3 size={13} color="var(--accent)" />
+              <span>{t('subtitles.manualInputSelected', 'Ręczna korekta / edycja paczki...')}</span>
+            </button>
+          )}
+
+          {onBulkPasteFromIndex && contextMenu.index && (
+            <button
+              type="button"
+              onClick={() => {
+                onBulkPasteFromIndex(contextMenu.index!);
+                setContextMenu(null);
+              }}
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            >
+              <ClipboardPaste size={13} color="var(--accent)" />
+              <span>{t('subtitles.bulkPasteFromHere', 'Wklej masowo od tego wiersza...')}</span>
+            </button>
+          )}
+
+          <div className="border-t border-[var(--border)] my-0.5" />
+
+          <button
+            type="button"
+            onClick={async () => {
+              const textToCopy = selectedEntries
+                .map((e) => e.original_text)
+                .join('\n');
+              await writeTextToClipboard(textToCopy);
+              setContextMenu(null);
+            }}
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+          >
+            <Copy size={13} />
+            <span>{t('subtitles.copyOriginal', 'Kopiuj tekst oryginalny')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const textToCopy = selectedEntries
+                .map((e) => e.translated_text)
+                .filter(Boolean)
+                .join('\n');
+              await writeTextToClipboard(textToCopy);
+              setContextMenu(null);
+            }}
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+          >
+            <Copy size={13} />
+            <span>{t('subtitles.copyTranslation', 'Kopiuj tłumaczenie')}</span>
+          </button>
+
+          <div className="border-t border-[var(--border)] my-0.5" />
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectAll();
+              setContextMenu(null);
+            }}
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+          >
+            <CheckSquare size={13} color="var(--accent)" />
+            <span>{t('subtitles.selectAll', 'Zaznacz wszystko (Ctrl+A)')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClearSelection();
+              setContextMenu(null);
+            }}
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-left transition cursor-pointer"
+          >
+            <Square size={13} />
+            <span>{t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Floating Context Menu for empty table area */}
+      {contextMenu && contextMenu.target === 'table' && (
+        <div
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          className="fixed z-50 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-lg shadow-2xl p-1.5 text-xs flex flex-col gap-1 w-60 select-none animate-in fade-in zoom-in-95"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-2 py-1 text-[10px] text-[var(--fg-dim)] uppercase font-bold border-b border-[var(--border)]">
+            {t('subtitles.title', 'Studio napisów')}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onSelectAll();
+              setContextMenu(null);
+            }}
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+          >
+            <CheckSquare size={13} color="var(--accent)" />
+            <span>{t('subtitles.selectAll', 'Zaznacz wszystko (Ctrl+A)')}</span>
+          </button>
+          {selectedIndices.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onClearSelection();
+                setContextMenu(null);
+              }}
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-left transition cursor-pointer"
+            >
+              <Square size={13} />
+              <span>{t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')}</span>
+            </button>
+          )}
+          {onClearAllTranslations && (
+            <>
+              <div className="border-t border-[var(--border)] my-0.5" />
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAllTranslations();
+                  setContextMenu(null);
+                }}
+                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition cursor-pointer"
+              >
+                <Eraser size={13} />
+                <span>{t('subtitles.clearAllTranslations', 'Wyczyść wszystkie tłumaczenia')}</span>
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
