@@ -17,7 +17,9 @@ import {
   HelpCircle,
   ChevronDown,
   ChevronUp,
+  Square,
 } from 'lucide-react';
+import { BenchmarkTestButton } from './BenchmarkTestButton';
 import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
@@ -303,6 +305,17 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [testingProgressText, setTestingProgressText] = useState<string>('');
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
   const cancelBatchRef = useRef<boolean>(false);
+  const [isStopping, setIsStopping] = useState<boolean>(false);
+
+  const handleStopTest = useCallback(() => {
+    cancelBatchRef.current = true;
+    setIsStopping(true);
+    setTestingProgressText(
+      t('benchmarks.stoppingTest', {
+        defaultValue: 'Zatrzymywanie...',
+      })
+    );
+  }, [t]);
   const [isRunningBatchPixelAudit, setIsRunningBatchPixelAudit] = useState<boolean>(false);
   const [drilldownModal, setDrilldownModal] = useState<{
     mode: 'drilldown' | 'diff';
@@ -884,133 +897,154 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         return options?.onlyMissing ? false : Boolean(existingRecord?.tested);
       }
 
+      if (!isBatchRunning) {
+        cancelBatchRef.current = false;
+        setIsStopping(false);
+      }
       setTestingEngineId(engineId);
       setTestingProgressText(
         `Testowanie tłumacza ${engineId} (0/${samplesToRun.length})...`
       );
 
-      // Zawsze upewnij się, że wtyczki dynamiczne na dysku są załadowane na świeżo przed testem
-      await api.reloadDynamicTranslators().catch(() => []);
+      try {
+        // Zawsze upewnij się, że wtyczki dynamiczne na dysku są załadowane na świeżo przed testem
+        await api.reloadDynamicTranslators().catch(() => []);
 
-      const resBefore = await api.getProcessResourceMetrics().catch(() => null);
-      const tRunStart = performance.now();
+        const resBefore = await api.getProcessResourceMetrics().catch(() => null);
+        const tRunStart = performance.now();
 
-      const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
-      let newSuccessCount = 0;
-      let lastError: string | null = null;
+        const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
+        let newSuccessCount = 0;
+        let lastError: string | null = null;
 
-      for (let i = 0; i < samplesToRun.length; i++) {
-        if (cancelBatchRef.current) break;
-        const sample = samplesToRun[i];
-        setTestingProgressText(
-          `Testowanie ${engineId}: próbka ${i + 1}/${samplesToRun.length} (${sample.domainLabel})...`
-        );
+        for (let i = 0; i < samplesToRun.length; i++) {
+          if (cancelBatchRef.current) break;
+          const sample = samplesToRun[i];
+          setTestingProgressText(
+            `Testowanie ${engineId}: próbka ${i + 1}/${samplesToRun.length} (${sample.domainLabel})...`
+          );
 
-        const t0 = performance.now();
-        try {
-          const out = await api.translateText(
-            sample.sourceText,
-            sample.sourceLang,
-            sample.targetLang,
+          const t0 = performance.now();
+          try {
+            const out = await api.translateText(
+              sample.sourceText,
+              sample.sourceLang,
+              sample.targetLang,
+              engineId
+            );
+            if (cancelBatchRef.current) break;
+            const durationMs = Math.max(1, Math.round(performance.now() - t0));
+            const cleanOut = (out || '').trim();
+            const stubCheck = detectStubOrEchoTranslation(
+              cleanOut,
+              sample.sourceText,
+              sample.sourceLang,
+              sample.targetLang
+            );
+
+            if (stubCheck.isStubOrEcho) {
+              throw new Error(stubCheck.detail || stubCheck.reason || 'Zwrócono nieprzetłumaczony lub pusty tekst');
+            }
+
+            newSamples[sample.rawSampleKey] = {
+              success: true,
+              translatedText: cleanOut,
+              durationMs,
+            };
+            newSuccessCount++;
+          } catch (err) {
+            const durationMs = Math.max(1, Math.round(performance.now() - t0));
+            const msg = err instanceof Error ? err.message : String(err);
+            lastError = msg;
+            newSamples[sample.rawSampleKey] = {
+              success: false,
+              translatedText: '',
+              durationMs,
+              error: msg,
+            };
+            // If first 2 samples fail with connection/auth error, stop early to save time
+            if (i === 1 && newSuccessCount === 0) {
+              break;
+            }
+          }
+        }
+
+        const wasCancelled = cancelBatchRef.current;
+        const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
+        const tested = merged.successCount > 0;
+        saveUserMeasuredTranslatorEngine({
+          id: engineId,
+          tested,
+          testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
+          testedAt: new Date().toISOString(),
+          successCount: merged.successCount,
+          totalSamples: TRANSLATION_BENCHMARK_CORPUS.length,
+          avgLatencyMs: merged.avgLatencyMs,
+          p95LatencyMs: merged.p95LatencyMs,
+          burstStressReport: existingRecord?.burstStressReport,
+          errorReason: tested ? null : lastError,
+          samples: merged.samples,
+        });
+
+        const resAfter = await api.getProcessResourceMetrics().catch(() => null);
+        if (resBefore && resAfter) {
+          const delta = evaluateProcessResourceDelta(
+            resBefore,
+            resAfter,
+            Math.max(1, Math.round(performance.now() - tRunStart)),
             engineId
           );
-          const durationMs = Math.max(1, Math.round(performance.now() - t0));
-          const cleanOut = (out || '').trim();
-          const stubCheck = detectStubOrEchoTranslation(
-            cleanOut,
-            sample.sourceText,
-            sample.sourceLang,
-            sample.targetLang
-          );
+          saveUserResourceTelemetry(delta);
+          setResourceDelta(delta);
+        }
 
-          if (stubCheck.isStubOrEcho) {
-            throw new Error(stubCheck.detail || stubCheck.reason || 'Zwrócono nieprzetłumaczony lub pusty tekst');
-          }
+        setCatalogRevision((r) => r + 1);
+        setLiveSummary(runLocalBenchmarkSuite(engineId));
+        syncEmpiricalStoreToSettings();
 
-          newSamples[sample.rawSampleKey] = {
-            success: true,
-            translatedText: cleanOut,
-            durationMs,
-          };
-          newSuccessCount++;
-        } catch (err) {
-          const durationMs = Math.max(1, Math.round(performance.now() - t0));
-          const msg = err instanceof Error ? err.message : String(err);
-          lastError = msg;
-          newSamples[sample.rawSampleKey] = {
-            success: false,
-            translatedText: '',
-            durationMs,
-            error: msg,
-          };
-          // If first 2 samples fail with connection/auth error, stop early to save time
-          if (i === 1 && newSuccessCount === 0) {
-            break;
+        if (!silentToast) {
+          if (wasCancelled) {
+            onShowToast?.(
+              t('benchmarks.testCancelled', {
+                engine: engineId,
+                defaultValue: `Zatrzymano testowanie silnika ${engineId}.`,
+              }),
+              'info'
+            );
+          } else if (tested && newSuccessCount > 0) {
+            soundEffects.playSuccessChime();
+            onShowToast?.(
+              `Przetestowano ${engineId}: ${merged.successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${merged.avgLatencyMs} ms)`,
+              'success'
+            );
+            if (!comparedTranslatorIds.includes(engineId)) {
+              setComparedTranslatorIds((prev) => [...prev.slice(-3), engineId]);
+            }
+          } else {
+            soundEffects.playErrorTone();
+            const needsCfg = isBenchmarkConfigError(lastError);
+            const cleanErr = lastError?.trim() || '';
+            const previewErr =
+              cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
+            onShowToast?.(
+              needsCfg
+                ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${previewErr}`
+                : `Test ${engineId} nie powiódł się na tym PC: ${previewErr || 'błąd połączenia'}`,
+              'error'
+            );
           }
         }
-      }
-
-      const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
-      const tested = merged.successCount > 0;
-      saveUserMeasuredTranslatorEngine({
-        id: engineId,
-        tested,
-        testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
-        testedAt: new Date().toISOString(),
-        successCount: merged.successCount,
-        totalSamples: TRANSLATION_BENCHMARK_CORPUS.length,
-        avgLatencyMs: merged.avgLatencyMs,
-        p95LatencyMs: merged.p95LatencyMs,
-        burstStressReport: existingRecord?.burstStressReport,
-        errorReason: tested ? null : lastError,
-        samples: merged.samples,
-      });
-
-      const resAfter = await api.getProcessResourceMetrics().catch(() => null);
-      if (resBefore && resAfter) {
-        const delta = evaluateProcessResourceDelta(
-          resBefore,
-          resAfter,
-          Math.max(1, Math.round(performance.now() - tRunStart)),
-          engineId
-        );
-        saveUserResourceTelemetry(delta);
-        setResourceDelta(delta);
-      }
-
-      setCatalogRevision((r) => r + 1);
-      setLiveSummary(runLocalBenchmarkSuite(engineId));
-      syncEmpiricalStoreToSettings();
-      setTestingEngineId(null);
-      setTestingProgressText('');
-
-      if (!silentToast) {
-        if (tested && newSuccessCount > 0) {
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            `Przetestowano ${engineId}: ${merged.successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${merged.avgLatencyMs} ms)`,
-            'success'
-          );
-          if (!comparedTranslatorIds.includes(engineId)) {
-            setComparedTranslatorIds((prev) => [...prev.slice(-3), engineId]);
-          }
-        } else {
-          soundEffects.playErrorTone();
-          const needsCfg = isBenchmarkConfigError(lastError);
-          const cleanErr = lastError?.trim() || '';
-          const previewErr =
-            cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
-          onShowToast?.(
-            needsCfg
-              ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${previewErr}`
-              : `Test ${engineId} nie powiódł się na tym PC: ${previewErr || 'błąd połączenia'}`,
-            'error'
-          );
+        return options?.onlyMissing ? newSuccessCount > 0 : tested;
+      } finally {
+        if (!isBatchRunning) {
+          cancelBatchRef.current = false;
+          setIsStopping(false);
         }
+        setTestingEngineId(null);
+        setTestingProgressText('');
       }
-      return options?.onlyMissing ? newSuccessCount > 0 : tested;
     },
-    [comparedTranslatorIds, onShowToast, syncEmpiricalStoreToSettings]
+    [comparedTranslatorIds, isBatchRunning, onShowToast, syncEmpiricalStoreToSettings, t]
   );
 
   const getActiveExecutionProfile = useCallback(
@@ -1110,8 +1144,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         return false;
       }
 
+      if (!isBatchRunning) {
+        cancelBatchRef.current = false;
+        setIsStopping(false);
+      }
       setTestingEngineId(engineId);
-      // Zawsze upewnij się, że wtyczki dynamiczne OCR na dysku są załadowane na świeżo przed testem
+      try {
+        // Zawsze upewnij się, że wtyczki dynamiczne OCR na dysku są załadowane na świeżo przed testem
       await api.reloadDynamicOcrEngines().catch(() => []);
       const resBefore = await api.getProcessResourceMetrics().catch(() => null);
       const tRunStart = performance.now();
@@ -1218,6 +1257,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         const t0 = performance.now();
         try {
           const structured = await api.ocrImageStructured(base64Png, ocrLang, engineId);
+          if (cancelBatchRef.current) break;
           const durationMs = Math.max(1, Math.round(performance.now() - t0));
 
           const rawLines = Array.isArray(structured.lines) ? structured.lines : [];
@@ -1332,45 +1372,62 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         setResourceDelta(delta);
       }
 
-      setCatalogRevision((r) => r + 1);
-      setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
-      syncEmpiricalStoreToSettings();
-      setTestingEngineId(null);
-      setTestingProgressText('');
+        const wasCancelled = cancelBatchRef.current;
+        setCatalogRevision((r) => r + 1);
+        setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
+        syncEmpiricalStoreToSettings();
 
-      if (!silentToast) {
-        if (tested && newSuccessCount > 0) {
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length} scen zmierzonych (Warm P50: ${warmP50Ms ?? avgLatencyMs} ms)`,
-            'success'
-          );
-          if (!comparedOcrIds.includes(engineId)) {
-            setComparedOcrIds((prev) => [...prev.slice(-3), engineId]);
+        if (!silentToast) {
+          if (wasCancelled) {
+            onShowToast?.(
+              t('benchmarks.testCancelled', {
+                engine: engineId,
+                defaultValue: `Zatrzymano testowanie silnika ${engineId}.`,
+              }),
+              'info'
+            );
+          } else if (tested && newSuccessCount > 0) {
+            soundEffects.playSuccessChime();
+            onShowToast?.(
+              `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length} scen zmierzonych (Warm P50: ${warmP50Ms ?? avgLatencyMs} ms)`,
+              'success'
+            );
+            if (!comparedOcrIds.includes(engineId)) {
+              setComparedOcrIds((prev) => [...prev.slice(-3), engineId]);
+            }
+          } else {
+            soundEffects.playErrorTone();
+            const needsCfg = isBenchmarkConfigError(lastError);
+            const cleanErr = lastError?.trim() || '';
+            const previewErr =
+              cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
+            onShowToast?.(
+              needsCfg
+                ? `Silnik OCR ${engineId} wymaga konfiguracji: ${previewErr}`
+                : `Test OCR ${engineId} nie powiódł się na tym PC: ${previewErr || 'brak wyniku'}`,
+              'error'
+            );
           }
-        } else {
-          soundEffects.playErrorTone();
-          const needsCfg = isBenchmarkConfigError(lastError);
-          const cleanErr = lastError?.trim() || '';
-          const previewErr =
-            cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
-          onShowToast?.(
-            needsCfg
-              ? `Silnik OCR ${engineId} wymaga konfiguracji: ${previewErr}`
-              : `Test OCR ${engineId} nie powiódł się na tym PC: ${previewErr || 'brak wyniku'}`,
-            'error'
-          );
         }
+        return options?.onlyMissing ? newSuccessCount > 0 : tested;
+      } finally {
+        if (!isBatchRunning) {
+          cancelBatchRef.current = false;
+          setIsStopping(false);
+        }
+        setTestingEngineId(null);
+        setTestingProgressText('');
       }
-      return options?.onlyMissing ? newSuccessCount > 0 : tested;
     },
     [
       comparedOcrIds,
       getActiveExecutionProfile,
       inspectorTranslatorId,
+      isBatchRunning,
       onShowToast,
       realismLevel,
       syncEmpiricalStoreToSettings,
+      t,
     ]
   );
 
@@ -3424,6 +3481,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const handleCancelBatch = useCallback(() => {
     cancelBatchRef.current = true;
+    setIsStopping(true);
     setTestingProgressText(
       t('benchmarks.stoppingBatch', {
         defaultValue: 'Zatrzymywanie po bieżącym kroku...',
@@ -3564,6 +3622,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       } finally {
         cancelBatchRef.current = false;
         setIsBatchRunning(false);
+        setIsStopping(false);
         setTestingEngineId(null);
         setTestingProgressText('');
       }
@@ -3623,6 +3682,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     } finally {
       cancelBatchRef.current = false;
       setIsBatchRunning(false);
+      setIsStopping(false);
       setTestingEngineId(null);
       setTestingProgressText('');
     }
@@ -3993,14 +4053,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
                 {t('benchmarks.goToSettings', { defaultValue: 'Ustawienia' })}
               </button>
             )}
-            <button
-              type="button"
-              disabled={Boolean(testingEngineId) || isBatchRunning}
-              onClick={onTest}
-              className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10px] font-bold transition-colors cursor-pointer shrink-0"
-            >
-              {testingEngineId === engine.id ? 'Testowanie...' : testBtnLabel}
-            </button>
+            <BenchmarkTestButton
+              engineId={engine.id}
+              testingEngineId={testingEngineId}
+              isStopping={isStopping}
+              isBatchRunning={isBatchRunning}
+              testActionLabel={testBtnLabel}
+              onTest={onTest}
+              onStopTest={handleStopTest}
+              size="sm"
+              className="shrink-0"
+              data-testid={`test-pending-${engine.id}`}
+            />
           </div>
         </div>
 
@@ -4393,12 +4457,33 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       {testingProgressText && (
         <div className="bg-[var(--accent)]/15 border border-[var(--accent)] rounded-xl p-3 flex items-center justify-between gap-3 animate-pulse">
           <div className="flex items-center gap-2.5 text-[12.5px] font-bold text-[var(--fg-heading)]">
-            <RefreshCw size={16} className="animate-spin text-[var(--accent)]" />
+            <RefreshCw size={16} className="animate-spin text-[var(--accent)] shrink-0" />
             <span>{testingProgressText}</span>
           </div>
-          <span className="text-[11px] font-mono text-[var(--accent)]">
-            Wykonywanie prawdziwego pomiaru...
-          </span>
+          <div className="flex items-center gap-2">
+            {(Boolean(testingEngineId) || isBatchRunning) && (
+              <button
+                type="button"
+                data-testid="stop-active-test-banner-btn"
+                onClick={handleStopTest}
+                disabled={isStopping}
+                className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 border border-red-500 text-white font-bold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                title={t('benchmarks.clickToStop', {
+                  defaultValue: 'Kliknij, aby zatrzymać testowanie tego silnika',
+                })}
+              >
+                <Square size={10} className="fill-current" />
+                <span>
+                  {isStopping
+                    ? t('benchmarks.stoppingTest', { defaultValue: 'Zatrzymywanie...' })
+                    : t('benchmarks.stopTestBtn', { defaultValue: 'Zatrzymaj' })}
+                </span>
+              </button>
+            )}
+            <span className="text-[11px] font-mono text-[var(--accent)]">
+              Wykonywanie prawdziwego pomiaru...
+            </span>
+          </div>
         </div>
       )}
 
@@ -4411,6 +4496,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onRunTrueE2ePipelineFromAdvisor={handleRunTrueE2ePipelineFromAdvisor}
           testingEngineId={testingEngineId}
           isBatchRunning={isBatchRunning}
+          onStopTest={handleStopTest}
+          isStopping={isStopping}
           includeSimulated={includeSimulated}
           onToggleIncludeSimulated={setIncludeSimulated}
           onApplyCombo={handleApplyCombo}
@@ -4474,6 +4561,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           filteredTranslatorList={filteredTranslatorList}
           testingEngineId={testingEngineId}
           isBatchRunning={isBatchRunning}
+          onStopTest={handleStopTest}
+          isStopping={isStopping}
           onTestSingleOcr={handleTestSingleOcr}
           onTestSingleTranslator={handleTestSingleTranslator}
           getLiveOcrConsistency={getLiveOcrConsistency}

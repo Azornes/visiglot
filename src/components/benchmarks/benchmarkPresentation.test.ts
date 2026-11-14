@@ -12,6 +12,7 @@ import {
   resolveCanonicalActiveTranslatorId,
   resolveDefaultComparedIds,
   splitEnginesByTested,
+  resolveBenchmarkButtonState,
 } from './benchmarkPresentation.ts';
 
 test('resolveDefaultComparedIds backfills up to 3 tested engines when default selection has 0 or 1 match', () => {
@@ -189,5 +190,55 @@ test('mergeTranslatorSampleMaps preserves earlier successful samples and compute
   assert.equal(merged.samples.k2.translatedText, 'B'); // filled
   assert.equal(merged.avgLatencyMs, 200);
   assert.equal(merged.p95LatencyMs, 300);
+});
+
+test('resolveBenchmarkButtonState switches between idle, testing, hover_stop, stopping and other_disabled', () => {
+  // 1. Idle when nothing is running
+  assert.equal(
+    resolveBenchmarkButtonState('GrokWeb', null, false, false, false),
+    'idle'
+  );
+
+  // 2. Testing when this engine is active and not hovered
+  assert.equal(
+    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, false, false),
+    'testing'
+  );
+
+  // 3. Hover_stop when this engine is active and mouse hovers over it
+  assert.equal(
+    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, false, true),
+    'hover_stop'
+  );
+
+  // 4. Stopping when user clicked stop and cancellation is pending
+  assert.equal(
+    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', true, false, true),
+    'stopping'
+  );
+  assert.equal(
+    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', true, false, false),
+    'stopping'
+  );
+
+  // 5. Other engine disabled while GrokWeb is testing
+  assert.equal(
+    resolveBenchmarkButtonState('DeepL', 'GrokWeb', false, false, false),
+    'other_disabled'
+  );
+  assert.equal(
+    resolveBenchmarkButtonState('DeepL', 'GrokWeb', false, false, true),
+    'other_disabled'
+  );
+
+  // 6. Batch running disables non-active engines but allows active engine to hover_stop
+  assert.equal(
+    resolveBenchmarkButtonState('DeepL', 'GrokWeb', false, true, false),
+    'other_disabled'
+  );
+  assert.equal(
+    resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, true, true),
+    'hover_stop'
+  );
 });
 

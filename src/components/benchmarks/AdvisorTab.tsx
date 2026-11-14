@@ -50,6 +50,7 @@ import {
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
 } from './benchmarkPresentation';
+import { BenchmarkTestButton } from './BenchmarkTestButton';
 
 export interface AdvisorTabProps {
   settings: AppSettings;
@@ -67,6 +68,8 @@ export interface AdvisorTabProps {
   onRunTrueE2ePipelineFromAdvisor?: (ocrId: string, translatorId: string) => void;
   testingEngineId: string | null;
   isBatchRunning: boolean;
+  onStopTest?: () => void;
+  isStopping?: boolean;
   includeSimulated?: boolean;
   onToggleIncludeSimulated?: (val: boolean) => void;
   onApplyCombo: (ocrId: string, translatorId: string) => void;
@@ -190,6 +193,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   onRunTrueE2ePipelineFromAdvisor,
   testingEngineId,
   isBatchRunning,
+  onStopTest = () => {},
+  isStopping = false,
   includeSimulated = false,
   onToggleIncludeSimulated,
   onApplyCombo,
@@ -1529,18 +1534,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={Boolean(testingEngineId) || isBatchRunning}
-                  onClick={() => onTestSingleTranslator(dict.id)}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold text-[var(--fg-heading)] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                >
-                  {testingEngineId === dict.id
-                    ? 'Testowanie...'
-                    : dict.tested
-                      ? 'Odśwież'
-                      : 'Testuj słownik'}
-                </button>
+                <BenchmarkTestButton
+                  engineId={dict.id}
+                  testingEngineId={testingEngineId}
+                  isStopping={isStopping}
+                  isBatchRunning={isBatchRunning}
+                  testActionLabel={dict.tested ? 'Odśwież' : 'Testuj słownik'}
+                  onTest={() => onTestSingleTranslator(dict.id)}
+                  onStopTest={onStopTest}
+                  size="sm"
+                  className="shrink-0"
+                  data-testid={`test-dict-${dict.id}`}
+                />
               </div>
             ))}
           </div>

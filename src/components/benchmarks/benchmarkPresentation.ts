@@ -445,3 +445,37 @@ export function mergeTranslatorSampleMaps(
   return { samples: merged, successCount, avgLatencyMs, p95LatencyMs };
 }
 
+export type BenchmarkButtonVisualState =
+  | 'idle'
+  | 'other_disabled'
+  | 'testing'
+  | 'hover_stop'
+  | 'stopping';
+
+/**
+ * Pure state resolver for benchmark action buttons.
+ * Guarantees that only the active engine shows testing or hover-to-stop states,
+ * while other engine buttons remain safely disabled.
+ */
+export function resolveBenchmarkButtonState(
+  engineId: string,
+  testingEngineId: string | null,
+  isStopping: boolean,
+  isBatchRunning: boolean,
+  isHovered: boolean
+): BenchmarkButtonVisualState {
+  const isCurrentTesting = testingEngineId === engineId;
+  const isOtherTesting =
+    (Boolean(testingEngineId) && !isCurrentTesting) ||
+    (Boolean(isBatchRunning) && !isCurrentTesting);
+
+  if (isCurrentTesting) {
+    if (isStopping) return 'stopping';
+    if (isHovered) return 'hover_stop';
+    return 'testing';
+  }
+  if (isOtherTesting) return 'other_disabled';
+  return 'idle';
+}
+
+
