@@ -155,7 +155,7 @@
     "warmP95Ms": null
   },
   "capture2text": {
-    "avgLatencyMs": 893,
+    "avgLatencyMs": 950,
     "coldStartMs": 1127,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -164,7 +164,7 @@
       "langMode": "scene-aware (auto/eng)"
     },
     "id": "capture2text",
-    "p95LatencyMs": 1810,
+    "p95LatencyMs": 1803,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -203,6 +203,12 @@
         "recognizedText": "\"\"3.\n00°\n[ASL]",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 1039,
+        "lines": [],
+        "recognizedText": "Banalme Bbll'lOJlHeHO: Kmou or Llnragenn\n'lpoppnxmm rpy . 36eperm nporpec\n2':qu «my arm :5\"? aw.",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 686,
         "lines": [],
@@ -219,6 +225,12 @@
         "durationMs": 943,
         "lines": [],
         "recognizedText": "{Search plugins & models.. 1 Filter: All Categories ‘\n.g 1 ‘._ J\nHardware Acceleration (CU DA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 1106,
+        "lines": [],
+        "recognizedText": "Zazélé 99a; ja'z'I: Sciezka Préinoéci\nWspélrzedne irédla bledu: zwieksz gloénoéé dz'wieku\ni przywréé domyélna wielkoéé czcionki.\nGrBBere SchriftgriiBe: SchlieBen 8t Ubemehmen\nParamétres avancés: créer une sauvegarde compléte",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -257,6 +269,18 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nPhysical Damage: 1,240 - 1.680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star. its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 1803,
+        "lines": [],
+        "recognizedText": "r' N\nCHRONOMANCER WET\nK J\nr' N\nK«144.596 Cooldovm Reduction J\nr' N\n3280 Hana Regen I 55 J\nr' N\nKl-\"rsslAlJ'jtomrnpareequippedringstats j",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 935,
+        "lines": [],
+        "recognizedText": "[SQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 155 (Grid C4)\nHold [V] for Push-to-Talk . 32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 839,
         "lines": [],
@@ -289,9 +313,9 @@
       "stabilityScore": 0,
       "textFlickerPct": 0
     },
-    "successCount": 19,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T22:14:08.845Z",
+    "testedAt": "2026-11-14T03:09:20.328Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -301,10 +325,14 @@
       714,
       964,
       704,
-      570
+      570,
+      1803,
+      935,
+      1106,
+      1039
     ],
-    "warmP50Ms": 704,
-    "warmP95Ms": 964
+    "warmP50Ms": 884,
+    "warmP95Ms": 1803
   },
   "google_free": {
     "avgLatencyMs": 1117,
@@ -1472,6 +1500,13 @@
         ],
         "recognizedText": "KRA-KOOM!!\nCRITICAL SLASH!\nCOUNTER WINDOW ACTIVE - PARRY NOW",
         "success": true
+      },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 30,
+        "error": "Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!\n    at recognize (provider.js:167:17)\n",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
       },
       "scene_arpg_loot_drops": {
         "durationMs": 1198,
@@ -2725,6 +2760,13 @@
         ],
         "recognizedText": "Search plugins & models..\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA/ DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
         "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 17,
+        "error": "Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!\n    at recognize (provider.js:167:17)\n",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
       },
       "scene_fps_tactical_hud": {
         "durationMs": 1267,
@@ -5167,6 +5209,20 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword ⚫ Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 30,
+        "error": "Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!\n    at recognize (provider.js:167:17)\n",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 35,
+        "error": "Błąd wykonania skryptu OCR: Error: Brak ważnego tokenu reCAPTCHA dla Google Free Vision.\nKliknij ikonę tarczy w Visiglot, aby otworzyć okno weryfikacji i rozwiązać reCAPTCHA!\n    at recognize (provider.js:167:17)\n",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
       "scene_table_patch_notes": {
         "durationMs": 1062,
         "lines": [
@@ -6508,7 +6564,7 @@
     },
     "successCount": 19,
     "tested": true,
-    "testedAt": "2026-11-13T23:02:48.298Z",
+    "testedAt": "2026-11-14T03:10:39.465Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -12920,7 +12976,7 @@
     "warmP95Ms": null
   },
   "mirage_ocr": {
-    "avgLatencyMs": 2223,
+    "avgLatencyMs": 2227,
     "coldStartMs": 1555,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -12929,7 +12985,7 @@
       "langMode": "scene-aware (auto/eng)"
     },
     "id": "mirage_ocr",
-    "p95LatencyMs": 3766,
+    "p95LatencyMs": 3517,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -13576,6 +13632,128 @@
         "recognizedText": "KRAK0OOMIK\nCATEALSUSN CRITICA\nSLASHI\nCOUNTER WINDOW ACTIVEPARRY NOw! PARRY NOw",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 2085,
+        "lines": [
+          {
+            "bg_color": "#2a1b10",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 333,
+              "x": 81,
+              "y": 50
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 411,
+              "x": 0,
+              "y": 35
+            },
+            "text": "3agaHMe BbiNoAHeHO: KAOy OT LTagen",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 19,
+              "w": 327,
+              "x": 84,
+              "y": 53
+            },
+            "width": 327,
+            "words": [
+              {
+                "height": 19,
+                "text": "3agaHMe BbiNoAHeHO: KAOy OT LTagen",
+                "width": 327,
+                "x": 84,
+                "y": 53
+              }
+            ],
+            "x": 84,
+            "y": 53
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 445,
+              "x": 69,
+              "y": 142
+            },
+            "safe_bounds": {
+              "h": 139,
+              "w": 447,
+              "x": 70,
+              "y": 103
+            },
+            "text": "NpopOBXVTH rpy - 36eperTH nporpec NpogOaVITn rpy - 36epermn nporpec",
+            "text_color": "#e0f2fe",
+            "tight_bounds": {
+              "h": 21,
+              "w": 439,
+              "x": 72,
+              "y": 145
+            },
+            "width": 439,
+            "words": [
+              {
+                "height": 20,
+                "text": "NpopOBXVTH rpy - 36eperTH nporpec",
+                "width": 439,
+                "x": 72,
+                "y": 147
+              },
+              {
+                "height": 21,
+                "text": "NpogOaVITn rpy - 36epermn nporpec",
+                "width": 283,
+                "x": 77,
+                "y": 145
+              }
+            ],
+            "x": 72,
+            "y": 145
+          },
+          {
+            "bg_color": "#0f172a",
+            "height": 31,
+            "inpaint_bounds": {
+              "h": 39,
+              "w": 263,
+              "x": 424,
+              "y": 242
+            },
+            "safe_bounds": {
+              "h": 109,
+              "w": 481,
+              "x": 208,
+              "y": 228
+            },
+            "text": "RARll algall aisl :6.UAs dng",
+            "text_color": "#fde68a",
+            "tight_bounds": {
+              "h": 31,
+              "w": 255,
+              "x": 428,
+              "y": 246
+            },
+            "width": 255,
+            "words": [
+              {
+                "height": 31,
+                "text": "RARll algall aisl :6.UAs dng",
+                "width": 255,
+                "x": 428,
+                "y": 246
+              }
+            ],
+            "x": 428,
+            "y": 246
+          }
+        ],
+        "recognizedText": "3agaHMe BbiNoAHeHO: KAOy OT LTagen\nNpopOBXVTH rpy - 36eperTH nporpec NpogOaVITn rpy - 36epermn nporpec\nRARll algall aisl :6.UAs dng",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 1523,
         "lines": [
@@ -13877,6 +14055,193 @@
           }
         ],
         "recognizedText": "earch plugins & models.. Filter: All Categories Export Report\nHardware Acceleration (CUDA/DirectML)\nExecutes neural oCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservingt Replaces only individual glyph pix",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 1900,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 306,
+              "x": 46,
+              "y": 45
+            },
+            "safe_bounds": {
+              "h": 79,
+              "w": 569,
+              "x": 0,
+              "y": 30
+            },
+            "text": "Zazólé geSla jazfi: Sciezka Proznosci",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 22,
+              "w": 300,
+              "x": 49,
+              "y": 48
+            },
+            "width": 300,
+            "words": [
+              {
+                "height": 22,
+                "text": "Zazólé geSla jazfi: Sciezka Proznosci",
+                "width": 300,
+                "x": 49,
+                "y": 48
+              }
+            ],
+            "x": 49,
+            "y": 48
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 16,
+            "inpaint_bounds": {
+              "h": 22,
+              "w": 350,
+              "x": 43,
+              "y": 110
+            },
+            "safe_bounds": {
+              "h": 56,
+              "w": 399.03998,
+              "x": 18.480001,
+              "y": 74
+            },
+            "text": "Wspolrzedne Zrodla bledu: zwieksz glosnosC dzwieku",
+            "text_color": "#c8d2de",
+            "tight_bounds": {
+              "h": 16,
+              "w": 344,
+              "x": 46,
+              "y": 113
+            },
+            "width": 344,
+            "words": [
+              {
+                "height": 16,
+                "text": "Wspolrzedne Zrodla bledu: zwieksz glosnosC dzwieku",
+                "width": 344,
+                "x": 46,
+                "y": 113
+              }
+            ],
+            "x": 46,
+            "y": 113
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 258,
+              "x": 43,
+              "y": 131
+            },
+            "safe_bounds": {
+              "h": 45,
+              "w": 518,
+              "x": 0,
+              "y": 133
+            },
+            "text": "i przywroc domysIna wielkosc czcionki.",
+            "text_color": "#c6d1dd",
+            "tight_bounds": {
+              "h": 20,
+              "w": 252,
+              "x": 46,
+              "y": 134
+            },
+            "width": 252,
+            "words": [
+              {
+                "height": 20,
+                "text": "i przywroc domysIna wielkosc czcionki.",
+                "width": 252,
+                "x": 46,
+                "y": 134
+              }
+            ],
+            "x": 46,
+            "y": 134
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 348,
+              "x": 44,
+              "y": 202
+            },
+            "safe_bounds": {
+              "h": 51.199997,
+              "w": 567,
+              "x": 42,
+              "y": 197.8
+            },
+            "text": "GróBere SchriftgróBe: SchlieBen & Ubernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 20,
+              "w": 342,
+              "x": 47,
+              "y": 205
+            },
+            "width": 342,
+            "words": [
+              {
+                "height": 20,
+                "text": "GróBere SchriftgróBe: SchlieBen & Ubernehmen",
+                "width": 342,
+                "x": 47,
+                "y": 205
+              }
+            ],
+            "x": 47,
+            "y": 205
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 18,
+            "inpaint_bounds": {
+              "h": 24,
+              "w": 342,
+              "x": 40,
+              "y": 286
+            },
+            "safe_bounds": {
+              "h": 49.200012,
+              "w": 599,
+              "x": 0,
+              "y": 281.8
+            },
+            "text": "Paramétres avancés: créer une sauvegarde compléte",
+            "text_color": "#dfe5ed",
+            "tight_bounds": {
+              "h": 18,
+              "w": 336,
+              "x": 43,
+              "y": 289
+            },
+            "width": 336,
+            "words": [
+              {
+                "height": 18,
+                "text": "Paramétres avancés: créer une sauvegarde compléte",
+                "width": 336,
+                "x": 43,
+                "y": 289
+              }
+            ],
+            "x": 43,
+            "y": 289
+          }
+        ],
+        "recognizedText": "Zazólé geSla jazfi: Sciezka Proznosci\nWspolrzedne Zrodla bledu: zwieksz glosnosC dzwieku\ni przywroc domysIna wielkosc czcionki.\nGróBere SchriftgróBe: SchlieBen & Ubernehmen\nParamétres avancés: créer une sauvegarde compléte",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -14552,6 +14917,214 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE VALKYRIE\nMythic Two-Handed Greatsword - Item Level 485 Mythic Two-Handed Greatsword - Iter Level 4\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec) -1,.680 (1\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana\nForged in the dying heart of a neutron star,. its edge hums with the forgotten oaths of",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 2872,
+        "lines": [
+          {
+            "bg_color": "#131929",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 146,
+              "x": 242,
+              "y": 79
+            },
+            "safe_bounds": {
+              "h": 39.199997,
+              "w": 273,
+              "x": 234,
+              "y": 74.8
+            },
+            "text": "CHRONOMANCER SIGNET",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 15,
+              "w": 140,
+              "x": 245,
+              "y": 82
+            },
+            "width": 140,
+            "words": [
+              {
+                "height": 15,
+                "text": "CHRONOMANCER SIGNET",
+                "width": 140,
+                "x": 245,
+                "y": 82
+              }
+            ],
+            "x": 245,
+            "y": 82
+          },
+          {
+            "bg_color": "#161d2d",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 145,
+              "x": 242,
+              "y": 115
+            },
+            "safe_bounds": {
+              "h": 31.199997,
+              "w": 273,
+              "x": 234,
+              "y": 110.8
+            },
+            "text": "+14.5% Cooldown Reduction",
+            "text_color": "#78c9f1",
+            "tight_bounds": {
+              "h": 13,
+              "w": 139,
+              "x": 245,
+              "y": 118
+            },
+            "width": 139,
+            "words": [
+              {
+                "height": 13,
+                "text": "+14.5% Cooldown Reduction",
+                "width": 139,
+                "x": 245,
+                "y": 118
+              }
+            ],
+            "x": 245,
+            "y": 118
+          },
+          {
+            "bg_color": "#181f2f",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 112,
+              "x": 245,
+              "y": 143
+            },
+            "safe_bounds": {
+              "h": 38.199997,
+              "w": 273,
+              "x": 234,
+              "y": 138.8
+            },
+            "text": "+280 Mana Regen /5s",
+            "text_color": "#b3ddf4",
+            "tight_bounds": {
+              "h": 14,
+              "w": 106,
+              "x": 248,
+              "y": 146
+            },
+            "width": 106,
+            "words": [
+              {
+                "height": 14,
+                "text": "+280 Mana Regen /5s",
+                "width": 106,
+                "x": 248,
+                "y": 146
+              }
+            ],
+            "x": 248,
+            "y": 146
+          },
+          {
+            "bg_color": "#19202f",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 182,
+              "x": 247,
+              "y": 178
+            },
+            "safe_bounds": {
+              "h": 44.199997,
+              "w": 192,
+              "x": 234,
+              "y": 173.8
+            },
+            "text": "Press [ALT to compare equipped ring sta",
+            "text_color": "#8d9cb0",
+            "tight_bounds": {
+              "h": 13,
+              "w": 176,
+              "x": 250,
+              "y": 181
+            },
+            "width": 176,
+            "words": [
+              {
+                "height": 13,
+                "text": "Press [ALT to compare equipped ring sta",
+                "width": 176,
+                "x": 250,
+                "y": 181
+              }
+            ],
+            "x": 250,
+            "y": 181
+          }
+        ],
+        "recognizedText": "CHRONOMANCER SIGNET\n+14.5% Cooldown Reduction\n+280 Mana Regen /5s\nPress [ALT to compare equipped ring sta",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 2116,
+        "lines": [
+          {
+            "bg_color": "#243042",
+            "height": 71,
+            "inpaint_bounds": {
+              "h": 89,
+              "w": 227,
+              "x": 24,
+              "y": 255
+            },
+            "safe_bounds": {
+              "h": 198,
+              "w": 225.72,
+              "x": 33,
+              "y": 222
+            },
+            "text": "sQUADJ Sniper spotted on West Ridge! PING Supply Drop arriving in 15s (Grid CA) Hold M for Push-to-Talk -32 ms ping",
+            "text_color": "#a6f2cf",
+            "tight_bounds": {
+              "h": 71,
+              "w": 209,
+              "x": 33,
+              "y": 264
+            },
+            "width": 209,
+            "words": [
+              {
+                "height": 16,
+                "text": "sQUADJ Sniper spotted on West Ridge!",
+                "width": 204,
+                "x": 36,
+                "y": 264
+              },
+              {
+                "height": 18,
+                "text": "PING Supply Drop arriving in 15s (Grid CA)",
+                "width": 206,
+                "x": 36,
+                "y": 290
+              },
+              {
+                "height": 15,
+                "text": "Hold M for Push-to-Talk -32 ms ping",
+                "width": 185,
+                "x": 33,
+                "y": 320
+              }
+            ],
+            "x": 33,
+            "y": 264
+          }
+        ],
+        "recognizedText": "sQUADJ Sniper spotted on West Ridge!\nPING Supply Drop arriving in 15s (Grid CA)\nHold M for Push-to-Talk -32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 1578,
         "lines": [
@@ -15142,9 +15715,9 @@
       "stabilityScore": 34,
       "textFlickerPct": 83.3
     },
-    "successCount": 19,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T22:05:31.950Z",
+    "testedAt": "2026-11-14T03:09:52.339Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -15158,13 +15731,17 @@
       1347,
       1206,
       1695,
-      1595
+      1595,
+      2872,
+      2116,
+      1900,
+      2085
     ],
-    "warmP50Ms": 1523,
-    "warmP95Ms": 1725
+    "warmP50Ms": 1595,
+    "warmP95Ms": 2872
   },
   "ocr_space": {
-    "avgLatencyMs": 753,
+    "avgLatencyMs": 736,
     "coldStartMs": 563,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -15173,15 +15750,14 @@
       "langMode": "scene-aware (auto/eng)"
     },
     "id": "ocr_space",
-    "p95LatencyMs": 1298,
+    "p95LatencyMs": 1203,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
-        "durationMs": 229,
-        "error": "Błąd wykonania skryptu OCR: Error: OCR.space HTTP 429: {\"error\":\"E584: Rate limit reached for the shared 'helloworld' demo key, which all demo users share. Your request itself is fine. To continue, get a free personal OCR API key at https://ocr.space/ocrapi/freekey and send it as the apikey parameter. Questions? Ask in the OCR API forum: https://forum.ui.vision/c/ocr-api/10\",\"retryAfter\":168}\n    at recognize (provider.js:33:62)\n",
+        "durationMs": 710,
         "lines": [],
         "recognizedText": "",
-        "success": false
+        "success": true
       },
       "empty_manga_halftone_notext": {
         "durationMs": 408,
@@ -16295,6 +16871,205 @@
         "recognizedText": "KRA-KOOM!!\nCRITICAL SLASH!\nCOUNTER WINDOW ACTIVE - PARRY NOW",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 1203,
+        "lines": [
+          {
+            "bg_color": "#2b1b10",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 340,
+              "x": 81,
+              "y": 53
+            },
+            "safe_bounds": {
+              "h": 93,
+              "w": 638,
+              "x": 0,
+              "y": 38
+            },
+            "text": "Задание выполнено: Ключ от Цитадели",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 15,
+              "w": 334,
+              "x": 84,
+              "y": 56
+            },
+            "width": 334,
+            "words": [
+              {
+                "height": 15,
+                "text": "Задание",
+                "width": 69,
+                "x": 84,
+                "y": 56
+              },
+              {
+                "height": 9,
+                "text": "выполнено:",
+                "width": 99,
+                "x": 158,
+                "y": 59
+              },
+              {
+                "height": 12,
+                "text": "Ключ",
+                "width": 45,
+                "x": 263,
+                "y": 56
+              },
+              {
+                "height": 9,
+                "text": "от",
+                "width": 18,
+                "x": 314,
+                "y": 59
+              },
+              {
+                "height": 15,
+                "text": "Цитадели",
+                "width": 81,
+                "x": 337,
+                "y": 56
+              }
+            ],
+            "x": 84,
+            "y": 56
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 271,
+              "x": 82,
+              "y": 147
+            },
+            "safe_bounds": {
+              "h": 45.199997,
+              "w": 361,
+              "x": 70,
+              "y": 142.8
+            },
+            "text": "Продовжити гру • Зберегти прогрес",
+            "text_color": "#e0f2fe",
+            "tight_bounds": {
+              "h": 14,
+              "w": 265,
+              "x": 85,
+              "y": 150
+            },
+            "width": 265,
+            "words": [
+              {
+                "height": 14,
+                "text": "Продовжити",
+                "width": 94,
+                "x": 85,
+                "y": 150
+              },
+              {
+                "height": 11,
+                "text": "гру",
+                "width": 23,
+                "x": 184,
+                "y": 153
+              },
+              {
+                "height": 4,
+                "text": "•",
+                "width": 5,
+                "x": 212,
+                "y": 155
+              },
+              {
+                "height": 14,
+                "text": "Зберегти",
+                "width": 65,
+                "x": 222,
+                "y": 150
+              },
+              {
+                "height": 11,
+                "text": "прогрес",
+                "width": 58,
+                "x": 292,
+                "y": 153
+              }
+            ],
+            "x": 85,
+            "y": 150
+          },
+          {
+            "bg_color": "#0f172a",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 254,
+              "x": 432,
+              "y": 251
+            },
+            "safe_bounds": {
+              "h": 97,
+              "w": 335,
+              "x": 354,
+              "y": 236
+            },
+            "text": "مهمة جديدة: افتح البوابة القديمة",
+            "text_color": "#fde68a",
+            "tight_bounds": {
+              "h": 19,
+              "w": 248,
+              "x": 435,
+              "y": 254
+            },
+            "width": 248,
+            "words": [
+              {
+                "height": 19,
+                "text": "مهمة",
+                "width": 39,
+                "x": 644,
+                "y": 254
+              },
+              {
+                "height": 17,
+                "text": "جديدة:",
+                "width": 51,
+                "x": 587,
+                "y": 254
+              },
+              {
+                "height": 18,
+                "text": "افتح",
+                "width": 30,
+                "x": 550,
+                "y": 254
+              },
+              {
+                "height": 19,
+                "text": "البوابة",
+                "width": 46,
+                "x": 497,
+                "y": 254
+              },
+              {
+                "height": 17,
+                "text": "القديمة",
+                "width": 55,
+                "x": 435,
+                "y": 254
+              }
+            ],
+            "x": 435,
+            "y": 254
+          }
+        ],
+        "recognizedText": "[Note: the 'helloworld' demo key is for testing only, not for production. Get your own free OCR API key at https://ocr.space/ocrapi/freekey]\nЗадание выполнено: Ключ от Цитадели\nПродовжити гру • Зберегти прогрес\nمهمة جديدة: افتح البوابة القديمة",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 1192,
         "lines": [
@@ -17280,6 +18055,347 @@
           }
         ],
         "recognizedText": "Search plugins & models...\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep later\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preservin",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 489,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 306,
+              "x": 45,
+              "y": 46
+            },
+            "safe_bounds": {
+              "h": 82,
+              "w": 568,
+              "x": 0,
+              "y": 31
+            },
+            "text": "Zażółć gęślą jaźń: Scieżka Próżności",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 21,
+              "w": 300,
+              "x": 48,
+              "y": 49
+            },
+            "width": 300,
+            "words": [
+              {
+                "height": 14,
+                "text": "Zażółć",
+                "width": 55,
+                "x": 48,
+                "y": 52
+              },
+              {
+                "height": 18,
+                "text": "gęślą",
+                "width": 42,
+                "x": 108,
+                "y": 52
+              },
+              {
+                "height": 18,
+                "text": "jaźń:",
+                "width": 41,
+                "x": 154,
+                "y": 52
+              },
+              {
+                "height": 17,
+                "text": "Scieżka",
+                "width": 61,
+                "x": 201,
+                "y": 49
+              },
+              {
+                "height": 14,
+                "text": "Próżności",
+                "width": 80,
+                "x": 268,
+                "y": 52
+              }
+            ],
+            "x": 48,
+            "y": 49
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 345,
+              "x": 45,
+              "y": 114
+            },
+            "safe_bounds": {
+              "h": 60,
+              "w": 393.24,
+              "x": 20.880001,
+              "y": 75
+            },
+            "text": "Współrzędne źródła błędu: zwiększ głośność dźwięku",
+            "text_color": "#c7d1dd",
+            "tight_bounds": {
+              "h": 13,
+              "w": 339,
+              "x": 48,
+              "y": 117
+            },
+            "width": 339,
+            "words": [
+              {
+                "height": 13,
+                "text": "Współrzędne",
+                "width": 84,
+                "x": 48,
+                "y": 117
+              },
+              {
+                "height": 10,
+                "text": "źródła",
+                "width": 39,
+                "x": 136,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "błędu:",
+                "width": 39,
+                "x": 180,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "zwiększ",
+                "width": 48,
+                "x": 223,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "głośność",
+                "width": 56,
+                "x": 275,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "dźwięku",
+                "width": 52,
+                "x": 335,
+                "y": 117
+              }
+            ],
+            "x": 48,
+            "y": 117
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 251,
+              "x": 46,
+              "y": 136
+            },
+            "safe_bounds": {
+              "h": 42,
+              "w": 514,
+              "x": 0,
+              "y": 134
+            },
+            "text": "i przywróć domyślną wielkość czcionki.",
+            "text_color": "#c6d0dc",
+            "tight_bounds": {
+              "h": 13,
+              "w": 245,
+              "x": 49,
+              "y": 139
+            },
+            "width": 245,
+            "words": [
+              {
+                "height": 10,
+                "text": "i",
+                "width": 2,
+                "x": 49,
+                "y": 139
+              },
+              {
+                "height": 13,
+                "text": "przywróć",
+                "width": 57,
+                "x": 56,
+                "y": 139
+              },
+              {
+                "height": 13,
+                "text": "domyślną",
+                "width": 61,
+                "x": 118,
+                "y": 139
+              },
+              {
+                "height": 10,
+                "text": "wielkość",
+                "width": 53,
+                "x": 183,
+                "y": 139
+              },
+              {
+                "height": 10,
+                "text": "czcionki.",
+                "width": 54,
+                "x": 240,
+                "y": 139
+              }
+            ],
+            "x": 49,
+            "y": 139
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 344,
+              "x": 45,
+              "y": 203
+            },
+            "safe_bounds": {
+              "h": 48.199997,
+              "w": 564,
+              "x": 42,
+              "y": 198.8
+            },
+            "text": "Größere Schriftgröße: Schließen & Übernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 17,
+              "w": 338,
+              "x": 48,
+              "y": 206
+            },
+            "width": 338,
+            "words": [
+              {
+                "height": 11,
+                "text": "Größere",
+                "width": 58,
+                "x": 48,
+                "y": 209
+              },
+              {
+                "height": 14,
+                "text": "Schriftgröße:",
+                "width": 92,
+                "x": 110,
+                "y": 209
+              },
+              {
+                "height": 11,
+                "text": "Schließen",
+                "width": 67,
+                "x": 207,
+                "y": 209
+              },
+              {
+                "height": 11,
+                "text": "&",
+                "width": 13,
+                "x": 278,
+                "y": 209
+              },
+              {
+                "height": 14,
+                "text": "Übernehmen",
+                "width": 90,
+                "x": 296,
+                "y": 206
+              }
+            ],
+            "x": 48,
+            "y": 206
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 336,
+              "x": 46,
+              "y": 290
+            },
+            "safe_bounds": {
+              "h": 44.200012,
+              "w": 599,
+              "x": 0,
+              "y": 285.8
+            },
+            "text": "Paramètres avancés: créer une sauvegarde complète",
+            "text_color": "#dfe4ed",
+            "tight_bounds": {
+              "h": 13,
+              "w": 330,
+              "x": 49,
+              "y": 293
+            },
+            "width": 330,
+            "words": [
+              {
+                "height": 10,
+                "text": "Paramètres",
+                "width": 70,
+                "x": 49,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "avancés:",
+                "width": 52,
+                "x": 123,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "créer",
+                "width": 32,
+                "x": 180,
+                "y": 293
+              },
+              {
+                "height": 7,
+                "text": "une",
+                "width": 23,
+                "x": 216,
+                "y": 296
+              },
+              {
+                "height": 13,
+                "text": "sauvegarde",
+                "width": 73,
+                "x": 243,
+                "y": 293
+              },
+              {
+                "height": 13,
+                "text": "complète",
+                "width": 59,
+                "x": 320,
+                "y": 293
+              }
+            ],
+            "x": 49,
+            "y": 293
+          }
+        ],
+        "recognizedText": "[Note: the 'helloworld' demo key is for testing only, not for production. Get your own free OCR API key at https://ocr.space/ocrapi/freekey]\nZażółć gęślą jaźń: Scieżka Próżności\nWspółrzędne źródła błędu: zwiększ głośność dźwięku\ni przywróć domyślną wielkość czcionki.\nGrößere Schriftgröße: Schließen & Übernehmen\nParamètres avancés: créer une sauvegarde complète",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -19496,6 +20612,496 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\nForged in the dying heart of a neutron star, its edge hums with the forgotten oaths of thi",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 427,
+        "lines": [
+          {
+            "bg_color": "#131929",
+            "height": 8,
+            "inpaint_bounds": {
+              "h": 14,
+              "w": 143,
+              "x": 245,
+              "y": 84
+            },
+            "safe_bounds": {
+              "h": 38.199997,
+              "w": 273,
+              "x": 234,
+              "y": 79.8
+            },
+            "text": "CHRONOMANCER SIGNET",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 8,
+              "w": 137,
+              "x": 248,
+              "y": 87
+            },
+            "width": 137,
+            "words": [
+              {
+                "height": 8,
+                "text": "CHRONOMANCER",
+                "width": 95,
+                "x": 248,
+                "y": 87
+              },
+              {
+                "height": 8,
+                "text": "SIGNET",
+                "width": 39,
+                "x": 346,
+                "y": 87
+              }
+            ],
+            "x": 248,
+            "y": 87
+          },
+          {
+            "bg_color": "#131929",
+            "height": 7,
+            "inpaint_bounds": {
+              "h": 13,
+              "w": 135,
+              "x": 246,
+              "y": 119
+            },
+            "safe_bounds": {
+              "h": 31.199997,
+              "w": 273,
+              "x": 234,
+              "y": 114.8
+            },
+            "text": "+14.5% Cooldown Reduction",
+            "text_color": "#77c9f1",
+            "tight_bounds": {
+              "h": 7,
+              "w": 129,
+              "x": 249,
+              "y": 122
+            },
+            "width": 129,
+            "words": [
+              {
+                "height": 7,
+                "text": "+14.5%",
+                "width": 32,
+                "x": 249,
+                "y": 122
+              },
+              {
+                "height": 7,
+                "text": "Cooldown",
+                "width": 46,
+                "x": 284,
+                "y": 122
+              },
+              {
+                "height": 7,
+                "text": "Reduction",
+                "width": 45,
+                "x": 333,
+                "y": 122
+              }
+            ],
+            "x": 249,
+            "y": 122
+          },
+          {
+            "bg_color": "#131929",
+            "height": 9,
+            "inpaint_bounds": {
+              "h": 15,
+              "w": 108,
+              "x": 246,
+              "y": 147
+            },
+            "safe_bounds": {
+              "h": 37.199997,
+              "w": 273,
+              "x": 234,
+              "y": 142.8
+            },
+            "text": "+280 Mana Regen / 5s",
+            "text_color": "#b2dcf3",
+            "tight_bounds": {
+              "h": 9,
+              "w": 102,
+              "x": 249,
+              "y": 150
+            },
+            "width": 102,
+            "words": [
+              {
+                "height": 7,
+                "text": "+280",
+                "width": 23,
+                "x": 249,
+                "y": 150
+              },
+              {
+                "height": 7,
+                "text": "Mana",
+                "width": 25,
+                "x": 275,
+                "y": 150
+              },
+              {
+                "height": 9,
+                "text": "Regen",
+                "width": 28,
+                "x": 303,
+                "y": 150
+              },
+              {
+                "height": 8,
+                "text": "/",
+                "width": 5,
+                "x": 333,
+                "y": 150
+              },
+              {
+                "height": 7,
+                "text": "5s",
+                "width": 10,
+                "x": 341,
+                "y": 150
+              }
+            ],
+            "x": 249,
+            "y": 150
+          },
+          {
+            "bg_color": "#131929",
+            "height": 9,
+            "inpaint_bounds": {
+              "h": 15,
+              "w": 190,
+              "x": 246,
+              "y": 181
+            },
+            "safe_bounds": {
+              "h": 40.199997,
+              "w": 273,
+              "x": 234,
+              "y": 176.8
+            },
+            "text": "Press [ALT] to compare equipped ring stats",
+            "text_color": "#8d9bb0",
+            "tight_bounds": {
+              "h": 9,
+              "w": 184,
+              "x": 249,
+              "y": 184
+            },
+            "width": 184,
+            "words": [
+              {
+                "height": 7,
+                "text": "Press",
+                "width": 22,
+                "x": 249,
+                "y": 184
+              },
+              {
+                "height": 9,
+                "text": "[ALT]",
+                "width": 20,
+                "x": 274,
+                "y": 184
+              },
+              {
+                "height": 6,
+                "text": "to",
+                "width": 10,
+                "x": 297,
+                "y": 185
+              },
+              {
+                "height": 7,
+                "text": "compare",
+                "width": 38,
+                "x": 309,
+                "y": 186
+              },
+              {
+                "height": 9,
+                "text": "equipped",
+                "width": 40,
+                "x": 350,
+                "y": 184
+              },
+              {
+                "height": 9,
+                "text": "ring",
+                "width": 17,
+                "x": 393,
+                "y": 184
+              },
+              {
+                "height": 7,
+                "text": "stats",
+                "width": 20,
+                "x": 413,
+                "y": 185
+              }
+            ],
+            "x": 249,
+            "y": 184
+          }
+        ],
+        "recognizedText": "CHRONOMANCER SIGNET\n+14.5% Cooldown Reduction\n+280 Mana Regen / 5s\nPress [ALT] to compare equipped ring stats",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 540,
+        "lines": [
+          {
+            "bg_color": "#1e2a3c",
+            "height": 10,
+            "inpaint_bounds": {
+              "h": 16,
+              "w": 202,
+              "x": 32,
+              "y": 265
+            },
+            "safe_bounds": {
+              "h": 30.200012,
+              "w": 312,
+              "x": 24,
+              "y": 260.8
+            },
+            "text": "[SQUAD] Sniper spotted on West Ridge!",
+            "text_color": "#a6f2cf",
+            "tight_bounds": {
+              "h": 10,
+              "w": 196,
+              "x": 35,
+              "y": 268
+            },
+            "width": 196,
+            "words": [
+              {
+                "height": 10,
+                "text": "[SQUAD]",
+                "width": 43,
+                "x": 35,
+                "y": 268
+              },
+              {
+                "height": 10,
+                "text": "Sniper",
+                "width": 32,
+                "x": 81,
+                "y": 268
+              },
+              {
+                "height": 10,
+                "text": "spotted",
+                "width": 38,
+                "x": 115,
+                "y": 268
+              },
+              {
+                "height": 6,
+                "text": "on",
+                "width": 13,
+                "x": 156,
+                "y": 270
+              },
+              {
+                "height": 8,
+                "text": "West",
+                "width": 25,
+                "x": 172,
+                "y": 268
+              },
+              {
+                "height": 10,
+                "text": "Ridge!",
+                "width": 31,
+                "x": 200,
+                "y": 268
+              }
+            ],
+            "x": 35,
+            "y": 268
+          },
+          {
+            "bg_color": "#1e2a3c",
+            "height": 11,
+            "inpaint_bounds": {
+              "h": 17,
+              "w": 213,
+              "x": 32,
+              "y": 292
+            },
+            "safe_bounds": {
+              "h": 33.200012,
+              "w": 324,
+              "x": 24,
+              "y": 287.8
+            },
+            "text": "[PING] Supply Drop arriving in 15s (Grid C4)",
+            "text_color": "#f2dc85",
+            "tight_bounds": {
+              "h": 11,
+              "w": 207,
+              "x": 35,
+              "y": 295
+            },
+            "width": 207,
+            "words": [
+              {
+                "height": 10,
+                "text": "[PING]",
+                "width": 30,
+                "x": 35,
+                "y": 296
+              },
+              {
+                "height": 10,
+                "text": "Supply",
+                "width": 33,
+                "x": 69,
+                "y": 296
+              },
+              {
+                "height": 10,
+                "text": "Drop",
+                "width": 23,
+                "x": 105,
+                "y": 296
+              },
+              {
+                "height": 11,
+                "text": "arriving",
+                "width": 36,
+                "x": 131,
+                "y": 295
+              },
+              {
+                "height": 9,
+                "text": "in",
+                "width": 9,
+                "x": 170,
+                "y": 295
+              },
+              {
+                "height": 8,
+                "text": "15s",
+                "width": 15,
+                "x": 182,
+                "y": 296
+              },
+              {
+                "height": 11,
+                "text": "(Grid",
+                "width": 23,
+                "x": 200,
+                "y": 295
+              },
+              {
+                "height": 10,
+                "text": "C4)",
+                "width": 16,
+                "x": 226,
+                "y": 296
+              }
+            ],
+            "x": 35,
+            "y": 295
+          },
+          {
+            "bg_color": "#1e2a3c",
+            "height": 9,
+            "inpaint_bounds": {
+              "h": 15,
+              "w": 179,
+              "x": 31,
+              "y": 322
+            },
+            "safe_bounds": {
+              "h": 40.200012,
+              "w": 312,
+              "x": 24,
+              "y": 317.8
+            },
+            "text": "Hold [V] for Push-to-Talk • 32 ms ping",
+            "text_color": "#c1cbd7",
+            "tight_bounds": {
+              "h": 9,
+              "w": 173,
+              "x": 34,
+              "y": 325
+            },
+            "width": 173,
+            "words": [
+              {
+                "height": 7,
+                "text": "Hold",
+                "width": 22,
+                "x": 34,
+                "y": 325
+              },
+              {
+                "height": 9,
+                "text": "[V]",
+                "width": 12,
+                "x": 59,
+                "y": 325
+              },
+              {
+                "height": 7,
+                "text": "for",
+                "width": 14,
+                "x": 74,
+                "y": 325
+              },
+              {
+                "height": 7,
+                "text": "Push-to-Talk",
+                "width": 57,
+                "x": 91,
+                "y": 325
+              },
+              {
+                "height": 3,
+                "text": "•",
+                "width": 3,
+                "x": 151,
+                "y": 328
+              },
+              {
+                "height": 7,
+                "text": "32",
+                "width": 11,
+                "x": 157,
+                "y": 325
+              },
+              {
+                "height": 5,
+                "text": "ms",
+                "width": 13,
+                "x": 171,
+                "y": 327
+              },
+              {
+                "height": 9,
+                "text": "ping",
+                "width": 20,
+                "x": 187,
+                "y": 325
+              }
+            ],
+            "x": 34,
+            "y": 325
+          }
+        ],
+        "recognizedText": "[SQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 15s (Grid C4)\nHold [V] for Push-to-Talk • 32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 469,
         "lines": [
@@ -20786,9 +22392,9 @@
       "stabilityScore": 94,
       "textFlickerPct": 0
     },
-    "successCount": 18,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T23:23:19.764Z",
+    "testedAt": "2026-11-14T03:09:02.287Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -20804,9 +22410,14 @@
       487,
       408,
       644,
-      1298
+      1298,
+      710,
+      427,
+      540,
+      489,
+      1203
     ],
-    "warmP50Ms": 757,
+    "warmP50Ms": 644,
     "warmP95Ms": 1298
   },
   "pp_doclayout": {
@@ -20846,7 +22457,7 @@
     "totalScenes": 12
   },
   "pp_ocrv6": {
-    "avgLatencyMs": 2008,
+    "avgLatencyMs": 1750,
     "coldStartMs": 759,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -20856,7 +22467,7 @@
       "tier": "medium"
     },
     "id": "pp_ocrv6",
-    "p95LatencyMs": 30841,
+    "p95LatencyMs": 987,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -21432,6 +23043,121 @@
         "recognizedText": "CRITICAL SLASH!\nKRA-KOOM!!\nCOUNTER WINDOW ACTIVE — PARRY NOW",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 320,
+        "lines": [
+          {
+            "bg_color": "#2a1b10",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 348,
+              "x": 77,
+              "y": 50
+            },
+            "safe_bounds": {
+              "h": 100,
+              "w": 642,
+              "x": 0,
+              "y": 35
+            },
+            "text": "3aAaHve BbinoAHeHO: KAou oT LuTaAeAn",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 22,
+              "w": 342,
+              "x": 80,
+              "y": 53
+            },
+            "width": 342,
+            "words": [
+              {
+                "height": 22,
+                "text": "3aAaHve BbinoAHeHO: KAou oT LuTaAeAn",
+                "width": 342,
+                "x": 80,
+                "y": 53
+              }
+            ],
+            "x": 80,
+            "y": 53
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 279,
+              "x": 78,
+              "y": 143
+            },
+            "safe_bounds": {
+              "h": 101,
+              "w": 356,
+              "x": 70,
+              "y": 128
+            },
+            "text": "∏poAoBkITI rpy • 36eperTu nporpec",
+            "text_color": "#e0f2fe",
+            "tight_bounds": {
+              "h": 23,
+              "w": 273,
+              "x": 81,
+              "y": 146
+            },
+            "width": 273,
+            "words": [
+              {
+                "height": 23,
+                "text": "∏poAoBkITI rpy • 36eperTu nporpec",
+                "width": 273,
+                "x": 81,
+                "y": 146
+              }
+            ],
+            "x": 81,
+            "y": 146
+          },
+          {
+            "bg_color": "#0f172a",
+            "height": 33,
+            "inpaint_bounds": {
+              "h": 41,
+              "w": 265,
+              "x": 426,
+              "y": 242
+            },
+            "safe_bounds": {
+              "h": 111,
+              "w": 331,
+              "x": 358,
+              "y": 228
+            },
+            "text": "ãeyJáll ëlgll aiül :ãyy ãago",
+            "text_color": "#fde68a",
+            "tight_bounds": {
+              "h": 33,
+              "w": 257,
+              "x": 430,
+              "y": 246
+            },
+            "width": 257,
+            "words": [
+              {
+                "height": 33,
+                "text": "ãeyJáll ëlgll aiül :ãyy ãago",
+                "width": 257,
+                "x": 430,
+                "y": 246
+              }
+            ],
+            "x": 430,
+            "y": 246
+          }
+        ],
+        "recognizedText": "3aAaHve BbinoAHeHO: KAou oT LuTaAeAn\n∏poAoBkITI rpy • 36eperTu nporpec\nãeyJáll ëlgll aiül :ãyy ãago",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 283,
         "lines": [
@@ -21737,6 +23463,193 @@
           }
         ],
         "recognizedText": "Search plugins & models.\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA/ DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 338,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 26,
+            "inpaint_bounds": {
+              "h": 32,
+              "w": 314,
+              "x": 42,
+              "y": 43
+            },
+            "safe_bounds": {
+              "h": 80,
+              "w": 573,
+              "x": 0,
+              "y": 28
+            },
+            "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 26,
+              "w": 308,
+              "x": 45,
+              "y": 46
+            },
+            "width": 308,
+            "words": [
+              {
+                "height": 26,
+                "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+                "width": 308,
+                "x": 45,
+                "y": 46
+              }
+            ],
+            "x": 45,
+            "y": 46
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 350,
+              "x": 43,
+              "y": 109
+            },
+            "safe_bounds": {
+              "h": 54,
+              "w": 399.03998,
+              "x": 18.480001,
+              "y": 76
+            },
+            "text": "Współrzędne żródła blędu: zwiększ głośność džwięku",
+            "text_color": "#c8d2de",
+            "tight_bounds": {
+              "h": 20,
+              "w": 344,
+              "x": 46,
+              "y": 112
+            },
+            "width": 344,
+            "words": [
+              {
+                "height": 20,
+                "text": "Współrzędne żródła blędu: zwiększ głośność džwięku",
+                "width": 344,
+                "x": 46,
+                "y": 112
+              }
+            ],
+            "x": 46,
+            "y": 112
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 258,
+              "x": 42,
+              "y": 131
+            },
+            "safe_bounds": {
+              "h": 43,
+              "w": 517,
+              "x": 0,
+              "y": 136
+            },
+            "text": "i przywróć domyślną wielkość czcionki.",
+            "text_color": "#c6d1dd",
+            "tight_bounds": {
+              "h": 21,
+              "w": 252,
+              "x": 45,
+              "y": 134
+            },
+            "width": 252,
+            "words": [
+              {
+                "height": 21,
+                "text": "i przywróć domyślną wielkość czcionki.",
+                "width": 252,
+                "x": 45,
+                "y": 134
+              }
+            ],
+            "x": 45,
+            "y": 134
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 351,
+              "x": 42,
+              "y": 200
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 568,
+              "x": 42,
+              "y": 185
+            },
+            "text": "Größere Schriftgröße: Schließen & Übernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 22,
+              "w": 345,
+              "x": 45,
+              "y": 203
+            },
+            "width": 345,
+            "words": [
+              {
+                "height": 22,
+                "text": "Größere Schriftgröße: Schließen & Übernehmen",
+                "width": 345,
+                "x": 45,
+                "y": 203
+              }
+            ],
+            "x": 45,
+            "y": 203
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 343,
+              "x": 42,
+              "y": 285
+            },
+            "safe_bounds": {
+              "h": 52.200012,
+              "w": 602,
+              "x": 0,
+              "y": 280.8
+            },
+            "text": "Paramètres avancés: créer une sauvegarde complète",
+            "text_color": "#dfe5ed",
+            "tight_bounds": {
+              "h": 21,
+              "w": 337,
+              "x": 45,
+              "y": 288
+            },
+            "width": 337,
+            "words": [
+              {
+                "height": 21,
+                "text": "Paramètres avancés: créer une sauvegarde complète",
+                "width": 337,
+                "x": 45,
+                "y": 288
+              }
+            ],
+            "x": 45,
+            "y": 288
+          }
+        ],
+        "recognizedText": "Zażółć gęślą jaźń: Ścieżka Próżności\nWspółrzędne żródła blędu: zwiększ głośność džwięku\ni przywróć domyślną wielkość czcionki.\nGrößere Schriftgröße: Schließen & Übernehmen\nParamètres avancés: créer une sauvegarde complète",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -22357,6 +24270,214 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 987,
+        "lines": [
+          {
+            "bg_color": "#131929",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 146,
+              "x": 243,
+              "y": 82
+            },
+            "safe_bounds": {
+              "h": 37.199997,
+              "w": 273,
+              "x": 234,
+              "y": 77.8
+            },
+            "text": "CHRONOMANCER SIGNET",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 13,
+              "w": 140,
+              "x": 246,
+              "y": 85
+            },
+            "width": 140,
+            "words": [
+              {
+                "height": 13,
+                "text": "CHRONOMANCER SIGNET",
+                "width": 140,
+                "x": 246,
+                "y": 85
+              }
+            ],
+            "x": 246,
+            "y": 85
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 142,
+              "x": 243,
+              "y": 116
+            },
+            "safe_bounds": {
+              "h": 31.199997,
+              "w": 273,
+              "x": 234,
+              "y": 111.8
+            },
+            "text": "+14.5% Cooldown Reduction",
+            "text_color": "#78c9f1",
+            "tight_bounds": {
+              "h": 13,
+              "w": 136,
+              "x": 246,
+              "y": 119
+            },
+            "width": 136,
+            "words": [
+              {
+                "height": 13,
+                "text": "+14.5% Cooldown Reduction",
+                "width": 136,
+                "x": 246,
+                "y": 119
+              }
+            ],
+            "x": 246,
+            "y": 119
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 114,
+              "x": 243,
+              "y": 144
+            },
+            "safe_bounds": {
+              "h": 38.199997,
+              "w": 273,
+              "x": 234,
+              "y": 139.8
+            },
+            "text": "+280 Mana Regen/ 5s",
+            "text_color": "#b3ddf4",
+            "tight_bounds": {
+              "h": 15,
+              "w": 108,
+              "x": 246,
+              "y": 147
+            },
+            "width": 108,
+            "words": [
+              {
+                "height": 15,
+                "text": "+280 Mana Regen/ 5s",
+                "width": 108,
+                "x": 246,
+                "y": 147
+              }
+            ],
+            "x": 246,
+            "y": 147
+          },
+          {
+            "bg_color": "#192030",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 196,
+              "x": 243,
+              "y": 179
+            },
+            "safe_bounds": {
+              "h": 44.199997,
+              "w": 273,
+              "x": 234,
+              "y": 174.8
+            },
+            "text": "Press [ALT] to compare equipped ring stats",
+            "text_color": "#8d9cb0",
+            "tight_bounds": {
+              "h": 13,
+              "w": 190,
+              "x": 246,
+              "y": 182
+            },
+            "width": 190,
+            "words": [
+              {
+                "height": 13,
+                "text": "Press [ALT] to compare equipped ring stats",
+                "width": 190,
+                "x": 246,
+                "y": 182
+              }
+            ],
+            "x": 246,
+            "y": 182
+          }
+        ],
+        "recognizedText": "CHRONOMANCER SIGNET\n+14.5% Cooldown Reduction\n+280 Mana Regen/ 5s\nPress [ALT] to compare equipped ring stats",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 461,
+        "lines": [
+          {
+            "bg_color": "#253143",
+            "height": 74,
+            "inpaint_bounds": {
+              "h": 92,
+              "w": 232,
+              "x": 22,
+              "y": 255
+            },
+            "safe_bounds": {
+              "h": 198,
+              "w": 238.12,
+              "x": 24,
+              "y": 222
+            },
+            "text": "[sQUAD] Sniper spotted on West Ridge! [PING] Supply Drop arriving in 15s (Grid C4) Hold [VJ for Push-to-Talk • 32 ms ping",
+            "text_color": "#a6f2cf",
+            "tight_bounds": {
+              "h": 74,
+              "w": 214,
+              "x": 31,
+              "y": 264
+            },
+            "width": 214,
+            "words": [
+              {
+                "height": 17,
+                "text": "[sQUAD] Sniper spotted on West Ridge!",
+                "width": 203,
+                "x": 31,
+                "y": 264
+              },
+              {
+                "height": 17,
+                "text": "[PING] Supply Drop arriving in 15s (Grid C4)",
+                "width": 214,
+                "x": 31,
+                "y": 292
+              },
+              {
+                "height": 17,
+                "text": "Hold [VJ for Push-to-Talk • 32 ms ping",
+                "width": 180,
+                "x": 31,
+                "y": 321
+              }
+            ],
+            "x": 31,
+            "y": 264
+          }
+        ],
+        "recognizedText": "[sQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 15s (Grid C4)\nHold [VJ for Push-to-Talk • 32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 252,
         "lines": [
@@ -22833,9 +24954,9 @@
       "stabilityScore": 86,
       "textFlickerPct": 16.7
     },
-    "successCount": 19,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T22:05:08.058Z",
+    "testedAt": "2026-11-14T03:08:40.777Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -22849,13 +24970,17 @@
       355,
       176,
       261,
-      447
+      447,
+      987,
+      461,
+      338,
+      320
     ],
-    "warmP50Ms": 283,
-    "warmP95Ms": 802
+    "warmP50Ms": 338,
+    "warmP95Ms": 987
   },
   "pp_ocrv6:medium": {
-    "avgLatencyMs": 448,
+    "avgLatencyMs": 512,
     "coldStartMs": 1616,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -23441,6 +25566,85 @@
         "recognizedText": "CRITICAL SLASH!\nKRA-KOOM!!\nCOUNTER WINDOW ACTIVE — PARRY NOW",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 414,
+        "lines": [
+          {
+            "bg_color": "#2a1b10",
+            "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 349,
+              "x": 77,
+              "y": 48
+            },
+            "safe_bounds": {
+              "h": 103,
+              "w": 643,
+              "x": 0,
+              "y": 33
+            },
+            "text": ":",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 25,
+              "w": 343,
+              "x": 80,
+              "y": 51
+            },
+            "width": 343,
+            "words": [
+              {
+                "height": 25,
+                "text": ":",
+                "width": 343,
+                "x": 80,
+                "y": 51
+              }
+            ],
+            "x": 80,
+            "y": 51
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 278,
+              "x": 78,
+              "y": 144
+            },
+            "safe_bounds": {
+              "h": 98,
+              "w": 447,
+              "x": 70,
+              "y": 129
+            },
+            "text": "-",
+            "text_color": "#e0f2fe",
+            "tight_bounds": {
+              "h": 20,
+              "w": 272,
+              "x": 81,
+              "y": 147
+            },
+            "width": 272,
+            "words": [
+              {
+                "height": 20,
+                "text": "-",
+                "width": 272,
+                "x": 81,
+                "y": 147
+              }
+            ],
+            "x": 81,
+            "y": 147
+          }
+        ],
+        "recognizedText": ":\n-",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 348,
         "lines": [
@@ -23906,6 +26110,193 @@
           }
         ],
         "recognizedText": "Search plugins & models..\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 418,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 27,
+            "inpaint_bounds": {
+              "h": 33,
+              "w": 315,
+              "x": 41,
+              "y": 43
+            },
+            "safe_bounds": {
+              "h": 82,
+              "w": 573,
+              "x": 0,
+              "y": 28
+            },
+            "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 27,
+              "w": 309,
+              "x": 44,
+              "y": 46
+            },
+            "width": 309,
+            "words": [
+              {
+                "height": 27,
+                "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+                "width": 309,
+                "x": 44,
+                "y": 46
+              }
+            ],
+            "x": 44,
+            "y": 46
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 349,
+              "x": 43,
+              "y": 111
+            },
+            "safe_bounds": {
+              "h": 54,
+              "w": 397.88,
+              "x": 18.560001,
+              "y": 77
+            },
+            "text": "Współrzędne źródła błędu: zwiększ głośność dźwięku",
+            "text_color": "#c8d2de",
+            "tight_bounds": {
+              "h": 17,
+              "w": 343,
+              "x": 46,
+              "y": 114
+            },
+            "width": 343,
+            "words": [
+              {
+                "height": 17,
+                "text": "Współrzędne źródła błędu: zwiększ głośność dźwięku",
+                "width": 343,
+                "x": 46,
+                "y": 114
+              }
+            ],
+            "x": 46,
+            "y": 114
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 259,
+              "x": 42,
+              "y": 132
+            },
+            "safe_bounds": {
+              "h": 44,
+              "w": 518,
+              "x": 0,
+              "y": 135
+            },
+            "text": "i przywróć domyślną wielkość czcionki.",
+            "text_color": "#c6d1dd",
+            "tight_bounds": {
+              "h": 20,
+              "w": 253,
+              "x": 45,
+              "y": 135
+            },
+            "width": 253,
+            "words": [
+              {
+                "height": 20,
+                "text": "i przywróć domyślną wielkość czcionki.",
+                "width": 253,
+                "x": 45,
+                "y": 135
+              }
+            ],
+            "x": 45,
+            "y": 135
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 351,
+              "x": 42,
+              "y": 201
+            },
+            "safe_bounds": {
+              "h": 52.199997,
+              "w": 568,
+              "x": 42,
+              "y": 196.8
+            },
+            "text": "Größere Schriftgröße: Schließen & Übernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 21,
+              "w": 345,
+              "x": 45,
+              "y": 204
+            },
+            "width": 345,
+            "words": [
+              {
+                "height": 21,
+                "text": "Größere Schriftgröße: Schließen & Übernehmen",
+                "width": 345,
+                "x": 45,
+                "y": 204
+              }
+            ],
+            "x": 45,
+            "y": 204
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 343,
+              "x": 42,
+              "y": 286
+            },
+            "safe_bounds": {
+              "h": 51.200012,
+              "w": 602,
+              "x": 0,
+              "y": 281.8
+            },
+            "text": "Paramètres avancés: créer une sauvegarde complète",
+            "text_color": "#dfe5ed",
+            "tight_bounds": {
+              "h": 20,
+              "w": 337,
+              "x": 45,
+              "y": 289
+            },
+            "width": 337,
+            "words": [
+              {
+                "height": 20,
+                "text": "Paramètres avancés: créer une sauvegarde complète",
+                "width": 337,
+                "x": 45,
+                "y": 289
+              }
+            ],
+            "x": 45,
+            "y": 289
+          }
+        ],
+        "recognizedText": "Zażółć gęślą jaźń: Ścieżka Próżności\nWspółrzędne źródła błędu: zwiększ głośność dźwięku\ni przywróć domyślną wielkość czcionki.\nGrößere Schriftgröße: Schließen & Übernehmen\nParamètres avancés: créer une sauvegarde complète",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -24886,6 +27277,214 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 2002,
+        "lines": [
+          {
+            "bg_color": "#131929",
+            "height": 12,
+            "inpaint_bounds": {
+              "h": 18,
+              "w": 146,
+              "x": 243,
+              "y": 82
+            },
+            "safe_bounds": {
+              "h": 37.199997,
+              "w": 273,
+              "x": 234,
+              "y": 77.8
+            },
+            "text": "CHRONOMANCER SIGNET",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 12,
+              "w": 140,
+              "x": 246,
+              "y": 85
+            },
+            "width": 140,
+            "words": [
+              {
+                "height": 12,
+                "text": "CHRONOMANCER SIGNET",
+                "width": 140,
+                "x": 246,
+                "y": 85
+              }
+            ],
+            "x": 246,
+            "y": 85
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 141,
+              "x": 243,
+              "y": 116
+            },
+            "safe_bounds": {
+              "h": 31.199997,
+              "w": 273,
+              "x": 234,
+              "y": 111.8
+            },
+            "text": "+14.5% Cooldown Reduction",
+            "text_color": "#78c9f1",
+            "tight_bounds": {
+              "h": 13,
+              "w": 135,
+              "x": 246,
+              "y": 119
+            },
+            "width": 135,
+            "words": [
+              {
+                "height": 13,
+                "text": "+14.5% Cooldown Reduction",
+                "width": 135,
+                "x": 246,
+                "y": 119
+              }
+            ],
+            "x": 246,
+            "y": 119
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 114,
+              "x": 243,
+              "y": 144
+            },
+            "safe_bounds": {
+              "h": 37.199997,
+              "w": 273,
+              "x": 234,
+              "y": 139.8
+            },
+            "text": "+280 Mana Regen / 5s",
+            "text_color": "#b3ddf4",
+            "tight_bounds": {
+              "h": 14,
+              "w": 108,
+              "x": 246,
+              "y": 147
+            },
+            "width": 108,
+            "words": [
+              {
+                "height": 14,
+                "text": "+280 Mana Regen / 5s",
+                "width": 108,
+                "x": 246,
+                "y": 147
+              }
+            ],
+            "x": 246,
+            "y": 147
+          },
+          {
+            "bg_color": "#141a29",
+            "height": 16,
+            "inpaint_bounds": {
+              "h": 22,
+              "w": 198,
+              "x": 242,
+              "y": 178
+            },
+            "safe_bounds": {
+              "h": 47.199997,
+              "w": 273,
+              "x": 234,
+              "y": 173.8
+            },
+            "text": "Press [ALT] to compare equipped ring stats",
+            "text_color": "#8d9bb0",
+            "tight_bounds": {
+              "h": 16,
+              "w": 192,
+              "x": 245,
+              "y": 181
+            },
+            "width": 192,
+            "words": [
+              {
+                "height": 16,
+                "text": "Press [ALT] to compare equipped ring stats",
+                "width": 192,
+                "x": 245,
+                "y": 181
+              }
+            ],
+            "x": 245,
+            "y": 181
+          }
+        ],
+        "recognizedText": "CHRONOMANCER SIGNET\n+14.5% Cooldown Reduction\n+280 Mana Regen / 5s\nPress [ALT] to compare equipped ring stats",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 424,
+        "lines": [
+          {
+            "bg_color": "#253043",
+            "height": 74,
+            "inpaint_bounds": {
+              "h": 92,
+              "w": 233,
+              "x": 22,
+              "y": 255
+            },
+            "safe_bounds": {
+              "h": 198,
+              "w": 239.20001,
+              "x": 24,
+              "y": 222
+            },
+            "text": "[SQUAD] Sniper spotted on West Ridge! [PING] Supply Drop arriving in 15s (Grid C4) Hold [V] for Push-to-Talk - 32 ms ping",
+            "text_color": "#a6f2cf",
+            "tight_bounds": {
+              "h": 74,
+              "w": 215,
+              "x": 31,
+              "y": 264
+            },
+            "width": 215,
+            "words": [
+              {
+                "height": 17,
+                "text": "[SQUAD] Sniper spotted on West Ridge!",
+                "width": 203,
+                "x": 32,
+                "y": 264
+              },
+              {
+                "height": 17,
+                "text": "[PING] Supply Drop arriving in 15s (Grid C4)",
+                "width": 214,
+                "x": 32,
+                "y": 292
+              },
+              {
+                "height": 17,
+                "text": "Hold [V] for Push-to-Talk - 32 ms ping",
+                "width": 180,
+                "x": 31,
+                "y": 321
+              }
+            ],
+            "x": 31,
+            "y": 264
+          }
+        ],
+        "recognizedText": "[SQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 15s (Grid C4)\nHold [V] for Push-to-Talk - 32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 305,
         "lines": [
@@ -25462,9 +28061,9 @@
       "stabilityScore": 96,
       "textFlickerPct": 0
     },
-    "successCount": 19,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T22:04:55.673Z",
+    "testedAt": "2026-11-14T03:07:54.758Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -25474,13 +28073,17 @@
       434,
       124,
       283,
-      565
+      565,
+      2002,
+      424,
+      418,
+      414
     ],
-    "warmP50Ms": 442,
-    "warmP95Ms": 1782
+    "warmP50Ms": 434,
+    "warmP95Ms": 2002
   },
   "pp_ocrv6:tiny": {
-    "avgLatencyMs": 1744,
+    "avgLatencyMs": 1507,
     "coldStartMs": 337,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -25490,7 +28093,7 @@
       "tier": "tiny"
     },
     "id": "pp_ocrv6:tiny",
-    "p95LatencyMs": 27431,
+    "p95LatencyMs": 529,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -26066,6 +28669,121 @@
         "recognizedText": "CRITICAL SLASH!\nKRA-KOOM!!\nCOUNTER WINDOW ACTIVE — PARRY NOW",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 333,
+        "lines": [
+          {
+            "bg_color": "#2a1b10",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 348,
+              "x": 77,
+              "y": 50
+            },
+            "safe_bounds": {
+              "h": 100,
+              "w": 642,
+              "x": 0,
+              "y": 35
+            },
+            "text": "3aAaHve BbinoAHeHO: KAou oT LuTaAeAn",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 22,
+              "w": 342,
+              "x": 80,
+              "y": 53
+            },
+            "width": 342,
+            "words": [
+              {
+                "height": 22,
+                "text": "3aAaHve BbinoAHeHO: KAou oT LuTaAeAn",
+                "width": 342,
+                "x": 80,
+                "y": 53
+              }
+            ],
+            "x": 80,
+            "y": 53
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 23,
+            "inpaint_bounds": {
+              "h": 29,
+              "w": 279,
+              "x": 78,
+              "y": 143
+            },
+            "safe_bounds": {
+              "h": 101,
+              "w": 356,
+              "x": 70,
+              "y": 128
+            },
+            "text": "∏poAoBkITI rpy • 36eperTu nporpec",
+            "text_color": "#e0f2fe",
+            "tight_bounds": {
+              "h": 23,
+              "w": 273,
+              "x": 81,
+              "y": 146
+            },
+            "width": 273,
+            "words": [
+              {
+                "height": 23,
+                "text": "∏poAoBkITI rpy • 36eperTu nporpec",
+                "width": 273,
+                "x": 81,
+                "y": 146
+              }
+            ],
+            "x": 81,
+            "y": 146
+          },
+          {
+            "bg_color": "#0f172a",
+            "height": 33,
+            "inpaint_bounds": {
+              "h": 41,
+              "w": 265,
+              "x": 426,
+              "y": 242
+            },
+            "safe_bounds": {
+              "h": 111,
+              "w": 331,
+              "x": 358,
+              "y": 228
+            },
+            "text": "ãeyJáll ëlgll aiül :ãyy ãago",
+            "text_color": "#fde68a",
+            "tight_bounds": {
+              "h": 33,
+              "w": 257,
+              "x": 430,
+              "y": 246
+            },
+            "width": 257,
+            "words": [
+              {
+                "height": 33,
+                "text": "ãeyJáll ëlgll aiül :ãyy ãago",
+                "width": 257,
+                "x": 430,
+                "y": 246
+              }
+            ],
+            "x": 430,
+            "y": 246
+          }
+        ],
+        "recognizedText": "3aAaHve BbinoAHeHO: KAou oT LuTaAeAn\n∏poAoBkITI rpy • 36eperTu nporpec\nãeyJáll ëlgll aiül :ãyy ãago",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 306,
         "lines": [
@@ -26291,6 +29009,193 @@
           }
         ],
         "recognizedText": "Search plugins & models.\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA/ DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 364,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 26,
+            "inpaint_bounds": {
+              "h": 32,
+              "w": 314,
+              "x": 42,
+              "y": 43
+            },
+            "safe_bounds": {
+              "h": 80,
+              "w": 573,
+              "x": 0,
+              "y": 28
+            },
+            "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 26,
+              "w": 308,
+              "x": 45,
+              "y": 46
+            },
+            "width": 308,
+            "words": [
+              {
+                "height": 26,
+                "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+                "width": 308,
+                "x": 45,
+                "y": 46
+              }
+            ],
+            "x": 45,
+            "y": 46
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 350,
+              "x": 43,
+              "y": 109
+            },
+            "safe_bounds": {
+              "h": 54,
+              "w": 399.03998,
+              "x": 18.480001,
+              "y": 76
+            },
+            "text": "Współrzędne żródła blędu: zwiększ głośność džwięku",
+            "text_color": "#c8d2de",
+            "tight_bounds": {
+              "h": 20,
+              "w": 344,
+              "x": 46,
+              "y": 112
+            },
+            "width": 344,
+            "words": [
+              {
+                "height": 20,
+                "text": "Współrzędne żródła blędu: zwiększ głośność džwięku",
+                "width": 344,
+                "x": 46,
+                "y": 112
+              }
+            ],
+            "x": 46,
+            "y": 112
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 258,
+              "x": 42,
+              "y": 131
+            },
+            "safe_bounds": {
+              "h": 43,
+              "w": 517,
+              "x": 0,
+              "y": 136
+            },
+            "text": "i przywróć domyślną wielkość czcionki.",
+            "text_color": "#c6d1dd",
+            "tight_bounds": {
+              "h": 21,
+              "w": 252,
+              "x": 45,
+              "y": 134
+            },
+            "width": 252,
+            "words": [
+              {
+                "height": 21,
+                "text": "i przywróć domyślną wielkość czcionki.",
+                "width": 252,
+                "x": 45,
+                "y": 134
+              }
+            ],
+            "x": 45,
+            "y": 134
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 22,
+            "inpaint_bounds": {
+              "h": 28,
+              "w": 351,
+              "x": 42,
+              "y": 200
+            },
+            "safe_bounds": {
+              "h": 99,
+              "w": 568,
+              "x": 42,
+              "y": 185
+            },
+            "text": "Größere Schriftgröße: Schließen & Übernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 22,
+              "w": 345,
+              "x": 45,
+              "y": 203
+            },
+            "width": 345,
+            "words": [
+              {
+                "height": 22,
+                "text": "Größere Schriftgröße: Schließen & Übernehmen",
+                "width": 345,
+                "x": 45,
+                "y": 203
+              }
+            ],
+            "x": 45,
+            "y": 203
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 343,
+              "x": 42,
+              "y": 285
+            },
+            "safe_bounds": {
+              "h": 52.200012,
+              "w": 602,
+              "x": 0,
+              "y": 280.8
+            },
+            "text": "Paramètres avancés: créer une sauvegarde complète",
+            "text_color": "#dfe5ed",
+            "tight_bounds": {
+              "h": 21,
+              "w": 337,
+              "x": 45,
+              "y": 288
+            },
+            "width": 337,
+            "words": [
+              {
+                "height": 21,
+                "text": "Paramètres avancés: créer une sauvegarde complète",
+                "width": 337,
+                "x": 45,
+                "y": 288
+              }
+            ],
+            "x": 45,
+            "y": 288
+          }
+        ],
+        "recognizedText": "Zażółć gęślą jaźń: Ścieżka Próżności\nWspółrzędne żródła blędu: zwiększ głośność džwięku\ni przywróć domyślną wielkość czcionki.\nGrößere Schriftgröße: Schließen & Übernehmen\nParamètres avancés: créer une sauvegarde complète",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -26751,6 +29656,214 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 290,
+        "lines": [
+          {
+            "bg_color": "#131929",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 146,
+              "x": 243,
+              "y": 82
+            },
+            "safe_bounds": {
+              "h": 37.199997,
+              "w": 273,
+              "x": 234,
+              "y": 77.8
+            },
+            "text": "CHRONOMANCER SIGNET",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 13,
+              "w": 140,
+              "x": 246,
+              "y": 85
+            },
+            "width": 140,
+            "words": [
+              {
+                "height": 13,
+                "text": "CHRONOMANCER SIGNET",
+                "width": 140,
+                "x": 246,
+                "y": 85
+              }
+            ],
+            "x": 246,
+            "y": 85
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 142,
+              "x": 243,
+              "y": 116
+            },
+            "safe_bounds": {
+              "h": 31.199997,
+              "w": 273,
+              "x": 234,
+              "y": 111.8
+            },
+            "text": "+14.5% Cooldown Reduction",
+            "text_color": "#78c9f1",
+            "tight_bounds": {
+              "h": 13,
+              "w": 136,
+              "x": 246,
+              "y": 119
+            },
+            "width": 136,
+            "words": [
+              {
+                "height": 13,
+                "text": "+14.5% Cooldown Reduction",
+                "width": 136,
+                "x": 246,
+                "y": 119
+              }
+            ],
+            "x": 246,
+            "y": 119
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 114,
+              "x": 243,
+              "y": 144
+            },
+            "safe_bounds": {
+              "h": 38.199997,
+              "w": 273,
+              "x": 234,
+              "y": 139.8
+            },
+            "text": "+280 Mana Regen/ 5s",
+            "text_color": "#b3ddf4",
+            "tight_bounds": {
+              "h": 15,
+              "w": 108,
+              "x": 246,
+              "y": 147
+            },
+            "width": 108,
+            "words": [
+              {
+                "height": 15,
+                "text": "+280 Mana Regen/ 5s",
+                "width": 108,
+                "x": 246,
+                "y": 147
+              }
+            ],
+            "x": 246,
+            "y": 147
+          },
+          {
+            "bg_color": "#192030",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 196,
+              "x": 243,
+              "y": 179
+            },
+            "safe_bounds": {
+              "h": 44.199997,
+              "w": 273,
+              "x": 234,
+              "y": 174.8
+            },
+            "text": "Press [ALT] to compare equipped ring stats",
+            "text_color": "#8d9cb0",
+            "tight_bounds": {
+              "h": 13,
+              "w": 190,
+              "x": 246,
+              "y": 182
+            },
+            "width": 190,
+            "words": [
+              {
+                "height": 13,
+                "text": "Press [ALT] to compare equipped ring stats",
+                "width": 190,
+                "x": 246,
+                "y": 182
+              }
+            ],
+            "x": 246,
+            "y": 182
+          }
+        ],
+        "recognizedText": "CHRONOMANCER SIGNET\n+14.5% Cooldown Reduction\n+280 Mana Regen/ 5s\nPress [ALT] to compare equipped ring stats",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 529,
+        "lines": [
+          {
+            "bg_color": "#253143",
+            "height": 74,
+            "inpaint_bounds": {
+              "h": 92,
+              "w": 232,
+              "x": 22,
+              "y": 255
+            },
+            "safe_bounds": {
+              "h": 198,
+              "w": 238.12,
+              "x": 24,
+              "y": 222
+            },
+            "text": "[sQUAD] Sniper spotted on West Ridge! [PING] Supply Drop arriving in 15s (Grid C4) Hold [VJ for Push-to-Talk • 32 ms ping",
+            "text_color": "#a6f2cf",
+            "tight_bounds": {
+              "h": 74,
+              "w": 214,
+              "x": 31,
+              "y": 264
+            },
+            "width": 214,
+            "words": [
+              {
+                "height": 17,
+                "text": "[sQUAD] Sniper spotted on West Ridge!",
+                "width": 203,
+                "x": 31,
+                "y": 264
+              },
+              {
+                "height": 17,
+                "text": "[PING] Supply Drop arriving in 15s (Grid C4)",
+                "width": 214,
+                "x": 31,
+                "y": 292
+              },
+              {
+                "height": 17,
+                "text": "Hold [VJ for Push-to-Talk • 32 ms ping",
+                "width": 180,
+                "x": 31,
+                "y": 321
+              }
+            ],
+            "x": 31,
+            "y": 264
+          }
+        ],
+        "recognizedText": "[sQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 15s (Grid C4)\nHold [VJ for Push-to-Talk • 32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 261,
         "lines": [
@@ -27147,9 +30260,9 @@
       "stabilityScore": 86,
       "textFlickerPct": 16.7
     },
-    "successCount": 19,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T22:14:39.655Z",
+    "testedAt": "2026-11-14T03:08:49.158Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -27159,13 +30272,17 @@
       342,
       185,
       295,
-      496
+      496,
+      290,
+      529,
+      364,
+      333
     ],
-    "warmP50Ms": 326,
-    "warmP95Ms": 496
+    "warmP50Ms": 333,
+    "warmP95Ms": 529
   },
   "rapid_ocr": {
-    "avgLatencyMs": 419,
+    "avgLatencyMs": 445,
     "coldStartMs": 1162,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -27174,7 +30291,7 @@
       "langMode": "scene-aware (auto/eng)"
     },
     "id": "rapid_ocr",
-    "p95LatencyMs": 981,
+    "p95LatencyMs": 962,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -27822,6 +30939,49 @@
         "recognizedText": "CRITICAL SLASH!\nKRA-KOOM!!\nCOUNTER WINDOW ACTIVE — PARRY NOW",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 352,
+        "lines": [
+          {
+            "bg_color": "#2a1b10",
+            "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 350,
+              "x": 76,
+              "y": 47
+            },
+            "safe_bounds": {
+              "h": 103,
+              "w": 643,
+              "x": 0,
+              "y": 32
+            },
+            "text": ":",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 25,
+              "w": 344,
+              "x": 79,
+              "y": 50
+            },
+            "width": 344,
+            "words": [
+              {
+                "height": 25,
+                "text": ":",
+                "width": 344,
+                "x": 79,
+                "y": 50
+              }
+            ],
+            "x": 79,
+            "y": 50
+          }
+        ],
+        "recognizedText": ":",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 334,
         "lines": [
@@ -28359,6 +31519,193 @@
           }
         ],
         "recognizedText": "Search plugins & models..\nFilter: All Categories\nExport Report\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 471,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 25,
+            "inpaint_bounds": {
+              "h": 31,
+              "w": 315,
+              "x": 41,
+              "y": 44
+            },
+            "safe_bounds": {
+              "h": 80,
+              "w": 573,
+              "x": 0,
+              "y": 29
+            },
+            "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 25,
+              "w": 309,
+              "x": 44,
+              "y": 47
+            },
+            "width": 309,
+            "words": [
+              {
+                "height": 25,
+                "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+                "width": 309,
+                "x": 44,
+                "y": 47
+              }
+            ],
+            "x": 44,
+            "y": 47
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 19,
+            "inpaint_bounds": {
+              "h": 25,
+              "w": 350,
+              "x": 43,
+              "y": 110
+            },
+            "safe_bounds": {
+              "h": 55,
+              "w": 399.03998,
+              "x": 18.480001,
+              "y": 76
+            },
+            "text": "Współrzędne źródła błędu: zwiększ głośność dźwięku",
+            "text_color": "#c8d2de",
+            "tight_bounds": {
+              "h": 19,
+              "w": 344,
+              "x": 46,
+              "y": 113
+            },
+            "width": 344,
+            "words": [
+              {
+                "height": 19,
+                "text": "Współrzędne źródła błędu: zwiększ głośność dźwięku",
+                "width": 344,
+                "x": 46,
+                "y": 113
+              }
+            ],
+            "x": 46,
+            "y": 113
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 259,
+              "x": 41,
+              "y": 132
+            },
+            "safe_bounds": {
+              "h": 43,
+              "w": 517,
+              "x": 0,
+              "y": 136
+            },
+            "text": "i przywróć domyślną wielkość czcionki.",
+            "text_color": "#c6d1dd",
+            "tight_bounds": {
+              "h": 20,
+              "w": 253,
+              "x": 44,
+              "y": 135
+            },
+            "width": 253,
+            "words": [
+              {
+                "height": 20,
+                "text": "i przywróć domyślną wielkość czcionki.",
+                "width": 253,
+                "x": 44,
+                "y": 135
+              }
+            ],
+            "x": 44,
+            "y": 135
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 352,
+              "x": 42,
+              "y": 201
+            },
+            "safe_bounds": {
+              "h": 52.199997,
+              "w": 569,
+              "x": 42,
+              "y": 196.8
+            },
+            "text": "Größere Schriftgröße: Schließen & Übernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 21,
+              "w": 346,
+              "x": 45,
+              "y": 204
+            },
+            "width": 346,
+            "words": [
+              {
+                "height": 21,
+                "text": "Größere Schriftgröße: Schließen & Übernehmen",
+                "width": 346,
+                "x": 45,
+                "y": 204
+              }
+            ],
+            "x": 45,
+            "y": 204
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 20,
+            "inpaint_bounds": {
+              "h": 26,
+              "w": 344,
+              "x": 41,
+              "y": 286
+            },
+            "safe_bounds": {
+              "h": 51.200012,
+              "w": 602,
+              "x": 0,
+              "y": 281.8
+            },
+            "text": "Paramètres avancés: créer une sauvegarde complète",
+            "text_color": "#dfe5ed",
+            "tight_bounds": {
+              "h": 20,
+              "w": 338,
+              "x": 44,
+              "y": 289
+            },
+            "width": 338,
+            "words": [
+              {
+                "height": 20,
+                "text": "Paramètres avancés: créer une sauvegarde complète",
+                "width": 338,
+                "x": 44,
+                "y": 289
+              }
+            ],
+            "x": 44,
+            "y": 289
+          }
+        ],
+        "recognizedText": "Zażółć gęślą jaźń: Ścieżka Próżności\nWspółrzędne źródła błędu: zwiększ głośność dźwięku\ni przywróć domyślną wielkość czcionki.\nGrößere Schriftgröße: Schließen & Übernehmen\nParamètres avancés: créer une sauvegarde complète",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -29339,6 +32686,243 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword • Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n\"Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 962,
+        "lines": [
+          {
+            "bg_color": "#131929",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 145,
+              "x": 244,
+              "y": 81
+            },
+            "safe_bounds": {
+              "h": 37.199997,
+              "w": 273,
+              "x": 234,
+              "y": 76.8
+            },
+            "text": "CHRONOMANCER SIGNET",
+            "text_color": "#fde047",
+            "tight_bounds": {
+              "h": 14,
+              "w": 139,
+              "x": 247,
+              "y": 84
+            },
+            "width": 139,
+            "words": [
+              {
+                "height": 14,
+                "text": "CHRONOMANCER SIGNET",
+                "width": 139,
+                "x": 247,
+                "y": 84
+              }
+            ],
+            "x": 247,
+            "y": 84
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 142,
+              "x": 243,
+              "y": 115
+            },
+            "safe_bounds": {
+              "h": 32.199997,
+              "w": 225,
+              "x": 246,
+              "y": 110.8
+            },
+            "text": "+14.5% Cooldown Reduction",
+            "text_color": "#78c9f1",
+            "tight_bounds": {
+              "h": 15,
+              "w": 136,
+              "x": 246,
+              "y": 118
+            },
+            "width": 136,
+            "words": [
+              {
+                "height": 15,
+                "text": "+14.5% Cooldown Reduction",
+                "width": 136,
+                "x": 246,
+                "y": 118
+              }
+            ],
+            "x": 246,
+            "y": 118
+          },
+          {
+            "bg_color": "#191f2f",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 115,
+              "x": 242,
+              "y": 144
+            },
+            "safe_bounds": {
+              "h": 36.199997,
+              "w": 273,
+              "x": 234,
+              "y": 139.8
+            },
+            "text": "+280 Mana Regen / 5s",
+            "text_color": "#b3ddf4",
+            "tight_bounds": {
+              "h": 14,
+              "w": 109,
+              "x": 245,
+              "y": 147
+            },
+            "width": 109,
+            "words": [
+              {
+                "height": 14,
+                "text": "+280 Mana Regen / 5s",
+                "width": 109,
+                "x": 245,
+                "y": 147
+              }
+            ],
+            "x": 245,
+            "y": 147
+          },
+          {
+            "bg_color": "#141a29",
+            "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 198,
+              "x": 242,
+              "y": 177
+            },
+            "safe_bounds": {
+              "h": 48.199997,
+              "w": 273,
+              "x": 234,
+              "y": 172.8
+            },
+            "text": "Press [ALT] to compare equipped ring stats",
+            "text_color": "#8d9bb0",
+            "tight_bounds": {
+              "h": 17,
+              "w": 192,
+              "x": 245,
+              "y": 180
+            },
+            "width": 192,
+            "words": [
+              {
+                "height": 17,
+                "text": "Press [ALT] to compare equipped ring stats",
+                "width": 192,
+                "x": 245,
+                "y": 180
+              }
+            ],
+            "x": 245,
+            "y": 180
+          }
+        ],
+        "recognizedText": "CHRONOMANCER SIGNET\n+14.5% Cooldown Reduction\n+280 Mana Regen / 5s\nPress [ALT] to compare equipped ring stats",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 484,
+        "lines": [
+          {
+            "bg_color": "#212d3f",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 208,
+              "x": 29,
+              "y": 262
+            },
+            "safe_bounds": {
+              "h": 31.200012,
+              "w": 312,
+              "x": 24,
+              "y": 257.8
+            },
+            "text": "[SQUAD] Sniper spotted on West Ridge!",
+            "text_color": "#a6f2cf",
+            "tight_bounds": {
+              "h": 15,
+              "w": 202,
+              "x": 32,
+              "y": 265
+            },
+            "width": 202,
+            "words": [
+              {
+                "height": 15,
+                "text": "[SQUAD] Sniper spotted on West Ridge!",
+                "width": 202,
+                "x": 32,
+                "y": 265
+              }
+            ],
+            "x": 32,
+            "y": 265
+          },
+          {
+            "bg_color": "#232e41",
+            "height": 45,
+            "inpaint_bounds": {
+              "h": 55,
+              "w": 225,
+              "x": 25,
+              "y": 288
+            },
+            "safe_bounds": {
+              "h": 136,
+              "w": 238.20001,
+              "x": 24,
+              "y": 284
+            },
+            "text": "[PING] Supply Drop arriving in 15s (Grid C4) Hold [V] for Push-to-Talk • 32 ms ping",
+            "text_color": "#f2dd86",
+            "tight_bounds": {
+              "h": 45,
+              "w": 215,
+              "x": 30,
+              "y": 293
+            },
+            "width": 215,
+            "words": [
+              {
+                "height": 16,
+                "text": "[PING] Supply Drop arriving in 15s (Grid C4)",
+                "width": 214,
+                "x": 31,
+                "y": 293
+              },
+              {
+                "height": 18,
+                "text": "Hold [V] for Push-to-Talk • 32 ms ping",
+                "width": 181,
+                "x": 30,
+                "y": 320
+              }
+            ],
+            "x": 30,
+            "y": 293
+          }
+        ],
+        "recognizedText": "[SQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 15s (Grid C4)\nHold [V] for Push-to-Talk • 32 ms ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 308,
         "lines": [
@@ -29915,9 +33499,9 @@
       "stabilityScore": 95,
       "textFlickerPct": 0
     },
-    "successCount": 19,
+    "successCount": 23,
     "tested": true,
-    "testedAt": "2026-11-13T22:05:02.270Z",
+    "testedAt": "2026-11-14T03:08:20.841Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -29928,13 +33512,17 @@
       262,
       467,
       296,
-      518
+      518,
+      962,
+      484,
+      471,
+      352
     ],
-    "warmP50Ms": 467,
+    "warmP50Ms": 471,
     "warmP95Ms": 981
   },
   "tesseract": {
-    "avgLatencyMs": 611,
+    "avgLatencyMs": 633,
     "coldStartMs": 1027,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -29943,7 +33531,7 @@
       "langMode": "scene-aware (auto/eng)"
     },
     "id": "tesseract",
-    "p95LatencyMs": 924,
+    "p95LatencyMs": 880,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -29982,6 +33570,12 @@
         "recognizedText": "oom\nyr\" Reg, a\nShy\nCOUNTER WINDOW ACTIVE — PARRY NOW",
         "success": true
       },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 725,
+        "lines": [],
+        "recognizedText": "3aqanme BbinoneHo: Katou or Livragenn\nTlpogosaura rpy - 36eperm nporpec\nAasaAll Glgul gidl :3ay1> dage",
+        "success": true
+      },
       "scene_arpg_loot_drops": {
         "durationMs": 794,
         "lines": [],
@@ -29998,6 +33592,12 @@
         "durationMs": 924,
         "lines": [],
         "recognizedText": "Search plugins & model:\n— Aco\nHardware Acceleration (CUDA / DirectML)\nExecutes neural OCR and local ONNX translation models directly on your graphics card to keep latency\nPer-Letter Stroke Inpainting\nReplaces only individual glyph pixels and drop-shadows with local background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 755,
+        "lines": [],
+        "recognizedText": "Zaz6té geSla jazi: Sciezka Préznosci\nWspélrzedne érédia bledu: zwigksz glosnosé déwieku\ni przywrdé domysing wielkosé czcionki.\nGrdBere SchriftgroBe: SchlieBen & Ubernehmen\nParamétres avancés: créer une sauvegarde compléte",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -30036,6 +33636,19 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE\nMythic Two-Handed Greatsword - Item Level 485\nPhysical Damage: 1,240 - 1,680 (1.40 Attacks/sec)\n+24.5% Critical Strike Chance against Frozen Targets\nEquip: Landing a Killing Blow restores 18% Stamina and Mana.\n“Forged in the dying heart of a neutron star, its edge hums with the forgotten oaths of the",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 1447,
+        "error": "Silnik OCR nie zwrócił żadnego tekstu ani linii",
+        "lines": [],
+        "recognizedText": "",
+        "success": false
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 842,
+        "lines": [],
+        "recognizedText": "[SQUAD] Sniper spotted on West Ridge!\n[PING] Supply Drop arriving in 15s (Grid C4)\nHold [V for Push-to-Talk + 32 me ping",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 761,
         "lines": [],
@@ -30068,9 +33681,9 @@
       "stabilityScore": 0,
       "textFlickerPct": 0
     },
-    "successCount": 19,
+    "successCount": 22,
     "tested": true,
-    "testedAt": "2026-11-13T22:14:22.977Z",
+    "testedAt": "2026-11-14T03:09:34.462Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -30083,13 +33696,16 @@
       479,
       320,
       509,
-      573
+      573,
+      842,
+      755,
+      725
     ],
-    "warmP50Ms": 446,
-    "warmP95Ms": 601
+    "warmP50Ms": 494,
+    "warmP95Ms": 842
   },
   "windows_ocr": {
-    "avgLatencyMs": 949,
+    "avgLatencyMs": 804,
     "coldStartMs": 177,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
@@ -30098,7 +33714,7 @@
       "langMode": "scene-aware (auto/eng)"
     },
     "id": "windows_ocr",
-    "p95LatencyMs": 12625,
+    "p95LatencyMs": 346,
     "realismLevel": "clean",
     "scenes": {
       "empty_hud_chrome_notext": {
@@ -30369,7 +33985,7 @@
         "success": true
       },
       "rw_manga_screentone_spread": {
-        "durationMs": 156,
+        "durationMs": 164,
         "error": "Silnik OCR nie zwrócił żadnego tekstu ani linii",
         "lines": [],
         "recognizedText": "",
@@ -30692,6 +34308,134 @@
           }
         ],
         "recognizedText": "COUNTER WINDOW ACTIVE — PARRY NOW",
+        "success": true
+      },
+      "scene_arabic_cyrillic_rtl": {
+        "durationMs": 225,
+        "lines": [
+          {
+            "bg_color": "#2b1b10",
+            "height": 15,
+            "inpaint_bounds": {
+              "h": 21,
+              "w": 340,
+              "x": 81,
+              "y": 53
+            },
+            "safe_bounds": {
+              "h": 93,
+              "w": 638,
+              "x": 0,
+              "y": 38
+            },
+            "text": "3aAaHbłe Kmou OT l..lMTaAenM",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 15,
+              "w": 334,
+              "x": 84,
+              "y": 56
+            },
+            "width": 334,
+            "words": [
+              {
+                "height": 15,
+                "text": "3aAaHbłe",
+                "width": 69,
+                "x": 84,
+                "y": 56
+              },
+              {
+                "height": 12,
+                "text": "Kmou",
+                "width": 46,
+                "x": 263,
+                "y": 56
+              },
+              {
+                "height": 9,
+                "text": "OT",
+                "width": 19,
+                "x": 313,
+                "y": 59
+              },
+              {
+                "height": 15,
+                "text": "l..lMTaAenM",
+                "width": 81,
+                "x": 337,
+                "y": 56
+              }
+            ],
+            "x": 84,
+            "y": 56
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 14,
+            "inpaint_bounds": {
+              "h": 20,
+              "w": 271,
+              "x": 82,
+              "y": 147
+            },
+            "safe_bounds": {
+              "h": 45.199997,
+              "w": 447,
+              "x": 70,
+              "y": 142.8
+            },
+            "text": "np0AOBXWTM rpy • 36eperTM nporpec",
+            "text_color": "#e0f2fe",
+            "tight_bounds": {
+              "h": 14,
+              "w": 265,
+              "x": 85,
+              "y": 150
+            },
+            "width": 265,
+            "words": [
+              {
+                "height": 14,
+                "text": "np0AOBXWTM",
+                "width": 94,
+                "x": 85,
+                "y": 150
+              },
+              {
+                "height": 11,
+                "text": "rpy",
+                "width": 24,
+                "x": 184,
+                "y": 153
+              },
+              {
+                "height": 4,
+                "text": "•",
+                "width": 5,
+                "x": 212,
+                "y": 155
+              },
+              {
+                "height": 14,
+                "text": "36eperTM",
+                "width": 66,
+                "x": 221,
+                "y": 150
+              },
+              {
+                "height": 11,
+                "text": "nporpec",
+                "width": 58,
+                "x": 292,
+                "y": 153
+              }
+            ],
+            "x": 85,
+            "y": 150
+          }
+        ],
+        "recognizedText": "3aAaHbłe Kmou OT l..lMTaAenM np0AOBXWTM rpy • 36eperTM nporpec",
         "success": true
       },
       "scene_arpg_loot_drops": {
@@ -31536,6 +35280,333 @@
           }
         ],
         "recognizedText": "Hardware Acceleration (CUDA / DirectML) Executes neural OCR and 'ocal ONNX translation models directly on your graphics card to keep latency Per-Letter Stroke Inpainting Replaces only individual glyph PixelS and drop-shadows with 'ocal background color while preserving t",
+        "success": true
+      },
+      "scene_diacritics_eu_pl_de": {
+        "durationMs": 201,
+        "lines": [
+          {
+            "bg_color": "#0e1527",
+            "height": 21,
+            "inpaint_bounds": {
+              "h": 27,
+              "w": 306,
+              "x": 45,
+              "y": 46
+            },
+            "safe_bounds": {
+              "h": 82,
+              "w": 568,
+              "x": 0,
+              "y": 31
+            },
+            "text": "Zażółć gęślą jaźń: Ścieżka Próżności",
+            "text_color": "#f8fafc",
+            "tight_bounds": {
+              "h": 21,
+              "w": 300,
+              "x": 48,
+              "y": 49
+            },
+            "width": 300,
+            "words": [
+              {
+                "height": 14,
+                "text": "Zażółć",
+                "width": 55,
+                "x": 48,
+                "y": 52
+              },
+              {
+                "height": 18,
+                "text": "gęślą",
+                "width": 43,
+                "x": 108,
+                "y": 52
+              },
+              {
+                "height": 18,
+                "text": "jaźń:",
+                "width": 41,
+                "x": 154,
+                "y": 52
+              },
+              {
+                "height": 17,
+                "text": "Ścieżka",
+                "width": 61,
+                "x": 201,
+                "y": 49
+              },
+              {
+                "height": 14,
+                "text": "Próżności",
+                "width": 80,
+                "x": 268,
+                "y": 52
+              }
+            ],
+            "x": 48,
+            "y": 49
+          },
+          {
+            "bg_color": "#0d1424",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 345,
+              "x": 45,
+              "y": 114
+            },
+            "safe_bounds": {
+              "h": 60,
+              "w": 393.24,
+              "x": 20.880001,
+              "y": 75
+            },
+            "text": "Współrzędne źródła błędu: zwiększ głośność dźwięku",
+            "text_color": "#c7d1dd",
+            "tight_bounds": {
+              "h": 13,
+              "w": 339,
+              "x": 48,
+              "y": 117
+            },
+            "width": 339,
+            "words": [
+              {
+                "height": 13,
+                "text": "Współrzędne",
+                "width": 84,
+                "x": 48,
+                "y": 117
+              },
+              {
+                "height": 10,
+                "text": "źródła",
+                "width": 40,
+                "x": 135,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "błędu:",
+                "width": 39,
+                "x": 180,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "zwiększ",
+                "width": 49,
+                "x": 223,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "głośność",
+                "width": 56,
+                "x": 275,
+                "y": 117
+              },
+              {
+                "height": 13,
+                "text": "dźwięku",
+                "width": 52,
+                "x": 335,
+                "y": 117
+              }
+            ],
+            "x": 48,
+            "y": 117
+          },
+          {
+            "bg_color": "#0d1323",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 252,
+              "x": 45,
+              "y": 136
+            },
+            "safe_bounds": {
+              "h": 42,
+              "w": 514,
+              "x": 0,
+              "y": 134
+            },
+            "text": "i przywróć domyślną wielkość czcionki.",
+            "text_color": "#c6d0dc",
+            "tight_bounds": {
+              "h": 13,
+              "w": 246,
+              "x": 48,
+              "y": 139
+            },
+            "width": 246,
+            "words": [
+              {
+                "height": 10,
+                "text": "i",
+                "width": 3,
+                "x": 48,
+                "y": 139
+              },
+              {
+                "height": 13,
+                "text": "przywróć",
+                "width": 58,
+                "x": 56,
+                "y": 139
+              },
+              {
+                "height": 13,
+                "text": "domyślną",
+                "width": 62,
+                "x": 117,
+                "y": 139
+              },
+              {
+                "height": 10,
+                "text": "wielkość",
+                "width": 54,
+                "x": 182,
+                "y": 139
+              },
+              {
+                "height": 10,
+                "text": "czcionki.",
+                "width": 54,
+                "x": 240,
+                "y": 139
+              }
+            ],
+            "x": 48,
+            "y": 139
+          },
+          {
+            "bg_color": "#1e293b",
+            "height": 17,
+            "inpaint_bounds": {
+              "h": 23,
+              "w": 344,
+              "x": 45,
+              "y": 203
+            },
+            "safe_bounds": {
+              "h": 48.199997,
+              "w": 564,
+              "x": 42,
+              "y": 198.8
+            },
+            "text": "GróBere SchriftgrôBe: SchlieBen Obernehmen",
+            "text_color": "#bae6fd",
+            "tight_bounds": {
+              "h": 17,
+              "w": 338,
+              "x": 48,
+              "y": 206
+            },
+            "width": 338,
+            "words": [
+              {
+                "height": 11,
+                "text": "GróBere",
+                "width": 58,
+                "x": 48,
+                "y": 209
+              },
+              {
+                "height": 14,
+                "text": "SchriftgrôBe:",
+                "width": 92,
+                "x": 110,
+                "y": 209
+              },
+              {
+                "height": 11,
+                "text": "SchlieBen",
+                "width": 68,
+                "x": 206,
+                "y": 209
+              },
+              {
+                "height": 14,
+                "text": "Obernehmen",
+                "width": 90,
+                "x": 296,
+                "y": 206
+              }
+            ],
+            "x": 48,
+            "y": 206
+          },
+          {
+            "bg_color": "#0a101b",
+            "height": 13,
+            "inpaint_bounds": {
+              "h": 19,
+              "w": 337,
+              "x": 45,
+              "y": 290
+            },
+            "safe_bounds": {
+              "h": 44.200012,
+              "w": 599,
+              "x": 0,
+              "y": 285.8
+            },
+            "text": "Paramôtres avancćs: crćer une complôte",
+            "text_color": "#dfe4ed",
+            "tight_bounds": {
+              "h": 13,
+              "w": 331,
+              "x": 48,
+              "y": 293
+            },
+            "width": 331,
+            "words": [
+              {
+                "height": 10,
+                "text": "Paramôtres",
+                "width": 71,
+                "x": 48,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "avancćs:",
+                "width": 53,
+                "x": 123,
+                "y": 293
+              },
+              {
+                "height": 10,
+                "text": "crćer",
+                "width": 32,
+                "x": 180,
+                "y": 293
+              },
+              {
+                "height": 7,
+                "text": "une",
+                "width": 25,
+                "x": 215,
+                "y": 296
+              },
+              {
+                "height": 13,
+                "text": "complôte",
+                "width": 60,
+                "x": 319,
+                "y": 293
+              }
+            ],
+            "x": 48,
+            "y": 293
+          }
+        ],
+        "recognizedText": "Zażółć gęślą jaźń: Ścieżka Próżności Współrzędne źródła błędu: zwiększ głośność dźwięku i przywróć domyślną wielkość czcionki. GróBere SchriftgrôBe: SchlieBen Obernehmen Paramôtres avancćs: crćer une complôte",
         "success": true
       },
       "scene_fps_tactical_hud": {
@@ -33260,6 +37331,184 @@
         "recognizedText": "ASTRAL BLADE OF THE FALLEN VALKYRIE Mythic Two-Handed Greatsword • Iłem Level 485 Physical Damage: 1.240 - 1.680 (1.40 +24.5% Critical Strike Chance against Frozen Targets Equip: Landing a Killing BIOW restores 18% Stamina and Mana. \"Forged in the dying heart of a neutron star. iłs edge hums with the forgotten oaths o",
         "success": true
       },
+      "scene_scale_1440p_tiny_rpg": {
+        "durationMs": 104,
+        "lines": [
+          {
+            "bg_color": "#141a2a",
+            "height": 9,
+            "inpaint_bounds": {
+              "h": 15,
+              "w": 166,
+              "x": 270,
+              "y": 181
+            },
+            "safe_bounds": {
+              "h": 40.199997,
+              "w": 234,
+              "x": 273,
+              "y": 176.8
+            },
+            "text": "[ALT] to staE",
+            "text_color": "#8d9cb1",
+            "tight_bounds": {
+              "h": 9,
+              "w": 160,
+              "x": 273,
+              "y": 184
+            },
+            "width": 160,
+            "words": [
+              {
+                "height": 9,
+                "text": "[ALT]",
+                "width": 22,
+                "x": 273,
+                "y": 184
+              },
+              {
+                "height": 6,
+                "text": "to",
+                "width": 10,
+                "x": 297,
+                "y": 185
+              },
+              {
+                "height": 6,
+                "text": "staE",
+                "width": 20,
+                "x": 413,
+                "y": 185
+              }
+            ],
+            "x": 273,
+            "y": 184
+          }
+        ],
+        "recognizedText": "[ALT] to staE",
+        "success": true
+      },
+      "scene_scale_translucent_hud": {
+        "durationMs": 219,
+        "lines": [
+          {
+            "bg_color": "#1f2b3d",
+            "height": 11,
+            "inpaint_bounds": {
+              "h": 17,
+              "w": 78,
+              "x": 167,
+              "y": 292
+            },
+            "safe_bounds": {
+              "h": 42.200012,
+              "w": 176,
+              "x": 172,
+              "y": 287.8
+            },
+            "text": "in 15s (Grid C4)",
+            "text_color": "#f2dd85",
+            "tight_bounds": {
+              "h": 11,
+              "w": 72,
+              "x": 170,
+              "y": 295
+            },
+            "width": 72,
+            "words": [
+              {
+                "height": 9,
+                "text": "in",
+                "width": 9,
+                "x": 170,
+                "y": 295
+              },
+              {
+                "height": 8,
+                "text": "15s",
+                "width": 15,
+                "x": 182,
+                "y": 296
+              },
+              {
+                "height": 11,
+                "text": "(Grid",
+                "width": 24,
+                "x": 199,
+                "y": 295
+              },
+              {
+                "height": 10,
+                "text": "C4)",
+                "width": 16,
+                "x": 226,
+                "y": 296
+              }
+            ],
+            "x": 170,
+            "y": 295
+          },
+          {
+            "bg_color": "#1e2a3c",
+            "height": 9,
+            "inpaint_bounds": {
+              "h": 15,
+              "w": 140,
+              "x": 31,
+              "y": 322
+            },
+            "safe_bounds": {
+              "h": 40.200012,
+              "w": 142,
+              "x": 24,
+              "y": 317.8
+            },
+            "text": "HOM [V] • 32",
+            "text_color": "#c1ccd8",
+            "tight_bounds": {
+              "h": 9,
+              "w": 134,
+              "x": 34,
+              "y": 325
+            },
+            "width": 134,
+            "words": [
+              {
+                "height": 7,
+                "text": "HOM",
+                "width": 22,
+                "x": 34,
+                "y": 325
+              },
+              {
+                "height": 9,
+                "text": "[V]",
+                "width": 12,
+                "x": 59,
+                "y": 325
+              },
+              {
+                "height": 3,
+                "text": "•",
+                "width": 3,
+                "x": 151,
+                "y": 328
+              },
+              {
+                "height": 7,
+                "text": "32",
+                "width": 11,
+                "x": 157,
+                "y": 325
+              }
+            ],
+            "x": 34,
+            "y": 325
+          }
+        ],
+        "recognizedText": "in 15s (Grid C4) HOM [V] • 32",
+        "success": true
+      },
       "scene_table_patch_notes": {
         "durationMs": 147,
         "lines": [
@@ -33636,7 +37885,7 @@
         "success": true
       },
       "scene_tategaki_manga_columns": {
-        "durationMs": 85,
+        "durationMs": 99,
         "error": "Silnik OCR nie zwrócił żadnego tekstu ani linii",
         "lines": [],
         "recognizedText": "",
@@ -33991,9 +38240,9 @@
       "stabilityScore": 98,
       "textFlickerPct": 0
     },
-    "successCount": 17,
+    "successCount": 21,
     "tested": true,
-    "testedAt": "2026-11-13T23:38:33.466Z",
+    "testedAt": "2026-11-14T03:08:32.645Z",
     "testedInEnvironment": "user_pc_live",
     "totalScenes": 12,
     "warmLatencies": [
@@ -34006,9 +38255,13 @@
       193,
       98,
       232,
-      262
+      262,
+      104,
+      219,
+      201,
+      225
     ],
-    "warmP50Ms": 172,
+    "warmP50Ms": 193,
     "warmP95Ms": 12625
   }
 }
