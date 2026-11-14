@@ -38,6 +38,7 @@ impl CdpBrowserManager {
             browser_type: "auto",
             custom_path,
             profile_subfolder: "captcha_resolver",
+            custom_profile_dir: None,
             port,
             as_app_window: true,
             window_size: Some((460, 580)),

@@ -124,6 +124,13 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
         placeholder: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
         hint: 'Używana do bezpłatnego tłumaczenia przez automatyzację sesji przeglądarki.',
       },
+      {
+        id: 'profile_dir',
+        label: 'Katalog profilu sesji Chrome (User Data Dir)',
+        type: 'directory_path',
+        placeholder: 'Pozostaw puste dla domyślnego (%LOCALAPPDATA% lub ocrTranslator3)',
+        hint: 'Katalog przechowujący zalogowaną sesję na grok.com (np. grok_chrome_profile z ocrTranslator3).',
+      },
     ],
     capabilities: {
       isScraper: true,
@@ -1000,6 +1007,8 @@ export function getPluginFieldValue(
       return settings.translation.openai_api_key || settings.llm?.api_key || '';
     case 'grok_translator.chrome_path':
       return settings.translation.grok_chrome_path || '';
+    case 'grok_translator.profile_dir':
+      return settings.translation.grok_profile_dir || '';
     case 'tesseract_ocr.executable_path':
       return settings.ocr.tesseract_exe_path || '';
     case 'capture2text_ocr.executable_path':
@@ -1141,6 +1150,9 @@ export function setPluginFieldValue(
       break;
     case 'grok_translator.chrome_path':
       next.translation = { ...next.translation, grok_chrome_path: strVal };
+      break;
+    case 'grok_translator.profile_dir':
+      next.translation = { ...next.translation, grok_profile_dir: strVal };
       break;
     case 'tesseract_ocr.executable_path':
       next.ocr = { ...next.ocr, tesseract_exe_path: strVal };

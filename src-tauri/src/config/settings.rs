@@ -222,6 +222,8 @@ pub struct TranslationSettings {
     pub grok_port: u16,
     #[serde(default = "default_grok_web_url")]
     pub grok_web_url: String,
+    #[serde(default)]
+    pub grok_profile_dir: String,
     pub edge_gpt_cookies_path: String,
     #[serde(default)]
     pub opus_models_dir: String,
@@ -268,6 +270,7 @@ impl Default for TranslationSettings {
             grok_browser_type: default_grok_browser_type(),
             grok_port: default_grok_port(),
             grok_web_url: default_grok_web_url(),
+            grok_profile_dir: "".to_string(),
             edge_gpt_cookies_path: "".to_string(),
             opus_models_dir: "".to_string(),
             opus_device: "cpu".to_string(),

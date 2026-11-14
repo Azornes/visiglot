@@ -35,6 +35,8 @@ struct GrokWebConfig {
     #[serde(default)]
     grok_web_url: String,
     #[serde(default)]
+    grok_profile_dir: String,
+    #[serde(default)]
     system_prompt: Option<String>,
 }
 
@@ -70,6 +72,7 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
         let rt = get_runtime();
         let btype = self.config.grok_browser_type.clone();
         let cpath = self.config.grok_chrome_path.clone();
+        let pdir = self.config.grok_profile_dir.clone();
         let port = if self.config.grok_port == 0 { 9222 } else { self.config.grok_port };
         let target_url = if self.config.grok_web_url.trim().is_empty() {
             "https://grok.com".to_string()
@@ -83,9 +86,9 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
             match action {
                 "launch" => {
                     let result = rt.block_on(async {
-                        CdpBrowserManager::ensure_browser_running(&btype, &cpath, port, &target_url).await?;
+                        CdpBrowserManager::ensure_browser_running(&btype, &cpath, &pdir, port, &target_url).await?;
                         let _ = CdpBrowserManager::get_or_create_grok_tab_ws(port, &target_url).await;
-                        let status = CdpBrowserManager::check_status(port, &target_url).await;
+                        let status = CdpBrowserManager::check_status(port, &pdir, &target_url).await;
                         Ok::<GrokWebStatus, String>(status)
                     });
                     return match result {
@@ -98,7 +101,7 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
                 }
                 "status" => {
                     let st = rt.block_on(async {
-                        CdpBrowserManager::check_status(port, &target_url).await
+                        CdpBrowserManager::check_status(port, &pdir, &target_url).await
                     });
                     let json_str = serde_json::to_string(&st).unwrap_or_default();
                     return ROk(RString::from(json_str));
@@ -135,6 +138,7 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
             CdpBrowserManager::send_prompt_and_wait(
                 &btype,
                 &cpath,
+                &pdir,
                 port,
                 &target_url,
                 &prompt,

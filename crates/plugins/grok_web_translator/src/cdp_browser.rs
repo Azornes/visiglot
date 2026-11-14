@@ -11,6 +11,8 @@ pub struct GrokWebStatus {
     pub is_logged_in: bool,
     pub current_url: String,
     pub browser_path: String,
+    #[serde(default)]
+    pub profile_dir: String,
     pub port: u16,
     pub error: Option<String>,
 }
@@ -23,9 +25,47 @@ impl CdpBrowserManager {
         cdp::detect_browser_path(browser_type, custom_path)
     }
 
-    /// Pobiera dedykowany katalog profilu dla Grok Web
-    pub fn get_profile_dir() -> PathBuf {
+    /// Wykrywa czy istnieje aktywny profil sesji Groka z oryginalnego programu Python ocrTranslator3
+    pub fn detect_python_grok_profile() -> Option<PathBuf> {
+        let candidates = [
+            r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
+            r"..\ocrTranslator3\grok_chrome_profile",
+            r"..\HelpApps\ocrTranslator3\grok_chrome_profile",
+            r"..\..\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
+        ];
+        for cand in &candidates {
+            let p = PathBuf::from(cand);
+            if p.exists() && (p.join("Local State").exists() || p.join("Default").exists()) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    /// Rozwiązuje efektywną ścieżkę do profilu przeglądarki:
+    /// 1. Jeśli użytkownik podał własną niepustą ścieżkę -> użyj jej.
+    /// 2. Jeśli nie podano -> sprawdź czy istnieje profil z ocrTranslator3 (zalogowana sesja).
+    /// 3. Domyślnie -> dedykowany folder w %LOCALAPPDATA%\visiglot\browser_profiles\grok.
+    pub fn resolve_effective_profile_dir(custom_path: &str) -> PathBuf {
+        let trimmed = custom_path.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            if p.exists() {
+                return p;
+            }
+        }
+
+        if let Some(py_profile) = Self::detect_python_grok_profile() {
+            log::info!("[CDP Grok] Używam wykrytego zalogowanego profilu z ocrTranslator3: {:?}", py_profile);
+            return py_profile;
+        }
+
         cdp::resolve_profile_dir("grok")
+    }
+
+    /// Pobiera domyślny katalog profilu dla Grok Web
+    pub fn get_profile_dir() -> PathBuf {
+        Self::resolve_effective_profile_dir("")
     }
 
     /// Sprawdza czy port debugowania Chrome nasłuchuje
@@ -37,11 +77,12 @@ impl CdpBrowserManager {
     pub async fn ensure_browser_running(
         browser_type: &str,
         custom_path: &str,
+        custom_profile: &str,
         port: u16,
         target_url: &str,
     ) -> Result<PathBuf, String> {
         if Self::is_port_open(port).await {
-            log::info!("[CDP] Port {} jest już otwarty i aktywny", port);
+            log::info!("[CDP Grok] Port {} jest już otwarty i aktywny", port);
             let bpath = Self::detect_browser_path(browser_type, custom_path)
                 .unwrap_or_else(|| PathBuf::from("browser.exe"));
             return Ok(bpath);
@@ -56,11 +97,16 @@ impl CdpBrowserManager {
             Some(custom_path)
         };
 
+        let effective_profile = Self::resolve_effective_profile_dir(custom_profile);
+        let profile_str = effective_profile.to_string_lossy().to_string();
+        log::info!("[CDP Grok] Uruchamianie przeglądarki z profilem: {}", profile_str);
+
         let opts = BrowserLaunchOptions {
             target_url,
             browser_type,
             custom_path: custom_opt,
             profile_subfolder: "grok",
+            custom_profile_dir: Some(&profile_str),
             port,
             as_app_window: false,
             window_size: None,
@@ -106,7 +152,7 @@ impl CdpBrowserManager {
         }
 
         // 2. Jeśli nie ma, otwórz nową kartę z podanym adresem
-        log::info!("[CDP] Otwieranie nowej karty z Grokiem: {}", target_url);
+        log::info!("[CDP Grok] Otwieranie nowej karty z Grokiem: {}", target_url);
         let new_tab_url = format!("http://127.0.0.1:{}/json/new?{}", port, target_url);
         let new_resp = client
             .put(&new_tab_url)
@@ -133,10 +179,13 @@ impl CdpBrowserManager {
     }
 
     /// Sprawdza stan Groka w przeglądarce
-    pub async fn check_status(port: u16, target_url: &str) -> GrokWebStatus {
+    pub async fn check_status(port: u16, custom_profile: &str, target_url: &str) -> GrokWebStatus {
         let browser_path = Self::detect_browser_path("auto", "")
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
+        let profile_dir = Self::resolve_effective_profile_dir(custom_profile)
+            .to_string_lossy()
+            .to_string();
 
         let is_running = Self::is_port_open(port).await;
         if !is_running {
@@ -146,6 +195,7 @@ impl CdpBrowserManager {
                 is_logged_in: false,
                 current_url: target_url.to_string(),
                 browser_path,
+                profile_dir,
                 port,
                 error: Some(format!("Port debugowania {} nie jest otwarty (przeglądarka nie działa)", port)),
             };
@@ -161,6 +211,7 @@ impl CdpBrowserManager {
                     is_logged_in: false,
                     current_url: target_url.to_string(),
                     browser_path,
+                    profile_dir,
                     port,
                     error: Some(format!("Nie można podłączyć się do karty: {}", e)),
                 };
@@ -169,10 +220,12 @@ impl CdpBrowserManager {
 
         let check_script = r#"
         (() => {
-            const hasInput = !!document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
-            const isStopBtn = !!document.querySelector('button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i]');
+            const input = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
+            const isStopBtn = !!document.querySelector('button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i]');
             const isThinking = !!document.querySelector('.thinking-container, [class*="thinking"], [class*="thought-process"], details[open]');
-            const isLoginBtn = !!document.querySelector('a[href*="/login" i], button[data-testid*="login" i], a[href*="login" i]');
+            const loginLink = document.querySelector('a[href*="/login" i], a[href*="login" i], button[data-testid*="login" i]');
+            const hasInput = !!input;
+            const isLoginBtn = !!loginLink && !hasInput;
             return {
                 hasInput,
                 isStopBtn,
@@ -198,6 +251,7 @@ impl CdpBrowserManager {
                     is_logged_in,
                     current_url: url,
                     browser_path,
+                    profile_dir,
                     port,
                     error: if is_logged_in {
                         None
@@ -212,6 +266,7 @@ impl CdpBrowserManager {
                 is_logged_in: false,
                 current_url: target_url.to_string(),
                 browser_path,
+                profile_dir,
                 port,
                 error: Some(format!("Błąd komunikacji JS: {}", e)),
             },
@@ -222,13 +277,14 @@ impl CdpBrowserManager {
     pub async fn send_prompt_and_wait(
         browser_type: &str,
         custom_path: &str,
+        custom_profile: &str,
         port: u16,
         target_url: &str,
         prompt: &str,
         timeout_secs: u64,
     ) -> Result<String, String> {
         // 1. Upewnij się, że przeglądarka działa
-        Self::ensure_browser_running(browser_type, custom_path, port, target_url).await?;
+        Self::ensure_browser_running(browser_type, custom_path, custom_profile, port, target_url).await?;
 
         // 2. Połącz się z kartą
         let ws_url = Self::get_or_create_grok_tab_ws(port, target_url).await?;
@@ -246,53 +302,89 @@ impl CdpBrowserManager {
             return Err("Nie odnaleziono pola tekstowego na stronie Groka. Zaloguj się w oknie przeglądarki i spróbuj ponownie.".to_string());
         }
 
-        // Zapamiętaj liczbę wiadomości przed wysłaniem
+        // Zapamiętaj wiadomości istniejące w czacie przed wysłaniem nowego promptu
+        // (zapobiega pomyłkowemu odczytaniu poprzednich odpowiedzi lub echa wysłanego promptu)
         let snapshot_script = r#"
         (() => {
-            const msgs = document.querySelectorAll('div[data-testid="message"], div[class*="message"], article, .prose');
-            return msgs.length;
+            const selectors = [
+                'div[data-testid="message"]',
+                'div[class*="message"]',
+                'div[class*="text"]',
+                'article',
+                '.prose',
+                'div[class*="response"]'
+            ];
+            let found = [];
+            for (const sel of selectors) {
+                const els = document.querySelectorAll(sel);
+                if (els.length > 0) {
+                    found = Array.from(els);
+                    break;
+                }
+            }
+            const texts = found.map(el => {
+                const clone = el.cloneNode(true);
+                const toRemove = clone.querySelectorAll('.thinking-container, [class*="thinking"], [class*="thought"], details');
+                toRemove.forEach(r => r.remove());
+                return (clone.innerText || clone.textContent || "").trim();
+            }).filter(Boolean);
+
+            return {
+                count: found.length,
+                texts: texts
+            };
         })()
         "#;
-        let initial_msg_count = Self::evaluate_js(&ws_url, snapshot_script)
-            .await
-            .ok()
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0);
 
-        // 4. Wstrzyknij prompt i kliknij wyślij
+        let snapshot_val = Self::evaluate_js(&ws_url, snapshot_script).await.ok();
+        let prior_texts = snapshot_val
+            .as_ref()
+            .and_then(|v| v.get("texts"))
+            .and_then(|t| t.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect::<Vec<String>>()
+            })
+            .unwrap_or_default();
+
+        // 4. Wstrzyknij prompt i kliknij wyślij (asynchronicznie z Promise)
         let escaped_prompt = serde_json::to_string(prompt).unwrap_or_else(|_| "\"\"".to_string());
         let send_script = format!(
             r#"
             ((text) => {{
-                const input = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
-                if (!input) return {{ ok: false, error: "Brak pola wprowadzania" }};
+                return new Promise((resolve) => {{
+                    const input = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
+                    if (!input) return resolve({{ ok: false, error: "Brak pola wprowadzania" }});
 
-                input.focus();
-                if (input.tagName.toLowerCase() === 'textarea') {{
-                    const proto = window.HTMLTextAreaElement.prototype;
-                    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-                    if (setter) {{ setter.call(input, text); }} else {{ input.value = text; }}
-                }} else {{
-                    input.innerText = text;
-                }}
-
-                input.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                input.dispatchEvent(new Event('change', {{ bubbles: true }}));
-
-                setTimeout(() => {{
-                    const submitBtn = document.querySelector(
-                        'button[type="submit"], button[aria-label*="Submit" i], button[aria-label*="Send" i], button[aria-label*="Wyślij" i]'
-                    );
-                    if (submitBtn && !submitBtn.disabled) {{
-                        submitBtn.click();
+                    input.focus();
+                    if (input.tagName.toLowerCase() === 'textarea') {{
+                        const proto = window.HTMLTextAreaElement.prototype;
+                        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+                        if (setter) {{ setter.call(input, text); }} else {{ input.value = text; }}
                     }} else {{
-                        input.dispatchEvent(new KeyboardEvent('keydown', {{
-                            key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true
-                        }}));
+                        input.innerText = text;
                     }}
-                }}, 150);
 
-                return {{ ok: true }};
+                    input.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                    input.dispatchEvent(new Event('change', {{ bubbles: true }}));
+
+                    setTimeout(() => {{
+                        const submitBtn = document.querySelector(
+                            'button[type="submit"], button[aria-label*="Submit" i], button[aria-label*="Send" i], button[aria-label*="Wyślij" i]'
+                        );
+                        if (submitBtn && !submitBtn.disabled) {{
+                            submitBtn.click();
+                        }} else {{
+                            input.dispatchEvent(new KeyboardEvent('keydown', {{
+                                key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true
+                            }}));
+                        }}
+                        setTimeout(() => {{
+                            resolve({{ ok: true }});
+                        }}, 100);
+                    }}, 150);
+                }});
             }})({})
             "#,
             escaped_prompt
@@ -307,15 +399,16 @@ impl CdpBrowserManager {
         log::info!("[CDP Grok] Prompt wysłany, oczekiwanie na odpowiedź (max {}s)...", timeout_secs);
 
         // 5. Oczekiwanie na rozpoczęcie i zakończenie generowania
-        // Daj 1.5 sekundy na zainicjowanie
         tokio::time::sleep(Duration::from_millis(1500)).await;
 
+        let prior_json = serde_json::to_string(&prior_texts).unwrap_or_else(|_| "[]".to_string());
         let extract_script = format!(
             r#"
-            ((minMsgCount) => {{
+            ((priorTexts, sentPrompt) => {{
                 const selectors = [
                     'div[data-testid="message"]',
                     'div[class*="message"]',
+                    'div[class*="text"]',
                     'article',
                     '.prose',
                     'div[class*="response"]'
@@ -333,39 +426,69 @@ impl CdpBrowserManager {
                     'button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i]'
                 );
 
-                if (messages.length === 0) {{
-                    return {{ ok: true, generating: isStopBtn, text: "", msgCount: 0 }};
+                const isThinkingElement = !!document.querySelector(
+                    '.thinking-container, [class*="thinking"], [class*="thought"], details[open]'
+                );
+
+                const norm = (s) => (s || "").replace(/\s+/g, ' ').trim().toLowerCase();
+                const normPrompt = norm(sentPrompt);
+                const priorSet = new Set((priorTexts || []).map(norm));
+
+                // Wzorzec usuwający linie ze statusem myślenia (identyczny jak w Python grok_free_selenium)
+                const thinkingRegex = /^(?:(?:my[sś]lano\s+przez|my[sś]la(?:[lł]|la|[łl]a|[łl]o|li)?\s+przez|my[sś]li(?:\s+przez)?|my[sś]lenie(?:\s+przez)?|pracuj(?:a|ą|c|ąc)?(?:\s+przez)?|working(?:\s+for)?|thought\s+for|thinking(?:\s+for)?)\s+\d+(?:[.,]\d+)?\s*(?:s|sec|secs|second|seconds|sek|sekund\w*)\b.*|(?:pracuj(?:a|ą|c|ąc)|thinking|thought|my[sś]l\w*)\s*\.\.\.*)$/i;
+
+                const looksLikePrompt = (text) => {{
+                    const cand = norm(text);
+                    if (!cand || !normPrompt) return false;
+                    if (cand === normPrompt) return true;
+                    if (cand.length >= 35 && normPrompt.includes(cand)) return true;
+                    if (normPrompt.includes(cand) && /(?:^|\s)\d+\./.test(cand)) return true;
+                    return false;
+                }};
+
+                let candidateText = "";
+                let isThinkingOnly = false;
+
+                for (let i = messages.length - 1; i >= 0; i--) {{
+                    const msg = messages[i];
+                    const clone = msg.cloneNode(true);
+                    const toRemove = clone.querySelectorAll(
+                        '.thinking-container, [class*="thinking"], [class*="thought"], details'
+                    );
+                    toRemove.forEach(el => el.remove());
+
+                    const rawText = (clone.innerText || clone.textContent || "").trim();
+                    const normCand = norm(rawText);
+
+                    if (!rawText || priorSet.has(normCand) || looksLikePrompt(rawText)) {{
+                        continue;
+                    }}
+
+                    const lines = rawText.split('\n')
+                        .map(l => l.trim())
+                        .filter(l => l.length > 0 && !thinkingRegex.test(l));
+
+                    const clean = lines.join('\n').trim();
+                    if (clean.length > 0 && !looksLikePrompt(clean)) {{
+                        candidateText = clean;
+                        break;
+                    }} else {{
+                        isThinkingOnly = true;
+                    }}
                 }}
 
-                // Pobierz ostatnią wiadomość (odpowiedź asystenta)
-                const lastMsg = messages[messages.length - 1];
-
-                // Klonujemy węzeł i usuwamy kontenery myślenia
-                const clone = lastMsg.cloneNode(true);
-                const toRemove = clone.querySelectorAll(
-                    '.thinking-container, [class*="thinking-container"], [class*="thought-process"], div[class*="thinking"], details'
-                );
-                toRemove.forEach(el => el.remove());
-
-                let rawText = clone.innerText || clone.textContent || "";
-
-                // Wzorzec usuwający linie ze statusem myślenia (np. "myślano przez 4 s", "thought for 3s")
-                const thinkingRegex = /^(?:(?:my[sś]lano\s+przez|my[sś]la(?:[lł]|la|[łl]a|[łl]o|li)?\s+przez|my[sś]li(?:\s+przez)?|working(?:\s+for)?|thought\s+for|thinking(?:\s+for)?)\s+\d+(?:[.,]\d+)?\s*(?:s|sec|second|seconds|sek|sekund\w*)\b.*|(?:pracuj[ąac]|thinking|thought|my[sś]l\w*)\s*\.\.\.*)$/i;
-
-                const lines = rawText.split('\n')
-                    .filter(l => !thinkingRegex.test(l.trim()));
-
-                const cleanText = lines.join('\n').trim();
+                const generating = isStopBtn || isThinkingElement || isThinkingOnly;
 
                 return {{
                     ok: true,
-                    generating: isStopBtn,
-                    text: cleanText,
+                    generating,
+                    text: candidateText,
                     msgCount: messages.length
                 }};
-            }})({})
+            }})({}, {})
             "#,
-            initial_msg_count
+            prior_json,
+            escaped_prompt
         );
 
         let start_time = Instant::now();
@@ -409,7 +532,7 @@ impl CdpBrowserManager {
     }
 
     /// Usuwa ewentualne otaczające znaczniki markdown ``` z odpowiedzi
-    fn clean_markdown_fences(text: &str) -> String {
+    pub fn clean_markdown_fences(text: &str) -> String {
         let trimmed = text.trim();
         if trimmed.starts_with("```") {
             let mut lines: Vec<&str> = trimmed.lines().collect();
@@ -447,6 +570,15 @@ mod tests {
             "Unexpected profile path: {}",
             normalized
         );
+    }
+
+    #[test]
+    fn test_clean_markdown_fences() {
+        let input = "```markdown\n1. Linia pierwsza\n2. Linia druga\n```";
+        assert_eq!(CdpBrowserManager::clean_markdown_fences(input), "1. Linia pierwsza\n2. Linia druga");
+
+        let plain = "1. Zwykły tekst";
+        assert_eq!(CdpBrowserManager::clean_markdown_fences(plain), plain);
     }
 
     #[tokio::test]

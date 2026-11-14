@@ -302,6 +302,8 @@ pub fn run() {
             commands::launch_grok_web,
             commands::get_grok_web_status,
             commands::test_grok_web_translation,
+            commands::auto_detect_grok_profile,
+            commands::copy_grok_profile_from_source,
             commands::get_hookable_processes,
             commands::attach_text_hook,
             commands::detach_text_hook,

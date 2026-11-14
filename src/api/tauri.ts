@@ -481,6 +481,14 @@ export const api = {
     return await invoke<string>('test_grok_web_translation', { text, toLang });
   },
 
+  async autoDetectGrokProfile(): Promise<string | null> {
+    return await invoke<string | null>('auto_detect_grok_profile');
+  },
+
+  async copyGrokProfileFromSource(sourcePath?: string): Promise<string> {
+    return await invoke<string>('copy_grok_profile_from_source', { sourcePath });
+  },
+
   // LLM Commands
   async testLlmConnection(
     apiUrl: string,
