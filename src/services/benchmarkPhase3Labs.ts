@@ -853,12 +853,6 @@ export const SCRAPER_PREFLIGHT_ENGINES: ScraperPreflightTarget[] = [
     probeText: 'Press SHIFT to sprint.',
   },
   {
-    id: 'Reverso',
-    name: 'Reverso Context Web',
-    kind: 'translator',
-    probeText: 'Press SHIFT to sprint.',
-  },
-  {
     id: 'windows_ocr',
     name: 'Windows Media OCR (System)',
     kind: 'ocr',

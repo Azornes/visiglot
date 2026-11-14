@@ -64,44 +64,44 @@
     "totalSamples": 24
   },
   "GoogleFree": {
-    "avgLatencyMs": 449,
+    "avgLatencyMs": 92,
     "datasetVersion": "2026.11.v2",
     "errorReason": null,
     "id": "GoogleFree",
-    "p95LatencyMs": 1397,
+    "p95LatencyMs": 163,
     "samples": {
       "sample_dark_ui_action": {
-        "durationMs": 1067,
+        "durationMs": 75,
         "success": true,
         "translatedText": "Przywróć domyślne skróty klawiszowe"
       },
       "sample_dark_ui_de_tooltip": {
-        "durationMs": 87,
+        "durationMs": 79,
         "success": true,
         "translatedText": "Zapisz zmiany i kontynuuj sesję w tle"
       },
       "sample_dark_ui_vsync": {
-        "durationMs": 98,
+        "durationMs": 165,
         "success": true,
         "translatedText": "Włącz sprzętową synchronizację pionową i potrójne buforowanie (wymaga ponownego uruchomienia)"
       },
       "sample_hud_boss_warning": {
-        "durationMs": 283,
+        "durationMs": 162,
         "success": true,
         "translatedText": "OSTRZEŻENIE: Stopienie rdzenia za 30 sekund — NATYCHMIAST EWAKUUJ"
       },
       "sample_hud_button": {
-        "durationMs": 1171,
+        "durationMs": 112,
         "success": true,
         "translatedText": "LISTA ŻYCZEŃ NA STEAM"
       },
       "sample_hud_stealth_prompt": {
-        "durationMs": 342,
+        "durationMs": 72,
         "success": true,
         "translatedText": "PRZYTRZYMAJ [SHIFT], ABY SPRINT • NACIŚNIJ [E], ABY ZABRONIĆ"
       },
       "sample_manga_ja": {
-        "durationMs": 1238,
+        "durationMs": 78,
         "success": true,
         "translatedText": "Senpai, jeśli będziesz walczyć w tak lekkomyślny sposób, nie przeżyjesz!"
       },
@@ -111,89 +111,89 @@
         "translatedText": "Cóż, nie zrobiłem tego tylko dla ciebie! Nie zrozum mnie źle!"
       },
       "sample_manhua_alchemy_zh": {
-        "durationMs": 79,
+        "durationMs": 80,
         "success": true,
         "translatedText": "Ten dziewięcioobrotowy złoty eliksir zawiera nutę niebiańskiego prawa, która wystarczy, aby przebić się przez wąskie gardło półetapowej transformacji boga."
       },
       "sample_manhua_sect_zh": {
-        "durationMs": 78,
+        "durationMs": 76,
         "success": true,
         "translatedText": "Jak śmiecie, zwykła mrówka na etapie budowania fundamentów, być tak arogancka w mojej obecności? sądowa śmierć!"
       },
       "sample_manhua_zh": {
-        "durationMs": 1181,
+        "durationMs": 81,
         "success": true,
-        "translatedText": "Właściwie skondensował swoją Rodzącą się Duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
+        "translatedText": "Właściwie skondensował swoją rodzącą się duszę podczas Niebiańskiego Ucisku, a jego prawdziwa energia wypełniła całego Dantiana!"
       },
       "sample_manhwa_ko": {
-        "durationMs": 1517,
+        "durationMs": 79,
         "success": true,
         "translatedText": "[Powiadomienie systemowe: Zdobyłeś umiejętność Władcy Cieni pokonując bossa lochów klasy S.]"
       },
       "sample_manhwa_murim_ko": {
-        "durationMs": 179,
+        "durationMs": 77,
         "success": true,
         "translatedText": "Dlaczego przywódca Niebiańskiego Kościoła Demonów pojawił się w pensjonacie na tak odległym terenie?"
       },
       "sample_manhwa_regression_ko": {
-        "durationMs": 77,
+        "durationMs": 81,
         "success": true,
         "translatedText": "Nie wiedziałem o tym przed powrotem, ale ten relikt to mityczny przedmiot klasy SSS ukryty przez prezesa Stowarzyszenia Łowców."
       },
       "sample_regional_ar": {
-        "durationMs": 82,
+        "durationMs": 74,
         "success": true,
         "translatedText": "Ostrzeżenie systemowe: Na głównym serwerze wykryto naruszenie bezpieczeństwa. Proszę natychmiast zmienić hasło."
       },
       "sample_regional_ru": {
-        "durationMs": 1397,
+        "durationMs": 78,
         "success": true,
         "translatedText": "Uwaga: uwalnianie energii psi rozpocznie się za dwie minuty. Szukaj osłony!"
       },
       "sample_regional_uk": {
-        "durationMs": 80,
+        "durationMs": 83,
         "success": true,
         "translatedText": "OSTRZEŻENIE! W sektorze Prypeci wykryto anomalną aktywność. Sprawdź filtry maski gazowej."
       },
       "sample_rpg_set_bonus": {
-        "durationMs": 86,
+        "durationMs": 91,
         "success": true,
         "translatedText": "(4) Bonus zestawu: Rzucenie Żądzy Krwi zwiększa prędkość ataku o 25% i skraca czasy odnowienia o 12 sek."
       },
       "sample_rpg_tooltip": {
-        "durationMs": 672,
+        "durationMs": 75,
         "success": true,
-        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamarznięte cele, zadając dodatkowe 45% obrażeń."
+        "translatedText": "Wyposażenie: Krytyczne uderzenia zaklęciami Mrozu rozbijają zamrożone cele, zadając dodatkowe 45% obrażeń."
       },
       "sample_subtitles_ass": {
-        "durationMs": 644,
+        "durationMs": 110,
         "success": true,
         "translatedText": "1. {\\an8}Przestań pieprzyć, Miller! Wchodzimy prosto w zasadzkę!"
       },
       "sample_subtitles_fr_cinema": {
-        "durationMs": 83,
+        "durationMs": 78,
         "success": true,
         "translatedText": "3. {\\an2}Żartujesz? Nie ma szans, że przeżyjemy tę burzę!"
       },
       "sample_subtitles_italics_ass": {
-        "durationMs": 80,
+        "durationMs": 93,
         "success": true,
         "translatedText": "2. {\\i1}Słuchaj uważnie – gdy konwój przekroczy granicę, obowiązuje cisza radiowa.{\\i0}"
       },
       "sample_tech_cli_error": {
-        "durationMs": 90,
+        "durationMs": 163,
         "success": true,
         "translatedText": "Błąd krytyczny: odrzucenie nieobsłużonej obietnicy w wątku roboczym nr 3 (ECONNREFUSED 127.0.0.1:5432)."
       },
       "sample_vn_lore_ja": {
-        "durationMs": 78,
+        "durationMs": 77,
         "success": true,
         "translatedText": "Dlaczego „Demoniczny Król Otchłani”, który miał zostać zapieczętowany tysiąc lat temu, teraz odrodził się...!? ?"
       }
     },
     "successCount": 24,
     "tested": true,
-    "testedAt": "2026-11-13T23:16:30.507Z",
+    "testedAt": "2026-11-14T04:04:47.482Z",
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
@@ -880,38 +880,6 @@
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
-  "duckduckgo": {
-    "avgLatencyMs": null,
-    "datasetVersion": "2026.11.v2",
-    "errorReason": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:29:23)",
-    "id": "duckduckgo",
-    "p95LatencyMs": null,
-    "samples": {
-      "sample_dark_ui_action": {
-        "durationMs": 175,
-        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: Brak nagłówka x-vqd-4 w odpowiedzi DuckDuckGo status\n    at getVqd (provider.js:25:19)",
-        "success": false,
-        "translatedText": ""
-      },
-      "sample_hud_button": {
-        "durationMs": 1229,
-        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:29:23)",
-        "success": false,
-        "translatedText": ""
-      },
-      "sample_hud_stealth_prompt": {
-        "durationMs": 72,
-        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:29:23)",
-        "success": false,
-        "translatedText": ""
-      }
-    },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-13T23:20:49.647Z",
-    "testedInEnvironment": "user_pc_live",
-    "totalSamples": 24
-  },
   "example-template": {
     "avgLatencyMs": 1,
     "datasetVersion": "2026.11.v2",
@@ -1514,33 +1482,150 @@
     "totalSamples": 24
   },
   "linguee": {
-    "avgLatencyMs": null,
-    "errorReason": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł dla podanego zapytania\n    at translate (provider.js:57:19)",
+    "avgLatencyMs": 323,
+    "datasetVersion": "2026.11.v2",
+    "errorReason": null,
     "id": "linguee",
-    "p95LatencyMs": null,
+    "p95LatencyMs": 455,
     "samples": {
       "sample_dark_ui_action": {
-        "durationMs": 92,
-        "error": "Linguee nie znalazło pasujących haseł dla podanego zapytania",
+        "durationMs": 120,
+        "success": true,
+        "translatedText": "domyślny; fabryczny; zaniedbanie"
+      },
+      "sample_dark_ui_de_tooltip": {
+        "durationMs": 375,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł słownikowych dla podanego zapytania\n    at translate (provider.js:81:19)",
         "success": false,
         "translatedText": ""
+      },
+      "sample_dark_ui_vsync": {
+        "durationMs": 242,
+        "success": true,
+        "translatedText": "sprzęt; osprzęt; sprzętowy"
+      },
+      "sample_hud_boss_warning": {
+        "durationMs": 278,
+        "success": true,
+        "translatedText": "ostrzeżenie; upomnienie; przestroga"
       },
       "sample_hud_button": {
-        "durationMs": 308,
-        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł dla podanego zapytania\n    at translate (provider.js:57:19)",
+        "durationMs": 330,
+        "success": true,
+        "translatedText": "para; parowy; na"
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 268,
+        "success": true,
+        "translatedText": "trzymać kogoś/coś; utrzymać się w czymś; utrzymać coś"
+      },
+      "sample_manga_ja": {
+        "durationMs": 45,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
         "success": false,
         "translatedText": ""
       },
-      "sample_hud_stealth_prompt": {
-        "durationMs": 255,
-        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł dla podanego zapytania\n    at translate (provider.js:57:19)",
+      "sample_manga_tsundere_ja": {
+        "durationMs": 52,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhua_alchemy_zh": {
+        "durationMs": 49,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhua_sect_zh": {
+        "durationMs": 55,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł słownikowych dla podanego zapytania\n    at translate (provider.js:81:19)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhua_zh": {
+        "durationMs": 54,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhwa_ko": {
+        "durationMs": 45,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhwa_murim_ko": {
+        "durationMs": 47,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_manhwa_regression_ko": {
+        "durationMs": 47,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_ar": {
+        "durationMs": 49,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_ru": {
+        "durationMs": 48,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_regional_uk": {
+        "durationMs": 49,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_rpg_set_bonus": {
+        "durationMs": 455,
+        "success": true,
+        "translatedText": "bonus; premia; dodatek"
+      },
+      "sample_rpg_tooltip": {
+        "durationMs": 381,
+        "success": true,
+        "translatedText": "wyposażać kogoś/coś; strajki; mróz"
+      },
+      "sample_subtitles_ass": {
+        "durationMs": 329,
+        "success": true,
+        "translatedText": "gówno; młynarz; spacerowanie"
+      },
+      "sample_subtitles_fr_cinema": {
+        "durationMs": 652,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee nie znalazło pasujących haseł słownikowych dla podanego zapytania\n    at translate (provider.js:81:19)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_subtitles_italics_ass": {
+        "durationMs": 438,
+        "success": true,
+        "translatedText": "konwój; krzyże; krzyżyki"
+      },
+      "sample_tech_cli_error": {
+        "durationMs": 385,
+        "success": true,
+        "translatedText": "śmiertelny; fatalny; zgubny"
+      },
+      "sample_vn_lore_ja": {
+        "durationMs": 45,
+        "error": "[linguee] Błąd wykonania skryptu tłumacza: Error: Linguee HTTP 414\n    at translate (provider.js:51:45)",
         "success": false,
         "translatedText": ""
       }
     },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-13T18:42:11.589Z",
+    "successCount": 10,
+    "tested": true,
+    "testedAt": "2026-11-14T04:05:31.743Z",
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
@@ -2241,7 +2326,7 @@
     },
     "successCount": 24,
     "tested": true,
-    "testedAt": "2026-11-13T23:16:19.392Z",
+    "testedAt": "2026-11-14T04:04:38.142Z",
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
@@ -2433,38 +2518,6 @@
     "successCount": 0,
     "tested": false,
     "testedAt": "2026-11-11T22:18:27.463Z",
-    "testedInEnvironment": "user_pc_live",
-    "totalSamples": 24
-  },
-  "reverso": {
-    "avgLatencyMs": null,
-    "datasetVersion": "2026.11.v2",
-    "errorReason": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
-    "id": "reverso",
-    "p95LatencyMs": null,
-    "samples": {
-      "sample_dark_ui_action": {
-        "durationMs": 52,
-        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
-        "success": false,
-        "translatedText": ""
-      },
-      "sample_hud_button": {
-        "durationMs": 202,
-        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
-        "success": false,
-        "translatedText": ""
-      },
-      "sample_hud_stealth_prompt": {
-        "durationMs": 34,
-        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
-        "success": false,
-        "translatedText": ""
-      }
-    },
-    "successCount": 0,
-    "tested": false,
-    "testedAt": "2026-11-13T23:21:09.490Z",
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },

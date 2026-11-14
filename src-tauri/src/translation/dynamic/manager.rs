@@ -267,10 +267,6 @@ mod tests {
             "Wtyczka 'lingva' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("reverso").is_some(),
-            "Wtyczka 'reverso' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
             mgr.get_translator("libretranslate").is_some(),
             "Wtyczka 'libretranslate' powinna zostać odnaleziona w katalogu projektu"
         );
@@ -281,10 +277,6 @@ mod tests {
         assert!(
             mgr.get_translator("yandex").is_some(),
             "Wtyczka 'yandex' powinna zostać odnaleziona w katalogu projektu"
-        );
-        assert!(
-            mgr.get_translator("duckduckgo").is_some(),
-            "Wtyczka 'duckduckgo' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
             mgr.get_translator("gemini").is_some(),
@@ -342,8 +334,6 @@ mod tests {
         let list = mgr.list();
         assert!(list.iter().any(|t| t.id == "bing"));
         assert!(list.iter().any(|t| t.id == "mymemory"));
-        assert!(list.iter().any(|t| t.id == "reverso"));
-        assert!(list.iter().any(|t| t.id == "duckduckgo"));
         assert!(list.iter().any(|t| t.id == "fallback"));
         assert!(list.iter().any(|t| t.id == "papago"));
         assert!(list.iter().any(|t| t.id == "transmart"));
