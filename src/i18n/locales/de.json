@@ -230,7 +230,20 @@
     "skipBatch": "Diesen Stapel überspringen",
     "skipBatchTooltip": "Diesen Stapel überspringen (Zeilen bleiben unübersetzt)",
     "submitAndContinue": "Bestätigen und fortfahren",
-    "placeholderManualInput": "Übersetzungszeilen einfügen oder bearbeiten..."
+    "placeholderManualInput": "Übersetzungszeilen einfügen oder bearbeiten...",
+    "queueTitle": "Datei-Übersetzungswarteschlange",
+    "queueFilesCount": "{{count}} Dateien",
+    "startQueue": "Warteschlange starten",
+    "stopQueue": "Warteschlange anhalten",
+    "clearQueue": "Gesamte Warteschlange leeren",
+    "removeFromQueue": "Aus der Warteschlange entfernen",
+    "queueDropHint": "Untertiteldateien (.srt, .ass, .ssa) hierher ziehen und ablegen",
+    "queueDropSubhint": "Dateien werden nach Klick auf Start nacheinander übersetzt",
+    "queueCompleted": "Abgeschlossen",
+    "queueTranslatingFile": "Warteschlange: übersetze {{name}} ({{current}}/{{total}})...",
+    "queueExportedFile": "Warteschlange: {{name}} exportiert",
+    "queueAllCompleted": "Warteschlange: Alle {{count}} Dateien erfolgreich übersetzt!",
+    "queueStopped": "Warteschlangenverarbeitung angehalten"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
