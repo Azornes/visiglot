@@ -1,6 +1,41 @@
 let cachedSid = null;
 let cachedSidTime = 0;
 
+async function translateWithCloudApi(text, fromLang, toLang, apiKey, folderId, context) {
+    const from = (!fromLang || fromLang === "auto") ? null : fromLang.toLowerCase();
+    const to = (!toLang) ? "pl" : toLang.toLowerCase();
+
+    const payload = {
+        targetLanguageCode: to,
+        texts: [text]
+    };
+    if (from) {
+        payload.sourceLanguageCode = from;
+    }
+    if (folderId && folderId.trim()) {
+        payload.folderId = folderId.trim();
+    }
+
+    const res = await context.fetch("https://translate.api.cloud.yandex.net/translate/v2/translate", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Api-Key ${apiKey.trim()}`
+        },
+        body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+        throw new Error(`Yandex Cloud API HTTP ${res.status}: ${res.body.slice(0, 120)}`);
+    }
+
+    const data = res.json();
+    if (data && Array.isArray(data.translations) && data.translations.length > 0) {
+        return data.translations.map(t => t.text).join(" ");
+    }
+    throw new Error("Brak pola translations w odpowiedzi Yandex Cloud API");
+}
+
 async function getSid(context) {
     const now = Date.now();
     if (cachedSid && (now - cachedSidTime < 2 * 60 * 60 * 1000)) {
@@ -16,6 +51,9 @@ async function getSid(context) {
     });
 
     if (!res.ok) {
+        if (res.status === 429) {
+            throw new Error("Nie udało się pobrać widgetu Yandex (HTTP 429: limit zapytań dla Twojego IP). Skonfiguruj klucz Yandex Cloud API w Ustawieniach lub odczekaj.");
+        }
         throw new Error(`Nie udało się pobrać widgetu Yandex (HTTP ${res.status})`);
     }
 
@@ -34,6 +72,12 @@ export default {
     async translate(text, fromLang, toLang, context) {
         if (!text || !text.trim()) {
             return "";
+        }
+
+        const apiKey = context?.config?.api_key || context?.apiKey;
+        const folderId = context?.config?.folder_id;
+        if (apiKey && apiKey.trim()) {
+            return translateWithCloudApi(text, fromLang, toLang, apiKey, folderId, context);
         }
 
         const sid = await getSid(context);

@@ -489,7 +489,7 @@ test('multi-reference chrF++, LLM chatty/leakage penalties, Rust inpaint_bounds,
   assert.equal(ppFull.testedScenesCount, 12);
   assert.equal(ppFull.profileConsistency?.hasWarning, false);
 
-  const ocrCompleted = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'ocr_space')!;
+  const ocrCompleted = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'windows_ocr')!;
   assert.equal(ocrCompleted.tested, true);
   assert.equal(ocrCompleted.testedScenesCount, 12);
   assert.equal(ocrCompleted.profileConsistency?.hasWarning, false);

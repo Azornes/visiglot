@@ -327,7 +327,8 @@ test('Anti-stub, anti-echo, and baseline cleanup reject placeholders and mark Gr
   assert.ok(grok, 'Expected Grok metadata entry');
   assert.ok(opus, 'Expected opus_mt metadata entry');
   assert.equal(grok.tested, false);
-  assert.equal(opus.tested, false);
+  // opus_mt has now been live-measured on user PC with real Marian ONNX weights
+  assert.equal(opus.tested, true);
 });
 
 test('Unicode boundary matching and polarity parity catch false positives and temporal expletives cleanly', () => {
