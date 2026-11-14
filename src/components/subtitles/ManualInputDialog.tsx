@@ -36,10 +36,8 @@ export const ManualInputDialog = ({
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(true);
 
-  const leftScrollRef = useRef<HTMLDivElement | null>(null);
+  const unifiedScrollRef = useRef<HTMLDivElement | null>(null);
   const rightTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const rightGutterRef = useRef<HTMLDivElement | null>(null);
-  const isSyncingScrollRef = useRef<boolean>(false);
 
   if (prevRawResponse !== rawResponse) {
     setPrevRawResponse(rawResponse);
@@ -58,26 +56,6 @@ export const ManualInputDialog = ({
   const rawLineCount = rawLines.length;
   const totalGutterLines = Math.max(expectedCount, rawLineCount);
   const gutterLines = Array.from({ length: totalGutterLines }, (_, i) => i + 1);
-
-  // Synchronize scrolling between left original pane, right gutter, and right textarea
-  const syncScroll = useCallback((source: 'left' | 'right') => {
-    if (isSyncingScrollRef.current) return;
-    isSyncingScrollRef.current = true;
-
-    if (source === 'right' && rightTextareaRef.current) {
-      const top = rightTextareaRef.current.scrollTop;
-      if (leftScrollRef.current) leftScrollRef.current.scrollTop = top;
-      if (rightGutterRef.current) rightGutterRef.current.scrollTop = top;
-    } else if (source === 'left' && leftScrollRef.current) {
-      const top = leftScrollRef.current.scrollTop;
-      if (rightTextareaRef.current) rightTextareaRef.current.scrollTop = top;
-      if (rightGutterRef.current) rightGutterRef.current.scrollTop = top;
-    }
-
-    requestAnimationFrame(() => {
-      isSyncingScrollRef.current = false;
-    });
-  }, []);
 
   const handleSubmit = useCallback(() => {
     if (isMatch) {
@@ -126,12 +104,46 @@ export const ManualInputDialog = ({
     if (!rightTextareaRef.current) return;
 
     const lines = editedText.split('\n');
-    let charPos = 0;
-    for (let i = 0; i < Math.min(lineIndex, lines.length); i++) {
-      charPos += lines[i].length + 1; // +1 for newline character
+    if (lineIndex < lines.length) {
+      let charPos = 0;
+      for (let i = 0; i < lineIndex; i++) {
+        charPos += lines[i].length + 1; // +1 for newline character
+      }
+      rightTextareaRef.current.focus();
+      rightTextareaRef.current.setSelectionRange(charPos, charPos + (lines[lineIndex]?.length || 0));
+    } else {
+      // Line is beyond current text: pad with newlines up to lineIndex so user can type immediately
+      const missingCount = lineIndex - lines.length + 1;
+      const newText = editedText + '\n'.repeat(missingCount);
+      setEditedText(newText);
+      setTimeout(() => {
+        if (!rightTextareaRef.current) return;
+        rightTextareaRef.current.focus();
+        rightTextareaRef.current.setSelectionRange(newText.length, newText.length);
+      }, 0);
     }
-    rightTextareaRef.current.focus();
-    rightTextareaRef.current.setSelectionRange(charPos, charPos + (lines[lineIndex]?.length || 0));
+  };
+
+  const handleTextareaClick = (e: React.MouseEvent<HTMLTextAreaElement>) => {
+    if (window.getSelection()?.toString()) return;
+    const textarea = e.currentTarget;
+    const rect = textarea.getBoundingClientRect();
+    const offsetY = e.clientY - rect.top - 8; // subtract py-2 (8px)
+    if (offsetY <= 0) return;
+    const clickedLine = Math.floor(offsetY / LINE_HEIGHT_PX);
+    const lines = editedText.split('\n');
+
+    if (clickedLine >= lines.length && clickedLine < expectedCount) {
+      // User clicked below the current text lines: pad with newlines to place caret on clicked line!
+      const missingCount = clickedLine - lines.length + 1;
+      const newText = editedText + '\n'.repeat(missingCount);
+      setEditedText(newText);
+      setTimeout(() => {
+        if (!rightTextareaRef.current) return;
+        rightTextareaRef.current.focus();
+        rightTextareaRef.current.setSelectionRange(newText.length, newText.length);
+      }, 0);
+    }
   };
 
   const isCopiedOriginal = isCopied('manual-dialog-orig');
@@ -208,7 +220,7 @@ export const ManualInputDialog = ({
       }
     >
       {/* Validation Counter Banner */}
-      <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs">
+      <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs shrink-0 select-none">
         <div className="flex items-center gap-4 text-[var(--fg-dim)]">
           <span>
             {t('subtitles.expectedLines', { defaultValue: 'Oczekiwano linii: {{count}}', count: expectedCount })}{' '}
@@ -256,42 +268,81 @@ export const ManualInputDialog = ({
         </div>
       </div>
 
-      {/* Comparison Body */}
-      <div className="flex-1 grid grid-cols-2 divide-x divide-[var(--border)] overflow-hidden">
-        {/* Left Column: Original Lines */}
-        <div className="flex flex-col h-full bg-[var(--bg)] overflow-hidden">
-          <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] bg-[var(--panel)] border-b border-[var(--border)] flex items-center justify-between">
+      {/* Sticky Column Headers */}
+      <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-b border-[var(--border)] bg-[var(--panel)] shrink-0 select-none">
+        {/* Left Header */}
+        <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between">
+          <span className="uppercase tracking-wider">
+            {t('subtitles.originalLines', {
+              defaultValue: `Oryginalne linie (${expectedCount}):`,
+              count: expectedCount,
+            })}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopyOriginal}
+            className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5"
+            title={t('subtitles.copyOriginal', 'Kopiuj oryginał')}
+          >
+            {isCopiedOriginal ? (
+              <Check size={12} className="text-[var(--c-new)]" />
+            ) : (
+              <Copy size={12} />
+            )}
+            <span>
+              {isCopiedOriginal
+                ? t('common.copied', 'Skopiowano!')
+                : t('subtitles.copyOriginal', 'Kopiuj oryginał')}
+            </span>
+          </button>
+        </div>
+
+        {/* Right Header */}
+        <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between">
+          <div className="flex items-center gap-2">
             <span className="uppercase tracking-wider">
-              {t('subtitles.originalLines', {
-                defaultValue: `Oryginalne linie (${expectedCount}):`,
-                count: expectedCount,
+              {t('subtitles.editableTranslation', {
+                defaultValue: `Edytowalne Tłumaczenie (${currentCount} / ${expectedCount}):`,
+                current: currentCount,
+                expected: expectedCount,
               })}
             </span>
-            <button
-              type="button"
-              onClick={handleCopyOriginal}
-              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5"
-              title={t('subtitles.copyOriginal', 'Kopiuj oryginał')}
-            >
-              {isCopiedOriginal ? (
-                <Check size={12} className="text-[var(--c-new)]" />
-              ) : (
-                <Copy size={12} />
-              )}
-              <span>
-                {isCopiedOriginal
-                  ? t('common.copied', 'Skopiowano!')
-                  : t('subtitles.copyOriginal', 'Kopiuj oryginał')}
-              </span>
-            </button>
+            <span className="text-[10px] text-[var(--fg-dim)] lowercase font-normal">
+              {t('subtitles.oneLinePerEntry', '1 linia = 1 wpis')}
+            </span>
           </div>
 
-          <div
-            ref={leftScrollRef}
-            onScroll={() => syncScroll('left')}
-            className="flex-1 overflow-y-auto overflow-x-auto py-2 font-mono text-xs select-text focus:outline-none"
-            tabIndex={0}
-          >
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleInsertOriginal}
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
+              title={t('subtitles.insertOriginal', 'Wstaw oryginał')}
+            >
+              <RefreshCw size={11} />
+              <span>{t('subtitles.insertOriginal', 'Wstaw oryginał')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleStripNumbers}
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
+              title={t('subtitles.cleanNumbers', 'Wyczyść numerację')}
+            >
+              <Eraser size={11} />
+              <span>{t('subtitles.cleanNumbers', 'Wyczyść numerację')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Unified Vertical Scroll Container: Both columns scroll together with ONE common scrollbar */}
+      <div
+        ref={unifiedScrollRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden bg-[var(--bg)] select-text"
+      >
+        <div className="grid grid-cols-2 divide-x divide-[var(--border)] min-h-full">
+          {/* Left Column Content (Original Lines) */}
+          <div className="bg-[var(--bg)] overflow-x-auto py-2 font-mono text-xs focus:outline-none">
             <div className="min-w-full w-max">
               {chunk.map((entry, idx) => {
                 const isHovered = hoveredRow === idx;
@@ -331,52 +382,11 @@ export const ManualInputDialog = ({
               )}
             </div>
           </div>
-        </div>
 
-        {/* Right Column: Editable Response */}
-        <div className="flex flex-col h-full bg-[var(--bg-card)] overflow-hidden">
-          <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] bg-[var(--panel)] border-b border-[var(--border)] flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="uppercase tracking-wider">
-                {t('subtitles.editableTranslation', {
-                  defaultValue: `Edytowalne Tłumaczenie (${currentCount} / ${expectedCount}):`,
-                  current: currentCount,
-                  expected: expectedCount,
-                })}
-              </span>
-              <span className="text-[10px] text-[var(--fg-dim)] lowercase font-normal">
-                {t('subtitles.oneLinePerEntry', '1 linia = 1 wpis')}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleInsertOriginal}
-                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
-                title={t('subtitles.insertOriginal', 'Wstaw oryginał')}
-              >
-                <RefreshCw size={11} />
-                <span>{t('subtitles.insertOriginal', 'Wstaw oryginał')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleStripNumbers}
-                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
-                title={t('subtitles.cleanNumbers', 'Wyczyść numerację')}
-              >
-                <Eraser size={11} />
-                <span>{t('subtitles.cleanNumbers', 'Wyczyść numerację')}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 flex overflow-hidden relative">
+          {/* Right Column Content (Gutter + Textarea) */}
+          <div className="bg-[var(--bg-card)] flex overflow-x-auto min-w-0">
             {/* Synchronized Gutter Line Numbers */}
-            <div
-              ref={rightGutterRef}
-              className="w-10 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs overflow-hidden flex-shrink-0"
-            >
+            <div className="w-10 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs flex-shrink-0">
               {gutterLines.map((num, idx) => {
                 const isHovered = hoveredRow === idx;
                 const isExtra = idx >= expectedCount;
@@ -388,7 +398,8 @@ export const ManualInputDialog = ({
                     key={idx}
                     onMouseEnter={() => setHoveredRow(idx)}
                     onMouseLeave={() => setHoveredRow(null)}
-                    className={`h-6 flex items-center justify-end pr-2 font-mono transition-colors duration-75 ${
+                    onClick={() => handleLeftLineClick(idx)}
+                    className={`h-6 flex items-center justify-end pr-2 font-mono transition-colors duration-75 cursor-pointer ${
                       isHovered
                         ? 'bg-[var(--panel-hover)]'
                         : isEven
@@ -412,22 +423,22 @@ export const ManualInputDialog = ({
               })}
             </div>
 
-            {/* Editable Textarea with Exact Same Line Height & Synchronized Scroll */}
+            {/* Editable Textarea with Exact Same Total Height & No Internal Vertical Scroll */}
             <textarea
               ref={rightTextareaRef}
               value={editedText}
               onChange={(e) => setEditedText(e.target.value)}
-              onScroll={() => syncScroll('right')}
+              onClick={handleTextareaClick}
               placeholder={t(
                 'subtitles.placeholderManualInput',
                 'Wklej lub popraw linie tłumaczenia...'
               )}
               wrap="off"
               spellCheck={false}
-              className="flex-1 p-0 py-2 px-3 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-auto overflow-x-auto resize-none whitespace-pre"
+              className="flex-1 p-0 py-2 px-3 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
               style={{
                 lineHeight: `${LINE_HEIGHT_PX}px`,
-                minHeight: `${Math.max(expectedCount, rawLineCount) * LINE_HEIGHT_PX + 16}px`,
+                height: `${Math.max(expectedCount, rawLineCount) * LINE_HEIGHT_PX + 16}px`,
               }}
             />
           </div>

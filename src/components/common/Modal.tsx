@@ -1,5 +1,19 @@
 import React, { useEffect, useCallback } from 'react';
 import { X } from 'lucide-react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+
+function getTauriWindow(): ReturnType<typeof getCurrentWindow> | null {
+  if (typeof window === 'undefined') return null;
+  const internals = (globalThis as unknown as {
+    __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } };
+  }).__TAURI_INTERNALS__;
+  if (!internals?.metadata?.currentWindow?.label) return null;
+  try {
+    return getCurrentWindow();
+  } catch {
+    return null;
+  }
+}
 
 export interface ModalProps {
   isOpen?: boolean;
@@ -51,6 +65,29 @@ export const Modal: React.FC<ModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, handleKeyDown]);
 
+  const handleHeaderMouseDown = useCallback((e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, select, textarea, a, [data-tauri-drag-region="false"]')) {
+      return;
+    }
+    const win = getTauriWindow();
+    if (win) {
+      void win.startDragging().catch(() => {});
+    }
+  }, []);
+
+  const handleHeaderDoubleClick = useCallback((e: React.MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, select, textarea, a, [data-tauri-drag-region="false"]')) {
+      return;
+    }
+    const win = getTauriWindow();
+    if (win) {
+      void win.toggleMaximize().catch(() => {});
+    }
+  }, []);
+
   if (!isOpen) return null;
 
   const cardStyle: React.CSSProperties = {
@@ -62,22 +99,34 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div className={`modal-overlay ${className}`.trim()}>
       <div className={`modal-card ${cardClassName}`.trim()} style={cardStyle}>
-        <div className="modal-header">
-          {subtitle ? (
-            <div>
-              <h3>
+        <div
+          data-tauri-drag-region
+          onMouseDown={handleHeaderMouseDown}
+          onDoubleClick={handleHeaderDoubleClick}
+          className="modal-header select-none cursor-default"
+        >
+          <div data-tauri-drag-region className="flex-1 min-w-0 pointer-events-none">
+            {subtitle ? (
+              <div data-tauri-drag-region>
+                <h3 data-tauri-drag-region>
+                  {icon}
+                  {title}
+                </h3>
+                <p data-tauri-drag-region className="text-xs text-[var(--fg-dim)] mt-0.5">
+                  {subtitle}
+                </p>
+              </div>
+            ) : (
+              <h3 data-tauri-drag-region>
                 {icon}
                 {title}
               </h3>
-              <p className="text-xs text-[var(--fg-dim)] mt-0.5">{subtitle}</p>
-            </div>
-          ) : (
-            <h3>
-              {icon}
-              {title}
-            </h3>
-          )}
-          <div className="flex items-center gap-2">
+            )}
+          </div>
+          <div
+            data-tauri-drag-region="false"
+            className="flex items-center gap-2 pointer-events-auto"
+          >
             {headerActions}
             <button
               type="button"
