@@ -97,6 +97,8 @@ export interface ChartsMatrixTabProps {
     tested: boolean;
     failedOnUserPc?: boolean;
   }) => string;
+  includeSimulated?: boolean;
+  onToggleIncludeSimulated?: (val: boolean) => void;
 }
 
 const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
@@ -144,6 +146,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   getActiveExecutionProfile,
   renderPendingStatusBadge,
   getTestActionLabel,
+  includeSimulated = false,
+  onToggleIncludeSimulated,
 }) => {
   const { t } = useTranslation();
   const [tableViewMode, setTableViewMode] = useState<'simple' | 'expert'>('simple');
@@ -363,32 +367,50 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             </span>
           </div>
 
-          {/* Simple vs Expert Toggle */}
-          <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[11px]">
-            <button
-              type="button"
-              data-testid="matrix-view-simple"
-              onClick={() => setTableViewMode('simple')}
-              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
-                tableViewMode === 'simple'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              {t('benchmarks.simpleView', { defaultValue: 'Widok prosty' })}
-            </button>
-            <button
-              type="button"
-              data-testid="matrix-view-expert"
-              onClick={() => setTableViewMode('expert')}
-              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
-                tableViewMode === 'expert'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              {t('benchmarks.expertView', { defaultValue: 'Widok ekspercki' })}
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleIncludeSimulated && (
+              <label
+                data-testid="matrix-include-simulated-label"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-medium text-[var(--fg)] cursor-pointer select-none"
+              >
+                <input
+                  type="checkbox"
+                  data-testid="matrix-include-simulated-toggle"
+                  checked={includeSimulated}
+                  onChange={(ev) => onToggleIncludeSimulated(ev.target.checked)}
+                  className="accent-[var(--accent)] cursor-pointer"
+                />
+                <span>Uwzględnij symulacje (Mock)</span>
+              </label>
+            )}
+
+            {/* Simple vs Expert Toggle */}
+            <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[11px]">
+              <button
+                type="button"
+                data-testid="matrix-view-simple"
+                onClick={() => setTableViewMode('simple')}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                  tableViewMode === 'simple'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t('benchmarks.simpleView', { defaultValue: 'Widok prosty' })}
+              </button>
+              <button
+                type="button"
+                data-testid="matrix-view-expert"
+                onClick={() => setTableViewMode('expert')}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                  tableViewMode === 'expert'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t('benchmarks.expertView', { defaultValue: 'Widok ekspercki' })}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -529,6 +551,28 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             >
                               {e.deviceBucket}
                             </span>
+                            {e.tested && !e.hasGeometryData && (
+                              <span
+                                data-testid={`ocr-text-only-badge-${e.id}`}
+                                className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border bg-amber-500/15 text-amber-300 border-amber-500/35"
+                              >
+                                Tylko tekst
+                              </span>
+                            )}
+                            {e.tested && e.provenanceLabel && (
+                              <span
+                                data-testid={`ocr-provenance-${e.id}`}
+                                className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                  e.isSimulated
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                    : e.provenanceKind === 'user_pc_live'
+                                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                      : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                                }`}
+                              >
+                                {e.provenanceLabel}
+                              </span>
+                            )}
                             {e.tested && (
                               <span className="text-[10px] font-mono text-[var(--fg-dim)]">
                                 {e.testedScenesCount}/{e.totalScenesCount}
@@ -545,6 +589,14 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           </div>
                           <span className="text-[10px] text-[var(--fg-dim)]">
                             {e.badge}
+                            {e.tested && e.syntheticScore !== undefined && (
+                              <span className="ml-1.5 font-mono text-[9.5px] text-[var(--fg-dim)]">
+                                • Syntetyk {e.syntheticScore} pkt
+                                {e.realWorldScore !== null && e.realWorldScore !== undefined
+                                  ? ` • RW PNG ${e.realWorldScore} pkt`
+                                  : ''}
+                              </span>
+                            )}
                           </span>
                         </div>
                       </div>
@@ -591,20 +643,41 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       ) : (
                         <>
                           <td className="py-2 px-2">
-                            <span
-                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
-                                e.overallScore >= 88
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : e.overallScore >= 75
-                                    ? 'bg-sky-500/15 text-sky-400'
-                                    : 'bg-amber-500/15 text-amber-400'
-                              }`}
-                            >
-                              {e.overallScore}
-                            </span>
+                            <div className="flex flex-col gap-0.5">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums w-fit ${
+                                  e.overallScore >= 88
+                                    ? 'bg-emerald-500/15 text-emerald-400'
+                                    : e.overallScore >= 75
+                                      ? 'bg-sky-500/15 text-sky-400'
+                                      : 'bg-amber-500/15 text-amber-400'
+                                }`}
+                              >
+                                {e.overallScore}
+                              </span>
+                              {e.syntheticScore !== undefined && (
+                                <span className="text-[9px] font-mono text-[var(--fg-dim)] tabular-nums">
+                                  Syn {e.syntheticScore} / RW{' '}
+                                  {e.realWorldScore !== null && e.realWorldScore !== undefined
+                                    ? `${e.realWorldScore}`
+                                    : '—'}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.textAccuracy} /></td>
-                          <td className="py-2 px-2"><MetricBarCell value={e.scores.boundsIoU} /></td>
+                          <td className="py-2 px-2">
+                            {e.hasGeometryData ? (
+                              <MetricBarCell value={e.scores.boundsIoU} />
+                            ) : (
+                              <span
+                                data-testid={`matrix-ocr-na-bounds-${e.id}`}
+                                className="text-[10px] font-mono text-amber-400 font-semibold whitespace-nowrap"
+                              >
+                                N/A (brak ramek)
+                              </span>
+                            )}
+                          </td>
                           <td className="py-2 px-2">
                             <div className="flex flex-col gap-0.5">
                               <MetricBarCell value={e.scores.ghostingFree} />
@@ -759,6 +832,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     >
                       JA / ZH / KO
                     </th>
+                    <th className="py-2 px-2">Kontrast.</th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('warmP50Ms')}
@@ -816,6 +890,34 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             {e.crossLangScore !== null && e.crossLangScore !== undefined && (
                               <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35 tabular-nums">
                                 Cross-Lang {e.crossLangScore}%
+                              </span>
+                            )}
+                            {e.contrastiveScore !== null && e.contrastiveScore !== undefined && (
+                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 tabular-nums">
+                                Kontrast. {e.contrastiveScore}%
+                              </span>
+                            )}
+                            {e.cloneOfEngineId && (
+                              <span
+                                data-testid={`translator-clone-badge-${e.id}`}
+                                title={`Wykryto ${e.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${e.cloneOfEngineId}`}
+                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                              >
+                                Klon: {e.cloneOfEngineId} ({e.cloneOverlapPct ?? 100}%)
+                              </span>
+                            )}
+                            {e.tested && e.provenanceLabel && (
+                              <span
+                                data-testid={`translator-provenance-${e.id}`}
+                                className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                  e.isSimulated
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                    : e.provenanceKind === 'user_pc_live'
+                                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                      : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                                }`}
+                              >
+                                {e.provenanceLabel}
                               </span>
                             )}
                             {e.tested && (
@@ -893,6 +995,21 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.hudLengthFit} /></td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.formattingPreservation} /></td>
                           <td className="py-2 px-2"><MetricBarCell value={e.scores.asianLanguages} /></td>
+                          <td className="py-2 px-2 font-mono text-[11px] tabular-nums">
+                            {e.contrastiveScore !== null && e.contrastiveScore !== undefined ? (
+                              <span
+                                className={
+                                  e.contrastiveScore >= 80
+                                    ? 'text-emerald-400 font-bold'
+                                    : 'text-amber-400 font-bold'
+                                }
+                              >
+                                {e.contrastiveScore}%
+                              </span>
+                            ) : (
+                              <span className="text-[var(--fg-dim)]">—</span>
+                            )}
+                          </td>
                           <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums">
                             <div className="flex flex-col leading-tight">
                               <span className="font-bold">{warmMs} ms</span>
@@ -904,7 +1021,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         </>
                       )
                     ) : (
-                      <td colSpan={tableViewMode === 'simple' ? 4 : 9} className="py-2 px-2">
+                      <td colSpan={tableViewMode === 'simple' ? 4 : 10} className="py-2 px-2">
                         {renderPendingStatusBadge(e)}
                       </td>
                     )}

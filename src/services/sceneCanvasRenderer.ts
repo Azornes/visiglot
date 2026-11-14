@@ -9,6 +9,8 @@ export interface RenderSceneOptions {
   scale?: number;
   /** Optional Gaussian blur filter radius in pixels for OCR degradation testing */
   blurPx?: number;
+  /** When true, renders the clean HUD/container background WITHOUT drawing text glyphs (true inpainting ground truth) */
+  omitTextBlocks?: boolean;
 }
 
 /**
@@ -218,76 +220,78 @@ export function renderSceneSourceToCanvas(
       ctx.stroke();
     }
 
-    // Apply optional SFX rotation around block center
-    const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
-    if (angleRad !== 0) {
-      const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
-      const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
-      ctx.translate(cx, cy);
-      ctx.rotate(angleRad);
-      ctx.translate(-cx, -cy);
-    }
+    if (!options?.omitTextBlocks) {
+      // Apply optional SFX rotation around block center
+      const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
+      if (angleRad !== 0) {
+        const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
+        const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
+        ctx.translate(cx, cy);
+        ctx.rotate(angleRad);
+        ctx.translate(-cx, -cy);
+      }
 
-    const fontWeight = gt.isBold ? '700' : '500';
-    ctx.font = `${fontWeight} ${gt.fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      const fontWeight = gt.isBold ? '700' : '500';
+      ctx.font = `${fontWeight} ${gt.fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 
-    if (gt.writingMode === 'vertical-rl') {
-      // Draw vertical columns right-to-left, characters stacked top-to-bottom
-      const cols = gt.sourceText.split('\n');
-      const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      cols.forEach((colStr, colIdx) => {
-        const chars = Array.from(colStr.trim());
-        const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
-        const charStep = Math.min(
-          gt.fontSize + 3,
-          (gt.tightBounds.h - 4) / Math.max(1, chars.length)
-        );
-        const totalColH = charStep * chars.length;
-        const startY = gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - totalColH) / 2);
-        chars.forEach((ch, chIdx) => {
-          const cy = startY + chIdx * charStep;
-          if (gt.hasDropShadow || gt.strokeColor) {
-            ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.72)';
-            ctx.fillText(ch, cx + 1.5, cy + 1.5);
+      if (gt.writingMode === 'vertical-rl') {
+        // Draw vertical columns right-to-left, characters stacked top-to-bottom
+        const cols = gt.sourceText.split('\n');
+        const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        cols.forEach((colStr, colIdx) => {
+          const chars = Array.from(colStr.trim());
+          const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
+          const charStep = Math.min(
+            gt.fontSize + 3,
+            (gt.tightBounds.h - 4) / Math.max(1, chars.length)
+          );
+          const totalColH = charStep * chars.length;
+          const startY = gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - totalColH) / 2);
+          chars.forEach((ch, chIdx) => {
+            const cy = startY + chIdx * charStep;
+            if (gt.hasDropShadow || gt.strokeColor) {
+              ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.72)';
+              ctx.fillText(ch, cx + 1.5, cy + 1.5);
+            }
+            ctx.fillStyle = gt.textColor;
+            ctx.fillText(ch, cx, cy);
+          });
+        });
+      } else {
+        // Draw standard horizontal original source text inside tightBounds
+        ctx.textBaseline = 'middle';
+        const align = gt.alignment || 'left';
+        ctx.textAlign = align;
+        const tx =
+          align === 'center'
+            ? gt.tightBounds.x + gt.tightBounds.w / 2
+            : align === 'right'
+              ? gt.tightBounds.x + gt.tightBounds.w
+              : gt.tightBounds.x;
+
+        const lines = gt.sourceText.split('\n');
+        const lineHeight = gt.tightBounds.h / Math.max(1, lines.length);
+
+        lines.forEach((ln, idx) => {
+          const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
+          if (gt.hasDropShadow || isCompressedHud) {
+            const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
+            const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
+            ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
+            ctx.fillText(ln, tx + dx, ly + dy);
+          }
+          if (gt.strokeColor) {
+            ctx.strokeStyle = gt.strokeColor;
+            ctx.lineWidth = 3;
+            ctx.lineJoin = 'round';
+            ctx.strokeText(ln, tx, ly);
           }
           ctx.fillStyle = gt.textColor;
-          ctx.fillText(ch, cx, cy);
+          ctx.fillText(ln, tx, ly);
         });
-      });
-    } else {
-      // Draw standard horizontal original source text inside tightBounds
-      ctx.textBaseline = 'middle';
-      const align = gt.alignment || 'left';
-      ctx.textAlign = align;
-      const tx =
-        align === 'center'
-          ? gt.tightBounds.x + gt.tightBounds.w / 2
-          : align === 'right'
-            ? gt.tightBounds.x + gt.tightBounds.w
-            : gt.tightBounds.x;
-
-      const lines = gt.sourceText.split('\n');
-      const lineHeight = gt.tightBounds.h / Math.max(1, lines.length);
-
-      lines.forEach((ln, idx) => {
-        const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
-        if (gt.hasDropShadow || isCompressedHud) {
-          const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
-          const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
-          ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
-          ctx.fillText(ln, tx + dx, ly + dy);
-        }
-        if (gt.strokeColor) {
-          ctx.strokeStyle = gt.strokeColor;
-          ctx.lineWidth = 3;
-          ctx.lineJoin = 'round';
-          ctx.strokeText(ln, tx, ly);
-        }
-        ctx.fillStyle = gt.textColor;
-        ctx.fillText(ln, tx, ly);
-      });
+      }
     }
 
     ctx.restore();
@@ -744,4 +748,19 @@ export async function renderSceneDegradationStageToBase64Png(
   const commaIdx = dataUrl.indexOf(',');
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
 }
+
+/**
+ * Renders the text-free HUD background (HUD OFF ground truth) for true pixel-level inpainting comparison.
+ */
+export function renderSceneCleanBackgroundToCanvas(
+  canvas: HTMLCanvasElement,
+  scene: VisualBenchmarkScene,
+  options?: Omit<RenderSceneOptions, 'omitTextBlocks'>
+): void {
+  renderSceneSourceToCanvas(canvas, scene, {
+    ...options,
+    omitTextBlocks: true,
+  });
+}
+
 

@@ -21,6 +21,7 @@ import {
 import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
+import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../utils/soundEffects';
 import { EngineIcon } from '../common/EngineIcons';
@@ -140,6 +141,13 @@ import {
   saveUserAssSrtAudit,
   saveUserGlossaryComplianceResult,
   saveUserFuzzyCacheReport,
+  detectStubOrEchoTranslation,
+  CONTRASTIVE_TRANSLATION_PAIRS,
+  evaluateContrastivePairs,
+  buildPairwiseLlmJudgePrompt,
+  evaluatePairwiseSwapConsistency,
+  saveUserContrastiveSuite,
+  saveUserVisualBlockTranslation,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -177,6 +185,8 @@ import {
   type HybridVsSingleComparison,
   type SttBenchmarkResult,
   type TtsBenchmarkResult,
+  type ContrastiveSuiteResult,
+  type PairwiseLlmJudgeResult,
 } from '../../services/benchmarkEngine';
 import { getSeriesColor } from './BenchmarkCharts';
 import type { InspectorLayerMode } from './OverlayInspectorCanvas';
@@ -294,9 +304,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     TRANSLATION_BENCHMARK_CORPUS[0].id
   );
   const [corpusDomainFilter, setCorpusDomainFilter] = useState<string>('all');
-  const [corpusDirection, setCorpusDirection] = useState<'main' | 'cross_lang' | 'dictionary'>(
-    'main'
+  const [corpusDirection, setCorpusDirection] = useState<
+    'main' | 'cross_lang' | 'dictionary' | 'contrastive'
+  >('main');
+  const [includeSimulated, setIncludeSimulated] = useState<boolean>(false);
+  const [contrastiveResult, setContrastiveResult] = useState<ContrastiveSuiteResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.contrastiveRuns ?? {})[0] ?? null;
+  });
+  const [pairwiseJudgeResult, setPairwiseJudgeResult] = useState<PairwiseLlmJudgeResult | null>(
+    null
   );
+  const [isRunningPairwiseJudge, setIsRunningPairwiseJudge] = useState<boolean>(false);
 
   // Visiglot Specialized Labs state (Tab 4)
   const [selectedChunkPackId, setSelectedChunkPackId] = useState<string>(
@@ -539,8 +558,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   );
 
   const useCaseRanking = useMemo(
-    () => getTopEnginesForUseCase(selectedUseCaseId),
-    [selectedUseCaseId, catalogRevision]
+    () => getTopEnginesForUseCase(selectedUseCaseId, { includeSimulated }),
+    [selectedUseCaseId, includeSimulated, catalogRevision]
   );
 
   const testedOcrIds = useMemo(
@@ -857,12 +876,15 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           );
           const durationMs = Math.max(1, Math.round(performance.now() - t0));
           const cleanOut = (out || '').trim();
+          const stubCheck = detectStubOrEchoTranslation(
+            cleanOut,
+            sample.sourceText,
+            sample.sourceLang,
+            sample.targetLang
+          );
 
-          if (
-            !cleanOut ||
-            cleanOut.toLowerCase() === sample.sourceText.trim().toLowerCase()
-          ) {
-            throw new Error('Zwrócono nieprzetłumaczony lub pusty tekst');
+          if (stubCheck.isStubOrEcho) {
+            throw new Error(stubCheck.detail || stubCheck.reason || 'Zwrócono nieprzetłumaczony lub pusty tekst');
           }
 
           newSamples[sample.rawSampleKey] = {
@@ -893,7 +915,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       saveUserMeasuredTranslatorEngine({
         id: engineId,
         tested,
-        testedInEnvironment: 'user_pc_live',
+        testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
         testedAt: new Date().toISOString(),
         successCount: merged.successCount,
         totalSamples: TRANSLATION_BENCHMARK_CORPUS.length,
@@ -1238,7 +1260,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       saveUserMeasuredOcrEngine({
         id: engineId,
         tested,
-        testedInEnvironment: 'user_pc_live',
+        testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
         testedAt: new Date().toISOString(),
         datasetVersion: BENCHMARK_SCHEMA_VERSION,
         realismLevel: effectiveRealism,
@@ -1961,6 +1983,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             const durationMs = Math.max(1, Math.round(performance.now() - t0));
             const trimmed = (out || '').trim();
             if (!trimmed) throw new Error('Pusta odpowiedź tłumacza');
+            const stubCheck = detectStubOrEchoTranslation(trimmed, sample.sourceText);
+            if (stubCheck.isStubOrEcho) {
+              throw new Error(stubCheck.reason || 'Stub lub echo tekstu źródłowego');
+            }
             newSamples[sample.rawSampleKey] = {
               success: true,
               durationMs,
@@ -1984,7 +2010,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         saveUserMeasuredTranslatorEngine({
           id: translatorId,
           tested: merged.successCount > 0 || Boolean(existingRecord?.tested),
-          testedInEnvironment: 'user_pc_live',
+          testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
           testedAt: new Date().toISOString(),
           successCount: merged.successCount,
           totalSamples: existingRecord?.totalSamples || TRANSLATION_BENCHMARK_CORPUS.length,
@@ -2264,10 +2290,190 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     clearUserBlindAbMatches();
     setBlindMatches([]);
     setLastRevealedMatch(null);
+    setPairwiseJudgeResult(null);
     setBlindSeed(1);
     syncEmpiricalStoreToSettings();
     onShowToast?.('Zresetowano historię pojedynków A/B oraz ranking Elo (1500)', 'info');
   }, [onShowToast, syncEmpiricalStoreToSettings]);
+
+  const handleRunPairwiseLlmJudge = useCallback(async () => {
+    if (!blindPair) return;
+    setIsRunningPairwiseJudge(true);
+    setLlmJudgeError(null);
+    try {
+      const prompt1 = buildPairwiseLlmJudgePrompt({
+        sourceLang: blindPair.sample.sourceLang,
+        targetLang: blindPair.sample.targetLang,
+        sourceText: blindPair.sample.sourceText,
+        referenceTranslation: blindPair.sample.referenceTranslation,
+        candidateA: blindPair.outputA,
+        candidateB: blindPair.outputB,
+      });
+      const resp1 = await api.evaluateLlmJudge(prompt1, settings.llm);
+
+      const prompt2 = buildPairwiseLlmJudgePrompt({
+        sourceLang: blindPair.sample.sourceLang,
+        targetLang: blindPair.sample.targetLang,
+        sourceText: blindPair.sample.sourceText,
+        referenceTranslation: blindPair.sample.referenceTranslation,
+        candidateA: blindPair.outputB,
+        candidateB: blindPair.outputA,
+      });
+      const resp2 = await api.evaluateLlmJudge(prompt2, settings.llm);
+
+      const result = evaluatePairwiseSwapConsistency({
+        sampleId: blindPair.sample.id,
+        engineA: blindPair.engineAId,
+        engineB: blindPair.engineBId,
+        judgeModel: resp1.model || resp2.model || settings.llm.model || 'llm',
+        rawPass1: resp1.content,
+        rawPass2Swapped: resp2.content,
+      });
+      setPairwiseJudgeResult(result);
+      soundEffects.playSuccessChime();
+      onShowToast?.(
+        result.positionBiasDetected
+          ? `Wykryto bias pozycji A↔B (${result.engineA} vs ${result.engineB}) → Remis`
+          : `Spójny werdykt A/B ↔ B/A (${result.finalWinner.toUpperCase()})`,
+        result.positionBiasDetected ? 'info' : 'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLlmJudgeError(msg);
+      soundEffects.playErrorTone();
+      onShowToast?.(`Błąd ślepego sędziego A/B: ${msg}`, 'error');
+    } finally {
+      setIsRunningPairwiseJudge(false);
+    }
+  }, [blindPair, onShowToast, settings.llm]);
+
+  const handleTranslateInspectorScene = useCallback(
+    async (sceneId: string, translatorId: string) => {
+      const targetScene = getAllVisualBenchmarkScenesWithCustom().find((s) => s.id === sceneId);
+      if (!targetScene || targetScene.blocks.length === 0) return;
+
+      setTestingEngineId(translatorId);
+      setTestingProgressText(
+        `Tłumaczenie bloków sceny (${targetScene.title} → ${translatorId})...`
+      );
+      let translatedCount = 0;
+      let lastError: string | null = null;
+
+      try {
+        for (let idx = 0; idx < targetScene.blocks.length; idx++) {
+          const blk = targetScene.blocks[idx];
+          setTestingProgressText(
+            `Tłumaczenie bloku ${idx + 1}/${targetScene.blocks.length} (${translatorId})...`
+          );
+          try {
+            const out = await api.translateText(
+              blk.sourceText,
+              blk.lang || 'auto',
+              'pl',
+              translatorId
+            );
+            const cleanOut = (out || '').trim();
+            const stubCheck = detectStubOrEchoTranslation(cleanOut, blk.sourceText, blk.lang, 'pl');
+            if (!stubCheck.isStubOrEcho) {
+              saveUserVisualBlockTranslation(translatorId, sceneId, blk.id, cleanOut);
+              translatedCount++;
+            } else {
+              lastError = stubCheck.detail || stubCheck.reason || 'Odrzucono odpowiedź typu stub/echo';
+            }
+          } catch (err) {
+            lastError = err instanceof Error ? err.message : String(err);
+          }
+        }
+        if (translatedCount > 0) {
+          setCatalogRevision((r) => r + 1);
+          syncEmpiricalStoreToSettings();
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `Zapisano tłumaczenia na żywo (${translatorId}): ${translatedCount}/${targetScene.blocks.length} bloków sceny`,
+            'success'
+          );
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            `Nie udało się przetłumaczyć bloków sceny (${translatorId}): ${lastError || 'brak odpowiedzi'}`,
+            'error'
+          );
+        }
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
+
+  const handleRunContrastiveSuite = useCallback(
+    async (translatorId: string) => {
+      setTestingEngineId(translatorId);
+      setTestingProgressText(
+        `Test par kontrastywnych (${translatorId}: 0/${CONTRASTIVE_TRANSLATION_PAIRS.length})...`
+      );
+      const tStart = performance.now();
+      const responses: Record<string, { outA: string; outB: string }> = {};
+      try {
+        for (let i = 0; i < CONTRASTIVE_TRANSLATION_PAIRS.length; i++) {
+          const pair = CONTRASTIVE_TRANSLATION_PAIRS[i];
+          setTestingProgressText(
+            `Pary kontrastywne (${translatorId}): ${i + 1}/${CONTRASTIVE_TRANSLATION_PAIRS.length} — ${pair.label}...`
+          );
+          let outA = '';
+          let outB = '';
+          try {
+            outA =
+              (await api.translateText(
+                pair.variantA.sourceText,
+                pair.sourceLang,
+                pair.targetLang,
+                translatorId
+              )) || '';
+          } catch {
+            outA = '';
+          }
+          try {
+            outB =
+              (await api.translateText(
+                pair.variantB.sourceText,
+                pair.sourceLang,
+                pair.targetLang,
+                translatorId
+              )) || '';
+          } catch {
+            outB = '';
+          }
+          responses[pair.id] = { outA: outA.trim(), outB: outB.trim() };
+        }
+
+        const durationMs = Math.max(1, Math.round(performance.now() - tStart));
+        const res = evaluateContrastivePairs({
+          translatorId,
+          durationMs,
+          responses,
+        });
+        saveUserContrastiveSuite(res);
+        setContrastiveResult(res);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          `Pary kontrastywne (${translatorId}): ${res.passedPairs}/${res.totalPairs} (${res.scorePct}%)`,
+          res.scorePct >= 75 ? 'success' : 'info'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd testu par kontrastywnych (${translatorId}): ${msg}`, 'error');
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [onShowToast, syncEmpiricalStoreToSettings]
+  );
 
   const handleRunHudBatchTest = useCallback(
     async (translatorId: string, packId: string) => {
@@ -3288,6 +3494,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const filteredOcrList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return OCR_ENGINE_BENCHMARKS.filter((e) => {
+      if (!includeSimulated && e.tested && e.isSimulated) return false;
       if (statusFilter === 'tested' && !e.tested) return false;
       if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
       if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
@@ -3330,11 +3537,12 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       const diff = getVal(a) - getVal(b);
       return sortAsc ? diff : -diff;
     });
-  }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision]);
+  }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision, includeSimulated]);
 
   const filteredTranslatorList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => {
+      if (!includeSimulated && e.tested && e.isSimulated) return false;
       if (statusFilter === 'tested' && !e.tested) return false;
       if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
       if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
@@ -3384,7 +3592,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       const diff = getVal(a) - getVal(b);
       return sortAsc ? diff : -diff;
     });
-  }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision]);
+  }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision, includeSimulated]);
 
   const renderPendingStatusBadge = (engine: {
     failedOnUserPc?: boolean;
@@ -3811,7 +4019,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   }, [corpusDirection, corpusDomainFilter, catalogRevision]);
 
   const handleChangeCorpusDirection = useCallback(
-    (dir: 'main' | 'cross_lang' | 'dictionary') => {
+    (dir: 'main' | 'cross_lang' | 'dictionary' | 'contrastive') => {
       setCorpusDirection(dir);
       const firstId =
         dir === 'dictionary'
@@ -3995,6 +4203,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onRunTrueE2ePipelineFromAdvisor={handleRunTrueE2ePipelineFromAdvisor}
           testingEngineId={testingEngineId}
           isBatchRunning={isBatchRunning}
+          includeSimulated={includeSimulated}
+          onToggleIncludeSimulated={setIncludeSimulated}
           onApplyCombo={handleApplyCombo}
           onApplySingleOcr={handleApplySingleOcr}
           onApplySingleTranslator={handleApplySingleTranslator}
@@ -4059,6 +4269,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           getActiveExecutionProfile={getActiveExecutionProfile}
           renderPendingStatusBadge={renderPendingStatusBadge}
           getTestActionLabel={getTestActionLabel}
+          includeSimulated={includeSimulated}
+          onToggleIncludeSimulated={setIncludeSimulated}
         />
       )}
 
@@ -4089,6 +4301,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           }}
           onFillMissingScenesForOcr={(ocrId) => {
             void handleFillMissingScenesForOcr(ocrId);
+          }}
+          onTranslateInspectorScene={(sceneId, translatorId) => {
+            void handleTranslateInspectorScene(sceneId, translatorId);
           }}
         />
       )}
@@ -4137,6 +4352,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           corpusDirection={corpusDirection}
           onChangeCorpusDirection={handleChangeCorpusDirection}
           onRunExtendedCorpusPack={handleRunExtendedCorpusPack}
+          contrastiveResult={contrastiveResult}
+          onRunContrastiveSuite={(translatorId) => {
+            void handleRunContrastiveSuite(translatorId);
+          }}
           corpusDomainFilter={corpusDomainFilter}
           onChangeCorpusDomainFilter={(dom) => {
             setCorpusDomainFilter(dom);
@@ -4200,6 +4419,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onVoteBlindAb={handleVoteBlindAb}
           onResetBlindAb={handleResetBlindAb}
           onNextBlindSeed={() => setBlindSeed((s) => s + 13)}
+          pairwiseJudgeResult={pairwiseJudgeResult}
+          isRunningPairwiseJudge={isRunningPairwiseJudge}
+          onRunPairwiseLlmJudge={() => {
+            void handleRunPairwiseLlmJudge();
+          }}
           onCopyMarkdownReport={handleCopyMarkdownReport}
           selectedHudBatchPackId={selectedHudBatchPackId}
           onChangeSelectedHudBatchPackId={setSelectedHudBatchPackId}

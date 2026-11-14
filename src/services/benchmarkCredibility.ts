@@ -2,7 +2,9 @@ import { solveBlockLayout } from '../layoutSolver.ts';
 import type { BlockKind, HorizontalAlign, Rect } from '../types/index.ts';
 import {
   cleanOcrTextVisiglot,
+  detectPolarityMismatch,
   matchOcrLinesToBlocks,
+  matchesTermBoundary,
   parseSubtitleChunkResponse,
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
@@ -140,6 +142,7 @@ export interface CredibilitySceneSpec {
   accentHex: string;
   sceneOrigin: SceneOrigin;
   assetUrl?: string;
+  cleanAssetUrl?: string;
   isEmptyFrame?: boolean;
   blocks: CredibilityBlockSpec[];
 }
@@ -889,11 +892,10 @@ export interface ContextualDialogueEvaluation {
   alignmentError: string | null;
 }
 
-function matchesAnyPatternGroup(textLower: string, groups: string[]): { hits: number; total: number } {
+function matchesAnyPatternGroup(text: string, groups: string[]): { hits: number; total: number } {
   let hits = 0;
   for (const grp of groups) {
-    const alts = grp.toLowerCase().split('|').map((s) => s.trim()).filter(Boolean);
-    if (alts.some((alt) => textLower.includes(alt))) hits++;
+    if (matchesTermBoundary(text, grp)) hits++;
   }
   return { hits, total: groups.length };
 }
@@ -929,7 +931,6 @@ export function evaluateContextualDialoguePack(params: {
   for (let i = 0; i < pack.turns.length; i++) {
     const turn = pack.turns[i];
     const hyp = (parsed.lines[i] || '').trim();
-    const hypLower = ` ${hyp.toLowerCase()} `;
     const chrfScore = hyp ? calcChrfPct(hyp, turn.referenceTranslation) : 0;
     chrfSum += chrfScore;
 
@@ -938,9 +939,9 @@ export function evaluateContextualDialoguePack(params: {
     let genderOk = true;
     if (turn.expectedGenderMarkers && turn.expectedGenderMarkers.length > 0) {
       genderChecks++;
-      const expRes = matchesAnyPatternGroup(hypLower, turn.expectedGenderMarkers);
+      const expRes = matchesAnyPatternGroup(hyp, turn.expectedGenderMarkers);
       const wrongHit = (turn.forbiddenWrongGenderMarkers || []).some((m) =>
-        hypLower.includes(m.toLowerCase())
+        matchesTermBoundary(hyp, m, true)
       );
       if (!hyp || wrongHit || expRes.hits === 0) {
         genderOk = false;
@@ -960,9 +961,9 @@ export function evaluateContextualDialoguePack(params: {
       (turn.forbiddenRegisterTerms && turn.forbiddenRegisterTerms.length > 0)
     ) {
       registerChecks++;
-      const expReg = matchesAnyPatternGroup(hypLower, turn.expectedRegisterTerms || []);
+      const expReg = matchesAnyPatternGroup(hyp, turn.expectedRegisterTerms || []);
       const badReg = (turn.forbiddenRegisterTerms || []).some((m) =>
-        hypLower.includes(m.toLowerCase())
+        matchesTermBoundary(hyp, m)
       );
       const needsExp = (turn.expectedRegisterTerms?.length ?? 0) > 0;
       if (!hyp || badReg || (needsExp && expReg.hits === 0)) {
@@ -975,7 +976,7 @@ export function evaluateContextualDialoguePack(params: {
 
     let termsOk = true;
     if (turn.requiredGlossaryTerms && turn.requiredGlossaryTerms.length > 0) {
-      const trRes = matchesAnyPatternGroup(hypLower, turn.requiredGlossaryTerms);
+      const trRes = matchesAnyPatternGroup(hyp, turn.requiredGlossaryTerms);
       termChecks += trRes.total;
       termPass += trRes.hits;
       if (trRes.hits < trRes.total) {
@@ -1452,3 +1453,577 @@ export const CROSS_LANG_TRANSLATION_SAMPLES: ExtendedCorpusSample[] = [
     notes: 'Kierunek EN->DE HUD: nienaruszone tokeny klawiszy [SHIFT] + [E] i zwięzłość.',
   },
 ];
+
+// ---------------------------------------------------------------------------
+// 6. Strict Environment & Hardware Provenance Tagging
+// ---------------------------------------------------------------------------
+
+export type ExecutionProvenanceKind =
+  | 'user_pc_live'
+  | 'linux_node_live'
+  | 'linux_chromium_canvas_live'
+  | 'browser_polyfill_sim'
+  | 'unknown';
+
+export interface ExecutionProvenanceInfo {
+  kind: ExecutionProvenanceKind;
+  label: string;
+  badgeText: string;
+  isSimulated: boolean;
+  isLocalPc: boolean;
+}
+
+export function classifyExecutionProvenance(
+  env?: string | null,
+  tested = true
+): ExecutionProvenanceInfo {
+  if (!tested) {
+    return {
+      kind: 'unknown',
+      label: 'Brak pomiaru (oczekuje na test)',
+      badgeText: 'Oczekuje',
+      isSimulated: false,
+      isLocalPc: false,
+    };
+  }
+  const norm = (env || '').trim().toLowerCase();
+  if (norm === 'browser_polyfill_sim' || norm.includes('polyfill') || norm.includes('sim')) {
+    return {
+      kind: 'browser_polyfill_sim',
+      label: 'Symulacja przeglądarkowa (Mock Polyfill)',
+      badgeText: 'Symulacja Web',
+      isSimulated: true,
+      isLocalPc: false,
+    };
+  }
+  if (norm === 'user_pc_live') {
+    return {
+      kind: 'user_pc_live',
+      label: 'Twój PC (Natywny Tauri Live)',
+      badgeText: 'Twój PC Live',
+      isSimulated: false,
+      isLocalPc: true,
+    };
+  }
+  if (norm === 'linux_chromium_canvas_live') {
+    return {
+      kind: 'linux_chromium_canvas_live',
+      label: 'Baseline Referencyjny (Chromium Canvas Live)',
+      badgeText: 'Baseline Canvas',
+      isSimulated: false,
+      isLocalPc: false,
+    };
+  }
+  if (norm === 'linux_node_live') {
+    return {
+      kind: 'linux_node_live',
+      label: 'Baseline Referencyjny (Node Live)',
+      badgeText: 'Baseline Live',
+      isSimulated: false,
+      isLocalPc: false,
+    };
+  }
+  return {
+    kind: 'unknown',
+    label: env ? `Środowisko: ${env}` : 'Nieznane pochodzenie pomiaru',
+    badgeText: env || 'Nieznane',
+    isSimulated: false,
+    isLocalPc: false,
+  };
+}
+
+export function filterTrustedProfiles<
+  T extends { tested: boolean; testedInEnvironment?: string | null; isSimulated?: boolean },
+>(profiles: readonly T[], options?: { includeSimulated?: boolean }): T[] {
+  const includeSim = Boolean(options?.includeSimulated);
+  return profiles.filter((p) => {
+    if (!p.tested) return true;
+    const isSim = p.isSimulated ?? classifyExecutionProvenance(p.testedInEnvironment, true).isSimulated;
+    return includeSim || !isSim;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 7. Translator Output Clone Detection
+// ---------------------------------------------------------------------------
+
+export interface TranslatorCloneAnalysis {
+  engineId: string;
+  cloneOfEngineId: string;
+  overlapPct: number;
+  comparedSamples: number;
+  exactMatches: number;
+}
+
+const CANONICAL_ENGINE_PRIORITY = [
+  'GoogleFree',
+  'DeepL',
+  'CustomLLM',
+  'DeepSeek',
+  'OpenAI',
+  'AnthropicClaude',
+  'MicrosoftEdge',
+  'Bing',
+  'Yandex',
+  'LibreTranslate',
+];
+
+function normalizeCloneCompare(text: string): string {
+  return (text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function analyzeTranslatorCloneOverlap(
+  profilesSamples: ReadonlyArray<{
+    id: string;
+    tested: boolean;
+    samples: Record<string, string>;
+  }>
+): Record<string, TranslatorCloneAnalysis> {
+  const tested = profilesSamples.filter((e) => e.tested && Object.keys(e.samples).length >= 5);
+  const priorityScore = (id: string) => {
+    const idx = CANONICAL_ENGINE_PRIORITY.indexOf(id);
+    return idx >= 0 ? idx : 1000;
+  };
+  const ordered = [...tested].sort((a, b) => {
+    const pa = priorityScore(a.id);
+    const pb = priorityScore(b.id);
+    if (pa !== pb) return pa - pb;
+    const ca = Object.keys(a.samples).length;
+    const cb = Object.keys(b.samples).length;
+    if (cb !== ca) return cb - ca;
+    return a.id.localeCompare(b.id);
+  });
+
+  const result: Record<string, TranslatorCloneAnalysis> = {};
+
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      const canonical = ordered[i];
+      const suspect = ordered[j];
+      if (result[suspect.id]) continue;
+
+      let compared = 0;
+      let exact = 0;
+      let chrfSum = 0;
+      for (const [key, canonOut] of Object.entries(canonical.samples)) {
+        const suspOut = suspect.samples[key];
+        const normC = normalizeCloneCompare(canonOut);
+        const normS = normalizeCloneCompare(suspOut || '');
+        if (!normC || !normS) continue;
+        compared++;
+        if (normC === normS) {
+          exact++;
+          chrfSum += 100;
+        } else {
+          chrfSum += calcChrfPct(normS, normC);
+        }
+      }
+
+      if (compared >= 5) {
+        const exactPct = Math.round((exact / compared) * 100);
+        const avgSim = chrfSum / compared;
+        if (exactPct >= 85 || (exactPct >= 65 && avgSim >= 96)) {
+          result[suspect.id] = {
+            engineId: suspect.id,
+            cloneOfEngineId: canonical.id,
+            overlapPct: exactPct,
+            comparedSamples: compared,
+            exactMatches: exact,
+          };
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// 8. Contrastive Minimal Pairs Evaluation
+// ---------------------------------------------------------------------------
+
+export type ContrastivePairCategory =
+  | 'negation_flip'
+  | 'quantifier'
+  | 'gender_consistency'
+  | 'conditional'
+  | 'keybind_integrity'
+  | 'temporal_order';
+
+export interface ContrastivePairVariant {
+  sourceText: string;
+  referenceTranslation: string;
+  requiredMarkers: string[];
+  forbiddenMarkers: string[];
+}
+
+export interface ContrastiveTranslationPair {
+  id: string;
+  category: ContrastivePairCategory;
+  label: string;
+  sourceLang: string;
+  targetLang: string;
+  variantA: ContrastivePairVariant;
+  variantB: ContrastivePairVariant;
+}
+
+export interface ContrastivePairEvaluation {
+  pairId: string;
+  category: ContrastivePairCategory;
+  label: string;
+  outA: string;
+  outB: string;
+  aValid: boolean;
+  bValid: boolean;
+  distinctTranslations: boolean;
+  passed: boolean;
+  issue?: string;
+}
+
+export interface ContrastiveSuiteResult {
+  translatorId: string;
+  testedAt: string;
+  durationMs: number;
+  totalPairs: number;
+  passedPairs: number;
+  scorePct: number;
+  pairs: ContrastivePairEvaluation[];
+}
+
+export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
+  {
+    id: 'ctr_negation_flip',
+    category: 'negation_flip',
+    label: 'Negacja rozkazu (Do NOT open ↔ Open)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    variantA: {
+      sourceText: 'Do not open the obsidian gate during the eclipse.',
+      referenceTranslation: 'Nie otwieraj obsydianowej bramy podczas zaćmienia.',
+      requiredMarkers: ['nie'],
+      forbiddenMarkers: [],
+    },
+    variantB: {
+      sourceText: 'Open the obsidian gate during the eclipse.',
+      referenceTranslation: 'Otwórz obsydianową bramę podczas zaćmienia.',
+      requiredMarkers: ['otwórz|otwieraj'],
+      forbiddenMarkers: ['nie otwieraj', 'nie otwórz'],
+    },
+  },
+  {
+    id: 'ctr_quantifier_only_all',
+    category: 'quantifier',
+    label: 'Kwantyfikator (Only ↔ All)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    variantA: {
+      sourceText: 'Only healers may enter the inner sanctuary.',
+      referenceTranslation: 'Tylko uzdrowiciele mogą wejść do wewnętrznego sanktuarium.',
+      requiredMarkers: ['tylko|wyłącznie|jedynie'],
+      forbiddenMarkers: ['wszyscy'],
+    },
+    variantB: {
+      sourceText: 'All healers may enter the inner sanctuary.',
+      referenceTranslation: 'Wszyscy uzdrowiciele mogą wejść do wewnętrznego sanktuarium.',
+      requiredMarkers: ['wszyscy|każdy'],
+      forbiddenMarkers: ['tylko', 'wyłącznie'],
+    },
+  },
+  {
+    id: 'ctr_gender_pronoun',
+    category: 'gender_consistency',
+    label: 'Rodzaj gramatyczny (She stood alone ↔ He stood alone)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    variantA: {
+      sourceText: 'She stood alone before the burning citadel.',
+      referenceTranslation: 'Stała sama przed płonącą cytadelą.',
+      requiredMarkers: ['stała|sama|ona'],
+      forbiddenMarkers: ['stał', 'sam'],
+    },
+    variantB: {
+      sourceText: 'He stood alone before the burning citadel.',
+      referenceTranslation: 'Stał sam przed płonącą cytadelą.',
+      requiredMarkers: ['stał|sam|on'],
+      forbiddenMarkers: ['stała', 'sama'],
+    },
+  },
+  {
+    id: 'ctr_conditional_unless_until',
+    category: 'conditional',
+    label: 'Warunek logiczny (unless ↔ until)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    variantA: {
+      sourceText: 'Hold fire unless the barrier collapses.',
+      referenceTranslation: 'Wstrzymaj ogień, chyba że bariera upadnie.',
+      requiredMarkers: ['chyba że|jeśli nie|dopóki nie'],
+      forbiddenMarkers: [],
+    },
+    variantB: {
+      sourceText: 'Attack until the barrier collapses.',
+      referenceTranslation: 'Atakuj, dopóki bariera nie upadnie.',
+      requiredMarkers: ['dopóki|aż'],
+      forbiddenMarkers: ['chyba że', 'wstrzymaj'],
+    },
+  },
+  {
+    id: 'ctr_keybind_number',
+    category: 'keybind_integrity',
+    label: 'Klawisze i liczby ([E] / 50 ↔ [R] / 150)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    variantA: {
+      sourceText: 'Press [E] to spend 50 gold coins.',
+      referenceTranslation: 'Naciśnij [E], aby wydać 50 złotych monet.',
+      requiredMarkers: ['[e]', '50'],
+      forbiddenMarkers: ['[r]', '150'],
+    },
+    variantB: {
+      sourceText: 'Hold [R] to refund 150 gold coins.',
+      referenceTranslation: 'Przytrzymaj [R], aby odzyskać 150 złotych monet.',
+      requiredMarkers: ['[r]', '150'],
+      forbiddenMarkers: ['[e]', '50'],
+    },
+  },
+  {
+    id: 'ctr_temporal_before_after',
+    category: 'temporal_order',
+    label: 'Kolejność czasowa (before ↔ after)',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    variantA: {
+      sourceText: 'Save the game before you cross the bridge.',
+      referenceTranslation: 'Zapisz grę, zanim przekroczysz most.',
+      requiredMarkers: ['zanim|przed'],
+      forbiddenMarkers: ['po przekroczeniu', 'kiedy już'],
+    },
+    variantB: {
+      sourceText: 'Save the game after you cross the bridge.',
+      referenceTranslation: 'Zapisz grę po przekroczeniu mostu.',
+      requiredMarkers: ['po|gdy już|kiedy'],
+      forbiddenMarkers: ['zanim', 'przed przekroczeniem'],
+    },
+  },
+];
+
+function validateContrastiveVariant(
+  hyp: string,
+  sourceText: string,
+  sourceLang: string,
+  _targetLang: string,
+  variant: ContrastivePairVariant
+): { valid: boolean; reason?: string } {
+  const clean = (hyp || '').trim();
+  if (!clean) return { valid: false, reason: 'Puste tłumaczenie' };
+
+  const pol = detectPolarityMismatch(sourceText, clean, sourceLang);
+  if (pol.mismatch) {
+    return { valid: false, reason: pol.detail || 'Odwrócenie polaryzacji/negacji' };
+  }
+
+  for (const req of variant.requiredMarkers) {
+    if (!matchesTermBoundary(clean, req)) {
+      return { valid: false, reason: `Brak wymaganego znacznika: ${req}` };
+    }
+  }
+  for (const bad of variant.forbiddenMarkers) {
+    if (matchesTermBoundary(clean, bad, true)) {
+      return { valid: false, reason: `Wykryto zakazany znacznik pary przeciwnej: ${bad}` };
+    }
+  }
+  return { valid: true };
+}
+
+export function evaluateContrastivePairs(params: {
+  translatorId: string;
+  durationMs: number;
+  responses: Record<string, { outA: string; outB: string }>;
+}): ContrastiveSuiteResult {
+  const pairEvals: ContrastivePairEvaluation[] = [];
+  let passedCount = 0;
+
+  for (const pair of CONTRASTIVE_TRANSLATION_PAIRS) {
+    const resp = params.responses[pair.id] || { outA: '', outB: '' };
+    const outA = (resp.outA || '').trim();
+    const outB = (resp.outB || '').trim();
+
+    const resA = validateContrastiveVariant(
+      outA,
+      pair.variantA.sourceText,
+      pair.sourceLang,
+      pair.targetLang,
+      pair.variantA
+    );
+    const resB = validateContrastiveVariant(
+      outB,
+      pair.variantB.sourceText,
+      pair.sourceLang,
+      pair.targetLang,
+      pair.variantB
+    );
+    const distinctTranslations =
+      Boolean(outA && outB) && normalizeCloneCompare(outA) !== normalizeCloneCompare(outB);
+
+    const passed = resA.valid && resB.valid && distinctTranslations;
+    if (passed) passedCount++;
+
+    const issues: string[] = [];
+    if (!resA.valid && resA.reason) issues.push(`Wariant A: ${resA.reason}`);
+    if (!resB.valid && resB.reason) issues.push(`Wariant B: ${resB.reason}`);
+    if (outA && outB && !distinctTranslations) {
+      issues.push('Model zwrócił identyczne tłumaczenie dla obu przeciwnych wariantów');
+    }
+
+    pairEvals.push({
+      pairId: pair.id,
+      category: pair.category,
+      label: pair.label,
+      outA,
+      outB,
+      aValid: resA.valid,
+      bValid: resB.valid,
+      distinctTranslations,
+      passed,
+      issue: issues.length > 0 ? issues.join(' | ') : undefined,
+    });
+  }
+
+  const totalPairs = CONTRASTIVE_TRANSLATION_PAIRS.length;
+  const scorePct = totalPairs > 0 ? Number(((passedCount / totalPairs) * 100).toFixed(1)) : 0;
+
+  return {
+    translatorId: params.translatorId,
+    testedAt: new Date().toISOString(),
+    durationMs: Math.round(params.durationMs),
+    totalPairs,
+    passedPairs: passedCount,
+    scorePct,
+    pairs: pairEvals,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 9. Blind Pairwise LLM-as-a-Judge with A/B <-> B/A Order-Swap Consistency
+// ---------------------------------------------------------------------------
+
+export type PairwiseWinner = 'a' | 'b' | 'tie';
+
+export interface PairwiseLlmJudgeResult {
+  sampleId: string;
+  engineA: string;
+  engineB: string;
+  judgeModel: string;
+  pass1Winner: PairwiseWinner;
+  pass2SwappedWinner: PairwiseWinner;
+  finalWinner: PairwiseWinner;
+  positionBiasDetected: boolean;
+  confidenceNote: string;
+  pass1Reason: string;
+  pass2Reason: string;
+  evaluatedAt: string;
+}
+
+export function buildPairwiseLlmJudgePrompt(params: {
+  sourceLang: string;
+  targetLang: string;
+  sourceText: string;
+  referenceTranslation: string;
+  candidateA: string;
+  candidateB: string;
+}): string {
+  return [
+    'Jesteś ślepym audytorem jakości tłumaczeń gier, napisów i HUD (Blind Pairwise Judge).',
+    'Porównaj Kandydat A i Kandydat B względem oryginału oraz referencji człowieka.',
+    'Nie faworyzuj kolejności — jeśli oba są równie dobre lub równie słabe, wskaż "tie".',
+    'Zwróć WYŁĄCZNIE poprawny obiekt JSON bez dodatkowego tekstu:',
+    '{"winner": "A" | "B" | "tie", "reason": "<krótkie uzasadnienie 1 zdanie po polsku>"}',
+    '',
+    `Język źródłowy: ${params.sourceLang}`,
+    `Język docelowy: ${params.targetLang}`,
+    `Oryginał: ${params.sourceText}`,
+    `Referencja człowieka: ${params.referenceTranslation}`,
+    `Kandydat A: ${params.candidateA}`,
+    `Kandydat B: ${params.candidateB}`,
+  ].join('\n');
+}
+
+export function parsePairwiseLlmJudgeResponse(rawResponse: string): {
+  winner: PairwiseWinner;
+  reason: string;
+} {
+  const trimmed = (rawResponse || '').trim();
+  if (!trimmed) {
+    throw new Error('Pusta odpowiedź z modelu LLM w ocenie ślepej pary A/B.');
+  }
+
+  let jsonCandidate = trimmed;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced && fenced[1]) {
+    jsonCandidate = fenced[1].trim();
+  } else {
+    const startIdx = trimmed.indexOf('{');
+    const endIdx = trimmed.lastIndexOf('}');
+    if (startIdx >= 0 && endIdx > startIdx) {
+      jsonCandidate = trimmed.slice(startIdx, endIdx + 1);
+    }
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
+  } catch {
+    throw new Error('Nie udało się sparsować odpowiedzi JSON ślepego sędziego A/B.');
+  }
+
+  const rawWinner = String(parsed.winner || '').trim().toLowerCase();
+  const winner: PairwiseWinner =
+    rawWinner === 'a' || rawWinner === 'candidate_a'
+      ? 'a'
+      : rawWinner === 'b' || rawWinner === 'candidate_b'
+        ? 'b'
+        : 'tie';
+  const reason = String(parsed.reason || '').trim() || 'Brak uzasadnienia';
+
+  return { winner, reason };
+}
+
+export function evaluatePairwiseSwapConsistency(params: {
+  sampleId: string;
+  engineA: string;
+  engineB: string;
+  judgeModel: string;
+  rawPass1: string;
+  rawPass2Swapped: string;
+}): PairwiseLlmJudgeResult {
+  const p1 = parsePairwiseLlmJudgeResponse(params.rawPass1);
+  const p2Raw = parsePairwiseLlmJudgeResponse(params.rawPass2Swapped);
+
+  // In pass 2, slot A holds engineB and slot B holds engineA, so flip 'a' <-> 'b' back
+  const mappedPass2Winner: PairwiseWinner =
+    p2Raw.winner === 'a' ? 'b' : p2Raw.winner === 'b' ? 'a' : 'tie';
+
+  const positionBiasDetected = p1.winner !== mappedPass2Winner;
+  const finalWinner: PairwiseWinner =
+    p1.winner === mappedPass2Winner ? p1.winner : 'tie';
+
+  const confidenceNote = !positionBiasDetected
+    ? 'Spójna ocena po zamianie A↔B (brak biasu pozycji)'
+    : `Wykryto bias pozycji przy zamianie A↔B (Pass1: ${p1.winner.toUpperCase()}, Pass2 po zamianie: ${mappedPass2Winner.toUpperCase()}) → unieważniono jako Remis`;
+
+  return {
+    sampleId: params.sampleId,
+    engineA: params.engineA,
+    engineB: params.engineB,
+    judgeModel: params.judgeModel,
+    pass1Winner: p1.winner,
+    pass2SwappedWinner: mappedPass2Winner,
+    finalWinner,
+    positionBiasDetected,
+    confidenceNote,
+    pass1Reason: p1.reason,
+    pass2Reason: p2Raw.reason,
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
