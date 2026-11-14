@@ -7,6 +7,7 @@ import {
   Clock,
   Columns2,
   Eye,
+  Languages,
   Sliders,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
@@ -61,6 +62,7 @@ export interface OverlayInspectorTabProps {
   isBatchRunning: boolean;
   onRunSceneOcr: (ocrId: string, sceneId: string) => void;
   onFillMissingScenesForOcr: (ocrId: string) => void;
+  onTranslateInspectorScene?: (sceneId: string, translatorId: string) => void;
   customScenes?: VisualBenchmarkScene[];
 }
 
@@ -85,6 +87,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   isBatchRunning,
   onRunSceneOcr,
   onFillMissingScenesForOcr,
+  onTranslateInspectorScene,
   customScenes,
 }) => {
   const { t } = useTranslation();
@@ -322,9 +325,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <div className="flex items-baseline justify-between gap-2">
             <span
               data-testid="metric-bbox-iou"
-              className="text-[17px] font-mono font-bold text-sky-400 tabular-nums"
+              className={`font-mono font-bold tabular-nums ${
+                isTextOnlyScan ? 'text-[13px] text-amber-400' : 'text-[17px] text-sky-400'
+              }`}
             >
-              {inspectorEvaluation.avgBboxIoUPct}%
+              {isTextOnlyScan ? 'N/A (brak ramek)' : `${inspectorEvaluation.avgBboxIoUPct}%`}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)] font-mono tabular-nums">
               CER {inspectorEvaluation.avgCerPct}%
@@ -581,9 +586,28 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </span>
               )}
               {pixelInpaintQuality && (
-                <span data-testid="pixel-inpaint-telemetry" className="text-[var(--fg)]">
-                  PSNR {pixelInpaintQuality.psnrDb} dB • SSIM {pixelInpaintQuality.ssimPct}% • Czystość {pixelInpaintQuality.cleanScore100}/100
-                </span>
+                <>
+                  <span data-testid="pixel-inpaint-telemetry" className="text-[var(--fg)]">
+                    PSNR {pixelInpaintQuality.psnrDb} dB • SSIM {pixelInpaintQuality.ssimPct}% • Czystość {pixelInpaintQuality.cleanScore100}/100
+                  </span>
+                  <span
+                    data-testid="pixel-reference-mode-badge"
+                    className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${
+                      pixelInpaintQuality.referenceMode === 'true_clean_bg'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                    }`}
+                    title={
+                      pixelInpaintQuality.referenceMode === 'true_clean_bg'
+                        ? 'Prawdziwy pikselowy audyt względem klatki bez HUD (I_clean)'
+                        : 'Estymacja obwodu z ramki 2px wokół bloku (brak czystej klatki HUD OFF)'
+                    }
+                  >
+                    {pixelInpaintQuality.referenceMode === 'true_clean_bg'
+                      ? 'HUD ON/OFF GT'
+                      : 'Estymacja obwodu'}
+                  </span>
+                </>
               )}
               {inspectorEvaluation.readingOrderAccuracyPct !== null &&
                 inspectorEvaluation.readingOrderAccuracyPct !== undefined && (
@@ -687,7 +711,39 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-[var(--fg-dim)] block">Tłumaczenie:</span>
+                  <div className="flex items-center justify-between gap-2 mb-0.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] uppercase font-bold text-[var(--fg-dim)]">
+                        Tłumaczenie:
+                      </span>
+                      <span
+                        data-testid="block-translation-provenance-badge"
+                        className={`px-1.5 py-0.5 rounded border font-mono text-[9.5px] font-bold ${
+                          activeBlockEval.isTranslationFallback
+                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        }`}
+                      >
+                        {activeBlockEval.isTranslationFallback
+                          ? `Ref: ${activeBlockEval.translationSourceEngineId || 'GoogleFree'} (fallback)`
+                          : `Live: ${activeBlockEval.translationSourceEngineId || inspectorTranslatorId}`}
+                      </span>
+                    </div>
+                    {!selectedScene.isEmptyFrame && onTranslateInspectorScene && (
+                      <button
+                        type="button"
+                        data-testid="translate-scene-blocks-btn"
+                        disabled={Boolean(testingEngineId) || isBatchRunning}
+                        onClick={() =>
+                          onTranslateInspectorScene(selectedScene.id, inspectorTranslatorId)
+                        }
+                        className="px-2 py-0.5 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50 border border-[var(--border)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Languages size={11} />
+                        <span>Przetłumacz bloki sceny</span>
+                      </button>
+                    )}
+                  </div>
                   <span className="font-bold text-[var(--fg-heading)] select-text">
                     &ldquo;{activeBlockEval.translatedText}&rdquo;
                   </span>
@@ -709,7 +765,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
 
               {showTechDetails && (
                 <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-[var(--border)]/60 text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)]">
-                  <span>IoU: {activeBlockEval.bboxIoUPct}%</span>
+                  <span>IoU: {isTextOnlyScan ? 'N/A' : `${activeBlockEval.bboxIoUPct}%`}</span>
                   <span>CER: {activeBlockEval.cerPct}%</span>
                   <span>
                     {activeBlockEval.detectedTightBounds.w}×{activeBlockEval.detectedTightBounds.h}px

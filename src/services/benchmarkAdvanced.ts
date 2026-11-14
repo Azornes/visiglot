@@ -503,6 +503,7 @@ export interface PixelInpaintQualityResult {
   perimeterDeltaE: number;
   cleanScore100: number;
   evaluatedPixels: number;
+  referenceMode?: 'true_clean_bg' | 'perimeter_estimate';
 }
 
 export function computePixelInpaintingQuality(
@@ -510,7 +511,8 @@ export function computePixelInpaintingQuality(
   inpaintedRgba: Uint8ClampedArray,
   width: number,
   height: number,
-  boxRect: Rect
+  boxRect: Rect,
+  referenceMode: 'true_clean_bg' | 'perimeter_estimate' = 'perimeter_estimate'
 ): PixelInpaintQualityResult {
   const x0 = Math.max(0, Math.min(width - 1, Math.floor(boxRect.x)));
   const y0 = Math.max(0, Math.min(height - 1, Math.floor(boxRect.y)));
@@ -528,6 +530,7 @@ export function computePixelInpaintingQuality(
       perimeterDeltaE: 0,
       cleanScore100: 0,
       evaluatedPixels: 0,
+      referenceMode,
     };
   }
 
@@ -646,6 +649,7 @@ export function computePixelInpaintingQuality(
     perimeterDeltaE,
     cleanScore100,
     evaluatedPixels: nPixels,
+    referenceMode,
   };
 }
 
