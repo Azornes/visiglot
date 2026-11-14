@@ -63,6 +63,8 @@ export interface OverlayInspectorTabProps {
   onRunSceneOcr: (ocrId: string, sceneId: string) => void;
   onFillMissingScenesForOcr: (ocrId: string) => void;
   onTranslateInspectorScene?: (sceneId: string, translatorId: string) => void;
+  onRunBatchPixelAudit?: (ocrId: string) => void;
+  isRunningBatchPixelAudit?: boolean;
   customScenes?: VisualBenchmarkScene[];
 }
 
@@ -88,6 +90,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
   onRunSceneOcr,
   onFillMissingScenesForOcr,
   onTranslateInspectorScene,
+  onRunBatchPixelAudit,
+  isRunningBatchPixelAudit = false,
   customScenes,
 }) => {
   const { t } = useTranslation();
@@ -129,6 +133,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
     inspectorEvaluation.hasRealOcrSceneData &&
     inspectorEvaluation.hasRealOcrBoundingBoxes === false &&
     !selectedScene.isEmptyFrame;
+  const activeOcrProfile = OCR_ENGINE_BENCHMARKS.find((o) => o.id === inspectorOcrId);
+  const pixelAuditCount = activeOcrProfile?.pixelAuditScenesCount ?? 0;
 
   return (
     <div className="flex flex-col gap-3">
@@ -493,6 +499,44 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
         </div>
       </div>
+
+      {onRunBatchPixelAudit && (
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-bold text-[var(--fg-heading)]">
+              Audyt pikselowy inpaintingu (PSNR / SSIM):
+            </span>
+            <span
+              data-testid="inspector-pixel-audit-count"
+              className={`px-2 py-0.5 rounded font-mono font-bold tabular-nums border ${
+                pixelAuditCount > 0
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+              }`}
+            >
+              {pixelAuditCount}/12 scen zmierzonych
+            </span>
+            {activeOcrProfile?.avgPixelPsnrDb !== null &&
+              activeOcrProfile?.avgPixelPsnrDb !== undefined && (
+                <span className="font-mono text-[var(--fg-dim)] tabular-nums">
+                  Śr. PSNR {activeOcrProfile.avgPixelPsnrDb} dB • SSIM {activeOcrProfile.avgPixelSsimPct}%
+                </span>
+              )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="batch-pixel-audit-btn"
+            disabled={isRunningBatchPixelAudit || Boolean(testingEngineId) || isBatchRunning}
+            onClick={() => onRunBatchPixelAudit(inspectorOcrId)}
+            className="px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] cursor-pointer transition-colors whitespace-nowrap"
+          >
+            {isRunningBatchPixelAudit
+              ? 'Liczenie audytu pikselowego...'
+              : 'Przelicz audyt pikselowy (wszystkie sceny)'}
+          </button>
+        </div>
+      )}
 
       {isTextOnlyScan && (
         <div

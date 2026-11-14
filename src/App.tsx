@@ -1053,6 +1053,7 @@ export function App() {
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
                   onShowToast={showToast}
+                  onNavigateSettings={() => handleSelectTab('settings')}
                 />
               )}
 

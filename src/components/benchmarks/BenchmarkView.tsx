@@ -25,10 +25,12 @@ import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../utils/soundEffects';
 import { EngineIcon } from '../common/EngineIcons';
+import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import {
   renderSceneSourceToBase64Png,
   renderSceneSourceToBase64PngAsync,
   renderSceneSourceToCanvasAsync,
+  renderSceneCleanBackgroundToCanvas,
   renderSceneCropToBase64Png,
   cropRectFromCanvasToBase64Png,
   renderHudChurnFrameToBase64Png,
@@ -148,6 +150,7 @@ import {
   evaluatePairwiseSwapConsistency,
   saveUserContrastiveSuite,
   saveUserVisualBlockTranslation,
+  computePixelInpaintingQuality,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -200,6 +203,25 @@ import { AdvisorTab } from './AdvisorTab';
 import { ChartsMatrixTab, type MatrixDomainMode, type MatrixStatusFilter } from './ChartsMatrixTab';
 import { OverlayInspectorTab } from './OverlayInspectorTab';
 import { LiveRunnerTab } from './LiveRunnerTab';
+import { EngineDrilldownModal } from './EngineDrilldownModal';
+
+function parseHexRgbaLocal(hex: string): [number, number, number, number] {
+  const clean = (hex || '#000000').replace('#', '').trim();
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16) || 0,
+      parseInt(clean[1] + clean[1], 16) || 0,
+      parseInt(clean[2] + clean[2], 16) || 0,
+      255,
+    ];
+  }
+  return [
+    parseInt(clean.slice(0, 2), 16) || 0,
+    parseInt(clean.slice(2, 4), 16) || 0,
+    parseInt(clean.slice(4, 6), 16) || 0,
+    255,
+  ];
+}
 
 export interface BenchmarkViewProps {
   settings: AppSettings;
@@ -281,6 +303,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [testingProgressText, setTestingProgressText] = useState<string>('');
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
   const cancelBatchRef = useRef<boolean>(false);
+  const [isRunningBatchPixelAudit, setIsRunningBatchPixelAudit] = useState<boolean>(false);
+  const [drilldownModal, setDrilldownModal] = useState<{
+    mode: 'drilldown' | 'diff';
+    engineType: 'ocr' | 'translator';
+    engineId: string;
+    diffEngineBId?: string;
+  } | null>(null);
 
   // Sync live dynamic extensions (including any custom user plugins) into benchmark engine
   useEffect(() => {
@@ -3163,6 +3192,172 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     [onShowToast, syncEmpiricalStoreToSettings]
   );
 
+  const handleInspectEngine = useCallback(
+    (type: 'ocr' | 'translator', engineId: string) => {
+      setDrilldownModal({ mode: 'drilldown', engineType: type, engineId });
+    },
+    []
+  );
+
+  const handleOpenHeadToHeadDiff = useCallback(
+    (type: 'ocr' | 'translator', engineAId: string, engineBId?: string) => {
+      setDrilldownModal({
+        mode: 'diff',
+        engineType: type,
+        engineId: engineAId,
+        diffEngineBId: engineBId,
+      });
+    },
+    []
+  );
+
+  const handleRunBatchPixelAudit = useCallback(
+    async (ocrId: string) => {
+      if (typeof document === 'undefined' || isRunningBatchPixelAudit) return;
+      setIsRunningBatchPixelAudit(true);
+      setTestingProgressText(
+        `Audyt pikselowy inpaintingu (${ocrId}): przetwarzanie scen 0/${VISUAL_BENCHMARK_SCENES.length}...`
+      );
+      let auditedCount = 0;
+      try {
+        for (let i = 0; i < VISUAL_BENCHMARK_SCENES.length; i++) {
+          const scene = VISUAL_BENCHMARK_SCENES[i];
+          if (scene.isEmptyFrame || scene.blocks.length === 0) continue;
+          setTestingProgressText(
+            `Audyt pikselowy (${ocrId}): scena ${i + 1}/${VISUAL_BENCHMARK_SCENES.length} (${scene.title})...`
+          );
+
+          const srcCanvas = document.createElement('canvas');
+          await renderSceneSourceToCanvasAsync(srcCanvas, scene, { scale: 1 });
+          const cleanCanvas = document.createElement('canvas');
+          renderSceneCleanBackgroundToCanvas(cleanCanvas, scene, { scale: 1 });
+
+          const workCtx = srcCanvas.getContext('2d');
+          const cleanCtx = cleanCanvas.getContext('2d');
+          if (!workCtx || !cleanCtx) continue;
+
+          const sceneEval = evaluateOverlayAndGhosting(
+            scene,
+            ocrId,
+            inspectorTranslatorId,
+            fontSizeOffset
+          );
+          const samples: PixelInpaintQualityResult[] = [];
+          const w = srcCanvas.width;
+          const h = srcCanvas.height;
+
+          for (const gt of scene.blocks) {
+            const ev = sceneEval.blocks.find((b) => b.blockId === gt.id);
+            if (!ev) continue;
+            const rx = Math.max(0, Math.min(w - 1, Math.round(ev.inpaintBounds.x)));
+            const ry = Math.max(0, Math.min(h - 1, Math.round(ev.inpaintBounds.y)));
+            const rw = Math.max(1, Math.min(w - rx, Math.round(ev.inpaintBounds.w)));
+            const rh = Math.max(1, Math.min(h - ry, Math.round(ev.inpaintBounds.h)));
+            if (rw <= 2 || rh <= 2) continue;
+
+            try {
+              const padPx = 4;
+              const sx = Math.max(0, rx - padPx);
+              const sy = Math.max(0, ry - padPx);
+              const sw = Math.max(1, Math.min(w - sx, rw + padPx * 2));
+              const sh = Math.max(1, Math.min(h - sy, rh + padPx * 2));
+              const boxLocalX = Math.max(0, rx - sx);
+              const boxLocalY = Math.max(0, ry - sy);
+              const boxLocalW = Math.max(1, Math.min(sw - boxLocalX, rw));
+              const boxLocalH = Math.max(1, Math.min(sh - boxLocalY, rh));
+
+              const imgData = workCtx.getImageData(rx, ry, rw, rh);
+              const patchRgba = inpaintGlyphStrokesRgba(
+                imgData.data,
+                rw,
+                rh,
+                parseHexRgbaLocal(gt.textColor),
+                parseHexRgbaLocal(gt.bgColor)
+              );
+              const patchCanvas = document.createElement('canvas');
+              patchCanvas.width = rw;
+              patchCanvas.height = rh;
+              const pctx = patchCanvas.getContext('2d');
+              if (pctx) {
+                const outData = pctx.createImageData(rw, rh);
+                outData.data.set(patchRgba);
+                pctx.putImageData(outData, 0, 0);
+                workCtx.drawImage(patchCanvas, 0, 0, rw, rh, rx, ry, rw, rh);
+              }
+
+              const afterFull = workCtx.getImageData(sx, sy, sw, sh).data;
+              const cleanCrop = cleanCtx.getImageData(sx, sy, sw, sh).data;
+              samples.push(
+                computePixelInpaintingQuality(
+                  cleanCrop,
+                  afterFull,
+                  sw,
+                  sh,
+                  {
+                    x: boxLocalX,
+                    y: boxLocalY,
+                    w: boxLocalW,
+                    h: boxLocalH,
+                  },
+                  'true_clean_bg'
+                )
+              );
+            } catch {
+              // Ignore individual block canvas read errors
+            }
+          }
+
+          if (samples.length > 0) {
+            const n = samples.length;
+            const averaged: PixelInpaintQualityResult = {
+              psnrDb: Number((samples.reduce((s, x) => s + x.psnrDb, 0) / n).toFixed(1)),
+              ssimPct: Number((samples.reduce((s, x) => s + x.ssimPct, 0) / n).toFixed(1)),
+              perimeterDeltaE: Number(
+                (samples.reduce((s, x) => s + x.perimeterDeltaE, 0) / n).toFixed(1)
+              ),
+              cleanScore100: Math.round(
+                samples.reduce((s, x) => s + x.cleanScore100, 0) / n
+              ),
+              evaluatedPixels: samples.reduce((s, x) => s + x.evaluatedPixels, 0),
+              referenceMode: 'true_clean_bg',
+            };
+            saveUserPixelInpaintReport(ocrId, scene.id, averaged);
+            if (scene.id === selectedScene.id && ocrId === inspectorOcrId) {
+              setPixelInpaintQuality(averaged);
+            }
+            auditedCount++;
+          }
+        }
+
+        if (auditedCount > 0) {
+          setCatalogRevision((r) => r + 1);
+          syncEmpiricalStoreToSettings();
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `Audyt pikselowy (${ocrId}): zmierzono PSNR/SSIM dla ${auditedCount}/${VISUAL_BENCHMARK_SCENES.length} scen`,
+            'success'
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        soundEffects.playErrorTone();
+        onShowToast?.(`Błąd zbiorczego audytu pikselowego: ${msg}`, 'error');
+      } finally {
+        setIsRunningBatchPixelAudit(false);
+        setTestingProgressText('');
+      }
+    },
+    [
+      fontSizeOffset,
+      inspectorOcrId,
+      inspectorTranslatorId,
+      isRunningBatchPixelAudit,
+      onShowToast,
+      selectedScene.id,
+      syncEmpiricalStoreToSettings,
+    ]
+  );
+
   const handleCopyMarkdownReport = useCallback(() => {
     const useCaseMeta = BENCHMARK_USE_CASES.find((u) => u.id === selectedUseCaseId);
     const useCaseTitle = useCaseMeta?.defaultTitle || selectedUseCaseId;
@@ -4243,6 +4438,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           filteredTranslatorPending={filteredTranslatorPending}
           renderPendingFilterBar={renderPendingFilterBar}
           renderPendingEngineCard={renderPendingEngineCard}
+          onInspectEngine={handleInspectEngine}
+          onOpenHeadToHeadDiff={handleOpenHeadToHeadDiff}
+          onNavigateSettings={onNavigateSettings}
         />
       )}
 
@@ -4280,6 +4478,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           getTestActionLabel={getTestActionLabel}
           includeSimulated={includeSimulated}
           onToggleIncludeSimulated={setIncludeSimulated}
+          onInspectEngine={handleInspectEngine}
+          onOpenHeadToHeadDiff={handleOpenHeadToHeadDiff}
         />
       )}
 
@@ -4314,6 +4514,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onTranslateInspectorScene={(sceneId, translatorId) => {
             void handleTranslateInspectorScene(sceneId, translatorId);
           }}
+          onRunBatchPixelAudit={(ocrId) => {
+            void handleRunBatchPixelAudit(ocrId);
+          }}
+          isRunningBatchPixelAudit={isRunningBatchPixelAudit}
         />
       )}
 
@@ -4489,6 +4693,17 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             void handleRunTtsBenchmark(engineId);
           }}
           getScoreCellColor={getScoreCellColor}
+        />
+      )}
+
+      {drilldownModal && (
+        <EngineDrilldownModal
+          isOpen={Boolean(drilldownModal)}
+          onClose={() => setDrilldownModal(null)}
+          initialMode={drilldownModal.mode}
+          engineType={drilldownModal.engineType}
+          engineId={drilldownModal.engineId}
+          diffEngineBId={drilldownModal.diffEngineBId}
         />
       )}
     </div>
