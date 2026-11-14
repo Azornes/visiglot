@@ -472,7 +472,7 @@ pub fn check_ocr_engines_availability(
             continue;
         }
 
-        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(Some(&settings), id, &effective_ocr) {
+        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(Some(&current_settings), id, &effective_ocr) {
             provider.is_available()
         } else {
             false
@@ -490,7 +490,7 @@ pub fn check_ocr_engines_availability(
             } else {
                 let avail = if let Some(existing) = map.get(&plugin.id) {
                     *existing
-                } else if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(Some(&settings), &plugin.id, &effective_ocr) {
+                } else if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(Some(&current_settings), &plugin.id, &effective_ocr) {
                     provider.is_available()
                 } else {
                     true
