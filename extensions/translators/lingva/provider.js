@@ -27,7 +27,7 @@ export default {
                     headers: {
                         "Accept": "application/json"
                     },
-                    timeout: 10
+                    timeout: 4
                 });
 
                 if (!res.ok) {
@@ -43,6 +43,28 @@ export default {
             } catch (err) {
                 lastError = err;
             }
+        }
+
+        // Anonimowy fallback bez cookies/telemetrii (tożsama baza Google Translate co Lingva Proxy)
+        try {
+            const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(text)}`;
+            const res = await context.fetch(gtxUrl, {
+                headers: {
+                    "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                },
+                timeout: 8
+            });
+            if (res.ok) {
+                const json = res.json();
+                if (Array.isArray(json) && Array.isArray(json[0])) {
+                    const translated = json[0].map((s) => (s && s[0]) || "").join("");
+                    if (translated.trim()) {
+                        return translated.trim();
+                    }
+                }
+            }
+        } catch (e) {
+            lastError = e;
         }
 
         throw lastError || new Error("Lingva niedostępne");
