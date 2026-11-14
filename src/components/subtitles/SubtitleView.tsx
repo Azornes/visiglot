@@ -85,25 +85,44 @@ export const SubtitleView = ({
     chunk: SubtitleEntry[];
     rawResponse: string;
     errorMessage: string;
+    draftText?: string;
+  } | null>(null);
+
+  const activeManualSessionRef = useRef<{
+    chunk: SubtitleEntry[];
+    rawResponse: string;
+    errorMessage: string;
+    draftText?: string;
   } | null>(null);
 
   const openManualInput = useCallback(
-    (data: { chunk: SubtitleEntry[]; rawResponse: string; errorMessage: string }) => {
+    (data: { chunk: SubtitleEntry[]; rawResponse: string; errorMessage: string; draftText?: string }) => {
+      activeManualSessionRef.current = data;
       setShowManualInput(data);
       onNavigateSubView?.('manual-input');
     },
     [onNavigateSubView]
   );
 
-  useEffect(() => {
-    if (subtitlesSubView !== 'manual-input' && showManualInput) {
-      setShowManualInput(null);
+  const handleDraftChange = useCallback((text: string) => {
+    if (activeManualSessionRef.current) {
+      activeManualSessionRef.current.draftText = text;
     }
-  }, [subtitlesSubView, showManualInput]);
+  }, []);
 
   useEffect(() => {
-    if (subtitlesSubView === 'manual-input' && !showManualInput) {
-      onNavigateSubView?.('table');
+    if (subtitlesSubView !== 'manual-input') {
+      if (showManualInput) {
+        setShowManualInput(null);
+      }
+    } else {
+      if (!showManualInput) {
+        if (activeManualSessionRef.current) {
+          setShowManualInput(activeManualSessionRef.current);
+        } else {
+          onNavigateSubView?.('table');
+        }
+      }
     }
   }, [subtitlesSubView, showManualInput, onNavigateSubView]);
 
@@ -1119,6 +1138,7 @@ export const SubtitleView = ({
   const handleManualInputSubmit = (translations: string[]) => {
     if (showManualInput) {
       applyChunkTranslations(showManualInput.chunk, translations);
+      activeManualSessionRef.current = null;
       setShowManualInput(null);
       setStatusMessage(t('subtitles.statusManualSuccess', 'Zastosowano poprawione tłumaczenie'));
       if (onGoBack) {
@@ -1130,6 +1150,7 @@ export const SubtitleView = ({
   };
 
   const handleManualInputSkip = () => {
+    activeManualSessionRef.current = null;
     setShowManualInput(null);
     setStatusMessage(t('subtitles.statusManualSkipped', 'Pominięto paczkę'));
     if (onGoBack) {
@@ -1140,6 +1161,7 @@ export const SubtitleView = ({
   };
 
   const handleManualInputCancel = () => {
+    activeManualSessionRef.current = null;
     setShowManualInput(null);
     if (onGoBack) {
       onGoBack();
@@ -1188,6 +1210,8 @@ export const SubtitleView = ({
           chunk={showManualInput.chunk}
           rawResponse={showManualInput.rawResponse}
           errorMessage={showManualInput.errorMessage}
+          initialDraftText={showManualInput.draftText}
+          onDraftChange={handleDraftChange}
           onSubmit={handleManualInputSubmit}
           onSkip={handleManualInputSkip}
           onCancel={handleManualInputCancel}

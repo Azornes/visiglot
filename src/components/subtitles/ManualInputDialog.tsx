@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Check, AlertCircle, RefreshCw, Copy, Eraser, X } from 'lucide-react';
+import { Check, AlertCircle, RefreshCw, Copy, Eraser, X, RotateCcw, RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useClipboard } from '../../hooks/useClipboard';
 import type { SubtitleEntry } from '../../types';
@@ -12,6 +12,8 @@ interface ManualInputDialogProps {
   chunk: SubtitleEntry[];
   rawResponse: string;
   errorMessage: string;
+  initialDraftText?: string;
+  onDraftChange?: (text: string) => void;
   onSubmit: (translations: string[]) => void;
   onSkip: () => void;
   onCancel: () => void;
@@ -23,6 +25,8 @@ export const ManualInputDialog = ({
   chunk,
   rawResponse,
   errorMessage,
+  initialDraftText,
+  onDraftChange,
   onSubmit,
   onSkip,
   onCancel,
@@ -30,17 +34,79 @@ export const ManualInputDialog = ({
   const { t } = useTranslation();
   const { copy, isCopied } = useClipboard();
 
+  const initialText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
   const [prevRawResponse, setPrevRawResponse] = useState(rawResponse);
-  const [editedText, setEditedText] = useState(() => cleanSubtitleResponseText(rawResponse));
+  const [editedText, setEditedText] = useState(initialText);
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
+
+  const historyRef = useRef<string[]>([initialText]);
+  const historyIndexRef = useRef(0);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const unifiedScrollRef = useRef<HTMLDivElement | null>(null);
   const rightTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   if (prevRawResponse !== rawResponse) {
     setPrevRawResponse(rawResponse);
-    setEditedText(cleanSubtitleResponseText(rawResponse));
+    const resetText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
+    setEditedText(resetText);
+    historyRef.current = [resetText];
+    historyIndexRef.current = 0;
+    setCanUndo(false);
+    setCanRedo(false);
   }
+
+  const pushHistory = useCallback((newText: string) => {
+    if (newText === historyRef.current[historyIndexRef.current]) return;
+    const nextHistory = historyRef.current.slice(0, historyIndexRef.current + 1);
+    nextHistory.push(newText);
+    if (nextHistory.length > 50) nextHistory.shift();
+    historyRef.current = nextHistory;
+    historyIndexRef.current = nextHistory.length - 1;
+    setCanUndo(historyIndexRef.current > 0);
+    setCanRedo(false);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    if (historyIndexRef.current > 0) {
+      historyIndexRef.current -= 1;
+      const text = historyRef.current[historyIndexRef.current];
+      setEditedText(text);
+      onDraftChange?.(text);
+      setCanUndo(historyIndexRef.current > 0);
+      setCanRedo(true);
+    }
+  }, [onDraftChange]);
+
+  const handleRedo = useCallback(() => {
+    if (historyIndexRef.current < historyRef.current.length - 1) {
+      historyIndexRef.current += 1;
+      const text = historyRef.current[historyIndexRef.current];
+      setEditedText(text);
+      onDraftChange?.(text);
+      setCanUndo(true);
+      setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
+    }
+  }, [onDraftChange]);
+
+  const updateTextWithHistory = useCallback((newText: string) => {
+    setEditedText(newText);
+    onDraftChange?.(newText);
+    pushHistory(newText);
+  }, [onDraftChange, pushHistory]);
+
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setEditedText(val);
+    onDraftChange?.(val);
+
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      pushHistory(val);
+    }, 400);
+  };
 
   const parsedLines = parseSubtitleInputBlock(editedText);
 
@@ -61,7 +127,7 @@ export const ManualInputDialog = ({
     }
   }, [isMatch, onSubmit, parsedLines]);
 
-  // Keyboard shortcuts: Escape to cancel, Ctrl+Enter to submit
+  // Keyboard shortcuts: Escape to cancel, Ctrl+Enter to submit, Ctrl+Z (Undo), Ctrl+Y / Ctrl+Shift+Z (Redo)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -71,11 +137,22 @@ export const ManualInputDialog = ({
           e.preventDefault();
           handleSubmit();
         }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (e.shiftKey) {
+          e.preventDefault();
+          handleRedo();
+        } else {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMatch, handleSubmit, onCancel]);
+  }, [isMatch, handleSubmit, onCancel, handleUndo, handleRedo]);
 
   const handleCopyOriginal = () => {
     const textToCopy = chunk
@@ -88,16 +165,15 @@ export const ManualInputDialog = ({
     const originalJoined = chunk
       .map((entry) => entry.original_text.replace(/\r?\n/g, ' '))
       .join('\n');
-    setEditedText(originalJoined);
+    updateTextWithHistory(originalJoined);
   };
 
   const handleStripNumbers = () => {
     const cleaned = cleanSubtitleResponseText(editedText);
-    setEditedText(cleaned);
+    updateTextWithHistory(cleaned);
   };
 
   const handleLeftLineClick = (lineIndex: number) => {
-    // Only reposition cursor if the user is not actively selecting text
     if (window.getSelection()?.toString()) return;
     if (!rightTextareaRef.current) return;
 
@@ -110,10 +186,9 @@ export const ManualInputDialog = ({
       rightTextareaRef.current.focus();
       rightTextareaRef.current.setSelectionRange(charPos, charPos + (lines[lineIndex]?.length || 0));
     } else {
-      // Line is beyond current text: pad with newlines up to lineIndex so user can type immediately
       const missingCount = lineIndex - lines.length + 1;
       const newText = editedText + '\n'.repeat(missingCount);
-      setEditedText(newText);
+      updateTextWithHistory(newText);
       setTimeout(() => {
         if (!rightTextareaRef.current) return;
         rightTextareaRef.current.focus();
@@ -132,10 +207,9 @@ export const ManualInputDialog = ({
     const lines = editedText.split('\n');
 
     if (clickedLine >= lines.length && clickedLine < expectedCount) {
-      // User clicked below the current text lines: pad with newlines to place caret on clicked line!
       const missingCount = clickedLine - lines.length + 1;
       const newText = editedText + '\n'.repeat(missingCount);
-      setEditedText(newText);
+      updateTextWithHistory(newText);
       setTimeout(() => {
         if (!rightTextareaRef.current) return;
         rightTextareaRef.current.focus();
@@ -273,6 +347,30 @@ export const ManualInputDialog = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Undo & Redo (Cofnij & Ponów) Buttons */}
+            <div className="flex items-center gap-1 border-r border-[var(--border)] pr-1.5 mr-0.5">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!canUndo}
+                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed"
+                title={t('subtitles.undoTooltip', 'Cofnij (Ctrl+Z)')}
+              >
+                <RotateCcw size={11} />
+                <span>{t('subtitles.undo', 'Cofnij')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!canRedo}
+                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed"
+                title={t('subtitles.redoTooltip', 'Ponów / Cofnij cofnięcie (Ctrl+Y / Ctrl+Shift+Z)')}
+              >
+                <RotateCw size={11} />
+                <span>{t('subtitles.redo', 'Ponów')}</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={handleInsertOriginal}
@@ -295,7 +393,7 @@ export const ManualInputDialog = ({
         </div>
       </div>
 
-      {/* Unified Vertical Scroll Container: Both columns scroll together with ONE common scrollbar */}
+      {/* Unified Vertical Scroll Container */}
       <div
         ref={unifiedScrollRef}
         className="flex-1 overflow-y-auto overflow-x-hidden bg-[var(--bg)] select-text"
@@ -336,7 +434,6 @@ export const ManualInputDialog = ({
                 );
               })}
 
-              {/* Spacer if right side has more lines than chunk */}
               {rawLineCount > expectedCount && (
                 <div style={{ height: `${(rawLineCount - expectedCount) * LINE_HEIGHT_PX}px` }} />
               )}
@@ -345,7 +442,6 @@ export const ManualInputDialog = ({
 
           {/* Right Column Content (Gutter + Textarea) */}
           <div className="bg-[var(--bg-card)] flex overflow-x-auto min-w-0">
-            {/* Synchronized Gutter Line Numbers */}
             <div className="w-10 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs flex-shrink-0">
               {gutterLines.map((num, idx) => {
                 const isHovered = hoveredRow === idx;
@@ -383,11 +479,10 @@ export const ManualInputDialog = ({
               })}
             </div>
 
-            {/* Editable Textarea with Exact Same Total Height & No Internal Vertical Scroll */}
             <textarea
               ref={rightTextareaRef}
               value={editedText}
-              onChange={(e) => setEditedText(e.target.value)}
+              onChange={handleTextareaChange}
               onClick={handleTextareaClick}
               placeholder={t(
                 'subtitles.placeholderManualInput',
