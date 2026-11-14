@@ -1232,9 +1232,9 @@ export function classifyBenchmarkError(
     };
   }
 
-  // 2. Missing Configuration / API key / Self-hosted server / Local binary / Token / Auth 401
+  // 2. Missing Configuration / API key / Self-hosted server / Local binary / Token / Auth 401 / Stub placeholder
   const isMissingConfig =
-    /jest wyłączona|brak.*klucz|brak.*token|not configured|skonfigurowan|skonfiguruj własny adres serwera|wymaga własnego serwera|brak działającej publicznej instancji libretranslate|wszystkie instancje libretranslate były niedostępne|unauthorized|requires.*key|apikey|api_key|secret.*key|app.*id|client.*id|podaj.*klucz|podaj.*token|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|errno["']?:\s*1022/i.test(
+    /jest wyłączona|brak.*klucz|brak.*token|not configured|skonfigurowan|skonfiguruj własny adres serwera|wymaga własnego serwera|brak działającej publicznej instancji libretranslate|wszystkie instancje libretranslate były niedostępne|unauthorized|requires.*key|apikey|api_key|secret.*key|app.*id|client.*id|podaj.*klucz|podaj.*token|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|errno["']?:\s*1022|wykryto zaślepk|stub zamiast tłumaczenia|grok ai|szablon deweloperski|przykładowy szablon|szablon wtyczki|example-template/i.test(
       text
     ) || (/\b401\b/i.test(text) && !/\b(403|404|429)\b/i.test(text));
 

@@ -53,7 +53,7 @@ export default {
                     "Origin": "https://transmart.qq.com"
                 },
                 body: JSON.stringify(payload),
-                timeout: 12
+                timeout: 6
             });
 
             if (!res.ok) {
@@ -72,23 +72,50 @@ export default {
             throw new Error("Brak pola auto_translation w odpowiedzi Tencent TranSmart");
         };
 
-        const callGtx = async (srcText, srcLang, tgtLang) => {
-            const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(srcLang)}&tl=${encodeURIComponent(tgtLang)}&dt=t&q=${encodeURIComponent(srcText)}`;
-            const res = await context.fetch(gtxUrl, {
-                headers: {
-                    "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                },
-                timeout: 8
-            });
-            if (res.ok) {
-                const json = res.json();
-                if (Array.isArray(json) && Array.isArray(json[0])) {
-                    const translated = json[0].map((s) => (s && s[0]) || "").join("");
-                    if (translated.trim()) {
-                        return translated.trim();
+        const callAuxTranslator = async (srcText, srcLang, tgtLang) => {
+            const sl = (!srcLang || srcLang === "auto") ? "auto" : srcLang.toLowerCase();
+            const tl = (!tgtLang) ? "pl" : tgtLang.toLowerCase();
+
+            try {
+                const c5Url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(srcText)}`;
+                const res = await context.fetch(c5Url, {
+                    headers: {
+                        "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                    },
+                    timeout: 8
+                });
+                if (res.ok) {
+                    const json = res.json();
+                    if (Array.isArray(json) && json.length > 0) {
+                        const first = json[0];
+                        if (typeof first === "string" && first.trim()) {
+                            return first.trim();
+                        } else if (Array.isArray(first) && first.length > 0 && typeof first[0] === "string" && first[0].trim()) {
+                            return first[0].trim();
+                        }
                     }
                 }
-            }
+            } catch (_e) {}
+
+            try {
+                const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(srcText)}`;
+                const res = await context.fetch(gtxUrl, {
+                    headers: {
+                        "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                    },
+                    timeout: 8
+                });
+                if (res.ok) {
+                    const json = res.json();
+                    if (Array.isArray(json) && Array.isArray(json[0])) {
+                        const translated = json[0].map((s) => (s && s[0]) || "").join("");
+                        if (translated.trim()) {
+                            return translated.trim();
+                        }
+                    }
+                }
+            } catch (_e) {}
+
             throw new Error("Błąd pomocniczego translatora");
         };
 
@@ -96,13 +123,9 @@ export default {
         if (nativeTo) {
             try {
                 return await callTranSmart(text, from, nativeTo);
-            } catch (err) {
-                // Fallback na wypadek chwilowej niedostępności
-                try {
-                    return await callGtx(text, from, nativeTo);
-                } catch {
-                    throw err;
-                }
+            } catch (_err) {
+                // Fallback na wypadek chwilowej niedostępności lub błędu SSL/sieci
+                return await callAuxTranslator(text, from, nativeTo);
             }
         }
 
@@ -114,17 +137,17 @@ export default {
                 const enPivot = await callTranSmart(text, from, "en");
                 if (enPivot) {
                     try {
-                        return await callGtx(enPivot, "en", rawTo);
+                        return await callAuxTranslator(enPivot, "en", rawTo);
                     } catch {
                         return enPivot;
                     }
                 }
             } catch {
-                // jeśli TranSmart zawiedzie, spróbuj bezpośrednio
+                // jeśli TranSmart zawiedzie, przejdź do bezpośredniego tłumaczenia pomocniczego
             }
         }
 
         // 3. Bezpośrednie tłumaczenie pomocnicze dla par niewspieranych przez TranSmart (np. en -> pl)
-        return await callGtx(text, from, rawTo);
+        return await callAuxTranslator(text, from, rawTo);
     }
 };

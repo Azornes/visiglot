@@ -333,6 +333,18 @@ test('classifyBenchmarkError categorizes config, cloudflare/captcha, rate limits
   );
   assert.equal(lingueeMiss.category, 'runtime_error');
 
+  const templateConfig = classifyBenchmarkError(
+    "[example-template] Wtyczka tłumacza 'Przykładowy Szablon wtyczki' jest wyłączona",
+    true
+  );
+  assert.equal(templateConfig.category, 'missing_config');
+
+  const volcConfig = classifyBenchmarkError(
+    '[volcengine] Błąd wykonania skryptu tłumacza: Error: Brak klucza API ByteDance Volcano — wpisz AccessKey ID i Secret w Ustawieniach wtyczki (volcengine.com)',
+    true
+  );
+  assert.equal(volcConfig.category, 'missing_config');
+
   const pons = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'pons')!;
   assert.ok(pons);
   assert.equal(pons.tested, true);
