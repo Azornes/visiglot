@@ -31,13 +31,14 @@ pub struct OcrResultPayload {
 }
 
 async fn extract_structured_lines_for_multi(
+    app_settings: Option<&crate::config::AppSettings>,
     engines: &[String],
     settings: &crate::config::OcrSettings,
     bytes: &[u8],
     lang: &str,
 ) -> Option<Vec<crate::ocr::DetectedLine>> {
     if engines.iter().any(|e| crate::ocr::canonicalize_ocr_id(e) == "windows_ocr") {
-        if let Some((_, win_provider)) = OcrEngineManager::build_provider("windows_ocr", settings) {
+        if let Some((_, win_provider)) = OcrEngineManager::build_provider_for_app(app_settings, "windows_ocr", settings) {
             win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
@@ -51,8 +52,9 @@ async fn extract_structured_lines_for_multi(
             || canon == "pp_ocrv6"
             || canon.starts_with("pp_ocrv6:")
             || canon == "rapid_ocr"
+            || canon == "ocr_space"
     }) {
-        if let Some((_, provider)) = OcrEngineManager::build_provider(struct_eng, settings) {
+        if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(app_settings, struct_eng, settings) {
             provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
@@ -65,6 +67,7 @@ async fn extract_structured_lines_for_multi(
 }
 
 async fn process_captured_region_ocr(
+    app_settings: Option<&crate::config::AppSettings>,
     bytes: &[u8],
     lang: &str,
     engine: Option<String>,
@@ -83,7 +86,7 @@ async fn process_captured_region_ocr(
 
     let mut payload = if let Some(engines) = effective_multi {
         let multi_results =
-            OcrEngineManager::run_ocr_multi(&engines, settings, bytes, lang).await;
+            OcrEngineManager::run_ocr_multi_for_app(app_settings, &engines, settings, bytes, lang).await;
         let first_success = multi_results
             .iter()
             .find(|r| r.success && !r.text.trim().is_empty())
@@ -95,7 +98,7 @@ async fn process_captured_region_ocr(
                     .unwrap_or_default()
             });
         let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
-        let lines = extract_structured_lines_for_multi(&engines, settings, bytes, lang).await;
+        let lines = extract_structured_lines_for_multi(app_settings, &engines, settings, bytes, lang).await;
 
         OcrResultPayload {
             recognized_text: first_success,
@@ -110,17 +113,17 @@ async fn process_captured_region_ocr(
             .or_else(|| if !settings.active_engine.is_empty() { Some(settings.active_engine.as_str()) } else { None });
 
         let (text, lines, color_profile) = if let Some(engine_id) = effective_single {
-            if let Some((_name, provider)) = OcrEngineManager::build_provider(engine_id, settings) {
+            if let Some((_name, provider)) = OcrEngineManager::build_provider_for_app(app_settings, engine_id, settings) {
                 let structured = provider.recognize_structured(bytes, lang).await?;
                 let lines = if structured.lines.is_empty() { None } else { Some(structured.lines) };
                 (structured.text, lines, structured.color_profile)
             } else {
-                let text = OcrEngineManager::run_ocr(settings, bytes, lang).await?;
+                let text = OcrEngineManager::run_ocr_for_app(app_settings, settings, bytes, lang).await?;
                 let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
                 (text, None, color_profile)
             }
         } else {
-            let text = OcrEngineManager::run_ocr(settings, bytes, lang).await?;
+            let text = OcrEngineManager::run_ocr_for_app(app_settings, settings, bytes, lang).await?;
             let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
             (text, None, color_profile)
         };
@@ -195,7 +198,7 @@ async fn capture_process_and_save_bounds(
     let settings = settings_manager.get();
     let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
     let mut payload =
-        process_captured_region_ocr(&bytes, lang, engine, multi_engines, &effective_ocr).await?;
+        process_captured_region_ocr(Some(&settings), &bytes, lang, engine, multi_engines, &effective_ocr).await?;
     payload.bounds = Some(normalize_bounds(x1, y1, x2, y2));
     Ok(payload)
 }
@@ -305,11 +308,11 @@ pub async fn ocr_image_base64(
     let settings = settings_state.get();
     let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
     let text = if let Some((_name, provider)) =
-        engine.as_deref().and_then(|id| OcrEngineManager::build_provider(id, &effective_ocr))
+        engine.as_deref().and_then(|id| OcrEngineManager::build_provider_for_app(Some(&settings), id, &effective_ocr))
     {
         provider.recognize(&bytes, &lang).await?
     } else {
-        OcrEngineManager::run_ocr(&effective_ocr, &bytes, &lang).await?
+        OcrEngineManager::run_ocr_for_app(Some(&settings), &effective_ocr, &bytes, &lang).await?
     };
 
     Ok(crate::ocr::clean_ocr_text(&text, &settings.ocr.text_clean))
@@ -325,7 +328,7 @@ pub async fn ocr_image_structured(
     let bytes = super::decode_base64_payload(&image_base64)?;
     let settings = settings_state.get();
     let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
-    process_captured_region_ocr(&bytes, &lang, engine, None, &effective_ocr).await
+    process_captured_region_ocr(Some(&settings), &bytes, &lang, engine, None, &effective_ocr).await
 }
 
 #[tauri::command]
@@ -469,7 +472,7 @@ pub fn check_ocr_engines_availability(
             continue;
         }
 
-        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider(id, &effective_ocr) {
+        let is_avail = if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(Some(&settings), id, &effective_ocr) {
             provider.is_available()
         } else {
             false
@@ -487,7 +490,7 @@ pub fn check_ocr_engines_availability(
             } else {
                 let avail = if let Some(existing) = map.get(&plugin.id) {
                     *existing
-                } else if let Some((_, provider)) = OcrEngineManager::build_provider(&plugin.id, &effective_ocr) {
+                } else if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(Some(&settings), &plugin.id, &effective_ocr) {
                     provider.is_available()
                 } else {
                     true
@@ -525,6 +528,7 @@ mod tests {
 
         // 1. Explicit multi_engines passed via argument overrides settings.is_multi_engine
         let res = process_captured_region_ocr(
+            None,
             &dummy_png,
             "en",
             None,
@@ -540,7 +544,7 @@ mod tests {
         // 2. Settings multi_engine used when no explicit engine passed
         settings.is_multi_engine = true;
         settings.selected_multi_engines = vec!["non_existent_engine_2".to_string()];
-        let res2 = process_captured_region_ocr(&dummy_png, "en", None, None, &settings).await;
+        let res2 = process_captured_region_ocr(None, &dummy_png, "en", None, None, &settings).await;
         assert!(res2.is_ok());
         let payload2 = res2.unwrap();
         assert!(payload2.multi_results.is_some());
