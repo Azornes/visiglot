@@ -219,6 +219,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         setCatalogRevision((r) => r + 1);
       }
     }
+    Promise.all([
+      api.reloadDynamicTranslators().catch(() => []),
+      api.reloadDynamicOcrEngines().catch(() => []),
+    ]).catch(() => {});
   }, [settings.plugin_configs?.visiglot_measured_benchmarks?.json]);
 
   const [activeSubTab, setActiveSubTab] = useState<BenchmarkSubTab>('advisor');
@@ -833,6 +837,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         `Testowanie tłumacza ${engineId} (0/${samplesToRun.length})...`
       );
 
+      // Zawsze upewnij się, że wtyczki dynamiczne na dysku są załadowane na świeżo przed testem
+      await api.reloadDynamicTranslators().catch(() => []);
+
       const resBefore = await api.getProcessResourceMetrics().catch(() => null);
       const tRunStart = performance.now();
 
@@ -1049,6 +1056,8 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
 
       setTestingEngineId(engineId);
+      // Zawsze upewnij się, że wtyczki dynamiczne OCR na dysku są załadowane na świeżo przed testem
+      await api.reloadDynamicOcrEngines().catch(() => []);
       const resBefore = await api.getProcessResourceMetrics().catch(() => null);
       const tRunStart = performance.now();
 
