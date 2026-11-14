@@ -40,6 +40,9 @@ export function normalizePluginId(
       return 'capture2text_ocr';
     case 'google_vision':
       return 'google_vision_ocr';
+    case 'ocr_space':
+    case 'ocrspace':
+      return 'ocr_space';
     case 'opus_mt':
     case 'opus':
       return 'opus_mt_translator';
@@ -470,6 +473,22 @@ export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
     },
   },
 
+  ocr_space: {
+    schema: [
+      {
+        id: 'api_key',
+        label: 'Klucz API OCR.space (Personal Key)',
+        type: 'secret',
+        placeholder: 'K8...',
+        hint: 'Darmowy osobisty klucz API z https://ocr.space/ocrapi/freekey (25 000 zapytań/miesiąc). Pozostaw puste dla współdzielonego klucza demo "helloworld".',
+      },
+    ],
+    capabilities: {
+      isCloudApi: true,
+      requiresNetwork: true,
+    },
+  },
+
   // 3. Mowa STT
   groq_whisper: {
     schema: [
@@ -837,6 +856,11 @@ const PLUGIN_DISPLAY_META: Record<string, PluginDisplayMeta> = {
     headerTitle: 'Google Vision Free',
     title: 'Google Vision Free Proxy',
     description: 'Darmowy odczyt tekstu bez kluczy API z obsługą ramek słownych oraz automatycznego inpaintingu.',
+  },
+  ocr_space: {
+    headerTitle: 'OCR.space',
+    title: 'OCR.space Web Engine',
+    description: 'Chmurowy silnik OCR z darmowym kluczem API (do 25 000 zapytań/miesiąc) oraz współdzielonym kluczem demonstracyjnym.',
   },
 
   // Speech (STT)

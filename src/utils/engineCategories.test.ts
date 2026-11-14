@@ -90,6 +90,9 @@ test('canonicalizeOcrId normalizes other known engines', () => {
   assert.equal(canonicalizeOcrId('pp_ocrv6:tiny'), 'pp_ocrv6:tiny');
   assert.equal(canonicalizeOcrId('pp_ocrv6:medium'), 'pp_ocrv6:medium');
   assert.equal(canonicalizeOcrId('pp_ocrv6_tiny'), 'pp_ocrv6:tiny');
+  assert.equal(canonicalizeOcrId('ocr_space'), 'ocr_space');
+  assert.equal(canonicalizeOcrId('dynamic:ocr_space'), 'ocr_space');
+  assert.equal(canonicalizeOcrId('ocrspace'), 'ocr_space');
 });
 
 test('areOcrIdsEquivalent matches different alias pairs', () => {

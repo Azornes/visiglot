@@ -78,7 +78,7 @@ export default {
             try {
                 const errJson = typeof res.json === "function" ? res.json() : JSON.parse(res.body || "{}");
                 errorMsg = errJson.error || errJson.ErrorMessage || errJson.ErrorDetails || "";
-            } catch (_e) {
+            } catch {
                 errorMsg = res.body || "";
             }
 

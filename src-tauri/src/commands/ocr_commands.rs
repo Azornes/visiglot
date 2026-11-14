@@ -110,7 +110,7 @@ async fn process_captured_region_ocr(
         }
     } else {
         let effective_single = engine.as_deref().filter(|s| !s.is_empty())
-            .or_else(|| if !settings.active_engine.is_empty() { Some(settings.active_engine.as_str()) } else { None });
+            .or_else(|| (!settings.active_engine.is_empty()).then_some(settings.active_engine.as_str()));
 
         let (text, lines, color_profile) = if let Some(engine_id) = effective_single {
             if let Some((_name, provider)) = OcrEngineManager::build_provider_for_app(app_settings, engine_id, settings) {
