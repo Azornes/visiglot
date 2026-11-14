@@ -20,6 +20,7 @@ impl<E: Default> DynamicExtensionManager<E> {
         let engine = E::default();
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(timeout_secs))
+            .danger_accept_invalid_certs(true)
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
 

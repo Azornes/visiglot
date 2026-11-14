@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Szablon do tworzenia własnych wtyczek tłumaczy bez rekompilacji aplikacji",
   "author": "Twoje Imię / Społeczność",
-  "enabled": false,
+  "enabled": true,
   "priority": 50,
   "specialization": "Własny Serwis Tłumaczeniowy",
   "highlights": [

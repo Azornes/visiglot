@@ -1,7 +1,7 @@
 {
   "id": "volcengine",
   "name": "ByteDance Volcano",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Nowoczesny silnik neuronowy ByteDance (twórców TikToka).",
   "author": "ByteDance / pot-desktop",
   "enabled": true,
@@ -14,11 +14,27 @@
     "Slang młodzieżowy i krótkie formy"
   ],
   "weaknesses": [
-    "Wymaga przetestowania na komputerze użytkownika"
+    "Wymaga podania klucza AccessKey / SecretKey z platformy Volcengine"
   ],
   "proTip": "Silnik ByteDance wyszkolony na ogromnych zbiorach współczesnego języka i azjatyckiego slangu.",
   "recommendedUseCases": [
     "manhua_zh",
     "manhwa_ko"
+  ],
+  "configSchema": [
+    {
+      "id": "app_id",
+      "label": "AccessKey ID (Volcengine)",
+      "type": "text",
+      "placeholder": "Wpisz AccessKey ID...",
+      "hint": "Klucz dostępu do usługi ByteDance Volcano Machine Translation"
+    },
+    {
+      "id": "secret",
+      "label": "Secret AccessKey (Volcengine)",
+      "type": "secret",
+      "placeholder": "Wpisz Secret Key...",
+      "hint": "Tajny klucz dostępu do konta Volcengine"
+    }
   ]
 }
