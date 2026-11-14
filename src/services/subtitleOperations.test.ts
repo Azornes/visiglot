@@ -6,6 +6,12 @@ import {
   shiftTranslationsRange,
   parseSubtitleInputBlock,
   cleanSubtitleResponseText,
+  isSubtitleFilePath,
+  isVideoFilePath,
+  isSupportedSubtitleOrVideoPath,
+  extractFileNameFromPath,
+  categorizeDroppedFiles,
+  createQueueItemsFromPaths,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -145,4 +151,69 @@ test('cleanSubtitleResponseText returns cleaned text block with stripped numbers
   const input = "1. Hello\r\n2. World";
   assert.equal(cleanSubtitleResponseText(input), "Hello\nWorld");
   assert.equal(cleanSubtitleResponseText(''), '');
+});
+
+test('isSubtitleFilePath recognizes .srt, .ass, .ssa with case insensitivity', () => {
+  assert.equal(isSubtitleFilePath('C:\\Movies\\film.srt'), true);
+  assert.equal(isSubtitleFilePath('film.SRT'), true);
+  assert.equal(isSubtitleFilePath('/home/user/anime.ass'), true);
+  assert.equal(isSubtitleFilePath('subs.SSA'), true);
+  assert.equal(isSubtitleFilePath('video.mp4'), false);
+  assert.equal(isSubtitleFilePath('doc.pdf'), false);
+  assert.equal(isSubtitleFilePath(''), false);
+});
+
+test('isVideoFilePath recognizes .mkv, .mp4, .webm, .avi with case insensitivity', () => {
+  assert.equal(isVideoFilePath('C:\\Movies\\film.mkv'), true);
+  assert.equal(isVideoFilePath('clip.MP4'), true);
+  assert.equal(isVideoFilePath('/var/media.webm'), true);
+  assert.equal(isVideoFilePath('test.AVI'), true);
+  assert.equal(isVideoFilePath('subtitles.srt'), false);
+  assert.equal(isVideoFilePath(''), false);
+});
+
+test('isSupportedSubtitleOrVideoPath handles both media categories', () => {
+  assert.equal(isSupportedSubtitleOrVideoPath('episode.srt'), true);
+  assert.equal(isSupportedSubtitleOrVideoPath('episode.mkv'), true);
+  assert.equal(isSupportedSubtitleOrVideoPath('image.png'), false);
+});
+
+test('extractFileNameFromPath handles Windows and POSIX paths', () => {
+  assert.equal(extractFileNameFromPath('C:\\Users\\User\\Videos\\Episode01.srt'), 'Episode01.srt');
+  assert.equal(extractFileNameFromPath('/home/user/subs/sub_jp.ass'), 'sub_jp.ass');
+  assert.equal(extractFileNameFromPath('plain_file.srt'), 'plain_file.srt');
+  assert.equal(extractFileNameFromPath(''), '');
+});
+
+test('categorizeDroppedFiles splits mixed input cleanly', () => {
+  const paths = [
+    'C:\\subs\\ep1.srt',
+    'C:\\subs\\ep2.ASS',
+    'D:\\videos\\raw.mkv',
+    'D:\\videos\\trailer.mp4',
+    'notes.txt',
+    'image.jpg',
+  ];
+
+  const result = categorizeDroppedFiles(paths);
+  assert.deepEqual(result.subtitlePaths, ['C:\\subs\\ep1.srt', 'C:\\subs\\ep2.ASS']);
+  assert.deepEqual(result.videoPaths, ['D:\\videos\\raw.mkv', 'D:\\videos\\trailer.mp4']);
+  assert.deepEqual(result.allValidPaths, [
+    'C:\\subs\\ep1.srt',
+    'C:\\subs\\ep2.ASS',
+    'D:\\videos\\raw.mkv',
+    'D:\\videos\\trailer.mp4',
+  ]);
+  assert.deepEqual(result.invalidPaths, ['notes.txt', 'image.jpg']);
+});
+
+test('createQueueItemsFromPaths generates valid pending queue entries', () => {
+  const items = createQueueItemsFromPaths(['C:\\ep1.srt', 'C:\\ep2.ass']);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].fileName, 'ep1.srt');
+  assert.equal(items[0].filePath, 'C:\\ep1.srt');
+  assert.equal(items[0].status, 'pending');
+  assert.equal(items[1].fileName, 'ep2.ass');
+  assert.ok(items[0].id && items[1].id);
+  assert.notEqual(items[0].id, items[1].id);
 });

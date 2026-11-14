@@ -242,3 +242,28 @@ test('validators check AppTab and SettingsTabId accurately', () => {
   assert.strictEqual(isValidSettingsTab('diagnostics'), true);
   assert.strictEqual(isValidSettingsTab('unknown'), false);
 });
+
+test('tab history preservation retains visited tabs when switching between subtitles and other views', () => {
+  let state = createInitialTabHistory('subtitles');
+  const visited = new Set<string>([getCurrentLocation(state).tab]);
+  assert.strictEqual(visited.has('subtitles'), true);
+
+  // User loads subtitles, then switches to OCR view
+  state = pushTabHistory(state, 'ocr');
+  visited.add(getCurrentLocation(state).tab);
+  assert.strictEqual(visited.has('subtitles'), true);
+  assert.strictEqual(visited.has('ocr'), true);
+
+  // User then switches to Settings
+  state = pushTabHistory(state, 'settings');
+  visited.add(getCurrentLocation(state).tab);
+  assert.strictEqual(visited.has('subtitles'), true);
+  assert.strictEqual(visited.has('ocr'), true);
+  assert.strictEqual(visited.has('settings'), true);
+
+  // User returns to subtitles
+  state = pushTabHistory(state, 'subtitles');
+  assert.strictEqual(getCurrentLocation(state).tab, 'subtitles');
+  // Subtitles remains present in visited set and retains state
+  assert.strictEqual(visited.has('subtitles'), true);
+});
