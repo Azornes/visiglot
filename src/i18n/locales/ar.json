@@ -230,7 +230,20 @@
     "skipBatch": "تخطي هذه الدفعة",
     "skipBatchTooltip": "تخطي هذه الدفعة (سيترك الأسطر دون ترجمة)",
     "submitAndContinue": "تأكيد ومتابعة",
-    "placeholderManualInput": "الصق أو حرر أسطر الترجمة..."
+    "placeholderManualInput": "الصق أو حرر أسطر الترجمة...",
+    "queueTitle": "قائمة انتظار ترجمة الملفات",
+    "queueFilesCount": "{{count}} ملفات",
+    "startQueue": "بدء قائمة الانتظار",
+    "stopQueue": "إيقاف قائمة الانتظار",
+    "clearQueue": "مسح قائمة الانتظار بالكامل",
+    "removeFromQueue": "إزالة من قائمة الانتظار",
+    "queueDropHint": "اسحب وأفلت ملفات الترجمة (.srt, .ass, .ssa) هنا",
+    "queueDropSubhint": "سيتم ترجمة الملفات بالتتابع بعد النقر فوق بدء",
+    "queueCompleted": "مكتمل",
+    "queueTranslatingFile": "قائمة الانتظار: ترجمة {{name}} ({{current}}/{{total}})...",
+    "queueExportedFile": "قائمة الانتظار: تم تصدير {{name}}",
+    "queueAllCompleted": "قائمة الانتظار: تمت ترجمة جميع الملفات بنجاح ({{count}})!",
+    "queueStopped": "تم إيقاف معالجة قائمة الانتظار"
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",

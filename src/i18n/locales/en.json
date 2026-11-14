@@ -230,7 +230,20 @@
     "skipBatch": "Skip this batch",
     "skipBatchTooltip": "Skip this batch (leaves lines untranslated)",
     "submitAndContinue": "Submit & Continue",
-    "placeholderManualInput": "Paste or edit translation lines..."
+    "placeholderManualInput": "Paste or edit translation lines...",
+    "queueTitle": "File Translation Queue",
+    "queueFilesCount": "{{count}} files",
+    "startQueue": "Start Queue",
+    "stopQueue": "Stop Queue",
+    "clearQueue": "Clear entire queue",
+    "removeFromQueue": "Remove from queue",
+    "queueDropHint": "Drag and drop subtitle files (.srt, .ass, .ssa) here",
+    "queueDropSubhint": "Files will be translated sequentially after clicking Start",
+    "queueCompleted": "Completed",
+    "queueTranslatingFile": "Queue: translating {{name}} ({{current}}/{{total}})...",
+    "queueExportedFile": "Queue: exported {{name}}",
+    "queueAllCompleted": "Queue: all {{count}} files translated successfully!",
+    "queueStopped": "Queue processing stopped"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",

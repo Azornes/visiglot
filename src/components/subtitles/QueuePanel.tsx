@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Play, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2 } from 'lucide-react';
+import { Play, Square, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { QueueItem } from '../../types';
 import { isSupportedSubtitleOrVideoPath, isDragEventWithFiles } from '../../services/subtitleOperations';
 
@@ -7,6 +8,7 @@ interface QueuePanelProps {
   queue: QueueItem[];
   isProcessing: boolean;
   onStartQueue: () => void;
+  onStopQueue?: () => void;
   onRemoveItem: (id: string) => void;
   onClearQueue: () => void;
   onAddFiles: (paths: string[]) => void;
@@ -17,11 +19,13 @@ export const QueuePanel = ({
   queue,
   isProcessing,
   onStartQueue,
+  onStopQueue,
   onRemoveItem,
   onClearQueue,
   onAddFiles,
   onSelectItem,
 }: QueuePanelProps) => {
+  const { t } = useTranslation();
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -68,28 +72,43 @@ export const QueuePanel = ({
       <div className="settings-card-header">
         <div className="settings-card-title">
           <ListPlus size={17} color="var(--accent)" />
-          <h3>Kolejka Tłumaczeń Plików (Queue)</h3>
-          <span className="pill calm">{queue.length} plików</span>
+          <h3>{t('subtitles.queueTitle')}</h3>
+          <span className="pill calm">{t('subtitles.queueFilesCount', { count: queue.length })}</span>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onStartQueue}
-            disabled={isProcessing || queue.length === 0}
-            className="btn-primary"
-            style={{ padding: '5px 12px', fontSize: '12px' }}
-          >
-            {isProcessing ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
-            <span>Start Kolejki</span>
-          </button>
+          {isProcessing ? (
+            <button
+              type="button"
+              onClick={onStopQueue}
+              className="btn-danger"
+              style={{ padding: '5px 12px', fontSize: '12px' }}
+              title={t('subtitles.stopQueue')}
+            >
+              <Square size={13} fill="currentColor" />
+              <span>{t('subtitles.stopQueue')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onStartQueue}
+              disabled={queue.length === 0}
+              className="btn-primary"
+              style={{ padding: '5px 12px', fontSize: '12px' }}
+              title={t('subtitles.startQueue')}
+            >
+              <Play size={13} fill="currentColor" />
+              <span>{t('subtitles.startQueue')}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onClearQueue}
             disabled={isProcessing || queue.length === 0}
             className="icon-btn icon-btn-danger"
             style={{ width: '28px', height: '28px' }}
-            title="Wyczyść całą kolejkę"
+            title={t('subtitles.clearQueue')}
           >
             <Trash2 size={13} />
           </button>
@@ -99,8 +118,8 @@ export const QueuePanel = ({
       <div className="p-2.5 bg-transparent">
         {queue.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-3.5 text-center border-2 border-dashed border-[var(--border)] rounded-lg text-[var(--fg-dim)] text-xs gap-1">
-            <span>Przeciągnij i upuść pliki napisów (.srt, .ass, .ssa) tutaj</span>
-            <span className="opacity-60 text-[11px]">Pliki będą tłumaczone kolejno po kliknięciu Start</span>
+            <span>{t('subtitles.queueDropHint')}</span>
+            <span className="opacity-60 text-[11px]">{t('subtitles.queueDropSubhint')}</span>
           </div>
         ) : (
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -122,6 +141,9 @@ export const QueuePanel = ({
                   <div className="truncate flex-1">
                     <div className="text-[var(--fg-heading)] font-medium truncate">{item.fileName}</div>
                     <div className="text-[10.5px] text-[var(--fg-dim)] truncate font-mono">{item.filePath}</div>
+                    {item.error && (
+                      <div className="text-[10px] text-[var(--c-errored)] truncate font-sans">{item.error}</div>
+                    )}
                   </div>
                 </div>
 
@@ -132,15 +154,18 @@ export const QueuePanel = ({
                     </span>
                   )}
                   {item.status === 'completed' && (
-                    <span className="settings-badge active">Ukończono</span>
+                    <span className="settings-badge active">{t('subtitles.queueCompleted')}</span>
                   )}
 
                   <button
                     type="button"
-                    onClick={() => onRemoveItem(item.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveItem(item.id);
+                    }}
                     disabled={isProcessing && item.status === 'translating'}
                     className="icon-btn icon-btn-sm icon-btn-danger"
-                    title="Usuń z kolejki"
+                    title={t('subtitles.removeFromQueue')}
                   >
                     <Trash2 size={12} />
                   </button>

@@ -230,7 +230,20 @@
     "skipBatch": "Pomiń tę paczkę",
     "skipBatchTooltip": "Pomiń tę paczkę (pozostawi linie nieprzetłumaczone)",
     "submitAndContinue": "Zatwierdź i kontynuuj",
-    "placeholderManualInput": "Wklej lub popraw linie tłumaczenia..."
+    "placeholderManualInput": "Wklej lub popraw linie tłumaczenia...",
+    "queueTitle": "Kolejka Tłumaczeń Plików",
+    "queueFilesCount": "{{count}} plików",
+    "startQueue": "Start Kolejki",
+    "stopQueue": "Zatrzymaj",
+    "clearQueue": "Wyczyść całą kolejkę",
+    "removeFromQueue": "Usuń z kolejki",
+    "queueDropHint": "Przeciągnij i upuść pliki napisów (.srt, .ass, .ssa) tutaj",
+    "queueDropSubhint": "Pliki będą tłumaczone kolejno po kliknięciu Start",
+    "queueCompleted": "Ukończono",
+    "queueTranslatingFile": "Kolejka: tłumaczenie {{name}} ({{current}}/{{total}})...",
+    "queueExportedFile": "Kolejka: wyeksportowano {{name}}",
+    "queueAllCompleted": "Kolejka: pomyślnie przetłumaczono wszystkie {{count}} pliki!",
+    "queueStopped": "Zatrzymano przetwarzanie kolejki"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",

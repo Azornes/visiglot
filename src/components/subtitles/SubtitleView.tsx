@@ -96,8 +96,14 @@ export const SubtitleView = ({
 
   // Queue State
   const [queue, setQueue] = useState<QueueItem[]>([]);
-  const [isQueueProcessing] = useState(false);
+  const [isQueueProcessing, setIsQueueProcessing] = useState(false);
   const [showQueuePanel, setShowQueuePanel] = useState(false);
+  const stopQueueRequestedRef = useRef<boolean>(false);
+  const isQueueProcessingRef = useRef<boolean>(false);
+  const queueRef = useRef<QueueItem[]>(queue);
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
 
   // Drag & Drop State
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -842,9 +848,246 @@ export const SubtitleView = ({
 
   const handleStopTranslation = () => {
     stopRequestedRef.current = true;
+    stopQueueRequestedRef.current = true;
+    isQueueProcessingRef.current = false;
+    setIsQueueProcessing(false);
     setIsTranslating(false);
     setActiveTranslatingIndices([]);
-    setStatusMessage('Zatrzymano proces tłumaczenia');
+    setStatusMessage(t('subtitles.queueStopped', 'Zatrzymano proces tłumaczenia'));
+  };
+
+  const handleStopQueue = () => {
+    stopQueueRequestedRef.current = true;
+    stopRequestedRef.current = true;
+    isQueueProcessingRef.current = false;
+    setIsQueueProcessing(false);
+    setIsTranslating(false);
+    setActiveTranslatingIndices([]);
+    soundEffects.playRecordStop();
+    setStatusMessage(t('subtitles.queueStopped', 'Zatrzymano przetwarzanie kolejki'));
+    setQueue((prev) =>
+      prev.map((q) => (q.status === 'translating' ? { ...q, status: 'pending' } : q))
+    );
+  };
+
+  const handleStartQueue = async () => {
+    if (queueRef.current.length === 0 || isQueueProcessingRef.current || isTranslating) return;
+
+    // Reset pending status if everything was finished or had errors
+    const hasPending = queueRef.current.some((q) => q.status === 'pending');
+    if (!hasPending) {
+      setQueue((prev) =>
+        prev.map((q) => (q.status !== 'completed' ? { ...q, status: 'pending', error: undefined } : q))
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    setIsQueueProcessing(true);
+    isQueueProcessingRef.current = true;
+    stopQueueRequestedRef.current = false;
+    stopRequestedRef.current = false;
+    soundEffects.playRecordStart();
+
+    logger.info('SubtitleView', `Starting batch queue for ${queueRef.current.length} files`);
+
+    while (!stopQueueRequestedRef.current) {
+      const currentItem = queueRef.current.find((q) => q.status === 'pending');
+      if (!currentItem) break;
+
+      // Mark current item as active
+      setQueue((prev) =>
+        prev.map((q) => (q.id === currentItem.id ? { ...q, status: 'translating', error: undefined } : q))
+      );
+
+      // 1. Load project or progress
+      let currentProject: SubtitleProject;
+      try {
+        const hasProg = await api.checkProgress(currentItem.filePath);
+        if (hasProg) {
+          currentProject = await api.loadProgress(currentItem.filePath);
+        } else {
+          currentProject = await api.loadSubtitles(currentItem.filePath);
+        }
+      } catch (loadErr: unknown) {
+        logger.error('SubtitleView', `Failed to load queue file: ${currentItem.filePath}`, loadErr);
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === currentItem.id
+              ? { ...q, status: 'error', error: `Błąd ładowania: ${loadErr}` }
+              : q
+          )
+        );
+        continue;
+      }
+
+      setProject(currentProject);
+      const totalLines = currentProject.entries.length;
+      const initialTranslated = currentProject.entries.filter((e) => e.is_translated).length;
+
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === currentItem.id
+            ? {
+                ...q,
+                totalLines,
+                translatedLines: initialTranslated,
+                progress: totalLines > 0 ? Math.round((initialTranslated / totalLines) * 100) : 0,
+              }
+            : q
+        )
+      );
+
+      // 2. Chunk translation loop
+      const chunkSize = settings.subtitles.default_chunk_size || 50;
+      let hasFailedChunk = false;
+
+      while (!stopQueueRequestedRef.current) {
+        const untranslated = currentProject.entries.filter((e) => !e.is_translated);
+        if (untranslated.length === 0) break;
+
+        const chunk = untranslated.slice(0, chunkSize);
+        setActiveTranslatingIndices(chunk.map((e) => e.index));
+        setStatusMessage(
+          t('subtitles.queueTranslatingFile', {
+            name: currentItem.fileName,
+            current: currentProject.entries.length - untranslated.length + 1,
+            total: currentProject.entries.length,
+          })
+        );
+
+        let chunkSuccess = false;
+        let chunkTranslations: string[] = [];
+
+        try {
+          const res = await api.translateSubtitleChunk(
+            chunk,
+            settings.translation.source_language,
+            settings.translation.target_language,
+            settings.subtitles.prompt_profile,
+            settings.subtitles.custom_prompt
+          );
+
+          if (res.success && res.translations.length === chunk.length) {
+            chunkSuccess = true;
+            chunkTranslations = res.translations;
+          } else {
+            logger.warn(
+              'SubtitleView',
+              `Queue chunk translation count mismatch for ${currentItem.fileName}: expected ${chunk.length}, got ${res.translations.length}`
+            );
+          }
+        } catch (apiErr: unknown) {
+          logger.error('SubtitleView', `Queue chunk translation API error: ${apiErr}`);
+        } finally {
+          setActiveTranslatingIndices([]);
+        }
+
+        if (!chunkSuccess) {
+          hasFailedChunk = true;
+          setQueue((prev) =>
+            prev.map((q) =>
+              q.id === currentItem.id
+                ? { ...q, status: 'error', error: 'Niezgodność paczki lub błąd API' }
+                : q
+            )
+          );
+          break;
+        }
+
+        // Apply translations to current project
+        currentProject = {
+          ...currentProject,
+          entries: currentProject.entries.map((entry) => {
+            const chunkIdx = chunk.findIndex((c) => c.index === entry.index);
+            if (chunkIdx !== -1) {
+              return {
+                ...entry,
+                translated_text: chunkTranslations[chunkIdx],
+                is_translated: true,
+              };
+            }
+            return entry;
+          }),
+        };
+
+        await api.saveProgress(currentProject);
+        setProject(currentProject);
+
+        const newlyTranslated = currentProject.entries.filter((e) => e.is_translated).length;
+        const newPct = totalLines > 0 ? Math.round((newlyTranslated / totalLines) * 100) : 0;
+
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === currentItem.id
+              ? {
+                  ...q,
+                  translatedLines: newlyTranslated,
+                  progress: newPct,
+                }
+              : q
+          )
+        );
+      }
+
+      if (stopQueueRequestedRef.current) break;
+
+      // 3. Silent auto-export on complete translation
+      if (!hasFailedChunk && currentProject.entries.every((e) => e.is_translated)) {
+        try {
+          const targetCode = (settings.translation.target_language || 'pl').toUpperCase();
+          const isDual = settings.subtitles.merge_dual_subs;
+          const ext = isDual || currentItem.filePath.toLowerCase().endsWith('.ass') ? '.ass' : '.srt';
+          const outputPath = currentItem.filePath.replace(/\.[^.]+$/, `_${targetCode}${ext}`);
+
+          await api.exportSubtitles({
+            outputPath,
+            project: currentProject,
+            useTranslated: true,
+            mergeDual: isDual,
+            secondaryOnTop: settings.subtitles.secondary_on_top,
+            secondaryScale: settings.subtitles.secondary_scale,
+            secondaryAlpha: settings.subtitles.secondary_alpha,
+            lineCharLimit: settings.subtitles.line_char_limit,
+          });
+
+          setQueue((prev) =>
+            prev.map((q) =>
+              q.id === currentItem.id
+                ? {
+                    ...q,
+                    status: 'completed',
+                    progress: 100,
+                    translatedLines: totalLines,
+                  }
+                : q
+            )
+          );
+
+          soundEffects.playSuccessChime();
+          setStatusMessage(
+            t('subtitles.queueExportedFile', { name: extractFileNameFromPath(outputPath) })
+          );
+        } catch (exportErr: unknown) {
+          logger.error('SubtitleView', `Failed to auto-export queue file: ${currentItem.filePath}`, exportErr);
+          setQueue((prev) =>
+            prev.map((q) =>
+              q.id === currentItem.id
+                ? { ...q, status: 'error', error: `Błąd eksportu: ${exportErr}` }
+                : q
+            )
+          );
+        }
+      }
+    }
+
+    setIsQueueProcessing(false);
+    isQueueProcessingRef.current = false;
+    setActiveTranslatingIndices([]);
+
+    if (!stopQueueRequestedRef.current) {
+      soundEffects.playSuccessChime();
+      setStatusMessage(t('subtitles.queueAllCompleted', { count: queueRef.current.length }));
+    }
   };
 
   const handleManualInputSubmit = (translations: string[]) => {
@@ -1239,7 +1482,7 @@ export const SubtitleView = ({
               <button
                 type="button"
                 onClick={handleTranslateSelected}
-                disabled={isTranslating}
+                disabled={isTranslating || isQueueProcessing}
                 className="btn-secondary"
                 style={{ padding: '6px 12px', fontSize: '12px' }}
               >
@@ -1250,7 +1493,7 @@ export const SubtitleView = ({
               <button
                 type="button"
                 onClick={() => handleTranslateAll(false)}
-                disabled={isTranslating}
+                disabled={isTranslating || isQueueProcessing}
                 className="btn-primary"
                 style={{ padding: '6px 14px', fontSize: '12px' }}
               >
@@ -1282,10 +1525,10 @@ export const SubtitleView = ({
                 </div>
               )}
 
-              {isTranslating && (
+              {(isTranslating || isQueueProcessing) && (
                 <button
                   type="button"
-                  onClick={handleStopTranslation}
+                  onClick={isQueueProcessing ? handleStopQueue : handleStopTranslation}
                   className="btn-secondary"
                   style={{ color: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
                 >
@@ -1404,7 +1647,8 @@ export const SubtitleView = ({
         <QueuePanel
           queue={queue}
           isProcessing={isQueueProcessing}
-          onStartQueue={() => {}}
+          onStartQueue={handleStartQueue}
+          onStopQueue={handleStopQueue}
           onRemoveItem={(id) => setQueue((prev) => prev.filter((q) => q.id !== id))}
           onClearQueue={() => setQueue([])}
           onSelectItem={(filePath) => handleOpenFile(filePath)}
