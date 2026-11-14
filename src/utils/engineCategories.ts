@@ -498,6 +498,9 @@ export function canonicalizeOcrId(id: string): string {
     case 'cactus':
     case 'cactus_mirage':
       return 'mirage_ocr';
+    case 'ocr_space':
+    case 'ocrspace':
+      return 'ocr_space';
     default:
       return cleanId;
   }

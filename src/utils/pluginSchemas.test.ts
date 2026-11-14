@@ -235,3 +235,22 @@ test('whistle_stt and grok_translator_plugin share canonical descriptors and set
   assert.equal(getPluginFieldValue('grok_translator', 'chrome_path', updatedGrok), 'C:\\Chrome\\chrome.exe');
   assert.equal(getPluginFieldValue('grok_translator_plugin', 'chrome_path', updatedGrok), 'C:\\Chrome\\chrome.exe');
 });
+
+test('ocr_space descriptor, normalization, and plugin_configs roundtrip', () => {
+  assert.equal(normalizePluginId('ocr_space'), 'ocr_space');
+  assert.equal(normalizePluginId('dynamic:ocr_space'), 'ocr_space');
+  assert.equal(normalizePluginId('ocrspace'), 'ocr_space');
+
+  const desc = getPluginDescriptor('ocr_space');
+  assert.ok(desc);
+  assert.equal(desc.schema.length, 1);
+  assert.equal(desc.schema[0]?.id, 'api_key');
+  assert.equal(desc.capabilities?.isCloudApi, true);
+
+  const meta = getPluginDisplayMeta('ocr_space');
+  assert.equal(meta?.headerTitle, 'OCR.space');
+
+  const withKey = setPluginFieldValue('ocr_space', 'api_key', 'my_personal_ocr_key', baseSettings);
+  assert.equal(getPluginFieldValue('ocr_space', 'api_key', withKey), 'my_personal_ocr_key');
+  assert.equal(getPluginFieldValue('dynamic:ocr_space', 'api_key', withKey), 'my_personal_ocr_key');
+});
