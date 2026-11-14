@@ -1,4 +1,4 @@
-import type { SubtitleEntry } from '../types';
+import type { SubtitleEntry, QueueItem } from '../types';
 
 export type ShiftDirection = 'up' | 'down';
 
@@ -132,7 +132,7 @@ export function parseSubtitleInputBlock(
   for (const rawLine of lines) {
     let line = rawLine.trim();
     if (stripLineNumbers) {
-      line = line.replace(/^\d+[\.\)]\s*/, '').trim();
+      line = line.replace(/^\d+[.)]\s*/, '').trim();
     }
     if (!filterEmpty || line.length > 0) {
       result.push(line);
@@ -150,4 +150,92 @@ export function cleanSubtitleResponseText(rawText: string): string {
   const lines = parseSubtitleInputBlock(rawText, { stripLineNumbers: true, filterEmpty: true });
   const cleaned = lines.join('\n');
   return cleaned || rawText;
+}
+
+/**
+ * Checks if a given file path has a supported subtitle format (.srt, .ass, .ssa).
+ */
+export function isSubtitleFilePath(filePath: string): boolean {
+  if (!filePath || typeof filePath !== 'string') return false;
+  const lower = filePath.trim().toLowerCase();
+  return lower.endsWith('.srt') || lower.endsWith('.ass') || lower.endsWith('.ssa');
+}
+
+/**
+ * Checks if a given file path is a supported video container (.mkv, .mp4, .webm, .avi).
+ */
+export function isVideoFilePath(filePath: string): boolean {
+  if (!filePath || typeof filePath !== 'string') return false;
+  const lower = filePath.trim().toLowerCase();
+  return (
+    lower.endsWith('.mkv') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.webm') ||
+    lower.endsWith('.avi')
+  );
+}
+
+/**
+ * Checks if a file path is either a subtitle file or a video container.
+ */
+export function isSupportedSubtitleOrVideoPath(filePath: string): boolean {
+  return isSubtitleFilePath(filePath) || isVideoFilePath(filePath);
+}
+
+/**
+ * Safely extracts the file name from a Windows or POSIX file path.
+ */
+export function extractFileNameFromPath(filePath: string): string {
+  if (!filePath) return '';
+  const normalized = filePath.replace(/\\/g, '/');
+  const parts = normalized.split('/');
+  return parts[parts.length - 1] || filePath;
+}
+
+export interface CategorizedDroppedFiles {
+  subtitlePaths: string[];
+  videoPaths: string[];
+  allValidPaths: string[];
+  invalidPaths: string[];
+}
+
+/**
+ * Categorizes a list of dropped file paths into subtitles, videos, and unsupported files.
+ */
+export function categorizeDroppedFiles(paths: string[]): CategorizedDroppedFiles {
+  const subtitlePaths: string[] = [];
+  const videoPaths: string[] = [];
+  const allValidPaths: string[] = [];
+  const invalidPaths: string[] = [];
+
+  for (const rawPath of paths) {
+    if (!rawPath || typeof rawPath !== 'string') continue;
+    const cleanPath = rawPath.trim();
+    if (isSubtitleFilePath(cleanPath)) {
+      subtitlePaths.push(cleanPath);
+      allValidPaths.push(cleanPath);
+    } else if (isVideoFilePath(cleanPath)) {
+      videoPaths.push(cleanPath);
+      allValidPaths.push(cleanPath);
+    } else {
+      invalidPaths.push(cleanPath);
+    }
+  }
+
+  return { subtitlePaths, videoPaths, allValidPaths, invalidPaths };
+}
+
+/**
+ * Converts valid file paths into initial pending QueueItem entries.
+ */
+export function createQueueItemsFromPaths(paths: string[]): QueueItem[] {
+  return paths.map((p) => ({
+    id: `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+    filePath: p,
+    fileName: extractFileNameFromPath(p),
+    status: 'pending',
+    progress: 0,
+    totalLines: 0,
+    translatedLines: 0,
+  }));
 }

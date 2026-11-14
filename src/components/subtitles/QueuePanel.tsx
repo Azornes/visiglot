@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Play, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2 } from 'lucide-react';
 import type { QueueItem } from '../../types';
+import { isSupportedSubtitleOrVideoPath } from '../../services/subtitleOperations';
 
 interface QueuePanelProps {
   queue: QueueItem[];
@@ -9,6 +10,7 @@ interface QueuePanelProps {
   onRemoveItem: (id: string) => void;
   onClearQueue: () => void;
   onAddFiles: (paths: string[]) => void;
+  onSelectItem?: (filePath: string) => void;
 }
 
 export const QueuePanel = ({
@@ -18,6 +20,7 @@ export const QueuePanel = ({
   onRemoveItem,
   onClearQueue,
   onAddFiles,
+  onSelectItem,
 }: QueuePanelProps) => {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
@@ -38,9 +41,8 @@ export const QueuePanel = ({
       const paths: string[] = [];
       for (let i = 0; i < e.dataTransfer.files.length; i++) {
         const file = e.dataTransfer.files[i];
-        // @ts-ignore - in Tauri webkitRelativePath or path is exposed
-        const p = (file as any).path || file.name;
-        if (p.endsWith('.srt') || p.endsWith('.ass') || p.endsWith('.ssa')) {
+        const p = (file as unknown as { path?: string }).path;
+        if (p && isSupportedSubtitleOrVideoPath(p)) {
           paths.push(p);
         }
       }
@@ -102,7 +104,11 @@ export const QueuePanel = ({
             {queue.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between bg-[var(--bg)] border border-[var(--border)] rounded-lg p-2.5 text-xs hover:border-[var(--border-strong)] transition"
+                onClick={() => onSelectItem?.(item.filePath)}
+                className={`flex items-center justify-between bg-[var(--bg)] border border-[var(--border)] rounded-lg p-2.5 text-xs hover:border-[var(--border-strong)] transition ${
+                  onSelectItem ? 'cursor-pointer hover:bg-[var(--panel-hover)]' : ''
+                }`}
+                title={onSelectItem ? `Otwórz ${item.fileName} w edytorze` : undefined}
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-3">
                   {item.status === 'completed' && <CheckCircle2 size={15} color="var(--c-new)" />}

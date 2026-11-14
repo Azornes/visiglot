@@ -47,6 +47,7 @@ interface HistoryViewProps {
   onRestoreItem?: (item: HistoryItem, index?: number) => void;
   onRestoreBatchItems?: (items: HistoryItem[]) => void;
   onAddToBenchmark?: (item: HistoryItem) => void;
+  isActive?: boolean;
 }
 
 // Helper: Calculate text statistics (words & characters)
@@ -148,6 +149,7 @@ export const HistoryView = ({
   onRestoreItem,
   onRestoreBatchItems,
   onAddToBenchmark,
+  isActive = true,
 }: HistoryViewProps) => {
   const { t, i18n } = useTranslation();
   const currentLocale = normalizeLocale(i18n.language);
@@ -346,6 +348,7 @@ export const HistoryView = ({
 
   // Global & Batch Keyboard Shortcuts (Ctrl+F, Esc, Ctrl+A, Del, Ctrl+C, Shift+Arrows)
   useEffect(() => {
+    if (!isActive) return;
     function handleKeyDown(e: KeyboardEvent) {
       const activeEl = document.activeElement;
       const isInputFocused =
@@ -448,7 +451,7 @@ export const HistoryView = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchTerm, isSelectionMode, selectedIds, filtered, lastSelectedId]);
+  }, [isActive, searchTerm, isSelectionMode, selectedIds, filtered, lastSelectedId]);
 
   // Close export dropdown on click outside
   useEffect(() => {

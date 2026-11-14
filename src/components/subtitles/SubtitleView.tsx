@@ -1392,19 +1392,11 @@ export const SubtitleView = ({
           queue={queue}
           isProcessing={isQueueProcessing}
           onStartQueue={() => {}}
-          onRemoveItem={(id) => setQueue(queue.filter((q) => q.id !== id))}
+          onRemoveItem={(id) => setQueue((prev) => prev.filter((q) => q.id !== id))}
           onClearQueue={() => setQueue([])}
+          onSelectItem={(filePath) => handleOpenFile(filePath)}
           onAddFiles={(paths) => {
-            const newItems: QueueItem[] = paths.map((p) => ({
-              id: Math.random().toString(),
-              filePath: p,
-              fileName: p.split('\\').pop() || p,
-              status: 'pending',
-              progress: 0,
-              totalLines: 0,
-              translatedLines: 0,
-            }));
-            setQueue([...queue, ...newItems]);
+            handleProcessDroppedPaths(paths);
           }}
         />
       )}

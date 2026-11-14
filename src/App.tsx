@@ -98,6 +98,17 @@ export function App() {
 
   const currentLocation = getCurrentLocation(tabHistoryState);
   const activeTab: AppTab = currentLocation.tab;
+  const [visitedTabs, setVisitedTabs] = useState<Set<AppTab>>(() => new Set<AppTab>([activeTab]));
+
+  useEffect(() => {
+    setVisitedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
   const lastSettingsLocationRef = useRef<NavLocation>({
     tab: 'settings',
     settingsTab: DEFAULT_SETTINGS_TAB,
@@ -1021,90 +1032,122 @@ export function App() {
         <main className="flex-1 overflow-hidden flex flex-col relative">
           <AppErrorBoundary variant="embedded" resetKey={activeTab}>
             <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-              {activeTab === 'ocr' && (
-                <OcrView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  onAddHistory={handleAddHistory}
-                  onStatusChange={setOcrStatus}
-                  initialOcrText={ocrPreloadedText}
-                  onClearInitialOcrText={() => setOcrPreloadedText(null)}
-                  onShowToast={showToast}
-                  onOpenLogViewer={() => {
-                    setIsLogViewerOpen(true);
-                    setLogViewerFilter('all');
-                  }}
-                />
+              {visitedTabs.has('ocr') && (
+                <div
+                  className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'ocr' ? '' : 'hidden'}`}
+                  style={{ display: activeTab === 'ocr' ? undefined : 'none' }}
+                >
+                  <OcrView
+                    settings={settings}
+                    onUpdateSettings={handleUpdateSettings}
+                    onAddHistory={handleAddHistory}
+                    onStatusChange={setOcrStatus}
+                    initialOcrText={ocrPreloadedText}
+                    onClearInitialOcrText={() => setOcrPreloadedText(null)}
+                    onShowToast={showToast}
+                    onOpenLogViewer={() => {
+                      setIsLogViewerOpen(true);
+                      setLogViewerFilter('all');
+                    }}
+                  />
+                </div>
               )}
 
-              {activeTab === 'subtitles' && (
-                <SubtitleView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                />
+              {visitedTabs.has('subtitles') && (
+                <div
+                  className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'subtitles' ? '' : 'hidden'}`}
+                  style={{ display: activeTab === 'subtitles' ? undefined : 'none' }}
+                >
+                  <SubtitleView
+                    settings={settings}
+                    onUpdateSettings={handleUpdateSettings}
+                    isActive={activeTab === 'subtitles'}
+                  />
+                </div>
               )}
 
-              {activeTab === 'chat' && (
-                <ChatView settings={settings} />
+              {visitedTabs.has('chat') && (
+                <div
+                  className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'chat' ? '' : 'hidden'}`}
+                  style={{ display: activeTab === 'chat' ? undefined : 'none' }}
+                >
+                  <ChatView settings={settings} />
+                </div>
               )}
 
-              {activeTab === 'benchmarks' && (
-                <BenchmarkView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  onShowToast={showToast}
-                  onNavigateSettings={() => handleSelectTab('settings')}
-                />
+              {visitedTabs.has('benchmarks') && (
+                <div
+                  className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'benchmarks' ? '' : 'hidden'}`}
+                  style={{ display: activeTab === 'benchmarks' ? undefined : 'none' }}
+                >
+                  <BenchmarkView
+                    settings={settings}
+                    onUpdateSettings={handleUpdateSettings}
+                    onShowToast={showToast}
+                    onNavigateSettings={() => handleSelectTab('settings')}
+                  />
+                </div>
               )}
 
-              {activeTab === 'history' && (
-                <HistoryView
-                  history={history}
-                  onClearHistory={handleClearHistory}
-                  onDeleteItem={handleDeleteHistoryItem}
-                  onDeleteBatchItems={handleDeleteBatchHistoryItems}
-                  onSelectForOcr={handleSelectForOcr}
-                  onToggleFavorite={handleToggleFavorite}
-                  onRestoreItem={handleRestoreHistoryItem}
-                  onRestoreBatchItems={handleRestoreBatchHistoryItems}
-                  onAddToBenchmark={async (item) => {
-                    const {
-                      buildCustomSceneFromHistoryItem,
-                      saveUserCustomScene,
-                      exportAllMeasuredBenchmarksJson,
-                    } = await import('./services/benchmarkEngine');
-                    const scene = buildCustomSceneFromHistoryItem(item);
-                    saveUserCustomScene(scene);
-                    if (settings) {
-                      const nextConfigs = {
-                        ...(settings.plugin_configs || {}),
-                        visiglot_measured_benchmarks: {
-                          json: exportAllMeasuredBenchmarksJson(),
-                        },
-                      };
-                      handleUpdateSettings({
-                        ...settings,
-                        plugin_configs: nextConfigs,
-                      });
-                    }
-                    showToast(t('history.addedToBenchmark'), 'success');
-                  }}
-                />
+              {visitedTabs.has('history') && (
+                <div
+                  className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'history' ? '' : 'hidden'}`}
+                  style={{ display: activeTab === 'history' ? undefined : 'none' }}
+                >
+                  <HistoryView
+                    history={history}
+                    onClearHistory={handleClearHistory}
+                    onDeleteItem={handleDeleteHistoryItem}
+                    onDeleteBatchItems={handleDeleteBatchHistoryItems}
+                    onSelectForOcr={handleSelectForOcr}
+                    onToggleFavorite={handleToggleFavorite}
+                    onRestoreItem={handleRestoreHistoryItem}
+                    onRestoreBatchItems={handleRestoreBatchHistoryItems}
+                    isActive={activeTab === 'history'}
+                    onAddToBenchmark={async (item) => {
+                      const {
+                        buildCustomSceneFromHistoryItem,
+                        saveUserCustomScene,
+                        exportAllMeasuredBenchmarksJson,
+                      } = await import('./services/benchmarkEngine');
+                      const scene = buildCustomSceneFromHistoryItem(item);
+                      saveUserCustomScene(scene);
+                      if (settings) {
+                        const nextConfigs = {
+                          ...(settings.plugin_configs || {}),
+                          visiglot_measured_benchmarks: {
+                            json: exportAllMeasuredBenchmarksJson(),
+                          },
+                        };
+                        handleUpdateSettings({
+                          ...settings,
+                          plugin_configs: nextConfigs,
+                        });
+                      }
+                      showToast(t('history.addedToBenchmark'), 'success');
+                    }}
+                  />
+                </div>
               )}
 
-              {activeTab === 'settings' && (
-                <SettingsView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
-                  pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
-                  selectedPluginKey={currentLocation.selectedPluginKey ?? null}
-                  onNavigate={handleNavigateSettings}
-                  onOpenLogViewer={() => {
-                    setIsLogViewerOpen(true);
-                    setLogViewerFilter('all');
-                  }}
-                />
+              {visitedTabs.has('settings') && (
+                <div
+                  className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'settings' ? '' : 'hidden'}`}
+                  style={{ display: activeTab === 'settings' ? undefined : 'none' }}
+                >
+                  <SettingsView
+                    settings={settings}
+                    onUpdateSettings={handleUpdateSettings}
+                    activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
+                    pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
+                    selectedPluginKey={currentLocation.selectedPluginKey ?? null}
+                    onNavigate={handleNavigateSettings}
+                    onOpenLogViewer={() => {
+                      setIsLogViewerOpen(true);
+                      setLogViewerFilter('all');
+                    }}
+                  />
+                </div>
               )}
             </Suspense>
           </AppErrorBoundary>
