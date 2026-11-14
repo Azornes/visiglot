@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowUpDown,
   Clock,
   Eye,
+  GitCompare,
   Globe,
+  Grid3X3,
   Radar,
   Search,
 } from 'lucide-react';
@@ -11,6 +14,7 @@ import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
 import { HelpTip } from '../common/HelpTip';
 import {
+  buildLanguageDomainHeatmap,
   classifyBenchmarkError,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
@@ -99,6 +103,12 @@ export interface ChartsMatrixTabProps {
   }) => string;
   includeSimulated?: boolean;
   onToggleIncludeSimulated?: (val: boolean) => void;
+  onInspectEngine?: (type: 'ocr' | 'translator', engineId: string) => void;
+  onOpenHeadToHeadDiff?: (
+    type: 'ocr' | 'translator',
+    engineAId: string,
+    engineBId?: string
+  ) => void;
 }
 
 const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
@@ -148,10 +158,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   getTestActionLabel,
   includeSimulated = false,
   onToggleIncludeSimulated,
+  onInspectEngine,
+  onOpenHeadToHeadDiff,
 }) => {
   const { t } = useTranslation();
   const [tableViewMode, setTableViewMode] = useState<'simple' | 'expert'>('simple');
   const [ocrDeviceFilter, setOcrDeviceFilter] = useState<'all' | OcrDeviceBucket>('all');
+  const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
 
   // Compute real counts per status for the active domain so 0-count chips never clutter UI
   const statusCounts = useMemo(() => {
@@ -210,6 +223,32 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
     () => splitEnginesByTested(filteredTranslatorList),
     [filteredTranslatorList]
   );
+
+  const heatmapMatrix = useMemo(
+    () => buildLanguageDomainHeatmap(matrixMode, { includeSimulated }),
+    [matrixMode, includeSimulated, testedOcrCount, testedTranslatorCount]
+  );
+
+  const handleTriggerDiff = () => {
+    if (!onOpenHeadToHeadDiff) return;
+    if (matrixMode === 'ocr') {
+      const tested = ocrPartition.tested;
+      const engineA = comparedOcrIds[0] || tested[0]?.id || 'windows_ocr';
+      const engineB =
+        comparedOcrIds.find((id) => id !== engineA) ||
+        tested.find((e) => e.id !== engineA)?.id ||
+        engineA;
+      onOpenHeadToHeadDiff('ocr', engineA, engineB);
+    } else {
+      const tested = translatorPartition.tested;
+      const engineA = comparedTranslatorIds[0] || tested[0]?.id || 'GoogleFree';
+      const engineB =
+        comparedTranslatorIds.find((id) => id !== engineA) ||
+        tested.find((e) => e.id !== engineA)?.id ||
+        engineA;
+      onOpenHeadToHeadDiff('translator', engineA, engineB);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -368,6 +407,32 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onOpenHeadToHeadDiff && (
+              <button
+                type="button"
+                data-testid="matrix-open-diff-btn"
+                onClick={handleTriggerDiff}
+                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <GitCompare size={13} />
+                <span>Porównaj A ↔ B</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="toggle-heatmap-btn"
+              onClick={() => setShowHeatmap((v) => !v)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                showHeatmap
+                  ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)]'
+                  : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <Grid3X3 size={13} />
+              <span>Mapa języków i domen</span>
+            </button>
+
             {onToggleIncludeSimulated && (
               <label
                 data-testid="matrix-include-simulated-label"
@@ -425,6 +490,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 >
                   <span className="inline-flex items-center gap-1">
                     Ogółem <ArrowUpDown size={11} />
+                    <HelpTip
+                      text="Wzór rankingu OCR: 55% sceny syntetyczne Canvas + 45% Real-World PNG − kara za halucynacje na pustych klatkach (FP)."
+                      size={11}
+                    />
                   </span>
                 </th>
                 {tableViewMode === 'simple' ? (
@@ -578,6 +647,29 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 {e.testedScenesCount}/{e.totalScenesCount}
                               </span>
                             )}
+                            {e.tested && e.similarToOcrId && (
+                              <button
+                                type="button"
+                                data-testid={`ocr-similarity-badge-${e.id}`}
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  onInspectEngine?.('ocr', e.id);
+                                }}
+                                title={`Wykryto ${e.ocrSimilarityPct ?? 95}% identycznych odczytów względem ${e.similarToOcrId}. Kliknij, aby zobaczyć dowody.`}
+                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 cursor-pointer"
+                              >
+                                Podobny OCR: {e.ocrSimilarityPct}%
+                              </button>
+                            )}
+                            {e.tested && e.isTailUnstable && (
+                              <span
+                                data-testid={`ocr-tail-badge-${e.id}`}
+                                title={e.tailSeverityLabel}
+                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                              >
+                                Niestabilny P95 ({e.tailLatencyRatio}×)
+                              </span>
+                            )}
                             {consistency.warningKind === 'device_mismatch' && (
                               <span
                                 title={consistency.message || undefined}
@@ -595,6 +687,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 {e.realWorldScore !== null && e.realWorldScore !== undefined
                                   ? ` • RW PNG ${e.realWorldScore} pkt`
                                   : ''}
+                                {` • Audyt pikseli: ${e.pixelAuditScenesCount ?? 0}/12`}
                               </span>
                             )}
                           </span>
@@ -607,6 +700,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         <>
                           <td className="py-2.5 px-2">
                             <span
+                              title={e.scoreAttribution?.formulaSummary}
                               className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
                                 e.overallScore >= 88
                                   ? 'bg-emerald-500/15 text-emerald-400'
@@ -727,6 +821,18 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       onClick={(ev) => ev.stopPropagation()}
                     >
                       <div className="inline-flex items-center justify-end gap-1.5">
+                        {e.tested && onInspectEngine && (
+                          <button
+                            type="button"
+                            data-testid={`inspect-ocr-${e.id}`}
+                            onClick={() => onInspectEngine('ocr', e.id)}
+                            title="Rozbicie wyniku, stabilność P95/P50 oraz najgorsze sceny"
+                            className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            <Activity size={11} className="text-[var(--accent)]" />
+                            <span>Diagnostyka</span>
+                          </button>
+                        )}
                         {e.tested && consistency.missingCount > 0 && (
                           <button
                             type="button"
@@ -765,6 +871,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 >
                   <span className="inline-flex items-center gap-1">
                     Ogółem <ArrowUpDown size={11} />
+                    <HelpTip
+                      text="Wzór rankingu: (55–80%) × jakość przekładu (chrF++/terminologia/HUD) + 10% szybkość + 10% kompletność korpusu."
+                      size={11}
+                    />
                   </span>
                 </th>
                 {tableViewMode === 'simple' ? (
@@ -898,12 +1008,26 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               </span>
                             )}
                             {e.cloneOfEngineId && (
-                              <span
+                              <button
+                                type="button"
                                 data-testid={`translator-clone-badge-${e.id}`}
-                                title={`Wykryto ${e.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${e.cloneOfEngineId}`}
-                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  onInspectEngine?.('translator', e.id);
+                                }}
+                                title={`Wykryto ${e.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${e.cloneOfEngineId}. Kliknij, aby zobaczyć próbki.`}
+                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
                               >
                                 Klon: {e.cloneOfEngineId} ({e.cloneOverlapPct ?? 100}%)
+                              </button>
+                            )}
+                            {e.tested && e.isTailUnstable && (
+                              <span
+                                data-testid={`translator-tail-badge-${e.id}`}
+                                title={e.tailSeverityLabel}
+                                className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                              >
+                                Niestabilny P95 ({e.tailLatencyRatio}×)
                               </span>
                             )}
                             {e.tested && e.provenanceLabel && (
@@ -938,6 +1062,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         <>
                           <td className="py-2.5 px-2">
                             <span
+                              title={e.scoreAttribution?.formulaSummary}
                               className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
                                 e.overallScore >= 88
                                   ? 'bg-emerald-500/15 text-emerald-400'
@@ -1030,14 +1155,28 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className="py-2 px-2 text-right"
                       onClick={(ev) => ev.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        disabled={Boolean(testingEngineId) || isBatchRunning}
-                        onClick={() => onTestSingleTranslator(e.id)}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        {getTestActionLabel(e)}
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {e.tested && onInspectEngine && (
+                          <button
+                            type="button"
+                            data-testid={`inspect-translator-${e.id}`}
+                            onClick={() => onInspectEngine('translator', e.id)}
+                            title="Rozbicie wyniku, stabilność P95/P50, dowody klonowania oraz najgorsze próbki"
+                            className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            <Activity size={11} className="text-[var(--accent)]" />
+                            <span>Diagnostyka</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={Boolean(testingEngineId) || isBatchRunning}
+                          onClick={() => onTestSingleTranslator(e.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {getTestActionLabel(e)}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1046,6 +1185,85 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           </table>
         )}
       </div>
+
+      {/* Per-Language & Per-Domain Heatmap */}
+      {showHeatmap && heatmapMatrix.rows.length > 0 && (
+        <div
+          data-testid="benchmark-heatmap-panel"
+          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3 overflow-x-auto"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Grid3X3 size={15} className="text-[var(--accent)]" />
+              <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
+                {matrixMode === 'ocr'
+                  ? 'Heatmapa Skuteczności OCR wg Domen i Scen'
+                  : 'Heatmapa Jakości Tłumaczy wg Par Językowych i Domen'}
+              </h3>
+            </div>
+            <span className="text-[10.5px] text-[var(--fg-dim)]">
+              Kliknij wiersz silnika, aby otworzyć pełną diagnostykę próbek
+            </span>
+          </div>
+
+          <table className="w-full text-left border-collapse min-w-[640px] text-[11px]">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-[10px] uppercase text-[var(--fg-dim)] font-bold">
+                <th className="py-1.5 px-2">Silnik</th>
+                <th className="py-1.5 px-2 text-center">Ogółem</th>
+                {heatmapMatrix.columns.map((col) => (
+                  <th key={col.key} className="py-1.5 px-2 text-center whitespace-nowrap">
+                    {col.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]/50">
+              {heatmapMatrix.rows.map((row) => (
+                <tr
+                  key={row.engineId}
+                  onClick={() => onInspectEngine?.(matrixMode, row.engineId)}
+                  className="hover:bg-[var(--panel-hover)] cursor-pointer transition-colors"
+                >
+                  <td className="py-1.5 px-2 font-semibold text-[var(--fg-heading)] whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <EngineIcon id={row.engineId} size={13} />
+                      <span>{row.engineName}</span>
+                    </div>
+                  </td>
+                  <td className="py-1.5 px-2 text-center font-mono font-bold tabular-nums text-[var(--fg-heading)]">
+                    {row.overallScore}
+                  </td>
+                  {heatmapMatrix.columns.map((col) => {
+                    const cell = row.cells[col.key];
+                    const val = cell?.score;
+                    const colorCls =
+                      val === null || val === undefined
+                        ? 'bg-[var(--control-bg)]/40 text-[var(--fg-dim)] border-[var(--border)]/50'
+                        : val >= 88
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : val >= 75
+                            ? 'bg-sky-500/18 text-sky-300 border-sky-500/35'
+                            : val >= 55
+                              ? 'bg-amber-500/18 text-amber-300 border-amber-500/35'
+                              : 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+                    return (
+                      <td key={col.key} className="py-1.5 px-1.5 text-center">
+                        <span
+                          title={cell?.detail}
+                          className={`inline-block min-w-[44px] px-1.5 py-0.5 rounded border font-mono font-bold tabular-nums ${colorCls}`}
+                        >
+                          {val !== null && val !== undefined ? val : '—'}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };
