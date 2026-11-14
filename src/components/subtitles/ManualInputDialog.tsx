@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Check, AlertCircle, RefreshCw, Copy, Eraser, Maximize2, Minimize2 } from 'lucide-react';
+import { Check, AlertCircle, RefreshCw, Copy, Eraser, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Modal } from '../common/Modal';
 import { useClipboard } from '../../hooks/useClipboard';
 import type { SubtitleEntry } from '../../types';
 import {
@@ -34,7 +33,6 @@ export const ManualInputDialog = ({
   const [prevRawResponse, setPrevRawResponse] = useState(rawResponse);
   const [editedText, setEditedText] = useState(() => cleanSubtitleResponseText(rawResponse));
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(true);
 
   const unifiedScrollRef = useRef<HTMLDivElement | null>(null);
   const rightTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -149,76 +147,38 @@ export const ManualInputDialog = ({
   const isCopiedOriginal = isCopied('manual-dialog-orig');
 
   return (
-    <Modal
-      isOpen={true}
-      onClose={onCancel}
-      title={t('subtitles.manualInputTitle', 'Ręczna Korekta Tłumaczenia Paczki (Manual Input)')}
-      subtitle={t('subtitles.manualInputSubtitle', {
-        defaultValue: `Wykryto niezgodność liczby linii: ${errorMessage || 'Wymagana korekta'}`,
-        error: errorMessage || 'Wymagana korekta',
-      })}
-      icon={<AlertCircle size={18} color="var(--c-awaiting_permission)" />}
-      headerActions={
-        <button
-          type="button"
-          onClick={() => setIsFullscreen((prev) => !prev)}
-          className="icon-btn"
-          style={{ width: '28px', height: '28px' }}
-          title={
-            isFullscreen
-              ? t('common.restore', 'Przywróć')
-              : t('common.maximize', 'Maksymalizuj')
-          }
-        >
-          {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-        </button>
-      }
-      className={isFullscreen ? '!p-0' : ''}
-      maxWidth={isFullscreen ? '100vw' : '1300px'}
-      height={isFullscreen ? '100vh' : '88vh'}
-      maxHeight={isFullscreen ? '100vh' : '88vh'}
-      cardClassName={
-        isFullscreen
-          ? '!w-screen !h-screen !max-w-none !max-h-none !rounded-none !border-0 flex flex-col'
-          : 'flex flex-col'
-      }
-      bodyClassName="p-0 flex flex-col flex-1 overflow-hidden"
-      footer={
-        <div className="flex items-center justify-between w-full">
-          <button
-            type="button"
-            onClick={onSkip}
-            className="btn-secondary"
-            title={t(
-              'subtitles.skipBatchTooltip',
-              'Pomiń tę paczkę (pozostawi linie nieprzetłumaczone)'
-            )}
-          >
-            <RefreshCw size={14} />
-            <span>{t('subtitles.skipBatch', 'Pomiń tę paczkę')}</span>
-          </button>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="btn-secondary"
-            >
-              {t('common.cancel', 'Anuluj')}
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={!isMatch}
-              className="btn-primary"
-            >
-              <Check size={14} />
-              <span>{t('subtitles.submitAndContinue', 'Zatwierdź i kontynuuj')}</span>
-            </button>
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-md select-none">
+      {/* Sub-view Header */}
+      <div className="px-5 py-3 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--control-bg)] border border-[var(--border)] shrink-0">
+            <AlertCircle size={18} color="var(--c-awaiting_permission)" />
+          </div>
+          <div className="flex flex-col min-w-0">
+            <h2 className="text-sm font-bold text-[var(--fg-heading)] truncate">
+              {t('subtitles.manualInputTitle', 'Ręczna Korekta Tłumaczenia Paczki (Manual Input)')}
+            </h2>
+            <p className="text-xs text-[var(--fg-dim)] truncate">
+              {t('subtitles.manualInputSubtitle', {
+                defaultValue: `Wykryto niezgodność liczby linii: ${errorMessage || 'Wymagana korekta'}`,
+                error: errorMessage || 'Wymagana korekta',
+              })}
+            </p>
           </div>
         </div>
-      }
-    >
+
+        <button
+          type="button"
+          onClick={onCancel}
+          className="icon-btn"
+          style={{ width: '28px', height: '28px' }}
+          title={t('common.close', 'Zamknij')}
+          aria-label={t('common.close', 'Zamknij')}
+        >
+          <X size={15} />
+        </button>
+      </div>
+
       {/* Validation Counter Banner */}
       <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs shrink-0 select-none">
         <div className="flex items-center gap-4 text-[var(--fg-dim)]">
@@ -444,6 +404,41 @@ export const ManualInputDialog = ({
           </div>
         </div>
       </div>
-    </Modal>
+
+      {/* Sub-view Footer */}
+      <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
+        <button
+          type="button"
+          onClick={onSkip}
+          className="btn-secondary"
+          title={t(
+            'subtitles.skipBatchTooltip',
+            'Pomiń tę paczkę (pozostawi linie nieprzetłumaczone)'
+          )}
+        >
+          <RefreshCw size={14} />
+          <span>{t('subtitles.skipBatch', 'Pomiń tę paczkę')}</span>
+        </button>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn-secondary"
+          >
+            {t('common.cancel', 'Anuluj')}
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!isMatch}
+            className="btn-primary"
+          >
+            <Check size={14} />
+            <span>{t('subtitles.submitAndContinue', 'Zatwierdź i kontynuuj')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };

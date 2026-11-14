@@ -267,3 +267,35 @@ test('tab history preservation retains visited tabs when switching between subti
   // Subtitles remains present in visited set and retains state
   assert.strictEqual(visited.has('subtitles'), true);
 });
+
+test('pushTabHistory tracks subtitlesSubView manual-input and allows going back to table', () => {
+  let state = createInitialTabHistory('subtitles');
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'subtitles' });
+
+  // Navigate to manual-input subview
+  state = pushTabHistory(state, { tab: 'subtitles', subtitlesSubView: 'manual-input' });
+  assert.strictEqual(state.history.length, 2);
+  assert.strictEqual(state.index, 1);
+  assert.deepStrictEqual(getCurrentLocation(state), {
+    tab: 'subtitles',
+    subtitlesSubView: 'manual-input',
+  });
+  assert.strictEqual(canGoBack(state), true);
+
+  // Pushing identical manual-input location deduplicates
+  state = pushTabHistory(state, { tab: 'subtitles', subtitlesSubView: 'manual-input' });
+  assert.strictEqual(state.history.length, 2);
+
+  // Back returns to regular subtitles table view
+  state = goBack(state);
+  assert.deepStrictEqual(getCurrentLocation(state), { tab: 'subtitles' });
+  assert.strictEqual(canGoBack(state), false);
+  assert.strictEqual(canGoForward(state), true);
+
+  // Forward returns to manual-input
+  state = goForward(state);
+  assert.deepStrictEqual(getCurrentLocation(state), {
+    tab: 'subtitles',
+    subtitlesSubView: 'manual-input',
+  });
+});
