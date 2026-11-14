@@ -1312,7 +1312,7 @@ const STUB_PLACEHOLDER_EXACT_RE =
   /^(?:todo|tbd|n\/a|none|null|undefined|\.\.\.|—|-|\?\?\?|not[\s_]+implemented|unimplemented|opus_mt_not_loaded|not_loaded|stub_output|mock_translation)$/i;
 
 const STUB_BRACKET_RE =
-  /^\[(?:mock|stub|placeholder|untranslated|error|not[\s_]+implemented|unimplemented|opus_mt_not_loaded|not_loaded)[^\]]*\]$/i;
+  /^\[(?:mock|stub|placeholder|untranslated|error|not[\s_]+implemented|unimplemented|opus_mt_not_loaded|not_loaded|grok ai)[^\]]*\]/i;
 
 const ERROR_STRING_AS_TRANSLATION_RE =
   /^(?:error|b[łl][aą]d|exception|failed|timeout|http\s*[45]\d\d|unauthorized|forbidden|rate\s*limit)\s*:/i;

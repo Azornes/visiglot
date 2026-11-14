@@ -275,7 +275,7 @@ for /f "tokens=5" %%p in ('netstat -ano -p tcp ^| findstr /R /C:":5173 .*LISTENI
     if not "%%p"=="0" taskkill /F /PID %%p >nul 2>&1
 )
 if exist "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" del /f /q "%LOCALAPPDATA%\com.azornes.visiglot\EBWebView\Default\LOCK" >nul 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in 'cargo.exe','rustc.exe','node.exe','python.exe') -and ($_.CommandLine -like '*visiglot*' -or $_.CommandLine -like '*ocrTranslator-Rust*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'visiglot','Visiglot','ocr-subtitle-translator','ocr_subtitle_translator' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 ping 127.0.0.1 -n 2 >nul
 
 if "%IS_SILENT%"=="0" (

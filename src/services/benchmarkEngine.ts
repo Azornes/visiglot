@@ -4010,7 +4010,7 @@ function buildTranslatorProfilesFromStore(
   }> = [];
   for (const meta of combinedMeta) {
     const raw = store.translators[meta.id];
-    const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
+    let isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
     const sampleMap: Record<string, string> = {};
     if (isTested && raw?.samples) {
       for (const smp of corpus) {
@@ -4027,6 +4027,9 @@ function buildTranslatorProfilesFromStore(
           }
         }
       }
+      if (Object.keys(sampleMap).length === 0) {
+        isTested = false;
+      }
     }
     cloneAnalysisInputs.push({
       id: meta.id,
@@ -4038,7 +4041,16 @@ function buildTranslatorProfilesFromStore(
 
   return combinedMeta.map((meta) => {
     const raw = store.translators[meta.id];
-    const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
+    let isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
+    if (isTested && raw?.samples) {
+      const nonStubCount = Object.values(raw.samples).filter((s) => {
+        if (!s?.success || !s.translatedText?.trim()) return false;
+        return !detectStubOrEchoTranslation(s.translatedText, '').isStubOrEcho;
+      }).length;
+      if (nonStubCount === 0) {
+        isTested = false;
+      }
+    }
     const contrastiveRun = store.contrastiveRuns?.[meta.id];
     const contrastiveScore = contrastiveRun ? contrastiveRun.scorePct : null;
     const contrastiveTestedPairs = contrastiveRun ? contrastiveRun.passedPairs : 0;
