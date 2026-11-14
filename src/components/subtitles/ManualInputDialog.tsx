@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Check, AlertCircle, RefreshCw, Copy, Eraser } from 'lucide-react';
+import { Check, AlertCircle, RefreshCw, Copy, Eraser, Maximize2, Minimize2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../common/Modal';
 import { useClipboard } from '../../hooks/useClipboard';
@@ -34,6 +34,7 @@ export const ManualInputDialog = ({
   const [prevRawResponse, setPrevRawResponse] = useState(rawResponse);
   const [editedText, setEditedText] = useState(() => cleanSubtitleResponseText(rawResponse));
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(true);
 
   const leftScrollRef = useRef<HTMLDivElement | null>(null);
   const rightTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -145,10 +146,30 @@ export const ManualInputDialog = ({
         error: errorMessage || 'Wymagana korekta',
       })}
       icon={<AlertCircle size={18} color="var(--c-awaiting_permission)" />}
-      maxWidth="1100px"
-      height="85vh"
-      maxHeight="85vh"
-      cardClassName="flex flex-col"
+      headerActions={
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((prev) => !prev)}
+          className="icon-btn"
+          style={{ width: '28px', height: '28px' }}
+          title={
+            isFullscreen
+              ? t('common.restore', 'Przywróć')
+              : t('common.maximize', 'Maksymalizuj')
+          }
+        >
+          {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+      }
+      className={isFullscreen ? '!p-0' : ''}
+      maxWidth={isFullscreen ? '100vw' : '1300px'}
+      height={isFullscreen ? '100vh' : '88vh'}
+      maxHeight={isFullscreen ? '100vh' : '88vh'}
+      cardClassName={
+        isFullscreen
+          ? '!w-screen !h-screen !max-w-none !max-h-none !rounded-none !border-0 flex flex-col'
+          : 'flex flex-col'
+      }
       bodyClassName="p-0 flex flex-col flex-1 overflow-hidden"
       footer={
         <div className="flex items-center justify-between w-full">
@@ -271,42 +292,44 @@ export const ManualInputDialog = ({
             className="flex-1 overflow-y-auto overflow-x-auto py-2 font-mono text-xs select-text focus:outline-none"
             tabIndex={0}
           >
-            {chunk.map((entry, idx) => {
-              const isHovered = hoveredRow === idx;
-              const isEven = idx % 2 === 0;
+            <div className="min-w-full w-max">
+              {chunk.map((entry, idx) => {
+                const isHovered = hoveredRow === idx;
+                const isEven = idx % 2 === 0;
 
-              return (
-                <div
-                  key={entry.index}
-                  onMouseEnter={() => setHoveredRow(idx)}
-                  onMouseLeave={() => setHoveredRow(null)}
-                  onClick={() => handleLeftLineClick(idx)}
-                  className={`h-6 flex items-center px-3 whitespace-pre transition-colors duration-75 cursor-pointer ${
-                    isHovered
-                      ? 'bg-[var(--panel-hover)]'
-                      : isEven
-                      ? 'bg-transparent'
-                      : 'bg-[var(--control-bg)]/25'
-                  }`}
-                  title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}`}
-                >
-                  <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
-                    {idx + 1}.
-                  </span>
-                  <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
-                    {entry.start_time.split(',')[0]}
-                  </span>
-                  <span className="text-[var(--fg)] flex-1">
-                    {entry.original_text.replace(/\r?\n/g, ' ')}
-                  </span>
-                </div>
-              );
-            })}
+                return (
+                  <div
+                    key={entry.index}
+                    onMouseEnter={() => setHoveredRow(idx)}
+                    onMouseLeave={() => setHoveredRow(null)}
+                    onClick={() => handleLeftLineClick(idx)}
+                    className={`h-6 flex items-center px-3 whitespace-pre transition-colors duration-75 cursor-pointer ${
+                      isHovered
+                        ? 'bg-[var(--panel-hover)]'
+                        : isEven
+                        ? 'bg-transparent'
+                        : 'bg-[var(--control-bg)]/25'
+                    }`}
+                    title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}`}
+                  >
+                    <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
+                      {idx + 1}.
+                    </span>
+                    <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
+                      {entry.start_time.split(',')[0]}
+                    </span>
+                    <span className="text-[var(--fg)] pr-4">
+                      {entry.original_text.replace(/\r?\n/g, ' ')}
+                    </span>
+                  </div>
+                );
+              })}
 
-            {/* Spacer if right side has more lines than chunk */}
-            {rawLineCount > expectedCount && (
-              <div style={{ height: `${(rawLineCount - expectedCount) * LINE_HEIGHT_PX}px` }} />
-            )}
+              {/* Spacer if right side has more lines than chunk */}
+              {rawLineCount > expectedCount && (
+                <div style={{ height: `${(rawLineCount - expectedCount) * LINE_HEIGHT_PX}px` }} />
+              )}
+            </div>
           </div>
         </div>
 
