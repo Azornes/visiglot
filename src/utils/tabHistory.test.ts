@@ -298,4 +298,10 @@ test('pushTabHistory tracks subtitlesSubView manual-input and allows going back 
     tab: 'subtitles',
     subtitlesSubView: 'manual-input',
   });
+
+  // Navigate to video-extract subview
+  state = pushTabHistory(state, { tab: 'subtitles', subtitlesSubView: 'video-extract' });
+  assert.strictEqual(getCurrentLocation(state).subtitlesSubView, 'video-extract');
+  state = goBack(state);
+  assert.strictEqual(getCurrentLocation(state).subtitlesSubView, 'manual-input');
 });
