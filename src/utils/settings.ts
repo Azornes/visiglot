@@ -59,6 +59,7 @@ export function createDefaultAppSettings(
       openai_model: 'gpt-4o-mini',
       grok_chrome_path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
       grok_chromedriver_path: '',
+      grok_profile_dir: '',
       edge_gpt_cookies_path: '',
       opus_models_dir: '',
       ...overrides.translation,

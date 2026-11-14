@@ -209,6 +209,7 @@ pub struct BrowserLaunchOptions<'a> {
     pub browser_type: &'a str,
     pub custom_path: Option<&'a str>,
     pub profile_subfolder: &'a str,
+    pub custom_profile_dir: Option<&'a str>,
     pub port: u16,
     pub as_app_window: bool,
     pub window_size: Option<(u32, u32)>,
@@ -222,6 +223,7 @@ impl<'a> Default for BrowserLaunchOptions<'a> {
             browser_type: "auto",
             custom_path: None,
             profile_subfolder: "default",
+            custom_profile_dir: None,
             port: 9222,
             as_app_window: false,
             window_size: None,
@@ -247,7 +249,17 @@ pub async fn spawn_cdp_browser(options: &BrowserLaunchOptions<'_>) -> Result<std
     let browser_exe = detect_browser_path(options.browser_type, options.custom_path.unwrap_or_default())
         .ok_or_else(|| "Nie odnaleziono wspieranej przeglądarki Chromium (Chrome, Edge, Brave). Podaj ścieżkę w Ustawieniach.".to_string())?;
 
-    let profile_dir = resolve_profile_dir(options.profile_subfolder);
+    let profile_dir = if let Some(custom) = options.custom_profile_dir {
+        if !custom.trim().is_empty() {
+            let p = PathBuf::from(custom.trim());
+            let _ = std::fs::create_dir_all(&p);
+            p
+        } else {
+            resolve_profile_dir(options.profile_subfolder)
+        }
+    } else {
+        resolve_profile_dir(options.profile_subfolder)
+    };
 
     let mut cmd = std::process::Command::new(&browser_exe);
     if options.as_app_window {

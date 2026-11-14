@@ -79,6 +79,7 @@ export interface GrokWebStatus {
   is_logged_in: boolean;
   current_url: string;
   browser_path: string;
+  profile_dir?: string;
   port: number;
   error?: string | null;
 }
@@ -102,6 +103,7 @@ export interface TranslationSettings {
   grok_browser_type?: 'auto' | 'chrome' | 'edge' | 'brave' | 'custom';
   grok_port?: number;
   grok_web_url?: string;
+  grok_profile_dir?: string;
   edge_gpt_cookies_path: string;
   opus_models_dir?: string;
   opus_device?: 'cpu' | 'gpu' | string;

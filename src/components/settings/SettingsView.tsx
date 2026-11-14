@@ -1843,6 +1843,37 @@ export const SettingsView = ({
   const [grokWebLoading, setGrokWebLoading] = useState(false);
   const [grokTestResult, setGrokTestResult] = useState<string | null>(null);
   const [grokTestLoading, setGrokTestLoading] = useState(false);
+  const [autoDetectedGrokProfile, setAutoDetectedGrokProfile] = useState<string | null>(null);
+  const [grokCopyLoading, setGrokCopyLoading] = useState(false);
+
+  useEffect(() => {
+    api.autoDetectGrokProfile().then((detected) => {
+      if (detected) setAutoDetectedGrokProfile(detected);
+    }).catch(() => {});
+  }, []);
+
+  const handleCopyGrokProfile = async () => {
+    if (!autoDetectedGrokProfile) return;
+    setGrokCopyLoading(true);
+    try {
+      const targetPath = await api.copyGrokProfileFromSource(autoDetectedGrokProfile);
+      updateSetting('translation', 'grok_profile_dir', targetPath);
+      soundEffects.playSuccessChime();
+      alert(t('settings.grokProfileCopiedSuccess', { path: targetPath }));
+    } catch (err: unknown) {
+      soundEffects.playErrorTone();
+      alert(`Błąd kopiowania profilu: ${String(err)}`);
+    } finally {
+      setGrokCopyLoading(false);
+    }
+  };
+
+  const handleUseDetectedGrokProfile = () => {
+    if (autoDetectedGrokProfile) {
+      updateSetting('translation', 'grok_profile_dir', autoDetectedGrokProfile);
+      soundEffects.playSuccessChime();
+    }
+  };
 
   const handleLaunchGrokWeb = async () => {
     setGrokWebLoading(true);
@@ -6417,13 +6448,13 @@ export const SettingsView = ({
               </SettingSection>
 
               {/* Sekcja: Grok Web */}
-              <SettingSection title="Grok Web (Automatyzacja sesji przeglądarki)">
-                <div className="p-4 space-y-2.5">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
+              <SettingSection title={t('settings.grokWebTitle')}>
+                <div className="p-4 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
                     <div className="flex items-center gap-2">
                       <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                         <Sparkles size={14} className="text-[var(--accent)]" />
-                        <span>Grok Web CDP (Grok.com bez klucza API)</span>
+                        <span>{t('settings.grokWebTitle')}</span>
                       </div>
                       {grokWebStatus && (
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
@@ -6442,10 +6473,10 @@ export const SettingsView = ({
                           }`} />
                           <span>
                             {grokWebStatus.is_running && grokWebStatus.is_logged_in
-                              ? 'Połączono (Gotowy)'
+                              ? t('settings.grokStatusConnected')
                               : grokWebStatus.is_running
-                              ? 'Otwarta (Wymagane logowanie)'
-                              : 'Rozłączony'}
+                              ? t('settings.grokStatusLoginRequired')
+                              : t('settings.grokStatusDisconnected')}
                           </span>
                         </span>
                       )}
@@ -6457,7 +6488,7 @@ export const SettingsView = ({
                         disabled={grokWebLoading}
                         className="btn-secondary !py-1 !px-2.5 text-xs"
                       >
-                        {grokWebLoading ? 'Uruchamianie...' : 'Uruchom sesję'}
+                        {grokWebLoading ? t('settings.grokLaunching') : t('settings.grokLaunchSession')}
                       </button>
                       <button
                         type="button"
@@ -6465,7 +6496,7 @@ export const SettingsView = ({
                         disabled={grokWebLoading}
                         className="btn-secondary !py-1 !px-2.5 text-xs"
                       >
-                        {grokWebLoading ? 'Sprawdzanie...' : 'Sprawdź status'}
+                        {grokWebLoading ? t('settings.grokChecking') : t('settings.grokCheckStatus')}
                       </button>
                       <button
                         type="button"
@@ -6473,12 +6504,150 @@ export const SettingsView = ({
                         disabled={grokTestLoading}
                         className="btn-secondary !py-1 !px-2.5 text-xs"
                       >
-                        {grokTestLoading ? 'Testowanie...' : 'Test tłumaczenia'}
+                        {grokTestLoading ? t('settings.grokTesting') : t('settings.grokTestTranslation')}
                       </button>
                     </div>
                   </div>
+
+                  {/* Informacja o aktywnym profilu */}
+                  {grokWebStatus?.profile_dir && (
+                    <div className="text-[11px] text-[var(--fg-dim)] flex items-center gap-1.5 flex-wrap">
+                      <span className="font-semibold text-[var(--fg)]">{t('settings.grokActiveProfile')}:</span>
+                      <code className="font-mono text-[10px] bg-[var(--bg)] px-2 py-0.5 rounded border border-[var(--border)] break-all">
+                        {grokWebStatus.profile_dir}
+                      </code>
+                    </div>
+                  )}
+
+                  {/* Baner wykrycia profilu z ocrTranslator3 */}
+                  {autoDetectedGrokProfile && formData.translation.grok_profile_dir !== autoDetectedGrokProfile && (
+                    <div className="p-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-xs space-y-2">
+                      <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
+                        <FolderOpen size={14} className="text-[var(--accent)] shrink-0" />
+                        <span>{t('settings.grokDetectedPythonProfile')}</span>
+                      </div>
+                      <div className="font-mono text-[11px] text-[var(--fg-dim)] break-all bg-[var(--bg)] p-1.5 rounded border border-[var(--border)]">
+                        {autoDetectedGrokProfile}
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        <button
+                          type="button"
+                          onClick={handleUseDetectedGrokProfile}
+                          className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--accent)] font-medium"
+                        >
+                          {t('settings.grokUseDetectedProfile')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyGrokProfile}
+                          disabled={grokCopyLoading}
+                          className="btn-secondary !py-1 !px-2.5 text-xs"
+                        >
+                          {grokCopyLoading ? t('settings.grokCopyingProfile') : t('settings.grokCopyProfile')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Konfiguracja szczegółowa parametrów Grok Web */}
+                  <div className="space-y-3 pt-2">
+                    <SettingRow
+                      label={t('settings.grokProfileDirLabel')}
+                      description={t('settings.grokProfileDirDesc')}
+                      control={
+                        <PathInput
+                          value={formData.translation.grok_profile_dir || ''}
+                          onChange={(val) => updateSetting('translation', 'grok_profile_dir', val)}
+                          placeholder={t('settings.grokProfileDirPlaceholder')}
+                          mode="directory"
+                          dialogTitle={t('settings.grokProfileDirLabel')}
+                          className="w-full max-w-md"
+                        />
+                      }
+                    />
+
+                    <SettingRow
+                      label={t('settings.grokBrowserLabel')}
+                      description={t('settings.grokBrowserDesc')}
+                      control={
+                        <select
+                          value={formData.translation.grok_browser_type || 'auto'}
+                          onChange={(e) => updateSetting('translation', 'grok_browser_type', e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'custom')}
+                          className="form-input text-xs w-full max-w-md"
+                        >
+                          <option value="auto">Auto (Google Chrome / Edge / Brave)</option>
+                          <option value="chrome">Google Chrome</option>
+                          <option value="edge">Microsoft Edge</option>
+                          <option value="brave">Brave Browser</option>
+                          <option value="custom">Własna ścieżka</option>
+                        </select>
+                      }
+                    />
+
+                    <SettingRow
+                      label={t('settings.grokBrowserPathLabel')}
+                      description={t('settings.grokBrowserPathDesc')}
+                      control={
+                        <PathInput
+                          value={formData.translation.grok_chrome_path || ''}
+                          onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
+                          placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
+                          mode="file"
+                          filters={[{ name: 'Przeglądarka', extensions: ['exe'] }]}
+                          dialogTitle={t('settings.grokBrowserPathLabel')}
+                          className="w-full max-w-md"
+                        />
+                      }
+                    />
+
+                    <SettingRow
+                      label={t('settings.grokPlatformUrlLabel')}
+                      description={t('settings.grokPlatformUrlDesc')}
+                      control={
+                        <div className="flex items-center gap-2 w-full max-w-md">
+                          <input
+                            type="text"
+                            value={formData.translation.grok_web_url || 'https://grok.com'}
+                            onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
+                            placeholder="https://grok.com"
+                            className="form-input text-xs flex-1"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.com')}
+                            className="btn-secondary !py-1 !px-2 text-[10px]"
+                          >
+                            grok.com
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.x.ai')}
+                            className="btn-secondary !py-1 !px-2 text-[10px]"
+                          >
+                            grok.x.ai
+                          </button>
+                        </div>
+                      }
+                    />
+
+                    <SettingRow
+                      label={t('settings.grokPortLabel')}
+                      description={t('settings.grokPortDesc')}
+                      control={
+                        <input
+                          type="number"
+                          value={formData.translation.grok_port ?? 9222}
+                          onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
+                          min={1024}
+                          max={65535}
+                          className="form-input text-xs w-28"
+                        />
+                      }
+                    />
+                  </div>
+
                   {grokTestResult && (
-                    <div className="text-xs font-mono p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-2">
+                    <div className="text-xs font-mono p-2.5 rounded bg-[var(--bg)] border border-[var(--border)] mt-2">
                       {grokTestResult}
                     </div>
                   )}
