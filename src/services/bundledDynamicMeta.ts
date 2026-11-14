@@ -99,16 +99,6 @@ export const BUNDLED_DYNAMIC_TRANSLATORS_META: BundledDynamicTranslatorMeta[] = 
     ],
   },
   {
-    id: 'duckduckgo',
-    name: 'DuckDuckGo LLM (Free)',
-    category: 'llm',
-    badge: 'JS v1.0.0',
-    specialization: 'Bez Klucza & Prywatny',
-    defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
-    bestFor: ['Darmowe tłumaczenie LLM bez klucza API na domowym łączu'],
-    weaknesses: ['Blokuje połączenia z IP centrów danych'],
-  },
-  {
     id: 'fallback',
     name: 'Smart Fallback Pool',
     category: 'web_free',
@@ -258,16 +248,6 @@ export const BUNDLED_DYNAMIC_TRANSLATORS_META: BundledDynamicTranslatorMeta[] = 
     defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
     bestFor: ['Gry w języku niemieckim, francuskim i hiszpańskim, idiomy europejskie'],
     weaknesses: ['Ograniczona baza dla języków wschodnioazjatyckich (CJK)'],
-  },
-  {
-    id: 'reverso',
-    name: 'Reverso Context',
-    category: 'web_free',
-    badge: 'JS v1.0.0',
-    specialization: 'Dialogi & Idiomy',
-    defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
-    bestFor: ['Napisy filmowe i potoczne powiedzonka'],
-    weaknesses: ['Ochrona Cloudflare blokuje IP serwerowe — przetestuj na swoim PC'],
   },
   {
     id: 'sogou',

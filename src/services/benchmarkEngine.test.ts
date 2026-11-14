@@ -435,14 +435,14 @@ test('getRecommendedEnginesForUseCase dynamically merges extension manifest reco
 
 test('all bundled dynamic translators and OCR engines are present immediately on load and never drop to 3', () => {
   assert.ok(
-    INITIAL_TRANSLATOR_IDS_ON_LOAD.length >= 36,
-    `Expected >=36 translators on initial load, got ${INITIAL_TRANSLATOR_IDS_ON_LOAD.length}`
+    INITIAL_TRANSLATOR_IDS_ON_LOAD.length >= 34,
+    `Expected >=34 translators on initial load, got ${INITIAL_TRANSLATOR_IDS_ON_LOAD.length}`
   );
   assert.ok(
     INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length >= 10,
     `Expected >=10 pending translators on initial load (not 3), got ${INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length}`
   );
-  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'baidu', 'reverso', 'niutrans', 'yandex', 'gemini']) {
+  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'baidu', 'papago', 'niutrans', 'yandex', 'gemini']) {
     assert.ok(
       INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.includes(expectedId),
       `Missing pending translator ${expectedId} on initial load`

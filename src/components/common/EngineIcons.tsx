@@ -373,16 +373,6 @@ export const PapagoIcon: React.FC<{ size?: number; className?: string }> = ({ si
   </svg>
 );
 
-export const ReversoIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#0088CC" />
-    <path
-      d="M7 8h8a3 3 0 0 1 3 3v1l-2.5-2.5-1.2 1.2 4.5 4.5 4.5-4.5-1.2-1.2L19.5 12V11A5 5 0 0 0 15 6H7v2zm10 8H9a3 3 0 0 1-3-3v-1l2.5 2.5 1.2-1.2L5.2 9.8.7 14.3l1.2 1.2 2.6-2.5v1a5 5 0 0 0 5 5h7.5v-2z"
-      fill="#FFFFFF"
-    />
-  </svg>
-);
-
 export const AlibabaIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#FF6A00" />
@@ -393,15 +383,7 @@ export const AlibabaIcon: React.FC<{ size?: number; className?: string }> = ({ s
   </svg>
 );
 
-export const DuckDuckGoIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <circle cx="12" cy="12" r="10" fill="#DE5833" />
-    <circle cx="12" cy="11" r="5" fill="#FFFFFF" />
-    <circle cx="13" cy="10" r="1.2" fill="#1E293B" />
-    <path d="M15 11l4 1-4 1.5V11z" fill="#F8A51D" />
-    <path d="M10 16l2-1 2 1-1-2-1 2z" fill="#4B9B48" />
-  </svg>
-);
+
 
 export const CambridgeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
@@ -772,17 +754,7 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <PapagoIcon size={size} className={className} />;
   }
 
-  // 13. Reverso
-  if (norm.includes('reverso')) {
-    return <ReversoIcon size={size} className={className} />;
-  }
-
-  // 14. DuckDuckGo
-  if (norm.includes('duckduckgo') || norm.includes('ddg')) {
-    return <DuckDuckGoIcon size={size} className={className} />;
-  }
-
-  // 15. Alibaba
+  // 13. Alibaba
   if (norm.includes('alibaba') || norm.includes('ali_trans')) {
     return <AlibabaIcon size={size} className={className} />;
   }

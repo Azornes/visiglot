@@ -36,7 +36,7 @@ registerDynamicTranslatorDetails([
     description: 'Google Gemini API',
     configSchema: [{ id: 'api_key', label: 'Key', type: 'secret' }],
   },
-  { id: 'duckduckgo', name: 'DuckDuckGo', executionType: 'llm', version: '1.0.0', description: 'DuckDuckGo' },
+  { id: 'ai_free_scraper_mock', name: 'Free AI Scraper Mock', executionType: 'llm', version: '1.0.0', description: 'AI Scraper Mock' },
   {
     id: 'papago',
     name: 'Naver Papago',
@@ -294,7 +294,7 @@ test('getPluginExecutionMethod accurately classifies translator engines', () => 
   assert.equal(getPluginExecutionMethod('google_free_translator', 'translator').type, 'scraper');
   assert.equal(getPluginExecutionMethod('bing', 'translator').type, 'scraper');
   assert.equal(getPluginExecutionMethod('yandex', 'translator').type, 'scraper');
-  assert.equal(getPluginExecutionMethod('reverso', 'translator').type, 'scraper');
+  assert.equal(getPluginExecutionMethod('mymemory', 'translator').type, 'scraper');
 
   // Cloud API
   const deepl = getPluginExecutionMethod('deepl_translator', 'translator');
@@ -322,10 +322,10 @@ test('getPluginExecutionMethod accurately classifies translator engines', () => 
   assert.equal(customLlm.isLocal, true);
   assert.equal(customLlm.isCloudApi, true);
 
-  const ddg = getPluginExecutionMethod('duckduckgo', 'translator');
-  assert.equal(ddg.type, 'llm');
-  assert.equal(ddg.isAi, true);
-  assert.equal(ddg.isScraper, true);
+  const aiScraper = getPluginExecutionMethod('ai_free_scraper_mock', 'translator');
+  assert.equal(aiScraper.type, 'llm');
+  assert.equal(aiScraper.isAi, true);
+  assert.equal(aiScraper.isScraper, true);
 
   // Local / echo
   assert.equal(getPluginExecutionMethod('echo_translator', 'translator').type, 'local');
