@@ -220,8 +220,11 @@ impl CdpBrowserManager {
 
         let check_script = r#"
         (() => {
-            const input = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
-            const isStopBtn = !!document.querySelector('button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i]');
+            const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
+            if (cookieBtn) cookieBtn.click();
+
+            const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
+            const isStopBtn = !!document.querySelector('button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i], button[data-composer-action="stop"]');
             const isThinking = !!document.querySelector('.thinking-container, [class*="thinking"], [class*="thought-process"], details[open]');
             const loginLink = document.querySelector('a[href*="/login" i], a[href*="login" i], button[data-testid*="login" i]');
             const hasInput = !!input;
@@ -289,16 +292,30 @@ impl CdpBrowserManager {
         // 2. Połącz się z kartą
         let ws_url = Self::get_or_create_grok_tab_ws(port, target_url).await?;
 
-        // 3. Sprawdź stan początkowy - czy pole tekstowe jest dostępne
+        // 3. Sprawdź stan początkowy - czy pole tekstowe jest dostępne (oczekiwanie do 15s na załadowanie strony)
         let init_check_script = r#"
         (() => {
-            const input = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
+            const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
+            if (cookieBtn) cookieBtn.click();
+
+            const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
             return { hasInput: !!input };
         })()
         "#;
 
-        let init_val = Self::evaluate_js(&ws_url, init_check_script).await?;
-        if !init_val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false) {
+        let init_wait_start = Instant::now();
+        let mut has_input = false;
+        while init_wait_start.elapsed() < Duration::from_secs(15) {
+            if let Ok(init_val) = Self::evaluate_js(&ws_url, init_check_script).await {
+                if init_val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    has_input = true;
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+
+        if !has_input {
             return Err("Nie odnaleziono pola tekstowego na stronie Groka. Zaloguj się w oknie przeglądarki i spróbuj ponownie.".to_string());
         }
 
@@ -307,6 +324,8 @@ impl CdpBrowserManager {
         let snapshot_script = r#"
         (() => {
             const selectors = [
+                '.response-content-markdown',
+                'div.message-bubble',
                 'div[data-testid="message"]',
                 'div[class*="message"]',
                 'div[class*="text"]',
@@ -354,16 +373,27 @@ impl CdpBrowserManager {
             r#"
             ((text) => {{
                 return new Promise((resolve) => {{
-                    const input = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
+                    const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
+                    if (cookieBtn) cookieBtn.click();
+
+                    const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
                     if (!input) return resolve({{ ok: false, error: "Brak pola wprowadzania" }});
 
                     input.focus();
-                    if (input.tagName.toLowerCase() === 'textarea') {{
+                    if (input.editor && input.editor.commands) {{
+                        input.editor.commands.focus();
+                        input.editor.commands.setContent(text);
+                    }} else if (input.tagName.toLowerCase() === 'textarea') {{
                         const proto = window.HTMLTextAreaElement.prototype;
                         const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
                         if (setter) {{ setter.call(input, text); }} else {{ input.value = text; }}
                     }} else {{
-                        input.innerText = text;
+                        try {{
+                            document.execCommand('selectAll', false, null);
+                            document.execCommand('insertText', false, text);
+                        }} catch (e) {{
+                            input.innerText = text;
+                        }}
                     }}
 
                     input.dispatchEvent(new Event('input', {{ bubbles: true }}));
@@ -371,19 +401,18 @@ impl CdpBrowserManager {
 
                     setTimeout(() => {{
                         const submitBtn = document.querySelector(
-                            'button[type="submit"], button[aria-label*="Submit" i], button[aria-label*="Send" i], button[aria-label*="Wyślij" i]'
+                            'button[data-testid="chat-submit"], button[data-composer-action="send"], button[aria-label*="Wyślij" i], button[aria-label*="Send" i], button[aria-label*="Submit" i], button[type="submit"]'
                         );
                         if (submitBtn && !submitBtn.disabled) {{
                             submitBtn.click();
+                            resolve({{ ok: true, method: "button_click" }});
                         }} else {{
                             input.dispatchEvent(new KeyboardEvent('keydown', {{
                                 key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true
                             }}));
+                            resolve({{ ok: true, method: "enter_key" }});
                         }}
-                        setTimeout(() => {{
-                            resolve({{ ok: true }});
-                        }}, 100);
-                    }}, 150);
+                    }}, 200);
                 }});
             }})({})
             "#,
@@ -406,6 +435,8 @@ impl CdpBrowserManager {
             r#"
             ((priorTexts, sentPrompt) => {{
                 const selectors = [
+                    '.response-content-markdown',
+                    'div.message-bubble',
                     'div[data-testid="message"]',
                     'div[class*="message"]',
                     'div[class*="text"]',
@@ -423,7 +454,7 @@ impl CdpBrowserManager {
                 }}
 
                 const isStopBtn = !!document.querySelector(
-                    'button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i]'
+                    'button[data-composer-action="stop"], button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i]'
                 );
 
                 const isThinkingElement = !!document.querySelector(
@@ -457,7 +488,11 @@ impl CdpBrowserManager {
                     );
                     toRemove.forEach(el => el.remove());
 
-                    const rawText = (clone.innerText || clone.textContent || "").trim();
+                    let rawText = (clone.innerText || clone.textContent || "").trim();
+                    if (rawText.startsWith("Grok")) {{
+                        rawText = rawText.replace(/^Grok(?:Pracuje[^\n]*|Myśli[^\n]*|Thinking[^\n]*)?/i, '').trim();
+                    }}
+
                     const normCand = norm(rawText);
 
                     if (!rawText || priorSet.has(normCand) || looksLikePrompt(rawText)) {{
