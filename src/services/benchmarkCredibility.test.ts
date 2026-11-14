@@ -9,22 +9,40 @@ import {
   REAL_WORLD_BENCHMARK_SCENES,
   EMPTY_FRAME_BENCHMARK_SCENES,
   CONTEXTUAL_DIALOGUE_PACKS,
+  CONTRASTIVE_TRANSLATION_PAIRS,
   evaluateEmptyFrameFalsePositives,
   aggregateEmptyFrameStats,
   evaluateE2ePipelineRun,
   evaluateContextualDialoguePack,
+  evaluateContrastivePairs,
   buildLlmJudgePrompt,
   parseLlmJudgeResponse,
+  buildPairwiseLlmJudgePrompt,
+  parsePairwiseLlmJudgeResponse,
+  evaluatePairwiseSwapConsistency,
   computeSplitTranslatorScores,
+  classifyExecutionProvenance,
+  filterTrustedProfiles,
+  analyzeTranslatorCloneOverlap,
 } from './benchmarkCredibility.ts';
-import { matchOcrLinesToBlocks, resolveSceneOcrLang } from './benchmarkMetrics.ts';
+import {
+  matchOcrLinesToBlocks,
+  resolveSceneOcrLang,
+  detectStubOrEchoTranslation,
+  matchesTermBoundary,
+  detectPolarityMismatch,
+} from './benchmarkMetrics.ts';
+import { computePixelInpaintingQuality } from './benchmarkAdvanced.ts';
 import {
   VISUAL_BENCHMARK_SCENES,
   ALL_VISUAL_BENCHMARK_SCENES,
   SCALE_STRESS_BENCHMARK_SCENES,
   DIACRITICS_RTL_OCR_SCENES,
+  OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   evaluateOverlayAndGhosting,
+  resolveBlockTranslationWithProvenance,
+  getTopEnginesForUseCase,
 } from './benchmarkEngine.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -288,3 +306,218 @@ test('Split translator scores keep supportedQualityScore independent of coverage
     assert.ok(profile.supportedQualityScore >= 0 && profile.supportedQualityScore <= 100);
   }
 });
+
+test('Anti-stub, anti-echo, and baseline cleanup reject placeholders and mark Grok/opus_mt untested', () => {
+  assert.equal(detectStubOrEchoTranslation('', 'Hello world').reason, 'empty');
+  assert.equal(detectStubOrEchoTranslation('MOCK_TRANSLATION', 'Hello world').reason, 'stub_placeholder');
+  assert.equal(detectStubOrEchoTranslation('[Not implemented]', 'Hello world').reason, 'stub_placeholder');
+  assert.equal(detectStubOrEchoTranslation('[opus_mt_not_loaded]', 'Hello world').reason, 'stub_placeholder');
+  assert.equal(detectStubOrEchoTranslation('Error: API key missing', 'Hello world').reason, 'error_string');
+  assert.equal(
+    detectStubOrEchoTranslation('Open the sealed gate now.', 'Open the sealed gate now.', 'en', 'pl').reason,
+    'source_echo'
+  );
+  assert.equal(
+    detectStubOrEchoTranslation('Otwórz zapieczętowaną bramę teraz.', 'Open the sealed gate now.', 'en', 'pl').isStubOrEcho,
+    false
+  );
+
+  const grok = TRANSLATOR_ENGINE_BENCHMARKS.find((t) => t.id === 'Grok');
+  const opus = TRANSLATOR_ENGINE_BENCHMARKS.find((t) => t.id === 'opus_mt');
+  assert.ok(grok, 'Expected Grok metadata entry');
+  assert.ok(opus, 'Expected opus_mt metadata entry');
+  assert.equal(grok.tested, false);
+  assert.equal(opus.tested, false);
+});
+
+test('Unicode boundary matching and polarity parity catch false positives and temporal expletives cleanly', () => {
+  // 'nie' must NOT match inside 'niebieski', 'sam' must NOT match inside 'sama'
+  assert.equal(matchesTermBoundary('Niebieski kryształ lśni.', 'nie'), false);
+  assert.equal(matchesTermBoundary('Nie otwieraj tej skrzyni.', 'nie'), true);
+  assert.equal(matchesTermBoundary('Stała sama przed bramą.', 'sam'), false);
+  assert.equal(matchesTermBoundary('Stał sam przed bramą.', 'sam'), true);
+
+  // Negation dropped => mismatch
+  const droppedNeg = detectPolarityMismatch('Do not open the obsidian gate.', 'Otwórz obsydianową bramę.', 'en');
+  assert.equal(droppedNeg.mismatch, true);
+  assert.equal(droppedNeg.sourceNegated, true);
+  assert.equal(droppedNeg.hypothesisNegated, false);
+
+  // Faithful negation => ok
+  const keptNeg = detectPolarityMismatch('Do not open the obsidian gate.', 'Nie otwieraj obsydianowej bramy.', 'en');
+  assert.equal(keptNeg.mismatch, false);
+
+  // Polish temporal expletive negation ("until" -> "dopóki ... nie") must NOT trigger polarity mismatch
+  const expletiveOk = detectPolarityMismatch('Attack until the barrier collapses.', 'Atakuj, dopóki bariera nie upadnie.', 'en');
+  assert.equal(expletiveOk.mismatch, false);
+});
+
+test('Translator clone detector flags >=85% identical outputs relative to canonical engine', () => {
+  const canonicalSamples: Record<string, string> = {
+    s1: 'Naciśnij E, aby podnieść relikt.',
+    s2: 'Zapisz postęp przed wejściem na arenę.',
+    s3: 'Nie otwieraj bramy w trakcie zaćmienia.',
+    s4: 'Tylko uzdrowiciele mogą przekroczyć próg.',
+    s5: 'Pozostało pięć sekund do końca rundy.',
+    s6: 'Poziom trudności został podniesiony.',
+  };
+  const overlap = analyzeTranslatorCloneOverlap([
+    { id: 'GoogleFree', tested: true, samples: canonicalSamples },
+    { id: 'CloneBot', tested: true, samples: { ...canonicalSamples } },
+    {
+      id: 'DeepL',
+      tested: true,
+      samples: {
+        s1: 'Wciśnij [E], by zebrać artefakt.',
+        s2: 'Zachowaj stan gry zanim wejdziesz na arenę.',
+        s3: 'Wstrzymaj otwarcie wrót podczas zaćmienia.',
+        s4: 'Wyłącznie medycy mają wstęp do sanktuarium.',
+        s5: 'Pięć sekund do zamknięcia tury.',
+        s6: 'Zwiększono stopień wyzwania.',
+      },
+    },
+  ]);
+  assert.ok(overlap['CloneBot']);
+  assert.equal(overlap['CloneBot'].cloneOfEngineId, 'GoogleFree');
+  assert.equal(overlap['CloneBot'].overlapPct, 100);
+  assert.equal(overlap['DeepL'], undefined);
+});
+
+test('Environment provenance classifier separates native PC, baseline, and browser polyfill simulation', () => {
+  const pcProv = classifyExecutionProvenance('user_pc_live', true);
+  assert.equal(pcProv.kind, 'user_pc_live');
+  assert.equal(pcProv.isSimulated, false);
+  assert.equal(pcProv.isLocalPc, true);
+
+  const simProv = classifyExecutionProvenance('browser_polyfill_sim', true);
+  assert.equal(simProv.kind, 'browser_polyfill_sim');
+  assert.equal(simProv.isSimulated, true);
+
+  const mockProfiles = [
+    { id: 'a', tested: true, testedInEnvironment: 'user_pc_live' },
+    { id: 'b', tested: true, testedInEnvironment: 'browser_polyfill_sim' },
+    { id: 'c', tested: false, testedInEnvironment: null },
+  ];
+  const strict = filterTrustedProfiles(mockProfiles, { includeSimulated: false });
+  assert.deepEqual(strict.map((p) => p.id), ['a', 'c']);
+  const withSim = filterTrustedProfiles(mockProfiles, { includeSimulated: true });
+  assert.deepEqual(withSim.map((p) => p.id), ['a', 'b', 'c']);
+
+  const rankingDefault = getTopEnginesForUseCase('inplace_game_hud');
+  assert.ok(rankingDefault.ocrRanked.every((r) => !r.engine.isSimulated));
+});
+
+test('Plain-text OCR engines set hasGeometryData=false with Real-World vs Synthetic split preserved', () => {
+  const plainTextOcr = OCR_ENGINE_BENCHMARKS.filter((o) => o.tested && !o.hasGeometryData);
+  const geomOcr = OCR_ENGINE_BENCHMARKS.filter((o) => o.tested && o.hasGeometryData);
+  assert.ok(geomOcr.length > 0);
+  for (const g of geomOcr) {
+    assert.ok(Number.isFinite(g.syntheticScore));
+    assert.ok(g.scores.boundsIoU > 0);
+  }
+  for (const p of plainTextOcr) {
+    assert.equal(p.scores.boundsIoU, 0);
+    assert.ok(p.overallScore > 0, `Plain-text OCR ${p.id} should not collapse overallScore to 0`);
+  }
+});
+
+test('resolveBlockTranslationWithProvenance distinguishes direct/live translations from GoogleFree fallback', () => {
+  const scene = VISUAL_BENCHMARK_SCENES[0];
+  const blk = scene.blocks[0];
+  const directRes = resolveBlockTranslationWithProvenance(blk, 'GoogleFree', scene.id);
+  assert.equal(directRes.isFallbackReference, false);
+  assert.equal(directRes.sourceEngineId, 'GoogleFree');
+  assert.ok(directRes.text.length > 0);
+
+  const missingEngineRes = resolveBlockTranslationWithProvenance(blk, 'non_existent_translator_xyz', scene.id);
+  if (blk.translations.GoogleFree) {
+    assert.equal(missingEngineRes.sourceEngineId, 'GoogleFree');
+    assert.equal(missingEngineRes.isFallbackReference, true);
+  }
+});
+
+test('Contrastive minimal pairs validate reference variants and fail inverted polarity or duplicate outputs', () => {
+  assert.equal(CONTRASTIVE_TRANSLATION_PAIRS.length, 6);
+  const goodResponses: Record<string, { outA: string; outB: string }> = {};
+  for (const p of CONTRASTIVE_TRANSLATION_PAIRS) {
+    goodResponses[p.id] = {
+      outA: p.variantA.referenceTranslation,
+      outB: p.variantB.referenceTranslation,
+    };
+  }
+  const passRes = evaluateContrastivePairs({
+    translatorId: 'DeepL',
+    durationMs: 250,
+    responses: goodResponses,
+  });
+  assert.equal(passRes.passedPairs, 6);
+  assert.equal(passRes.scorePct, 100);
+
+  const brokenResponses = {
+    ...goodResponses,
+    ctr_negation_flip: {
+      outA: 'Otwórz obsydianową bramę podczas zaćmienia.',
+      outB: 'Otwórz obsydianową bramę podczas zaćmienia.',
+    },
+  };
+  const failRes = evaluateContrastivePairs({
+    translatorId: 'BrokenMT',
+    durationMs: 200,
+    responses: brokenResponses,
+  });
+  assert.equal(failRes.passedPairs, 5);
+  assert.equal(failRes.pairs[0].passed, false);
+});
+
+test('Blind Pairwise LLM Judge swap consistency preserves agreed winners and invalidates position bias', () => {
+  const prompt = buildPairwiseLlmJudgePrompt({
+    sourceLang: 'en',
+    targetLang: 'pl',
+    sourceText: 'Hold [F] to parry incoming strikes.',
+    referenceTranslation: 'Przytrzymaj [F], aby parować nadchodzące ciosy.',
+    candidateA: 'Przytrzymaj [F], aby sparować ciosy.',
+    candidateB: 'Naciśnij F na strzały.',
+  });
+  assert.ok(prompt.includes('Kandydat A') && prompt.includes('Kandydat B'));
+
+  const parsed = parsePairwiseLlmJudgeResponse('```json\n{"winner":"A","reason":"Lepiej zachowany sens"}\n```');
+  assert.equal(parsed.winner, 'a');
+
+  // Consistent: Pass 1 says A, Pass 2 (after swapping candidates) says B => both favor engineA
+  const consistent = evaluatePairwiseSwapConsistency({
+    sampleId: 'sample_1',
+    engineA: 'DeepL',
+    engineB: 'GoogleFree',
+    judgeModel: 'gpt-4o-mini',
+    rawPass1: '{"winner":"A","reason":"DeepL naturalniejszy"}',
+    rawPass2Swapped: '{"winner":"B","reason":"Drugi wariant naturalniejszy"}',
+  });
+  assert.equal(consistent.positionBiasDetected, false);
+  assert.equal(consistent.finalWinner, 'a');
+
+  // Position bias: Judge always picks slot A regardless of swap => invalidated as tie
+  const biased = evaluatePairwiseSwapConsistency({
+    sampleId: 'sample_2',
+    engineA: 'DeepL',
+    engineB: 'GoogleFree',
+    judgeModel: 'gpt-4o-mini',
+    rawPass1: '{"winner":"A","reason":"Pierwszy brzmi lepiej"}',
+    rawPass2Swapped: '{"winner":"A","reason":"Pierwszy brzmi lepiej"}',
+  });
+  assert.equal(biased.positionBiasDetected, true);
+  assert.equal(biased.finalWinner, 'tie');
+  assert.ok(biased.confidenceNote.includes('bias'));
+});
+
+test('Pixel inpainting evaluator tags referenceMode as true_clean_bg vs perimeter_estimate', () => {
+  const w = 16;
+  const h = 16;
+  const rgba = new Uint8ClampedArray(w * h * 4).fill(180);
+  const gtRes = computePixelInpaintingQuality(rgba, rgba, w, h, { x: 2, y: 2, w: 8, h: 8 }, 'true_clean_bg');
+  assert.equal(gtRes.referenceMode, 'true_clean_bg');
+  assert.equal(gtRes.cleanScore100, 100);
+
+  const estRes = computePixelInpaintingQuality(rgba, rgba, w, h, { x: 2, y: 2, w: 8, h: 8 }, 'perimeter_estimate');
+  assert.equal(estRes.referenceMode, 'perimeter_estimate');
+});
+

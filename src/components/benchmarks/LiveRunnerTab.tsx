@@ -44,6 +44,7 @@ import {
   BENCHMARK_SCHEMA_VERSION,
   cleanOcrTextVisiglot,
   CONTEXTUAL_DIALOGUE_PACKS,
+  CONTRASTIVE_TRANSLATION_PAIRS,
   CROSS_LANG_TRANSLATION_SAMPLES,
   DICTIONARY_BENCHMARK_SAMPLES,
   DIACRITICS_RTL_OCR_SCENES,
@@ -68,6 +69,7 @@ import {
   type BlindAbPairChoice,
   type BurstStressReport,
   type ContextualDialogueEvaluation,
+  type ContrastiveSuiteResult,
   type DegradationSweepReport,
   type DiacriticsRtlOcrReport,
   type E2ePipelineBenchmarkResult,
@@ -81,6 +83,7 @@ import {
   type LiveBenchmarkRunSummary,
   type LlmJudgeEvaluation,
   type NoisyOcrE2eResult,
+  type PairwiseLlmJudgeResult,
   type ProcessResourceDelta,
   type ScraperPreflightReport,
   type SnapshotDiffReport,
@@ -138,9 +141,11 @@ export interface LiveRunnerTabProps {
   onRunCustomScreenshotOcr: () => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
   onNavigateSettings?: () => void;
-  corpusDirection: 'main' | 'cross_lang' | 'dictionary';
-  onChangeCorpusDirection: (dir: 'main' | 'cross_lang' | 'dictionary') => void;
+  corpusDirection: 'main' | 'cross_lang' | 'dictionary' | 'contrastive';
+  onChangeCorpusDirection: (dir: 'main' | 'cross_lang' | 'dictionary' | 'contrastive') => void;
   onRunExtendedCorpusPack?: (translatorId: string, mode: 'cross_lang' | 'dictionary') => void;
+  contrastiveResult?: ContrastiveSuiteResult | null;
+  onRunContrastiveSuite?: (translatorId: string) => void;
   corpusDomainFilter: string;
   onChangeCorpusDomainFilter: (dom: string) => void;
   filteredCorpusSamples: TranslationBenchmarkSample[];
@@ -211,6 +216,9 @@ export interface LiveRunnerTabProps {
   onVoteBlindAb: (winner: 'a' | 'b' | 'tie') => void;
   onResetBlindAb: () => void;
   onNextBlindSeed: () => void;
+  pairwiseJudgeResult?: PairwiseLlmJudgeResult | null;
+  isRunningPairwiseJudge?: boolean;
+  onRunPairwiseLlmJudge?: () => void;
   onCopyMarkdownReport: () => void;
   selectedHudBatchPackId: string;
   onChangeSelectedHudBatchPackId: (id: string) => void;
@@ -287,6 +295,11 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   corpusDirection,
   onChangeCorpusDirection,
   onRunExtendedCorpusPack,
+  contrastiveResult,
+  onRunContrastiveSuite,
+  pairwiseJudgeResult,
+  isRunningPairwiseJudge = false,
+  onRunPairwiseLlmJudge,
   corpusDomainFilter,
   onChangeCorpusDomainFilter,
   filteredCorpusSamples,
@@ -1049,6 +1062,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                         { id: 'main', label: `→ PL (${TRANSLATION_BENCHMARK_CORPUS.length})` },
                         { id: 'cross_lang', label: `Cross-Lang → EN/DE (${CROSS_LANG_TRANSLATION_SAMPLES.length})` },
                         { id: 'dictionary', label: `Słowniki (${DICTIONARY_BENCHMARK_SAMPLES.length})` },
+                        { id: 'contrastive', label: `Kontrastywne (${CONTRASTIVE_TRANSLATION_PAIRS.length})` },
                       ] as const
                     ).map((dir) => (
                       <button
@@ -1067,33 +1081,150 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     ))}
                   </div>
 
-                  {corpusDirection !== 'main' && onRunExtendedCorpusPack && (
+                  {corpusDirection === 'contrastive' && onRunContrastiveSuite ? (
                     <div className="flex items-center gap-2">
                       <select
-                        aria-label="Silnik do testu Cross-Lang lub Słownika"
+                        aria-label="Silnik do testu par kontrastywnych"
                         value={selectedLabTranslatorId}
                         onChange={(e) => onChangeSelectedLabTranslatorId(e.target.value)}
                         className="px-2.5 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] text-[var(--fg-heading)] font-semibold"
                       >
                         {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
                           <option key={tr.id} value={tr.id}>
-                            {tr.name} {tr.role === 'dictionary' ? '(Słownik)' : ''}
+                            {tr.name}
                           </option>
                         ))}
                       </select>
                       <button
                         type="button"
-                        data-testid="run-extended-corpus-btn"
+                        data-testid="run-contrastive-suite-btn"
                         disabled={Boolean(testingEngineId) || isBatchRunning}
-                        onClick={() => onRunExtendedCorpusPack(selectedLabTranslatorId, corpusDirection)}
+                        onClick={() => onRunContrastiveSuite(selectedLabTranslatorId)}
                         className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer transition-colors"
                       >
-                        {corpusDirection === 'dictionary' ? 'Testuj Słownik (5 haseł)' : 'Testuj Cross-Lang (4 pary)'}
+                        Testuj pary kontrastywne
                       </button>
                     </div>
+                  ) : (
+                    corpusDirection !== 'main' &&
+                    corpusDirection !== 'contrastive' &&
+                    onRunExtendedCorpusPack && (
+                      <div className="flex items-center gap-2">
+                        <select
+                          aria-label="Silnik do testu Cross-Lang lub Słownika"
+                          value={selectedLabTranslatorId}
+                          onChange={(e) => onChangeSelectedLabTranslatorId(e.target.value)}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] text-[var(--fg-heading)] font-semibold"
+                        >
+                          {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
+                            <option key={tr.id} value={tr.id}>
+                              {tr.name} {tr.role === 'dictionary' ? '(Słownik)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          data-testid="run-extended-corpus-btn"
+                          disabled={Boolean(testingEngineId) || isBatchRunning}
+                          onClick={() => onRunExtendedCorpusPack(selectedLabTranslatorId, corpusDirection)}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                        >
+                          {corpusDirection === 'dictionary' ? 'Testuj Słownik (5 haseł)' : 'Testuj Cross-Lang (4 pary)'}
+                        </button>
+                      </div>
+                    )
                   )}
                 </div>
 
+                {corpusDirection === 'contrastive' ? (
+                  <div
+                    data-testid="contrastive-pairs-panel"
+                    className="flex flex-col gap-3"
+                  >
+                    {contrastiveResult ? (
+                      <div className="p-2.5 rounded-xl bg-[var(--panel)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                        <span className="font-bold text-[var(--fg-heading)]">
+                          Wynik par minimalnych ({contrastiveResult.translatorId}):
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <span className="text-emerald-400 font-bold">
+                            Zdane: {contrastiveResult.passedPairs}/{contrastiveResult.totalPairs}
+                          </span>
+                          <span className="text-[var(--accent)] font-bold">
+                            {contrastiveResult.scorePct}%
+                          </span>
+                          <span className="text-[var(--fg-dim)]">
+                            {contrastiveResult.durationMs} ms
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--fg-dim)]">
+                        Pary minimalne (A ↔ B) weryfikują wrażliwość modelu na odwrócenie przeczenia, kwantyfikatory, płeć gramatyczną, warunek logiczny, klawisze oraz kolejność czasową.
+                      </span>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {CONTRASTIVE_TRANSLATION_PAIRS.map((pair) => {
+                        const resPair = contrastiveResult?.pairs.find((p) => p.pairId === pair.id);
+                        return (
+                          <div
+                            key={pair.id}
+                            data-testid={`contrastive-pair-card-${pair.id}`}
+                            className={`p-2.5 rounded-xl border flex flex-col gap-1.5 text-[11px] ${
+                              resPair
+                                ? resPair.passed
+                                  ? 'bg-emerald-500/10 border-emerald-500/35'
+                                  : 'bg-rose-500/10 border-rose-500/35'
+                                : 'bg-[var(--panel)] border-[var(--border)]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[var(--fg-heading)]">
+                                {pair.label}
+                              </span>
+                              {resPair && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold ${
+                                    resPair.passed
+                                      ? 'bg-emerald-500/20 text-emerald-300'
+                                      : 'bg-rose-500/20 text-rose-300'
+                                  }`}
+                                >
+                                  {resPair.passed ? 'PASS' : 'FAIL'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10.5px] text-[var(--fg-dim)]">
+                              <div>
+                                <strong className="text-sky-400">A:</strong> {pair.variantA.sourceText}
+                              </div>
+                              <div>
+                                <strong className="text-amber-400">B:</strong> {pair.variantB.sourceText}
+                              </div>
+                            </div>
+                            {resPair && (
+                              <div className="pt-1 border-t border-[var(--border)]/50 text-[10.5px] flex flex-col gap-0.5">
+                                <div>
+                                  <span className="font-mono text-sky-300">→ A:</span>{' '}
+                                  <span className="text-[var(--fg)]">{resPair.outA || '(brak)'}</span>
+                                </div>
+                                <div>
+                                  <span className="font-mono text-amber-300">→ B:</span>{' '}
+                                  <span className="text-[var(--fg)]">{resPair.outB || '(brak)'}</span>
+                                </div>
+                                {resPair.issue && (
+                                  <span className="text-rose-300 font-semibold">{resPair.issue}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 {corpusDirection === 'main' && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
@@ -1203,7 +1334,31 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                               </div>
                             </td>
                             <td className="py-2 px-2 select-text text-[var(--fg)]">
-                              <span>{ev.outputText}</span>
+                              <div className="flex flex-col gap-1">
+                                <span>{ev.outputText}</span>
+                                {(ev.isStubOrEcho || ev.polarityMismatch) && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {ev.isStubOrEcho && (
+                                      <span
+                                        data-testid={`corpus-stub-badge-${ev.engineId}`}
+                                        title={ev.stubReason}
+                                        className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                      >
+                                        Stub/Echo: {ev.stubReason || 'odrzucono'}
+                                      </span>
+                                    )}
+                                    {ev.polarityMismatch && (
+                                      <span
+                                        data-testid={`corpus-polarity-badge-${ev.engineId}`}
+                                        title={ev.polarityDetail}
+                                        className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40"
+                                      >
+                                        Odwrócona polaryzacja{ev.polarityDetail ? `: ${ev.polarityDetail}` : ''}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                             </td>
                             <td className="py-2 px-2 font-mono font-bold tabular-nums">
                               <span
@@ -1253,6 +1408,8 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     </tbody>
                   </table>
                 </div>
+                  </>
+                )}
 
                 {/* User Glossary Compliance Lab */}
                 <div
@@ -2438,7 +2595,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             data-testid="blind-vote-tie"
@@ -2454,6 +2611,22 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                           >
                             Pomiń
                           </button>
+                          {onRunPairwiseLlmJudge && (
+                            <button
+                              type="button"
+                              data-testid="run-pairwise-swap-judge-btn"
+                              disabled={isRunningPairwiseJudge || Boolean(evaluatingJudgeKey) || isBatchRunning}
+                              onClick={onRunPairwiseLlmJudge}
+                              className="px-2.5 py-1 rounded bg-purple-500/20 hover:bg-purple-500/35 disabled:opacity-50 border border-purple-500/40 text-purple-200 font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Scale size={11} />
+                              <span>
+                                {isRunningPairwiseJudge
+                                  ? 'Testowanie A/B ↔ B/A...'
+                                  : 'Oceń Sędzią LLM (Test A/B ↔ B/A)'}
+                              </span>
+                            </button>
+                          )}
                         </div>
                         {lastRevealedMatch && (
                           <span className="font-mono text-emerald-400 font-bold">
@@ -2461,6 +2634,35 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                           </span>
                         )}
                       </div>
+                      {pairwiseJudgeResult && (
+                        <div
+                          data-testid="pairwise-swap-judge-result"
+                          className={`p-2.5 rounded-lg border text-[10.5px] flex flex-col gap-1 ${
+                            pairwiseJudgeResult.positionBiasDetected
+                              ? 'bg-amber-500/12 border-amber-500/40 text-amber-200'
+                              : 'bg-emerald-500/12 border-emerald-500/40 text-emerald-200'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-bold">
+                            <span>
+                              Werdykt końcowy:{' '}
+                              {pairwiseJudgeResult.finalWinner === 'a'
+                                ? `A (${pairwiseJudgeResult.engineA})`
+                                : pairwiseJudgeResult.finalWinner === 'b'
+                                  ? `B (${pairwiseJudgeResult.engineB})`
+                                  : 'Remis (tie)'}
+                            </span>
+                            <span>
+                              Pass 1: {pairwiseJudgeResult.pass1Winner.toUpperCase()} • Pass 2 (po zamianie):{' '}
+                              {pairwiseJudgeResult.pass2SwappedWinner.toUpperCase()}
+                            </span>
+                          </div>
+                          <span className="font-semibold">{pairwiseJudgeResult.confidenceNote}</span>
+                          <span className="text-[10px] text-[var(--fg-dim)]">
+                            Pass 1: {pairwiseJudgeResult.pass1Reason} | Pass 2: {pairwiseJudgeResult.pass2Reason}
+                          </span>
+                        </div>
+                      )}
                       <div data-testid="blind-elo-standings" className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums pt-1 border-t border-[var(--border)]/60">
                         <Trophy size={12} className="text-amber-400" />
                         {blindEloStandings.slice(0, 4).map((row, idx) => (

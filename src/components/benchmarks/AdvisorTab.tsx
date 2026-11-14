@@ -25,7 +25,6 @@ import { EngineIcon } from '../common/EngineIcons';
 import { HelpTip } from '../common/HelpTip';
 import {
   BENCHMARK_USE_CASES,
-  REAL_WORLD_BENCHMARK_SCENES,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -62,6 +61,8 @@ export interface AdvisorTabProps {
   onRunTrueE2ePipelineFromAdvisor?: (ocrId: string, translatorId: string) => void;
   testingEngineId: string | null;
   isBatchRunning: boolean;
+  includeSimulated?: boolean;
+  onToggleIncludeSimulated?: (val: boolean) => void;
   onApplyCombo: (ocrId: string, translatorId: string) => void;
   onApplySingleOcr: (ocrId: string) => void;
   onApplySingleTranslator: (translatorId: string) => void;
@@ -176,6 +177,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   onRunTrueE2ePipelineFromAdvisor,
   testingEngineId,
   isBatchRunning,
+  includeSimulated = false,
+  onToggleIncludeSimulated,
   onApplyCombo,
   onApplySingleOcr,
   onApplySingleTranslator,
@@ -289,14 +292,31 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               })}
             </h2>
           </div>
-          <span className="text-[11px] text-[var(--fg-dim)]">
-            {t('benchmarks.activeConfigLabel', {
-              defaultValue: 'Aktualnie w aplikacji:',
-            })}{' '}
-            <strong className="text-[var(--fg-heading)] font-mono">
-              {activeOcrId} + {activeTranslatorId}
-            </strong>
-          </span>
+          <div className="flex items-center flex-wrap gap-3">
+            {onToggleIncludeSimulated && (
+              <label
+                data-testid="advisor-include-simulated-label"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-medium text-[var(--fg)] cursor-pointer select-none"
+              >
+                <input
+                  type="checkbox"
+                  data-testid="advisor-include-simulated-toggle"
+                  checked={includeSimulated}
+                  onChange={(e) => onToggleIncludeSimulated(e.target.checked)}
+                  className="accent-[var(--accent)] cursor-pointer"
+                />
+                <span>Uwzględnij symulacje przeglądarkowe (Mock)</span>
+              </label>
+            )}
+            <span className="text-[11px] text-[var(--fg-dim)]">
+              {t('benchmarks.activeConfigLabel', {
+                defaultValue: 'Aktualnie w aplikacji:',
+              })}{' '}
+              <strong className="text-[var(--fg-heading)] font-mono">
+                {activeOcrId} + {activeTranslatorId}
+              </strong>
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
@@ -656,6 +676,28 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         >
                           {engine.deviceBucket}
                         </span>
+                        {!engine.hasGeometryData && (
+                          <span
+                            data-testid={`advisor-ocr-text-only-${engine.id}`}
+                            className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border bg-amber-500/15 text-amber-300 border-amber-500/35"
+                          >
+                            Tylko tekst
+                          </span>
+                        )}
+                        {engine.provenanceLabel && (
+                          <span
+                            data-testid={`advisor-ocr-provenance-${engine.id}`}
+                            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                              engine.isSimulated
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                : engine.provenanceKind === 'user_pc_live'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                  : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                            }`}
+                          >
+                            {engine.provenanceLabel}
+                          </span>
+                        )}
                         {isCurrent && (
                           <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
                             {t('benchmarks.activeLabel', { defaultValue: 'Aktywny' })}
@@ -790,11 +832,18 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums bg-[var(--panel)]/60 rounded-lg p-2">
                         <div>
                           <span className="text-[var(--fg-dim)] block text-[9.5px]">IoU Ramek</span>
-                          <span className="font-bold text-[var(--fg-heading)]">{engine.scores.boundsIoU}%</span>
+                          <span className={`font-bold ${engine.hasGeometryData ? 'text-[var(--fg-heading)]' : 'text-amber-400'}`}>
+                            {engine.hasGeometryData ? `${engine.scores.boundsIoU}%` : 'N/A (brak ramek)'}
+                          </span>
                         </div>
                         <div>
-                          <span className="text-[var(--fg-dim)] block text-[9.5px]">Separacja</span>
-                          <span className="font-bold text-[var(--fg-heading)]">{engine.separationScore ?? 100}%</span>
+                          <span className="text-[var(--fg-dim)] block text-[9.5px]">Syntetyk vs RW PNG</span>
+                          <span className="font-bold text-[var(--fg-heading)]">
+                            {engine.syntheticScore ?? '—'} pkt •{' '}
+                            {engine.realWorldScore !== null && engine.realWorldScore !== undefined
+                              ? `${engine.realWorldScore} pkt`
+                              : '—'}
+                          </span>
                         </div>
                         <div>
                           <span className="text-[var(--fg-dim)] block text-[9.5px]">Sceny / Cold</span>
@@ -804,14 +853,12 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                           </span>
                         </div>
                         <div>
-                          <span className="text-[var(--fg-dim)] block text-[9.5px]">FP Puste / RW</span>
+                          <span className="text-[var(--fg-dim)] block text-[9.5px]">FP Puste / Sep</span>
                           <span className="font-bold text-[var(--fg-heading)]">
                             {(engine.emptyFrameTestedCount ?? 0) > 0 && engine.emptyFrameCleanScore !== null
                               ? `${engine.emptyFrameCleanScore}/100`
                               : '—'}{' '}
-                            {(engine.realWorldTestedCount ?? 0) > 0
-                              ? `• RW ${engine.realWorldTestedCount}/${REAL_WORLD_BENCHMARK_SCENES.length}`
-                              : ''}
+                            • Sep {engine.separationScore ?? 100}%
                           </span>
                         </div>
                       </div>
@@ -930,6 +977,34 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         <span className="text-[13px] font-bold text-[var(--fg-heading)] truncate">
                           {engine.name}
                         </span>
+                        {engine.cloneOfEngineId && (
+                          <span
+                            data-testid={`advisor-clone-badge-${engine.id}`}
+                            title={`Wykryto ${engine.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${engine.cloneOfEngineId}`}
+                            className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                          >
+                            Klon z {engine.cloneOfEngineId} ({engine.cloneOverlapPct ?? 100}%)
+                          </span>
+                        )}
+                        {engine.contrastiveScore !== null && engine.contrastiveScore !== undefined && (
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                            Kontrast. {engine.contrastiveScore}%
+                          </span>
+                        )}
+                        {engine.provenanceLabel && (
+                          <span
+                            data-testid={`advisor-translator-provenance-${engine.id}`}
+                            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                              engine.isSimulated
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                : engine.provenanceKind === 'user_pc_live'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                  : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                            }`}
+                          >
+                            {engine.provenanceLabel}
+                          </span>
+                        )}
                         {isCurrent && (
                           <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
                             {t('benchmarks.activeLabel', { defaultValue: 'Aktywny' })}

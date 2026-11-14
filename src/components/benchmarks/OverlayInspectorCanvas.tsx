@@ -80,23 +80,27 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   const clampedSplit = clampSplitPercent(splitPercent);
 
   useEffect(() => {
-    const assetUrl = scene.assetUrl;
-    if (!assetUrl || imageCacheRef.current[assetUrl] || typeof Image === 'undefined') {
+    const urlsToLoad = [scene.assetUrl, scene.cleanAssetUrl].filter(
+      (u): u is string => Boolean(u && !imageCacheRef.current[u])
+    );
+    if (urlsToLoad.length === 0 || typeof Image === 'undefined') {
       return;
     }
     let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (cancelled) return;
-      imageCacheRef.current[assetUrl] = img;
-      setLoadedAssetRev((r) => r + 1);
-    };
-    img.src = assetUrl;
+    for (const url of urlsToLoad) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (cancelled) return;
+        imageCacheRef.current[url] = img;
+        setLoadedAssetRev((r) => r + 1);
+      };
+      img.src = url;
+    }
     return () => {
       cancelled = true;
     };
-  }, [scene.assetUrl]);
+  }, [scene.assetUrl, scene.cleanAssetUrl]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -117,6 +121,9 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     ctx.scale(dpr, dpr);
 
     const loadedAssetImg = scene.assetUrl ? imageCacheRef.current[scene.assetUrl] : undefined;
+    const loadedCleanAssetImg = scene.cleanAssetUrl
+      ? imageCacheRef.current[scene.cleanAssetUrl]
+      : undefined;
 
     if (loadedAssetImg) {
       ctx.drawImage(loadedAssetImg, 0, 0, w, h);
@@ -344,13 +351,29 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       ctx.restore();
     }
 
-    // Snapshot pristine background (I_clean) before original text is drawn for live PSNR/SSIM pixel audit
+    // Snapshot pristine background (I_clean / HUD OFF) before original text is drawn for live PSNR/SSIM pixel audit
     let cleanFrameSnapshot: ImageData | null = null;
-    if (!loadedAssetImg && !scene.isEmptyFrame && scene.blocks.length > 0 && onPixelQualityComputedRef.current) {
-      try {
-        cleanFrameSnapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      } catch {
-        cleanFrameSnapshot = null;
+    if (!scene.isEmptyFrame && scene.blocks.length > 0 && onPixelQualityComputedRef.current) {
+      if (!loadedAssetImg) {
+        try {
+          cleanFrameSnapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        } catch {
+          cleanFrameSnapshot = null;
+        }
+      } else if (loadedCleanAssetImg) {
+        try {
+          const cleanCanvas = document.createElement('canvas');
+          cleanCanvas.width = canvas.width;
+          cleanCanvas.height = canvas.height;
+          const cctx = cleanCanvas.getContext('2d', { willReadFrequently: true });
+          if (cctx) {
+            cctx.scale(dpr, dpr);
+            cctx.drawImage(loadedCleanAssetImg, 0, 0, w, h);
+            cleanFrameSnapshot = cctx.getImageData(0, 0, cleanCanvas.width, cleanCanvas.height);
+          }
+        } catch {
+          cleanFrameSnapshot = null;
+        }
       }
     }
 
@@ -539,12 +562,19 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
                 cleanCrop.set(fullData.subarray(srcRow, srcRow + sw * 4), dstRow);
               }
               pixelQualitySamples.push(
-                computePixelInpaintingQuality(cleanCrop, afterFull, sw, sh, {
-                  x: boxLocalX,
-                  y: boxLocalY,
-                  w: boxLocalW,
-                  h: boxLocalH,
-                })
+                computePixelInpaintingQuality(
+                  cleanCrop,
+                  afterFull,
+                  sw,
+                  sh,
+                  {
+                    x: boxLocalX,
+                    y: boxLocalY,
+                    w: boxLocalW,
+                    h: boxLocalH,
+                  },
+                  'true_clean_bg'
+                )
               );
             } else {
               const contextCrop = ctx.getImageData(sx, sy, sw, sh).data;
@@ -566,12 +596,19 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
                 }
               }
               pixelQualitySamples.push(
-                computePixelInpaintingQuality(cleanEst, mergedInp, sw, sh, {
-                  x: boxLocalX,
-                  y: boxLocalY,
-                  w: boxLocalW,
-                  h: boxLocalH,
-                })
+                computePixelInpaintingQuality(
+                  cleanEst,
+                  mergedInp,
+                  sw,
+                  sh,
+                  {
+                    x: boxLocalX,
+                    y: boxLocalY,
+                    w: boxLocalW,
+                    h: boxLocalH,
+                  },
+                  'perimeter_estimate'
+                )
               );
             }
           }
@@ -755,6 +792,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             pixelQualitySamples.reduce((s, x) => s + x.cleanScore100, 0) / n
           ),
           evaluatedPixels: pixelQualitySamples.reduce((s, x) => s + x.evaluatedPixels, 0),
+          referenceMode:
+            cleanFrameSnapshot && layerMode === 'final_overlay'
+              ? 'true_clean_bg'
+              : 'perimeter_estimate',
         });
       }
     }
