@@ -556,7 +556,7 @@ export const SubtitleView = ({
       } catch (err: unknown) {
         logger.warn('SubtitleView', 'Błąd sprawdzania postępu wideo', err);
       }
-      openVideoExtract(filePath);
+      await processVideoSubtitleExtraction(filePath);
       return;
     }
 
@@ -572,6 +572,45 @@ export const SubtitleView = ({
     } catch (err: unknown) {
       setStatusMessage(`Błąd ładowania pliku: ${err}`);
     }
+  };
+
+  const processVideoSubtitleExtraction = async (filePath: string) => {
+    try {
+      setStatusMessage(t('subtitles.scanningVideoTracks', 'Wykrywanie ścieżek napisów w wideo...'));
+      const tracks = await api.listVideoSubtitleTracks(filePath);
+      if (tracks.length === 1) {
+        const codecLower = (tracks[0].codec_name || '').toLowerCase();
+        const isGraphic =
+          codecLower.includes('pgs') ||
+          codecLower.includes('dvd') ||
+          codecLower.includes('vob');
+
+        if (!isGraphic) {
+          const trackLabel =
+            tracks[0].display_name ||
+            tracks[0].language ||
+            tracks[0].codec_name.toUpperCase();
+          setStatusMessage(
+            t('subtitles.extractingSingleTrack', {
+              defaultValue: `Wykryto 1 ścieżkę napisów (${trackLabel}). Wyodrębnianie...`,
+              name: trackLabel,
+            })
+          );
+          const extractedPath = await api.extractVideoSubtitles(
+            filePath,
+            tracks[0].track_index,
+            undefined,
+            tracks[0].codec_name
+          );
+          await handleSubtitlesExtracted(extractedPath, filePath);
+          return;
+        }
+      }
+    } catch (err: unknown) {
+      logger.warn('SubtitleView', 'Błąd automatycznego skanowania ścieżek wideo', err);
+    }
+
+    openVideoExtract(filePath);
   };
 
   const loadProjectDirect = async (filePath: string) => {
@@ -621,14 +660,14 @@ export const SubtitleView = ({
       } catch (err: unknown) {
         setStatusMessage(`Błąd wznawiania: ${err}, ładowanie bezpośrednie...`);
         if (isVideoFilePath(path)) {
-          openVideoExtract(path);
+          await processVideoSubtitleExtraction(path);
         } else {
           await loadProjectDirect(path);
         }
       }
     } else {
       if (isVideoFilePath(path)) {
-        openVideoExtract(path);
+        await processVideoSubtitleExtraction(path);
       } else {
         await loadProjectDirect(path);
       }

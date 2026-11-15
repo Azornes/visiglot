@@ -265,6 +265,8 @@
     "extractAndLoad": "Ausgewählte Untertitel laden",
     "doubleClickHint": "Tipp: Doppelklick auf eine Spur lädt sie sofort",
     "extracting": "Untertitel werden extrahiert...",
+    "scanningVideoTracks": "Untertitelspuren im Video scannen...",
+    "extractingSingleTrack": "1 Untertitelspur erkannt ({{name}}). Extrahieren...",
     "videoScanError": "Videoscan-Fehler (FFmpeg)",
     "extractError": "Fehler beim Extrahieren der Untertitel",
     "selectTrackToPreview": "Wählen Sie eine Spur, um eine Vorschau anzuzeigen",

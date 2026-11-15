@@ -5,6 +5,7 @@ import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { SubtitleTrackInfo, SubtitleEntry } from '../../types';
 import { extractFileNameFromPath } from '../../services/subtitleOperations';
+import { logger } from '../../services/logger';
 
 interface VideoExtractDialogProps {
   initialVideoPath?: string | null;
@@ -110,6 +111,32 @@ export const VideoExtractDialog = ({
       try {
         const result = await api.listVideoSubtitleTracks(filePath);
         setTracks(result);
+        if (result.length === 1) {
+          const firstTrack = result[0];
+          const codecLower = (firstTrack.codec_name || '').toLowerCase();
+          const isGraphic =
+            codecLower.includes('pgs') ||
+            codecLower.includes('dvd') ||
+            codecLower.includes('vob');
+
+          if (!isGraphic) {
+            setIsExtracting(true);
+            try {
+              const extractedPath = await api.extractVideoSubtitles(
+                filePath,
+                firstTrack.track_index,
+                undefined,
+                firstTrack.codec_name
+              );
+              onSubtitlesExtracted(extractedPath, filePath);
+              return;
+            } catch (err) {
+              logger.warn('VideoExtractDialog', 'Auto-extract single track failed', err);
+            } finally {
+              setIsExtracting(false);
+            }
+          }
+        }
         if (result.length > 0) {
           const firstIdx = result[0].track_index;
           setSelectedTrackIndex(firstIdx);
@@ -124,7 +151,7 @@ export const VideoExtractDialog = ({
         setIsLoading(false);
       }
     },
-    [loadTrackPreview, t]
+    [loadTrackPreview, onSubtitlesExtracted, t]
   );
 
   useEffect(() => {
