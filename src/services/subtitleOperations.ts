@@ -112,25 +112,89 @@ export interface SubtitleParseOptions {
   stripLineNumbers?: boolean;
   /** If true, discards empty or whitespace-only lines. Defaults to true. */
   filterEmpty?: boolean;
+  /** If true and text contains numbered lines with missing indices (e.g. 1, 2, 4), inserts empty lines for gaps. */
+  preserveNumberedGaps?: boolean;
+  /** Optional expected line count to anchor relative indexing. */
+  expectedCount?: number;
 }
 
 /**
  * Parses multiline subtitle text (from clipboard paste, manual input or LLM response)
  * into an array of cleaned, trimmed subtitle strings.
+ * When preserveNumberedGaps is enabled, gaps in explicit line numbers (e.g. 1, 2, 4 -> missing 3)
+ * are automatically filled with empty strings to prevent desynchronization of subsequent lines.
  */
 export function parseSubtitleInputBlock(
   rawText: string,
   options: SubtitleParseOptions = {}
 ): string[] {
-  const { stripLineNumbers = true, filterEmpty = true } = options;
+  const {
+    stripLineNumbers = true,
+    filterEmpty = true,
+    preserveNumberedGaps = false,
+    expectedCount,
+  } = options;
+
   if (!rawText) {
     return [];
   }
 
-  const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-  const result: string[] = [];
+  const rawLines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
 
-  for (const rawLine of lines) {
+  if (preserveNumberedGaps) {
+    const numberedRegex = /^\s*(\d+)[.):-]\s*(.*)$/;
+    const parsedEntries: { lineNum: number; content: string }[] = [];
+    let numberedCount = 0;
+    let nonEmptyCount = 0;
+
+    for (const rawLine of rawLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      nonEmptyCount++;
+      const match = trimmed.match(numberedRegex);
+      if (match) {
+        numberedCount++;
+        parsedEntries.push({
+          lineNum: parseInt(match[1], 10),
+          content: stripLineNumbers ? match[2].trim() : trimmed,
+        });
+      } else {
+        parsedEntries.push({
+          lineNum: -1,
+          content: stripLineNumbers ? trimmed.replace(/^\d+[.)]\s*/, '').trim() : trimmed,
+        });
+      }
+    }
+
+    // If at least 2 lines and >= 60% of non-empty lines are numbered, align by number
+    if (nonEmptyCount >= 2 && numberedCount / nonEmptyCount >= 0.6) {
+      const numbers = parsedEntries.filter((e) => e.lineNum > 0).map((e) => e.lineNum);
+      if (numbers.length >= 2) {
+        const minNum = Math.min(...numbers);
+        const maxNum = Math.max(...numbers);
+        const span = maxNum - minNum + 1;
+
+        if (span >= 2 && span <= 2000) {
+          const targetLen = expectedCount && expectedCount >= span ? expectedCount : span;
+          const result: string[] = new Array(targetLen).fill('');
+
+          for (const entry of parsedEntries) {
+            if (entry.lineNum > 0) {
+              const slot = entry.lineNum - minNum;
+              if (slot >= 0 && slot < targetLen) {
+                result[slot] = entry.content;
+              }
+            }
+          }
+
+          return result;
+        }
+      }
+    }
+  }
+
+  const result: string[] = [];
+  for (const rawLine of rawLines) {
     let line = rawLine.trim();
     if (stripLineNumbers) {
       line = line.replace(/^\d+[.)]\s*/, '').trim();
@@ -145,12 +209,229 @@ export function parseSubtitleInputBlock(
 
 /**
  * Cleans a raw LLM response text block for manual review and editing,
- * stripping numbering and removing empty lines, joined by standard newlines.
+ * stripping numbering and preserving numbered gaps if detected, joined by standard newlines.
  */
-export function cleanSubtitleResponseText(rawText: string): string {
-  const lines = parseSubtitleInputBlock(rawText, { stripLineNumbers: true, filterEmpty: true });
+export function cleanSubtitleResponseText(rawText: string, expectedCount?: number): string {
+  const lines = parseSubtitleInputBlock(rawText, {
+    stripLineNumbers: true,
+    filterEmpty: false,
+    preserveNumberedGaps: true,
+    expectedCount,
+  });
   const cleaned = lines.join('\n');
   return cleaned || rawText;
+}
+
+export interface SequenceDriftPoint {
+  originalIndex: number;
+  reason: string;
+  confidence: number;
+}
+
+export interface SequenceAlignmentResult {
+  alignedTranslations: string[];
+  driftPoints: SequenceDriftPoint[];
+  hasGapsInserted: boolean;
+}
+
+/**
+ * Heuristically scores similarity and likelihood that a translation line corresponds
+ * to a given original line based on punctuation symmetry, numbers, length correlation, and Latin tokens.
+ */
+export function scoreSubtitlePair(orig: string, trans: string): number {
+  const o = (orig || '').trim();
+  const t = (trans || '').trim();
+
+  if (!o && !t) return 5.0;
+  if (!o || !t) return -2.5;
+
+  let score = 0;
+
+  // 1. Punctuation symmetry (questions, exclamations, music notes, ellipses, quotes)
+  const oQ = o.includes('?') || o.includes('？');
+  const tQ = t.includes('?') || t.includes('？');
+  if (oQ && tQ) score += 3.5;
+  else if (oQ !== tQ) score -= 2.5;
+
+  const oEx = o.includes('!') || o.includes('！');
+  const tEx = t.includes('!') || t.includes('！');
+  if (oEx && tEx) score += 2.5;
+  else if (oEx !== tEx) score -= 1.8;
+
+  const oMusic = o.includes('♪') || o.includes('♫');
+  const tMusic = t.includes('♪') || t.includes('♫');
+  if (oMusic && tMusic) score += 4.5;
+  else if (oMusic !== tMusic) score -= 3.0;
+
+  const oEllipsis = o.endsWith('...') || o.endsWith('…');
+  const tEllipsis = t.endsWith('...') || t.endsWith('…');
+  if (oEllipsis && tEllipsis) score += 2.0;
+
+  const oDash = o.startsWith('-') || o.startsWith('—');
+  const tDash = t.startsWith('-') || t.startsWith('—');
+  if (oDash && tDash) score += 1.5;
+
+  // 2. Numerical matches (e.g. 149, 10, 3)
+  const oNums: string[] = o.match(/\b\d+\b/g) ?? [];
+  const tNums: string[] = t.match(/\b\d+\b/g) ?? [];
+  if (oNums.length > 0 && tNums.length > 0) {
+    let matchedNums = 0;
+    for (const num of oNums) {
+      if (tNums.includes(num)) matchedNums++;
+    }
+    if (matchedNums > 0) {
+      score += matchedNums * 3.0;
+    } else {
+      score -= 1.5;
+    }
+  }
+
+  // 3. Length correlation (dialogue retorts vs long sentences)
+  const oLen = o.length;
+  const tLen = t.length;
+  if (oLen <= 8 && tLen <= 12) {
+    score += 2.5;
+  } else if (oLen <= 8 && tLen > 35) {
+    score -= 3.0;
+  } else if (oLen > 35 && tLen <= 8) {
+    score -= 3.0;
+  } else {
+    const ratio = tLen / Math.max(1, oLen);
+    if (ratio >= 0.35 && ratio <= 2.8) {
+      score += 1.2;
+    } else {
+      score -= 1.5;
+    }
+  }
+
+  // 4. Token overlap (Latin proper nouns, character names)
+  const oCapitalized: string[] = o.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
+  const tCapitalized: string[] = t.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
+  if (oCapitalized.length > 0 && tCapitalized.length > 0) {
+    for (const cap of oCapitalized) {
+      if (tCapitalized.includes(cap)) score += 2.5;
+    }
+  }
+
+  return score;
+}
+
+/**
+ * Aligns translation lines to original lines using a dynamic programming sequence alignment algorithm
+ * (Needleman-Wunsch with gap penalties). Automatically inserts empty rows where lines were skipped
+ * by AI, preventing the remaining sequence from drifting.
+ */
+export function alignSubtitleSequences(
+  originals: string[],
+  translations: string[]
+): SequenceAlignmentResult {
+  const N = originals.length;
+  const M = translations.length;
+
+  if (N === 0 || M === 0) {
+    return {
+      alignedTranslations: translations,
+      driftPoints: [],
+      hasGapsInserted: false,
+    };
+  }
+
+  if (N === M) {
+    return {
+      alignedTranslations: [...translations],
+      driftPoints: [],
+      hasGapsInserted: false,
+    };
+  }
+
+  const GAP_PENALTY = -2.0;
+  const dp: number[][] = Array.from({ length: N + 1 }, () => new Array(M + 1).fill(0));
+  const trace: ('diag' | 'up' | 'left')[][] = Array.from({ length: N + 1 }, () =>
+    new Array(M + 1).fill('diag')
+  );
+
+  for (let i = 1; i <= N; i++) {
+    dp[i][0] = i * GAP_PENALTY;
+    trace[i][0] = 'up';
+  }
+  for (let j = 1; j <= M; j++) {
+    dp[0][j] = j * GAP_PENALTY;
+    trace[0][j] = 'left';
+  }
+
+  for (let i = 1; i <= N; i++) {
+    for (let j = 1; j <= M; j++) {
+      const matchScore = dp[i - 1][j - 1] + scoreSubtitlePair(originals[i - 1], translations[j - 1]);
+      const upScore = dp[i - 1][j] + GAP_PENALTY; // Gap in translation (original line skipped by AI)
+      const leftScore = dp[i][j - 1] + GAP_PENALTY; // Extra line in translation
+
+      if (matchScore >= upScore && matchScore >= leftScore) {
+        dp[i][j] = matchScore;
+        trace[i][j] = 'diag';
+      } else if (upScore >= leftScore) {
+        dp[i][j] = upScore;
+        trace[i][j] = 'up';
+      } else {
+        dp[i][j] = leftScore;
+        trace[i][j] = 'left';
+      }
+    }
+  }
+
+  let i = N;
+  let j = M;
+  const pairs: { origIdx: number | null; transIdx: number | null }[] = [];
+
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && trace[i][j] === 'diag') {
+      pairs.push({ origIdx: i - 1, transIdx: j - 1 });
+      i--;
+      j--;
+    } else if (i > 0 && (j === 0 || trace[i][j] === 'up')) {
+      pairs.push({ origIdx: i - 1, transIdx: null });
+      i--;
+    } else {
+      pairs.push({ origIdx: null, transIdx: j - 1 });
+      j--;
+    }
+  }
+
+  pairs.reverse();
+
+  const aligned: string[] = new Array(N).fill('');
+  const driftPoints: SequenceDriftPoint[] = [];
+
+  for (const pair of pairs) {
+    if (pair.origIdx !== null) {
+      if (pair.transIdx !== null) {
+        aligned[pair.origIdx] = translations[pair.transIdx];
+      } else {
+        aligned[pair.origIdx] = '';
+        driftPoints.push({
+          originalIndex: pair.origIdx,
+          reason: 'Prawdopodobnie pominięta linia przez AI',
+          confidence: 0.9,
+        });
+      }
+    }
+  }
+
+  return {
+    alignedTranslations: aligned,
+    driftPoints,
+    hasGapsInserted: driftPoints.length > 0,
+  };
+}
+
+/**
+ * Detects probable drift points between originals and translations without modifying inputs.
+ */
+export function detectSequenceDrift(
+  originals: string[],
+  translations: string[]
+): SequenceDriftPoint[] {
+  const result = alignSubtitleSequences(originals, translations);
+  return result.driftPoints;
 }
 
 /**
