@@ -265,6 +265,8 @@
     "extractAndLoad": "Load Selected Subtitles",
     "doubleClickHint": "Tip: Double-clicking a track loads it immediately",
     "extracting": "Extracting subtitles...",
+    "scanningVideoTracks": "Scanning subtitle tracks in video...",
+    "extractingSingleTrack": "Detected 1 subtitle track ({{name}}). Extracting...",
     "videoScanError": "Video scan error (FFmpeg)",
     "extractError": "Subtitle extraction error",
     "selectTrackToPreview": "Select a track to preview its dialogue",

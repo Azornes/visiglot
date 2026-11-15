@@ -265,6 +265,8 @@
     "extractAndLoad": "Załaduj wybrane napisy",
     "doubleClickHint": "Wskazówka: Podwójne kliknięcie na ścieżce od razu ją ładuje",
     "extracting": "Wyodrębnianie napisów...",
+    "scanningVideoTracks": "Wykrywanie ścieżek napisów w wideo...",
+    "extractingSingleTrack": "Wykryto 1 ścieżkę napisów ({{name}}). Wyodrębnianie...",
     "videoScanError": "Błąd skanowania wideo (FFmpeg)",
     "extractError": "Błąd wyodrębniania napisów",
     "selectTrackToPreview": "Wybierz ścieżkę, aby zobaczyć podgląd dialogów",

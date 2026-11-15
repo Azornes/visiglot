@@ -265,6 +265,8 @@
     "extractAndLoad": "تحميل الترجمة المحددة",
     "doubleClickHint": "تلميح: النقر المزدوج على المسار يحمله على الفور",
     "extracting": "جاري استخراج الترجمة...",
+    "scanningVideoTracks": "فحص مسارات الترجمة في الفيديو...",
+    "extractingSingleTrack": "تم اكتشاف مسار ترجمة واحد ({{name}}). جارٍ الاستخراج...",
     "videoScanError": "خطأ في فحص الفيديو (FFmpeg)",
     "extractError": "خطأ في استخراج الترجمة",
     "selectTrackToPreview": "حدد مسارًا لمعاينة حواره",
