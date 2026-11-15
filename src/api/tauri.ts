@@ -459,12 +459,14 @@ export const api = {
   async extractVideoSubtitles(
     videoPath: string,
     trackIndex: number,
-    outputPath?: string
+    outputPath?: string,
+    codecName?: string
   ): Promise<string> {
     return await invoke<string>('extract_video_subtitles', {
       videoPath,
       trackIndex,
       outputPath: outputPath || null,
+      codecName: codecName || null,
     });
   },
 

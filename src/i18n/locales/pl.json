@@ -209,6 +209,7 @@
     "dropTitle": "Upuść plik napisów lub wideo tutaj",
     "dropSubtitle": "Obsługiwane formaty: .SRT, .ASS, .SSA, .MKV, .MP4, .WEBM, .AVI",
     "dropHint": "Pojedynczy plik otwiera edytor • Wiele plików trafia do kolejki zadań",
+    "emptyProject": "Brak napisów w projekcie",
     "unsupportedDropFormat": "Nieobsługiwany format pliku. Wymagane: .srt, .ass, .ssa, .mkv, .mp4, .webm lub .avi",
     "fileAddedToQueue": "Dodano {{name}} do kolejki zadań",
     "multipleFilesAddedToQueue": "Dodano {{count}} plików do kolejki zadań",

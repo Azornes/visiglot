@@ -69,6 +69,60 @@ export const SubtitleTableView = ({
   } | null>(null);
 
   const editInputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(600);
+
+  const ROW_HEIGHT = 32;
+  const OVERSCAN = 12;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    setViewportHeight(el.clientHeight || 600);
+
+    const ro = new ResizeObserver((observed) => {
+      if (observed[0]?.contentRect.height) {
+        setViewportHeight(observed[0].contentRect.height);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    setScrollTop(e.currentTarget.scrollTop);
+  };
+
+  const totalHeight = entries.length * ROW_HEIGHT;
+  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const endIndex = Math.min(
+    entries.length,
+    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN
+  );
+  const visibleEntries = entries.slice(startIndex, endIndex);
+
+  // Auto-scroll to single selected index if it moves out of view
+  const lastSelectedRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (selectedIndices.length === 1) {
+      const idx = selectedIndices[0];
+      if (lastSelectedRef.current === idx) return;
+      lastSelectedRef.current = idx;
+
+      const container = containerRef.current;
+      if (!container) return;
+
+      const rowTop = (idx - 1) * ROW_HEIGHT;
+      const rowBottom = rowTop + ROW_HEIGHT;
+      const viewTop = container.scrollTop;
+      const viewBottom = viewTop + container.clientHeight;
+
+      if (rowTop < viewTop || rowBottom > viewBottom) {
+        container.scrollTop = Math.max(0, rowTop - container.clientHeight / 2 + ROW_HEIGHT / 2);
+      }
+    }
+  }, [selectedIndices]);
 
   useEffect(() => {
     if (editingCell && editInputRef.current) {
@@ -325,8 +379,10 @@ export const SubtitleTableView = ({
         <div>{t('subtitles.colTranslation', 'Tekst Przetłumaczony')}</div>
       </div>
 
-      {/* Table Body */}
+      {/* Table Body (Virtualized Window) */}
       <div
+        ref={containerRef}
+        onScroll={handleScroll}
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             onClearSelection();
@@ -337,116 +393,148 @@ export const SubtitleTableView = ({
             handleTableContextMenu(e);
           }
         }}
-        className="flex-1 overflow-y-auto divide-y divide-[var(--border)] font-mono text-xs select-text"
+        className="flex-1 overflow-y-auto font-mono text-xs select-text relative"
       >
-        {entries.map((entry) => {
-          const isSelected = selectedIndices.includes(entry.index);
-          const isTranslating = activeTranslatingIndices.includes(entry.index);
-
-          // Row background color based on status (Agent Monitor palette)
-          let rowStyle = 'hover:bg-[var(--panel-hover)]';
-          if (isSelected) {
-            rowStyle =
-              'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
-          } else if (isTranslating) {
-            rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
-          } else if (entry.is_edited) {
-            rowStyle =
-              'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
-          } else if (entry.is_translated) {
-            rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
-          }
-
-          return (
+        {entries.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center p-8 text-xs text-[var(--fg-dim)] select-none">
+            {t('subtitles.emptyProject', 'Brak napisów w projekcie')}
+          </div>
+        ) : (
+          <div
+            style={{ height: `${totalHeight}px`, position: 'relative', width: '100%' }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                onClearSelection();
+              }
+            }}
+            onContextMenu={(e) => {
+              if (e.target === e.currentTarget) {
+                handleTableContextMenu(e);
+              }
+            }}
+          >
             <div
-              key={entry.index}
-              id={`sub-row-${entry.index}`}
-              onClick={(e) => handleRowClick(entry.index, e)}
-              onContextMenu={(e) => handleRowContextMenu(entry.index, undefined, e)}
-              className={`grid grid-cols-[54px_180px_1fr_1fr] py-1.5 px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                transform: `translateY(${startIndex * ROW_HEIGHT}px)`,
+              }}
+              className="divide-y divide-[var(--border)]"
             >
-              {/* Index */}
-              <div className="text-center text-[var(--fg-dim)] select-none font-semibold text-[11px]">
-                {entry.index}
-              </div>
+              {visibleEntries.map((entry) => {
+                const isSelected = selectedIndices.includes(entry.index);
+                const isTranslating = activeTranslatingIndices.includes(entry.index);
 
-              {/* Timestamp */}
-              <div className="text-[var(--fg-dim)] text-[11px] truncate select-none tabular-nums">
-                {entry.start_time} &rarr; {entry.end_time}
-              </div>
+                // Row background color based on status (Agent Monitor palette)
+                let rowStyle = 'hover:bg-[var(--panel-hover)]';
+                if (isSelected) {
+                  rowStyle =
+                    'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
+                } else if (isTranslating) {
+                  rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
+                } else if (entry.is_edited) {
+                  rowStyle =
+                    'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
+                } else if (entry.is_translated) {
+                  rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
+                }
 
-              {/* Original Text */}
-              <div
-                onDoubleClick={() =>
-                  startEditing(entry.index, 'original', entry.original_text)
-                }
-                onContextMenu={(e) =>
-                  handleRowContextMenu(entry.index, 'original', e)
-                }
-                className="pr-3 text-[var(--fg)] truncate select-text content-font"
-                title={entry.original_text}
-              >
-                {editingCell?.index === entry.index &&
-                editingCell?.field === 'original' ? (
-                  <input
-                    ref={editInputRef}
-                    type="text"
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onBlur={commitEdit}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitEdit();
-                      if (e.key === 'Escape') cancelEdit();
-                    }}
-                    className="form-input w-full py-0.5 px-1.5 text-xs content-font"
-                  />
-                ) : (
-                  <span>{entry.original_text.replace('\n', ' ')}</span>
-                )}
-              </div>
-
-              {/* Translated Text */}
-              <div
-                onDoubleClick={() =>
-                  startEditing(entry.index, 'translated', entry.translated_text)
-                }
-                onContextMenu={(e) =>
-                  handleRowContextMenu(entry.index, 'translated', e)
-                }
-                className="pr-2 truncate select-text content-font"
-                title={entry.translated_text}
-              >
-                {editingCell?.index === entry.index &&
-                editingCell?.field === 'translated' ? (
-                  <input
-                    ref={editInputRef}
-                    type="text"
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onBlur={commitEdit}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitEdit();
-                      if (e.key === 'Escape') cancelEdit();
-                    }}
-                    className="form-input w-full py-0.5 px-1.5 text-xs text-[var(--fg-heading)] content-font"
-                  />
-                ) : (
-                  <span
-                    className={
-                      entry.is_translated
-                        ? 'text-[var(--fg-heading)]'
-                        : 'text-[var(--fg-dim)] opacity-50 italic'
-                    }
+                return (
+                  <div
+                    key={entry.index}
+                    id={`sub-row-${entry.index}`}
+                    onClick={(e) => handleRowClick(entry.index, e)}
+                    onContextMenu={(e) => handleRowContextMenu(entry.index, undefined, e)}
+                    style={{ height: `${ROW_HEIGHT}px` }}
+                    className={`grid grid-cols-[54px_180px_1fr_1fr] px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
                   >
-                    {entry.is_translated
-                      ? entry.translated_text.replace('\n', ' ')
-                      : '(brak tłumaczenia)'}
-                  </span>
-                )}
-              </div>
+                    {/* Index */}
+                    <div className="text-center text-[var(--fg-dim)] select-none font-semibold text-[11px]">
+                      {entry.index}
+                    </div>
+
+                    {/* Timestamp */}
+                    <div className="text-[var(--fg-dim)] text-[11px] truncate select-none tabular-nums">
+                      {entry.start_time} &rarr; {entry.end_time}
+                    </div>
+
+                    {/* Original Text */}
+                    <div
+                      onDoubleClick={() =>
+                        startEditing(entry.index, 'original', entry.original_text)
+                      }
+                      onContextMenu={(e) =>
+                        handleRowContextMenu(entry.index, 'original', e)
+                      }
+                      className="pr-3 text-[var(--fg)] truncate select-text content-font"
+                      title={entry.original_text}
+                    >
+                      {editingCell?.index === entry.index &&
+                      editingCell?.field === 'original' ? (
+                        <input
+                          ref={editInputRef}
+                          type="text"
+                          value={editValue}
+                          onChange={(e) => setEditValue(e.target.value)}
+                          onBlur={commitEdit}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitEdit();
+                            if (e.key === 'Escape') cancelEdit();
+                          }}
+                          className="form-input w-full py-0.5 px-1.5 text-xs content-font"
+                        />
+                      ) : (
+                        <span>{entry.original_text.replace('\n', ' ')}</span>
+                      )}
+                    </div>
+
+                    {/* Translated Text */}
+                    <div
+                      onDoubleClick={() =>
+                        startEditing(entry.index, 'translated', entry.translated_text)
+                      }
+                      onContextMenu={(e) =>
+                        handleRowContextMenu(entry.index, 'translated', e)
+                      }
+                      className="pr-2 truncate select-text content-font"
+                      title={entry.translated_text}
+                    >
+                      {editingCell?.index === entry.index &&
+                      editingCell?.field === 'translated' ? (
+                        <input
+                          ref={editInputRef}
+                          type="text"
+                          value={editValue}
+                          onChange={(e) => setEditValue(e.target.value)}
+                          onBlur={commitEdit}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitEdit();
+                            if (e.key === 'Escape') cancelEdit();
+                          }}
+                          className="form-input w-full py-0.5 px-1.5 text-xs text-[var(--fg-heading)] content-font"
+                        />
+                      ) : (
+                        <span
+                          className={
+                            entry.is_translated
+                              ? 'text-[var(--fg-heading)]'
+                              : 'text-[var(--fg-dim)] opacity-50 italic'
+                          }
+                        >
+                          {entry.is_translated
+                            ? entry.translated_text.replace('\n', ' ')
+                            : '(brak tłumaczenia)'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          </div>
+        )}
       </div>
 
       {/* Floating Context Menu (Agent Monitor Style) */}

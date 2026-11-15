@@ -135,13 +135,21 @@ pub fn extract_video_subtitles(
     video_path: String,
     track_index: usize,
     output_path: Option<String>,
+    codec_name: Option<String>,
 ) -> Result<String, String> {
     let out_file = if let Some(p) = output_path {
         p
     } else {
         let temp_dir = std::env::temp_dir();
-        // Check codec if possible, default to srt
-        let ext = if let Ok(tracks) = crate::subtitles::FfmpegExtractor::list_subtitle_tracks(&video_path) {
+        // Determine extension directly from codec_name if provided, avoiding redundant ffprobe scans
+        let ext = if let Some(codec) = codec_name.as_deref() {
+            let lower = codec.to_lowercase();
+            if lower.contains("ass") || lower.contains("ssa") {
+                "ass"
+            } else {
+                "srt"
+            }
+        } else if let Ok(tracks) = crate::subtitles::FfmpegExtractor::list_subtitle_tracks(&video_path) {
             tracks
                 .iter()
                 .find(|t| t.track_index == track_index)

@@ -209,6 +209,7 @@
     "dropTitle": "Untertitel- oder Videodatei hier ablegen",
     "dropSubtitle": "Unterstützte Formate: .SRT, .ASS, .SSA, .MKV, .MP4, .WEBM, .AVI",
     "dropHint": "Einzelne Datei öffnet den Editor • Mehrere Dateien werden zur Warteschlange hinzugefügt",
+    "emptyProject": "Keine Untertitel in diesem Projekt",
     "unsupportedDropFormat": "Nicht unterstütztes Format. Bitte .srt, .ass, .ssa, .mkv, .mp4, .webm oder .avi ablegen",
     "fileAddedToQueue": "{{name}} zur Warteschlange hinzugefügt",
     "multipleFilesAddedToQueue": "{{count}} Dateien zur Warteschlange hinzugefügt",

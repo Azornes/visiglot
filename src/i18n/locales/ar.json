@@ -209,6 +209,7 @@
     "dropTitle": "أفلت ملف الترجمة أو الفيديو هنا",
     "dropSubtitle": "التنسيقات المدعومة: .SRT, .ASS, .SSA, .MKV, .MP4, .WEBM, .AVI",
     "dropHint": "ملف واحد يفتح في المحرر • ملفات متعددة تضاف إلى قائمة الانتظار",
+    "emptyProject": "لا توجد ترجمات في هذا المشروع",
     "unsupportedDropFormat": "تنسيق ملف غير مدعوم. يرجى إفلات .srt أو .ass أو .ssa أو .mkv أو .mp4 أو .webm أو .avi",
     "fileAddedToQueue": "تمت إضافة {{name}} إلى قائمة الانتظار",
     "multipleFilesAddedToQueue": "تمت إضافة {{count}} ملفات إلى قائمة الانتظار",
