@@ -1,4 +1,5 @@
 import type { SubtitleEntry, QueueItem } from '../types';
+import { normalizeLanguageCode, SUPPORTED_APP_LANGUAGES } from '../utils/languages.ts';
 
 export type ShiftDirection = 'up' | 'down';
 
@@ -257,3 +258,62 @@ export function isDragEventWithFiles(
   if (!types || types.length === 0) return false;
   return Array.from(types).includes('Files');
 }
+
+export interface SubtitlePromptOptions {
+  targetLang?: string;
+  promptProfile?: string;
+  customPrompt?: string;
+}
+
+/**
+ * Builds a ready-to-use LLM translation prompt for a chunk of subtitles.
+ * Can be sent directly to internal translation or copied to clipboard for external AI (ChatGPT, Claude, Gemini, Grok, etc.).
+ */
+export function buildSubtitlePrompt(
+  chunk: SubtitleEntry[],
+  options?: SubtitlePromptOptions
+): string {
+  const custom = options?.customPrompt?.trim();
+  const profile = options?.promptProfile || 'general';
+  const targetCode = normalizeLanguageCode(options?.targetLang || 'pl');
+  const targetObj = SUPPORTED_APP_LANGUAGES.find((l) => l.code === targetCode);
+  const targetName = targetObj ? targetObj.englishName : options?.targetLang || 'Polish';
+
+  let systemInstruction = '';
+  if (custom) {
+    systemInstruction = custom;
+  } else if (profile === 'english_polish') {
+    systemInstruction = `Just translate the following sentences into Polish.
+Always put the translated text into the line matching the original line with exact numbering.
+Do not merge sentences, always match original lines.
+Do not add anything of your own, do not ask, just write the translated text with matching numbering.
+For example:
+1. Hello world
+2. How are you?
+Translated:
+1. Witaj świecie
+2. Jak się masz?`;
+  } else if (profile === 'chinese_cultivation') {
+    systemInstruction = `Just translate the following Mandarin sentences into Polish.
+Always put the translated text into the line matching the original line with exact numbering.
+Do not merge sentences, always match original lines.
+Tekst to napisy z filmu lub serialu o chińskiej kultywacji (Donghua / Xianxia), dlatego postaraj się dobrze tłumaczyć imiona, poziomy kultywacji, techniki, sekty oraz miejsca zgodnie z chińską mitologią.
+Format wejściowy i wyjściowy to numerowane linie:
+1. [tekst 1]
+2. [tekst 2]
+Tłumacz wyłącznie treść, bez wstępów ani komentarzy.`;
+  } else {
+    systemInstruction = `You are a professional subtitle translator.
+Translate the following numbered subtitle lines into ${targetName}.
+Preserve line numbers (e.g. 1., 2., 3.) and line breaks exactly.
+Do not merge lines and do not skip any lines.
+Output ONLY the numbered translation, without any explanations, conversational text, or prefixes.`;
+  }
+
+  const numberedLines = chunk
+    .map((entry, idx) => `${idx + 1}. ${entry.original_text.replace(/\r?\n/g, ' ').trim()}`)
+    .join('\n');
+
+  return `${systemInstruction}\n\n${numberedLines}`;
+}
+

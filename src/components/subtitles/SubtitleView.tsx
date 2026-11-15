@@ -1259,6 +1259,9 @@ export const SubtitleView = ({
           onSubmit={handleManualInputSubmit}
           onSkip={handleManualInputSkip}
           onCancel={handleManualInputCancel}
+          targetLang={settings.translation.target_language}
+          promptProfile={settings.subtitles.prompt_profile}
+          customPrompt={settings.subtitles.custom_prompt}
         />
       </div>
     );
