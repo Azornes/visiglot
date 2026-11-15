@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Check, AlertCircle, RefreshCw, Copy, Eraser, X, RotateCcw, RotateCw } from 'lucide-react';
+import { Check, AlertCircle, RefreshCw, Copy, Eraser, X, RotateCcw, RotateCw, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useClipboard } from '../../hooks/useClipboard';
+import { soundEffects } from '../../utils/soundEffects';
 import type { SubtitleEntry } from '../../types';
 import {
   cleanSubtitleResponseText,
   parseSubtitleInputBlock,
+  buildSubtitlePrompt,
 } from '../../services/subtitleOperations';
 
 interface ManualInputDialogProps {
@@ -17,6 +19,9 @@ interface ManualInputDialogProps {
   onSubmit: (translations: string[]) => void;
   onSkip: () => void;
   onCancel: () => void;
+  targetLang?: string;
+  promptProfile?: string;
+  customPrompt?: string;
 }
 
 const LINE_HEIGHT_PX = 24;
@@ -30,6 +35,9 @@ export const ManualInputDialog = ({
   onSubmit,
   onSkip,
   onCancel,
+  targetLang,
+  promptProfile,
+  customPrompt,
 }: ManualInputDialogProps) => {
   const { t } = useTranslation();
   const { copy, isCopied } = useClipboard();
@@ -154,11 +162,22 @@ export const ManualInputDialog = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMatch, handleSubmit, onCancel, handleUndo, handleRedo]);
 
+  const handleCopyPrompt = () => {
+    const promptText = buildSubtitlePrompt(chunk, {
+      targetLang,
+      promptProfile,
+      customPrompt,
+    });
+    void copy(promptText, 'manual-dialog-prompt');
+    soundEffects.playSuccessChime();
+  };
+
   const handleCopyOriginal = () => {
     const textToCopy = chunk
       .map((entry, idx) => `${idx + 1}. ${entry.original_text.replace(/\r?\n/g, ' ')}`)
       .join('\n');
-    copy(textToCopy, 'manual-dialog-orig');
+    void copy(textToCopy, 'manual-dialog-orig');
+    soundEffects.playSuccessChime();
   };
 
   const handleInsertOriginal = () => {
@@ -219,6 +238,7 @@ export const ManualInputDialog = ({
   };
 
   const isCopiedOriginal = isCopied('manual-dialog-orig');
+  const isCopiedPrompt = isCopied('manual-dialog-prompt');
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-md select-none">
@@ -312,23 +332,43 @@ export const ManualInputDialog = ({
               count: expectedCount,
             })}
           </span>
-          <button
-            type="button"
-            onClick={handleCopyOriginal}
-            className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5"
-            title={t('subtitles.copyOriginal', 'Kopiuj oryginał')}
-          >
-            {isCopiedOriginal ? (
-              <Check size={12} className="text-[var(--c-new)]" />
-            ) : (
-              <Copy size={12} />
-            )}
-            <span>
-              {isCopiedOriginal
-                ? t('common.copied', 'Skopiowano!')
-                : t('subtitles.copyOriginal', 'Kopiuj oryginał')}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyPrompt}
+              className="btn-secondary text-[11px] py-0.5 px-2.5 h-6 flex items-center gap-1.5 font-medium border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--fg)] cursor-pointer"
+              title={t('subtitles.copyPromptTooltip')}
+            >
+              {isCopiedPrompt ? (
+                <Check size={12} className="text-[var(--c-new)]" />
+              ) : (
+                <Sparkles size={12} className="text-[var(--accent)]" />
+              )}
+              <span>
+                {isCopiedPrompt
+                  ? t('common.copied', 'Skopiowano!')
+                  : t('subtitles.copyPrompt', 'Kopiuj Prompt (AI)')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyOriginal}
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5 cursor-pointer"
+              title={t('subtitles.copyLinesOnly', 'Kopiuj same linie')}
+            >
+              {isCopiedOriginal ? (
+                <Check size={12} className="text-[var(--c-new)]" />
+              ) : (
+                <Copy size={12} />
+              )}
+              <span>
+                {isCopiedOriginal
+                  ? t('common.copied', 'Skopiowano!')
+                  : t('subtitles.copyOriginal', 'Kopiuj oryginał')}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Right Header */}

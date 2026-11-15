@@ -13,6 +13,7 @@ import {
   categorizeDroppedFiles,
   createQueueItemsFromPaths,
   isDragEventWithFiles,
+  buildSubtitlePrompt,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -238,4 +239,57 @@ test('isDragEventWithFiles discriminates file drags from internal text selection
   assert.equal(isDragEventWithFiles([]), false);
   assert.equal(isDragEventWithFiles(null), false);
   assert.equal(isDragEventWithFiles(undefined), false);
+});
+
+test('buildSubtitlePrompt generates well-formed prompts for different profiles and custom prompts', () => {
+  const entries: SubtitleEntry[] = [
+    {
+      index: 1,
+      start_time: '00:00:01,000',
+      end_time: '00:00:02,000',
+      start_ms: 1000,
+      end_ms: 2000,
+      original_text: 'Hello world,\nhow are you?',
+      translated_text: '',
+      is_translated: false,
+      is_edited: false,
+    },
+    {
+      index: 2,
+      start_time: '00:00:02,500',
+      end_time: '00:00:03,500',
+      start_ms: 2500,
+      end_ms: 3500,
+      original_text: 'The sword spirit awakens.',
+      translated_text: '',
+      is_translated: false,
+      is_edited: false,
+    },
+  ];
+
+  // 1. General profile with Polish target
+  const pGeneral = buildSubtitlePrompt(entries, { targetLang: 'pl', promptProfile: 'general' });
+  assert.ok(pGeneral.includes('Translate the following numbered subtitle lines into Polish.'));
+  assert.ok(pGeneral.includes('1. Hello world, how are you?'));
+  assert.ok(pGeneral.includes('2. The sword spirit awakens.'));
+
+  // 2. English-Polish profile
+  const pEngPl = buildSubtitlePrompt(entries, { targetLang: 'pl', promptProfile: 'english_polish' });
+  assert.ok(pEngPl.includes('Just translate the following sentences into Polish.'));
+  assert.ok(pEngPl.includes('For example:\n1. Hello world\n2. How are you?'));
+  assert.ok(pEngPl.includes('1. Hello world, how are you?'));
+  assert.ok(pEngPl.includes('2. The sword spirit awakens.'));
+
+  // 3. Chinese Cultivation profile
+  const pCult = buildSubtitlePrompt(entries, { targetLang: 'pl', promptProfile: 'chinese_cultivation' });
+  assert.ok(pCult.includes('Donghua / Xianxia'));
+  assert.ok(pCult.includes('1. Hello world, how are you?'));
+
+  // 4. Custom prompt takes precedence
+  const pCustom = buildSubtitlePrompt(entries, {
+    customPrompt: 'Translate like a pirate:',
+  });
+  assert.ok(pCustom.startsWith('Translate like a pirate:'));
+  assert.ok(pCustom.includes('1. Hello world, how are you?'));
+  assert.ok(pCustom.includes('2. The sword spirit awakens.'));
 });
