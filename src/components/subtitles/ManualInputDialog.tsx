@@ -1,5 +1,19 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { Check, AlertCircle, RefreshCw, Copy, Eraser, X, RotateCcw, RotateCw, Sparkles } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import {
+  Check,
+  AlertCircle,
+  RefreshCw,
+  Copy,
+  Eraser,
+  X,
+  RotateCcw,
+  RotateCw,
+  Sparkles,
+  Wand2,
+  Plus,
+  Minus,
+  AlertTriangle,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useClipboard } from '../../hooks/useClipboard';
 import { soundEffects } from '../../utils/soundEffects';
@@ -8,6 +22,7 @@ import {
   cleanSubtitleResponseText,
   parseSubtitleInputBlock,
   buildSubtitlePrompt,
+  alignSubtitleSequences,
 } from '../../services/subtitleOperations';
 
 interface ManualInputDialogProps {
@@ -128,6 +143,77 @@ export const ManualInputDialog = ({
   const rawLineCount = rawLines.length;
   const totalGutterLines = Math.max(expectedCount, rawLineCount);
   const gutterLines = Array.from({ length: totalGutterLines }, (_, i) => i + 1);
+
+  // Detect sequence drift points when there is a mismatch
+  const driftResult = useMemo(() => {
+    if (isMatch || currentCount === 0) return null;
+    const origTexts = chunk.map((e) => e.original_text);
+    return alignSubtitleSequences(origTexts, parsedLines);
+  }, [chunk, parsedLines, isMatch, currentCount]);
+
+  const probableDriftIndices = useMemo(() => {
+    if (!driftResult || !driftResult.driftPoints) return new Set<number>();
+    return new Set(driftResult.driftPoints.map((d) => d.originalIndex));
+  }, [driftResult]);
+
+  const handleAutoAlign = useCallback(() => {
+    const origTexts = chunk.map((e) => e.original_text);
+    const result = alignSubtitleSequences(origTexts, parsedLines);
+    if (result.hasGapsInserted || result.alignedTranslations.length === expectedCount) {
+      const newText = result.alignedTranslations.join('\n');
+      updateTextWithHistory(newText);
+      soundEffects.playSuccessChime();
+    }
+  }, [chunk, parsedLines, expectedCount, updateTextWithHistory]);
+
+  const handleInsertRowAt = useCallback(
+    (lineIndex: number) => {
+      const lines = editedText.split('\n');
+      while (lines.length < lineIndex) {
+        lines.push('');
+      }
+      lines.splice(lineIndex, 0, '');
+      const newText = lines.join('\n');
+      updateTextWithHistory(newText);
+      soundEffects.playSuccessChime();
+    },
+    [editedText, updateTextWithHistory]
+  );
+
+  const handleDeleteRowAt = useCallback(
+    (lineIndex: number) => {
+      const lines = editedText.split('\n');
+      if (lineIndex < lines.length) {
+        lines.splice(lineIndex, 1);
+        const newText = lines.join('\n');
+        updateTextWithHistory(newText);
+        soundEffects.playSuccessChime();
+      }
+    },
+    [editedText, updateTextWithHistory]
+  );
+
+  const handlePaste = useCallback(
+    (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      const clipboardText = e.clipboardData.getData('text');
+      if (!clipboardText) return;
+
+      const aligned = parseSubtitleInputBlock(clipboardText, {
+        stripLineNumbers: true,
+        filterEmpty: false,
+        preserveNumberedGaps: true,
+        expectedCount,
+      });
+
+      if (aligned.length === expectedCount) {
+        e.preventDefault();
+        const newText = aligned.join('\n');
+        updateTextWithHistory(newText);
+        soundEffects.playSuccessChime();
+      }
+    },
+    [expectedCount, updateTextWithHistory]
+  );
 
   const handleSubmit = useCallback(() => {
     if (isMatch) {
@@ -303,6 +389,24 @@ export const ManualInputDialog = ({
                   })})
             </span>
           )}
+
+          {!isMatch && driftResult?.hasGapsInserted && (
+            <button
+              type="button"
+              onClick={handleAutoAlign}
+              className="btn-secondary text-[11px] py-0.5 px-2.5 h-6 flex items-center gap-1.5 font-medium border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer rounded shadow-sm"
+              title={t('subtitles.autoAlignTooltip')}
+            >
+              <Wand2 size={12} className="text-[var(--accent)]" />
+              <span>{t('subtitles.autoAlign', 'Wyrównaj automatycznie')}</span>
+              <span className="text-[10px] opacity-80">
+                ({t('subtitles.probableGapCount', {
+                  count: driftResult.driftPoints.length,
+                  defaultValue: `wykryto ${driftResult.driftPoints.length} luk`,
+                })})
+              </span>
+            </button>
+          )}
         </div>
 
         <div
@@ -413,6 +517,17 @@ export const ManualInputDialog = ({
 
             <button
               type="button"
+              onClick={handleAutoAlign}
+              disabled={isMatch}
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--accent)] disabled:opacity-30 disabled:cursor-not-allowed"
+              title={t('subtitles.autoAlignTooltip', 'Automatycznie wyrównaj linie wg sekwencji i interpunkcji')}
+            >
+              <Wand2 size={11} />
+              <span>{t('subtitles.autoAlignShort', 'Wyrównaj')}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleInsertOriginal}
               className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
               title={t('subtitles.insertOriginal', 'Wstaw oryginał')}
@@ -445,6 +560,7 @@ export const ManualInputDialog = ({
               {chunk.map((entry, idx) => {
                 const isHovered = hoveredRow === idx;
                 const isEven = idx % 2 === 0;
+                const isProbableDrift = probableDriftIndices.has(idx);
 
                 return (
                   <div
@@ -453,13 +569,17 @@ export const ManualInputDialog = ({
                     onMouseLeave={() => setHoveredRow(null)}
                     onClick={() => handleLeftLineClick(idx)}
                     className={`h-6 flex items-center px-3 whitespace-pre transition-colors duration-75 cursor-pointer ${
-                      isHovered
+                      isProbableDrift
+                        ? 'bg-amber-500/15 border-l-2 border-amber-500'
+                        : isHovered
                         ? 'bg-[var(--panel-hover)]'
                         : isEven
                         ? 'bg-transparent'
                         : 'bg-[var(--control-bg)]/25'
                     }`}
-                    title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}`}
+                    title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}${
+                      isProbableDrift ? `\n⚠️ ${t('subtitles.probableGapTooltip')}` : ''
+                    }`}
                   >
                     <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
                       {idx + 1}.
@@ -467,6 +587,15 @@ export const ManualInputDialog = ({
                     <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
                       {entry.start_time.split(',')[0]}
                     </span>
+                    {isProbableDrift && (
+                      <span
+                        className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 mr-1.5 select-none shrink-0"
+                        title={t('subtitles.probableGapTooltip')}
+                      >
+                        <AlertTriangle size={10} />
+                        <span>luka?</span>
+                      </span>
+                    )}
                     <span className="text-[var(--fg)] pr-4">
                       {entry.original_text.replace(/\r?\n/g, ' ')}
                     </span>
@@ -482,29 +611,64 @@ export const ManualInputDialog = ({
 
           {/* Right Column Content (Gutter + Textarea) */}
           <div className="bg-[var(--bg-card)] flex overflow-x-auto min-w-0">
-            <div className="w-10 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs flex-shrink-0">
+            <div className="w-16 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs flex-shrink-0">
               {gutterLines.map((num, idx) => {
                 const isHovered = hoveredRow === idx;
                 const isExtra = idx >= expectedCount;
                 const isMissing = idx >= rawLineCount && idx < expectedCount;
                 const isEven = idx % 2 === 0;
+                const isProbableDrift = probableDriftIndices.has(idx);
 
                 return (
                   <div
                     key={idx}
                     onMouseEnter={() => setHoveredRow(idx)}
                     onMouseLeave={() => setHoveredRow(null)}
-                    onClick={() => handleLeftLineClick(idx)}
-                    className={`h-6 flex items-center justify-end pr-2 font-mono transition-colors duration-75 cursor-pointer ${
-                      isHovered
+                    className={`h-6 flex items-center justify-between px-1 font-mono transition-colors duration-75 ${
+                      isProbableDrift
+                        ? 'bg-amber-500/15'
+                        : isHovered
                         ? 'bg-[var(--panel-hover)]'
                         : isEven
                         ? 'bg-transparent'
                         : 'bg-[var(--control-bg)]/25'
                     }`}
                   >
+                    {isHovered ? (
+                      <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => handleInsertRowAt(idx)}
+                          className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] transition-colors cursor-pointer"
+                          title={t('subtitles.insertLineHere')}
+                        >
+                          <Plus size={9} />
+                        </button>
+                        {idx < rawLineCount && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRowAt(idx)}
+                            className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--c-errored)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] transition-colors cursor-pointer"
+                            title={t('subtitles.deleteLineHere')}
+                          >
+                            <Minus size={9} />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        className="w-5 flex items-center shrink-0"
+                        title={isProbableDrift ? t('subtitles.probableGapTooltip') : undefined}
+                      >
+                        {isProbableDrift && (
+                          <AlertTriangle size={11} className="text-amber-400 mr-0.5 shrink-0" />
+                        )}
+                      </div>
+                    )}
+
                     <span
-                      className={`text-[11px] ${
+                      onClick={() => handleLeftLineClick(idx)}
+                      className={`text-[11px] cursor-pointer ml-auto pr-1 ${
                         isMissing
                           ? 'text-[var(--c-errored)] font-semibold'
                           : isExtra
@@ -524,6 +688,7 @@ export const ManualInputDialog = ({
               value={editedText}
               onChange={handleTextareaChange}
               onClick={handleTextareaClick}
+              onPaste={handlePaste}
               placeholder={t(
                 'subtitles.placeholderManualInput',
                 'Wklej lub popraw linie tłumaczenia...'

@@ -18,7 +18,7 @@ export const BulkPasteDialog = ({
 }: BulkPasteDialogProps) => {
   const [text, setText] = useState('');
 
-  const lines = parseSubtitleInputBlock(text);
+  const lines = parseSubtitleInputBlock(text, { preserveNumberedGaps: true });
 
   const availableSlots = totalSubtitles - startIndex;
   const countToApply = Math.min(lines.length, availableSlots);
