@@ -76,6 +76,8 @@ pub struct SubtitleProject {
     pub format: String, // "srt", "ass", "ssa"
     pub headers: Vec<String>, // To preserve ASS headers & styles
     pub entries: Vec<SubtitleEntry>,
+    #[serde(default)]
+    pub origin_video_file: Option<String>,
 }
 
 impl SubtitleProject {
@@ -87,6 +89,7 @@ impl SubtitleProject {
             format,
             headers: Vec::new(),
             entries,
+            origin_video_file: None,
         }
     }
 

@@ -317,3 +317,25 @@ Output ONLY the numbered translation, without any explanations, conversational t
   return `${systemInstruction}\n\n${numberedLines}`;
 }
 
+export interface SuggestedExportPathOptions {
+  projectSourceFile: string;
+  originVideoFile?: string | null;
+  targetLanguage?: string;
+  format?: string;
+  mergeDualSubs?: boolean;
+}
+
+/**
+ * Resolves the default suggested export path for a subtitle project.
+ * If originVideoFile is present, places the exported file in the same directory as the video file.
+ * Handles target language suffix (e.g. _PL) and extension (.ass for dual-subs or ASS, .srt for SRT).
+ */
+export function resolveSuggestedExportPath(options: SuggestedExportPathOptions): string {
+  const base = options.originVideoFile?.trim() || options.projectSourceFile;
+  const targetCode = normalizeLanguageCode(options.targetLanguage || 'pl').toUpperCase();
+  const isDual = Boolean(options.mergeDualSubs);
+  const ext = isDual || (options.format !== 'srt' && !base.toLowerCase().endsWith('.srt')) ? 'ass' : 'srt';
+  return base.replace(/\.[^.]+$/, `_${targetCode}.${ext}`);
+}
+
+
