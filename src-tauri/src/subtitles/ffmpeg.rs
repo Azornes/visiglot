@@ -124,8 +124,42 @@ impl FfmpegExtractor {
 
         let map_arg = format!("0:s:{}", track_index);
 
+        // 1. Fast path: Direct stream copy with video & audio decoding skipped (-vn -an -c:s copy).
+        // For matching formats (e.g. ASS stream into .ass file, SRT into .srt), this extracts
+        // raw packets in ~50ms instead of transcoding through the multi-gigabyte video container.
+        let copy_result = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-i", video_path,
+                "-map", &map_arg,
+                "-vn",
+                "-an",
+                "-c:s", "copy",
+                output_sub_path,
+            ])
+            .output();
+
+        if let Ok(out) = copy_result {
+            if out.status.success() {
+                if let Ok(meta) = std::fs::metadata(output_sub_path) {
+                    if meta.len() > 0 {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+
+        // 2. Fallback path: Standard subtitle extraction with -vn -an (skipping video & audio decode).
+        // Used when transcoding between subtitle codecs is required.
         let output = Command::new("ffmpeg")
-            .args(["-y", "-i", video_path, "-map", &map_arg, output_sub_path])
+            .args([
+                "-y",
+                "-i", video_path,
+                "-map", &map_arg,
+                "-vn",
+                "-an",
+                output_sub_path,
+            ])
             .output()
             .map_err(|e| format!("Błąd uruchomienia FFmpeg: {}", e))?;
 

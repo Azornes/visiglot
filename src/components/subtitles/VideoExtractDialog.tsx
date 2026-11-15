@@ -68,7 +68,7 @@ export const VideoExtractDialog = ({
 
       setIsLoadingPreview(true);
       try {
-        const extractedPath = await api.extractVideoSubtitles(vPath, trackIdx);
+        const extractedPath = await api.extractVideoSubtitles(vPath, trackIdx, undefined, track.codec_name);
         if (currentPreviewTargetRef.current !== trackIdx) return;
 
         const project = await api.loadSubtitles(extractedPath);
@@ -174,7 +174,13 @@ export const VideoExtractDialog = ({
       setErrorMessage(null);
 
       try {
-        const extractedPath = await api.extractVideoSubtitles(videoPath, idx);
+        const targetTrack = tracks.find((t) => t.track_index === idx);
+        const extractedPath = await api.extractVideoSubtitles(
+          videoPath,
+          idx,
+          undefined,
+          targetTrack?.codec_name
+        );
         onSubtitlesExtracted(extractedPath);
       } catch (err: unknown) {
         setErrorMessage(`${t('subtitles.extractError')}: ${err}`);

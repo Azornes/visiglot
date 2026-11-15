@@ -209,6 +209,7 @@
     "dropTitle": "Drop Subtitle or Video File Here",
     "dropSubtitle": "Supported formats: .SRT, .ASS, .SSA, .MKV, .MP4, .WEBM, .AVI",
     "dropHint": "Single file opens in editor • Multiple files are added to the batch queue",
+    "emptyProject": "No subtitles in this project",
     "unsupportedDropFormat": "Unsupported file format. Please drop .srt, .ass, .ssa, .mkv, .mp4, .webm, or .avi",
     "fileAddedToQueue": "Added {{name}} to batch queue",
     "multipleFilesAddedToQueue": "Added {{count}} files to batch queue",
