@@ -50,6 +50,7 @@ import {
   categorizeDroppedFiles,
   createQueueItemsFromPaths,
   isDragEventWithFiles,
+  resolveSuggestedExportPath,
 } from '../../services/subtitleOperations';
 
 interface SubtitleViewProps {
@@ -333,8 +334,7 @@ export const SubtitleView = ({
 
       if (isVideoFilePath(singlePath)) {
         soundEffects.playSuccessChime();
-        setStatusMessage(t('subtitles.openingVideoExtractor', { name: fileName }));
-        openVideoExtract(singlePath);
+        await handleOpenFile(singlePath);
         return;
       }
 
@@ -547,6 +547,15 @@ export const SubtitleView = ({
     if (!filePath) return;
 
     if (isVideoFilePath(filePath)) {
+      try {
+        const hasProgress = await api.checkProgress(filePath);
+        if (hasProgress) {
+          setShowResumePrompt(filePath);
+          return;
+        }
+      } catch (err: unknown) {
+        logger.warn('SubtitleView', 'Błąd sprawdzania postępu wideo', err);
+      }
       openVideoExtract(filePath);
       return;
     }
@@ -572,7 +581,7 @@ export const SubtitleView = ({
     setStatusMessage(`Załadowano pomyślnie ${loaded.entries.length} napisów`);
   };
 
-  const handleSubtitlesExtracted = async (extractedPath: string) => {
+  const handleSubtitlesExtracted = async (extractedPath: string, originVideoPath?: string) => {
     setShowVideoExtract(false);
     setExtractVideoPath(null);
     activeVideoPathRef.current = null;
@@ -581,7 +590,21 @@ export const SubtitleView = ({
     } else {
       onNavigateSubView?.('table');
     }
-    await loadProjectDirect(extractedPath);
+    try {
+      const loaded = await api.loadSubtitles(extractedPath);
+      if (originVideoPath) {
+        loaded.origin_video_file = originVideoPath;
+        const ext = loaded.format || (extractedPath.toLowerCase().endsWith('.srt') ? 'srt' : 'ass');
+        loaded.source_file = originVideoPath.replace(/\.[^.]+$/, `.${ext}`);
+      }
+      setProject(loaded);
+      setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
+      setStatusMessage(`Załadowano pomyślnie ${loaded.entries.length} napisów`);
+      void api.saveProgress(loaded);
+    } catch (err: unknown) {
+      setStatusMessage(`Błąd ładowania wyodrębnionych napisów: ${err}`);
+      logger.error('SubtitleView', 'Błąd ładowania wyodrębnionych napisów', err);
+    }
   };
 
   const handleResumeProgress = async (resume: boolean) => {
@@ -597,10 +620,18 @@ export const SubtitleView = ({
         setStatusMessage(`Wznowiono stan projektu (${loaded.entries.length} napisów)`);
       } catch (err: unknown) {
         setStatusMessage(`Błąd wznawiania: ${err}, ładowanie bezpośrednie...`);
-        await loadProjectDirect(path);
+        if (isVideoFilePath(path)) {
+          openVideoExtract(path);
+        } else {
+          await loadProjectDirect(path);
+        }
       }
     } else {
-      await loadProjectDirect(path);
+      if (isVideoFilePath(path)) {
+        openVideoExtract(path);
+      } else {
+        await loadProjectDirect(path);
+      }
     }
   };
 
@@ -1358,7 +1389,13 @@ export const SubtitleView = ({
       {showExportDialog && project && (
         <DualSubSettingsDialog
           initialSettings={settings.subtitles}
-          suggestedFileName={project.source_file.replace(/\.[^.]+$/, '_PL.ass')}
+          suggestedFileName={resolveSuggestedExportPath({
+            projectSourceFile: project.source_file,
+            originVideoFile: project.origin_video_file,
+            targetLanguage: settings.translation.target_language,
+            format: project.format,
+            mergeDualSubs: settings.subtitles.merge_dual_subs,
+          })}
           onExport={handleExport}
           onClose={() => setShowExportDialog(false)}
         />
@@ -1513,8 +1550,13 @@ export const SubtitleView = ({
               <span>Wideo (FFmpeg)</span>
             </button>
 
-            <span className="pill calm max-w-sm truncate" title={project ? project.source_file : undefined}>
-              {project ? project.source_file.split('\\').pop() : 'Brak wczytanego pliku'}
+            <span
+              className="pill calm max-w-sm truncate"
+              title={project ? (project.origin_video_file || project.source_file) : undefined}
+            >
+              {project
+                ? extractFileNameFromPath(project.origin_video_file || project.source_file)
+                : t('subtitles.noFileLoadedShort', 'Brak wczytanego pliku')}
             </span>
           </div>
 

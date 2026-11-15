@@ -14,6 +14,7 @@ import {
   createQueueItemsFromPaths,
   isDragEventWithFiles,
   buildSubtitlePrompt,
+  resolveSuggestedExportPath,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -293,3 +294,57 @@ test('buildSubtitlePrompt generates well-formed prompts for different profiles a
   assert.ok(pCustom.includes('1. Hello world, how are you?'));
   assert.ok(pCustom.includes('2. The sword spirit awakens.'));
 });
+
+test('resolveSuggestedExportPath resolves to original video directory when extracted from video', () => {
+  // Scenario 1: Extracted from video (mkv) -> exports to video folder with _PL.ass
+  const path1 = resolveSuggestedExportPath({
+    projectSourceFile: 'C:\\Users\\User\\AppData\\Local\\Temp\\extracted_sub_0_ce9cc5e7-4ab0-40.ass',
+    originVideoFile: 'D:\\Anime\\[BonoboSubs][4k]Renegade Immortal - 仙逆 Xian Ni - 149.mkv',
+    targetLanguage: 'Polish',
+    format: 'ass',
+    mergeDualSubs: false,
+  });
+  assert.equal(
+    path1,
+    'D:\\Anime\\[BonoboSubs][4k]Renegade Immortal - 仙逆 Xian Ni - 149_PL.ass'
+  );
+
+  // Scenario 2: Extracted from video with SRT format -> exports to video folder with _PL.srt
+  const path2 = resolveSuggestedExportPath({
+    projectSourceFile: 'C:\\Users\\User\\AppData\\Local\\Temp\\extracted_sub_0_abc.srt',
+    originVideoFile: 'D:\\Movies\\Film.mp4',
+    targetLanguage: 'pl',
+    format: 'srt',
+    mergeDualSubs: false,
+  });
+  assert.equal(path2, 'D:\\Movies\\Film_PL.srt');
+
+  // Scenario 3: Extracted from video with Dual-Subs enabled -> forces .ass
+  const path3 = resolveSuggestedExportPath({
+    projectSourceFile: 'C:\\Users\\User\\AppData\\Local\\Temp\\extracted_sub_0_abc.srt',
+    originVideoFile: 'D:\\Movies\\Film.mp4',
+    targetLanguage: 'de',
+    format: 'srt',
+    mergeDualSubs: true,
+  });
+  assert.equal(path3, 'D:\\Movies\\Film_DE.ass');
+
+  // Scenario 4: Regular standalone subtitle file (no originVideoFile)
+  const path4 = resolveSuggestedExportPath({
+    projectSourceFile: 'C:\\Subtitles\\Episode01.srt',
+    targetLanguage: 'pl',
+    format: 'srt',
+    mergeDualSubs: false,
+  });
+  assert.equal(path4, 'C:\\Subtitles\\Episode01_PL.srt');
+
+  // Scenario 5: POSIX paths
+  const path5 = resolveSuggestedExportPath({
+    projectSourceFile: '/tmp/extracted_sub.ass',
+    originVideoFile: '/home/user/videos/movie.mkv',
+    targetLanguage: 'en',
+    format: 'ass',
+  });
+  assert.equal(path5, '/home/user/videos/movie_EN.ass');
+});
+

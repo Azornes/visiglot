@@ -433,6 +433,7 @@ export interface SubtitleProject {
   format: string;
   headers: string[];
   entries: SubtitleEntry[];
+  origin_video_file?: string | null;
 }
 
 export interface ChunkTranslationResponse {

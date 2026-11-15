@@ -8,7 +8,7 @@ import { extractFileNameFromPath } from '../../services/subtitleOperations';
 
 interface VideoExtractDialogProps {
   initialVideoPath?: string | null;
-  onSubtitlesExtracted: (subPath: string) => void;
+  onSubtitlesExtracted: (subPath: string, originVideoPath?: string) => void;
   onCancel: () => void;
 }
 
@@ -166,7 +166,7 @@ export const VideoExtractDialog = ({
 
       const cached = previewCacheRef.current[idx];
       if (cached?.extractedPath) {
-        onSubtitlesExtracted(cached.extractedPath);
+        onSubtitlesExtracted(cached.extractedPath, videoPath);
         return;
       }
 
@@ -181,7 +181,7 @@ export const VideoExtractDialog = ({
           undefined,
           targetTrack?.codec_name
         );
-        onSubtitlesExtracted(extractedPath);
+        onSubtitlesExtracted(extractedPath, videoPath);
       } catch (err: unknown) {
         setErrorMessage(`${t('subtitles.extractError')}: ${err}`);
       } finally {
