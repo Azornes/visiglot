@@ -5,7 +5,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { api } from '../../api/tauri';
 import { solveBlockLayout, buildGlyphStrokeTextShadow } from '../../layoutSolver';
 import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
-import { writeTextToClipboard } from '../../utils/clipboard';
+import { writeTextToClipboard } from '../../shared-ui';
 
 interface GameHudPayload {
   text: string;

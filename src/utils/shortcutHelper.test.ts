@@ -7,7 +7,7 @@ import {
   isModifierKey,
   normalizeKeyFromCode,
   recordShortcutFromEvent,
-} from './shortcutHelper.ts';
+} from '../shared-ui/utils/shortcutHelper.ts';
 
 test('getPolishDiacriticConflict detects AltGr conflict characters', () => {
   assert.deepEqual(getPolishDiacriticConflict('Control+Alt+S'), {

@@ -3,7 +3,7 @@ import { Cpu, RefreshCw, Check, Gamepad2, MessageSquare } from 'lucide-react';
 import type { NativePluginInfo } from '../../types';
 import { useTranslation, pluralizePolish } from '../../i18n';
 import { cleanPluginName as defaultCleanPluginName } from '../../utils/engineCategories';
-import { CollapsibleCard } from '../common/CollapsibleCard';
+import { CollapsibleCard } from '../../shared-ui';
 
 interface NativePluginsCardProps {
   title: string;

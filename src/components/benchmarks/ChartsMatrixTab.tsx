@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
-import { HelpTip } from '../common/HelpTip';
+import { HelpTip } from '../../shared-ui';
 import {
   buildLanguageDomainHeatmap,
   classifyBenchmarkError,

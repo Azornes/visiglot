@@ -2,7 +2,7 @@ import React from 'react';
 import { Puzzle, RefreshCw } from 'lucide-react';
 import type { DynamicExtensionInfo } from '../../types';
 import { pluralizePolish } from '../../i18n';
-import { CollapsibleCard } from '../common/CollapsibleCard';
+import { CollapsibleCard } from '../../shared-ui';
 
 export interface DynamicPluginsCardProps {
   title: string;

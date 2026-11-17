@@ -34,7 +34,7 @@ import { GoToLineDialog } from './GoToLineDialog';
 import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
 import { LanguageSelect } from '../common/LanguageSelect';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,

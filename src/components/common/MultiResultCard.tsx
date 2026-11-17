@@ -1,6 +1,6 @@
 import React from 'react';
 import { Volume2, Check } from 'lucide-react';
-import { CopyButton } from './CopyButton';
+import { CopyButton } from '../../shared-ui';
 
 export interface MultiResultCardProps {
   id: string;

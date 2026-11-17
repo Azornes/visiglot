@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Film, Check, Loader2, FileText, AlertCircle } from 'lucide-react';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import type { SubtitleTrackInfo } from '../../types';
 
 interface VideoExtractDialogProps {

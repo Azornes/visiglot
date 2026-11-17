@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Gamepad2, Search, RefreshCw, Terminal, AlertTriangle } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import type { HookProcessInfo, HookStatus } from '../../types';
 import { useTranslation } from '../../i18n';
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ClipboardPaste, Check } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import { parseSubtitleInputBlock } from '../../services/subtitleOperations';
 
 interface BulkPasteDialogProps {

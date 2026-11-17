@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, AlertCircle, RotateCcw, FolderOpen } from 'lucide-react';
 import type { AppSettings, PluginDescriptor, ModelStatus, ModelDownloadProgress } from '../../types';
-import { PathInput } from './PathInput';
+import { PathInput } from '../../shared-ui';
 import { ModelStatusCard } from './ModelStatusCard';
 import { EngineStatusBanner } from './ActiveEngineConfigCard';
 import {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Download, Sliders, Check } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import type { SubtitleSettings } from '../../types';
 
 interface DualSubSettingsDialogProps {

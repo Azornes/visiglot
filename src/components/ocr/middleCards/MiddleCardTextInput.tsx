@@ -2,7 +2,7 @@ import React from 'react';
 import { Radio, Trash2, Sparkles, Clipboard, Edit3 } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import type { AppSettings } from '../../../types';
-import { readTextFromClipboard } from '../../../utils/clipboard';
+import { readTextFromClipboard } from '../../../shared-ui';
 
 export interface MiddleCardTextInputProps {
   settings: AppSettings;

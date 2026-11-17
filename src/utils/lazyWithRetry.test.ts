@@ -4,7 +4,7 @@ import {
   isChunkLoadError,
   importWithRetry,
   CHUNK_RELOAD_STORAGE_KEY,
-} from './lazyWithRetry.ts';
+} from '../shared-ui/utils/lazyWithRetry.ts';
 
 test('isChunkLoadError recognizes dynamic import and Vite chunk failures', () => {
   assert.equal(

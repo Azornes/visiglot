@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { Check, AlertCircle, RefreshCw } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import type { SubtitleEntry } from '../../types';
 import {
   cleanSubtitleResponseText,
