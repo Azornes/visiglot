@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeTextToClipboard, readTextFromClipboard, resolveCopyTitle, resolveCopyLabel } from './clipboard.ts';
+import { writeTextToClipboard, readTextFromClipboard, resolveCopyTitle, resolveCopyLabel } from '../shared-ui/utils/clipboard.ts';
 
 test('writeTextToClipboard returns false when text is empty', async () => {
   const result = await writeTextToClipboard('');

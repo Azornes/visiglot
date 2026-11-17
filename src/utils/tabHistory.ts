@@ -1,3 +1,17 @@
+import {
+  MAX_HISTORY_ENTRIES,
+  LONG_PRESS_MS,
+  pushGenericHistory,
+  canGoBackHistory,
+  canGoForwardHistory,
+  goBackGenericHistory,
+  goForwardGenericHistory,
+  jumpGenericHistoryIndex,
+  getBackGenericEntries,
+  getForwardGenericEntries,
+  isEditableTarget,
+} from '../shared-ui/utils/tabHistory.ts';
+
 export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'benchmarks' | 'history' | 'settings';
 
 export type SettingsTabId =
@@ -35,8 +49,8 @@ export interface TabHistoryItem {
   location: NavLocation;
 }
 
-export const MAX_TAB_HISTORY = 50;
-export const LONG_PRESS_MS = 400;
+export const MAX_TAB_HISTORY = MAX_HISTORY_ENTRIES;
+export { LONG_PRESS_MS, isEditableTarget };
 
 export const VALID_APP_TABS: AppTab[] = ['ocr', 'subtitles', 'chat', 'benchmarks', 'history', 'settings'];
 
@@ -137,83 +151,33 @@ export function pushTabHistory(state: TabHistoryState, nextTarget: NavTarget): T
   }
 
   const nextLoc = normalizeNavLocation(nextTarget);
-  const currentLoc = state.history[state.index];
-
-  if (currentLoc && areNavLocationsEqual(currentLoc, nextLoc)) {
-    return state;
-  }
-
-  // Prune any forward history after current index
-  const truncated = state.history.slice(0, state.index + 1);
-  const updated = [...truncated, nextLoc];
-
-  // Limit stack size
-  if (updated.length > MAX_TAB_HISTORY) {
-    updated.shift();
-  }
-
-  return {
-    history: updated,
-    index: updated.length - 1,
-  };
+  return pushGenericHistory(state, nextLoc, areNavLocationsEqual, MAX_TAB_HISTORY);
 }
 
 export function canGoBack(state: TabHistoryState): boolean {
-  return state.index > 0 && state.history.length > 1;
+  return canGoBackHistory(state);
 }
 
 export function canGoForward(state: TabHistoryState): boolean {
-  return state.index >= 0 && state.index < state.history.length - 1;
+  return canGoForwardHistory(state);
 }
 
 export function goBack(state: TabHistoryState): TabHistoryState {
-  if (!canGoBack(state)) return state;
-  return {
-    ...state,
-    index: state.index - 1,
-  };
+  return goBackGenericHistory(state);
 }
 
 export function goForward(state: TabHistoryState): TabHistoryState {
-  if (!canGoForward(state)) return state;
-  return {
-    ...state,
-    index: state.index + 1,
-  };
+  return goForwardGenericHistory(state);
 }
 
 export function jumpToHistoryIndex(state: TabHistoryState, targetIndex: number): TabHistoryState {
-  if (targetIndex < 0 || targetIndex >= state.history.length || targetIndex === state.index) {
-    return state;
-  }
-  return {
-    ...state,
-    index: targetIndex,
-  };
+  return jumpGenericHistoryIndex(state, targetIndex);
 }
 
 export function getBackHistoryEntries(state: TabHistoryState): TabHistoryItem[] {
-  if (state.index <= 0) return [];
-  return state.history
-    .slice(0, state.index)
-    .map((location, idx) => ({ index: idx, location }))
-    .reverse();
+  return getBackGenericEntries(state);
 }
 
 export function getForwardHistoryEntries(state: TabHistoryState): TabHistoryItem[] {
-  if (state.index >= state.history.length - 1) return [];
-  const base = state.index + 1;
-  return state.history
-    .slice(base)
-    .map((location, idx) => ({ index: base + idx, location }));
-}
-
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT'
-  );
+  return getForwardGenericEntries(state);
 }

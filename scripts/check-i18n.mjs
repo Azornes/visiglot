@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const localesDir = path.resolve(__dirname, '../src/i18n/locales');
+const appLocalesDir = path.resolve(__dirname, '../src/i18n/locales');
+const sharedLocalesDir = path.resolve(__dirname, '../src/shared-ui/locales');
 
 const SOURCE_LOCALE = 'en';
 const TARGET_LOCALES = ['pl', 'de', 'ar'];
@@ -17,6 +18,26 @@ function loadJson(filePath) {
     console.error(`Failed to read/parse ${filePath}:`, err.message);
     process.exit(1);
   }
+}
+
+function deepMerge(base, override) {
+  const result = { ...base };
+  for (const [key, value] of Object.entries(override || {})) {
+    const baseValue = result[key];
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      baseValue !== null &&
+      typeof baseValue === 'object' &&
+      !Array.isArray(baseValue)
+    ) {
+      result[key] = deepMerge(baseValue, value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
 }
 
 function extractKeyPaths(obj, prefix = '') {
@@ -40,30 +61,35 @@ function extractInterpolationParams(text) {
   return new Set(matches.map(m => m.slice(2, -2).trim()));
 }
 
-console.log('🌐 Starting i18n Translation Quality Verification...');
+function loadMergedLocale(locale) {
+  const sharedJson = loadJson(path.join(sharedLocalesDir, `${locale}.json`));
+  const appJson = loadJson(path.join(appLocalesDir, `${locale}.json`));
+  return deepMerge(sharedJson, appJson);
+}
 
-const sourceFile = path.join(localesDir, `${SOURCE_LOCALE}.json`);
-const sourceJson = loadJson(sourceFile);
+console.log('🌐 Starting i18n Translation Quality Verification (shared-ui + app merged)...');
+
+const sourceJson = loadMergedLocale(SOURCE_LOCALE);
 const sourceKeys = extractKeyPaths(sourceJson);
 
-console.log(`✓ Source locale (${SOURCE_LOCALE}) loaded with ${sourceKeys.size} translation keys.`);
+console.log(`✓ Source locale (${SOURCE_LOCALE}) merged with ${sourceKeys.size} translation keys.`);
 
 let totalErrors = 0;
 
 for (const targetLocale of TARGET_LOCALES) {
-  const targetFile = path.join(localesDir, `${targetLocale}.json`);
-  if (!fs.existsSync(targetFile)) {
-    console.error(`❌ Target locale file missing: ${targetFile}`);
+  const sharedFile = path.join(sharedLocalesDir, `${targetLocale}.json`);
+  const appFile = path.join(appLocalesDir, `${targetLocale}.json`);
+  if (!fs.existsSync(sharedFile) || !fs.existsSync(appFile)) {
+    console.error(`❌ Target locale file missing for ${targetLocale}`);
     totalErrors++;
     continue;
   }
 
-  const targetJson = loadJson(targetFile);
+  const targetJson = loadMergedLocale(targetLocale);
   const targetKeys = extractKeyPaths(targetJson);
 
-  console.log(`\nChecking locale: ${targetLocale} (${targetKeys.size} keys)...`);
+  console.log(`\nChecking merged locale: ${targetLocale} (${targetKeys.size} keys)...`);
 
-  // Check missing keys
   const missingKeys = [];
   for (const [sourcePath] of sourceKeys.entries()) {
     const isPluralSource = sourcePath.endsWith('_one') || sourcePath.endsWith('_other');
@@ -94,7 +120,6 @@ for (const targetLocale of TARGET_LOCALES) {
     console.log(`  ✓ All source keys present in ${targetLocale}`);
   }
 
-  // Check obsolete / extraneous keys
   const obsoleteKeys = [];
   for (const targetPath of targetKeys.keys()) {
     const isPluralTarget = /_(zero|one|two|few|many|other)$/.test(targetPath);
@@ -119,7 +144,6 @@ for (const targetLocale of TARGET_LOCALES) {
     }
   }
 
-  // Check interpolation variables match
   let paramMismatchCount = 0;
   for (const [key, sourceVal] of sourceKeys.entries()) {
     const targetVal = targetKeys.get(key);

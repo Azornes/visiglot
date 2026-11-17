@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeDropdownPopoverPosition,
   isEventOutsideDropdown,
-} from './useDropdownPopover.ts';
+} from '../shared-ui/hooks/useDropdownPopover.ts';
 
 test('computeDropdownPopoverPosition opens downwards when enough space below', () => {
   const pos = computeDropdownPopoverPosition(

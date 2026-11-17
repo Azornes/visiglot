@@ -3,8 +3,6 @@ import {
   UploadCloud,
   Download,
   Upload,
-  CheckCircle2,
-  AlertCircle,
   Loader2,
   Globe,
   Plus,
@@ -18,8 +16,8 @@ import {
 import type { AppSettings } from '../../types';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../utils/soundEffects';
 import { logger } from '../../services/logger';
+import { DropzoneCard, soundEffects, type DropzoneStatusMessage } from '../../shared-ui';
 import { exportPluginConfigs, parsePluginConfigsBackup } from '../../utils/pluginSchemas';
 
 export interface PluginHeaderDropzoneProps {
@@ -52,21 +50,16 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
   alertMessage,
 }) => {
   const { t } = useTranslation();
-  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [isInstallingUrl, setIsInstallingUrl] = useState(false);
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [statusMessage, setStatusMessage] = useState<DropzoneStatusMessage | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const jsonImportRef = useRef<HTMLInputElement>(null);
   const backupMenuRef = useRef<HTMLDivElement>(null);
-  const dragCounter = useRef(0);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -78,36 +71,10 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleDragEnter = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounter.current += 1;
-    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
-      setIsDraggingOver(true);
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = 'copy';
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounter.current -= 1;
-    if (dragCounter.current <= 0) {
-      dragCounter.current = 0;
-      setIsDraggingOver(false);
-    }
-  };
-
-  const processFiles = async (fileList: FileList | File[]) => {
+  const processFiles = async (files: File[]) => {
     setIsProcessing(true);
     setStatusMessage(null);
 
-    const files = Array.from(fileList);
     const installedNames: string[] = [];
     let importedConfigsCount = 0;
     const errors: string[] = [];
@@ -115,7 +82,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
     for (const file of files) {
       const lowerName = file.name.toLowerCase();
 
-      // Handle JSON configuration backup
       if (lowerName.endsWith('.json')) {
         try {
           const text = await file.text();
@@ -139,7 +105,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
         continue;
       }
 
-      // Handle DLL and JS plugins
       if (lowerName.endsWith('.dll') || lowerName.endsWith('.js')) {
         try {
           const localPath = (file as unknown as { path?: string }).path;
@@ -191,17 +156,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
     }
   };
 
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounter.current = 0;
-    setIsDraggingOver(false);
-
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      await processFiles(e.dataTransfer.files);
-    }
-  };
-
   const handleExportConfigs = () => {
     try {
       exportPluginConfigs(settings);
@@ -221,14 +175,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
 
   const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      await processFiles(e.target.files);
-      e.target.value = '';
-    }
-  };
-
-  const handleSelectFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      await processFiles(e.target.files);
+      await processFiles(Array.from(e.target.files));
       e.target.value = '';
     }
   };
@@ -263,43 +210,24 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
   };
 
   return (
-    <div
-      onDragEnter={handleDragEnter}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={`relative rounded-2xl border transition-all duration-200 p-4 sm:p-5 overflow-hidden ${
-        isDraggingOver
-          ? 'border-[var(--accent)] bg-[var(--accent)]/15 shadow-lg ring-2 ring-[var(--accent)]/30'
-          : 'border-[var(--border)] bg-[var(--card-bg)] hover:border-[var(--border-strong)]'
-      }`}
-    >
-      {/* Top Header Row: Title & Action Toolbar */}
-      <div className="flex flex-col lg:flex-row items-start justify-between gap-4">
-        {/* Left: Title & Subtitle */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight leading-7">
-              {t('plugin.pluginTitle')}
-            </h2>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-medium bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-all cursor-pointer select-none"
-              title={t('plugin.dropzoneBrowse')}
-            >
-              <UploadCloud size={12} className="text-[var(--accent)]" />
-              <span>{t('plugin.dropHint')}</span>
-            </button>
-          </div>
-          <p className="text-xs text-[var(--fg-dim)] mt-1.5 max-w-xl leading-relaxed">
-            {t('plugin.pluginHeaderDesc')}
-          </p>
-        </div>
-
-        {/* Right: Unified Action Buttons Group */}
-        <div className="flex items-center gap-1.5 flex-wrap lg:justify-end">
-          {/* 1. + Nowa wtyczka QuickJS */}
+    <DropzoneCard
+      title={t('plugin.pluginTitle')}
+      description={t('plugin.pluginHeaderDesc')}
+      headerHint={t('plugin.dropHint')}
+      headerHintTitle={t('plugin.dropzoneBrowse')}
+      accept=".dll,.js,.json"
+      multiple
+      fileInputRef={fileInputRef}
+      onFilesDrop={processFiles}
+      alertMessage={alertMessage}
+      statusMessage={statusMessage}
+      onDismissStatus={() => setStatusMessage(null)}
+      isProcessing={isProcessing}
+      processingLabel={t('plugin.installing')}
+      dragOverlayTitle={t('plugin.dropActiveTitle')}
+      dragOverlayDesc={t('plugin.dropActiveDesc')}
+      toolbarActions={
+        <>
           <button
             type="button"
             onClick={onOpenScaffoldModal}
@@ -310,7 +238,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             <span>{t('plugin.newPlugin')}</span>
           </button>
 
-          {/* 2. Przeładuj */}
           <button
             type="button"
             onClick={onReloadAll}
@@ -318,14 +245,10 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 whitespace-nowrap"
             title={t('plugin.reloadDesc')}
           >
-            <RefreshCw
-              size={13}
-              className={isReloading ? 'animate-spin' : ''}
-            />
+            <RefreshCw size={13} className={isReloading ? 'animate-spin' : ''} />
             <span>{isReloading ? t('plugin.reloading') : t('plugin.reload')}</span>
           </button>
 
-          {/* 3. Aktualizacje */}
           <button
             type="button"
             onClick={onCheckUpdates}
@@ -340,7 +263,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             <span>{isCheckingUpdates ? t('plugin.checkingUpdates') : t('plugin.checkUpdates')}</span>
           </button>
 
-          {/* 4. Testuj wtyczki */}
           <button
             type="button"
             onClick={onTestAllPlugins}
@@ -355,7 +277,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             <span>{isTestingAll ? t('plugin.testingAllPlugins') : t('plugin.testAllPlugins')}</span>
           </button>
 
-          {/* 5. Folder DLL */}
           <button
             type="button"
             onClick={() => api.openPluginsFolder('native')}
@@ -366,7 +287,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             <span>Folder DLL</span>
           </button>
 
-          {/* 6. Folder JS */}
           <button
             type="button"
             onClick={() => api.openPluginsFolder('dynamic')}
@@ -377,7 +297,6 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             <span>Folder JS</span>
           </button>
 
-          {/* 7. Kopia zapasowa i Narzędzia Dropdown */}
           <div ref={backupMenuRef} className="relative">
             <button
               type="button"
@@ -461,113 +380,43 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
               </div>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* URL Install Input Bar (Collapsible) */}
-      {showUrlInput && (
-        <form
-          onSubmit={handleInstallFromUrl}
-          className="flex items-center gap-2 p-2.5 mt-3.5 rounded-xl bg-[var(--control-bg)] border border-[var(--border)] animate-fadeIn"
-        >
-          <Globe size={15} className="text-[var(--accent)] shrink-0" />
-          <input
-            type="url"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder={t('plugin.installUrlPlaceholder')}
-            className="form-input text-xs flex-1 bg-transparent border-0 focus:outline-none font-mono text-[var(--fg)] placeholder:text-[var(--fg-dim)]/50"
-            autoFocus
-          />
-          <button
-            type="submit"
-            disabled={!urlInput.trim() || isInstallingUrl}
-            className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5 shrink-0"
+        </>
+      }
+      collapsibleContent={
+        showUrlInput ? (
+          <form
+            onSubmit={handleInstallFromUrl}
+            className="flex items-center gap-2 p-2.5 mt-3.5 rounded-xl bg-[var(--control-bg)] border border-[var(--border)] animate-fadeIn"
           >
-            {isInstallingUrl ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-            <span>{t('plugin.installUrlBtn')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowUrlInput(false)}
-            className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-            title="Zamknij"
-          >
-            <X size={14} />
-          </button>
-        </form>
-      )}
-
-      {/* Alert message notification (reload, audit result) */}
-      {alertMessage && (
-        <div className="text-xs p-2.5 mt-3.5 rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 text-[var(--fg-heading)] flex items-center justify-between animate-fadeIn">
-          <span>{alertMessage}</span>
-        </div>
-      )}
-
-      {/* Status notification (install, import, export result) */}
-      {statusMessage && (
-        <div
-          className={`flex items-start justify-between gap-2.5 p-2.5 mt-3.5 rounded-xl text-xs border animate-fadeIn ${
-            statusMessage.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {statusMessage.type === 'success' ? (
-              <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
-            ) : (
-              <AlertCircle size={15} className="shrink-0 text-rose-400" />
-            )}
-            <span className="leading-relaxed break-all">{statusMessage.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStatusMessage(null)}
-            className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer shrink-0 ml-2"
-          >
-            <X size={13} />
-          </button>
-        </div>
-      )}
-
-      {/* Drag Over Active Overlay */}
-      {isDraggingOver && (
-        <div className="absolute inset-0 z-30 pointer-events-none rounded-2xl bg-[var(--panel)]/95 backdrop-blur-xs border-2 border-dashed border-[var(--accent)] flex items-center justify-center gap-3.5 p-4 animate-fadeIn shadow-2xl">
-          <div className="w-10 h-10 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0 shadow-md">
-            <UploadCloud size={20} className="animate-bounce" />
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-[var(--fg-heading)]">
-              {t('plugin.dropActiveTitle')}
-            </p>
-            <p className="text-[11px] text-[var(--fg-dim)] mt-0.5">
-              {t('plugin.dropActiveDesc')}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Processing Loader Overlay */}
-      {isProcessing && (
-        <div className="absolute inset-0 z-30 pointer-events-none rounded-2xl bg-[var(--panel)]/80 backdrop-blur-xs flex items-center justify-center gap-2.5 p-4 animate-fadeIn">
-          <Loader2 size={20} className="animate-spin text-[var(--accent)]" />
-          <span className="text-xs font-medium text-[var(--fg-heading)]">
-            {t('plugin.installing')}
-          </span>
-        </div>
-      )}
-
-      {/* Hidden File Picker Inputs */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept=".dll,.js,.json"
-        onChange={handleSelectFiles}
-        className="hidden"
-      />
+            <Globe size={15} className="text-[var(--accent)] shrink-0" />
+            <input
+              type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder={t('plugin.installUrlPlaceholder')}
+              className="form-input text-xs flex-1 bg-transparent border-0 focus:outline-none font-mono text-[var(--fg)] placeholder:text-[var(--fg-dim)]/50"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={!urlInput.trim() || isInstallingUrl}
+              className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5 shrink-0"
+            >
+              {isInstallingUrl ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              <span>{t('plugin.installUrlBtn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUrlInput(false)}
+              className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
+              title="Zamknij"
+            >
+              <X size={14} />
+            </button>
+          </form>
+        ) : null
+      }
+    >
       <input
         ref={jsonImportRef}
         type="file"
@@ -575,7 +424,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
         onChange={handleImportJsonFile}
         className="hidden"
       />
-    </div>
+    </DropzoneCard>
   );
 };
 

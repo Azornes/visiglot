@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Hash, ArrowRight } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 
 interface GoToLineDialogProps {
   isOpen: boolean;

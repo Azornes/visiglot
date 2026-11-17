@@ -10,7 +10,7 @@ import {
   GitCompare,
   Sparkles,
 } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import {
   buildEngineDrilldownReport,

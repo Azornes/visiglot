@@ -6,25 +6,35 @@ import {
   Bot,
   History as HistoryIcon,
   Settings as SettingsIcon,
-  ChevronsLeft,
-  ChevronsRight,
   Sun,
   Moon,
-  Sparkles,
-  PanelLeftOpen,
   ScrollText,
-  AlertCircle,
-  X,
   BarChart3,
+  Keyboard,
+  Languages,
+  Mic,
+  Volume2,
+  Cpu,
+  Activity,
+  ShoppingBag,
 } from 'lucide-react';
 import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types';
 import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
-import { LogViewerModal } from './components/common/LogViewerModal';
-import { AppErrorBoundary } from './components/common/AppErrorBoundary';
-import { lazyWithRetry } from './utils/lazyWithRetry';
+import {
+  AppShell,
+  TopNavigation,
+  LogViewerModal,
+  AppErrorBoundary,
+  lazyWithRetry,
+  getLocaleFlagIcon,
+  soundEffects,
+  type SidebarNavItem,
+  type TopNavigationBreadcrumb,
+  type TopNavigationHistoryEntry,
+  type ToastMessage,
+} from './shared-ui';
 import type { OcrItemHistory } from './components/ocr/OcrView';
-import { TopNavigation } from './components/common/TopNavigation';
 import {
   type AppTab,
   type NavLocation,
@@ -44,6 +54,10 @@ import {
   canGoForward as canGoForwardHistory,
   type TabHistoryState,
 } from './utils/tabHistory';
+import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, type SupportedLocale } from './i18n';
+import { AppLogo } from './components/common/AppLogo';
+import { createDefaultAppSettings } from './utils/settings';
+import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
 
 const OcrView = lazyWithRetry(
   () => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })),
@@ -69,20 +83,6 @@ const BenchmarkView = lazyWithRetry(
   () => import('./components/benchmarks/BenchmarkView').then((m) => ({ default: m.BenchmarkView })),
   { label: 'BenchmarkView', reloadPath: '/src/components/benchmarks/BenchmarkView.tsx' }
 );
-import {
-  calculateSidebarDragWidth,
-  shouldCommitSidebarToggle,
-  shouldToggleSidebarOnPointerUp,
-  normalizeDragDelta,
-} from './utils/sidebarDrag';
-import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, type SupportedLocale } from './i18n';
-import { getLocaleFlagIcon } from './components/FlagIcons';
-import { soundEffects } from './utils/soundEffects';
-import { AppLogo } from './components/common/AppLogo';
-import { GlobalTooltip } from './components/common/GlobalTooltip';
-import { CopyButton } from './components/common/CopyButton';
-import { createDefaultAppSettings } from './utils/settings';
-import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
 
 export function App() {
   const [tabHistoryState, setTabHistoryState] = useState<TabHistoryState>(() => {
@@ -156,16 +156,8 @@ export function App() {
 
   const canGoBack = canGoBackHistory(tabHistoryState);
   const canGoForward = canGoForwardHistory(tabHistoryState);
-  const backEntries = useMemo(() => getBackHistoryEntries(tabHistoryState), [tabHistoryState]);
-  const forwardEntries = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
-
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('ocr_sidebar_collapsed') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const backEntriesRaw = useMemo(() => getBackHistoryEntries(tabHistoryState), [tabHistoryState]);
+  const forwardEntriesRaw = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
 
   const { t, i18n } = useTranslation();
   const currentLang = normalizeLocale(i18n.language);
@@ -178,19 +170,6 @@ export function App() {
     await changeLanguage(list[nextIdx]);
   };
 
-  const [customSidebarWidth, setCustomSidebarWidth] = useState<number | null>(() => {
-    try {
-      const saved = localStorage.getItem('ocr_sidebar_width');
-      if (saved) {
-        const num = parseInt(saved, 10);
-        // Clean up legacy wide values (e.g. > 240) so the sidebar stays sleek and compact
-        if (!isNaN(num) && num >= 160 && num <= 240) return num;
-        localStorage.removeItem('ocr_sidebar_width');
-      }
-    } catch {}
-    return null;
-  });
-
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       const saved = localStorage.getItem('ocr_theme');
@@ -199,7 +178,7 @@ export function App() {
     return 'dark';
   });
 
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; details?: unknown } | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
   const [logViewerFilter, setLogViewerFilter] = useState<LogLevel | 'all' | 'backend'>('all');
@@ -207,7 +186,6 @@ export function App() {
   const [ocrStatus, setOcrStatus] = useState<string>('Gotowy do pracy');
   const [ocrPreloadedText, setOcrPreloadedText] = useState<string | null>(null);
 
-  // Initialize central logger and listeners
   useEffect(() => {
     if (typeof window !== 'undefined' && (window as unknown as { __logStage?: (s: string, d?: string) => void }).__logStage) {
       (window as unknown as { __logStage: (s: string, d?: string) => void }).__logStage('APP_COMPONENT_MOUNTED', 'App component mounted');
@@ -233,7 +211,6 @@ export function App() {
     };
   }, []);
 
-  // Synchronize window title bar status with current tab and operation state
   useEffect(() => {
     let title = 'Visiglot';
     if (activeTab === 'ocr') {
@@ -253,32 +230,11 @@ export function App() {
     api.setWindowTitle(title);
   }, [activeTab, currentLocation.settingsTab, ocrStatus, t]);
 
-  // Draggable Edge to Collapse / Expand state (from agent-monitor)
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const [collapsePending, setCollapsePending] = useState(false);
-  const [isHandleHovered, setIsHandleHovered] = useState(false);
-
-  const sidebarRef = useRef<HTMLElement>(null);
-  const isPointerDownRef = useRef(false);
-  const startXRef = useRef(0);
-  const startWidthRef = useRef(isSidebarCollapsed ? 68 : (customSidebarWidth ?? 180));
-  const hasMovedRef = useRef(false);
-  const directedDeltaXRef = useRef(0);
-  const currentDragWidthRef = useRef<number | null>(null);
-
-  // Sync state changes with localStorage
   useEffect(() => {
     try {
       localStorage.setItem('ocr_active_tab', activeTab);
     } catch {}
   }, [activeTab]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('ocr_sidebar_collapsed', isSidebarCollapsed ? 'true' : 'false');
-    } catch {}
-  }, [isSidebarCollapsed]);
 
   useEffect(() => {
     try {
@@ -308,13 +264,6 @@ export function App() {
       localStorage.setItem('ocr_ui_scale', raw);
     } catch {}
   }, [uiScaling]);
-
-  // Clean up global cursor class on unmount
-  useEffect(() => {
-    return () => {
-      document.body.classList.remove('resizing-sidebar');
-    };
-  }, []);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     let initialTheme: AppSettings['ui']['theme'] = 'dark';
@@ -346,12 +295,10 @@ export function App() {
     }
   });
 
-  // Apply visual theme on initial mount
   useEffect(() => {
     applyThemeToDom();
   }, []);
 
-  // Load backend settings on mount
   useEffect(() => {
     api
       .getSettings()
@@ -375,21 +322,18 @@ export function App() {
       .catch((err) => console.error('Failed to load settings:', err));
   }, []);
 
-  // Synchronize UI scaling when settings are updated
   useEffect(() => {
     if (settings.ui?.scaling && settings.ui.scaling !== uiScaling) {
       setUiScaling(settings.ui.scaling);
     }
   }, [settings.ui?.scaling, uiScaling]);
 
-  // Synchronize theme & appearance settings with DOM
   useEffect(() => {
     if (settings.ui) {
       applyThemeToDom(settings.ui);
     }
   }, [settings.ui]);
 
-  // Synchronize theme when settings are updated
   useEffect(() => {
     if (settings.ui?.theme === 'light' || settings.ui?.theme === 'dark') {
       if (settings.ui.theme !== theme) {
@@ -404,12 +348,10 @@ export function App() {
     }
   }, [settings.ui?.theme, theme]);
 
-  // Synchronize sound effects enabled state with user settings
   useEffect(() => {
     soundEffects.setEnabled(settings.ui?.sound_cues_enabled ?? true);
   }, [settings.ui?.sound_cues_enabled]);
 
-  // Listen for global snipping hotkey
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen('trigger-global-capture', () => {
@@ -425,7 +367,6 @@ export function App() {
     };
   }, [handleSelectTab]);
 
-  // Listen for global dictation hotkey (Dictate & Paste)
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen('trigger-dictation-toggle', () => {
@@ -441,7 +382,44 @@ export function App() {
     };
   }, [handleSelectTab]);
 
-  // Listen for global selection replace event (Translate & Replace in-place)
+  const showToast = useCallback(
+    (message: string, type: 'success' | 'error' | 'info' = 'info', details?: unknown) => {
+      setToast({ message, type, details });
+      if (type === 'error') {
+        logger.error('App', message, details);
+      }
+      const timeoutMs = type === 'error' ? 8000 : 3200;
+      setTimeout(() => {
+        setToast((curr) => (curr?.message === message ? null : curr));
+      }, timeoutMs);
+    },
+    []
+  );
+
+  const handleAddHistory = useCallback(
+    (item: OcrItemHistory) => {
+      const newItem: HistoryItem = {
+        id: Math.random().toString(),
+        timestamp: new Date().toLocaleString(),
+        type: item.type,
+        source_text: item.source_text,
+        translated_text: item.translated_text,
+        provider: item.provider,
+        source_lang: item.source_lang,
+        target_lang: item.target_lang,
+      };
+
+      setHistory((prev) => {
+        const updated = [newItem, ...prev].slice(0, 500);
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+        return updated;
+      });
+
+      showToast(t('history.addedToHistory'), 'success');
+    },
+    [showToast, t]
+  );
+
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen<{
@@ -469,9 +447,8 @@ export function App() {
         unlistenFn();
       }
     };
-  }, []);
+  }, [handleAddHistory]);
 
-  // Listen for background clipboard capture events
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;
     listen<ClipboardCapturedPayload>('clipboard-text-captured', (event) => {
@@ -491,22 +468,7 @@ export function App() {
         unlistenFn();
       }
     };
-  }, []);
-
-  const showToast = (
-    message: string,
-    type: 'success' | 'error' | 'info' = 'info',
-    details?: unknown
-  ) => {
-    setToast({ message, type, details });
-    if (type === 'error') {
-      logger.error('App', message, details);
-    }
-    const timeoutMs = type === 'error' ? 8000 : 3200;
-    setTimeout(() => {
-      setToast((curr) => (curr?.message === message ? null : curr));
-    }, timeoutMs);
-  };
+  }, [showToast]);
 
   const handleToggleTheme = () => {
     const nextTheme: 'dark' | 'light' = theme === 'dark' ? 'light' : 'dark';
@@ -540,147 +502,6 @@ export function App() {
       console.error('Błąd zapisu ustawień:', err);
     });
   }, []);
-
-  const handleToggleCollapse = () => {
-    setIsSidebarCollapsed((prev) => !prev);
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-
-    isPointerDownRef.current = true;
-    startXRef.current = e.clientX;
-    const domWidth = sidebarRef.current
-      ? sidebarRef.current.getBoundingClientRect().width
-      : (isSidebarCollapsed ? 68 : (customSidebarWidth ?? 180));
-    startWidthRef.current = domWidth;
-    hasMovedRef.current = false;
-    directedDeltaXRef.current = 0;
-    currentDragWidthRef.current = null;
-    setCollapsePending(false);
-
-    let zoom = 1;
-    try {
-      const zoomVal = document.documentElement.style.zoom || window.getComputedStyle(document.documentElement).zoom;
-      const parsed = parseFloat(zoomVal);
-      if (!isNaN(parsed) && parsed > 0) {
-        zoom = parsed;
-      }
-    } catch {}
-
-    const onPointerMove = (ev: PointerEvent) => {
-      if (!isPointerDownRef.current) return;
-      ev.stopPropagation();
-
-      const rawDeltaX = (ev.clientX - startXRef.current) / zoom;
-      const dragDist = normalizeDragDelta(rawDeltaX);
-      directedDeltaXRef.current = dragDist;
-
-      if (!hasMovedRef.current) {
-        if (Math.abs(dragDist) < 4) return;
-        hasMovedRef.current = true;
-        setIsDragging(true);
-        document.body.classList.add('resizing-sidebar');
-      }
-
-      const newWidth = calculateSidebarDragWidth(
-        dragDist,
-        startWidthRef.current,
-        isSidebarCollapsed,
-        { collapsedWidth: 68, expandedWidth: 240 }
-      );
-      currentDragWidthRef.current = newWidth;
-      setDragWidth(newWidth);
-
-      const willToggle = shouldCommitSidebarToggle(dragDist, newWidth, isSidebarCollapsed);
-      setCollapsePending(willToggle);
-    };
-
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerCancel);
-    };
-
-    const onPointerUp = (ev: PointerEvent) => {
-      cleanup();
-      if (!isPointerDownRef.current) return;
-      isPointerDownRef.current = false;
-      ev.stopPropagation();
-
-      document.body.classList.remove('resizing-sidebar');
-      setIsDragging(false);
-      setDragWidth(null);
-      setCollapsePending(false);
-
-      const finalDist = directedDeltaXRef.current;
-      const finalWidth = currentDragWidthRef.current ?? startWidthRef.current;
-      const willToggle = shouldToggleSidebarOnPointerUp(
-        hasMovedRef.current,
-        finalDist,
-        finalWidth,
-        isSidebarCollapsed
-      );
-      if (willToggle) {
-        handleToggleCollapse();
-      } else if (hasMovedRef.current && !isSidebarCollapsed && finalWidth >= 160 && finalWidth <= 240) {
-        setCustomSidebarWidth(finalWidth);
-        try {
-          localStorage.setItem('ocr_sidebar_width', finalWidth.toString());
-        } catch {}
-      }
-    };
-
-    const onPointerCancel = (ev: PointerEvent) => {
-      cleanup();
-      if (!isPointerDownRef.current) return;
-      isPointerDownRef.current = false;
-      ev.stopPropagation();
-
-      document.body.classList.remove('resizing-sidebar');
-      setIsDragging(false);
-      setDragWidth(null);
-      setCollapsePending(false);
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerCancel);
-  };
-
-  const handleDoubleClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    handleToggleCollapse();
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handleToggleCollapse();
-    }
-  };
-
-  const handleAddHistory = (item: OcrItemHistory) => {
-    const newItem: HistoryItem = {
-      id: Math.random().toString(),
-      timestamp: new Date().toLocaleString(),
-      type: item.type,
-      source_text: item.source_text,
-      translated_text: item.translated_text,
-      provider: item.provider,
-      source_lang: item.source_lang,
-      target_lang: item.target_lang,
-    };
-
-    setHistory((prev) => {
-      const updated = [newItem, ...prev].slice(0, 500); // keep max 500 items
-      localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      return updated;
-    });
-
-    showToast(t('history.addedToHistory'), 'success');
-  };
 
   const handleClearHistory = () => {
     setHistory([]);
@@ -758,170 +579,235 @@ export function App() {
     handleSelectTab('ocr');
   };
 
-  const isEffectiveCollapsed = isDragging
-    ? (dragWidth !== null ? dragWidth < 110 : isSidebarCollapsed)
-    : isSidebarCollapsed;
+  const getTabLabel = useCallback(
+    (tab: AppTab): string => {
+      switch (tab) {
+        case 'ocr':
+          return t('nav.ocr');
+        case 'subtitles':
+          return t('nav.subtitles');
+        case 'chat':
+          return t('nav.chat');
+        case 'benchmarks':
+          return t('nav.benchmarks');
+        case 'history':
+          return t('nav.history');
+        case 'settings':
+          return t('nav.settings');
+      }
+    },
+    [t]
+  );
 
-  return (
-    <div className="app-container" data-theme={theme}>
-      <GlobalTooltip />
+  const getTabIcon = useCallback((tab: AppTab, size = 15) => {
+    switch (tab) {
+      case 'ocr':
+        return <Camera size={size} />;
+      case 'subtitles':
+        return <Subtitles size={size} />;
+      case 'chat':
+        return <Bot size={size} />;
+      case 'benchmarks':
+        return <BarChart3 size={size} />;
+      case 'history':
+        return <HistoryIcon size={size} />;
+      case 'settings':
+        return <SettingsIcon size={size} />;
+    }
+  }, []);
 
-      {/* Top Navigation & Window Titlebar (Full Width) */}
-      <TopNavigation
-        currentLocation={currentLocation}
-        canGoBack={canGoBack}
-        canGoForward={canGoForward}
-        onGoBack={handleGoBack}
-        onGoForward={handleGoForward}
-        onJumpToHistoryIndex={handleJumpToHistoryIndex}
-        onSelectTab={handleSelectTab}
-        onNavigateSettingsRoot={() =>
-          handleNavigateSettings({ settingsTab: DEFAULT_SETTINGS_TAB })
-        }
-        onNavigateSettingsPluginsList={() =>
+  const getSettingsTabIcon = useCallback((tab: SettingsTabId, size = 14) => {
+    switch (tab) {
+      case 'general':
+        return <SettingsIcon size={size} />;
+      case 'appearance':
+        return <Sun size={size} />;
+      case 'hotkeys':
+        return <Keyboard size={size} />;
+      case 'ocr':
+        return <Camera size={size} />;
+      case 'translation':
+        return <Languages size={size} />;
+      case 'llm':
+        return <Bot size={size} />;
+      case 'speech':
+        return <Mic size={size} />;
+      case 'tts':
+        return <Volume2 size={size} />;
+      case 'subtitles':
+        return <Subtitles size={size} />;
+      case 'plugins':
+        return <Cpu size={size} />;
+      case 'diagnostics':
+        return <Activity size={size} />;
+    }
+  }, []);
+
+  const getLocationIcon = useCallback(
+    (loc: NavLocation, size = 14) => {
+      if (loc.tab !== 'settings') {
+        return getTabIcon(loc.tab, size);
+      }
+      const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
+      if (sTab === 'plugins' && loc.pluginSubTab === 'marketplace') {
+        return <ShoppingBag size={size} />;
+      }
+      return getSettingsTabIcon(sTab, size);
+    },
+    [getSettingsTabIcon, getTabIcon]
+  );
+
+  const formatLocationLabel = useCallback(
+    (loc: NavLocation): string => {
+      if (loc.tab !== 'settings') {
+        return getTabLabel(loc.tab);
+      }
+      const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
+      const base = `${t('nav.settings')} › ${t(`nav.settingsTabs.${sTab}`)}`;
+      if (sTab !== 'plugins') {
+        return base;
+      }
+      if (loc.pluginSubTab === 'marketplace') {
+        return `${base} › ${t('plugin.tabMarketplace')}`;
+      }
+      if (loc.selectedPluginName || loc.selectedPluginKey) {
+        return `${base} › ${loc.selectedPluginName || loc.selectedPluginKey}`;
+      }
+      return base;
+    },
+    [getTabLabel, t]
+  );
+
+  const topBreadcrumbs = useMemo<TopNavigationBreadcrumb[]>(() => {
+    if (activeTab !== 'settings') {
+      return [{ label: getTabLabel(activeTab) }];
+    }
+
+    const activeSettingsTab = currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB;
+    const crumbs: TopNavigationBreadcrumb[] = [
+      {
+        label: getTabLabel('settings'),
+        onClick: () => handleNavigateSettings({ settingsTab: DEFAULT_SETTINGS_TAB }),
+      },
+    ];
+
+    if (
+      activeSettingsTab === 'plugins' &&
+      (currentLocation.pluginSubTab === 'marketplace' || currentLocation.selectedPluginKey)
+    ) {
+      crumbs.push({
+        label: t('nav.settingsTabs.plugins'),
+        icon: getSettingsTabIcon('plugins', 13),
+        onClick: () =>
           handleNavigateSettings({
             settingsTab: 'plugins',
             pluginSubTab: 'installed',
             selectedPluginKey: null,
             selectedPluginName: null,
-          })
-        }
-        backEntries={backEntries}
-        forwardEntries={forwardEntries}
-      />
+          }),
+      });
+      crumbs.push({
+        label:
+          currentLocation.pluginSubTab === 'marketplace'
+            ? t('plugin.tabMarketplace')
+            : currentLocation.selectedPluginName || currentLocation.selectedPluginKey || '',
+      });
+    } else {
+      crumbs.push({
+        label: t(`nav.settingsTabs.${activeSettingsTab}`),
+        icon: getSettingsTabIcon(activeSettingsTab, 13),
+      });
+    }
 
-      {/* Main App Body */}
-      <div className="app-body">
-        {/* Sidebar Navigation */}
-        <aside
-        ref={sidebarRef}
-        className={`app-sidebar ${isEffectiveCollapsed ? 'collapsed' : ''} ${isDragging ? 'is-resizing' : ''}`}
-        aria-label="Sidebar Navigation"
-        style={
-          dragWidth !== null
-            ? {
-                width: `${dragWidth}px`,
-                minWidth: `${dragWidth}px`,
-                maxWidth: `${dragWidth}px`,
-                transition: 'none',
-              }
-            : isSidebarCollapsed
-            ? undefined
-            : customSidebarWidth !== null
-            ? {
-                width: `${customSidebarWidth}px`,
-                minWidth: `${customSidebarWidth}px`,
-                maxWidth: `${customSidebarWidth}px`,
-              }
-            : undefined
-        }
-      >
-        {/* Sidebar Header */}
-        <div className="sidebar-header">
-          <div
-            className="sidebar-brand"
-            onClick={() => (isEffectiveCollapsed ? handleToggleCollapse() : handleSelectTab('ocr'))}
-            title={isEffectiveCollapsed ? t('nav.expandSidebar') : t('nav.brandSubtitle')}
-          >
-            <div className="sidebar-logo">
-              <AppLogo className="sidebar-logo-img" size={22} />
-              {isEffectiveCollapsed && <PanelLeftOpen className="sidebar-logo-hover-icon" size={18} />}
-            </div>
-            <div className="sidebar-brand-text">
-              <span className="sidebar-subtitle">{t('nav.brandSubtitle')}</span>
-            </div>
-          </div>
+    return crumbs;
+  }, [
+    activeTab,
+    currentLocation.pluginSubTab,
+    currentLocation.selectedPluginKey,
+    currentLocation.selectedPluginName,
+    currentLocation.settingsTab,
+    getSettingsTabIcon,
+    getTabLabel,
+    handleNavigateSettings,
+    t,
+  ]);
 
-          <button
-            type="button"
-            className="sidebar-toggle-btn"
-            onClick={handleToggleCollapse}
-            title={t('nav.collapseSidebar')}
-            aria-label={t('nav.collapseSidebar')}
-          >
-            <ChevronsLeft size={14} />
-          </button>
-        </div>
+  const backEntries = useMemo<TopNavigationHistoryEntry[]>(
+    () =>
+      backEntriesRaw.map((item) => ({
+        index: item.index,
+        label: formatLocationLabel(item.location),
+        icon: getLocationIcon(item.location, 14),
+      })),
+    [backEntriesRaw, formatLocationLabel, getLocationIcon]
+  );
 
-        {/* Navigation List */}
-        <nav className="sidebar-nav">
-          <div className="sidebar-nav-list">
-            <button
-              type="button"
-              className={`sidebar-nav-item ${activeTab === 'ocr' ? 'active' : ''}`}
-              onClick={() => handleSelectTab('ocr')}
-              title={isEffectiveCollapsed ? t('nav.ocr') : undefined}
-            >
-              <span className="nav-item-icon">
-                <Camera size={18} />
-              </span>
-              <span className="nav-item-label">{t('nav.ocr')}</span>
-            </button>
+  const forwardEntries = useMemo<TopNavigationHistoryEntry[]>(
+    () =>
+      forwardEntriesRaw.map((item) => ({
+        index: item.index,
+        label: formatLocationLabel(item.location),
+        icon: getLocationIcon(item.location, 14),
+      })),
+    [formatLocationLabel, forwardEntriesRaw, getLocationIcon]
+  );
 
-            <button
-              type="button"
-              className={`sidebar-nav-item ${activeTab === 'subtitles' ? 'active' : ''}`}
-              onClick={() => handleSelectTab('subtitles')}
-              title={isEffectiveCollapsed ? t('nav.subtitles') : undefined}
-            >
-              <span className="nav-item-icon">
-                <Subtitles size={18} />
-              </span>
-              <span className="nav-item-label">{t('nav.subtitles')}</span>
-            </button>
+  const sidebarNavItems = useMemo<SidebarNavItem<AppTab>[]>(
+    () => [
+      { id: 'ocr', label: t('nav.ocr'), icon: <Camera size={18} /> },
+      { id: 'subtitles', label: t('nav.subtitles'), icon: <Subtitles size={18} /> },
+      { id: 'chat', label: t('nav.chat'), icon: <Bot size={18} /> },
+      {
+        id: 'benchmarks',
+        label: t('nav.benchmarks'),
+        icon: <BarChart3 size={18} />,
+        testId: 'sidebar-nav-benchmarks',
+      },
+      {
+        id: 'history',
+        label: t('nav.history'),
+        icon: <HistoryIcon size={18} />,
+        badge: history.length > 0 ? history.length : null,
+      },
+    ],
+    [history.length, t]
+  );
 
-            <button
-              type="button"
-              className={`sidebar-nav-item ${activeTab === 'chat' ? 'active' : ''}`}
-              onClick={() => handleSelectTab('chat')}
-              title={isEffectiveCollapsed ? t('nav.chat') : undefined}
-            >
-              <span className="nav-item-icon">
-                <Bot size={18} />
-              </span>
-              <span className="nav-item-label">{t('nav.chat')}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="sidebar-nav-benchmarks"
-              className={`sidebar-nav-item ${activeTab === 'benchmarks' ? 'active' : ''}`}
-              onClick={() => handleSelectTab('benchmarks')}
-              title={isEffectiveCollapsed ? t('nav.benchmarks') : undefined}
-            >
-              <span className="nav-item-icon">
-                <BarChart3 size={18} />
-              </span>
-              <span className="nav-item-label">{t('nav.benchmarks')}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`sidebar-nav-item ${activeTab === 'history' ? 'active' : ''}`}
-              onClick={() => handleSelectTab('history')}
-              title={isEffectiveCollapsed ? `${t('nav.history')} (${history.length})` : undefined}
-            >
-              <span className="nav-item-icon">
-                <HistoryIcon size={18} />
-              </span>
-              <span className="nav-item-label">{t('nav.history')}</span>
-              {history.length > 0 && (
-                <span className={`nav-item-badge ${isEffectiveCollapsed ? 'badge-dot' : ''}`}>
-                  {!isEffectiveCollapsed ? history.length : ''}
-                </span>
-              )}
-            </button>
-          </div>
-        </nav>
-
-        {/* Sidebar Footer with Language Switcher, Theme Switcher, and Settings */}
-        <div className="sidebar-footer">
-          {/* Quick Language Toggle */}
+  return (
+    <AppShell<AppTab>
+      theme={theme}
+      brandLogo={<AppLogo className="sidebar-logo-img" size={22} />}
+      brandSubtitle={t('nav.brandSubtitle')}
+      onBrandClick={() => handleSelectTab('ocr')}
+      sidebarStoragePrefix="ocr_"
+      navItems={sidebarNavItems}
+      activeNavId={activeTab}
+      onSelectNav={handleSelectTab}
+      topBar={
+        <TopNavigation
+          brandTitle={t('nav.brandTitle')}
+          brandSubtitle={t('nav.brandSubtitle')}
+          onBrandClick={() => handleSelectTab('ocr')}
+          activeIcon={getTabIcon(activeTab, 15)}
+          breadcrumbs={topBreadcrumbs}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onGoBack={handleGoBack}
+          onGoForward={handleGoForward}
+          onJumpToHistoryIndex={handleJumpToHistoryIndex}
+          backEntries={backEntries}
+          forwardEntries={forwardEntries}
+        />
+      }
+      footerSlot={(isEffectiveCollapsed) => (
+        <>
           <button
             type="button"
             className="sidebar-nav-item lang-item"
             onClick={handleCycleLanguage}
-            title={`${currentMeta.nativeName} (${currentMeta.name}) - ${t('nav.switchLanguage', { defaultValue: 'Switch language' })}`}
+            title={`${currentMeta.nativeName} (${currentMeta.name}) - ${t('nav.switchLanguage', {
+              defaultValue: 'Switch language',
+            })}`}
             aria-label={t('nav.switchLanguage', { defaultValue: 'Switch language' })}
           >
             <span className="nav-item-icon nav-item-flag">
@@ -937,7 +823,13 @@ export function App() {
             type="button"
             className="sidebar-nav-item"
             onClick={handleToggleTheme}
-            title={isEffectiveCollapsed ? t('nav.switchTheme', { mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode') }) : undefined}
+            title={
+              isEffectiveCollapsed
+                ? t('nav.switchTheme', {
+                    mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode'),
+                  })
+                : undefined
+            }
           >
             <span className="nav-item-icon">
               {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
@@ -947,7 +839,6 @@ export function App() {
             </span>
           </button>
 
-          {/* Logs & Diagnostics Toggle */}
           <button
             type="button"
             className="sidebar-nav-item"
@@ -970,7 +861,7 @@ export function App() {
               </span>
             </span>
             <div className="nav-item-label flex items-center justify-between flex-1 pr-2 min-w-0">
-              <span className="truncate">Dziennik</span>
+              <span className="truncate">{t('nav.logs', { defaultValue: 'Dziennik' })}</span>
               {errorCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30 shrink-0">
                   {errorCount}
@@ -990,180 +881,128 @@ export function App() {
             </span>
             <span className="nav-item-label">{t('nav.settings')}</span>
           </button>
-        </div>
-
-        {/* Draggable Edge Handle (Exact Agent Monitor QoL) */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={isSidebarCollapsed ? 'Przeciągnij lub kliknij, aby rozwinąć' : 'Przeciągnij lub kliknij, aby zwinąć'}
-          tabIndex={0}
-          className={`sidebar-resize-handle ${isDragging ? 'is-dragging' : ''} ${isHandleHovered ? 'is-hovered' : ''}`}
-          onPointerDown={handlePointerDown}
-          onDoubleClick={handleDoubleClick}
-          onKeyDown={handleKeyDown}
-          onMouseEnter={() => setIsHandleHovered(true)}
-          onMouseLeave={() => setIsHandleHovered(false)}
-          title={isSidebarCollapsed ? 'Przeciągnij lub kliknij, aby rozwinąć' : 'Przeciągnij lub kliknij dwukrotnie, aby zwinąć'}
-        >
-          <div className="sidebar-resize-handle-bar" />
-          {isDragging && (
-            <div className={`sidebar-resize-indicator ${collapsePending ? 'pending' : ''}`}>
-              {isSidebarCollapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {/* Main Viewport */}
-      <div className="main-viewport">
-        {/* View Component Content */}
-        <main className="flex-1 overflow-hidden flex flex-col relative">
-          <AppErrorBoundary variant="embedded" resetKey={activeTab}>
-            <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-              {activeTab === 'ocr' && (
-                <OcrView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  onAddHistory={handleAddHistory}
-                  onStatusChange={setOcrStatus}
-                  initialOcrText={ocrPreloadedText}
-                  onClearInitialOcrText={() => setOcrPreloadedText(null)}
-                  onShowToast={showToast}
-                  onOpenLogViewer={() => {
-                    setIsLogViewerOpen(true);
-                    setLogViewerFilter('all');
-                  }}
-                />
-              )}
-
-              {activeTab === 'subtitles' && (
-                <SubtitleView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                />
-              )}
-
-              {activeTab === 'chat' && (
-                <ChatView settings={settings} />
-              )}
-
-              {activeTab === 'benchmarks' && (
-                <BenchmarkView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  onShowToast={showToast}
-                  onNavigateSettings={() => handleSelectTab('settings')}
-                />
-              )}
-
-              {activeTab === 'history' && (
-                <HistoryView
-                  history={history}
-                  onClearHistory={handleClearHistory}
-                  onDeleteItem={handleDeleteHistoryItem}
-                  onDeleteBatchItems={handleDeleteBatchHistoryItems}
-                  onSelectForOcr={handleSelectForOcr}
-                  onToggleFavorite={handleToggleFavorite}
-                  onRestoreItem={handleRestoreHistoryItem}
-                  onRestoreBatchItems={handleRestoreBatchHistoryItems}
-                  onAddToBenchmark={async (item) => {
-                    const {
-                      buildCustomSceneFromHistoryItem,
-                      saveUserCustomScene,
-                      exportAllMeasuredBenchmarksJson,
-                    } = await import('./services/benchmarkEngine');
-                    const scene = buildCustomSceneFromHistoryItem(item);
-                    saveUserCustomScene(scene);
-                    if (settings) {
-                      const nextConfigs = {
-                        ...(settings.plugin_configs || {}),
-                        visiglot_measured_benchmarks: {
-                          json: exportAllMeasuredBenchmarksJson(),
-                        },
-                      };
-                      handleUpdateSettings({
-                        ...settings,
-                        plugin_configs: nextConfigs,
-                      });
-                    }
-                    showToast(t('history.addedToBenchmark'), 'success');
-                  }}
-                />
-              )}
-
-              {activeTab === 'settings' && (
-                <SettingsView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
-                  pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
-                  selectedPluginKey={currentLocation.selectedPluginKey ?? null}
-                  onNavigate={handleNavigateSettings}
-                  onOpenLogViewer={() => {
-                    setIsLogViewerOpen(true);
-                    setLogViewerFilter('all');
-                  }}
-                />
-              )}
-            </Suspense>
-          </AppErrorBoundary>
-        </main>
-      </div>
-      </div>
-
-      {/* Interactive Floating Toast Notification */}
-      {toast && (
-        <div className={`floating-toast ${toast.type}`}>
-          {toast.type === 'error' ? (
-            <AlertCircle size={16} className="text-red-400 shrink-0" />
-          ) : (
-            <Sparkles size={15} className="shrink-0" />
-          )}
-          <span className="select-text break-all flex-1">{toast.message}</span>
-          {toast.type === 'error' && (
-            <div className="flex items-center gap-1.5 ml-2 shrink-0">
-              <CopyButton
-                text={toast.message}
-                size={11}
-                label="Kopiuj błąd"
-                copiedLabel="Skopiowano!"
-                title="Kopiuj treść błędu do schowka"
-                className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-950/60 hover:bg-red-900/80 border border-red-500/40 text-red-200 flex items-center gap-1 transition-colors cursor-pointer"
-              />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsLogViewerOpen(true);
-                  setLogViewerFilter('error');
-                }}
-                className="px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--bg)] hover:bg-[var(--card-bg)] border border-[var(--border)] text-[var(--fg)] flex items-center gap-1 transition-colors"
-                title="Otwórz dziennik zdarzeń i zobacz szczegóły błędu"
-              >
-                <ScrollText size={11} />
-                <span>Logi</span>
-              </button>
-            </div>
-          )}
+        </>
+      )}
+      toast={toast}
+      onDismissToast={() => setToast(null)}
+      toastExtraActions={(currentToast) =>
+        currentToast.type === 'error' ? (
           <button
             type="button"
-            onClick={() => setToast(null)}
-            className="p-0.5 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors ml-1"
-            title="Zamknij powiadomienie"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsLogViewerOpen(true);
+              setLogViewerFilter('error');
+            }}
+            className="px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--bg)] hover:bg-[var(--card-bg)] border border-[var(--border)] text-[var(--fg)] flex items-center gap-1 transition-colors"
+            title="Otwórz dziennik zdarzeń i zobacz szczegóły błędu"
           >
-            <X size={14} />
+            <ScrollText size={11} />
+            <span>{t('nav.logs', { defaultValue: 'Logi' })}</span>
           </button>
-        </div>
-      )}
+        ) : null
+      }
+      modalsSlot={
+        <LogViewerModal
+          isOpen={isLogViewerOpen}
+          onClose={() => setIsLogViewerOpen(false)}
+          initialFilter={logViewerFilter}
+          exportFilePrefix="visiglot"
+          onLoadDiagnostics={() => api.getSystemDiagnostics()}
+          onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
+          onOpenLogsFolder={async () => {
+            await api.openLogsFolder();
+          }}
+        />
+      }
+    >
+      <main className="flex-1 overflow-hidden flex flex-col relative">
+        <AppErrorBoundary variant="embedded" resetKey={activeTab} appTitle={t('nav.brandTitle')}>
+          <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
+            {activeTab === 'ocr' && (
+              <OcrView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onAddHistory={handleAddHistory}
+                onStatusChange={setOcrStatus}
+                initialOcrText={ocrPreloadedText}
+                onClearInitialOcrText={() => setOcrPreloadedText(null)}
+                onShowToast={showToast}
+                onOpenLogViewer={() => {
+                  setIsLogViewerOpen(true);
+                  setLogViewerFilter('all');
+                }}
+              />
+            )}
 
-      {/* Log Viewer & Diagnostics Modal */}
-      <LogViewerModal
-        isOpen={isLogViewerOpen}
-        onClose={() => setIsLogViewerOpen(false)}
-        initialFilter={logViewerFilter}
-      />
-    </div>
+            {activeTab === 'subtitles' && (
+              <SubtitleView settings={settings} onUpdateSettings={handleUpdateSettings} />
+            )}
+
+            {activeTab === 'chat' && <ChatView settings={settings} />}
+
+            {activeTab === 'benchmarks' && (
+              <BenchmarkView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onShowToast={showToast}
+                onNavigateSettings={() => handleSelectTab('settings')}
+              />
+            )}
+
+            {activeTab === 'history' && (
+              <HistoryView
+                history={history}
+                onClearHistory={handleClearHistory}
+                onDeleteItem={handleDeleteHistoryItem}
+                onDeleteBatchItems={handleDeleteBatchHistoryItems}
+                onSelectForOcr={handleSelectForOcr}
+                onToggleFavorite={handleToggleFavorite}
+                onRestoreItem={handleRestoreHistoryItem}
+                onRestoreBatchItems={handleRestoreBatchHistoryItems}
+                onAddToBenchmark={async (item) => {
+                  const {
+                    buildCustomSceneFromHistoryItem,
+                    saveUserCustomScene,
+                    exportAllMeasuredBenchmarksJson,
+                  } = await import('./services/benchmarkEngine');
+                  const scene = buildCustomSceneFromHistoryItem(item);
+                  saveUserCustomScene(scene);
+                  if (settings) {
+                    const nextConfigs = {
+                      ...(settings.plugin_configs || {}),
+                      visiglot_measured_benchmarks: {
+                        json: exportAllMeasuredBenchmarksJson(),
+                      },
+                    };
+                    handleUpdateSettings({
+                      ...settings,
+                      plugin_configs: nextConfigs,
+                    });
+                  }
+                  showToast(t('history.addedToBenchmark'), 'success');
+                }}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
+                pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
+                selectedPluginKey={currentLocation.selectedPluginKey ?? null}
+                onNavigate={handleNavigateSettings}
+                onOpenLogViewer={() => {
+                  setIsLogViewerOpen(true);
+                  setLogViewerFilter('all');
+                }}
+              />
+            )}
+          </Suspense>
+        </AppErrorBoundary>
+      </main>
+    </AppShell>
   );
 }
 

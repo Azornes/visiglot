@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Code2, Languages, Camera, AlertCircle, Check } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../utils/soundEffects';
+import { soundEffects } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 
 export interface ScaffoldPluginModalProps {

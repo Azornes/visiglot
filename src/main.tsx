@@ -3,8 +3,7 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './i18n'
-import { lazyWithRetry } from './utils/lazyWithRetry'
-import { AppErrorBoundary } from './components/common/AppErrorBoundary'
+import { AppErrorBoundary, lazyWithRetry } from './shared-ui'
 
 const logStage = (stage: string, detail?: string) => {
   if (typeof window !== 'undefined' && (window as unknown as { __logStage?: (s: string, d?: string) => void }).__logStage) {
@@ -46,7 +45,7 @@ export function RootRouter() {
 
   if (windowParam === 'quick-popup') {
     return (
-      <AppErrorBoundary variant="silent">
+      <AppErrorBoundary variant="silent" appTitle="Visiglot">
         <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
           <QuickPopupWindow />
         </Suspense>
@@ -55,7 +54,7 @@ export function RootRouter() {
   }
   if (windowParam === 'game-hud') {
     return (
-      <AppErrorBoundary variant="silent">
+      <AppErrorBoundary variant="silent" appTitle="Visiglot">
         <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
           <GameHudWindow />
         </Suspense>
@@ -63,7 +62,7 @@ export function RootRouter() {
     );
   }
   return (
-    <AppErrorBoundary variant="fullscreen">
+    <AppErrorBoundary variant="fullscreen" appTitle="Visiglot">
       <Suspense fallback={<div className="w-full h-screen bg-[var(--bg,#191918)]" />}>
         <App />
       </Suspense>

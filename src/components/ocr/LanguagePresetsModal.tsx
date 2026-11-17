@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Sparkles, Plus, Trash2, RotateCcw, Check, ArrowRight } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import {
   type LanguagePreset,
   DEFAULT_LANGUAGE_PRESETS,

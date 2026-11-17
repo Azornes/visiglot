@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAndClampPixelValue } from './pixelInput.ts';
+import { parseAndClampPixelValue } from '../shared-ui/utils/pixelInput.ts';
 
 test('parseAndClampPixelValue returns valid value within range', () => {
   assert.equal(parseAndClampPixelValue('12', 10, 24, 14), 12);

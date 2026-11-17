@@ -1,23 +1,7 @@
-import type { HistoryItem } from '../types';
+import type { HistoryItem } from '../types/index.ts';
+import { downloadTextFile } from '../shared-ui/utils/download.ts';
 
-/**
- * Triggers a client-side file download for a text/data string via DOM Blob and temporary anchor element.
- */
-export function downloadTextFile(
-  content: string,
-  filename: string,
-  mimeType: string = 'text/plain;charset=utf-8'
-): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
+export { downloadTextFile };
 
 /**
  * Formats a list of HistoryItem records into standard Visiglot text export format.

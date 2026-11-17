@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Send, Bot, User, Trash2, Sparkles, MessageSquare } from 'lucide-react';
 import type { AppSettings, ChatMessage } from '../../types';
 import { api } from '../../api/tauri';
-import { CopyButton } from '../common/CopyButton';
+import { CopyButton } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 
 interface ChatViewProps {

@@ -12,7 +12,7 @@ import {
   type AudioInputDevice,
   type EdgeModelStatus,
 } from '../../../utils/audioRecorder';
-import { soundEffects } from '../../../utils/soundEffects';
+import { soundEffects } from '../../../shared-ui';
 
 export interface MiddleCardVoiceProps {
   settings: AppSettings;

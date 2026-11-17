@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import {
-  Save,
   Camera,
   Languages,
   Subtitles,
@@ -68,7 +67,7 @@ import {
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
-import { HotkeyRecorder } from '../common/HotkeyRecorder';
+import { HotkeyRecorder } from '../../shared-ui';
 import {
   buildTranslationSelectGroups,
   buildSpeechSelectGroups,
@@ -82,11 +81,23 @@ import {
   type PluginExecutionMethod,
 } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
-import { getLocaleFlagIcon } from '../FlagIcons';
-import { soundEffects } from '../../utils/soundEffects';
-import { HelpTip } from '../common/HelpTip';
+import {
+  SettingRow,
+  SettingSection,
+  SettingsLayout,
+  getLocaleFlagIcon,
+  soundEffects,
+  PathInput,
+  LogViewerModal,
+  ThemePickerDropdown,
+  FontPickerDropdown,
+  FontStylePickerDropdown,
+  ColorPresetDropdown,
+  PixelNumberInput,
+  type FontStyleOption,
+  type SettingsNavGroup,
+} from '../../shared-ui';
 import { ActiveEngineConfigCard, EngineStatusBanner, type ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard';
-import { PathInput } from '../common/PathInput';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
   getPluginDescriptor,
@@ -97,7 +108,6 @@ import {
   resetPluginConfig,
   resolvePluginModelId,
 } from '../../utils/pluginSchemas';
-import { LogViewerModal } from '../common/LogViewerModal';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
 import { OcrTestSection, TranslationTestSection, SubtitlesTestSection } from './EngineTestSections';
 import { MarketplaceView } from './MarketplaceView';
@@ -114,10 +124,6 @@ import {
   extractLlmProfile,
   type SettingsSectionKey,
 } from '../../utils/settings';
-import { ThemePickerDropdown } from './ThemePickerDropdown';
-import { FontPickerDropdown, FontStylePickerDropdown, type FontStyleOption } from './FontPickerDropdown';
-import { ColorPresetDropdown } from './ColorPresetDropdown';
-import { PixelNumberInput } from './PixelNumberInput';
 import type { SystemFontFamily } from '../../types';
 import {
   THEME_PRESETS,
@@ -188,81 +194,6 @@ interface SettingsViewProps {
 }
 
 
-
-/* ==========================================================================
-   ChatGPT-Style Setting Row & Section Components
-   ========================================================================== */
-
-interface SettingRowProps {
-  label: React.ReactNode;
-  description?: React.ReactNode;
-  control: React.ReactNode;
-  badge?: React.ReactNode;
-  tooltipText?: string;
-}
-
-const SettingRow = ({
-  label,
-  description,
-  control,
-  badge,
-  tooltipText,
-}: SettingRowProps) => (
-  <div className={`chatgpt-setting-row ${!description ? 'is-compact' : ''}`}>
-    <div className="flex-1 min-w-0 pr-4">
-      <div className="text-[13.5px] font-medium text-[var(--fg-heading)] flex items-center gap-2">
-        <span>{label}</span>
-        {badge}
-        {tooltipText && <HelpTip text={tooltipText} side="bottom" align="left" />}
-      </div>
-      {description && (
-        <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed">
-          {description}
-        </div>
-      )}
-    </div>
-    <div className="shrink-0 flex items-center gap-2">
-      {control}
-    </div>
-  </div>
-);
-
-interface SettingSectionProps {
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-  action?: React.ReactNode;
-  noCard?: boolean;
-}
-
-const SettingSection = ({
-  title,
-  description,
-  children,
-  action,
-  noCard = false,
-}: SettingSectionProps) => (
-  <div className="space-y-2 pt-1">
-    <div className="flex items-center justify-between px-0.5">
-      <h3 className="text-xs font-semibold text-[var(--fg-dim)] uppercase tracking-wider">
-        {title}
-      </h3>
-      {action}
-    </div>
-    {description && (
-      <p className="text-xs text-[var(--fg-dim)] mb-1 px-0.5 leading-relaxed">
-        {description}
-      </p>
-    )}
-    {noCard ? (
-      children
-    ) : (
-      <div className="chatgpt-card">
-        {children}
-      </div>
-    )}
-  </div>
-);
 
 /* ==========================================================================
    Main SettingsView Component
@@ -341,7 +272,6 @@ export const SettingsView = ({
     },
     [activeTab, onNavigate]
   );
-  const [searchQuery, setSearchQuery] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const [currentPreset, setCurrentPreset] = useState<ThemePresetId>(() => {
@@ -516,79 +446,6 @@ export const SettingsView = ({
       }));
     }
   }, [settings.ui, currentPreset]);
-
-  // Persistent Settings Sidebar Width with clamp and localStorage
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('visiglot_settings_sidebar_width');
-      if (saved) {
-        const parsed = parseInt(saved, 10);
-        if (!isNaN(parsed) && parsed >= 230 && parsed <= 450) {
-          return parsed;
-        }
-      }
-    } catch {}
-    return 280;
-  });
-
-  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
-  const [isResizerHovered, setIsResizerHovered] = useState(false);
-  const resizeStartXRef = useRef(0);
-  const resizeStartWidthRef = useRef(280);
-
-  const handleResizerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsResizingSidebar(true);
-    resizeStartXRef.current = e.clientX;
-    resizeStartWidthRef.current = sidebarWidth;
-    document.body.classList.add('resizing-sidebar');
-  };
-
-  const handleResizerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setSidebarWidth((w) => Math.max(230, w - 10));
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setSidebarWidth((w) => Math.min(450, w + 10));
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      setSidebarWidth(280);
-    }
-  };
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('visiglot_settings_sidebar_width', String(sidebarWidth));
-    } catch {}
-  }, [sidebarWidth]);
-
-  useEffect(() => {
-    if (!isResizingSidebar) return;
-
-    const isRtl = document.documentElement.dir === 'rtl';
-
-    const handlePointerMove = (e: PointerEvent) => {
-      const rawDeltaX = e.clientX - resizeStartXRef.current;
-      const deltaX = isRtl ? -rawDeltaX : rawDeltaX;
-      const newWidth = Math.max(230, Math.min(450, resizeStartWidthRef.current + deltaX));
-      setSidebarWidth(newWidth);
-    };
-
-    const handlePointerUp = () => {
-      setIsResizingSidebar(false);
-      document.body.classList.remove('resizing-sidebar');
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [isResizingSidebar]);
 
   const [themeFeedback, setThemeFeedback] = useState<{
     type: 'copy' | 'export' | 'copy-light' | 'copy-dark' | 'export-light' | 'export-dark';
@@ -3620,7 +3477,7 @@ export const SettingsView = ({
      Navigation Categories Definition (ChatGPT-Style Grouped Navigation)
      ========================================================================== */
 
-  const navGroups = useMemo(
+  const navGroups = useMemo<SettingsNavGroup<SettingsTabId>[]>(
     () => [
       {
         group: 'Osobiste',
@@ -3728,172 +3585,30 @@ export const SettingsView = ({
     ]
   );
 
-  const filteredNavGroups = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return navGroups;
-    return navGroups
-      .map((group) => ({
-        ...group,
-        items: group.items.filter(
-          (item) =>
-            item.label.toLowerCase().includes(q) ||
-            group.group.toLowerCase().includes(q) ||
-            item.keywords.some((k) => k.includes(q))
-        ),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [navGroups, searchQuery]);
-
   const uiScale = Math.max(1, (formData.ui.ui_font_size ?? 14) / 14);
-  const effectiveSidebarWidth = Math.round(sidebarWidth * uiScale);
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
-      {/* ====================================================================
-          LEFT SIDEBAR: ChatGPT-Style Settings Navigation
-          ==================================================================== */}
-      <div
-        className="chatgpt-settings-sidebar"
-        style={{
-          width: `${effectiveSidebarWidth}px`,
-          minWidth: `${effectiveSidebarWidth}px`,
-          maxWidth: `${effectiveSidebarWidth}px`,
-        }}
+    <>
+      <SettingsLayout<SettingsTabId>
+        title="Ustawienia"
+        navGroups={navGroups}
+        activeTab={activeTab}
+        onSelectTab={(tabId) =>
+          navigateSettingsView({
+            settingsTab: tabId,
+            pluginSubTab: 'installed',
+            selectedPluginKey: null,
+            selectedPluginName: null,
+          })
+        }
+        hasUnsavedChanges={hasUnsavedChanges}
+        savedSuccess={savedSuccess}
+        onSave={handleSave}
+        onReset={handleReset}
+        saveLabel={t('settings.saveSettings')}
+        uiScale={uiScale}
+        storageKey="visiglot_settings_sidebar_width"
       >
-        {/* Top Header */}
-        <div className="p-3.5 pb-2 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-base font-bold text-[var(--fg-heading)] tracking-tight">
-              Ustawienia
-            </h2>
-            {hasUnsavedChanges && (
-              <span className="text-xs font-medium text-[var(--accent)] flex items-center gap-1 animate-pulse">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-                Niezapisane
-              </span>
-            )}
-            {savedSuccess && (
-              <span className="text-xs font-medium text-[var(--c-new)] flex items-center gap-1">
-                <Check size={12} />
-                Zapisano
-              </span>
-            )}
-          </div>
-
-          {/* Search Box */}
-          <div className="relative">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Wyszukaj..."
-              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-lg text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
-            />
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
-                title="Wyczyść wyszukiwanie"
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Navigation Categories */}
-        <div className="flex-1 overflow-y-auto px-2 py-1 space-y-3.5 select-none">
-          {filteredNavGroups.map((group) => (
-            <div key={group.group} className="space-y-0.5">
-              <div className="text-xs font-semibold text-[var(--fg-dim)]/70 uppercase tracking-wider px-2.5 py-1 select-none">
-                {group.group}
-              </div>
-              {group.items.map((item) => {
-                const IconComponent = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateSettingsView({ settingsTab: item.id as SettingsTabId, pluginSubTab: 'installed', selectedPluginKey: null, selectedPluginName: null })}
-                    className={`chatgpt-nav-item ${isActive ? 'active' : ''}`}
-                    title={item.label}
-                  >
-                    <IconComponent
-                      size={16}
-                      className={`shrink-0 ${isActive ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'}`}
-                    />
-                    <span className="flex-1 truncate text-left">{item.label}</span>
-                    {item.badge != null && item.badge !== '' && (
-                      <span
-                        className={`text-xs px-1.5 py-0.5 rounded font-mono font-medium shrink-0 max-w-[86px] truncate ${
-                          isActive
-                            ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                            : 'bg-[var(--border)]/40 text-[var(--fg-dim)]'
-                        }`}
-                        title={typeof item.badge === 'string' ? item.badge : undefined}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-
-        {/* Bottom Actions Bar */}
-        <div className="p-3 border-t border-[var(--border)] flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            {hasUnsavedChanges && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className="btn-secondary flex-1 py-1 text-xs flex items-center justify-center gap-1.5"
-                title="Cofnij niezapisane zmiany"
-              >
-                <RotateCcw size={12} />
-                <span>Cofnij</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSave}
-              className="btn-primary flex-1 py-1.5 text-xs flex items-center justify-center gap-1.5 shadow-xs"
-              title="Zapisz wszystkie ustawienia na dysku"
-            >
-              <Save size={13} />
-              <span>{t('settings.saveSettings')}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Resize Divider Handle */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Zmień szerokość panelu bocznego ustawień"
-          tabIndex={0}
-          className={`settings-sidebar-resize-handle ${isResizingSidebar ? 'is-dragging' : ''} ${isResizerHovered ? 'is-hovered' : ''}`}
-          onPointerDown={handleResizerPointerDown}
-          onDoubleClick={() => setSidebarWidth(280)}
-          onKeyDown={handleResizerKeyDown}
-          onMouseEnter={() => setIsResizerHovered(true)}
-          onMouseLeave={() => setIsResizerHovered(false)}
-          title="Przeciągnij, aby zmienić szerokość panelu. Kliknij dwukrotnie, aby zresetować (280px)."
-        >
-          <div className="settings-sidebar-resize-handle-bar" />
-        </div>
-      </div>
-
-      {/* ====================================================================
-          RIGHT CONTENT PANE: ChatGPT-Style Clean Setting Rows
-          ==================================================================== */}
-      <div className="flex-1 h-full overflow-y-auto px-8 py-7 bg-[var(--bg)]">
-        <div className="max-w-3xl mx-auto space-y-7">
           {/* TAB 1: General (Ogólne) */}
           {activeTab === 'general' && (
             <div className="space-y-6">
@@ -8649,8 +8364,7 @@ export const SettingsView = ({
               </SettingSection>
             </div>
           )}
-        </div>
-      </div>
+      </SettingsLayout>
 
       {/* Language Presets Modal */}
       <LanguagePresetsModal
@@ -8667,8 +8381,6 @@ export const SettingsView = ({
         }}
       />
 
-
-
       <ScaffoldPluginModal
         isOpen={showScaffoldModal}
         onClose={() => setShowScaffoldModal(false)}
@@ -8682,7 +8394,13 @@ export const SettingsView = ({
         isOpen={isPluginLogViewerOpen}
         onClose={() => setIsPluginLogViewerOpen(false)}
         initialSearchQuery={pluginLogsFilter}
+        exportFilePrefix="visiglot"
+        onLoadDiagnostics={() => api.getSystemDiagnostics()}
+        onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
+        onOpenLogsFolder={async () => {
+          await api.openLogsFolder();
+        }}
       />
-    </div>
+    </>
   );
 };
