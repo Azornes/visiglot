@@ -69,6 +69,17 @@ function loadMergedLocale(locale) {
 
 console.log('🌐 Starting i18n Translation Quality Verification (shared-ui + app merged)...');
 
+const sourceSharedJson = loadJson(path.join(sharedLocalesDir, `${SOURCE_LOCALE}.json`));
+const sourceAppJson = loadJson(path.join(appLocalesDir, `${SOURCE_LOCALE}.json`));
+const sourceSharedKeys = extractKeyPaths(sourceSharedJson);
+const sourceAppKeys = extractKeyPaths(sourceAppJson);
+const overlappingSourceKeys = Array.from(sourceAppKeys.keys()).filter((k) => sourceSharedKeys.has(k));
+if (overlappingSourceKeys.length > 0) {
+  console.warn(
+    `⚠️ App ${SOURCE_LOCALE}.json overrides ${overlappingSourceKeys.length} shared-ui key(s): ${overlappingSourceKeys.join(', ')}`
+  );
+}
+
 const sourceJson = loadMergedLocale(SOURCE_LOCALE);
 const sourceKeys = extractKeyPaths(sourceJson);
 
