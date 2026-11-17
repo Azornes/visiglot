@@ -80,12 +80,12 @@ import {
   getPluginExecutionMethod,
   type PluginExecutionMethod,
 } from '../../utils/engineCategories';
-import { useTranslation, changeLanguage, SUPPORTED_LOCALES, normalizeLocale } from '../../i18n';
+import { useTranslation, changeLanguage, normalizeLocale } from '../../i18n';
 import {
   SettingRow,
   SettingSection,
   SettingsLayout,
-  getLocaleFlagIcon,
+  LanguageSettingsSection,
   soundEffects,
   PathInput,
   LogViewerModal,
@@ -3621,47 +3621,10 @@ export const SettingsView = ({
                 </p>
               </div>
 
-              <SettingSection title="Język i Formatowanie">
-                <SettingRow
-                  label={t('settings.languageTitle')}
-                  description="Wybierz język wyświetlania całego interfejsu aplikacji"
-                  tooltipText={t('settings.languageDesc')}
-                  control={
-                    <SearchableSelect
-                      id="app-ui-language"
-                      value={selectedLang}
-                      onChange={(code) => handleLanguageChange(code)}
-                      options={Object.values(SUPPORTED_LOCALES).map((loc) => ({
-                        value: loc.code,
-                        label: `${loc.nativeName} (${loc.name})`,
-                        badge: loc.code.toUpperCase(),
-                        badgeType: 'default',
-                        icon: getLocaleFlagIcon(loc.code, 16, 'circle'),
-                        keywords: [loc.code, loc.name, loc.nativeName],
-                      }))}
-                      placeholder="Wybierz język..."
-                      searchPlaceholder="Szukaj (Polski, English, Deutsch, العربية)..."
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label={t('settings.layoutDirection')}
-                  description="Kierunek zapisu tekstu dla aktywnego języka"
-                  control={
-                    <div className="flex items-center gap-2">
-                      <span className="pill calm text-xs px-2.5 py-1 rounded-full bg-[var(--control-bg)] border border-[var(--border)] font-medium">
-                        {SUPPORTED_LOCALES[selectedLang]?.dir === 'rtl'
-                          ? t('settings.directionRtl')
-                          : t('settings.directionLtr')}
-                      </span>
-                      <span className="text-xs text-[var(--fg-dim)] font-mono">
-                        {SUPPORTED_LOCALES[selectedLang]?.bcp47}
-                      </span>
-                    </div>
-                  }
-                />
-              </SettingSection>
+              <LanguageSettingsSection
+                value={selectedLang}
+                onChange={handleLanguageChange}
+              />
 
               <SettingSection title="Uruchamianie i Działanie">
                 <SettingRow
