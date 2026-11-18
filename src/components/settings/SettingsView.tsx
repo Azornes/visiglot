@@ -288,7 +288,10 @@ export const SettingsView = ({
       settings.ui.ui_font_size !== prevUi.ui_font_size ||
       settings.ui.code_font_size !== prevUi.code_font_size ||
       settings.ui.contrast !== prevUi.contrast ||
-      settings.ui.separate_light_dark !== prevUi.separate_light_dark
+      settings.ui.separate_light_dark !== prevUi.separate_light_dark ||
+      settings.ui.sidebar_show_language !== prevUi.sidebar_show_language ||
+      settings.ui.sidebar_show_theme_toggle !== prevUi.sidebar_show_theme_toggle ||
+      settings.ui.sidebar_show_logs !== prevUi.sidebar_show_logs
     ) {
       setFormData((prev) => ({
         ...prev,
@@ -478,13 +481,10 @@ export const SettingsView = ({
   const handleAppearanceUiChange = useCallback(
     (nextUi: AppSettings['ui']) => {
       prevSettingsUiRef.current = nextUi;
-      setFormData((prev) => {
-        const next = { ...prev, ui: nextUi };
-        onUpdateSettings(next);
-        return next;
-      });
+      setFormData((prev) => ({ ...prev, ui: nextUi }));
+      onUpdateSettings({ ...formData, ui: nextUi });
     },
-    [onUpdateSettings]
+    [formData, onUpdateSettings]
   );
 
   const updateSetting = useCallback(
