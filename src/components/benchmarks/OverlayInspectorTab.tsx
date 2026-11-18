@@ -11,7 +11,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { HelpTip } from '../common/HelpTip';
+import { HelpTip } from '../../shared-ui';
 import {
   ALL_VISUAL_BENCHMARK_SCENES,
   DIACRITICS_RTL_OCR_SCENES,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import { MarketplaceView } from './MarketplaceView';
 
 export interface MarketplaceModalProps {

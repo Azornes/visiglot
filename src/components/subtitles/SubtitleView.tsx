@@ -29,7 +29,6 @@ import type {
 } from '../../types';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
-import { soundEffects } from '../../utils/soundEffects';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { ManualInputDialog } from './ManualInputDialog';
@@ -41,7 +40,7 @@ import { GoToLineDialog } from './GoToLineDialog';
 import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
 import { LanguageSelect } from '../common/LanguageSelect';
-import { Modal } from '../common/Modal';
+import { Modal, soundEffects } from '../../shared-ui';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,

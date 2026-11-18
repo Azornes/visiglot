@@ -15,8 +15,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useClipboard } from '../../hooks/useClipboard';
-import { soundEffects } from '../../utils/soundEffects';
+import { useClipboard, soundEffects } from '../../shared-ui';
 import type { SubtitleEntry } from '../../types';
 import {
   cleanSubtitleResponseText,

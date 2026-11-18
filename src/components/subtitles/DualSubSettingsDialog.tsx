@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, Sliders, Check, FolderOpen } from 'lucide-react';
 import { save } from '@tauri-apps/plugin-dialog';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
 import type { SubtitleSettings } from '../../types';

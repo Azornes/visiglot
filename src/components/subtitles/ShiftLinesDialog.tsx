@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowUpDown, ArrowDown, ArrowUp, Check, AlertTriangle, Sparkles, ArrowRight } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import type { SubtitleEntry } from '../../types';
 
 interface ShiftLinesDialogProps {

@@ -18,11 +18,11 @@ import {
   Bot,
 } from 'lucide-react';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../utils/soundEffects';
+import { soundEffects } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { MarketplacePluginItem, MarketplaceIndexResponse } from '../../types';
 import { EngineIcon } from '../common/EngineIcons';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 
 export const DEFAULT_MARKETPLACE_REPO = 'https://raw.githubusercontent.com/visiglot/community-plugins/main/marketplace.json';
 
