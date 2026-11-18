@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Play, Loader2, CheckCircle2, XCircle, Info, Crop, AlertTriangle, Download } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../utils/soundEffects';
+import { soundEffects } from '../../shared-ui';
 import {
   canonicalizeOcrId,
   getOcrDisplayName,

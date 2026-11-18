@@ -2,10 +2,10 @@ import React, { useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Volume2, X, Sparkles, RotateCw, ArrowRightLeft, ArrowRight } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
-import { LocaleFlagIcon } from '../FlagIcons';
+import { LocaleFlagIcon } from '../../shared-ui';
 import { api } from '../../api/tauri';
-import { writeTextToClipboard } from '../../utils/clipboard';
-import { CopyButton } from '../common/CopyButton';
+import { writeTextToClipboard } from '../../shared-ui';
+import { CopyButton } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {

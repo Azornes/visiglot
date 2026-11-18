@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 import type { HookProcessInfo } from '../../types';
 
 export interface AntiCheatWarningModalProps {

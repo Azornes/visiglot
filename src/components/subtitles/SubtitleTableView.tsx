@@ -14,7 +14,7 @@ import {
   ClipboardPaste,
   Eraser,
 } from 'lucide-react';
-import { writeTextToClipboard } from '../../utils/clipboard';
+import { writeTextToClipboard } from '../../shared-ui';
 
 interface SubtitleTableViewProps {
   entries: SubtitleEntry[];

@@ -31,7 +31,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
-import { LocaleFlagIcon } from '../FlagIcons';
+import { LocaleFlagIcon } from '../../shared-ui';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
 import { getTranslatorBenchmarkById } from '../../services/benchmarkEngine';
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Search, ChevronUp, ChevronDown } from 'lucide-react';
-import { Modal } from '../common/Modal';
+import { Modal } from '../../shared-ui';
 
 interface FindDialogProps {
   onFind: (query: string, matchCase: boolean, direction: 'forward' | 'backward') => void;

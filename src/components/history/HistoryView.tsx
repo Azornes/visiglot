@@ -29,10 +29,10 @@ import {
 } from 'lucide-react';
 import type { HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale, formatDate, formatRelativeTime } from '../../i18n';
-import { useClipboard } from '../../hooks/useClipboard';
-import { writeTextToClipboard } from '../../utils/clipboard';
+import { useClipboard } from '../../shared-ui';
+import { writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
-import { LocaleFlagIcon } from '../FlagIcons';
+import { LocaleFlagIcon } from '../../shared-ui';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { speakText } from '../../utils/speech';
 import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';

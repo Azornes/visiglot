@@ -25,7 +25,7 @@ import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
 import { logger } from '../../services/logger';
-import { soundEffects } from '../../utils/soundEffects';
+import { soundEffects } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import {

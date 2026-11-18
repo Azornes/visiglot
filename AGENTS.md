@@ -92,3 +92,8 @@ Always run verification before committing:
     - **Subtitles**: Filter lines with `shouldSkipLineTranslation(rawText, targetLang)`. Preserve microsecond timestamps (`00:00:00,000` SRT / `0:00:00.00` ASS), ASS tags (`{\an8}`), numbered batch markers (`1.`, `2.`), and `.progress.json` recovery files. Use `shiftTranslationsByIndices` / `shiftTranslationsRange` (`subtitleOperations.ts`) for alignment.
     - **OCR & Inpainting**: Strip noise via `clean_ocr_text` (`cleaner.rs`), generate patches via `finalize_layout_and_inpainting` (`layout_engine.rs`), and fit text via `layoutSolver.ts` (`fontStretchPct`, `getTopTrimOffsetPx`).
     - **Languages & Engines**: Normalize ISO codes with `normalizeLanguageCode(code)` (`src/utils/languages.ts`) and group UI dropdowns with `buildTranslationSelectGroups` (`src/utils/engineCategories.ts`).
+
+11. **Shared GUI Submodule (`src/shared-ui/`)**
+    - **READ `src/shared-ui/AGENT_RULES.md` BEFORE editing anything inside `src/shared-ui/`**.
+    - Keep `src/shared-ui/` strictly presentational (`dumb UI`), backwards-compatible (Additive-Only props/styles/locales), and limited to the frozen `peerDependencies` allowlist in `src/shared-ui/package.json`.
+    - Run `npm --prefix src/shared-ui test` (boundaries, i18n parity, and unit tests) alongside `npm test && npm run lint && npm run build` whenever updating the submodule.

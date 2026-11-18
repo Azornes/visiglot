@@ -31,7 +31,7 @@ import {
   Download,
   RefreshCw,
 } from 'lucide-react';
-import { LocaleFlagIcon } from '../FlagIcons';
+import { LocaleFlagIcon } from '../../shared-ui';
 import { logger } from '../../services/logger';
 import { translateLineSmart } from '../../services/smartLineFilter';
 import type {
@@ -52,7 +52,7 @@ import type {
 import { api } from '../../api/tauri';
 import { useModelDownloader } from '../../hooks/useModelDownloader';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
-import { soundEffects } from '../../utils/soundEffects';
+import { soundEffects } from '../../shared-ui';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
@@ -74,7 +74,7 @@ import {
 } from '../../utils/multiResults';
 import { TextHookerModal } from './TextHookerModal';
 import { AntiCheatWarningModal } from './AntiCheatWarningModal';
-import { CopyButton } from '../common/CopyButton';
+import { CopyButton } from '../../shared-ui';
 import {
   MiddleCardOcr,
   MiddleCardVoice,
@@ -82,10 +82,10 @@ import {
   MiddleCardClipboard,
   MiddleCardTextInput,
 } from './middleCards';
-import { useClipboard } from '../../hooks/useClipboard';
-import { writeTextToClipboard, readTextFromClipboard } from '../../utils/clipboard';
+import { useClipboard } from '../../shared-ui';
+import { writeTextToClipboard, readTextFromClipboard } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
-import { formatShortcutForDisplay } from '../../utils/shortcutHelper';
+import { formatShortcutForDisplay } from '../../shared-ui';
 
 interface OcrViewProps {
   settings: AppSettings;

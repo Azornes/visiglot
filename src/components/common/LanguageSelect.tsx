@@ -6,7 +6,7 @@ import {
   type AppLanguage,
 } from '../../utils/languages';
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect';
-import { getLocaleFlagIcon } from '../FlagIcons';
+import { getLocaleFlagIcon } from '../../shared-ui';
 
 interface LanguageSelectProps {
   value?: string;

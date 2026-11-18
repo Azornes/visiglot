@@ -1,7 +1,8 @@
 import React from 'react';
-import { Download, FolderOpen, RefreshCw } from 'lucide-react';
+import { Download, FolderOpen } from 'lucide-react';
 import type { ModelStatus, ModelDownloadProgress } from '../../types';
 import { useTranslation } from '../../i18n';
+import { ProgressBar } from '../../shared-ui';
 import { EngineStatusBanner } from './ActiveEngineConfigCard';
 
 interface ModelStatusCardProps {
@@ -55,33 +56,15 @@ export const ModelStatusCard: React.FC<ModelStatusCardProps> = ({
           )}
         </div>
 
-        <div className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/[0.06] p-3.5 text-xs space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <RefreshCw size={14} className="animate-spin text-[var(--accent)] shrink-0" />
-              <span className="font-medium text-[var(--fg-heading)] truncate">
-                {progress?.file_name || `${title}...`}
-              </span>
-            </div>
-            <span className="font-mono text-xs text-[var(--fg-heading)] font-medium shrink-0">
-              {progress ? `${progress.percent.toFixed(1)}%` : '0%'}
-            </span>
-          </div>
-          <div className="w-full h-2 bg-[var(--panel)] rounded-full overflow-hidden border border-[var(--border)]">
-            <div
-              className="h-full bg-[var(--accent)] transition-all duration-200"
-              style={{ width: `${progress ? Math.min(100, Math.max(0, progress.percent)) : 0}%` }}
-            />
-          </div>
-          {progress && progress.total_bytes > 0 && (
-            <div className="flex items-center justify-end text-[11px] font-mono text-[var(--fg-dim)]">
-              <span>
-                {(progress.downloaded_bytes / (1024 * 1024)).toFixed(1)} MB /{' '}
-                {(progress.total_bytes / (1024 * 1024)).toFixed(1)} MB
-              </span>
-            </div>
-          )}
-        </div>
+        <ProgressBar
+          variant="card"
+          isActive
+          label={progress?.file_name || `${title}...`}
+          percent={progress ? progress.percent : 0}
+          rightLabel={progress ? `${progress.percent.toFixed(1)}%` : '0%'}
+          bytesLoaded={progress?.downloaded_bytes}
+          bytesTotal={progress?.total_bytes}
+        />
       </div>
     );
   }
