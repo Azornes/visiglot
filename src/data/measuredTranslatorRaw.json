@@ -880,6 +880,38 @@
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
+  "duckduckgo": {
+    "avgLatencyMs": null,
+    "datasetVersion": "2026.11.v2",
+    "errorReason": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:29:23)",
+    "id": "duckduckgo",
+    "p95LatencyMs": null,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 175,
+        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: Brak nagłówka x-vqd-4 w odpowiedzi DuckDuckGo status\n    at getVqd (provider.js:25:19)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 1229,
+        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:29:23)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 72,
+        "error": "[duckduckgo] Błąd wykonania skryptu tłumacza: Error: DuckDuckGo AI wymaga teraz weryfikacji przeglądarkowej (x-vqd-hash-1) niedostępnej w QuickJS\n    at getVqd (provider.js:29:23)",
+        "success": false,
+        "translatedText": ""
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-13T23:20:49.647Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
+  },
   "example-template": {
     "avgLatencyMs": 1,
     "datasetVersion": "2026.11.v2",
@@ -2518,6 +2550,38 @@
     "successCount": 0,
     "tested": false,
     "testedAt": "2026-11-11T22:18:27.463Z",
+    "testedInEnvironment": "user_pc_live",
+    "totalSamples": 24
+  },
+  "reverso": {
+    "avgLatencyMs": null,
+    "datasetVersion": "2026.11.v2",
+    "errorReason": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
+    "id": "reverso",
+    "p95LatencyMs": null,
+    "samples": {
+      "sample_dark_ui_action": {
+        "durationMs": 52,
+        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_button": {
+        "durationMs": 202,
+        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
+        "success": false,
+        "translatedText": ""
+      },
+      "sample_hud_stealth_prompt": {
+        "durationMs": 34,
+        "error": "[reverso] Błąd wykonania skryptu tłumacza: Error: Reverso API zwróciło status HTTP 403: <!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title><meta http-equiv=\"Content-Typ\n    at translate (provider.js:58:91)",
+        "success": false,
+        "translatedText": ""
+      }
+    },
+    "successCount": 0,
+    "tested": false,
+    "testedAt": "2026-11-13T23:21:09.490Z",
     "testedInEnvironment": "user_pc_live",
     "totalSamples": 24
   },
