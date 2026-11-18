@@ -7,7 +7,6 @@ import {
   History as HistoryIcon,
   Settings as SettingsIcon,
   Sun,
-  Moon,
   ScrollText,
   BarChart3,
   Keyboard,
@@ -23,11 +22,11 @@ import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import {
   AppShell,
+  SidebarFooterActions,
   TopNavigation,
   LogViewerModal,
   AppErrorBoundary,
   lazyWithRetry,
-  getLocaleFlagIcon,
   soundEffects,
   type SidebarNavItem,
   type TopNavigationBreadcrumb,
@@ -54,7 +53,7 @@ import {
   canGoForward as canGoForwardHistory,
   type TabHistoryState,
 } from './utils/tabHistory';
-import { useTranslation, changeLanguage, normalizeLocale, getLocaleMetadata, type SupportedLocale } from './i18n';
+import { useTranslation } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
 import { createDefaultAppSettings } from './utils/settings';
 import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
@@ -159,16 +158,7 @@ export function App() {
   const backEntriesRaw = useMemo(() => getBackHistoryEntries(tabHistoryState), [tabHistoryState]);
   const forwardEntriesRaw = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
 
-  const { t, i18n } = useTranslation();
-  const currentLang = normalizeLocale(i18n.language);
-  const currentMeta = getLocaleMetadata(currentLang);
-
-  const handleCycleLanguage = async () => {
-    const list: SupportedLocale[] = ['en', 'pl', 'de', 'ar'];
-    const curIdx = list.indexOf(currentLang);
-    const nextIdx = (curIdx >= 0 ? curIdx + 1 : 0) % list.length;
-    await changeLanguage(list[nextIdx]);
-  };
+  const { t } = useTranslation();
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -800,88 +790,19 @@ export function App() {
         />
       }
       footerSlot={(isEffectiveCollapsed) => (
-        <>
-          <button
-            type="button"
-            className="sidebar-nav-item lang-item"
-            onClick={handleCycleLanguage}
-            title={`${currentMeta.nativeName} (${currentMeta.name}) - ${t('nav.switchLanguage', {
-              defaultValue: 'Switch language',
-            })}`}
-            aria-label={t('nav.switchLanguage', { defaultValue: 'Switch language' })}
-          >
-            <span className="nav-item-icon nav-item-flag">
-              {getLocaleFlagIcon(currentMeta.code, 18, 'circle')}
-            </span>
-            <div className="nav-item-label flex items-center justify-between flex-1 pr-2 min-w-0">
-              <span className="lang-name-text truncate">{currentMeta.nativeName}</span>
-              <span className="lang-code-badge shrink-0">{currentMeta.code.toUpperCase()}</span>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-nav-item"
-            onClick={handleToggleTheme}
-            title={
-              isEffectiveCollapsed
-                ? t('nav.switchTheme', {
-                    mode: theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode'),
-                  })
-                : undefined
-            }
-          >
-            <span className="nav-item-icon">
-              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-            </span>
-            <span className="nav-item-label">
-              {theme === 'dark' ? t('nav.lightMode') : t('nav.darkMode')}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-nav-item"
-            onClick={() => {
-              setIsLogViewerOpen(true);
-              setLogViewerFilter('all');
-            }}
-            title={
-              isEffectiveCollapsed
-                ? `Dziennik zdarzeń (Ctrl+Shift+L)${errorCount > 0 ? ` (${errorCount} błędów)` : ''}`
-                : undefined
-            }
-          >
-            <span className="nav-item-icon">
-              <span className="relative inline-flex items-center justify-center w-5 h-5">
-                <ScrollText size={18} />
-                {errorCount > 0 && isEffectiveCollapsed && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[var(--panel)] animate-pulse" />
-                )}
-              </span>
-            </span>
-            <div className="nav-item-label flex items-center justify-between flex-1 pr-2 min-w-0">
-              <span className="truncate">{t('nav.logs', { defaultValue: 'Dziennik' })}</span>
-              {errorCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30 shrink-0">
-                  {errorCount}
-                </span>
-              )}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => handleSelectTab('settings')}
-            title={isEffectiveCollapsed ? t('nav.settings') : undefined}
-          >
-            <span className="nav-item-icon">
-              <SettingsIcon size={18} />
-            </span>
-            <span className="nav-item-label">{t('nav.settings')}</span>
-          </button>
-        </>
+        <SidebarFooterActions
+          theme={theme}
+          isEffectiveCollapsed={isEffectiveCollapsed}
+          ui={settings.ui}
+          onToggleTheme={handleToggleTheme}
+          onOpenLogs={() => {
+            setIsLogViewerOpen(true);
+            setLogViewerFilter('all');
+          }}
+          errorCount={errorCount}
+          onOpenSettings={() => handleSelectTab('settings')}
+          isSettingsActive={activeTab === 'settings'}
+        />
       )}
       toast={toast}
       onDismissToast={() => setToast(null)}
