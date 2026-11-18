@@ -83,6 +83,7 @@ import {
 import { useTranslation, changeLanguage, normalizeLocale } from '../../i18n';
 import {
   AppearanceSettingsSection,
+  DiagnosticsSettingsSection,
   SettingRow,
   SettingSection,
   SettingsLayout,
@@ -6705,79 +6706,14 @@ export const SettingsView = ({
 
           {/* TAB 9: Diagnostics */}
           {activeTab === 'diagnostics' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Diagnostyka i Logi
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Dziennik zdarzeń w czasie rzeczywistym, diagnostyka systemu oraz narzędzia konserwacji.
-                </p>
-              </div>
-
-              <SettingSection title="Dziennik zdarzeń i Logi">
-                <SettingRow
-                  label="Podgląd Dziennika Zdarzeń (Log Viewer)"
-                  description="Przeglądaj szczegółowe logi operacji OCR, tłumaczeń i połączeń API"
-                  tooltipText={t('tooltips.logsDiagnostics')}
-                  control={
-                    <button
-                      type="button"
-                      onClick={onOpenLogViewer}
-                      className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3"
-                    >
-                      <ScrollText size={14} />
-                      <span>Otwórz Log Viewer</span>
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Katalog plików logów"
-                  description="Otwórz folder na dysku z trwałymi plikami dziennika aplikacji"
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => api.openLogsFolder()}
-                      className="btn-secondary flex items-center gap-1.5 text-xs py-1.5 px-3"
-                    >
-                      <FolderOpen size={14} />
-                      <span>Otwórz Folder</span>
-                    </button>
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Konserwacja aplikacji">
-                <SettingRow
-                  label="Przywróć ustawienia fabryczne"
-                  description="Resetuje całą konfigurację programu do wartości początkowych"
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (confirm('Czy na pewno chcesz przywrócić wszystkie ustawienia do wartości domyślnych?')) {
-                          handleReset();
-                        }
-                      }}
-                      className="btn-secondary !text-red-400 hover:!border-red-400/50 text-xs py-1.5 px-3"
-                    >
-                      Przywróć domyślne
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Środowisko i Wersja"
-                  description="Architektura aplikacji Visiglot Desktop"
-                  control={
-                    <span className="pill calm text-xs px-2.5 py-1 rounded font-mono font-medium">
-                      Visiglot Desktop (Tauri 2 + Rust)
-                    </span>
-                  }
-                />
-              </SettingSection>
-            </div>
+            <DiagnosticsSettingsSection
+              onOpenLogViewer={onOpenLogViewer}
+              onOpenLogsFolder={() => api.openLogsFolder()}
+              onResetToDefaults={handleReset}
+              logsTooltipText={t('tooltips.logsDiagnostics')}
+              appName="Visiglot Desktop"
+              environmentLabel="Visiglot Desktop (Tauri 2 + Rust)"
+            />
           )}
       </SettingsLayout>
 
