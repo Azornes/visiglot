@@ -1,0 +1,144 @@
+use super::*;
+
+#[test]
+fn test_llm_settings_defaults() {
+    let llm = LlmSettings::default();
+    assert_eq!(llm.api_url, "https://api.openai.com/v1");
+    assert_eq!(llm.model, "gpt-4o-mini");
+    assert_eq!(llm.translation_model, "gpt-4o-mini");
+    assert_eq!(llm.vision_model, "gpt-4o");
+    assert_eq!(llm.audio_model, "whisper-1");
+    assert_eq!(llm.tts_model, "tts-1");
+    assert_eq!(llm.chat_model, "gpt-4o-mini");
+    assert_eq!(llm.provider_preset, "openai");
+}
+
+#[test]
+fn test_app_settings_deserialization_with_missing_llm() {
+    // Simulates an older configuration JSON that lacked the "llm" key
+    let mut default_settings = AppSettings::default();
+    default_settings.translation.openai_api_url = "http://localhost:11434/v1".to_string();
+    default_settings.translation.openai_api_key = "test-key-123".to_string();
+
+    let mut json_val = serde_json::to_value(&default_settings).unwrap();
+    json_val.as_object_mut().unwrap().remove("llm");
+    let json_str = serde_json::to_string(&json_val).unwrap();
+
+    let parsed: AppSettings = serde_json::from_str(&json_str)
+        .expect("Should deserialize legacy json with default llm");
+    assert_eq!(parsed.llm.api_url, "https://api.openai.com/v1");
+    assert_eq!(
+        parsed.translation.openai_api_url,
+        "http://localhost:11434/v1"
+    );
+    assert_eq!(parsed.translation.openai_api_key, "test-key-123");
+}
+
+#[test]
+fn test_tts_settings_defaults() {
+    let tts = TtsSettings::default();
+    assert_eq!(tts.active_provider, "web_speech");
+    assert_eq!(tts.voice, "default");
+    assert_eq!(tts.speed, 1.0);
+    assert_eq!(tts.pitch, 1.0);
+    assert_eq!(tts.volume, 1.0);
+    assert_eq!(tts.auto_read_ocr, false);
+    assert_eq!(tts.auto_read_translation, false);
+    assert_eq!(tts.auto_read_clipboard, false);
+    assert_eq!(tts.openai_model, "tts-1");
+    assert_eq!(tts.openai_voice, "alloy");
+    assert_eq!(tts.piper_voice, "pl_PL-gosia-medium");
+    assert_eq!(tts.pocket_tier, "18.2m");
+}
+
+#[test]
+fn test_app_settings_deserialization_with_missing_tts() {
+    let default_settings = AppSettings::default();
+    let mut json_val = serde_json::to_value(&default_settings).unwrap();
+    json_val.as_object_mut().unwrap().remove("tts");
+    let json_str = serde_json::to_string(&json_val).unwrap();
+
+    let parsed: AppSettings = serde_json::from_str(&json_str)
+        .expect("Should deserialize legacy json with default tts");
+    assert_eq!(parsed.tts.active_provider, "web_speech");
+    assert_eq!(parsed.tts.speed, 1.0);
+    assert_eq!(parsed.tts.volume, 1.0);
+}
+
+#[test]
+fn test_settings_manager_syncs_llm_and_translation() {
+    let temp_dir =
+        std::env::temp_dir().join(format!("visiglot_test_cfg_{}", uuid::Uuid::new_v4()));
+    let manager = SettingsManager::new(temp_dir.clone());
+
+    let mut cfg = manager.get();
+    cfg.llm.api_url = "http://127.0.0.1:1234/v1".to_string();
+    cfg.llm.api_key = "lm-studio-key".to_string();
+    cfg.llm.translation_model = "qwen2.5".to_string();
+
+    manager.save(cfg).unwrap();
+
+    let loaded = manager.get();
+    assert_eq!(loaded.llm.api_url, "http://127.0.0.1:1234/v1");
+    assert_eq!(loaded.translation.openai_api_url, "http://127.0.0.1:1234/v1");
+    assert_eq!(loaded.translation.openai_api_key, "lm-studio-key");
+    assert_eq!(loaded.translation.openai_model, "qwen2.5");
+
+    let _ = fs::remove_dir_all(temp_dir);
+}
+
+#[test]
+fn test_settings_manager_persists_llm_provider_profiles() {
+    let temp_dir = std::env::temp_dir().join(format!(
+        "visiglot_test_cfg_profiles_{}",
+        uuid::Uuid::new_v4()
+    ));
+    let manager = SettingsManager::new(temp_dir.clone());
+
+    let mut cfg = manager.get();
+    // Configure custom key on openai preset
+    cfg.llm.provider_preset = "openai".to_string();
+    cfg.llm.api_key = "sk-custom-openai-key".to_string();
+    cfg.llm.model = "gpt-4o".to_string();
+    manager.save(cfg).unwrap();
+
+    // Switch preset to ollama with its own settings
+    let mut cfg = manager.get();
+    assert_eq!(
+        cfg.llm.providers.get("openai").unwrap().api_key,
+        "sk-custom-openai-key"
+    );
+    assert_eq!(cfg.llm.providers.get("openai").unwrap().model, "gpt-4o");
+
+    cfg.llm.provider_preset = "ollama".to_string();
+    cfg.llm.api_url = "http://localhost:11434/v1".to_string();
+    cfg.llm.api_key = "".to_string();
+    cfg.llm.model = "llama3.2".to_string();
+    cfg.llm.temperature = 0.8;
+    manager.save(cfg).unwrap();
+
+    let loaded = manager.get();
+    assert_eq!(loaded.llm.provider_preset, "ollama");
+    assert_eq!(loaded.llm.model, "llama3.2");
+    assert_eq!(loaded.llm.temperature, 0.8);
+
+    // Verify both provider profiles were independently preserved
+    let openai_profile = loaded
+        .llm
+        .providers
+        .get("openai")
+        .expect("openai profile exists");
+    assert_eq!(openai_profile.api_key, "sk-custom-openai-key");
+    assert_eq!(openai_profile.model, "gpt-4o");
+
+    let ollama_profile = loaded
+        .llm
+        .providers
+        .get("ollama")
+        .expect("ollama profile exists");
+    assert_eq!(ollama_profile.api_url, "http://localhost:11434/v1");
+    assert_eq!(ollama_profile.model, "llama3.2");
+    assert_eq!(ollama_profile.temperature, 0.8);
+
+    let _ = fs::remove_dir_all(temp_dir);
+}
