@@ -78,7 +78,7 @@ export const SubtitleView = ({
   const [isTranslating, setIsTranslating] = useState(false);
   const stopRequestedRef = useRef(false);
 
-  const [statusMessage, setStatusMessage] = useState('Otwórz plik .srt lub .ass, aby rozpocząć');
+  const [statusMessage, setStatusMessage] = useState<string>('');
 
   // Dialog States
   const [showManualInput, setShowManualInput] = useState<{
@@ -1597,7 +1597,7 @@ export const SubtitleView = ({
               className="btn-primary"
             >
               <FolderOpen size={14} />
-              <span>Otwórz Plik Napisów</span>
+              <span>{t('subtitles.loadFile', { defaultValue: 'Open Subtitle File' })}</span>
             </button>
 
             <button
@@ -1607,7 +1607,7 @@ export const SubtitleView = ({
               title={t('tooltips.extractSubtitles')}
             >
               <Film size={14} color="var(--accent)" />
-              <span>Wideo (FFmpeg)</span>
+              <span>{t('subtitles.videoFfmpegShort', { defaultValue: 'Video (FFmpeg)' })}</span>
             </button>
 
             <span
@@ -1616,7 +1616,7 @@ export const SubtitleView = ({
             >
               {project
                 ? extractFileNameFromPath(project.origin_video_file || project.source_file)
-                : t('subtitles.noFileLoadedShort', 'Brak wczytanego pliku')}
+                : t('subtitles.noFileLoadedShort', { defaultValue: 'No file loaded' })}
             </span>
           </div>
 
@@ -1691,7 +1691,7 @@ export const SubtitleView = ({
               className={`filter-chip ${showQueuePanel ? 'active' : ''}`}
             >
               <Layers size={13} />
-              <span>Kolejka ({queue.length})</span>
+              <span>{t('subtitles.queueBtn', { count: queue.length, defaultValue: `Queue (${queue.length})` })}</span>
             </button>
           </div>
         </div>
@@ -1708,7 +1708,7 @@ export const SubtitleView = ({
                 style={{ padding: '6px 12px', fontSize: '12px' }}
               >
                 <Play size={13} color="var(--c-working)" />
-                <span>Przetłumacz zaznaczone</span>
+                <span>{t('subtitles.translateSelected', { defaultValue: 'Translate selected' })}</span>
               </button>
 
               <button
@@ -1719,29 +1719,29 @@ export const SubtitleView = ({
                 style={{ padding: '6px 14px', fontSize: '12px' }}
               >
                 <Play size={13} fill="currentColor" />
-                <span>Przetłumacz pozostałe</span>
+                <span>{t('subtitles.translateRemaining', { defaultValue: 'Translate remaining' })}</span>
               </button>
 
               {selectedIndices.length > 0 && (
                 <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-xs select-none">
-                  <span className="text-[var(--fg-dim)]">{t('subtitles.selectedLabel', 'Zaznaczono')}:</span>
+                  <span className="text-[var(--fg-dim)]">{t('subtitles.selectedLabel', { defaultValue: 'Selected' })}:</span>
                   <span className="font-semibold text-[var(--accent)] font-mono">{selectedIndices.length}</span>
                   <button
                     type="button"
                     onClick={handleClearSelection}
                     className="ml-1 text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:underline flex items-center gap-0.5 font-medium transition cursor-pointer"
-                    title={t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')}
+                    title={t('subtitles.deselectAll', { defaultValue: 'Deselect all (Esc)' })}
                   >
                     <X size={12} />
-                    <span>{t('subtitles.deselectAll', 'Odznacz')}</span>
+                    <span>{t('subtitles.deselectAll', { defaultValue: 'Deselect all' })}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleSelectAll}
                     className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:underline ml-1 cursor-pointer"
-                    title={t('subtitles.selectAll', 'Zaznacz wszystkie (Ctrl+A)')}
+                    title={t('subtitles.selectAll', { defaultValue: 'Select all (Ctrl+A)' })}
                   >
-                    <span>{t('subtitles.selectAllShort', 'Wszystkie')}</span>
+                    <span>{t('subtitles.selectAllShort', { defaultValue: 'All' })}</span>
                   </button>
                 </div>
               )}
@@ -1754,7 +1754,7 @@ export const SubtitleView = ({
                   style={{ color: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
                 >
                   <Square size={13} fill="currentColor" />
-                  <span>Zatrzymaj</span>
+                  <span>{t('subtitles.stopBtn', { defaultValue: 'Stop' })}</span>
                 </button>
               )}
 
@@ -1765,7 +1765,7 @@ export const SubtitleView = ({
                 style={{ padding: '6px 12px', fontSize: '12px' }}
               >
                 <Save size={13} />
-                <span>Zapisz postęp</span>
+                <span>{t('subtitles.saveProgressBtn', { defaultValue: 'Save progress' })}</span>
               </button>
 
               <button
@@ -1775,7 +1775,7 @@ export const SubtitleView = ({
                 style={{ padding: '6px 12px', fontSize: '12px', color: 'var(--c-new)' }}
               >
                 <Download size={13} />
-                <span>Eksportuj napisy</span>
+                <span>{t('subtitles.exportFile', { defaultValue: 'Export Subtitles' })}</span>
               </button>
             </div>
 
@@ -1903,9 +1903,14 @@ export const SubtitleView = ({
           <div className="stat-icon-wrap" style={{ width: '44px', height: '44px' }}>
             <FileText size={22} color="var(--accent)" />
           </div>
-          <h3 className="font-semibold text-[var(--fg-heading)] text-base">Nie wczytano żadnego pliku napisów</h3>
+          <h3 className="font-semibold text-[var(--fg-heading)] text-base">
+            {t('subtitles.emptyStateTitle', { defaultValue: 'No subtitle file loaded' })}
+          </h3>
           <p className="text-xs text-[var(--fg-dim)] max-w-sm">
-            Kliknij poniższy przycisk lub przeciągnij plik napisów (.srt, .ass, .ssa) albo plik wideo (.mkv, .mp4), aby rozpocząć edycję i tłumaczenie.
+            {t('subtitles.emptyStateDesc', {
+              defaultValue:
+                'Click the button below or drag a subtitle file (.srt, .ass, .ssa) or video file (.mkv, .mp4) to start editing and translating.',
+            })}
           </p>
           <button
             type="button"
@@ -1913,7 +1918,7 @@ export const SubtitleView = ({
             className="btn-primary mt-2"
           >
             <FolderOpen size={16} />
-            <span>Wybierz plik z dysku</span>
+            <span>{t('subtitles.selectFileFromDisk', { defaultValue: 'Choose file from disk' })}</span>
           </button>
         </div>
       )}
@@ -1922,12 +1927,19 @@ export const SubtitleView = ({
       <div className="text-xs text-[var(--fg-dim)] px-1 flex items-center justify-between">
         <span className="flex items-center gap-2">
           <span className="dot-indicator dot-working" />
-          <span>Status:</span>
-          <strong className="text-[var(--fg-heading)] font-medium">{statusMessage}</strong>
+          <span>{t('subtitles.statusLabel', { defaultValue: 'Status:' })}</span>
+          <strong className="text-[var(--fg-heading)] font-medium">
+            {statusMessage ||
+              t('subtitles.statusReadyHint', {
+                defaultValue: 'Open an .srt or .ass file to get started',
+              })}
+          </strong>
         </span>
         {project && (
           <span className="text-[var(--fg-dim)] text-[11px]">
-            Podwójny klik = edycja | Prawy przycisk myszy = menu przesunięcia (Shift Up/Down)
+            {t('subtitles.tableShortcutsHint', {
+              defaultValue: 'Double-click = edit | Right-click = shift menu (Shift Up/Down)',
+            })}
           </span>
         )}
       </div>

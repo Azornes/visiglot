@@ -26,17 +26,24 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-          Napisy filmowe
+          {t('nav.settingsTabs.subtitles', { defaultValue: 'Subtitles' })}
         </h2>
         <p className="text-xs text-[var(--fg-dim)] mt-1">
-          Zaawansowane opcje paczkowania (chunking), profile promptów LLM oraz napisy dwujęzyczne (Dual-Subs).
+          {t('settings.subtitlesDesc', {
+            defaultValue:
+              'Advanced batching (chunking), LLM prompt profiles, and dual subtitles (Dual-Subs).',
+          })}
         </p>
       </div>
 
-      <SettingSection title="Parametry paczek (Chunking)">
+      <SettingSection
+        title={t('settings.chunkingSection', { defaultValue: 'Batch Parameters (Chunking)' })}
+      >
         <SettingRow
-          label="Domyślny rozmiar paczki (linie)"
-          description="Liczba linii napisów wysyłanych jednorazowo w pojedynczym zapytaniu do LLM"
+          label={t('settings.defaultChunkSize', { defaultValue: 'Default batch size (lines)' })}
+          description={t('settings.defaultChunkSizeDesc', {
+            defaultValue: 'Number of subtitle lines sent per single LLM request',
+          })}
           tooltipText={t('tooltips.subtitlesBatchConfig')}
           control={
             <input
@@ -53,8 +60,10 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Interwał auto-zapisu (minuty)"
-          description="Częstotliwość automatycznego zapisywania postępów tłumaczenia (.progress.json)"
+          label={t('settings.autoSaveInterval', { defaultValue: 'Auto-save interval (minutes)' })}
+          description={t('settings.autoSaveIntervalDesc', {
+            defaultValue: 'How often translation progress (.progress.json) is saved automatically',
+          })}
           control={
             <input
               type="number"
@@ -70,8 +79,10 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Limit znaków w linii"
-          description="Maksymalna długość pojedynczego wersu napisów przed zawinięciem"
+          label={t('settings.lineCharLimit', { defaultValue: 'Line character limit' })}
+          description={t('settings.lineCharLimitDesc', {
+            defaultValue: 'Maximum length of a single subtitle line before wrapping',
+          })}
           control={
             <input
               type="number"
@@ -87,10 +98,16 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         />
       </SettingSection>
 
-      <SettingSection title="Profile promptów tłumaczeniowych">
+      <SettingSection
+        title={t('settings.promptProfilesSection', {
+          defaultValue: 'Translation Prompt Profiles',
+        })}
+      >
         <SettingRow
-          label="Aktywny profil promptu"
-          description="Styl i instrukcje kontekstowe dla modelu LLM"
+          label={t('settings.activePromptProfile', { defaultValue: 'Active prompt profile' })}
+          description={t('settings.activePromptProfileDesc', {
+            defaultValue: 'Style and contextual instructions for the LLM model',
+          })}
           tooltipText={t('tooltips.promptProfile')}
           control={
             <select
@@ -98,23 +115,39 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
               onChange={(e) => onUpdateSubtitleSetting('prompt_profile', e.target.value)}
               className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
             >
-              <option value="general">Ogólny (General)</option>
-              <option value="english_polish">Angielski &rarr; Polski (Naturalny dubbing)</option>
-              <option value="chinese_cultivation">Donghua / Xianxia (Terminologia kultywacji)</option>
-              <option value="custom">Własny prompt</option>
+              <option value="general">
+                {t('settings.promptProfileGeneral', { defaultValue: 'General' })}
+              </option>
+              <option value="english_polish">
+                {t('settings.promptProfileEnPl', {
+                  defaultValue: 'English → Polish (Natural dubbing)',
+                })}
+              </option>
+              <option value="chinese_cultivation">
+                {t('settings.promptProfileCultivation', {
+                  defaultValue: 'Donghua / Xianxia (Cultivation terminology)',
+                })}
+              </option>
+              <option value="custom">
+                {t('settings.promptProfileCustom', { defaultValue: 'Custom prompt' })}
+              </option>
             </select>
           }
         />
 
         <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15">
           <label className="text-[11px] text-[var(--fg-dim)] block mb-1.5 font-medium">
-            Dostosuj instrukcję systemową (Prompt):
+            {t('settings.customPromptLabel', {
+              defaultValue: 'Customize system instruction (Prompt):',
+            })}
           </label>
           <textarea
             rows={4}
             value={subtitles.custom_prompt || ''}
             onChange={(e) => onUpdateSubtitleSetting('custom_prompt', e.target.value)}
-            placeholder="Wpisz własny prompt systemowy dla modelu..."
+            placeholder={t('settings.customPromptPlaceholder', {
+              defaultValue: 'Enter a custom system prompt for the model...',
+            })}
             className="form-input text-xs w-full font-mono resize-y"
           />
         </div>
@@ -129,10 +162,16 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         dynamicTranslators={dynamicTranslators}
       />
 
-      <SettingSection title="Domyślne ustawienia napisów dwujęzycznych (Dual Subs)">
+      <SettingSection
+        title={t('settings.dualSubsSection', {
+          defaultValue: 'Default Dual Subtitles Settings (Dual Subs)',
+        })}
+      >
         <SettingRow
-          label="Łączenie napisów dwujęzycznych"
-          description="Domyślnie generuj plik z napisami dwujęzycznymi (oryginał + tłumaczenie)"
+          label={t('settings.mergeDualSubs', { defaultValue: 'Merge dual subtitles' })}
+          description={t('settings.mergeDualSubsDesc', {
+            defaultValue: 'Generate dual-language subtitles (original + translation) by default',
+          })}
           control={
             <label className="switch">
               <input
@@ -147,23 +186,35 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Pozycja napisów podrzędnych (oryginału)"
-          description="Gdzie umieścić oryginalny tekst względem tłumaczenia"
+          label={t('settings.secondaryPosition', {
+            defaultValue: 'Secondary subtitle position (original)',
+          })}
+          description={t('settings.secondaryPositionDesc', {
+            defaultValue: 'Where to place the original text relative to the translation',
+          })}
           control={
             <select
               value={subtitles.secondary_on_top ? 'top' : 'bottom'}
               onChange={(e) => onUpdateSubtitleSetting('secondary_on_top', e.target.value === 'top')}
               className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
             >
-              <option value="top">Na górze (oryginał nad tłumaczeniem)</option>
-              <option value="bottom">Na dole (oryginał pod tłumaczeniem)</option>
+              <option value="top">
+                {t('settings.secondaryPosTop', { defaultValue: 'Top (original above translation)' })}
+              </option>
+              <option value="bottom">
+                {t('settings.secondaryPosBottom', {
+                  defaultValue: 'Bottom (original below translation)',
+                })}
+              </option>
             </select>
           }
         />
 
         <SettingRow
-          label="Skala wielkości czcionki podrzędnej"
-          description="Mnożnik rozmiaru czcionki dla drugiego języka"
+          label={t('settings.secondaryScale', { defaultValue: 'Secondary font size scale' })}
+          description={t('settings.secondaryScaleDesc', {
+            defaultValue: 'Font size multiplier for the secondary language',
+          })}
           control={
             <input
               type="number"
@@ -180,8 +231,10 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Przezroczystość (Alfa) tekstu podrzędnego"
-          description="Współczynnik krycia napisów oryginalnych (0.0 = przezroczysty, 1.0 = pełny)"
+          label={t('settings.secondaryAlpha', { defaultValue: 'Secondary text opacity (Alpha)' })}
+          description={t('settings.secondaryAlphaDesc', {
+            defaultValue: 'Opacity factor for original subtitles (0.0 = transparent, 1.0 = opaque)',
+          })}
           control={
             <input
               type="number"

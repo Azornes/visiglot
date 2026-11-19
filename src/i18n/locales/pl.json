@@ -246,7 +246,18 @@
     "secondaryScale": "Skala wielkości napisów podrzędnych:",
     "secondaryAlpha": "Przezroczystość napisów podrzędnych (Alpha):",
     "lineCharLimit": "Limit znaków w linii (zawijanie wierszy):",
-    "charsUnit": "znaków"
+    "charsUnit": "znaków",
+    "videoFfmpegShort": "Wideo (FFmpeg)",
+    "queueBtn": "Kolejka ({{count}})",
+    "emptyStateTitle": "Nie wczytano żadnego pliku napisów",
+    "emptyStateDesc": "Kliknij poniższy przycisk lub przeciągnij plik napisów (.srt, .ass, .ssa) albo plik wideo (.mkv, .mp4), aby rozpocząć edycję i tłumaczenie.",
+    "selectFileFromDisk": "Wybierz plik z dysku",
+    "statusLabel": "Status:",
+    "statusReadyHint": "Otwórz plik .srt lub .ass, aby rozpocząć",
+    "tableShortcutsHint": "Podwójny klik = edycja | Prawy przycisk myszy = menu przesunięcia (Shift Up/Down)",
+    "translateRemaining": "Przetłumacz pozostałe",
+    "stopBtn": "Zatrzymaj",
+    "saveProgressBtn": "Zapisz postęp"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -414,7 +425,54 @@
     "subtitlesTestDisabledDesc": "Aktywny dostawca tłumaczeń to „Disabled”. Zmień silnik w zakładce Tłumaczenia tekstu.",
     "subtitlesTestEmptyInputTitle": "Pusta próbka napisów",
     "subtitlesTestEmptyInputDesc": "Wpisz przynajmniej jedną linię tekstu do przetestowania.",
-    "subtitlesTestErrorTitle": "Błąd testu napisów ({{profile}})"
+    "subtitlesTestErrorTitle": "Błąd testu napisów ({{profile}})",
+    "pageTitle": "Ustawienia",
+    "groupPersonal": "Osobiste",
+    "groupEngines": "Silniki i Przetwarzanie",
+    "groupIntegrations": "Integracje i System",
+    "generalDesc": "Podstawowe ustawienia języka interfejsu, uruchamiania i zachowania aplikacji.",
+    "startupSection": "Uruchamianie i Działanie",
+    "launchAtLogin": "Uruchom przy logowaniu",
+    "launchAtLoginDesc": "Uruchamiaj Visiglot automatycznie wraz ze startem systemu Windows",
+    "openStartupAppsBadge": "Otwórz ustawienia aplikacji startowych",
+    "defaultFullView": "Domyślny pełny widok",
+    "defaultFullViewDesc": "Otwieraj aplikację w pełnym oknie przy uruchomieniu",
+    "systemTray": "Zasobnik systemowy (Tray)",
+    "systemTrayDesc": "Minimalizuj aplikację do zasobnika systemowego po kliknięciu przycisku zamknięcia",
+    "confirmBeforeExit": "Pytaj o potwierdzenie przed wyjściem",
+    "confirmBeforeExitDesc": "Ostrzegaj, gdy zamknięcie okna przerwałoby trwający proces OCR lub tłumaczenie napisów",
+    "modelsStorageSection": "Modele AI i Pamięć Lokalna",
+    "globalModelsDirPlaceholder": "Domyślnie: ./models/ lub AppData",
+    "globalModelsDirDialogTitle": "Wybierz główny folder modeli",
+    "openBtn": "Otwórz",
+    "subtitlesDesc": "Zaawansowane opcje paczkowania (chunking), profile promptów LLM oraz napisy dwujęzyczne (Dual-Subs).",
+    "chunkingSection": "Parametry paczek (Chunking)",
+    "defaultChunkSize": "Domyślny rozmiar paczki (linie)",
+    "defaultChunkSizeDesc": "Liczba linii napisów wysyłanych jednorazowo w pojedynczym zapytaniu do LLM",
+    "autoSaveInterval": "Interwał auto-zapisu (minuty)",
+    "autoSaveIntervalDesc": "Częstotliwość automatycznego zapisywania postępów tłumaczenia (.progress.json)",
+    "lineCharLimit": "Limit znaków w linii",
+    "lineCharLimitDesc": "Maksymalna długość pojedynczego wersu napisów przed zawinięciem",
+    "promptProfilesSection": "Profile promptów tłumaczeniowych",
+    "activePromptProfile": "Aktywny profil promptu",
+    "activePromptProfileDesc": "Styl i instrukcje kontekstowe dla modelu LLM",
+    "promptProfileGeneral": "Ogólny (General)",
+    "promptProfileEnPl": "Angielski → Polski (Naturalny dubbing)",
+    "promptProfileCultivation": "Donghua / Xianxia (Terminologia kultywacji)",
+    "promptProfileCustom": "Własny prompt",
+    "customPromptLabel": "Dostosuj instrukcję systemową (Prompt):",
+    "customPromptPlaceholder": "Wpisz własny prompt systemowy dla modelu...",
+    "dualSubsSection": "Domyślne ustawienia napisów dwujęzycznych (Dual Subs)",
+    "mergeDualSubs": "Łączenie napisów dwujęzycznych",
+    "mergeDualSubsDesc": "Domyślnie generuj plik z napisami dwujęzycznymi (oryginał + tłumaczenie)",
+    "secondaryPosition": "Pozycja napisów podrzędnych (oryginału)",
+    "secondaryPositionDesc": "Gdzie umieścić oryginalny tekst względem tłumaczenia",
+    "secondaryPosTop": "Na górze (oryginał nad tłumaczeniem)",
+    "secondaryPosBottom": "Na dole (oryginał pod tłumaczeniem)",
+    "secondaryScale": "Skala wielkości czcionki podrzędnej",
+    "secondaryScaleDesc": "Mnożnik rozmiaru czcionki dla drugiego języka",
+    "secondaryAlpha": "Przezroczystość (Alfa) tekstu podrzędnego",
+    "secondaryAlphaDesc": "Współczynnik krycia napisów oryginalnych (0.0 = przezroczysty, 1.0 = pełny)"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku wykonywalnego tesseract.exe.",
@@ -990,53 +1048,132 @@
       "inplace_game_hud": {
         "title": "Gry i Nakładka In-Place HUD (Na Żywo)",
         "desc": "Natychmiastowe wymazywanie oryginalnych napisów w grach (Onion-Peel Inpainting) i nakładanie tłumaczenia dokładnie w miejscu oryginału bez wychodzenia poza ramki przycisków.",
-        "metrics": { "0": "Ghosting < 2%", "1": "IoU Ramek", "2": "Opóźnienie ms", "3": "Zwięzłość HUD" }
+        "metrics": {
+          "0": "Ghosting < 2%",
+          "1": "IoU Ramek",
+          "2": "Opóźnienie ms",
+          "3": "Zwięzłość HUD"
+        }
       },
       "manga_ja": {
         "title": "Manga, Anime i Visual Novels (Japoński)",
         "desc": "Rozpoznawanie tekstu w pionowych i okrągłych dymkach komiksowych na rastrze oraz przekład z zachowaniem form grzecznościowych (keigo), slangu i onomatopei.",
-        "metrics": { "0": "Wsparcie CJK", "1": "Detekcja Dymków", "2": "Kontekst i Keigo", "3": "Czysty Raster" }
+        "metrics": {
+          "0": "Wsparcie CJK",
+          "1": "Detekcja Dymków",
+          "2": "Kontekst i Keigo",
+          "3": "Czysty Raster"
+        }
       },
       "manhua_zh": {
         "title": "Manhua, Donghua i Xianxia / Wuxia (Chiński)",
         "desc": "Specjalistyczna terminologia kultywacji (Qi, Dantian, Nascent Soul, sekty), 4-znakowe idiomy (chengyu) oraz gęste czcionki chińskie.",
-        "metrics": { "0": "Terminologia Xianxia", "1": "Idiomy Chengyu", "2": "OCR Hanzi", "3": "Zachowanie Pojęć" }
+        "metrics": {
+          "0": "Terminologia Xianxia",
+          "1": "Idiomy Chengyu",
+          "2": "OCR Hanzi",
+          "3": "Zachowanie Pojęć"
+        }
       },
       "manhwa_ko": {
         "title": "Manhwa i Webtoony (Koreański)",
         "desc": "Długie pionowe paski Webtoon z dużymi odstępami, okienka systemowe z gier typu Tower / Hunter oraz naturalny koreański dialog potoczny.",
-        "metrics": { "0": "Koreański Hangul", "1": "Okna Systemowe RPG", "2": "Slang Webtoon", "3": "Brak Przebijania" }
+        "metrics": {
+          "0": "Koreański Hangul",
+          "1": "Okna Systemowe RPG",
+          "2": "Slang Webtoon",
+          "3": "Brak Przebijania"
+        }
       },
       "dark_ui_buttons": {
         "title": "Ciemne Interfejsy, Przyciski i Małe Czcionki",
         "desc": "Aplikacje desktopowe, IDE i strony SaaS w trybie ciemnym: pigułki z ikonami, cienkie ramki 1px oraz wyśrodkowane kolumny menu.",
-        "metrics": { "0": "Detekcja Safe-Bounds", "1": "Separacja Ikon UI", "2": "Wyrównanie Center/Left", "3": "Małe 10px" }
+        "metrics": {
+          "0": "Detekcja Safe-Bounds",
+          "1": "Separacja Ikon UI",
+          "2": "Wyrównanie Center/Left",
+          "3": "Małe 10px"
+        }
       },
       "ghosting_3d_shadows": {
         "title": "Tekst 3D z Cieniem i Brak Przebijania Oryginału",
         "desc": "Duże nagłówki i tytuły z ciemnym cieniem rzucanym na tekstury i gradienty — testuje pełne zakrycie starych liter i cieni.",
-        "metrics": { "0": "0% Przebijania Cieni", "1": "Maska Per-Letter", "2": "Rekonstrukcja Skali", "3": "Kontrast Cienia" }
+        "metrics": {
+          "0": "0% Przebijania Cieni",
+          "1": "Maska Per-Letter",
+          "2": "Rekonstrukcja Skali",
+          "3": "Kontrast Cienia"
+        }
       },
       "subtitles_srt_ass": {
         "title": "Napisy Filmowe SRT / ASS (Paczki i Style)",
         "desc": "Tłumaczenie wieloliniowych napisów filmowych z zachowaniem znaczników {\\an8}, kolorów ASS, numeracji paczek i limitu znaków w linii.",
-        "metrics": { "0": "100% Tagów ASS", "1": "Naturalne Dialogi", "2": "Limit Znaków Linii", "3": "Spójność Paczek" }
+        "metrics": {
+          "0": "100% Tagów ASS",
+          "1": "Naturalne Dialogi",
+          "2": "Limit Znaków Linii",
+          "3": "Spójność Paczek"
+        }
       },
       "rpg_items_tech": {
         "title": "Ekwipunek RPG, Statystyki i Dokumentacja IT",
         "desc": "Karty przedmiotów z wielokolorowymi statystykami (+45% Crit), drzewka umiejętności, logi konsoli i dokumentacja programistyczna.",
-        "metrics": { "0": "Wiersze Key-Value", "1": "Kolory Akcentów", "2": "Terminologia Tech/MMO", "3": "Brak Łączenia Kodu" }
+        "metrics": {
+          "0": "Wiersze Key-Value",
+          "1": "Kolory Akcentów",
+          "2": "Terminologia Tech/MMO",
+          "3": "Brak Łączenia Kodu"
+        }
       },
       "offline_privacy": {
         "title": "100% Offline i Pełna Prywatność (Lokalne .DLL / ONNX)",
         "desc": "Przetwarzanie poufnych dokumentów i ekranów gier całkowicie lokalnie na CPU/GPU użytkownika bez wysyłania danych w sieć.",
-        "metrics": { "0": "0 B Wysłanych w Sieć", "1": "Niskie Zużycie RAM", "2": "Lokalny ONNX/WinRT", "3": "Test na Twoim PC" }
+        "metrics": {
+          "0": "0 B Wysłanych w Sieć",
+          "1": "Niskie Zużycie RAM",
+          "2": "Lokalny ONNX/WinRT",
+          "3": "Test na Twoim PC"
+        }
       },
       "nordic_arabic_slavic": {
         "title": "Języki Regionalne: Cyrylica, Arabski RTL i Nordyckie",
         "desc": "Przekład z języka rosyjskiego/ukraińskiego (Cyrylica), arabskiego (RTL) oraz języków ugrofińskich i bałtyckich.",
-        "metrics": { "0": "Morfologia Słowiańska", "1": "Układ RTL Arabski", "2": "Precyzja Regionalna", "3": "Wierność Fleksji" }
+        "metrics": {
+          "0": "Morfologia Słowiańska",
+          "1": "Układ RTL Arabski",
+          "2": "Precyzja Regionalna",
+          "3": "Wierność Fleksji"
+        }
       }
+    },
+    "trends": {
+      "tabLabel": "Historia i trendy",
+      "runPrefix": "Pomiar",
+      "labelPlaceholder": "Opcjonalna etykieta pomiaru (np. Po aktualizacji DirectML)...",
+      "saveCurrentRun": "Zapisz bieżący pomiar",
+      "saveFirstRun": "Zapisz pierwszy pomiar do historii",
+      "importHistory": "Importuj",
+      "exportHistory": "Eksportuj",
+      "clearHistory": "Wyczyść historię",
+      "savedRunToast": "Zapisano pomiar \"{{label}}\" w historii trendów.",
+      "clearedToast": "Wyczyszczono historię trendów benchmarku.",
+      "invalidImportToast": "Nieprawidłowy plik JSON historii benchmarku.",
+      "importedToast": "Zaimportowano {{count}} pomiarów historii benchmarku.",
+      "emptyTitle": "Brak zapisanych pomiarów w historii trendów",
+      "emptyDesc": "Zapisz do 12 pomiarów z sygnaturą czasu, aby śledzić zmiany jakości OCR/Tłumaczy i opóźnień Warm P50 w czasie.",
+      "trendImproving": "Poprawa",
+      "trendDeclining": "Regresja",
+      "trendStable": "Stabilnie",
+      "kpiTopOcr": "Najlepszy wynik OCR",
+      "kpiTopTranslator": "Najlepszy wynik tłumacza",
+      "kpiOcrP50": "Średnie OCR Warm P50",
+      "kpiTranslatorP50": "Średnie MT Warm P50",
+      "engineInspectorTitle": "Inspektor trendu pojedynczego silnika",
+      "selectEngine": "Wybierz silnik do analizy trendu",
+      "engineScoreSeries": "Trend wyniku ogólnego",
+      "engineLatencySeries": "Trend opóźnienia Warm P50",
+      "savedRunsTitle": "Oś czasu zapisanych pomiarów",
+      "setAsBaseline": "Ustaw jako bazę (A)"
     }
   }
 }

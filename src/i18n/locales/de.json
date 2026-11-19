@@ -246,7 +246,18 @@
     "secondaryScale": "Größenfaktor der sekundären Untertitel:",
     "secondaryAlpha": "Transparenz der sekundären Untertitel (Alpha):",
     "lineCharLimit": "Zeichenbegrenzung pro Zeile (Zeilenumbruch):",
-    "charsUnit": "Zeichen"
+    "charsUnit": "Zeichen",
+    "videoFfmpegShort": "Video (FFmpeg)",
+    "queueBtn": "Warteschlange ({{count}})",
+    "emptyStateTitle": "Keine Untertiteldatei geladen",
+    "emptyStateDesc": "Klicke auf die Schaltfläche unten oder ziehe eine Untertiteldatei (.srt, .ass, .ssa) bzw. Videodatei (.mkv, .mp4) hierher, um zu beginnen.",
+    "selectFileFromDisk": "Datei von Festplatte wählen",
+    "statusLabel": "Status:",
+    "statusReadyHint": "Öffne eine .srt- oder .ass-Datei, um zu beginnen",
+    "tableShortcutsHint": "Doppelklick = Bearbeiten | Rechtsklick = Verschieben-Menü (Shift Hoch/Runter)",
+    "translateRemaining": "Verbleibende übersetzen",
+    "stopBtn": "Stopp",
+    "saveProgressBtn": "Fortschritt speichern"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -414,7 +425,54 @@
     "subtitlesTestDisabledDesc": "Der aktive Übersetzer ist deaktiviert. Wählen Sie im Tab Übersetzung eine Engine.",
     "subtitlesTestEmptyInputTitle": "Leeres Untertitelbeispiel",
     "subtitlesTestEmptyInputDesc": "Geben Sie mindestens eine Textzeile zum Testen ein.",
-    "subtitlesTestErrorTitle": "Untertitel-Testfehler ({{profile}})"
+    "subtitlesTestErrorTitle": "Untertitel-Testfehler ({{profile}})",
+    "pageTitle": "Einstellungen",
+    "groupPersonal": "Persönlich",
+    "groupEngines": "Engines & Verarbeitung",
+    "groupIntegrations": "Integrationen & System",
+    "generalDesc": "Grundlegende Einstellungen für Sprache, Startverhalten und lokale Modelle.",
+    "startupSection": "Start & Verhalten",
+    "launchAtLogin": "Bei Anmeldung starten",
+    "launchAtLoginDesc": "Visiglot automatisch beim Start von Windows ausführen",
+    "openStartupAppsBadge": "Windows-Autostart öffnen",
+    "defaultFullView": "Standardmäßig Vollbildfenster",
+    "defaultFullViewDesc": "Anwendung beim Start im Vollfenster öffnen",
+    "systemTray": "Systemleiste (Tray)",
+    "systemTrayDesc": "Anwendung beim Schließen in die Systemleiste minimieren",
+    "confirmBeforeExit": "Vor dem Beenden bestätigen",
+    "confirmBeforeExitDesc": "Warnen, wenn das Schließen einen laufenden OCR- oder Übersetzungsprozess unterbricht",
+    "modelsStorageSection": "KI-Modelle & Lokaler Speicher",
+    "globalModelsDirPlaceholder": "Standard: ./models/ oder AppData",
+    "globalModelsDirDialogTitle": "Globales Modellverzeichnis auswählen",
+    "openBtn": "Öffnen",
+    "subtitlesDesc": "Erweiterte Batch-Optionen (Chunking), LLM-Prompt-Profile und zweisprachige Untertitel (Dual-Subs).",
+    "chunkingSection": "Batch-Parameter (Chunking)",
+    "defaultChunkSize": "Standard-Batchgröße (Zeilen)",
+    "defaultChunkSizeDesc": "Anzahl der Untertitelzeilen pro einzelner LLM-Anfrage",
+    "autoSaveInterval": "Auto-Speicher-Intervall (Minuten)",
+    "autoSaveIntervalDesc": "Häufigkeit des automatischen Speicherns des Übersetzungsfortschritts (.progress.json)",
+    "lineCharLimit": "Zeichenlimit pro Zeile",
+    "lineCharLimitDesc": "Maximale Länge einer einzelnen Untertitelzeile vor dem Umbruch",
+    "promptProfilesSection": "Übersetzungs-Prompt-Profile",
+    "activePromptProfile": "Aktives Prompt-Profil",
+    "activePromptProfileDesc": "Stil und Kontextanweisungen für das LLM-Modell",
+    "promptProfileGeneral": "Allgemein (General)",
+    "promptProfileEnPl": "Englisch → Polnisch (Natürliche Synchronisation)",
+    "promptProfileCultivation": "Donghua / Xianxia (Kultivierungs-Terminologie)",
+    "promptProfileCustom": "Eigener Prompt",
+    "customPromptLabel": "Systemanweisung (Prompt) anpassen:",
+    "customPromptPlaceholder": "Eigenen System-Prompt für das Modell eingeben...",
+    "dualSubsSection": "Standard-Einstellungen für Dual-Untertitel (Dual Subs)",
+    "mergeDualSubs": "Zweisprachige Untertitel zusammenführen",
+    "mergeDualSubsDesc": "Standardmäßig eine Datei mit zweisprachigen Untertiteln (Original + Übersetzung) erzeugen",
+    "secondaryPosition": "Position der sekundären Untertitel (Original)",
+    "secondaryPositionDesc": "Wo der Originaltext relativ zur Übersetzung platziert wird",
+    "secondaryPosTop": "Oben (Original über Übersetzung)",
+    "secondaryPosBottom": "Unten (Original unter Übersetzung)",
+    "secondaryScale": "Schriftgrößen-Skalierung sekundär",
+    "secondaryScaleDesc": "Schriftgrößen-Multiplikator für die zweite Sprache",
+    "secondaryAlpha": "Deckkraft (Alpha) des Sekundärtexts",
+    "secondaryAlphaDesc": "Deckkraftfaktor für Originaluntertitel (0.0 = transparent, 1.0 = deckend)"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur ausführbaren Datei tesseract.exe.",
@@ -990,53 +1048,132 @@
       "inplace_game_hud": {
         "title": "Spiele & In-Place Live-HUD-Overlay",
         "desc": "Sofortiges Entfernen von Originaltext (Inpainting) und sauberes Einblenden der Übersetzung innerhalb von Schaltflächen.",
-        "metrics": { "0": "Ghosting < 2%", "1": "Rahmen-IoU", "2": "Latenz (ms)", "3": "HUD-Kürze" }
+        "metrics": {
+          "0": "Ghosting < 2%",
+          "1": "Rahmen-IoU",
+          "2": "Latenz (ms)",
+          "3": "HUD-Kürze"
+        }
       },
       "manga_ja": {
         "title": "Manga, Anime & Visual Novels (Japanisch)",
         "desc": "Erkennung vertikaler und runder Sprechblasen auf Rasterfolie mit Erhalt von Höflichkeitsformen (Keigo) und Slang.",
-        "metrics": { "0": "CJK-Support", "1": "Sprechblasen-Erkennung", "2": "Kontext & Keigo", "3": "Sauberes Raster" }
+        "metrics": {
+          "0": "CJK-Support",
+          "1": "Sprechblasen-Erkennung",
+          "2": "Kontext & Keigo",
+          "3": "Sauberes Raster"
+        }
       },
       "manhua_zh": {
         "title": "Manhua, Donghua & Xianxia / Wuxia (Chinesisch)",
         "desc": "Spezifische Kultivierungsbegriffe, 4-Zeichen-Redewendungen (Chengyu) und dichtes Chinesisch.",
-        "metrics": { "0": "Xianxia-Glossar", "1": "Chengyu-Idiome", "2": "Hanzi-OCR", "3": "Begriffstreue" }
+        "metrics": {
+          "0": "Xianxia-Glossar",
+          "1": "Chengyu-Idiome",
+          "2": "Hanzi-OCR",
+          "3": "Begriffstreue"
+        }
       },
       "manhwa_ko": {
         "title": "Manhwa & Webtoons (Koreanisch)",
         "desc": "Vertikale Webtoon-Streifen, RPG-Systemfenster und natürlicher koreanischer Dialog.",
-        "metrics": { "0": "Koreanisch Hangul", "1": "RPG-Systemfenster", "2": "Webtoon-Slang", "3": "Kein Durchscheinen" }
+        "metrics": {
+          "0": "Koreanisch Hangul",
+          "1": "RPG-Systemfenster",
+          "2": "Webtoon-Slang",
+          "3": "Kein Durchscheinen"
+        }
       },
       "dark_ui_buttons": {
         "title": "Dunkle Oberflächen, Buttons & Kleine Schrift",
         "desc": "Desktop-Apps, IDEs und dunkle SaaS-Oberflächen mit Icon-Pills, feinen Rahmen und kleinen Schriften.",
-        "metrics": { "0": "Safe-Bounds", "1": "UI-Icon-Trennung", "2": "Center/Left-Ausrichtung", "3": "Kleine 10px-Schrift" }
+        "metrics": {
+          "0": "Safe-Bounds",
+          "1": "UI-Icon-Trennung",
+          "2": "Center/Left-Ausrichtung",
+          "3": "Kleine 10px-Schrift"
+        }
       },
       "ghosting_3d_shadows": {
         "title": "3D-Schattentext & Kein Durchscheinen",
         "desc": "Große Spieltitel mit starkem Schlagschatten — prüft vollständige Abdeckung alter Buchstaben.",
-        "metrics": { "0": "0% Schatten-Ghosting", "1": "Per-Letter-Maske", "2": "Skalierungstreue", "3": "Schattenkontrast" }
+        "metrics": {
+          "0": "0% Schatten-Ghosting",
+          "1": "Per-Letter-Maske",
+          "2": "Skalierungstreue",
+          "3": "Schattenkontrast"
+        }
       },
       "subtitles_srt_ass": {
         "title": "Filmuntertitel SRT / ASS (Pakete & Stile)",
         "desc": "Mehrzeilige Untertitel mit Erhalt von {\\an8}-Tags, ASS-Farben und Zeilenlängenlimits.",
-        "metrics": { "0": "100% ASS-Tags", "1": "Natürliche Dialoge", "2": "Zeilen-Zeichenlimit", "3": "Paket-Konsistenz" }
+        "metrics": {
+          "0": "100% ASS-Tags",
+          "1": "Natürliche Dialoge",
+          "2": "Zeilen-Zeichenlimit",
+          "3": "Paket-Konsistenz"
+        }
       },
       "rpg_items_tech": {
         "title": "RPG-Inventar, Stats & IT-Dokumentation",
         "desc": "Item-Karten (+45% Crit), Skill-Trees, Konsolenlogs und technische Dokumentation.",
-        "metrics": { "0": "Key-Value-Zeilen", "1": "Akzentfarben", "2": "Tech/MMO-Glossar", "3": "Kein Code-Merge" }
+        "metrics": {
+          "0": "Key-Value-Zeilen",
+          "1": "Akzentfarben",
+          "2": "Tech/MMO-Glossar",
+          "3": "Kein Code-Merge"
+        }
       },
       "offline_privacy": {
         "title": "100% Offline & Privatsphäre (Lokales .DLL / ONNX)",
         "desc": "Verarbeitung vertraulicher Bildschirme komplett lokal auf CPU/GPU ohne Netzwerkverkehr.",
-        "metrics": { "0": "0 B Netzwerk", "1": "Wenig RAM", "2": "Lokales ONNX/WinRT", "3": "Lokal getestet" }
+        "metrics": {
+          "0": "0 B Netzwerk",
+          "1": "Wenig RAM",
+          "2": "Lokales ONNX/WinRT",
+          "3": "Lokal getestet"
+        }
       },
       "nordic_arabic_slavic": {
         "title": "Regionalsprachen: Kyrillisch, Arabisch RTL & Nordisch",
         "desc": "Übersetzung und OCR für Russisch/Ukrainisch, Arabisch (RTL) sowie nordische/baltische Sprachen.",
-        "metrics": { "0": "Slawische Morphologie", "1": "Arabisches RTL", "2": "Regionale Präzision", "3": "Flexionstreue" }
+        "metrics": {
+          "0": "Slawische Morphologie",
+          "1": "Arabisches RTL",
+          "2": "Regionale Präzision",
+          "3": "Flexionstreue"
+        }
       }
+    },
+    "trends": {
+      "tabLabel": "Verlauf & Trends",
+      "runPrefix": "Lauf",
+      "labelPlaceholder": "Optionale Lauf-Bezeichnung (z. B. Nach DirectML-Update)...",
+      "saveCurrentRun": "Aktuellen Lauf speichern",
+      "saveFirstRun": "Ersten Lauf im Verlauf speichern",
+      "importHistory": "Importieren",
+      "exportHistory": "Exportieren",
+      "clearHistory": "Verlauf leeren",
+      "savedRunToast": "Lauf \"{{label}}\" im Trendverlauf gespeichert.",
+      "clearedToast": "Benchmark-Trendverlauf geleert.",
+      "invalidImportToast": "Ungültige Benchmark-Verlaufs-JSON-Datei.",
+      "importedToast": "{{count}} Benchmark-Verlaufsläufe importiert.",
+      "emptyTitle": "Noch keine Benchmark-Läufe im Verlauf gespeichert",
+      "emptyDesc": "Speichere bis zu 12 zeitgestempelte Schnappschüsse, um OCR-/Übersetzerqualität und Warm-P50-Latenzen im Zeitverlauf zu verfolgen.",
+      "trendImproving": "Verbessert",
+      "trendDeclining": "Verschlechtert",
+      "trendStable": "Stabil",
+      "kpiTopOcr": "Bester OCR-Wert",
+      "kpiTopTranslator": "Bester Übersetzer-Wert",
+      "kpiOcrP50": "Ø OCR Warm P50",
+      "kpiTranslatorP50": "Ø Übersetzer Warm P50",
+      "engineInspectorTitle": "Trend-Inspektor pro Engine",
+      "selectEngine": "Engine für Trendanalyse auswählen",
+      "engineScoreSeries": "Gesamtwert-Trend",
+      "engineLatencySeries": "Warm-P50-Latenz-Trend",
+      "savedRunsTitle": "Zeitachse gespeicherter Läufe",
+      "setAsBaseline": "Als Basis (A) setzen"
     }
   }
 }
