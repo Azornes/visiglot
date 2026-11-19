@@ -62,23 +62,23 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
     if (errKey.startsWith('plugin.valMin:')) {
       try {
         const data = JSON.parse(errKey.slice('plugin.valMin:'.length));
-        return String(t('plugin.valMin', data) || `Wartość minimalna to ${data.min}`);
+        return String(t('plugin.valMin', data) || `Minimum value is ${data.min}`);
       } catch {}
     }
     if (errKey.startsWith('plugin.valMax:')) {
       try {
         const data = JSON.parse(errKey.slice('plugin.valMax:'.length));
-        return String(t('plugin.valMax', data) || `Wartość maksymalna to ${data.max}`);
+        return String(t('plugin.valMax', data) || `Maximum value is ${data.max}`);
       } catch {}
     }
     if (errKey === 'plugin.valRequired' || errKey === 'common.required') {
-      return String(t('plugin.valRequired') || 'To pole jest wymagane');
+      return String(t('plugin.valRequired') || 'This field is required');
     }
     if (errKey === 'plugin.valUrl') {
-      return String(t('plugin.valUrl') || 'Adres musi zaczynać się od http:// lub https://');
+      return String(t('plugin.valUrl') || 'URL must start with http:// or https://');
     }
     if (errKey === 'plugin.valExe') {
-      return String(t('plugin.valExe') || 'Ścieżka musi wskazywać plik wykonywalny (.exe)');
+      return String(t('plugin.valExe') || 'Path must point to an executable (.exe)');
     }
     return String(errKey);
   };
@@ -152,10 +152,10 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
             type="button"
             onClick={onResetDefaults}
             className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1 transition-colors cursor-pointer"
-            title={String(t('plugin.resetDefaults') || 'Przywróć domyślne dla tej wtyczki')}
+            title={String(t('plugin.resetDefaults', { defaultValue: 'Reset defaults for this plugin' }))}
           >
             <RotateCcw size={11} />
-            <span>{t('plugin.resetDefaults') || 'Przywróć domyślne'}</span>
+            <span>{t('plugin.resetDefaults', { defaultValue: 'Reset defaults' })}</span>
           </button>
         </div>
       )}
@@ -250,7 +250,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   <span>{field.label}</span>
                   {field.required && (
                     <span className="text-[10px] text-amber-500 font-normal">
-                      ({t('common.required') || 'Wymagane'})
+                      ({t('common.required', { defaultValue: 'Required' })})
                     </span>
                   )}
                 </label>
@@ -277,7 +277,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                 <span>{field.label}</span>
                 {field.required && (
                   <span className="text-[10px] text-amber-500 font-normal">
-                    ({t('common.required') || 'Wymagane'})
+                    ({t('common.required', { defaultValue: 'Required' })})
                   </span>
                 )}
               </label>
@@ -309,7 +309,7 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   type="button"
                   onClick={() => toggleShowSecret(field.id)}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer transition-colors"
-                  title={showSecret ? 'Ukryj' : 'Pokaż'}
+                  title={showSecret ? t('common.hide', { defaultValue: 'Hide' }) : t('common.show', { defaultValue: 'Show' })}
                 >
                   {showSecret ? <EyeOff size={13} /> : <Eye size={13} />}
                 </button>

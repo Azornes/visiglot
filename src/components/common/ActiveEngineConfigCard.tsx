@@ -160,10 +160,10 @@ export const ActiveEngineConfigCard: React.FC<ActiveEngineConfigCardProps> = ({
               type="button"
               onClick={onResetDefaults}
               className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1 transition-colors cursor-pointer"
-              title={String(t('plugin.resetDefaults') || 'Przywróć domyślne dla tej wtyczki')}
+              title={String(t('plugin.resetDefaults', { defaultValue: 'Reset defaults for this plugin' }))}
             >
               <RotateCcw size={11} />
-              <span>{String(t('plugin.resetDefaults') || 'Przywróć domyślne dla tej wtyczki')}</span>
+              <span>{String(t('plugin.resetDefaults', { defaultValue: 'Reset defaults for this plugin' }))}</span>
             </button>
           )}
           {onOpenPluginCard && (

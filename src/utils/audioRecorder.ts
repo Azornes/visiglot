@@ -2,6 +2,7 @@
  * Audio Recorder Utility for Speech-to-Text
  * Captures microphone input, computes volume levels, and exports 16kHz 16-bit mono WAV.
  */
+import i18n from '../i18n';
 
 export function writeString(view: DataView, offset: number, string: string): void {
   for (let i = 0; i < string.length; i++) {
@@ -126,11 +127,11 @@ export async function getAudioInputDevices(): Promise<AudioInputDevice[]> {
       .filter((d) => d.kind === 'audioinput')
       .map((d, index) => ({
         deviceId: d.deviceId,
-        label: d.label || `Mikrofon ${index + 1}`,
+        label: d.label || i18n.t('audioRecorder.microphoneFallback', { index: index + 1 }),
         groupId: d.groupId,
       }));
   } catch (err) {
-    console.error('Błąd podczas pobierania urządzeń audio:', err);
+    console.error('[AudioRecorder] Failed to enumerate audio input devices:', err);
     return [];
   }
 }
@@ -251,7 +252,7 @@ export class AudioRecorder {
       });
     } catch (err) {
       if (deviceId && deviceId !== 'default') {
-        console.warn(`Nie można otworzyć mikrofonu ${deviceId}, próba domyślnego...`, err);
+        console.warn(`[AudioRecorder] Could not open microphone ${deviceId}, falling back to default...`, err);
         this.mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             channelCount: 1,
@@ -315,7 +316,7 @@ export class AudioRecorder {
     rawDurationSec: number;
   }> {
     if (!this.recording) {
-      throw new Error('Nagrywanie nie jest aktywne');
+      throw new Error(i18n.t('audioRecorder.notRecording'));
     }
 
     this.recording = false;
@@ -502,12 +503,12 @@ export function getEdgeSpeechCapabilities(): EdgeSpeechCapabilities {
 }
 
 export const EDGE_SUPPORTED_LANGUAGES = [
-  { code: 'en-US', name: 'Angielski (English - US)' },
-  { code: 'de-DE', name: 'Niemiecki (Deutsch)' },
-  { code: 'es-ES', name: 'Hiszpański (Español)' },
-  { code: 'it-IT', name: 'Włoski (Italiano)' },
-  { code: 'pt-PT', name: 'Portugalski (Português)' },
-  { code: 'ko-KR', name: 'Koreański (한국어)' },
+  { code: 'en-US', name: 'English (US)' },
+  { code: 'de-DE', name: 'Deutsch (DE)' },
+  { code: 'es-ES', name: 'Español (ES)' },
+  { code: 'it-IT', name: 'Italiano (IT)' },
+  { code: 'pt-PT', name: 'Português (PT)' },
+  { code: 'ko-KR', name: '한국어 (KR)' },
 ] as const;
 
 export function normalizeEdgeLanguage(lang: string): string {
@@ -582,7 +583,7 @@ export async function installEdgeSpeechModel(
 ): Promise<{ success: boolean; message: string }> {
   const caps = getEdgeSpeechCapabilities();
   if (!caps.supported) {
-    return { success: false, message: 'Web Speech API nie jest dostępne w tym oknie aplikacji.' };
+    return { success: false, message: i18n.t('audioRecorder.webSpeechUnavailable') };
   }
 
   const SpeechRec = (
@@ -590,13 +591,13 @@ export async function installEdgeSpeechModel(
     (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructorLike; webkitSpeechRecognition?: SpeechRecognitionConstructorLike }).webkitSpeechRecognition
   );
   if (!SpeechRec) {
-    return { success: false, message: 'Brak klasy SpeechRecognition w środowisku.' };
+    return { success: false, message: i18n.t('audioRecorder.missingSpeechClass') };
   }
 
   if (typeof SpeechRec.install !== 'function') {
     return {
       success: false,
-      message: 'Silnik WebView2 nie udostępnia metody SpeechRecognition.install(). Wymagany jest Microsoft Edge z flagą On-Device.',
+      message: i18n.t('audioRecorder.missingInstallMethod'),
     };
   }
 
@@ -604,7 +605,7 @@ export async function installEdgeSpeechModel(
   if (!isEdgeLanguageSupported(targetLang)) {
     return {
       success: false,
-      message: `Język '${lang}' nie jest wspierany przez silnik Microsoft Edge On-Device. Obsługiwane języki lokalne: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Dla języka polskiego lub trybu auto skorzystaj z dostawcy Groq Whisper (darmowy).`,
+      message: i18n.t('audioRecorder.edgeLanguageUnsupported', { lang }),
     };
   }
 
@@ -621,13 +622,15 @@ export async function installEdgeSpeechModel(
     return {
       success: ok,
       message: ok
-        ? `Model Microsoft Edge dla języka ${targetLang} (${quality}) został pomyślnie zainstalowany i jest gotowy do pracy offline!`
-        : `Instalacja dla ${targetLang} zakończona statusem: ${JSON.stringify(res)}`,
+        ? i18n.t('audioRecorder.edgeInstallSuccess', { lang: targetLang, quality })
+        : i18n.t('audioRecorder.edgeInstallStatus', { lang: targetLang, status: JSON.stringify(res) }),
     };
   } catch (err: unknown) {
     return {
       success: false,
-      message: `Błąd instalacji modelu mowy: ${err instanceof Error ? err.message : String(err)}`,
+      message: i18n.t('audioRecorder.edgeInstallError', {
+        error: err instanceof Error ? err.message : String(err),
+      }),
     };
   }
 }
@@ -650,7 +653,7 @@ export function startWebSpeechRecognition(
   );
 
   if (!SpeechRec) {
-    onError('Web Speech API nie jest obsługiwane w tym środowisku.');
+    onError(i18n.t('audioRecorder.webSpeechUnsupported'));
     return () => {};
   }
 
@@ -662,7 +665,7 @@ export function startWebSpeechRecognition(
   if (options?.processLocally) {
     cleanLang = normalizeEdgeLanguage(lang);
     if (!isEdgeLanguageSupported(cleanLang)) {
-      onError(`Język '${lang}' nie jest obsługiwany przez model lokalny Microsoft Edge. Obsługiwane języki on-device: en-US, de-DE, es-ES, it-IT, pt-PT, ko-KR. Dla języka polskiego zalecamy dostawcę Groq Whisper.`);
+      onError(i18n.t('audioRecorder.edgeLocalUnsupported', { lang }));
       return () => {};
     }
   } else {
@@ -684,7 +687,7 @@ export function startWebSpeechRecognition(
     try {
       recognition.processLocally = options.processLocally;
     } catch (err) {
-      console.warn('[Edge Speech] Nie udało się ustawić processLocally:', err);
+      console.warn('[Edge Speech] Failed to set processLocally:', err);
     }
   }
 
@@ -692,7 +695,7 @@ export function startWebSpeechRecognition(
     try {
       recognition.quality = options.quality;
     } catch (err) {
-      console.warn('[Edge Speech] Nie udało się ustawić quality:', err);
+      console.warn('[Edge Speech] Failed to set quality:', err);
     }
   }
 

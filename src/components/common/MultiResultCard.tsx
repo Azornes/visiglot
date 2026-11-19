@@ -1,6 +1,7 @@
 import React from 'react';
 import { Volume2, Check } from 'lucide-react';
 import { CopyButton } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
 
 export interface MultiResultCardProps {
   id: string;
@@ -37,11 +38,18 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
   onCopy,
   onSpeak,
   onSetAsMain,
-  mainButtonLabel = 'Główny',
-  emptyPlaceholder = '(brak wyniku)',
-  defaultErrorMessage = 'Wystąpił błąd podczas przetwarzania.',
+  mainButtonLabel,
+  emptyPlaceholder,
+  defaultErrorMessage,
   className = '',
 }) => {
+  const { t } = useTranslation();
+  const resolvedMainLabel = mainButtonLabel ?? t('common.mainResultLabel', { defaultValue: 'Main' });
+  const resolvedEmptyPlaceholder =
+    emptyPlaceholder ?? t('common.emptyResultPlaceholder', { defaultValue: '(no result)' });
+  const resolvedDefaultError =
+    defaultErrorMessage ?? t('common.processingError', { defaultValue: 'An error occurred during processing.' });
+
   return (
     <div
       className={`p-2.5 rounded-lg border flex flex-col justify-between transition-all shadow-xs ${
@@ -67,10 +75,10 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
                 : 'bg-[rgba(239,68,68,0.12)] text-red-500'
             }`}
           >
-            {success ? `${durationMs}ms` : 'Błąd'}
+            {success ? `${durationMs}ms` : t('common.error', { defaultValue: 'Error' })}
           </span>
           {isMain && (
-            <span className="pill active text-[9px] px-1.5 py-0">Główny</span>
+            <span className="pill active text-[9px] px-1.5 py-0">{resolvedMainLabel}</span>
           )}
         </div>
 
@@ -82,7 +90,7 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
                   type="button"
                   onClick={onSpeak}
                   className="icon-btn icon-btn-sm icon-btn-info"
-                  title="Odsłuchaj wymowę (TTS)"
+                  title={t('common.listenTtsTooltip', { defaultValue: 'Listen to pronunciation (TTS)' })}
                 >
                   <Volume2 size={12} />
                 </button>
@@ -92,7 +100,7 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
                 size={12}
                 copiedIconClassName="text-[var(--c-new)]"
                 className={`icon-btn icon-btn-sm icon-btn-success ${isCopied ? 'active' : ''}`}
-                title="Kopiuj ten wynik"
+                title={t('common.copyResultTooltip', { defaultValue: 'Copy this result' })}
                 onCopied={() => onCopy()}
               />
               <button
@@ -103,9 +111,9 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
                     ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
                     : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
-                title="Ustaw ten wynik jako główny"
+                title={t('common.setAsMainTooltip', { defaultValue: 'Set this result as main' })}
               >
-                <span>{mainButtonLabel}</span>
+                <span>{resolvedMainLabel}</span>
                 {isMain && <Check size={10} className="shrink-0" />}
               </button>
             </>
@@ -120,11 +128,11 @@ export const MultiResultCard: React.FC<MultiResultCardProps> = ({
               isMonoFont ? 'font-mono' : 'font-sans'
             } whitespace-pre-wrap select-text`}
           >
-            {text || <span className="text-[var(--fg-dim)] italic">{emptyPlaceholder}</span>}
+            {text || <span className="text-[var(--fg-dim)] italic">{resolvedEmptyPlaceholder}</span>}
           </p>
         ) : (
           <p className="text-xs text-red-400 italic">
-            {error || defaultErrorMessage}
+            {error || resolvedDefaultError}
           </p>
         )}
       </div>
