@@ -45,15 +45,15 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   const testTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
-    let isMounted = true;
+    const lifecycle = { mounted: true };
     getAudioInputDevices()
       .then((devices) => {
-        if (isMounted) setAudioDevices(devices);
+        if (lifecycle.mounted) setAudioDevices(devices);
       })
       .catch((err) => console.warn('Could not enumerate audio devices:', err));
 
     return () => {
-      isMounted = false;
+      lifecycle.mounted = false;
       if (testTimeoutRef.current) clearTimeout(testTimeoutRef.current);
       if (testRecorderRef.current) testRecorderRef.current.cancel();
     };

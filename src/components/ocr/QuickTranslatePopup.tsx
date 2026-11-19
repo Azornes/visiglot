@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Volume2, X, Sparkles, RotateCw, ArrowRightLeft, ArrowRight } from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
@@ -43,27 +43,34 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
     api.getDynamicTranslators().then(setDynamicTranslators).catch(() => {});
   }, []);
 
-  const translate = async (text: string, providerName: string) => {
-    if (!text.trim()) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await api.translateText(
-        text,
-        settings.translation.source_language,
-        settings.translation.target_language,
-        providerName
-      );
-      setTranslatedText(res);
-      if (settings.translation.results_to_clipboard) {
-        void writeTextToClipboard(res);
+  const translate = useCallback(
+    async (text: string, providerName: string) => {
+      if (!text.trim()) return;
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await api.translateText(
+          text,
+          settings.translation.source_language,
+          settings.translation.target_language,
+          providerName
+        );
+        setTranslatedText(res);
+        if (settings.translation.results_to_clipboard) {
+          void writeTextToClipboard(res);
+        }
+      } catch (err: unknown) {
+        setError(String(err));
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err: unknown) {
-      setError(String(err));
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    },
+    [
+      settings.translation.source_language,
+      settings.translation.target_language,
+      settings.translation.results_to_clipboard,
+    ]
+  );
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -72,7 +79,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       const text = event.payload.text;
       if (text && text.trim()) {
         setSourceText(text);
-        translate(text, activeProvider);
+        void translate(text, activeProvider);
       }
     }).then((un) => {
       unlisten = un;
@@ -89,7 +96,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       if (unlisten) unlisten();
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [activeProvider, settings]);
+  }, [activeProvider, translate]);
 
   const close = () => {
     api.hideQuickPopup().catch(() => {});

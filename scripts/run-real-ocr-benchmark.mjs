@@ -55,7 +55,6 @@ if (fs.existsSync(rawTransPath)) {
   const rawTrans = JSON.parse(fs.readFileSync(rawTransPath, 'utf8'));
   const fallbackMod = await import(pathToFileURL(FALLBACK_PATH).href);
   const ctx = createExtensionContext();
-  const googleSamples = rawTrans['GoogleFree']?.samples || {};
   const fbSamples = {};
   const lats = [];
   let okCount = 0;

@@ -122,10 +122,15 @@ export const OcrView = ({
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
 
-  // Preload text transferred from History or external action
+  const [prevInitialOcrText, setPrevInitialOcrText] = useState<string | null | undefined>(null);
+  if (initialOcrText && initialOcrText !== prevInitialOcrText) {
+    setPrevInitialOcrText(initialOcrText);
+    setOcrText(initialOcrText);
+  }
+
+  // Clear consumed transfer text from parent
   useEffect(() => {
     if (initialOcrText) {
-      setOcrText(initialOcrText);
       onClearInitialOcrText?.();
     }
   }, [initialOcrText, onClearInitialOcrText]);
@@ -133,13 +138,16 @@ export const OcrView = ({
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessageState] = useState('Gotowy do pracy');
 
-  const setStatusMessage = (msg: string) => {
-    setStatusMessageState(msg);
-    if (msg.startsWith('Błąd') || msg.includes('Błąd:') || msg.includes('Error:')) {
-      logger.error('OCR', msg);
-      onShowToast?.(msg, 'error');
-    }
-  };
+  const setStatusMessage = useCallback(
+    (msg: string) => {
+      setStatusMessageState(msg);
+      if (msg.startsWith('Błąd') || msg.includes('Błąd:') || msg.includes('Error:')) {
+        logger.error('OCR', msg);
+        onShowToast?.(msg, 'error');
+      }
+    },
+    [onShowToast]
+  );
 
   useEffect(() => {
     onStatusChange?.(statusMessage || 'Gotowy do pracy');
@@ -221,25 +229,28 @@ export const OcrView = ({
     });
   };
 
-  const setActiveSingleOcrEngine = (engineId: string) => {
-    const canonical = canonicalizeOcrId(engineId);
-    onUpdateSettings({
-      ...settings,
-      ocr: {
-        ...settings.ocr,
-        active_engine: canonical,
-        windows_local: canonical === 'windows_ocr',
-        google_free: canonical === 'google_free',
-        tesseract: canonical === 'tesseract',
-        rapid_ocr: canonical === 'rapid_ocr',
-        mirage_ocr: canonical === 'mirage_ocr',
-        pp_ocrv6: canonical === 'pp_ocrv6',
-        pp_doclayout: canonical === 'pp_doclayout',
-        baidu: canonical === 'baidu',
-        capture2text: canonical === 'capture2text',
-      },
-    });
-  };
+  const setActiveSingleOcrEngine = useCallback(
+    (engineId: string) => {
+      const canonical = canonicalizeOcrId(engineId);
+      onUpdateSettings({
+        ...settings,
+        ocr: {
+          ...settings.ocr,
+          active_engine: canonical,
+          windows_local: canonical === 'windows_ocr',
+          google_free: canonical === 'google_free',
+          tesseract: canonical === 'tesseract',
+          rapid_ocr: canonical === 'rapid_ocr',
+          mirage_ocr: canonical === 'mirage_ocr',
+          pp_ocrv6: canonical === 'pp_ocrv6',
+          pp_doclayout: canonical === 'pp_doclayout',
+          baidu: canonical === 'baidu',
+          capture2text: canonical === 'capture2text',
+        },
+      });
+    },
+    [settings, onUpdateSettings]
+  );
 
   // OCR Model Selection and Downloader states
   const {
@@ -307,7 +318,7 @@ export const OcrView = ({
     if (!isMultiOcr && ocrModelConfig) {
       checkModelStatus(ocrModelConfig.engineId, ocrModelConfig.modelId);
     }
-  }, [isMultiOcr, ocrModelConfig?.engineId, ocrModelConfig?.modelId, checkModelStatus]);
+  }, [isMultiOcr, ocrModelConfig, checkModelStatus]);
 
   // Check model status when multi engine models change
   useEffect(() => {
@@ -633,17 +644,20 @@ export const OcrView = ({
         setActiveSingleOcrEngine(fallback);
       }
     }
-  }, [hideUnreadyOcr, activeSingleOcrEngine, ocrGroups]);
+  }, [hideUnreadyOcr, activeSingleOcrEngine, ocrGroups, setActiveSingleOcrEngine]);
 
   // Ensure multi-OCR only contains ready engines when filter is active
   useEffect(() => {
-    if (isMultiOcr && hideUnreadyOcr) {
-      const allAvailableValues = new Set<string>();
-      for (const g of ocrGroups) {
-        for (const opt of g.options) {
-          allAvailableValues.add(opt.value);
-        }
+    if (!isMultiOcr || !hideUnreadyOcr) return;
+    const allAvailableValues = new Set<string>();
+    for (const g of ocrGroups) {
+      for (const opt of g.options) {
+        allAvailableValues.add(opt.value);
       }
+    }
+    const lifecycle = { cancelled: false };
+    queueMicrotask(() => {
+      if (lifecycle.cancelled) return;
       setSelectedMultiOcrEngines((prev) => {
         const readyOnly = prev.filter((id) => allAvailableValues.has(id));
         if (readyOnly.length === 0) {
@@ -654,7 +668,10 @@ export const OcrView = ({
         }
         return readyOnly.length !== prev.length ? readyOnly : prev;
       });
-    }
+    });
+    return () => {
+      lifecycle.cancelled = true;
+    };
   }, [isMultiOcr, hideUnreadyOcr, ocrGroups]);
 
   const nativeTranslatorPlugins = useMemo(
@@ -778,13 +795,16 @@ export const OcrView = ({
 
   // Ensure multi-translation only contains ready providers when filter is active
   useEffect(() => {
-    if (isMultiEngine && hideUnreadyTranslation) {
-      const allAvailableValues = new Set<string>();
-      for (const g of translationGroups) {
-        for (const opt of g.options) {
-          allAvailableValues.add(opt.value);
-        }
+    if (!isMultiEngine || !hideUnreadyTranslation) return;
+    const allAvailableValues = new Set<string>();
+    for (const g of translationGroups) {
+      for (const opt of g.options) {
+        allAvailableValues.add(opt.value);
       }
+    }
+    const lifecycle = { cancelled: false };
+    queueMicrotask(() => {
+      if (lifecycle.cancelled) return;
       setSelectedMultiProviders((prev) => {
         const readyOnly = prev.filter((id) => allAvailableValues.has(id));
         if (readyOnly.length === 0) {
@@ -795,7 +815,10 @@ export const OcrView = ({
         }
         return readyOnly.length !== prev.length ? readyOnly : prev;
       });
-    }
+    });
+    return () => {
+      lifecycle.cancelled = true;
+    };
   }, [isMultiEngine, hideUnreadyTranslation, translationGroups]);
 
   useEffect(() => {
@@ -818,7 +841,7 @@ export const OcrView = ({
     return () => {
       if (unlisten) unlisten();
     };
-  }, []);
+  }, [setStatusMessage, onShowToast]);
 
   // Game Mode HUD state
   const [hudCoords, setHudCoords] = useState<{ x: number; y: number; width: number; height: number }>({
@@ -873,7 +896,7 @@ export const OcrView = ({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [settings.translation]);
+  }, [settings.translation, setStatusMessage]);
 
   const refreshHookableProcesses = async () => {
     try {
@@ -1686,6 +1709,11 @@ export const OcrView = ({
     }
   }
 
+  const runTranslationRef = useRef(runTranslation);
+  useEffect(() => {
+    runTranslationRef.current = runTranslation;
+  });
+
   // Quick translate current clipboard text
   const handleTranslateClipboardNow = useCallback(async () => {
     setStatusMessage('Pobieranie tekstu ze schowka...');
@@ -1697,12 +1725,12 @@ export const OcrView = ({
         return;
       }
       setOcrText(clipText);
-      await runTranslation(clipText);
+      await runTranslationRef.current(clipText);
     } catch (err) {
       console.error('Błąd pobierania ze schowka:', err);
       setStatusMessage(`Błąd schowka: ${err}`);
     }
-  }, [runTranslation, onShowToast]);
+  }, [setStatusMessage, onShowToast]);
 
   // Debounced live translation in text mode when 'live' mode is selected
   useEffect(() => {
@@ -1711,11 +1739,11 @@ export const OcrView = ({
     if (!ocrText || !ocrText.trim()) return;
 
     const timer = setTimeout(() => {
-      void runTranslation(ocrText);
+      void runTranslationRef.current(ocrText);
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [ocrText, inputMode, settings.translation?.text_translation_mode, runTranslation]);
+  }, [ocrText, inputMode, settings.translation?.text_translation_mode]);
 
   // Listen for background clipboard capture events
   const lastClipboardTextRef = useRef<string>('');
@@ -1764,7 +1792,7 @@ export const OcrView = ({
       setOcrText(processed);
       const isAutoMode = (settings.translation?.clipboard_reaction_mode || 'auto') === 'auto';
       if (autoTranslate || isAutoMode) {
-        void runTranslation(processed);
+        void runTranslationRef.current(processed);
       } else {
         setStatusMessage(`Przechwycono ze schowka (${processed.length} zn.)`);
       }
@@ -1775,7 +1803,7 @@ export const OcrView = ({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [runTranslation, settings.translation]);
+  }, [settings.translation, setStatusMessage]);
 
   const swapLanguages = () => {
     const from = settings.translation.source_language;

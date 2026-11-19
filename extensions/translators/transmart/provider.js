@@ -95,7 +95,7 @@ export default {
                         }
                     }
                 }
-            } catch (_e) {}
+            } catch {}
 
             try {
                 const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(srcText)}`;
@@ -114,7 +114,7 @@ export default {
                         }
                     }
                 }
-            } catch (_e) {}
+            } catch {}
 
             throw new Error("Błąd pomocniczego translatora");
         };
@@ -123,7 +123,7 @@ export default {
         if (nativeTo) {
             try {
                 return await callTranSmart(text, from, nativeTo);
-            } catch (_err) {
+            } catch {
                 // Fallback na wypadek chwilowej niedostępności lub błędu SSL/sieci
                 return await callAuxTranslator(text, from, nativeTo);
             }

@@ -2,11 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { execSync } from 'node:child_process';
 
 const ROOT_DIR = process.cwd();
 const TRANSLATORS_DIR = path.join(ROOT_DIR, 'extensions', 'translators');
-const OCR_EXT_DIR = path.join(ROOT_DIR, 'extensions', 'ocr');
 
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';

@@ -242,7 +242,7 @@ export const HistoryView = ({
     return result;
   }, [history, selectedProvider, onlyFavorites, onlyToday, searchTerm, sortOrder]);
 
-  const toggleSelect = useCallback((id: string) => {
+  const toggleSelect = (id: string) => {
     setIsSelectionMode(true);
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -251,7 +251,43 @@ export const HistoryView = ({
       return next;
     });
     setLastSelectedId(id);
-  }, []);
+  };
+
+  const handleCopySelected = useCallback(() => {
+    const selectedItems = history.filter((i) => selectedIds.has(i.id));
+    if (selectedItems.length === 0) return;
+    const text = selectedItems
+      .map(
+        (it, idx) =>
+          `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${t('history.source')}]:\n${
+            it.source_text
+          }\n\n[${t('history.translation')}]:\n${it.translated_text || ''}\n`
+      )
+      .join('\n----------------------------------------\n\n');
+    void writeTextToClipboard(text);
+    setCopiedBatch(true);
+    setTimeout(() => setCopiedBatch(false), 2000);
+  }, [history, selectedIds, t]);
+
+  const handleDeleteSelected = useCallback(() => {
+    const idsArray = Array.from(selectedIds);
+    if (idsArray.length === 0) return;
+    const itemsToDelete = history.filter((i) => selectedIds.has(i.id));
+
+    if (onDeleteBatchItems) {
+      onDeleteBatchItems(idsArray);
+    } else if (onDeleteItem) {
+      idsArray.forEach((id) => onDeleteItem(id));
+    }
+
+    setRecentlyDeletedBatch({ items: itemsToDelete });
+    setSelectedIds(new Set());
+    setLastSelectedId(null);
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+    undoTimeoutRef.current = setTimeout(() => {
+      setRecentlyDeletedBatch(null);
+    }, 6000);
+  }, [history, selectedIds, onDeleteBatchItems, onDeleteItem, setSelectedIds, setLastSelectedId]);
 
   // Professional standardized desktop selection handler (Ctrl, Shift, Checkbox, Range)
   const handleItemSelect = (
@@ -451,7 +487,16 @@ export const HistoryView = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, searchTerm, isSelectionMode, selectedIds, filtered, lastSelectedId]);
+  }, [
+    isActive,
+    searchTerm,
+    isSelectionMode,
+    selectedIds,
+    filtered,
+    lastSelectedId,
+    handleDeleteSelected,
+    handleCopySelected,
+  ]);
 
   // Close export dropdown on click outside
   useEffect(() => {
@@ -480,45 +525,9 @@ export const HistoryView = ({
     }
   };
 
-  const handleCopySelected = () => {
-    const selectedItems = history.filter((i) => selectedIds.has(i.id));
-    if (selectedItems.length === 0) return;
-    const text = selectedItems
-      .map(
-        (it, idx) =>
-          `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${t('history.source')}]:\n${
-            it.source_text
-          }\n\n[${t('history.translation')}]:\n${it.translated_text || ''}\n`
-      )
-      .join('\n----------------------------------------\n\n');
-    void writeTextToClipboard(text);
-    setCopiedBatch(true);
-    setTimeout(() => setCopiedBatch(false), 2000);
-  };
-
   const handleExportSelected = () => {
     const selectedItems = history.filter((i) => selectedIds.has(i.id));
     exportHistoryTxtFile(selectedItems, 'ocr-selected');
-  };
-
-  const handleDeleteSelected = () => {
-    const idsArray = Array.from(selectedIds);
-    if (idsArray.length === 0) return;
-    const itemsToDelete = history.filter((i) => selectedIds.has(i.id));
-
-    if (onDeleteBatchItems) {
-      onDeleteBatchItems(idsArray);
-    } else if (onDeleteItem) {
-      idsArray.forEach((id) => onDeleteItem(id));
-    }
-
-    setRecentlyDeletedBatch({ items: itemsToDelete });
-    setSelectedIds(new Set());
-    setLastSelectedId(null);
-    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
-    undoTimeoutRef.current = setTimeout(() => {
-      setRecentlyDeletedBatch(null);
-    }, 6000);
   };
 
   const handleUndoBatchDelete = () => {

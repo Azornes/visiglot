@@ -649,9 +649,6 @@ export function installTauriBrowserPolyfill(): void {
             sample_rate: sampleRate,
           };
         }
-        case 'is_tts_plugin_available':
-        case 'is_chrome_speech_available':
-          return true;
         default:
           return null;
       }
