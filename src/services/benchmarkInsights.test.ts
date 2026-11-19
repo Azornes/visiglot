@@ -16,7 +16,10 @@ import {
   buildLanguageDomainHeatmap,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
+  ensureMeasuredBenchmarkDataLoaded,
 } from './benchmarkEngine.ts';
+
+await ensureMeasuredBenchmarkDataLoaded();
 
 test('computeTailLatencyStability classifies volatile, elevated, and stable tail latencies', () => {
   const volatile = computeTailLatencyStability(51, 2030);

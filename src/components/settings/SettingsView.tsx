@@ -535,12 +535,14 @@ export const SettingsView = ({
         groqApiKey: formData.speech.groq_api_key,
         openaiApiKey: formData.speech.openai_api_key,
         hideUnready: false,
+        locale: i18n.language,
       }),
     [
       nativeSpeechPlugins,
       formData.disabled_plugins,
       formData.speech.groq_api_key,
       formData.speech.openai_api_key,
+      i18n.language,
     ]
   );
 
@@ -556,6 +558,7 @@ export const SettingsView = ({
         baiduSecretKey: formData.ocr.baidu_secret_key,
         googleVisionCredsPath: formData.ocr.google_vision_creds_path,
         hideUnready: false,
+        locale: i18n.language,
       }),
     [
       dynamicOcrEngines,
@@ -566,6 +569,7 @@ export const SettingsView = ({
       formData.ocr.baidu_api_key,
       formData.ocr.baidu_secret_key,
       formData.ocr.google_vision_creds_path,
+      i18n.language,
     ]
   );
 
@@ -576,16 +580,21 @@ export const SettingsView = ({
         disabledPlugins: formData.disabled_plugins,
         openaiApiKey: formData.tts.openai_api_key || formData.llm?.api_key,
         hideUnready: false,
+        locale: i18n.language,
       }),
     [
       nativeTtsPlugins,
       formData.disabled_plugins,
       formData.tts.openai_api_key,
       formData.llm?.api_key,
+      i18n.language,
     ]
   );
 
-  const llmPresetSelectGroups = useMemo(() => buildLlmPresetSelectGroups(), []);
+  const llmPresetSelectGroups = useMemo(
+    () => buildLlmPresetSelectGroups({ locale: i18n.language }),
+    [i18n.language]
+  );
 
   // OCR RegEx & Text Cleaning Filter Tester State
   const [testFilterInput, setTestFilterInput] = useState<string>(

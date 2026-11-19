@@ -35,7 +35,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   setStatusMessage,
   onShowToast,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // Microphones list
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
@@ -67,8 +67,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
       groqApiKey: settings.speech?.groq_api_key,
       openaiApiKey: settings.speech?.openai_api_key,
       hideUnready: false,
+      locale: i18n.language,
     });
-  }, [nativePlugins, settings.disabled_plugins, settings.speech?.groq_api_key, settings.speech?.openai_api_key]);
+  }, [nativePlugins, settings.disabled_plugins, settings.speech?.groq_api_key, settings.speech?.openai_api_key, i18n.language]);
 
   const activeProvider = settings.speech?.active_provider || 'GroqWhisper';
   const whisperModelTier = settings.speech?.whisper_model_tier || 'base';

@@ -44,6 +44,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
           </button>
           <button
             type="button"
+            data-testid="subtitles-find-next-btn"
             onClick={handleNext}
             disabled={!searchText.trim()}
             className="btn-primary"
@@ -58,6 +59,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
         <Search size={14} color="var(--fg-dim)" />
         <input
           type="text"
+          data-testid="subtitles-find-input"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           onKeyDown={(e) => {

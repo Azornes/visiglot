@@ -2,6 +2,9 @@ import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
 import type { SearchableSelectGroup, SearchableSelectOption } from '../components/common/SearchableSelect';
 import { getTranslatorInfo, getRegisteredDynamicTranslator, getRegisteredDynamicOcr } from './translatorDetails.ts';
 import { stripPluginPrefixes } from './pluginSchemas.ts';
+import i18n from '../i18n/index.ts';
+
+const t = (key: string, opts?: Record<string, unknown>): string => String(i18n.t(key, opts));
 
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
@@ -28,13 +31,13 @@ export function createReadiness(
 ): EngineReadiness {
   switch (status) {
     case 'ready':
-      return { status, dotColor: 'bg-emerald-500', title: title || 'Gotowy do użycia' };
+      return { status, dotColor: 'bg-emerald-500', title: title || t('engineMeta.readiness.readyDefault') };
     case 'needs_config':
-      return { status, dotColor: 'bg-amber-400', title: title || 'Wymaga konfiguracji klucza lub ścieżki' };
+      return { status, dotColor: 'bg-amber-400', title: title || t('engineMeta.readiness.needsConfigDefault') };
     case 'needs_model':
-      return { status, dotColor: 'bg-sky-400', title: title || 'Wymaga pobrania modelu AI' };
+      return { status, dotColor: 'bg-sky-400', title: title || t('engineMeta.readiness.needsModelDefault') };
     case 'disabled':
-      return { status, dotColor: 'bg-zinc-500', title: title || 'Wyłączony' };
+      return { status, dotColor: 'bg-zinc-500', title: title || t('engineMeta.readiness.disabledDefault') };
   }
 }
 
@@ -47,6 +50,7 @@ export interface BuildTranslationGroupsOptions {
   openaiApiKey?: string;
   openaiApiUrl?: string;
   hideUnready?: boolean;
+  locale?: string;
 }
 
 export function buildTranslationSelectGroups(
@@ -96,19 +100,19 @@ export function buildTranslationSelectGroups(
 
   if (includeDisabledOption) {
     groups.push({
-      label: 'Inne Opcje',
+      label: t('engineLabels.otherOptions'),
       iconId: 'disabled',
       options: [
         {
           value: 'Disabled',
-          label: 'Wyłączone (Tylko OCR)',
-          description: 'Wyłącza automatyczne tłumaczenie tekstu',
-          badge: 'WYŁĄCZONE',
+          label: t('engineLabels.disabledOcrOnly'),
+          description: t('engineDescriptions.disabledAutoTranslate'),
+          badge: t('engineBadges.disabled'),
           badgeType: 'default' as const,
           iconId: 'disabled',
-          keywords: ['disabled', 'wylaczone', 'wyłączone', 'ocr only', 'brak', 'none', 'off', 'tylko ocr'],
+          keywords: ['disabled', 'wylaczone', 'ocr only', 'brak', 'none', 'off', 'tylko ocr'],
           infoData: getTranslatorInfo('Disabled'),
-          readiness: createReadiness('disabled', 'Tłumaczenie wyłączone'),
+          readiness: createReadiness('disabled', t('engineMeta.readiness.translationDisabled')),
         },
       ],
     });
@@ -116,7 +120,7 @@ export function buildTranslationSelectGroups(
 
   groups.push(
     {
-      label: 'Darmowe Silniki Web (Bez Klucza API)',
+      label: t('engineLabels.freeWebEngines'),
       iconId: 'google',
       options: [
         ...(isGoogleFreeReady
@@ -124,39 +128,39 @@ export function buildTranslationSelectGroups(
               {
                 value: 'GoogleFree',
                 label: 'Google Translate',
-                description: 'Szybki i darmowy endpoint webowy bez wymaganego klucza API',
-                badge: isGoogleDll ? '.DLL' : 'DARMOWY',
+                description: t('engineDescriptions.googleTranslateFree'),
+                badge: isGoogleDll ? '.DLL' : t('engineBadges.free'),
                 badgeType: isGoogleDll ? ('dll' as const) : ('free' as const),
                 badges: [
                   { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
-                  { text: 'DZIAŁA OD RAZU', type: 'free' },
+                  { text: t('engineBadges.readyInstant'), type: 'free' },
                 ],
                 iconId: 'google',
                 keywords: ['google', 'translate', 'free', 'szybki', 'darmowy'],
                 infoData: getTranslatorInfo('GoogleFree'),
-                readiness: createReadiness('ready', 'Działa od razu bez klucza'),
+                readiness: createReadiness('ready', t('engineMeta.readiness.googleInstant')),
               },
             ]
           : []),
-        ...webFreeDynamic.map((t) => ({
-          value: t.id,
-          label: t.name,
-          description: `Skrypt QuickJS v${t.version}`,
-          badge: `JS v${t.version}`,
+        ...webFreeDynamic.map((item) => ({
+          value: item.id,
+          label: item.name,
+          description: t('engineMeta.options.quickjsDesc', { version: item.version }),
+          badge: `JS v${item.version}`,
           badgeType: 'dynamic' as const,
           badges: [
-            { text: `JS v${t.version}`, type: 'dynamic' as const },
+            { text: `JS v${item.version}`, type: 'dynamic' as const },
             { text: 'WEB SCRAPER', type: 'free' as const },
           ],
-          iconId: t.id,
-          keywords: ['js', 'quickjs', t.id, t.name],
-          infoData: getTranslatorInfo(t.id, t),
-          readiness: createReadiness('ready', `Skrypt QuickJS v${t.version} gotowy`),
+          iconId: item.id,
+          keywords: ['js', 'quickjs', item.id, item.name],
+          infoData: getTranslatorInfo(item.id, item),
+          readiness: createReadiness('ready', t('engineMeta.readiness.quickjsReady', { version: item.version })),
         })),
       ],
     },
     {
-      label: 'Oficjalne API (Wymaga Własnego Klucza)',
+      label: t('engineLabels.officialApiOwnKey'),
       iconId: 'deepl',
       options: [
         ...(isDeeplReady
@@ -164,19 +168,19 @@ export function buildTranslationSelectGroups(
               {
                 value: 'DeepL',
                 label: 'DeepL API',
-                description: 'Wysoka wierność tłumaczeń kontekstowych (wymaga klucza DeepL)',
+                description: t('engineDescriptions.deeplContextual'),
                 badge: isDeeplDll ? '.DLL' : 'API KEY',
                 badgeType: isDeeplDll ? ('dll' as const) : ('api' as const),
                 badges: [
                   { text: isDeeplDll ? '.DLL' : 'API KEY', type: isDeeplDll ? 'dll' : 'api' },
-                  { text: 'WYMAGA API KEY', type: 'api' },
+                  { text: t('engineBadges.needsApiKey'), type: 'api' },
                 ],
                 iconId: 'deepl',
                 keywords: ['deepl', 'api', 'tlumacz', 'pro'],
                 infoData: getTranslatorInfo('DeepL'),
                 readiness: deeplApiKey?.trim()
-                  ? createReadiness('ready', 'Klucz DeepL API skonfigurowany')
-                  : createReadiness('needs_config', 'Wymaga klucza DeepL API'),
+                  ? createReadiness('ready', t('engineMeta.readiness.deeplConfigured'))
+                  : createReadiness('needs_config', t('engineMeta.readiness.deeplRequired')),
               },
             ]
           : []),
@@ -185,7 +189,7 @@ export function buildTranslationSelectGroups(
               {
                 value: 'Grok',
                 label: 'Grok API (x.ai)',
-                description: 'Zaawansowany model językowy x.ai',
+                description: t('engineDescriptions.grokXai'),
                 badge: isGrokDll ? '.DLL' : 'API KEY',
                 badgeType: isGrokDll ? ('dll' as const) : ('api' as const),
                 badges: [
@@ -195,38 +199,38 @@ export function buildTranslationSelectGroups(
                 iconId: 'groq',
                 keywords: ['grok', 'xai', 'api', 'llm', 'ai'],
                 infoData: getTranslatorInfo('Grok'),
-                readiness: createReadiness('needs_config', 'Wymaga klucza Grok API'),
+                readiness: createReadiness('needs_config', t('engineMeta.readiness.grokRequired')),
               },
             ]
           : []),
         ...apiKeyDynamic
           .filter(() => !hideUnready)
-          .map((t) => ({
-            value: t.id,
-            label: t.name,
-            description: `Zewnętrzne API v${t.version}`,
+          .map((item) => ({
+            value: item.id,
+            label: item.name,
+            description: t('engineMeta.options.externalApiDesc', { version: item.version }),
             badge: 'API KEY',
             badgeType: 'api' as const,
             badges: [
               { text: 'API KEY', type: 'api' as const },
             ],
-            iconId: t.id,
-            keywords: ['api', t.id, t.name],
-            infoData: getTranslatorInfo(t.id, t),
-            readiness: createReadiness('needs_config', `Wymaga konfiguracji klucza API (${t.name})`),
+            iconId: item.id,
+            keywords: ['api', item.id, item.name],
+            infoData: getTranslatorInfo(item.id, item),
+            readiness: createReadiness('needs_config', t('engineMeta.readiness.apiKeyRequiredFor', { name: item.name })),
           })),
       ],
     },
     {
-      label: 'Sztuczna Inteligencja (LLM & Offline)',
+      label: t('engineMeta.categories.llmCategory') + ' & Offline',
       iconId: 'custom_llm',
       options: [
         ...(isGrokWebReady
           ? [
               {
                 value: 'GrokWeb',
-                label: 'Grok Web (Darmowy Browser CDP)',
-                description: 'Automatyzacja Grok.com przez przeglądarkę bez opłat i bez klucza API',
+                label: t('engineMeta.options.grokWebLabel'),
+                description: t('engineDescriptions.grokWebFree'),
                 badge: 'WEB CDP',
                 badgeType: 'dynamic' as const,
                 badges: [
@@ -236,7 +240,7 @@ export function buildTranslationSelectGroups(
                 iconId: 'groq',
                 keywords: ['grok', 'web', 'browser', 'darmowy', 'free', 'cdp', 'chrome', 'edge', 'ai', 'llm'],
                 infoData: getTranslatorInfo('GrokWeb'),
-                readiness: createReadiness('ready', 'Darmowy CDP w przeglądarce'),
+                readiness: createReadiness('ready', t('engineMeta.readiness.grokWebCdp')),
               },
             ]
           : []),
@@ -245,47 +249,47 @@ export function buildTranslationSelectGroups(
               {
                 value: 'CustomLLM',
                 label: 'OpenAI & Custom LLM',
-                description: 'Ollama, LM Studio (100% Offline) oraz chmura OpenAI/Claude',
+                description: t('engineDescriptions.customLlmAll'),
                 badge: isCustomLlmDll ? '.DLL' : 'AI / LLM',
                 badgeType: isCustomLlmDll ? ('dll' as const) : ('offline' as const),
                 badges: [
-                  { text: isCustomLlmDll ? '.DLL' : 'LOKALNY / API', type: isCustomLlmDll ? 'dll' : 'offline' },
-                  { text: 'WYMAGA MODELU', type: 'ai' },
+                  { text: isCustomLlmDll ? '.DLL' : t('engineMeta.badges.localOrApi'), type: isCustomLlmDll ? 'dll' : 'offline' },
+                  { text: t('engineBadges.needsModel'), type: 'ai' },
                 ],
                 iconId: 'custom_llm',
                 keywords: ['ollama', 'openai', 'llm', 'chatgpt', 'offline', 'lm studio', 'ai'],
                 infoData: getTranslatorInfo('CustomLLM'),
                 readiness: isLocalLlm || Boolean(openaiApiKey?.trim())
-                  ? createReadiness('ready', isLocalLlm ? 'Lokalny serwer LLM aktywny' : 'Klucz OpenAI API skonfigurowany')
-                  : createReadiness('needs_config', 'Wymaga klucza API lub serwera Ollama'),
+                  ? createReadiness('ready', isLocalLlm ? t('engineMeta.readiness.localLlmActive') : t('engineMeta.readiness.openaiConfigured'))
+                  : createReadiness('needs_config', t('engineMeta.readiness.openaiOrOllamaRequired')),
               },
             ]
           : []),
         {
           value: 'Multi',
           label: 'Multi-Translators Pool',
-          description: 'Pula agregująca z automatycznym fallbackiem',
-          badge: 'POOL',
+          description: t('engineDescriptions.poolFallback'),
+          badge: t('engineBadges.pool'),
           badgeType: 'default' as const,
           badges: [
-            { text: 'PULA', type: 'default' },
-            { text: 'FALLBACK', type: 'default' },
+            { text: t('engineBadges.pool'), type: 'default' },
+            { text: t('engineMeta.badges.fallback'), type: 'default' },
           ],
           iconId: 'multi',
           keywords: ['multi', 'pool', 'fallback', 'agregator'],
           infoData: getTranslatorInfo('Multi'),
-          readiness: createReadiness('ready', 'Pula agregująca z fallbackiem'),
+          readiness: createReadiness('ready', t('engineMeta.readiness.poolFallback')),
         },
-        ...llmDynamic.map((t) => ({
-          value: t.id,
-          label: t.name,
-          description: `Model LLM v${t.version}`,
-          badge: `AI v${t.version}`,
+        ...llmDynamic.map((item) => ({
+          value: item.id,
+          label: item.name,
+          description: t('engineMeta.options.llmModelDesc', { version: item.version }),
+          badge: `AI v${item.version}`,
           badgeType: 'dynamic' as const,
-          iconId: t.id,
-          keywords: ['llm', 'ai', t.id, t.name],
-          infoData: getTranslatorInfo(t.id, t),
-          readiness: createReadiness('needs_model', `Model LLM v${t.version}`),
+          iconId: item.id,
+          keywords: ['llm', 'ai', item.id, item.name],
+          infoData: getTranslatorInfo(item.id, item),
+          readiness: createReadiness('needs_model', t('engineMeta.readiness.llmModelVersion', { version: item.version })),
         })),
       ],
     }
@@ -293,18 +297,18 @@ export function buildTranslationSelectGroups(
 
   if (externalPlugins.length > 0) {
     groups.push({
-      label: 'Zewnętrzne Wtyczki C-ABI (.dll)',
+      label: t('engineLabels.externalCAbiPlugins'),
       iconId: 'plugin',
       options: externalPlugins.map((p) => ({
         value: `plugin:${p.id}`,
         label: cleanPluginName(p.name),
-        description: 'Zewnętrzny moduł tłumaczący C-ABI (.dll)',
+        description: t('engineDescriptions.externalCAbi'),
         badge: '.DLL',
         badgeType: 'dll' as const,
         iconId: 'plugin',
         keywords: ['plugin', 'dll', p.id, p.name],
         infoData: getTranslatorInfo(`plugin:${p.id}`),
-        readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
+        readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })),
       })),
     });
   }
@@ -344,20 +348,20 @@ export function getTranslatorMeta(id: string, extensionInfo?: DynamicExtensionIn
   if (cleanId === 'disabled') {
     return {
       category: 'disabled',
-      categoryLabel: 'Wyłączone',
-      badgeLabel: 'Wyłączone',
+      categoryLabel: t('engineMeta.categories.disabled'),
+      badgeLabel: t('engineMeta.categories.disabled'),
       badgeClass: 'calm',
-      description: 'Tłumaczenie wyłączone (tylko OCR)',
+      description: t('engineMeta.categories.disabledDesc'),
     };
   }
 
   if (cleanId.includes('opus') || cleanId.includes('marian')) {
     return {
       category: 'offline',
-      categoryLabel: 'Model On-Device (100% Offline / OPUS-MT)',
-      badgeLabel: '100% Offline',
+      categoryLabel: t('engineMeta.categories.opusCategory'),
+      badgeLabel: t('engineMeta.badges.offline100'),
       badgeClass: 'new',
-      description: 'Neuronowy tłumacz offline Helsinki-NLP (Marian Transformer), zero ruchu sieciowego',
+      description: t('engineMeta.categories.opusDesc'),
     };
   }
 
@@ -366,19 +370,19 @@ export function getTranslatorMeta(id: string, extensionInfo?: DynamicExtensionIn
       const isFree = !ext.configSchema?.some((f) => f.type === 'secret');
       return {
         category: 'llm',
-        categoryLabel: 'Sztuczna Inteligencja (LLM)',
-        badgeLabel: isFree ? 'Darmowe AI' : 'AI / LLM',
+        categoryLabel: t('engineMeta.categories.llmCategory'),
+        badgeLabel: isFree ? t('engineMeta.badges.freeAi') : t('engineMeta.badges.aiLlm'),
         badgeClass: 'working',
-        description: ext.description || 'Model sztucznej inteligencji LLM',
+        description: ext.description || t('engineMeta.categories.llmDesc'),
       };
     }
     if (ext.executionType === 'api' || ext.configSchema?.some((f) => f.type === 'secret')) {
       return {
         category: 'api_key',
-        categoryLabel: 'Oficjalne API (Wymaga Klucza)',
-        badgeLabel: 'Klucz API',
+        categoryLabel: t('engineMeta.categories.apiCategory'),
+        badgeLabel: t('engineMeta.badges.apiKey'),
         badgeClass: 'awaiting_permission',
-        description: ext.description || 'Wymaga skonfigurowania klucza API w Ustawieniach',
+        description: ext.description || t('engineMeta.categories.apiDesc'),
       };
     }
   }
@@ -387,39 +391,39 @@ export function getTranslatorMeta(id: string, extensionInfo?: DynamicExtensionIn
     if (cleanId === 'multi') {
       return {
         category: 'llm',
-        categoryLabel: 'Sztuczna Inteligencja (LLM)',
-        badgeLabel: 'Pula Agregator',
+        categoryLabel: t('engineMeta.categories.llmCategory'),
+        badgeLabel: t('engineMeta.badges.poolAggregator'),
         badgeClass: 'working',
-        description: 'Automatyczna pula translatorów z automatycznym fallbackiem',
+        description: t('engineMeta.categories.multiDesc'),
       };
     }
 
     return {
       category: 'llm',
-      categoryLabel: 'Sztuczna Inteligencja (LLM)',
-      badgeLabel: 'AI / LLM (Offline Ollama lub Cloud)',
+      categoryLabel: t('engineMeta.categories.llmCategory'),
+      badgeLabel: t('engineMeta.badges.aiLlmHybrid'),
       badgeClass: 'working',
-      description: 'Wspiera lokalne modele Ollama/LM Studio (100% Offline) oraz chmurę OpenAI/Claude',
+      description: t('engineMeta.categories.customLlmDesc'),
     };
   }
 
   if (API_KEY_TRANSLATORS.has(cleanId)) {
     return {
       category: 'api_key',
-      categoryLabel: 'Oficjalne API (Wymaga Klucza)',
-      badgeLabel: 'Klucz API',
+      categoryLabel: t('engineMeta.categories.apiCategory'),
+      badgeLabel: t('engineMeta.badges.apiKey'),
       badgeClass: 'awaiting_permission',
-      description: 'Wymaga skonfigurowania klucza API w Ustawieniach',
+      description: t('engineMeta.categories.apiDesc'),
     };
   }
 
   // All other built-in and dynamic scrapers are Web Free
   return {
     category: 'web_free',
-    categoryLabel: 'Darmowe Web (Bez Klucza API)',
+    categoryLabel: t('engineMeta.categories.webFreeCategory'),
     badgeLabel: 'Web Free',
     badgeClass: 'new',
-    description: 'Darmowy endpoint webowy, działa natychmiast bez rejestracji i kluczy',
+    description: t('engineMeta.categories.webFreeDesc'),
   };
 }
 
@@ -446,7 +450,7 @@ export function getTranslatorDisplayName(id: string, extensionInfo?: DynamicExte
     case 'multi':
       return 'Multi-Translators Pool';
     case 'disabled':
-      return 'Wyłączone';
+      return t('engineMeta.displayNames.disabled');
     default:
       return id;
   }
@@ -528,13 +532,13 @@ export function getOcrDisplayName(id: string): string {
     case 'pp_ocrv6':
       return 'PP-OCRv6 Small (PaddlePaddle 2026)';
     case 'pp_ocrv6:tiny':
-      return 'PP-OCRv6 Tiny (Ultraszybki)';
+      return t('engineMeta.displayNames.ppOcrv6Tiny');
     case 'pp_ocrv6:small':
-      return 'PP-OCRv6 Small (Zbalansowany)';
+      return t('engineMeta.displayNames.ppOcrv6Small');
     case 'pp_ocrv6:medium':
-      return 'PP-OCRv6 Medium (Serwerowy)';
+      return t('engineMeta.displayNames.ppOcrv6Medium');
     case 'pp_doclayout':
-      return 'PP-DocLayout-S (Analiza Układu)';
+      return t('engineMeta.displayNames.ppDocLayout');
     case 'baidu':
       return 'Baidu AIP';
     case 'capture2text':
@@ -564,29 +568,29 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
   ) {
     return {
       category: 'offline',
-      categoryLabel: 'Lokalne (100% Offline / Pełna Prywatność)',
-      badgeLabel: 'Lokalny',
+      categoryLabel: t('engineMeta.categories.ocrLocalCategory'),
+      badgeLabel: t('engineMeta.badges.local'),
       badgeClass: 'new',
-      description: 'Przetwarzanie 100% na Twoim komputerze, zero ruchu sieciowego',
+      description: t('engineMeta.categories.ocrLocalDesc'),
     };
   }
 
   if (cleanId.includes('baidu') || cleanId === 'google_vision' || cleanId === 'googlevision') {
     return {
       category: 'api_key',
-      categoryLabel: 'Oficjalne API w Chmurze (Wymaga Klucza)',
-      badgeLabel: 'Klucz API',
+      categoryLabel: t('engineMeta.categories.ocrApiCategory'),
+      badgeLabel: t('engineMeta.badges.apiKey'),
       badgeClass: 'awaiting_permission',
-      description: 'Wymaga konta i klucza API w chmurze',
+      description: t('engineMeta.categories.ocrApiDesc'),
     };
   }
 
   return {
     category: 'web_free',
-    categoryLabel: 'Darmowe Web / Chmura (Bez Klucza)',
+    categoryLabel: t('engineMeta.categories.ocrWebCategory'),
     badgeLabel: 'Web Free',
     badgeClass: 'working',
-    description: 'Darmowy endpoint online, nie wymaga własnego klucza',
+    description: t('engineMeta.categories.ocrWebDesc'),
   };
 }
 
@@ -620,6 +624,7 @@ export interface BuildOcrGroupsOptions {
   googleVisionCredsPath?: string;
   ocrAvailability?: Record<string, boolean>;
   hideUnready?: boolean;
+  locale?: string;
 }
 
 export function buildOcrSelectGroups(
@@ -665,18 +670,18 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'windows_ocr',
         label: 'Windows Media OCR',
-        description: 'Wbudowany silnik systemowy WinRT (100% offline, natychmiastowe działanie)',
-        badge: isWindowsDll ? '.DLL' : 'WBUDOWANY',
+        description: t('engineDescriptions.winrtOcr'),
+        badge: isWindowsDll ? '.DLL' : t('engineBadges.builtin'),
         badgeType: isWindowsDll ? 'dll' : 'offline',
         badges: [
-          { text: isWindowsDll ? '.DLL' : 'WBUDOWANY', type: isWindowsDll ? 'dll' : 'offline' },
-          { text: 'DZIAŁA OD RAZU', type: 'free' },
+          { text: isWindowsDll ? '.DLL' : t('engineBadges.builtin'), type: isWindowsDll ? 'dll' : 'offline' },
+          { text: t('engineBadges.readyInstant'), type: 'free' },
         ],
         iconId: 'windows_ocr',
         keywords: ['windows', 'winrt', 'offline', 'lokalny', 'systemowy', 'wbudowany', 'inplace'],
         readiness: isProbeUnavailable('windows_ocr')
-          ? createReadiness('disabled', 'Niedostępny na tym systemie')
-          : createReadiness('ready', 'Wbudowany systemowy WinRT'),
+          ? createReadiness('disabled', t('engineMeta.readiness.unavailableSystem'))
+          : createReadiness('ready', t('engineMeta.readiness.builtinWinrt')),
       });
     }
   }
@@ -688,18 +693,18 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'pp_ocrv6',
         label: 'PP-OCRv6 (PaddlePaddle 2026)',
-        description: 'PaddlePaddle 2026 (PPLCNetV4, 50 języków, czysty Rust/ONNX z inpaintingiem)',
-        badge: 'LOKALNY',
+        description: t('engineDescriptions.paddleOcr'),
+        badge: t('engineBadges.local'),
         badgeType: 'offline',
         badges: [
-          { text: 'LOKALNY', type: 'offline' },
+          { text: t('engineBadges.local'), type: 'offline' },
           { text: 'NEURAL ONNX', type: 'neural' },
         ],
         iconId: 'pp_ocrv6',
         keywords: ['paddle', 'ppocr', 'pp_ocrv6', 'lokalny', 'offline', 'inplace', 'onnx', 'rust', 'neural', 'ai'],
         readiness: ocrAvailability['pp_ocrv6'] === false
-          ? createReadiness('needs_model', 'Wymaga pobrania modelu ONNX')
-          : createReadiness('ready', 'Czysty Rust/ONNX gotowy'),
+          ? createReadiness('needs_model', t('engineMeta.readiness.needsOnnxModel'))
+          : createReadiness('ready', t('engineMeta.readiness.rustOnnxReady')),
       });
     }
   }
@@ -710,19 +715,19 @@ export function buildOcrSelectGroups(
     if (!isPluginDisabled('pp_doclayout')) {
       localOptions.push({
         value: 'pp_doclayout',
-        label: 'PP-DocLayout-S (Układ i Dymki)',
-        description: 'Analiza układu 4.8 MB (23 klasy struktury dokumentu, dymki komiksowe, tabele)',
-        badge: 'LOKALNY',
+        label: t('engineLabels.ppDocLayoutBubbles'),
+        description: t('engineDescriptions.docLayout'),
+        badge: t('engineBadges.local'),
         badgeType: 'offline',
         badges: [
-          { text: 'LOKALNY', type: 'offline' },
-          { text: 'AI UKŁAD', type: 'neural' },
+          { text: t('engineBadges.local'), type: 'offline' },
+          { text: t('engineBadges.aiLayout'), type: 'neural' },
         ],
         iconId: 'pp_doclayout',
         keywords: ['doclayout', 'layout', 'struktura', 'tabele', 'dymki', 'lokalny', 'inplace', 'ai', 'neural'],
         readiness: ocrAvailability['pp_doclayout'] === false
-          ? createReadiness('needs_model', 'Wymaga pobrania modelu DocLayout')
-          : createReadiness('ready', 'Model analizy układu gotowy'),
+          ? createReadiness('needs_model', t('engineMeta.readiness.needsDocLayout'))
+          : createReadiness('ready', t('engineMeta.readiness.docLayoutReady')),
       });
     }
   }
@@ -734,18 +739,18 @@ export function buildOcrSelectGroups(
       localOptions.push({
         value: 'mirage_ocr',
         label: 'Mirage OCR (Cactus VLM)',
-        description: 'Kompaktowy model wizyjny VLM Cactus (~22 MB, lokalna inferencja in-place)',
+        description: t('engineDescriptions.cactusVlm'),
         badge: 'AI / VLM',
         badgeType: 'ai',
         badges: [
-          { text: 'LOKALNY', type: 'offline' },
+          { text: t('engineBadges.local'), type: 'offline' },
           { text: 'AI / VLM', type: 'ai' },
         ],
         iconId: 'mirage_ocr',
         keywords: ['mirage', 'cactus', 'vlm', 'llm', 'ai', 'model', 'lokalny', 'offline', 'inplace', 'sztuczna inteligencja'],
         readiness: ocrAvailability['mirage_ocr'] === false
-          ? createReadiness('needs_model', 'Wymaga pobrania modelu Cactus VLM')
-          : createReadiness('ready', 'Model VLM Cactus gotowy'),
+          ? createReadiness('needs_model', t('engineMeta.readiness.needsMirage'))
+          : createReadiness('ready', t('engineMeta.readiness.mirageReady')),
       });
     }
   }
@@ -756,19 +761,19 @@ export function buildOcrSelectGroups(
     if (!isPluginDisabled('rapid_ocr')) {
       localOptions.push({
         value: 'rapid_ocr',
-        label: 'RapidOCR (Natywny ONNX)',
-        description: 'Natywny silnik ONNX (PP-OCRv6 w czystym Rust z inpaintingiem tekstu)',
-        badge: isRapidDll ? '.DLL' : 'LOKALNY',
+        label: 'RapidOCR (ONNX)',
+        description: t('engineDescriptions.nativeOnnxOcr'),
+        badge: isRapidDll ? '.DLL' : t('engineBadges.local'),
         badgeType: isRapidDll ? 'dll' : 'offline',
         badges: [
-          { text: isRapidDll ? '.DLL' : 'LOKALNY', type: isRapidDll ? 'dll' : 'offline' },
+          { text: isRapidDll ? '.DLL' : t('engineBadges.local'), type: isRapidDll ? 'dll' : 'offline' },
           { text: 'NEURAL ONNX', type: 'neural' },
         ],
         iconId: 'rapid_ocr',
         keywords: ['rapid', 'rapidocr', 'onnx', 'rust', 'offline', 'lokalny', 'inplace', 'neural', 'ai'],
         readiness: ocrAvailability['rapid_ocr'] === false
-          ? createReadiness('needs_model', 'Wymaga pobrania modeli RapidOCR')
-          : createReadiness('ready', 'Natywny ONNX gotowy'),
+          ? createReadiness('needs_model', t('engineMeta.readiness.needsRapidOcr'))
+          : createReadiness('ready', t('engineMeta.readiness.nativeOnnxReady')),
       });
     }
   }
@@ -779,21 +784,21 @@ export function buildOcrSelectGroups(
     if (!isPluginDisabled('tesseract_ocr') && !isPluginDisabled('tesseract')) {
       localOptions.push({
         value: 'tesseract',
-        label: 'Tesseract OCR (Plik EXE)',
+        label: t('engineMeta.options.tesseractLabel'),
         description: tessConfigured
-          ? 'Silnik open-source Tesseract OCR w nakładce HUD'
-          : 'Wymaga wskazania pliku tesseract.exe w Ustawieniach',
-        badge: tessConfigured ? (isTessDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU',
+          ? t('engineMeta.options.tesseractReadyDesc')
+          : t('engineMeta.options.tesseractNeedsDesc'),
+        badge: tessConfigured ? (isTessDll ? '.DLL' : t('engineBadges.exeFile')) : t('engineBadges.noFile'),
         badgeType: tessConfigured ? (isTessDll ? 'dll' : 'offline') : 'api',
         badges: [
-          { text: tessConfigured ? (isTessDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU', type: tessConfigured ? (isTessDll ? 'dll' : 'offline') : 'api' },
+          { text: tessConfigured ? (isTessDll ? '.DLL' : t('engineBadges.exeFile')) : t('engineBadges.noFile'), type: tessConfigured ? (isTessDll ? 'dll' : 'offline') : 'api' },
           { text: 'OFFLINE', type: 'default' },
         ],
         iconId: 'tesseract',
         keywords: ['tesseract', 'tess', 'offline', 'lokalny', 'dymek', 'exe'],
         readiness: tessConfigured
-          ? createReadiness('ready', 'Plik tesseract.exe skonfigurowany')
-          : createReadiness('needs_config', 'Wymaga wskazania pliku tesseract.exe'),
+          ? createReadiness('ready', t('engineMeta.readiness.tesseractConfigured'))
+          : createReadiness('needs_config', t('engineMeta.readiness.tesseractRequired')),
       });
     }
   }
@@ -804,21 +809,21 @@ export function buildOcrSelectGroups(
     if (!isPluginDisabled('capture2text_ocr') && !isPluginDisabled('capture2text')) {
       localOptions.push({
         value: 'capture2text',
-        label: 'Capture2Text CLI (Plik EXE)',
+        label: t('engineMeta.options.c2tLabel'),
         description: c2tConfigured
-          ? 'Narzędzie konsolowe Capture2Text w nakładce HUD'
-          : 'Wymaga ścieżki do Capture2Text w Ustawieniach',
-        badge: c2tConfigured ? (isC2tDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU',
+          ? t('engineMeta.options.c2tReadyDesc')
+          : t('engineMeta.options.c2tNeedsDesc'),
+        badge: c2tConfigured ? (isC2tDll ? '.DLL' : t('engineBadges.exeFile')) : t('engineBadges.noFile'),
         badgeType: c2tConfigured ? (isC2tDll ? 'dll' : 'offline') : 'api',
         badges: [
-          { text: c2tConfigured ? (isC2tDll ? '.DLL' : 'PLIK EXE') : 'BRAK PLIKU', type: c2tConfigured ? (isC2tDll ? 'dll' : 'offline') : 'api' },
+          { text: c2tConfigured ? (isC2tDll ? '.DLL' : t('engineBadges.exeFile')) : t('engineBadges.noFile'), type: c2tConfigured ? (isC2tDll ? 'dll' : 'offline') : 'api' },
           { text: 'OFFLINE', type: 'default' },
         ],
         iconId: 'capture2text',
         keywords: ['capture2text', 'cli', 'offline', 'lokalny', 'dymek', 'exe'],
         readiness: c2tConfigured
-          ? createReadiness('ready', 'Plik capture2text.exe skonfigurowany')
-          : createReadiness('needs_config', 'Wymaga wskazania Capture2Text.exe'),
+          ? createReadiness('ready', t('engineMeta.readiness.c2tConfigured'))
+          : createReadiness('needs_config', t('engineMeta.readiness.c2tRequired')),
       });
     }
   }
@@ -832,16 +837,16 @@ export function buildOcrSelectGroups(
       webFreeOptions.push({
         value: 'google_free',
         label: 'Google Vision Free Proxy',
-        description: 'Szybki endpoint webowy z detekcją ramek, bez konfiguracji klucza',
+        description: t('engineDescriptions.googleVisionFree'),
         badge: isGoogleDll ? '.DLL' : 'WEB FREE',
         badgeType: isGoogleDll ? 'dll' : 'free',
         badges: [
           { text: isGoogleDll ? '.DLL' : 'WEB FREE', type: isGoogleDll ? 'dll' : 'free' },
-          { text: 'DZIAŁA OD RAZU', type: 'free' },
+          { text: t('engineBadges.readyInstant'), type: 'free' },
         ],
         iconId: 'google_free',
         keywords: ['google', 'vision', 'free', 'darmowy', 'web', 'inplace', 'captcha', 'proxy'],
-        readiness: createReadiness('ready', 'Darmowy endpoint webowy'),
+        readiness: createReadiness('ready', t('engineMeta.readiness.freeWebEndpoint')),
       });
     }
   }
@@ -857,16 +862,21 @@ export function buildOcrSelectGroups(
     webFreeOptions.push({
       value: d.id,
       label: d.name,
-      description: d.description || `Skrypt QuickJS v${d.version}`,
-      badge: d.enabled ? `JS v${d.version}` : 'WYŁĄCZONY',
+      description: d.description || t('engineMeta.options.quickjsDesc', { version: d.version }),
+      badge: d.enabled ? `JS v${d.version}` : t('engineBadges.disabled'),
       badgeType: d.enabled ? 'dynamic' : 'api',
       badges: [
-        { text: d.enabled ? `JS v${d.version}` : 'WYŁĄCZONY', type: d.enabled ? 'dynamic' : 'api' },
+        { text: d.enabled ? `JS v${d.version}` : t('engineBadges.disabled'), type: d.enabled ? 'dynamic' : 'api' },
         { text: 'WEB OCR', type: 'default' },
       ],
       iconId: d.id,
       keywords: ['js', 'quickjs', d.id, d.name, 'dynamiczny'],
-      readiness: createReadiness(d.enabled ? 'ready' : 'disabled', d.enabled ? `Skrypt QuickJS v${d.version} gotowy` : 'Wyłączony'),
+      readiness: createReadiness(
+        d.enabled ? 'ready' : 'disabled',
+        d.enabled
+          ? t('engineMeta.readiness.quickjsReady', { version: d.version })
+          : t('engineMeta.readiness.disabledDefault')
+      ),
     });
   }
 
@@ -878,20 +888,20 @@ export function buildOcrSelectGroups(
     if (!isPluginDisabled('baidu_ocr') && !isPluginDisabled('baidu')) {
       apiKeyOptions.push({
         value: 'baidu',
-        label: 'Baidu AIP OCR (Chmura)',
+        label: t('engineMeta.options.baiduLabel'),
         description: baiduConfigured
-          ? 'Oficjalna chmura Baidu Cloud OCR zoptymalizowana pod pismo azjatyckie'
-          : 'Wymaga klucza API i Secret Key w Ustawieniach',
-        badge: baiduConfigured ? (isBaiduDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA',
+          ? t('engineMeta.options.baiduReadyDesc')
+          : t('engineMeta.options.baiduNeedsDesc'),
+        badge: baiduConfigured ? (isBaiduDll ? '.DLL' : t('engineBadges.cloudApi')) : t('engineBadges.noKey'),
         badgeType: 'api',
         badges: [
-          { text: baiduConfigured ? (isBaiduDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA', type: 'api' },
+          { text: baiduConfigured ? (isBaiduDll ? '.DLL' : t('engineBadges.cloudApi')) : t('engineBadges.noKey'), type: 'api' },
         ],
         iconId: 'baidu',
         keywords: ['baidu', 'api', 'chmura', 'cloud', 'chinese', 'dymek'],
         readiness: baiduConfigured
-          ? createReadiness('ready', 'Klucze Baidu AIP skonfigurowane')
-          : createReadiness('needs_config', 'Wymaga API Key oraz Secret Key'),
+          ? createReadiness('ready', t('engineMeta.readiness.baiduConfigured'))
+          : createReadiness('needs_config', t('engineMeta.readiness.baiduRequired')),
       });
     }
   }
@@ -901,21 +911,21 @@ export function buildOcrSelectGroups(
     if (!isPluginDisabled('google_vision_ocr') && !isPluginDisabled('google_vision')) {
       apiKeyOptions.push({
         value: 'google_vision_ocr',
-        label: 'Google Cloud Vision API (Chmura)',
+        label: t('engineMeta.options.gvisionLabel'),
         description: gVisionConfigured
-          ? 'Oficjalna chmura Google Cloud Vision z zaawansowaną detekcją bloków tekstu'
-          : 'Wymaga pliku klucza Service Account JSON w Ustawieniach',
-        badge: gVisionConfigured ? (isGVisionDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA',
+          ? t('engineMeta.options.gvisionReadyDesc')
+          : t('engineMeta.options.gvisionNeedsDesc'),
+        badge: gVisionConfigured ? (isGVisionDll ? '.DLL' : t('engineBadges.cloudApi')) : t('engineBadges.noKey'),
         badgeType: 'api',
         badges: [
-          { text: gVisionConfigured ? (isGVisionDll ? '.DLL' : 'CHMURA API') : 'BRAK KLUCZA', type: 'api' },
+          { text: gVisionConfigured ? (isGVisionDll ? '.DLL' : t('engineBadges.cloudApi')) : t('engineBadges.noKey'), type: 'api' },
           { text: 'AI VISION', type: 'ai' },
         ],
         iconId: 'google_vision_ocr',
         keywords: ['google', 'vision', 'cloud', 'api', 'service_account', 'inplace', 'ai'],
         readiness: gVisionConfigured
-          ? createReadiness('ready', 'Klucz Google Vision JSON skonfigurowany')
-          : createReadiness('needs_config', 'Wymaga pliku Service Account JSON'),
+          ? createReadiness('ready', t('engineMeta.readiness.gvisionConfigured'))
+          : createReadiness('needs_config', t('engineMeta.readiness.gvisionRequired')),
       });
     }
   }
@@ -924,19 +934,19 @@ export function buildOcrSelectGroups(
   const pluginOptions: SearchableSelectOption[] = externalOcrPlugins.map((p) => ({
     value: p.id,
     label: cleanPluginName(p.name),
-    description: `Natywna wtyczka .DLL: ${p.file_name}`,
+    description: t('engineMeta.options.nativeDllDesc', { fileName: p.file_name }),
     badge: '.DLL',
     badgeType: 'dll',
     iconId: p.id,
     keywords: [p.id, p.name, 'plugin', 'ocr', 'dll'],
-    readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
+    readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })),
   }));
 
   const groups: SearchableSelectGroup[] = [];
 
   if (localOptions.length > 0) {
     groups.push({
-      label: 'Lokalne Silniki OCR (100% Offline & Prywatność)',
+      label: t('engineLabels.localOcrEngines'),
       iconId: 'windows_ocr',
       options: localOptions,
     });
@@ -944,7 +954,7 @@ export function buildOcrSelectGroups(
 
   if (webFreeOptions.length > 0) {
     groups.push({
-      label: 'Darmowe Silniki Web (Bez Klucza API)',
+      label: t('engineLabels.freeWebEngines'),
       iconId: 'google_free',
       options: webFreeOptions,
     });
@@ -952,7 +962,7 @@ export function buildOcrSelectGroups(
 
   if (apiKeyOptions.length > 0) {
     groups.push({
-      label: 'Oficjalne API w Chmurze (Własny Klucz)',
+      label: t('engineLabels.officialCloudApi'),
       iconId: 'baidu',
       options: apiKeyOptions,
     });
@@ -960,7 +970,7 @@ export function buildOcrSelectGroups(
 
   if (pluginOptions.length > 0) {
     groups.push({
-      label: 'Wtyczki Natywne OCR (.DLL)',
+      label: t('engineMeta.groups.nativeOcrPlugins'),
       iconId: 'plugin',
       options: pluginOptions,
     });
@@ -979,39 +989,39 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
   if (cleanId.includes('whistle')) {
     return {
       category: 'offline',
-      categoryLabel: 'Model On-Device (100% Offline / Whistle 16.9 MB)',
-      badgeLabel: '100% Offline',
+      categoryLabel: t('engineMeta.categories.speechWhistleCategory'),
+      badgeLabel: t('engineMeta.badges.offline100'),
       badgeClass: 'new',
-      description: 'Lokalny model Whistle (16.9 MB, Cactus Compute), 4.31% WER, word timestamps, bez wysyłania audio do chmury',
+      description: t('engineDescriptions.whistleLocal'),
     };
   }
 
   if (cleanId.includes('edge')) {
     return {
       category: 'offline',
-      categoryLabel: 'Model On-Device (100% Offline na Dysku)',
-      badgeLabel: '100% Offline',
+      categoryLabel: t('engineMeta.categories.speechEdgeCategory'),
+      badgeLabel: t('engineMeta.badges.offline100'),
       badgeClass: 'new',
-      description: 'Lokalny model Microsoft Edge pobrany na dysk, bez opłat i bez wysyłania audio do sieci',
+      description: t('engineDescriptions.edgeOnDevice'),
     };
   }
 
   if (cleanId.includes('chrome')) {
     return {
       category: 'offline',
-      categoryLabel: 'Przeglądarkowy Mostek Web Speech',
-      badgeLabel: 'Mostek Web Speech',
+      categoryLabel: t('engineMeta.categories.speechChromeCategory'),
+      badgeLabel: t('engineMeta.badges.webSpeechBridge'),
       badgeClass: 'working',
-      description: 'Wbudowane rozpoznawanie mowy w przeglądarce Chrome (szerokie wsparcie języków)',
+      description: t('engineMeta.categories.speechChromeDesc'),
     };
   }
 
   return {
     category: 'api_key',
-    categoryLabel: 'Chmurowe Modele AI (Wymaga Klucza)',
+    categoryLabel: t('engineMeta.categories.speechCloudCategory'),
     badgeLabel: 'Groq / OpenAI Whisper',
     badgeClass: 'awaiting_permission',
-    description: 'Ultra-szybka transkrypcja Whisper w chmurze (~0.3s)',
+    description: t('engineMeta.categories.speechCloudDesc'),
   };
 }
 
@@ -1021,6 +1031,7 @@ export interface BuildSpeechGroupsOptions {
   groqApiKey?: string;
   openaiApiKey?: string;
   hideUnready?: boolean;
+  locale?: string;
 }
 
 export function buildSpeechSelectGroups(
@@ -1055,19 +1066,19 @@ export function buildSpeechSelectGroups(
   if (isGroqReady) {
     cloudOptions.push({
       value: 'groq_whisper',
-      label: 'Groq Whisper Cloud (Super szybki)',
-      description: 'Akcelerowana sprzętowo transkrypcja w chmurze LPU Groq (~0.3s opóźnienia)',
-      badge: isGroqDll ? '.DLL' : 'SUPER SZYBKI',
+      label: t('engineMeta.options.groqWhisperLabel'),
+      description: t('engineDescriptions.groqWhisper'),
+      badge: isGroqDll ? '.DLL' : t('engineBadges.ultraFast'),
       badgeType: isGroqDll ? ('dll' as const) : ('api' as const),
       badges: [
-        { text: isGroqDll ? '.DLL' : 'CHMURA API', type: isGroqDll ? 'dll' : 'api' },
-        { text: 'WYMAGA API KEY', type: 'api' },
+        { text: isGroqDll ? '.DLL' : t('engineBadges.cloudApi'), type: isGroqDll ? 'dll' : 'api' },
+        { text: t('engineBadges.needsApiKey'), type: 'api' },
       ],
       iconId: 'groq_whisper',
       keywords: ['groq', 'whisper', 'cloud', 'stt', 'szybki', 'chmura', 'lpu', 'ai'],
       readiness: groqApiKey?.trim()
-        ? createReadiness('ready', 'Klucz Groq API skonfigurowany')
-        : createReadiness('needs_config', 'Wymaga klucza Groq API'),
+        ? createReadiness('ready', t('engineMeta.readiness.groqConfigured'))
+        : createReadiness('needs_config', t('engineMeta.readiness.groqRequired')),
     });
   }
 
@@ -1075,94 +1086,94 @@ export function buildSpeechSelectGroups(
     cloudOptions.push({
       value: 'openai_whisper',
       label: 'OpenAI Whisper Cloud',
-      description: 'Oficjalny model Whisper-large w chmurze OpenAI o najwyższej precyzji',
-      badge: isOpenAiDll ? '.DLL' : 'CLOUD API',
+      description: t('engineDescriptions.openaiWhisper'),
+      badge: isOpenAiDll ? '.DLL' : t('engineBadges.cloudApi'),
       badgeType: isOpenAiDll ? ('dll' as const) : ('api' as const),
       badges: [
-        { text: isOpenAiDll ? '.DLL' : 'CHMURA API', type: isOpenAiDll ? 'dll' : 'api' },
-        { text: 'WYMAGA API KEY', type: 'api' },
+        { text: isOpenAiDll ? '.DLL' : t('engineBadges.cloudApi'), type: isOpenAiDll ? 'dll' : 'api' },
+        { text: t('engineBadges.needsApiKey'), type: 'api' },
       ],
       iconId: 'openai_whisper',
       keywords: ['openai', 'whisper', 'cloud', 'large', 'stt', 'chmura', 'chatgpt', 'ai'],
       readiness: openaiApiKey?.trim()
-        ? createReadiness('ready', 'Klucz OpenAI API skonfigurowany')
-        : createReadiness('needs_config', 'Wymaga klucza OpenAI API'),
+        ? createReadiness('ready', t('engineMeta.readiness.openaiConfigured'))
+        : createReadiness('needs_config', t('engineMeta.readiness.openaiOrOllamaRequired')),
     });
   }
 
   if (isCustomWhisperReady) {
     cloudOptions.push({
       value: 'custom_whisper',
-      label: 'Custom Whisper API (Własny Serwer)',
-      description: 'Własny serwer zgodny z API Whisper (np. Faster-Whisper, vLLM, Ollama)',
-      badge: isCustomWhisperDll ? '.DLL' : 'SERWER',
+      label: t('engineLabels.customWhisperApi'),
+      description: t('engineDescriptions.customWhisper'),
+      badge: isCustomWhisperDll ? '.DLL' : t('engineMeta.badges.serverApi'),
       badgeType: isCustomWhisperDll ? ('dll' as const) : ('api' as const),
       badges: [
-        { text: isCustomWhisperDll ? '.DLL' : 'SERWER API', type: isCustomWhisperDll ? 'dll' : 'api' },
-        { text: 'WYMAGA SERWERA', type: 'neural' },
+        { text: isCustomWhisperDll ? '.DLL' : t('engineMeta.badges.serverApi'), type: isCustomWhisperDll ? 'dll' : 'api' },
+        { text: t('engineBadges.needsServer'), type: 'neural' },
       ],
       iconId: 'custom_whisper',
       keywords: ['custom', 'whisper', 'serwer', 'local', 'ollama', 'api', 'endpoint', 'ai'],
-      readiness: createReadiness('needs_config', 'Wymaga serwera Whisper API'),
+      readiness: createReadiness('needs_config', t('engineMeta.readiness.whisperServerRequired')),
     });
   }
 
   const localOptions: SearchableSelectOption[] = [
     {
       value: 'ChromeSpeech',
-      label: 'Chrome Speech (Lokalny Chromium)',
-      description: 'Wbudowany silnik mowy Chromium, bez zewnętrznych zależności i kluczy',
-      badge: 'LOKALNY',
+      label: t('engineMeta.options.chromeSpeechLabel'),
+      description: t('engineDescriptions.chromiumSpeech'),
+      badge: t('engineBadges.local'),
       badgeType: 'free' as const,
       badges: [
-        { text: 'WBUDOWANY', type: 'offline' },
-        { text: 'DZIAŁA OD RAZU', type: 'free' },
+        { text: t('engineBadges.builtin'), type: 'offline' },
+        { text: t('engineBadges.readyInstant'), type: 'free' },
       ],
       iconId: 'ChromeSpeech',
       keywords: ['chrome', 'chromium', 'google', 'speech', 'lokalny', 'darmowy'],
-      readiness: createReadiness('ready', 'Wbudowany silnik mowy Chromium'),
+      readiness: createReadiness('ready', t('engineMeta.readiness.builtinChromiumSpeech')),
     },
     {
       value: 'Edge',
-      label: 'Microsoft Edge On-Device (Lokalny)',
-      description: 'Lokalny model Microsoft Edge działający w 100% offline na urządzeniu',
+      label: t('engineMeta.options.edgeLabel'),
+      description: t('engineDescriptions.edgeOffline'),
       badge: '100% OFFLINE',
       badgeType: 'offline' as const,
       badges: [
         { text: '100% OFFLINE', type: 'offline' },
-        { text: 'WYMAGA PAKIETU', type: 'ai' },
+        { text: t('engineBadges.needsPack'), type: 'ai' },
       ],
       iconId: 'Edge',
       keywords: ['edge', 'microsoft', 'offline', 'ondevice', 'lokalny', 'bez sieci', 'ai'],
-      readiness: createReadiness('ready', 'Lokalny pakiet Edge On-Device'),
+      readiness: createReadiness('ready', t('engineMeta.readiness.edgeOnDevicePack')),
     },
     {
       value: 'WebSpeech',
       label: 'Web Speech API (WebView2)',
-      description: 'Wbudowane rozpoznawanie mowy w kontrolce systemowej WebView2',
+      description: t('engineDescriptions.webview2Speech'),
       badge: 'WEBVIEW2',
       badgeType: 'free' as const,
       badges: [
-        { text: 'WBUDOWANY', type: 'offline' },
-        { text: 'DZIAŁA OD RAZU', type: 'free' },
+        { text: t('engineBadges.builtin'), type: 'offline' },
+        { text: t('engineBadges.readyInstant'), type: 'free' },
       ],
       iconId: 'WebSpeech',
       keywords: ['webspeech', 'webview2', 'microsoft', 'w3c', 'browser', 'systemowy'],
-      readiness: createReadiness('ready', 'Wbudowane rozpoznawanie WebView2'),
+      readiness: createReadiness('ready', t('engineMeta.readiness.builtinWebview2')),
     },
   ];
 
   const pluginOptions: SearchableSelectOption[] = externalSpeechPlugins.map((p) => {
     const isWhistle = p.id.includes('whistle');
     const label = isWhistle
-      ? 'Whistle Whisper STT (Lokalny 100% Offline)'
+      ? t('engineMeta.options.whistleLabel')
       : cleanPluginName(p.name);
     return {
       value: p.id,
       label,
       description: isWhistle
-        ? 'Lokalny neuronowy model Whisper (~17.9 MB, Cactus Compute), 100% offline bez wysyłania danych do chmury'
-        : 'Natywna wtyczka Speech-to-Text (.DLL C-ABI)',
+        ? t('engineMeta.options.whistleDesc')
+        : t('engineMeta.options.nativeSpeechDesc'),
       badge: isWhistle ? '100% OFFLINE' : '.DLL',
       badgeType: isWhistle ? ('offline' as const) : ('dll' as const),
       badges: isWhistle
@@ -1178,7 +1189,7 @@ export function buildSpeechSelectGroups(
         : [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
       readiness: createReadiness(
         'ready',
-        isWhistle ? 'Lokalny model Whisper (Whistle STT)' : `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`
+        isWhistle ? t('engineMeta.readiness.whistleLocal') : t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })
       ),
     };
   });
@@ -1187,7 +1198,7 @@ export function buildSpeechSelectGroups(
 
   if (cloudOptions.length > 0) {
     groups.push({
-      label: 'Chmurowe Silniki Whisper AI (Klucz API)',
+      label: t('engineLabels.cloudWhisperEngines'),
       iconId: 'groq_whisper',
       options: cloudOptions,
     });
@@ -1195,7 +1206,7 @@ export function buildSpeechSelectGroups(
 
   if (localOptions.length > 0) {
     groups.push({
-      label: 'Lokalne & Przeglądarkowe Silniki Mowy (Bez Klucza)',
+      label: t('engineLabels.localBrowserSpeech'),
       iconId: 'ChromeSpeech',
       options: localOptions,
     });
@@ -1203,7 +1214,7 @@ export function buildSpeechSelectGroups(
 
   if (pluginOptions.length > 0) {
     groups.push({
-      label: 'Wtyczki Natywne Speech-to-Text (.DLL)',
+      label: t('engineMeta.groups.nativeSpeechPlugins'),
       iconId: 'plugin',
       options: pluginOptions,
     });
@@ -1217,6 +1228,7 @@ export interface BuildTtsGroupsOptions {
   disabledPlugins?: string[];
   openaiApiKey?: string;
   hideUnready?: boolean;
+  locale?: string;
 }
 
 export const BUILTIN_TTS_IDS = new Set([
@@ -1257,17 +1269,17 @@ export function buildTtsSelectGroups(
   if (!isPluginDisabled('web_speech')) {
     localOptions.push({
       value: 'web_speech',
-      label: 'Web Speech API (Wbudowany)',
-      description: 'Wbudowany silnik syntezy mowy Windows i Chromium bez dodatkowych wag',
-      badge: 'WBUDOWANY',
+      label: t('engineMeta.options.webSpeechTtsLabel'),
+      description: t('engineMeta.options.webSpeechTtsDesc'),
+      badge: t('engineBadges.builtin'),
       badgeType: 'offline',
       badges: [
-        { text: 'WBUDOWANY', type: 'offline' },
-        { text: 'DZIAŁA OD RAZU', type: 'free' },
+        { text: t('engineBadges.builtin'), type: 'offline' },
+        { text: t('engineBadges.readyInstant'), type: 'free' },
       ],
       iconId: 'web_speech_tts',
       keywords: ['web_speech', 'webspeech', 'systemowy', 'windows', 'chromium', 'offline', 'lektor', 'wbudowany'],
-      readiness: createReadiness('ready', 'Wbudowany silnik syntezy mowy'),
+      readiness: createReadiness('ready', t('engineMeta.readiness.builtinTts')),
     });
   }
 
@@ -1276,16 +1288,16 @@ export function buildTtsSelectGroups(
     localOptions.push({
       value: 'piper_tts',
       label: 'Piper Neural TTS',
-      description: 'Wysokiej jakości neuronowa synteza mowy VITS ONNX (100% offline, wymaga pobrania modelu)',
-      badge: isPiperDll ? '.DLL' : 'LOKALNY',
+      description: t('engineMeta.options.piperTtsDesc'),
+      badge: isPiperDll ? '.DLL' : t('engineBadges.local'),
       badgeType: isPiperDll ? 'dll' : 'offline',
       badges: [
-        { text: isPiperDll ? '.DLL' : 'LOKALNY', type: isPiperDll ? 'dll' : 'offline' },
+        { text: isPiperDll ? '.DLL' : t('engineBadges.local'), type: isPiperDll ? 'dll' : 'offline' },
         { text: 'NEURAL OFFLINE', type: 'neural' },
       ],
       iconId: 'piper_tts',
       keywords: ['piper', 'piper_tts', 'vits', 'onnx', 'neural', 'offline', 'dll', 'ai', 'lektor'],
-      readiness: createReadiness('needs_model', 'Wymaga pobrania modelu głosu'),
+      readiness: createReadiness('needs_model', t('engineMeta.readiness.needsVoiceModel')),
     });
   }
 
@@ -1294,16 +1306,16 @@ export function buildTtsSelectGroups(
     localOptions.push({
       value: 'pocket_tts',
       label: 'Pocket TTS (Kyutai Labs)',
-      description: 'Ultralekki neuronowy model Kyutai Labs (18.2 MB / 6.9 MB, 100% offline, wymaga pobrania wag)',
-      badge: isPocketDll ? '.DLL' : 'LOKALNY',
+      description: t('engineMeta.options.pocketTtsDesc'),
+      badge: isPocketDll ? '.DLL' : t('engineBadges.local'),
       badgeType: isPocketDll ? 'dll' : 'offline',
       badges: [
-        { text: isPocketDll ? '.DLL' : 'LOKALNY', type: isPocketDll ? 'dll' : 'offline' },
+        { text: isPocketDll ? '.DLL' : t('engineBadges.local'), type: isPocketDll ? 'dll' : 'offline' },
         { text: 'NEURAL KYUTAI', type: 'neural' },
       ],
       iconId: 'pocket_tts',
       keywords: ['pocket', 'pocket_tts', 'kyutai', 'neural', 'offline', 'lekki', 'dll', 'ai', 'lektor'],
-      readiness: createReadiness('needs_model', 'Wymaga pobrania wag Kyutai'),
+      readiness: createReadiness('needs_model', t('engineMeta.readiness.needsKyutaiWeights')),
     });
   }
 
@@ -1315,18 +1327,18 @@ export function buildTtsSelectGroups(
     cloudOptions.push({
       value: 'openai',
       label: 'OpenAI TTS Cloud',
-      description: 'Naturalnie brzmiąca synteza mowy modelami tts-1 i tts-1-hd w chmurze OpenAI',
-      badge: isOpenAiDll ? '.DLL' : 'CHMURA API',
+      description: t('engineMeta.options.openaiTtsDesc'),
+      badge: isOpenAiDll ? '.DLL' : t('engineBadges.cloudApi'),
       badgeType: isOpenAiDll ? 'dll' : 'api',
       badges: [
-        { text: isOpenAiDll ? '.DLL' : 'CHMURA API', type: isOpenAiDll ? 'dll' : 'api' },
-        { text: 'WYMAGA API KEY', type: 'api' },
+        { text: isOpenAiDll ? '.DLL' : t('engineBadges.cloudApi'), type: isOpenAiDll ? 'dll' : 'api' },
+        { text: t('engineBadges.needsApiKey'), type: 'api' },
       ],
       iconId: 'openai',
       keywords: ['openai', 'openai_tts', 'chatgpt', 'cloud', 'tts-1', 'chmura', 'api', 'ai', 'lektor'],
       readiness: openaiApiKey?.trim()
-        ? createReadiness('ready', 'Klucz OpenAI API skonfigurowany')
-        : createReadiness('needs_config', 'Wymaga klucza OpenAI API'),
+        ? createReadiness('ready', t('engineMeta.readiness.openaiConfigured'))
+        : createReadiness('needs_config', t('engineMeta.readiness.openaiOrOllamaRequired')),
     });
   }
 
@@ -1334,36 +1346,36 @@ export function buildTtsSelectGroups(
   if (!isPluginDisabled('custom_http')) {
     cloudOptions.push({
       value: 'custom_http',
-      label: 'Własny endpoint HTTP (Kokoro / Ollama)',
-      description: 'Wymaga uruchomionego serwera HTTP (np. Kokoro TTS na porcie 8880 lub Ollama)',
-      badge: isCustomHttpDll ? '.DLL' : 'SERWER HTTP',
+      label: t('engineLabels.customHttpEndpoint'),
+      description: t('engineMeta.options.customHttpTtsDesc'),
+      badge: isCustomHttpDll ? '.DLL' : t('engineBadges.httpServer'),
       badgeType: isCustomHttpDll ? 'dll' : 'api',
       badges: [
-        { text: isCustomHttpDll ? '.DLL' : 'SERWER HTTP', type: isCustomHttpDll ? 'dll' : 'api' },
-        { text: 'WYMAGA SERWERA', type: 'neural' },
+        { text: isCustomHttpDll ? '.DLL' : t('engineBadges.httpServer'), type: isCustomHttpDll ? 'dll' : 'api' },
+        { text: t('engineBadges.needsServer'), type: 'neural' },
       ],
       iconId: 'custom_http',
       keywords: ['custom', 'custom_http_tts', 'http', 'kokoro', 'ollama', 'serwer', 'local', 'api', 'ai', 'lektor'],
-      readiness: createReadiness('needs_config', 'Wymaga działającego serwera HTTP'),
+      readiness: createReadiness('needs_config', t('engineMeta.readiness.httpServerRequired')),
     });
   }
 
   const pluginOptions: SearchableSelectOption[] = externalTtsPlugins.map((p) => ({
     value: p.id,
     label: cleanPluginName(p.name),
-    description: 'Natywna wtyczka Text-to-Speech (.DLL C-ABI)',
+    description: t('engineMeta.options.nativeTtsDesc'),
     badge: '.DLL',
     badgeType: 'dll' as const,
     iconId: p.id,
     keywords: [p.id, p.name, 'tts', 'plugin', 'dll'],
-    readiness: createReadiness('ready', `Natywna wtyczka .DLL (${cleanPluginName(p.name)})`),
+    readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })),
   }));
 
   const groups: SearchableSelectGroup[] = [];
 
   if (localOptions.length > 0) {
     groups.push({
-      label: 'Lokalne Silniki Syntezy Mowy (100% Offline)',
+      label: t('engineLabels.localTtsEngines'),
       iconId: 'web_speech_tts',
       options: localOptions,
     });
@@ -1371,7 +1383,7 @@ export function buildTtsSelectGroups(
 
   if (cloudOptions.length > 0) {
     groups.push({
-      label: 'Chmurowe i Serwerowe Silniki TTS (API)',
+      label: t('engineLabels.cloudTtsEngines'),
       iconId: 'openai',
       options: cloudOptions,
     });
@@ -1379,7 +1391,7 @@ export function buildTtsSelectGroups(
 
   if (pluginOptions.length > 0) {
     groups.push({
-      label: 'Wtyczki Natywne Text-to-Speech (.DLL)',
+      label: t('engineMeta.groups.nativeTtsPlugins'),
       iconId: 'plugin',
       options: pluginOptions,
     });
@@ -1461,8 +1473,8 @@ export function getPluginExecutionMethod(
       const hasKey = Boolean(ext.configSchema?.some((f) => f.type === 'secret' || f.id.toLowerCase().includes('key')));
       return {
         type: 'llm',
-        label: hasKey ? 'AI / LLM (Klucz API)' : 'AI / LLM (Web Scraper)',
-        tooltip: ext.description || 'Model sztucznej inteligencji (LLM)',
+        label: hasKey ? t('engineMeta.exec.llmApiLabel') : t('engineMeta.exec.llmScraperLabel'),
+        tooltip: ext.description || t('engineMeta.categories.llmDesc'),
         badgeClass: 'plugin-badge-llm',
         isLocal: false,
         isAi: true,
@@ -1471,9 +1483,9 @@ export function getPluginExecutionMethod(
         aiType: 'llm',
         badges: [
           hasKey
-            ? { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' }
-            : { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy czat AI bez klucza' },
-          { text: 'AI / LLM', type: 'llm', tooltip: 'Duży model językowy (LLM)' },
+            ? { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.cloudApiTooltip') }
+            : { text: t('engineMeta.badges.webScraper'), type: 'scraper', tooltip: t('engineMeta.exec.freeAiChatTooltip') },
+          { text: t('engineMeta.badges.aiLlm'), type: 'llm', tooltip: t('engineMeta.exec.llmBadgeTooltip') },
         ],
       };
     }
@@ -1481,15 +1493,15 @@ export function getPluginExecutionMethod(
     if (ext.executionType === 'api' || ext.configSchema?.some((f) => f.type === 'secret' || f.id.toLowerCase().includes('key'))) {
       return {
         type: 'api',
-        label: 'Klucz API',
-        tooltip: ext.description || 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+        label: t('engineMeta.badges.apiKey'),
+        tooltip: ext.description || t('engineMeta.exec.cloudApiReqTooltip'),
         badgeClass: 'plugin-badge-api',
         isLocal: false,
         isAi: false,
         isCloudApi: true,
         isScraper: false,
         badges: [
-          { text: 'Klucz API', type: 'api', tooltip: 'Wymaga klucza API' },
+          { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.requiresApiKeyShort') },
         ],
       };
     }
@@ -1499,16 +1511,16 @@ export function getPluginExecutionMethod(
   if (cleanId === 'captcha_resolver' || cleanId.includes('captcha')) {
     return {
       type: 'local',
-      label: 'Lokalny (CDP)',
-      tooltip: 'Automatyzacja Chrome DevTools Protocol na lokalnym porcie dla Google reCAPTCHA',
+      label: t('engineMeta.exec.localCdpLabel'),
+      tooltip: t('engineMeta.exec.localCdpTooltip'),
       badgeClass: 'plugin-badge-local',
       isLocal: true,
       isAi: false,
       isCloudApi: false,
       isScraper: false,
       badges: [
-        { text: 'Lokalny', type: 'local', tooltip: 'Lokalny proces Chromium CDP' },
-        { text: 'Narzędzie', type: 'local', tooltip: 'Resolver Google reCAPTCHA' },
+        { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.localCdpBadge') },
+        { text: t('engineMeta.badges.tool'), type: 'local', tooltip: t('engineMeta.exec.captchaBadge') },
       ],
     };
   }
@@ -1516,16 +1528,16 @@ export function getPluginExecutionMethod(
   if (cleanId === 'text_hooker' || cleanId.includes('texthook') || cleanId.includes('hooker')) {
     return {
       type: 'local',
-      label: 'Lokalny (Win32 Hook)',
-      tooltip: 'Bezpośredni odczyt pamięci procesów gier Win32 (Unity, Unreal, VN)',
+      label: t('engineMeta.exec.win32HookLabel'),
+      tooltip: t('engineMeta.exec.win32HookTooltip'),
       badgeClass: 'plugin-badge-local',
       isLocal: true,
       isAi: false,
       isCloudApi: false,
       isScraper: false,
       badges: [
-        { text: 'Lokalny', type: 'local', tooltip: 'Lokalny hook Win32' },
-        { text: 'Narzędzie', type: 'local', tooltip: 'Przechwytywanie tekstu z gier' },
+        { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.win32HookBadge') },
+        { text: t('engineMeta.badges.tool'), type: 'local', tooltip: t('engineMeta.exec.gameHookBadge') },
       ],
     };
   }
@@ -1534,8 +1546,8 @@ export function getPluginExecutionMethod(
   if (cleanId.includes('mirage') || cleanId.includes('cactus')) {
     return {
       type: 'llm',
-      label: 'Lokalny & AI (VLM)',
-      tooltip: 'Kompaktowy model Vision-Language (VLM) Cactus (~22 MB), 100% lokalny offline',
+      label: t('engineMeta.exec.localVlmLabel'),
+      tooltip: t('engineMeta.exec.localVlmTooltip'),
       badgeClass: 'plugin-badge-llm',
       isLocal: true,
       isAi: true,
@@ -1543,8 +1555,8 @@ export function getPluginExecutionMethod(
       isScraper: false,
       aiType: 'vlm',
       badges: [
-        { text: 'Lokalny', type: 'local', tooltip: '100% offline, brak wysyłania danych w sieć' },
-        { text: 'AI / VLM', type: 'llm', tooltip: 'Multimodalny model Vision-Language Cactus' },
+        { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineNoNetwork') },
+        { text: t('engineMeta.badges.aiVlm'), type: 'llm', tooltip: t('engineMeta.exec.cactusVlmBadge') },
       ],
     };
   }
@@ -1559,8 +1571,8 @@ export function getPluginExecutionMethod(
   ) {
     return {
       type: 'llm',
-      label: 'AI / LLM (Lokalny / Chmura)',
-      tooltip: 'Model sztucznej inteligencji LLM (lokalny przez Ollama/LM Studio lub API w chmurze)',
+      label: t('engineMeta.exec.llmHybridLabel'),
+      tooltip: t('engineMeta.exec.llmHybridTooltip'),
       badgeClass: 'plugin-badge-llm',
       isLocal: true,
       isAi: true,
@@ -1568,8 +1580,8 @@ export function getPluginExecutionMethod(
       isScraper: false,
       aiType: 'llm',
       badges: [
-        { text: 'Lokalny / API', type: 'local', tooltip: 'Ollama offline lub OpenAI w chmurze' },
-        { text: 'AI / LLM', type: 'llm', tooltip: 'Duży model językowy (LLM)' },
+        { text: t('engineMeta.badges.localOrApi'), type: 'local', tooltip: t('engineMeta.exec.ollamaOrOpenai') },
+        { text: t('engineMeta.badges.aiLlm'), type: 'llm', tooltip: t('engineMeta.exec.llmBadgeTooltip') },
       ],
     };
   }
@@ -1585,8 +1597,8 @@ export function getPluginExecutionMethod(
   ) {
     return {
       type: 'llm',
-      label: 'AI / LLM (Klucz API)',
-      tooltip: 'Zaawansowany model sztucznej inteligencji w chmurze (wymaga klucza API)',
+      label: t('engineMeta.exec.llmApiLabel'),
+      tooltip: t('engineMeta.exec.cloudAiTooltip'),
       badgeClass: 'plugin-badge-llm',
       isLocal: false,
       isAi: true,
@@ -1594,13 +1606,11 @@ export function getPluginExecutionMethod(
       isScraper: false,
       aiType: 'llm',
       badges: [
-        { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
-        { text: 'AI / LLM', type: 'llm', tooltip: 'Duży model językowy (LLM)' },
+        { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.cloudApiTooltip') },
+        { text: t('engineMeta.badges.aiLlm'), type: 'llm', tooltip: t('engineMeta.exec.llmBadgeTooltip') },
       ],
     };
   }
-
-
 
   // 3. OCR category
   if (category === 'ocr') {
@@ -1609,29 +1619,29 @@ export function getPluginExecutionMethod(
       if (ext.executionType === 'api' || hasKey) {
         return {
           type: 'api',
-          label: 'Klucz API',
-          tooltip: ext.description || 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+          label: t('engineMeta.badges.apiKey'),
+          tooltip: ext.description || t('engineMeta.exec.cloudApiReqTooltip'),
           badgeClass: 'plugin-badge-api',
           isLocal: false,
           isAi: false,
           isCloudApi: true,
           isScraper: false,
           badges: [
-            { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+            { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.cloudApiTooltip') },
           ],
         };
       }
       return {
         type: 'scraper',
-        label: 'Web Scraper',
-        tooltip: ext.description || 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa natychmiast)',
+        label: t('engineMeta.badges.webScraper'),
+        tooltip: ext.description || t('engineMeta.exec.webScraperTooltip'),
         badgeClass: 'plugin-badge-scraper',
         isLocal: false,
         isAi: false,
         isCloudApi: false,
         isScraper: true,
         badges: [
-          { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+          { text: t('engineMeta.badges.webScraper'), type: 'scraper', tooltip: t('engineMeta.exec.freeWebShort') },
         ],
       };
     }
@@ -1648,8 +1658,8 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'local',
-        label: 'Lokalny & Neural',
-        tooltip: 'Neuronowy silnik głębokiego uczenia PaddlePaddle / ONNX (100% offline, 0 ms)',
+        label: t('engineMeta.exec.localNeuralLabel'),
+        tooltip: t('engineMeta.exec.paddleOnnxTooltip'),
         badgeClass: 'plugin-badge-local',
         isLocal: true,
         isAi: true,
@@ -1657,8 +1667,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: 'neural',
         badges: [
-          { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
-          { text: 'Neuronowy ONNX', type: 'neural', tooltip: 'Głęboka sieć neuronowa ONNX' },
+          { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineOnDevice') },
+          { text: t('engineMeta.badges.neuralOnnx'), type: 'neural', tooltip: t('engineMeta.exec.deepOnnxBadge') },
         ],
       };
     }
@@ -1673,15 +1683,15 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'api',
-        label: 'Klucz API',
-        tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+        label: t('engineMeta.badges.apiKey'),
+        tooltip: t('engineMeta.exec.cloudApiReqTooltip'),
         badgeClass: 'plugin-badge-api',
         isLocal: false,
         isAi: false,
         isCloudApi: true,
         isScraper: false,
         badges: [
-          { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
+          { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.cloudApiTooltip') },
         ],
       };
     }
@@ -1695,15 +1705,15 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'scraper',
-        label: 'Web Scraper',
-        tooltip: 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa natychmiast)',
+        label: t('engineMeta.badges.webScraper'),
+        tooltip: t('engineMeta.exec.webScraperTooltip'),
         badgeClass: 'plugin-badge-scraper',
         isLocal: false,
         isAi: false,
         isCloudApi: false,
         isScraper: true,
         badges: [
-          { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+          { text: t('engineMeta.badges.webScraper'), type: 'scraper', tooltip: t('engineMeta.exec.freeWebShort') },
         ],
       };
     }
@@ -1713,17 +1723,17 @@ export function getPluginExecutionMethod(
     const isExe = cleanId.includes('tesseract') || cleanId.includes('capture2text');
     return {
       type: 'local',
-      label: 'Lokalny',
-      tooltip: 'Przetwarzanie w 100% lokalne na Twoim komputerze (offline, 0 ms opóźnienia, pełna prywatność)',
+      label: t('engineMeta.badges.local'),
+      tooltip: t('engineMeta.exec.localOcrTooltip'),
       badgeClass: 'plugin-badge-local',
       isLocal: true,
       isAi: false,
       isCloudApi: false,
       isScraper: false,
       badges: [
-        { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
-        ...(isWindows ? [{ text: 'WinRT', type: 'default' as const, tooltip: 'Wbudowane WinRT OCR' }] : []),
-        ...(isExe ? [{ text: 'Plik EXE', type: 'default' as const, tooltip: 'Lokalny plik wykonywalny' }] : []),
+        { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineOnDevice') },
+        ...(isWindows ? [{ text: 'WinRT', type: 'default' as const, tooltip: t('engineMeta.exec.winrtBadge') }] : []),
+        ...(isExe ? [{ text: t('engineMeta.badges.exeFile'), type: 'default' as const, tooltip: t('engineMeta.exec.exeBadge') }] : []),
       ],
     };
   }
@@ -1738,15 +1748,15 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'api',
-        label: 'Klucz API',
-        tooltip: 'Oficjalne API w chmurze (wymaga skonfigurowanego klucza API)',
+        label: t('engineMeta.badges.apiKey'),
+        tooltip: t('engineMeta.exec.cloudApiReqTooltip'),
         badgeClass: 'plugin-badge-api',
         isLocal: false,
         isAi: false,
         isCloudApi: true,
         isScraper: false,
         badges: [
-          { text: 'Klucz API', type: 'api', tooltip: 'Wymaga klucza API' },
+          { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.requiresApiKeyShort') },
         ],
       };
     }
@@ -1764,10 +1774,10 @@ export function getPluginExecutionMethod(
       const isNeural = cleanId.includes('opus') || cleanId.includes('marian');
       return {
         type: 'local',
-        label: isNeural ? 'Lokalny & Neural' : 'Lokalny',
+        label: isNeural ? t('engineMeta.exec.localNeuralLabel') : t('engineMeta.badges.local'),
         tooltip: isNeural
-          ? 'Neuronowy tłumacz offline na Twoim komputerze (100% offline, Helsinki-NLP Marian)'
-          : 'Lokalna wtyczka szablonowa / testowa',
+          ? t('engineMeta.exec.marianTooltip')
+          : t('engineMeta.exec.templateTooltip'),
         badgeClass: 'plugin-badge-local',
         isLocal: true,
         isAi: isNeural,
@@ -1775,8 +1785,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: isNeural ? 'neural' : undefined,
         badges: [
-          { text: 'Lokalny', type: 'local', tooltip: '100% offline' },
-          ...(isNeural ? [{ text: 'Neuronowy', type: 'neural' as const, tooltip: 'Helsinki-NLP Marian' }] : []),
+          { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineShort') },
+          ...(isNeural ? [{ text: t('engineMeta.badges.neural'), type: 'neural' as const, tooltip: 'Helsinki-NLP Marian' }] : []),
         ],
       };
     }
@@ -1784,15 +1794,15 @@ export function getPluginExecutionMethod(
     // All dynamic scrapers and google_free_translator are Web Scrapers
     return {
       type: 'scraper',
-      label: 'Web Scraper',
-      tooltip: 'Darmowy endpoint webowy bez klucza API (scraping HTTP, działa od razu)',
+      label: t('engineMeta.badges.webScraper'),
+      tooltip: t('engineMeta.exec.webScraperTooltip'),
       badgeClass: 'plugin-badge-scraper',
       isLocal: false,
       isAi: false,
       isCloudApi: false,
       isScraper: true,
       badges: [
-        { text: 'Web Scraper', type: 'scraper', tooltip: 'Darmowy endpoint webowy' },
+        { text: t('engineMeta.badges.webScraper'), type: 'scraper', tooltip: t('engineMeta.exec.freeWebShort') },
       ],
     };
   }
@@ -1808,8 +1818,8 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'local',
-        label: 'Lokalny & AI Whisper',
-        tooltip: 'Model rozpoznawania mowy na Twoim urządzeniu (100% offline, Whistle STT / Edge AI)',
+        label: t('engineMeta.exec.localWhisperLabel'),
+        tooltip: t('engineMeta.exec.localWhisperTooltip'),
         badgeClass: 'plugin-badge-local',
         isLocal: true,
         isAi: true,
@@ -1817,8 +1827,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: 'neural',
         badges: [
-          { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
-          { text: 'AI Whisper', type: 'neural', tooltip: 'Neuronowy model Whisper' },
+          { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineOnDevice') },
+          { text: 'AI Whisper', type: 'neural', tooltip: t('engineMeta.exec.whisperBadge') },
         ],
       };
     }
@@ -1826,8 +1836,8 @@ export function getPluginExecutionMethod(
     // groq_whisper, openai_whisper, custom_whisper require cloud API endpoint / key
     return {
       type: 'api',
-      label: 'Klucz API & AI Whisper',
-      tooltip: 'Oficjalne API Whisper w chmurze (wymaga skonfigurowanego klucza API)',
+      label: t('engineMeta.exec.cloudWhisperLabel'),
+      tooltip: t('engineMeta.exec.cloudWhisperTooltip'),
       badgeClass: 'plugin-badge-api',
       isLocal: false,
       isAi: true,
@@ -1835,8 +1845,8 @@ export function getPluginExecutionMethod(
       isScraper: false,
       aiType: 'neural',
       badges: [
-        { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
-        { text: 'AI Whisper', type: 'llm', tooltip: 'Neuronowa transkrypcja mowy Whisper' },
+        { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.cloudApiTooltip') },
+        { text: 'AI Whisper', type: 'llm', tooltip: t('engineMeta.exec.whisperCloudBadge') },
       ],
     };
   }
@@ -1850,8 +1860,8 @@ export function getPluginExecutionMethod(
     ) {
       return {
         type: 'api',
-        label: 'Klucz API & AI Voice',
-        tooltip: 'Oficjalne API syntezy mowy w chmurze (modele tts-1 / tts-1-hd)',
+        label: t('engineMeta.exec.cloudTtsLabel'),
+        tooltip: t('engineMeta.exec.cloudTtsTooltip'),
         badgeClass: 'plugin-badge-api',
         isLocal: false,
         isAi: true,
@@ -1859,8 +1869,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: 'llm',
         badges: [
-          { text: 'Klucz API', type: 'api', tooltip: 'Oficjalne API w chmurze' },
-          { text: 'AI Speech', type: 'llm', tooltip: 'Model syntezy mowy OpenAI' },
+          { text: t('engineMeta.badges.apiKey'), type: 'api', tooltip: t('engineMeta.exec.cloudApiTooltip') },
+          { text: 'AI Speech', type: 'llm', tooltip: t('engineMeta.exec.openaiTtsBadge') },
         ],
       };
     }
@@ -1868,8 +1878,8 @@ export function getPluginExecutionMethod(
     if (cleanId === 'piper_tts' || cleanId === 'piper') {
       return {
         type: 'local',
-        label: 'Lokalny & Neural VITS',
-        tooltip: 'Wysokiej jakości neuronowa synteza mowy VITS ONNX (100% offline)',
+        label: t('engineMeta.exec.localVitsLabel'),
+        tooltip: t('engineMeta.exec.localVitsTooltip'),
         badgeClass: 'plugin-badge-local',
         isLocal: true,
         isAi: true,
@@ -1877,8 +1887,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: 'neural',
         badges: [
-          { text: 'Lokalny', type: 'local', tooltip: '100% offline' },
-          { text: 'Neuronowy VITS', type: 'neural', tooltip: 'Neuronowy model VITS ONNX' },
+          { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineShort') },
+          { text: t('engineMeta.badges.neuralVits'), type: 'neural', tooltip: t('engineMeta.exec.vitsBadge') },
         ],
       };
     }
@@ -1886,8 +1896,8 @@ export function getPluginExecutionMethod(
     if (cleanId === 'pocket_tts' || cleanId === 'pocket' || cleanId.includes('kyutai')) {
       return {
         type: 'local',
-        label: 'Lokalny & Neural Kyutai',
-        tooltip: 'Ultralekki neuronowy model Kyutai Labs (18.2 MB, 100% offline)',
+        label: t('engineMeta.exec.localKyutaiLabel'),
+        tooltip: t('engineMeta.exec.localKyutaiTooltip'),
         badgeClass: 'plugin-badge-local',
         isLocal: true,
         isAi: true,
@@ -1895,8 +1905,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: 'neural',
         badges: [
-          { text: 'Lokalny', type: 'local', tooltip: '100% offline' },
-          { text: 'Neuronowy Kyutai', type: 'neural', tooltip: 'Model neuronowy Kyutai Labs' },
+          { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineShort') },
+          { text: t('engineMeta.badges.neuralKyutai'), type: 'neural', tooltip: t('engineMeta.exec.kyutaiBadge') },
         ],
       };
     }
@@ -1904,8 +1914,8 @@ export function getPluginExecutionMethod(
     if (cleanId === 'custom_http' || cleanId.includes('kokoro')) {
       return {
         type: 'api',
-        label: 'Serwer HTTP & AI Kokoro',
-        tooltip: 'Zewnętrzny lub lokalny serwer HTTP syntezy mowy (Kokoro TTS / Ollama)',
+        label: t('engineMeta.exec.httpKokoroLabel'),
+        tooltip: t('engineMeta.exec.httpKokoroTooltip'),
         badgeClass: 'plugin-badge-api',
         isLocal: true,
         isAi: true,
@@ -1913,8 +1923,8 @@ export function getPluginExecutionMethod(
         isScraper: false,
         aiType: 'neural',
         badges: [
-          { text: 'Serwer HTTP', type: 'api', tooltip: 'Serwer lokalny lub sieciowy' },
-          { text: 'AI Kokoro', type: 'neural', tooltip: 'Model neuronowy Kokoro TTS' },
+          { text: t('engineMeta.badges.httpServer'), type: 'api', tooltip: t('engineMeta.exec.httpServerBadge') },
+          { text: 'AI Kokoro', type: 'neural', tooltip: t('engineMeta.exec.kokoroBadge') },
         ],
       };
     }
@@ -1922,35 +1932,36 @@ export function getPluginExecutionMethod(
     // web_speech fallback
     return {
       type: 'local',
-      label: 'Lokalny (Wbudowany)',
-      tooltip: 'Wbudowany silnik systemowy Windows / Chromium (0 ms, bez pobierania)',
+      label: t('engineMeta.exec.localBuiltinLabel'),
+      tooltip: t('engineMeta.exec.localBuiltinTooltip'),
       badgeClass: 'plugin-badge-local',
       isLocal: true,
       isAi: false,
       isCloudApi: false,
       isScraper: false,
       badges: [
-        { text: 'Lokalny', type: 'local', tooltip: '100% offline na urządzeniu' },
-        { text: 'System', type: 'default', tooltip: 'Wbudowany w system Windows' },
+        { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineOnDevice') },
+        { text: t('engineMeta.badges.system'), type: 'default', tooltip: t('engineMeta.exec.systemWindowsBadge') },
       ],
     };
   }
 
   return {
     type: 'local',
-    label: 'Lokalny',
-    tooltip: 'Moduł lokalny',
+    label: t('engineMeta.badges.local'),
+    tooltip: t('engineMeta.exec.localModuleTooltip'),
     badgeClass: 'plugin-badge-local',
     isLocal: true,
     isAi: false,
     isCloudApi: false,
     isScraper: false,
-    badges: [{ text: 'Lokalny', type: 'local' }],
+    badges: [{ text: t('engineMeta.badges.local'), type: 'local' }],
   };
 }
 
 export interface BuildLlmPresetGroupsOptions {
   includeCustom?: boolean;
+  locale?: string;
 }
 
 export function buildLlmPresetSelectGroups(
@@ -1960,14 +1971,14 @@ export function buildLlmPresetSelectGroups(
 
   const groups: SearchableSelectGroup[] = [
     {
-      label: 'Dostawcy Chmurowi (Oficjalne API)',
+      label: t('engineMeta.groups.cloudLlmProviders'),
       iconId: 'openai',
       options: [
         {
           value: 'openai',
-          label: 'OpenAI (Oficjalny API)',
-          description: 'Oficjalna chmura OpenAI (GPT-4o, GPT-4o-mini, o1) do analizy i tłumaczeń',
-          badge: 'CLOUD API',
+          label: t('engineMeta.options.llmOpenaiLabel'),
+          description: t('engineMeta.options.llmOpenaiDesc'),
+          badge: t('engineBadges.cloudApi'),
           badgeType: 'api',
           badges: [
             { text: 'API KEY', type: 'api' },
@@ -1978,12 +1989,12 @@ export function buildLlmPresetSelectGroups(
         },
         {
           value: 'groq',
-          label: 'Groq Cloud LPU (Ultra-szybki)',
-          description: 'Błyskawiczna inferencja procesorami LPU dla modeli Llama 3.3 i Whisper',
-          badge: 'ULTRA FAST',
+          label: t('engineMeta.options.llmGroqLabel'),
+          description: t('engineMeta.options.llmGroqDesc'),
+          badge: t('engineBadges.ultraFast'),
           badgeType: 'neural',
           badges: [
-            { text: 'ULTRA FAST', type: 'neural' },
+            { text: t('engineBadges.ultraFast'), type: 'neural' },
             { text: 'LPU CHIP', type: 'api' },
           ],
           iconId: 'groq',
@@ -1991,12 +2002,12 @@ export function buildLlmPresetSelectGroups(
         },
         {
           value: 'deepseek',
-          label: 'DeepSeek API (Ekonomiczny)',
-          description: 'Wysoka precyzja rozumowania przy niskim koszcie (DeepSeek-V3 i DeepSeek-R1)',
-          badge: 'EKONOMICZNY',
+          label: t('engineMeta.options.llmDeepseekLabel'),
+          description: t('engineMeta.options.llmDeepseekDesc'),
+          badge: t('engineMeta.badges.economical'),
           badgeType: 'free',
           badges: [
-            { text: 'EKONOMICZNY', type: 'free' },
+            { text: t('engineMeta.badges.economical'), type: 'free' },
             { text: 'R1 / V3', type: 'ai' },
           ],
           iconId: 'deepseek',
@@ -2004,12 +2015,12 @@ export function buildLlmPresetSelectGroups(
         },
         {
           value: 'openrouter',
-          label: 'OpenRouter (Agregator modeli)',
-          description: 'Setki modeli w jednym miejscu: Claude 3.5 Sonnet, Gemini 2.0, DeepSeek, Mistral',
-          badge: 'AGREGATOR',
+          label: t('engineMeta.options.llmOpenrouterLabel'),
+          description: t('engineMeta.options.llmOpenrouterDesc'),
+          badge: t('engineMeta.badges.aggregator'),
           badgeType: 'api',
           badges: [
-            { text: 'AGREGATOR', type: 'api' },
+            { text: t('engineMeta.badges.aggregator'), type: 'api' },
             { text: 'CLAUDE / GEMINI', type: 'ai' },
           ],
           iconId: 'openrouter',
@@ -2018,26 +2029,26 @@ export function buildLlmPresetSelectGroups(
       ],
     },
     {
-      label: 'Lokalne Silniki AI (100% Prywatności Offline)',
+      label: t('engineLabels.localAiEngines'),
       iconId: 'ollama',
       options: [
         {
           value: 'ollama',
-          label: 'Ollama (Lokalny serwer :11434)',
-          description: 'Prywatna, lokalna sztuczna inteligencja (Llama 3.2, Qwen, DeepSeek-R1)',
+          label: t('engineMeta.options.llmOllamaLabel'),
+          description: t('engineMeta.options.llmOllamaDesc'),
           badge: 'OFFLINE',
           badgeType: 'offline',
           badges: [
             { text: 'OFFLINE', type: 'offline' },
-            { text: '100% PRYWATNOŚCI', type: 'free' },
+            { text: t('engineBadges.fullPrivacy'), type: 'free' },
           ],
           iconId: 'ollama',
           keywords: ['ollama', 'lokalny', 'offline', 'llama', 'qwen', 'localhost', '11434', 'prywatny'],
         },
         {
           value: 'lm_studio',
-          label: 'LM Studio (Lokalny serwer :1234)',
-          description: 'Lokalny serwer z akceleracją GPU dla dowolnych modeli w formacie GGUF',
+          label: t('engineMeta.options.llmLmStudioLabel'),
+          description: t('engineMeta.options.llmLmStudioDesc'),
           badge: 'OFFLINE',
           badgeType: 'offline',
           badges: [
@@ -2053,13 +2064,13 @@ export function buildLlmPresetSelectGroups(
 
   if (includeCustom) {
     groups.push({
-      label: 'Niestandardowe / Własny Endpoint',
+      label: t('engineLabels.customEndpointGroup'),
       iconId: 'tools',
       options: [
         {
           value: 'custom',
-          label: 'Własna konfiguracja (Custom Endpoint)',
-          description: 'Ręcznie skonfigurowany serwer OpenAI-compatible (vLLM, LocalAI, Jan, LiteLLM, proxy)',
+          label: t('engineLabels.customEndpointOption'),
+          description: t('engineMeta.options.llmCustomDesc'),
           badge: 'CUSTOM',
           badgeType: 'default',
           badges: [

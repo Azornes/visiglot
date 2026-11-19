@@ -45,6 +45,7 @@ export const BulkPasteDialog = ({
           </button>
           <button
             type="button"
+            data-testid="subtitles-bulk-paste-apply-btn"
             onClick={handleApply}
             disabled={lines.length === 0}
             className="btn-primary"
@@ -64,6 +65,7 @@ export const BulkPasteDialog = ({
       </p>
 
       <textarea
+        data-testid="subtitles-bulk-paste-textarea"
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={t('subtitles.bulkPastePlaceholder', {

@@ -254,3 +254,28 @@ test('ocr_space descriptor, normalization, and plugin_configs roundtrip', () => 
   assert.equal(getPluginFieldValue('ocr_space', 'api_key', withKey), 'my_personal_ocr_key');
   assert.equal(getPluginFieldValue('dynamic:ocr_space', 'api_key', withKey), 'my_personal_ocr_key');
 });
+
+test('pluginSchemas dynamically localizes field labels and display metadata across EN/PL/DE/AR', async () => {
+  const { changeLanguage, DEFAULT_LOCALE } = await import('../i18n/index.ts');
+  const polishDiacriticsRe = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+  try {
+    await changeLanguage('en');
+    const enDeepl = getPluginDescriptor('deepl_translator');
+    assert.equal(enDeepl.schema[0]?.label, 'DeepL API Key (Auth Key)');
+    assert.equal(polishDiacriticsRe.test(enDeepl.description || ''), false);
+    assert.equal(getPluginDisplayMeta('disabled').headerTitle, 'Disabled');
+
+    await changeLanguage('pl');
+    assert.equal(getPluginDescriptor('deepl_translator').schema[0]?.label, 'Klucz DeepL API (Auth Key)');
+    assert.equal(getPluginDisplayMeta('disabled').headerTitle, 'Wyłączone');
+
+    await changeLanguage('de');
+    assert.equal(getPluginDescriptor('deepl_translator').schema[0]?.label, 'DeepL-API-Key (Auth Key)');
+    assert.equal(getPluginDisplayMeta('disabled').headerTitle, 'Deaktiviert');
+
+    await changeLanguage('ar');
+    assert.notEqual(getPluginDisplayMeta('disabled').headerTitle, 'Disabled');
+  } finally {
+    await changeLanguage(DEFAULT_LOCALE);
+  }
+});

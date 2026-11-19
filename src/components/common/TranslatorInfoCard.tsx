@@ -1,4 +1,4 @@
-import React, { useRef, useLayoutEffect, useState } from 'react';
+import React, { useRef, useLayoutEffect, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Globe,
@@ -34,7 +34,7 @@ import { EngineIcon } from './EngineIcons';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
-import { getTranslatorBenchmarkById } from '../../services/benchmarkEngine';
+import type { TranslatorEngineBenchmarkProfile } from '../../services/benchmarkEngine';
 
 const getSpecializationIcon = (badge: string): React.ReactNode => {
   const b = badge
@@ -92,6 +92,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
+  const [benchmark, setBenchmark] = useState<TranslatorEngineBenchmarkProfile | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number; placement: 'right' | 'left' | 'bottom' }>({
     top: 0,
     left: 0,
@@ -147,13 +148,30 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
       left: targetLeft / zoom,
       placement,
     });
-  }, [isOpen, anchorRect, menuRect]);
+  }, [isOpen, anchorRect, menuRect, benchmark]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const mod = await import('../../services/benchmarkEngine');
+        await mod.ensureMeasuredBenchmarkDataLoaded();
+        if (!cancelled) {
+          setBenchmark(mod.getTranslatorBenchmarkById(info.id));
+        }
+      } catch {
+        // Tooltip still displays all static metadata even if benchmark chunk fails to load
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, info.id]);
 
   if (!isOpen || !anchorRect || typeof document === 'undefined') {
     return null;
   }
-
-  const benchmark = getTranslatorBenchmarkById(info.id);
 
   const getBadgeStyle = (type?: TranslatorEngineInfo['badgeType']) => {
     switch (type) {

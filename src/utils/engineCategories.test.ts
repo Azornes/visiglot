@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canonicalizeOcrId,
@@ -13,6 +13,15 @@ import {
   getPluginExecutionMethod,
 } from './engineCategories.ts';
 import { getTranslatorInfo, normalizeTranslatorId, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
+import { changeLanguage, DEFAULT_LOCALE } from '../i18n/index.ts';
+
+before(async () => {
+  await changeLanguage('en');
+});
+
+after(async () => {
+  await changeLanguage(DEFAULT_LOCALE);
+});
 
 // Bootstrap dynamic extensions for unit tests
 registerDynamicOcrDetails([
@@ -106,8 +115,8 @@ test('areOcrIdsEquivalent matches different alias pairs', () => {
 
 test('getOcrDisplayName returns unified display name for aliases', () => {
   assert.equal(getOcrDisplayName('windows_local'), 'Windows OCR');
-  assert.equal(getOcrDisplayName('pp_ocrv6:tiny'), 'PP-OCRv6 Tiny (Ultraszybki)');
-  assert.equal(getOcrDisplayName('pp_ocrv6:medium'), 'PP-OCRv6 Medium (Serwerowy)');
+  assert.equal(getOcrDisplayName('pp_ocrv6:tiny'), 'PP-OCRv6 Tiny (Ultra-fast)');
+  assert.equal(getOcrDisplayName('pp_ocrv6:medium'), 'PP-OCRv6 Medium (Server)');
   assert.equal(getOcrDisplayName('windows_ocr'), 'Windows OCR');
   assert.equal(getOcrDisplayName('tesseract_ocr'), 'Tesseract');
   assert.equal(getOcrDisplayName('rapid'), 'RapidOCR');
@@ -123,10 +132,10 @@ test('cleanPluginName strips .dll and .rs suffixes', () => {
 test('buildTranslationSelectGroups builds default groups with standard engines', () => {
   const groups = buildTranslationSelectGroups();
   assert.equal(groups.length, 4);
-  assert.equal(groups[0].label, 'Inne Opcje');
-  assert.equal(groups[1].label, 'Darmowe Silniki Web (Bez Klucza API)');
-  assert.equal(groups[2].label, 'Oficjalne API (Wymaga Własnego Klucza)');
-  assert.equal(groups[3].label, 'Sztuczna Inteligencja (LLM & Offline)');
+  assert.equal(groups[0].label, 'Other Options');
+  assert.equal(groups[1].label, 'Free Web Engines (No API Key)');
+  assert.equal(groups[2].label, 'Official API (Requires Own Key)');
+  assert.equal(groups[3].label, 'Artificial Intelligence (LLM) & Offline');
 
   // Verify default options
   const disabledOptions = groups[0].options.map((o) => o.value);
@@ -159,7 +168,7 @@ test('buildTranslationSelectGroups builds default groups with standard engines',
 test('buildTranslationSelectGroups handles disabled option flag and external plugins', () => {
   const withoutDisabled = buildTranslationSelectGroups({ includeDisabledOption: false });
   assert.equal(withoutDisabled.length, 3);
-  assert.ok(!withoutDisabled.some((g) => g.label === 'Inne Opcje'));
+  assert.ok(!withoutDisabled.some((g) => g.label === 'Other Options'));
 
   const withPlugins = buildTranslationSelectGroups({
     nativePlugins: [
@@ -185,12 +194,12 @@ test('buildTranslationSelectGroups handles disabled option flag and external plu
   });
 
   // Builtin plugin should give .DLL badge to GoogleFree
-  const webGroup = withPlugins.find((g) => g.label === 'Darmowe Silniki Web (Bez Klucza API)');
+  const webGroup = withPlugins.find((g) => g.label === 'Free Web Engines (No API Key)');
   const googleOption = webGroup?.options.find((o) => o.value === 'GoogleFree');
   assert.equal(googleOption?.badge, '.DLL');
 
   // External plugin should add a 5th group
-  const externalGroup = withPlugins.find((g) => g.label === 'Zewnętrzne Wtyczki C-ABI (.dll)');
+  const externalGroup = withPlugins.find((g) => g.label === 'External C-ABI Plugins (.dll)');
   assert.ok(externalGroup);
   assert.equal(externalGroup?.options[0].value, 'plugin:community_deepseek');
   assert.equal(externalGroup?.options[0].label, 'DeepSeek');
@@ -205,7 +214,7 @@ test('buildTranslationSelectGroups filters unready providers when hideUnready is
   });
 
   const apiGroupWithoutKey = groupsWithoutKey.find(
-    (g) => g.label === 'Oficjalne API (Wymaga Własnego Klucza)'
+    (g) => g.label === 'Official API (Requires Own Key)'
   );
   // Without apiKeyDynamic or ready official APIs, group should either not exist or not have DeepL
   assert.ok(
@@ -219,7 +228,7 @@ test('buildTranslationSelectGroups filters unready providers when hideUnready is
     deeplApiKey: 'valid-test-key',
   });
   const apiGroupWithKey = groupsWithKey.find(
-    (g) => g.label === 'Oficjalne API (Wymaga Własnego Klucza)'
+    (g) => g.label === 'Official API (Requires Own Key)'
   );
   assert.ok(apiGroupWithKey, 'API group should be present when key is provided');
   assert.ok(
@@ -234,7 +243,7 @@ test('buildTranslationSelectGroups filters unready providers when hideUnready is
     openaiApiUrl: 'http://localhost:11434/v1',
   });
   const llmGroupLocal = groupsWithLocalLlm.find(
-    (g) => g.label === 'Sztuczna Inteligencja (LLM & Offline)'
+    (g) => g.label.includes('LLM')
   );
   assert.ok(
     llmGroupLocal?.options.some((o) => o.value === 'CustomLLM'),
@@ -269,7 +278,7 @@ test('getPluginExecutionMethod accurately classifies OCR engines', () => {
   assert.equal(mirage.isLocal, true);
   assert.equal(mirage.isAi, true);
   assert.equal(mirage.aiType, 'vlm');
-  assert.ok(mirage.badges.some((b) => b.text === 'Lokalny'));
+  assert.ok(mirage.badges.some((b) => b.text === 'Local'));
   assert.ok(mirage.badges.some((b) => b.text === 'AI / VLM'));
 
   // Cloud API OCR
@@ -358,8 +367,8 @@ test('getPluginExecutionMethod accurately classifies tts engines', () => {
   assert.equal(piper.isLocal, true);
   assert.equal(piper.isAi, true);
   assert.equal(piper.aiType, 'neural');
-  assert.ok(piper.badges.some((b) => b.text === 'Lokalny'));
-  assert.ok(piper.badges.some((b) => b.text === 'Neuronowy VITS'));
+  assert.ok(piper.badges.some((b) => b.text === 'Local'));
+  assert.ok(piper.badges.some((b) => b.text === 'Neural VITS'));
 
   const pocket = getPluginExecutionMethod('pocket_tts', 'tts');
   assert.equal(pocket.type, 'local');
@@ -460,13 +469,13 @@ test('buildSpeechSelectGroups builds default groups with standard engines', () =
   const groups = buildSpeechSelectGroups();
   assert.ok(groups.length >= 2);
 
-  const cloudGroup = groups.find((g) => g.label.includes('Chmurowe'));
+  const cloudGroup = groups.find((g) => g.label.includes('Cloud'));
   assert.ok(cloudGroup, 'Cloud group must be present');
   assert.ok(cloudGroup.options.some((o) => o.value === 'groq_whisper'));
   assert.ok(cloudGroup.options.some((o) => o.value === 'openai_whisper'));
   assert.ok(cloudGroup.options.some((o) => o.value === 'custom_whisper'));
 
-  const localGroup = groups.find((g) => g.label.includes('Lokalne'));
+  const localGroup = groups.find((g) => g.label.includes('Local'));
   assert.ok(localGroup, 'Local group must be present');
   assert.ok(localGroup.options.some((o) => o.value === 'ChromeSpeech'));
   assert.ok(localGroup.options.some((o) => o.value === 'Edge'));
@@ -489,7 +498,7 @@ test('buildSpeechSelectGroups respects disabledPlugins and hideUnready', () => {
   const disabledGroups = buildSpeechSelectGroups({
     disabledPlugins: ['groq_whisper'],
   });
-  const cloudGroup = disabledGroups.find((g) => g.label.includes('Chmurowe'));
+  const cloudGroup = disabledGroups.find((g) => g.label.includes('Cloud'));
   assert.ok(!cloudGroup?.options.some((o) => o.value === 'groq_whisper'));
   assert.ok(cloudGroup?.options.some((o) => o.value === 'openai_whisper'));
 
@@ -498,7 +507,7 @@ test('buildSpeechSelectGroups respects disabledPlugins and hideUnready', () => {
     groqApiKey: '',
     openaiApiKey: '',
   });
-  const unreadyCloud = unreadyGroups.find((g) => g.label.includes('Chmurowe'));
+  const unreadyCloud = unreadyGroups.find((g) => g.label.includes('Cloud'));
   assert.ok(!unreadyCloud?.options.some((o) => o.value === 'groq_whisper'));
   assert.ok(!unreadyCloud?.options.some((o) => o.value === 'openai_whisper'));
   // Custom whisper remains ready as local endpoint
@@ -509,7 +518,7 @@ test('buildSpeechSelectGroups respects disabledPlugins and hideUnready', () => {
     groqApiKey: 'gsk_123',
     openaiApiKey: 'sk_123',
   });
-  const readyCloud = readyGroups.find((g) => g.label.includes('Chmurowe'));
+  const readyCloud = readyGroups.find((g) => g.label.includes('Cloud'));
   assert.ok(readyCloud?.options.some((o) => o.value === 'groq_whisper'));
   assert.ok(readyCloud?.options.some((o) => o.value === 'openai_whisper'));
 });
@@ -529,29 +538,29 @@ test('buildSpeechSelectGroups includes external native speech plugins', () => {
     ],
   });
 
-  const pluginGroup = groups.find((g) => g.label.includes('Wtyczki'));
+  const pluginGroup = groups.find((g) => g.label.includes('Plugins'));
   assert.ok(pluginGroup, 'Plugin group must be present for external plugins');
   const whistleOpt = pluginGroup.options.find((o) => o.value === 'whistle_stt');
   assert.ok(whistleOpt);
   assert.equal(whistleOpt.iconId, 'whistle_stt');
-  assert.equal(whistleOpt.label, 'Whistle Whisper STT (Lokalny 100% Offline)');
+  assert.equal(whistleOpt.label, 'Whistle Whisper STT (Local 100% Offline)');
 });
 
 test('buildOcrSelectGroups builds standard OCR groups', () => {
   const groups = buildOcrSelectGroups();
   assert.ok(groups.length >= 3);
-  assert.ok(groups.some((g) => g.label.includes('Lokalne')));
-  assert.ok(groups.some((g) => g.label.includes('Darmowe')));
-  assert.ok(groups.some((g) => g.label.includes('Oficjalne API')));
+  assert.ok(groups.some((g) => g.label.includes('Local')));
+  assert.ok(groups.some((g) => g.label.includes('Free Web')));
+  assert.ok(groups.some((g) => g.label.includes('Official Cloud API')));
 
-  const localGroup = groups.find((g) => g.label.includes('Lokalne'));
+  const localGroup = groups.find((g) => g.label.includes('Local'));
   const localValues = localGroup?.options.map((o) => o.value);
   assert.ok(localValues?.includes('windows_ocr'));
   assert.ok(localValues?.includes('rapid_ocr'));
   assert.ok(localValues?.includes('pp_ocrv6'));
   assert.ok(localValues?.includes('mirage_ocr'));
 
-  const webGroup = groups.find((g) => g.label.includes('Darmowe'));
+  const webGroup = groups.find((g) => g.label.includes('Free Web'));
   assert.ok(webGroup?.options.some((o) => o.value === 'google_free'));
 });
 
@@ -564,11 +573,11 @@ test('buildOcrSelectGroups filters unready OCR engines when hideUnready is true'
     googleVisionCredsPath: '',
   });
 
-  const localGroup = groups.find((g) => g.label.includes('Lokalne'));
+  const localGroup = groups.find((g) => g.label.includes('Local'));
   assert.ok(!localGroup?.options.some((o) => o.value === 'tesseract'));
   assert.ok(!localGroup?.options.some((o) => o.value === 'capture2text'));
 
-  const apiGroup = groups.find((g) => g.label.includes('Oficjalne API'));
+  const apiGroup = groups.find((g) => g.label.includes('Official Cloud API'));
   assert.ok(!apiGroup || apiGroup.options.length === 0);
 
   const configuredGroups = buildOcrSelectGroups({
@@ -578,10 +587,10 @@ test('buildOcrSelectGroups filters unready OCR engines when hideUnready is true'
     baiduSecretKey: 'test_secret',
   });
 
-  const configuredLocal = configuredGroups.find((g) => g.label.includes('Lokalne'));
+  const configuredLocal = configuredGroups.find((g) => g.label.includes('Local'));
   assert.ok(configuredLocal?.options.some((o) => o.value === 'tesseract'));
 
-  const configuredApi = configuredGroups.find((g) => g.label.includes('Oficjalne API'));
+  const configuredApi = configuredGroups.find((g) => g.label.includes('Official Cloud API'));
   assert.ok(configuredApi?.options.some((o) => o.value === 'baidu'));
 });
 
@@ -611,7 +620,7 @@ test('buildOcrSelectGroups handles external native OCR plugins and filters inter
       {
         id: 'ocr_space',
         name: 'OCR.space Web Engine',
-        description: 'Darmowe webowe rozpoznawanie',
+        description: 'Free web OCR engine',
         version: '1.0.0',
         enabled: true,
         author: 'Community',
@@ -624,14 +633,14 @@ test('buildOcrSelectGroups handles external native OCR plugins and filters inter
   assert.ok(!allOcrValues.includes('captcha_resolver'), 'captcha_resolver must not be selectable as OCR engine');
 
   // Legitimate external OCR plugin should be included in native plugins group
-  const pluginGroup = groups.find((g) => g.label.includes('Wtyczki Natywne'));
+  const pluginGroup = groups.find((g) => g.label.includes('Native OCR Plugins'));
   assert.ok(pluginGroup);
   const onnxOpt = pluginGroup?.options.find((o) => o.value === 'custom_onnx_ocr');
   assert.ok(onnxOpt);
   assert.equal(onnxOpt.label, 'custom_onnx_ocr');
   assert.equal(onnxOpt.badge, '.DLL');
 
-  const webGroup = groups.find((g) => g.label.includes('Darmowe Silniki Web'));
+  const webGroup = groups.find((g) => g.label.includes('Free Web Engines'));
   const ocrSpaceOpt = webGroup?.options.find((o) => o.value === 'ocr_space');
   assert.ok(ocrSpaceOpt);
   assert.equal(ocrSpaceOpt.badge, 'JS v1.0.0');
@@ -640,9 +649,9 @@ test('buildOcrSelectGroups handles external native OCR plugins and filters inter
 test('buildTtsSelectGroups builds standard offline and cloud TTS engine groups', () => {
   const groups = buildTtsSelectGroups();
   assert.equal(groups.length, 2);
-  assert.equal(groups[0].label, 'Lokalne Silniki Syntezy Mowy (100% Offline)');
+  assert.equal(groups[0].label, 'Local Speech Synthesis Engines (100% Offline)');
   assert.equal(groups[0].iconId, 'web_speech_tts');
-  assert.equal(groups[1].label, 'Chmurowe i Serwerowe Silniki TTS (API)');
+  assert.equal(groups[1].label, 'Cloud & Server TTS Engines (API)');
   assert.equal(groups[1].iconId, 'openai');
 
   const localVals = groups[0].options.map((o) => o.value);
@@ -652,29 +661,29 @@ test('buildTtsSelectGroups builds standard offline and cloud TTS engine groups',
 
   const webSpeechOpt = groups[0].options.find((o) => o.value === 'web_speech');
   assert.equal(webSpeechOpt?.iconId, 'web_speech_tts');
-  assert.equal(webSpeechOpt?.badge, 'WBUDOWANY');
+  assert.equal(webSpeechOpt?.badge, 'BUILT-IN');
 
   const cloudVals = groups[1].options.map((o) => o.value);
   assert.ok(cloudVals.includes('openai'));
   assert.ok(cloudVals.includes('custom_http'));
 
   const openaiOpt = groups[1].options.find((o) => o.value === 'openai');
-  assert.equal(openaiOpt?.badge, 'CHMURA API');
+  assert.equal(openaiOpt?.badge, 'CLOUD API');
 
   const customHttpOpt = groups[1].options.find((o) => o.value === 'custom_http');
-  assert.equal(customHttpOpt?.badge, 'SERWER HTTP');
+  assert.equal(customHttpOpt?.badge, 'HTTP SERVER');
 });
 
 test('buildTtsSelectGroups respects hideUnready, disabledPlugins and native TTS plugins', () => {
   // When hideUnready is true and no API key is provided, openai is hidden
   const unreadyGroups = buildTtsSelectGroups({ hideUnready: true, openaiApiKey: '' });
-  const cloudGroup = unreadyGroups.find((g) => g.label.includes('Chmurowe'));
+  const cloudGroup = unreadyGroups.find((g) => g.label.includes('Cloud'));
   assert.ok(!cloudGroup?.options.some((o) => o.value === 'openai'));
   assert.ok(cloudGroup?.options.some((o) => o.value === 'custom_http'));
 
   // When disabledPlugins contains pocket_tts, pocket is hidden
   const disabledGroups = buildTtsSelectGroups({ disabledPlugins: ['pocket_tts'] });
-  const localGroup = disabledGroups.find((g) => g.label.includes('Lokalne'));
+  const localGroup = disabledGroups.find((g) => g.label.includes('Local'));
   assert.ok(!localGroup?.options.some((o) => o.value === 'pocket_tts'));
   assert.ok(localGroup?.options.some((o) => o.value === 'piper_tts'));
 
@@ -693,7 +702,7 @@ test('buildTtsSelectGroups respects hideUnready, disabledPlugins and native TTS 
       },
     ],
   });
-  const pluginGroup = withPluginGroups.find((g) => g.label.includes('Wtyczki Natywne'));
+  const pluginGroup = withPluginGroups.find((g) => g.label.includes('Native Text-to-Speech Plugins'));
   assert.ok(pluginGroup);
   const mimicOpt = pluginGroup?.options.find((o) => o.value === 'mimic3_tts');
   assert.ok(mimicOpt);
@@ -704,9 +713,9 @@ test('buildTtsSelectGroups respects hideUnready, disabledPlugins and native TTS 
 test('buildLlmPresetSelectGroups builds cloud, local, and custom preset groups', () => {
   const groups = buildLlmPresetSelectGroups();
   assert.equal(groups.length, 3);
-  assert.ok(groups[0].label.includes('Chmurowi'));
-  assert.ok(groups[1].label.includes('Lokalne'));
-  assert.ok(groups[2].label.includes('Własny'));
+  assert.ok(groups[0].label.includes('Cloud'));
+  assert.ok(groups[1].label.includes('Local'));
+  assert.ok(groups[2].label.includes('Custom'));
 
   const cloudValues = groups[0].options.map((o) => o.value);
   assert.ok(cloudValues.includes('openai'));
@@ -738,4 +747,31 @@ test('normalizeTranslatorId and getTranslatorInfo resolve aliases consistently',
   assert.equal(googleFreeInfo.category, googleInfo.category);
   assert.equal(googleFreeInfo.description, googleInfo.description);
   assert.deepEqual(googleFreeInfo.highlights, googleInfo.highlights);
+});
+
+test('engineCategories and translatorDetails dynamically switch across EN, PL, DE, and AR', async () => {
+  const polishDiacriticsRe = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+  try {
+    await changeLanguage('en');
+    const enGoogle = getTranslatorInfo('GoogleFree');
+    assert.equal(polishDiacriticsRe.test(enGoogle.description), false);
+    assert.equal(polishDiacriticsRe.test(enGoogle.languagesCount), false);
+    const enGroups = buildTranslationSelectGroups();
+    assert.equal(polishDiacriticsRe.test(enGroups[1].label), false);
+    assert.equal(polishDiacriticsRe.test(enGroups[1].options[0].readiness?.title || ''), false);
+
+    await changeLanguage('pl');
+    assert.equal(buildTranslationSelectGroups()[0].label, 'Inne Opcje');
+    assert.ok(getTranslatorInfo('GoogleFree').languagesCount.includes('języków'));
+
+    await changeLanguage('de');
+    assert.equal(buildTranslationSelectGroups()[0].label, 'Weitere Optionen');
+    assert.ok(getTranslatorInfo('GoogleFree').languagesCount.includes('Sprachen'));
+
+    await changeLanguage('ar');
+    assert.notEqual(buildTranslationSelectGroups()[0].label, 'Other Options');
+    assert.ok(getTranslatorInfo('GoogleFree').languagesCount.length > 0);
+  } finally {
+    await changeLanguage(DEFAULT_LOCALE);
+  }
 });
