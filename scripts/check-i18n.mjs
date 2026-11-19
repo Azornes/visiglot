@@ -87,6 +87,29 @@ console.log(`✓ Source locale (${SOURCE_LOCALE}) merged with ${sourceKeys.size}
 
 let totalErrors = 0;
 
+const POLISH_DIACRITICS_RE = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+const EN_DIACRITIC_ALLOWLIST = new Set([
+  'settings.languageNamePl',
+]);
+
+// 1. Validate source locale (en) leaf integrity
+let sourceEmptyCount = 0;
+let sourceLeakCount = 0;
+for (const [key, val] of sourceAppKeys.entries()) {
+  if (!val || !val.trim()) {
+    console.error(`  ❌ Empty value in ${SOURCE_LOCALE} at "${key}"`);
+    sourceEmptyCount++;
+    totalErrors++;
+  } else if (POLISH_DIACRITICS_RE.test(val) && !EN_DIACRITIC_ALLOWLIST.has(key)) {
+    console.error(`  ❌ Polish diacritic leak in ${SOURCE_LOCALE} at "${key}": ${val}`);
+    sourceLeakCount++;
+    totalErrors++;
+  }
+}
+if (sourceEmptyCount === 0 && sourceLeakCount === 0) {
+  console.log(`  ✓ Source locale (${SOURCE_LOCALE}) has no empty values or Polish leaks`);
+}
+
 for (const targetLocale of TARGET_LOCALES) {
   const sharedFile = path.join(sharedLocalesDir, `${targetLocale}.json`);
   const appFile = path.join(appLocalesDir, `${targetLocale}.json`);
@@ -149,16 +172,26 @@ for (const targetLocale of TARGET_LOCALES) {
   }
 
   if (obsoleteKeys.length > 0) {
-    console.warn(`  ⚠️ Extraneous keys in ${targetLocale} not in source (${obsoleteKeys.length}):`);
-    for (const k of obsoleteKeys.slice(0, 5)) {
-      console.warn(`     - ${k}`);
+    console.error(`  ❌ Extraneous keys in ${targetLocale} not in source (${obsoleteKeys.length}):`);
+    for (const k of obsoleteKeys.slice(0, 10)) {
+      console.error(`     - ${k}`);
     }
+    totalErrors += obsoleteKeys.length;
+  } else {
+    console.log(`  ✓ No extraneous keys in ${targetLocale}`);
   }
 
+  let emptyCount = 0;
   let paramMismatchCount = 0;
   for (const [key, sourceVal] of sourceKeys.entries()) {
     const targetVal = targetKeys.get(key);
-    if (!targetVal) continue;
+    if (targetVal === undefined) continue;
+    if (!targetVal.trim()) {
+      console.error(`  ❌ Empty value in ${targetLocale} at "${key}"`);
+      emptyCount++;
+      totalErrors++;
+      continue;
+    }
 
     const sourceParams = extractInterpolationParams(sourceVal);
     const targetParams = extractInterpolationParams(targetVal);
@@ -170,8 +203,18 @@ for (const targetLocale of TARGET_LOCALES) {
         totalErrors++;
       }
     }
+    for (const p of targetParams) {
+      if (!sourceParams.has(p)) {
+        console.error(`  ❌ Placeholder mismatch in ${targetLocale} at "${key}": unexpected {{${p}}}`);
+        paramMismatchCount++;
+        totalErrors++;
+      }
+    }
   }
 
+  if (emptyCount === 0) {
+    console.log(`  ✓ No empty values in ${targetLocale}`);
+  }
   if (paramMismatchCount === 0) {
     console.log(`  ✓ All interpolation parameters match in ${targetLocale}`);
   }
