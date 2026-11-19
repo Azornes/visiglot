@@ -10,11 +10,11 @@ import {
   selectQuickSmokeOcrScenes,
   selectQuickSmokeTranslatorSamples,
   summarizeEngineAvailability,
-} from './benchmarkEnhancements';
+} from './benchmarkEnhancements.ts';
 import {
   ALL_VISUAL_BENCHMARK_SCENES,
   TRANSLATION_BENCHMARK_CORPUS,
-} from './benchmarkEngine';
+} from './benchmarkEngine.ts';
 
 test('estimateEngineCost computes realistic zero vs paid API estimates', () => {
   const freeOffline = estimateEngineCost({
