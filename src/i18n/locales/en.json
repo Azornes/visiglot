@@ -246,7 +246,18 @@
     "secondaryScale": "Secondary subtitle scale:",
     "secondaryAlpha": "Secondary subtitle transparency (Alpha):",
     "lineCharLimit": "Line character limit (line wrapping):",
-    "charsUnit": "chars"
+    "charsUnit": "chars",
+    "videoFfmpegShort": "Video (FFmpeg)",
+    "queueBtn": "Queue ({{count}})",
+    "emptyStateTitle": "No subtitle file loaded",
+    "emptyStateDesc": "Click the button below or drag a subtitle file (.srt, .ass, .ssa) or video file (.mkv, .mp4) to start editing and translating.",
+    "selectFileFromDisk": "Choose file from disk",
+    "statusLabel": "Status:",
+    "statusReadyHint": "Open an .srt or .ass file to get started",
+    "tableShortcutsHint": "Double-click = edit | Right-click = shift menu (Shift Up/Down)",
+    "translateRemaining": "Translate remaining",
+    "stopBtn": "Stop",
+    "saveProgressBtn": "Save progress"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -414,7 +425,54 @@
     "subtitlesTestDisabledDesc": "Active translator is set to Disabled. Select an engine in the Translation tab.",
     "subtitlesTestEmptyInputTitle": "Empty subtitle sample",
     "subtitlesTestEmptyInputDesc": "Enter at least one line of text to test.",
-    "subtitlesTestErrorTitle": "Subtitle test error ({{profile}})"
+    "subtitlesTestErrorTitle": "Subtitle test error ({{profile}})",
+    "pageTitle": "Settings",
+    "groupPersonal": "Personal",
+    "groupEngines": "Engines & Processing",
+    "groupIntegrations": "Integrations & System",
+    "generalDesc": "Core interface language, startup, and application behavior settings.",
+    "startupSection": "Startup & Behavior",
+    "launchAtLogin": "Launch at login",
+    "launchAtLoginDesc": "Start Visiglot automatically when Windows starts",
+    "openStartupAppsBadge": "Open Windows Startup Apps",
+    "defaultFullView": "Default full window",
+    "defaultFullViewDesc": "Open the application in full window mode on startup",
+    "systemTray": "System tray",
+    "systemTrayDesc": "Minimize the application to the system tray when clicking the close button",
+    "confirmBeforeExit": "Confirm before exiting",
+    "confirmBeforeExitDesc": "Warn if closing the window would interrupt an active OCR or subtitle translation task",
+    "modelsStorageSection": "AI Models & Local Storage",
+    "globalModelsDirPlaceholder": "Default: ./models/ or AppData",
+    "globalModelsDirDialogTitle": "Select global models directory",
+    "openBtn": "Open",
+    "subtitlesDesc": "Advanced batching (chunking), LLM prompt profiles, and dual subtitles (Dual-Subs).",
+    "chunkingSection": "Batch Parameters (Chunking)",
+    "defaultChunkSize": "Default batch size (lines)",
+    "defaultChunkSizeDesc": "Number of subtitle lines sent per single LLM request",
+    "autoSaveInterval": "Auto-save interval (minutes)",
+    "autoSaveIntervalDesc": "How often translation progress (.progress.json) is saved automatically",
+    "lineCharLimit": "Line character limit",
+    "lineCharLimitDesc": "Maximum length of a single subtitle line before wrapping",
+    "promptProfilesSection": "Translation Prompt Profiles",
+    "activePromptProfile": "Active prompt profile",
+    "activePromptProfileDesc": "Style and contextual instructions for the LLM model",
+    "promptProfileGeneral": "General",
+    "promptProfileEnPl": "English → Polish (Natural dubbing)",
+    "promptProfileCultivation": "Donghua / Xianxia (Cultivation terminology)",
+    "promptProfileCustom": "Custom prompt",
+    "customPromptLabel": "Customize system instruction (Prompt):",
+    "customPromptPlaceholder": "Enter a custom system prompt for the model...",
+    "dualSubsSection": "Default Dual Subtitles Settings (Dual Subs)",
+    "mergeDualSubs": "Merge dual subtitles",
+    "mergeDualSubsDesc": "Generate dual-language subtitles (original + translation) by default",
+    "secondaryPosition": "Secondary subtitle position (original)",
+    "secondaryPositionDesc": "Where to place the original text relative to the translation",
+    "secondaryPosTop": "Top (original above translation)",
+    "secondaryPosBottom": "Bottom (original below translation)",
+    "secondaryScale": "Secondary font size scale",
+    "secondaryScaleDesc": "Font size multiplier for the secondary language",
+    "secondaryAlpha": "Secondary text opacity (Alpha)",
+    "secondaryAlphaDesc": "Opacity factor for original subtitles (0.0 = transparent, 1.0 = opaque)"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe executable.",
@@ -990,53 +1048,132 @@
       "inplace_game_hud": {
         "title": "Games & In-Place Live HUD Overlay",
         "desc": "Instant removal of original game text (Onion-Peel Inpainting) and placing translations cleanly in-place without overflowing button bounds.",
-        "metrics": { "0": "Ghosting < 2%", "1": "Bounds IoU", "2": "Latency (ms)", "3": "HUD Conciseness" }
+        "metrics": {
+          "0": "Ghosting < 2%",
+          "1": "Bounds IoU",
+          "2": "Latency (ms)",
+          "3": "HUD Conciseness"
+        }
       },
       "manga_ja": {
         "title": "Manga, Anime & Visual Novels (Japanese)",
         "desc": "Vertical & round comic speech bubble recognition on screentones, preserving keigo honorifics, slang, and SFX.",
-        "metrics": { "0": "CJK Support", "1": "Bubble Detection", "2": "Context & Keigo", "3": "Clean Screentone" }
+        "metrics": {
+          "0": "CJK Support",
+          "1": "Bubble Detection",
+          "2": "Context & Keigo",
+          "3": "Clean Screentone"
+        }
       },
       "manhua_zh": {
         "title": "Manhua, Donghua & Xianxia / Wuxia (Chinese)",
         "desc": "Cultivation terminology (Qi, Dantian, Nascent Soul, sects), 4-character chengyu idioms, and dense Simplified/Traditional Hanzi.",
-        "metrics": { "0": "Xianxia Glossary", "1": "Chengyu Idioms", "2": "Hanzi OCR", "3": "Term Consistency" }
+        "metrics": {
+          "0": "Xianxia Glossary",
+          "1": "Chengyu Idioms",
+          "2": "Hanzi OCR",
+          "3": "Term Consistency"
+        }
       },
       "manhwa_ko": {
         "title": "Manhwa & Webtoons (Korean)",
         "desc": "Tall vertical Webtoon strips, RPG system status windows (Tower / Hunter), and natural conversational Korean dialogue.",
-        "metrics": { "0": "Korean Hangul", "1": "RPG System Windows", "2": "Webtoon Slang", "3": "Zero Bleed-Through" }
+        "metrics": {
+          "0": "Korean Hangul",
+          "1": "RPG System Windows",
+          "2": "Webtoon Slang",
+          "3": "Zero Bleed-Through"
+        }
       },
       "dark_ui_buttons": {
         "title": "Dark UI, Buttons & Small Fonts",
         "desc": "Desktop apps, IDEs, and dark-mode SaaS interfaces: icon pills, crisp 1px borders, and centered menu columns.",
-        "metrics": { "0": "Safe-Bounds Detection", "1": "UI Icon Separation", "2": "Center/Left Alignment", "3": "Small 10px Fonts" }
+        "metrics": {
+          "0": "Safe-Bounds Detection",
+          "1": "UI Icon Separation",
+          "2": "Center/Left Alignment",
+          "3": "Small 10px Fonts"
+        }
       },
       "ghosting_3d_shadows": {
         "title": "3D Drop-Shadow Text & Zero Bleed-Through",
         "desc": "Large game titles with heavy drop shadows over textured backgrounds — tests full coverage of original strokes and shadows.",
-        "metrics": { "0": "0% Shadow Bleed", "1": "Per-Letter Mask", "2": "Scale Reconstruction", "3": "Shadow Contrast" }
+        "metrics": {
+          "0": "0% Shadow Bleed",
+          "1": "Per-Letter Mask",
+          "2": "Scale Reconstruction",
+          "3": "Shadow Contrast"
+        }
       },
       "subtitles_srt_ass": {
         "title": "Movie Subtitles SRT / ASS (Batches & Styles)",
         "desc": "Multi-line subtitle translation preserving {\\an8} positioning tags, ASS styling, batch indices, and line length limits.",
-        "metrics": { "0": "100% ASS Tags", "1": "Natural Dialogue", "2": "Line Char Limit", "3": "Batch Consistency" }
+        "metrics": {
+          "0": "100% ASS Tags",
+          "1": "Natural Dialogue",
+          "2": "Line Char Limit",
+          "3": "Batch Consistency"
+        }
       },
       "rpg_items_tech": {
         "title": "RPG Inventory, Stats & IT Documentation",
         "desc": "Item stat cards (+45% Crit), skill trees, console logs, and technical docs with inline code snippets.",
-        "metrics": { "0": "Key-Value Rows", "1": "Accent Colors", "2": "Tech/MMO Glossary", "3": "No Code Merging" }
+        "metrics": {
+          "0": "Key-Value Rows",
+          "1": "Accent Colors",
+          "2": "Tech/MMO Glossary",
+          "3": "No Code Merging"
+        }
       },
       "offline_privacy": {
         "title": "100% Offline & Full Privacy (Local .DLL / ONNX)",
         "desc": "Process sensitive documents and game screens entirely locally on your CPU/GPU with zero network traffic.",
-        "metrics": { "0": "0 B Network Traffic", "1": "Low RAM Footprint", "2": "Local ONNX/WinRT", "3": "Tested on Your PC" }
+        "metrics": {
+          "0": "0 B Network Traffic",
+          "1": "Low RAM Footprint",
+          "2": "Local ONNX/WinRT",
+          "3": "Tested on Your PC"
+        }
       },
       "nordic_arabic_slavic": {
         "title": "Regional Languages: Cyrillic, Arabic RTL & Nordic",
         "desc": "Translation and OCR for Russian/Ukrainian (Cyrillic), Arabic (RTL), and Finno-Ugric/Baltic languages.",
-        "metrics": { "0": "Slavic Morphology", "1": "Arabic RTL Layout", "2": "Regional Precision", "3": "Inflection Fidelity" }
+        "metrics": {
+          "0": "Slavic Morphology",
+          "1": "Arabic RTL Layout",
+          "2": "Regional Precision",
+          "3": "Inflection Fidelity"
+        }
       }
+    },
+    "trends": {
+      "tabLabel": "History & Trends",
+      "runPrefix": "Run",
+      "labelPlaceholder": "Optional run label (e.g. After DirectML update)...",
+      "saveCurrentRun": "Save Current Run",
+      "saveFirstRun": "Save First Run to History",
+      "importHistory": "Import",
+      "exportHistory": "Export",
+      "clearHistory": "Clear history",
+      "savedRunToast": "Saved run \"{{label}}\" to trend history.",
+      "clearedToast": "Cleared benchmark trend history.",
+      "invalidImportToast": "Invalid benchmark history JSON file.",
+      "importedToast": "Imported {{count}} benchmark history runs.",
+      "emptyTitle": "No benchmark runs saved in trend history yet",
+      "emptyDesc": "Save up to 12 timestamped benchmark snapshots to track OCR/Translator quality and Warm P50 latency trends over time.",
+      "trendImproving": "Improving",
+      "trendDeclining": "Declining",
+      "trendStable": "Stable",
+      "kpiTopOcr": "Top OCR Score",
+      "kpiTopTranslator": "Top Translator Score",
+      "kpiOcrP50": "Avg OCR Warm P50",
+      "kpiTranslatorP50": "Avg Translator Warm P50",
+      "engineInspectorTitle": "Per-Engine Trend Inspector",
+      "selectEngine": "Select engine to inspect trend",
+      "engineScoreSeries": "Overall Score Trend",
+      "engineLatencySeries": "Warm P50 Latency Trend",
+      "savedRunsTitle": "Saved Runs Timeline",
+      "setAsBaseline": "Set as Baseline (A)"
     }
   }
 }

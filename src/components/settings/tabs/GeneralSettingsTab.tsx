@@ -1,5 +1,6 @@
 import React from 'react';
 import { FolderOpen } from 'lucide-react';
+import { useTranslation } from '../../../i18n';
 import {
   LanguageSettingsSection,
   PathInput,
@@ -22,14 +23,18 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   globalModelsDir,
   onGlobalModelsDirChange,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-          Ogólne
+          {t('nav.settingsTabs.general', { defaultValue: 'General' })}
         </h2>
         <p className="text-xs text-[var(--fg-dim)] mt-1">
-          Podstawowe ustawienia języka interfejsu, uruchamiania i zachowania aplikacji.
+          {t('settings.generalDesc', {
+            defaultValue: 'Core interface language, startup, and application behavior settings.',
+          })}
         </p>
       </div>
 
@@ -38,20 +43,28 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
         onChange={onLanguageChange}
       />
 
-      <SettingSection title="Uruchamianie i Działanie">
+      <SettingSection
+        title={t('settings.startupSection', { defaultValue: 'Startup & Behavior' })}
+      >
         <SettingRow
-          label="Uruchom przy logowaniu"
-          description="Uruchamiaj Visiglot automatycznie wraz ze startem systemu Windows"
+          label={t('settings.launchAtLogin', { defaultValue: 'Launch at login' })}
+          description={t('settings.launchAtLoginDesc', {
+            defaultValue: 'Start Visiglot automatically when Windows starts',
+          })}
           control={
             <span className="text-xs text-[var(--fg-dim)] py-1 px-2.5 bg-[var(--control-bg)] border border-[var(--border)] rounded-md font-medium">
-              Otwórz ustawienia aplikacji startowych
+              {t('settings.openStartupAppsBadge', {
+                defaultValue: 'Open Windows Startup Apps',
+              })}
             </span>
           }
         />
 
         <SettingRow
-          label="Domyślny pełny widok"
-          description="Otwieraj aplikację w pełnym oknie przy uruchomieniu"
+          label={t('settings.defaultFullView', { defaultValue: 'Default full window' })}
+          description={t('settings.defaultFullViewDesc', {
+            defaultValue: 'Open the application in full window mode on startup',
+          })}
           control={
             <label className="switch">
               <input
@@ -66,8 +79,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Zasobnik systemowy (Tray)"
-          description="Minimalizuj aplikację do zasobnika systemowego po kliknięciu przycisku zamknięcia"
+          label={t('settings.systemTray', { defaultValue: 'System tray' })}
+          description={t('settings.systemTrayDesc', {
+            defaultValue: 'Minimize the application to the system tray when clicking the close button',
+          })}
           control={
             <label className="switch">
               <input
@@ -82,8 +97,11 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Pytaj o potwierdzenie przed wyjściem"
-          description="Ostrzegaj, gdy zamknięcie okna przerwałoby trwający proces OCR lub tłumaczenie napisów"
+          label={t('settings.confirmBeforeExit', { defaultValue: 'Confirm before exiting' })}
+          description={t('settings.confirmBeforeExitDesc', {
+            defaultValue:
+              'Warn if closing the window would interrupt an active OCR or subtitle translation task',
+          })}
           control={
             <label className="switch">
               <input
@@ -98,27 +116,36 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
         />
       </SettingSection>
 
-      <SettingSection title="Modele AI i Pamięć Lokalna">
+      <SettingSection
+        title={t('settings.modelsStorageSection', { defaultValue: 'AI Models & Local Storage' })}
+      >
         <SettingRow
-          label="Główny katalog modeli (opcjonalny)"
-          description="Wspólny folder dla wszystkich lokalnych wag sztucznej inteligencji (TTS, OCR, tłumaczenia). Jeśli pozostawisz puste, program używa domyślnego folderu ./models/ z fallbackiem na dane aplikacji."
+          label={t('settings.globalModelsDir', { defaultValue: 'Global models directory' })}
+          description={t('settings.globalModelsDirDesc', {
+            defaultValue:
+              'Shared folder for all local AI weights (TTS, OCR, Translation). If left empty, uses default ./models/ with fallback to AppData.',
+          })}
           control={
             <div className="flex items-center gap-2 w-full max-w-lg">
               <PathInput
                 value={globalModelsDir}
                 onChange={onGlobalModelsDirChange}
-                placeholder="Domyślnie: ./models/ lub AppData"
+                placeholder={t('settings.globalModelsDirPlaceholder', {
+                  defaultValue: 'Default: ./models/ or AppData',
+                })}
                 mode="directory"
-                dialogTitle="Wybierz główny folder modeli"
+                dialogTitle={t('settings.globalModelsDirDialogTitle', {
+                  defaultValue: 'Select global models directory',
+                })}
               />
               <button
                 type="button"
                 onClick={() => api.openModelsFolder()}
                 className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shrink-0"
-                title="Otwórz główny folder modeli w Eksploratorze Windows"
+                title={t('settings.openModelsFolder', { defaultValue: 'Open models folder' })}
               >
                 <FolderOpen size={13} />
-                <span>Otwórz</span>
+                <span>{t('settings.openBtn', { defaultValue: 'Open' })}</span>
               </button>
             </div>
           }

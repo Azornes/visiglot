@@ -31,8 +31,6 @@ import {
   ArrowLeft,
   Globe,
   ArrowRight,
-  Eye,
-  EyeOff,
   CheckCircle2,
   XCircle,
   Download,
@@ -40,8 +38,6 @@ import {
   X,
   Bell,
   ShieldCheck,
-  Server,
-  Layers,
   Zap,
   Star,
   Package,
@@ -67,7 +63,6 @@ import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
 import {
-  buildTranslationSelectGroups,
   buildSpeechSelectGroups,
   buildOcrSelectGroups,
   buildTtsSelectGroups,
@@ -86,11 +81,10 @@ import {
   SettingSection,
   SettingsLayout,
   soundEffects,
-  PathInput,
   LogViewerModal,
   type SettingsNavGroup,
 } from '../../shared-ui';
-import { ActiveEngineConfigCard, EngineStatusBanner, type ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard';
+import { ActiveEngineConfigCard, type ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
   getPluginDescriptor,
@@ -102,7 +96,7 @@ import {
   resolvePluginModelId,
 } from '../../utils/pluginSchemas';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
-import { OcrTestSection, TranslationTestSection } from './EngineTestSections';
+import { OcrTestSection } from './EngineTestSections';
 import { MarketplaceView } from './MarketplaceView';
 import {
   getPluginDeveloper,
@@ -112,6 +106,8 @@ import {
 } from './settingsPluginMetadata';
 import { GeneralSettingsTab } from './tabs/GeneralSettingsTab';
 import { SubtitlesSettingsTab } from './tabs/SubtitlesSettingsTab';
+import { TranslationSettingsTab } from './tabs/TranslationSettingsTab';
+import { LlmSettingsTab } from './tabs/LlmSettingsTab';
 import type { PluginUpdateInfo } from '../../types';
 import { PluginHeaderDropzone } from './PluginDropzoneCard';
 import { logger } from '../../services/logger';
@@ -2585,99 +2581,100 @@ export const SettingsView = ({
   const navGroups = useMemo<SettingsNavGroup<SettingsTabId>[]>(
     () => [
       {
-        group: 'Osobiste',
+        group: t('settings.groupPersonal', { defaultValue: 'Personal' }),
         items: [
           {
             id: 'general' as const,
-            label: 'Ogólne',
+            label: t('nav.settingsTabs.general', { defaultValue: 'General' }),
             icon: Settings,
             badge: null,
-            keywords: ['ogólne', 'język', 'start', 'autostart', 'tray', 'zamknięcie'],
+            keywords: ['general', 'ogólne', 'language', 'język', 'start', 'autostart', 'tray', 'models'],
           },
           {
             id: 'appearance' as const,
-            label: 'Wygląd',
+            label: t('nav.settingsTabs.appearance', { defaultValue: 'Appearance' }),
             icon: Sun,
             badge: null,
-            keywords: ['wygląd', 'motyw', 'kolor', 'akcent', 'tło', 'skalowanie', 'czcionka', 'styl', 'ciemny', 'jasny', 'tryb'],
+            keywords: ['appearance', 'wygląd', 'theme', 'motyw', 'color', 'kolor', 'accent', 'font', 'dark', 'light'],
           },
           {
             id: 'hotkeys' as const,
-            label: 'Skróty klawiszowe',
+            label: t('nav.settingsTabs.hotkeys', { defaultValue: 'Keyboard shortcuts' }),
             icon: Keyboard,
             badge: 'Windows',
-            keywords: ['skróty', 'hotkey', 'klawisze', 'globalne', 'hook'],
+            keywords: ['hotkeys', 'shortcuts', 'skróty', 'klawisze', 'global', 'hook'],
           },
         ],
       },
       {
-        group: 'Silniki i Przetwarzanie',
+        group: t('settings.groupEngines', { defaultValue: 'Engines & Processing' }),
         items: [
           {
             id: 'ocr' as const,
-            label: 'Rozpoznawanie tekstu (OCR)',
+            label: t('nav.settingsTabs.ocr', { defaultValue: 'OCR Recognition' }),
             icon: Camera,
             badge: enabledOcrCount > 0 ? enabledOcrCount : null,
-            keywords: ['ocr', 'tekst', 'rozpoznawanie', 'tesseract', 'baidu', 'google', 'capture2text', 'filtry', 'regex', 'test', 'próbka'],
+            keywords: ['ocr', 'text', 'recognition', 'tesseract', 'baidu', 'google', 'capture2text', 'regex', 'test'],
           },
           {
             id: 'translation' as const,
-            label: 'Tłumaczenia tekstu',
+            label: t('nav.settingsTabs.translation', { defaultValue: 'Translation' }),
             icon: Languages,
             badge: dynamicTranslators.length > 0 ? `+${dynamicTranslators.length}` : null,
-            keywords: ['tłumacz', 'tłumaczenia', 'translation', 'deepl', 'google', 'schowek', 'język', 'pary', 'presety', 'test', 'próbka'],
+            keywords: ['translate', 'translation', 'tłumacz', 'deepl', 'google', 'clipboard', 'language', 'presets'],
           },
           {
             id: 'llm' as const,
-            label: 'Modele LLM & AI',
+            label: t('nav.settingsTabs.llm', { defaultValue: 'LLM & AI Models' }),
             icon: Bot,
             badge: (formData.llm?.provider_preset || 'AI').toUpperCase(),
-            keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'modele', 'prompt'],
+            keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'prompt'],
           },
           {
             id: 'speech' as const,
-            label: 'Rozpoznawanie mowy (STT)',
+            label: t('nav.settingsTabs.speech', { defaultValue: 'Speech (STT)' }),
             icon: Mic,
             badge: speechBadge,
-            keywords: ['mowa', 'stt', 'transkrypcja', 'speech', 'mikrofon', 'whisper', 'groq', 'audio', 'edge'],
+            keywords: ['speech', 'stt', 'mowa', 'transcription', 'microphone', 'whisper', 'groq', 'audio', 'edge'],
           },
           {
             id: 'tts' as const,
-            label: 'Synteza mowy (TTS)',
+            label: t('nav.settingsTabs.tts', { defaultValue: 'Speech Synthesis (TTS)' }),
             icon: Volume2,
             badge: ttsBadge,
-            keywords: ['tts', 'synteza', 'mowa', 'lektor', 'głos', 'czytanie', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
+            keywords: ['tts', 'synthesis', 'voice', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
           },
           {
             id: 'subtitles' as const,
-            label: 'Napisy filmowe',
+            label: t('nav.settingsTabs.subtitles', { defaultValue: 'Subtitles' }),
             icon: Subtitles,
             badge: null,
-            keywords: ['napisy', 'srt', 'ass', 'chunking', 'prompt', 'dual', 'dwujęzyczne', 'test', 'próbka'],
+            keywords: ['subtitles', 'napisy', 'srt', 'ass', 'chunking', 'prompt', 'dual'],
           },
         ],
       },
       {
-        group: 'Integracje i System',
+        group: t('settings.groupIntegrations', { defaultValue: 'Integrations & System' }),
         items: [
           {
             id: 'plugins' as const,
-            label: 'Wtyczki i Rozszerzenia',
+            label: t('nav.settingsTabs.plugins', { defaultValue: 'Plugins & Extensions' }),
             icon: Cpu,
             badge: (nativeTranslatorPlugins.length + nativeOcrPlugins.length + nativeSpeechPlugins.length + nativeTtsPlugins.length) || null,
-            keywords: ['wtyczki', 'plugins', 'dll', 'rozszerzenia', 'skrypty', 'quickjs'],
+            keywords: ['plugins', 'wtyczki', 'dll', 'extensions', 'rozszerzenia', 'scripts', 'quickjs'],
           },
           {
             id: 'diagnostics' as const,
-            label: 'Diagnostyka i Logi',
+            label: t('nav.settingsTabs.diagnostics', { defaultValue: 'Diagnostics & Logs' }),
             icon: Activity,
             badge: null,
-            keywords: ['logi', 'diagnostyka', 'dziennik', 'błędy', 'reset'],
+            keywords: ['logs', 'logi', 'diagnostics', 'diagnostyka', 'errors', 'reset'],
           },
         ],
       },
     ],
     [
+      t,
       enabledOcrCount,
       dynamicTranslators.length,
       speechBadge,
@@ -2695,7 +2692,7 @@ export const SettingsView = ({
   return (
     <>
       <SettingsLayout<SettingsTabId>
-        title="Ustawienia"
+        title={t('settings.pageTitle', { defaultValue: 'Settings' })}
         navGroups={navGroups}
         activeTab={activeTab}
         onSelectTab={(tabId) =>
@@ -3408,971 +3405,61 @@ export const SettingsView = ({
 
           {/* TAB 4: Translation */}
           {activeTab === 'translation' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Tłumaczenia tekstu
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Zarządzaj dostawcami tłumaczeń maszynowych, silnikiem DeepL oraz automatycznym nasłuchem schowka systemowego.
-                </p>
-              </div>
-
-              <SettingSection title="Domyślny dostawca tłumaczeń">
-                <SettingRow
-                  label="Aktywny silnik tłumaczeń"
-                  description="Silnik roboczy wybierasz bezpośrednio w widoku OCR & Tłumacz (to pole jest z nim w pełni zsynchronizowane)"
-                  control={
-                    <SearchableSelect
-                      id="active-translation-provider"
-                      value={formData.translation.active_provider}
-                      onChange={(val) => updateSetting('translation', 'active_provider', val)}
-                      groups={buildTranslationSelectGroups({
-                        dynamicTranslators,
-                        nativePlugins: nativeTranslatorPlugins,
-                        disabledPlugins: formData.disabled_plugins,
-                        deeplApiKey: formData.translation.deepl_api_key,
-                        openaiApiKey: formData.translation.openai_api_key || formData.llm?.api_key,
-                        openaiApiUrl: formData.translation.openai_api_url,
-                        hideUnready: true,
-                      })}
-                      placeholder="Wybierz tłumacza..."
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Domyślna para językowa"
-                  description="Język źródłowy i docelowy dla nowych zadań"
-                  control={
-                    <div className="flex items-center gap-2">
-                      <LanguageSelect
-                        value={formData.translation.source_language}
-                        onChange={(lang) => updateSetting('translation', 'source_language', lang)}
-                        className="w-28"
-                      />
-                      <ArrowRight size={13} className="text-[var(--fg-dim)] shrink-0" />
-                      <LanguageSelect
-                        value={formData.translation.target_language}
-                        onChange={(lang) => updateSetting('translation', 'target_language', lang)}
-                        className="w-28"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowLanguagePresetsModal(true)}
-                        className="btn-secondary !py-1 !px-2 text-xs"
-                        title="Zarządzaj zapisanymi parami językowymi"
-                      >
-                        Presety
-                      </button>
-                    </div>
-                  }
-                />
-
-                <SettingRow
-                  label="Szybkie presety językowe"
-                  description="Błyskawiczne przełączanie najpopularniejszych par językowych"
-                  control={
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {languagePresets.slice(0, 5).map((preset) => (
-                        <button
-                          key={preset.id || preset.label}
-                          type="button"
-                          onClick={() =>
-                            updateSection('translation', {
-                              source_language: preset.from,
-                              target_language: preset.to,
-                            })
-                          }
-                          className="px-2 py-0.5 rounded text-[11px] bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <span>{preset.from.toUpperCase()}</span>
-                          <ArrowRight size={10} className="shrink-0" />
-                          <span>{preset.to.toUpperCase()}</span>
-                        </button>
-                      ))}
-                    </div>
-                  }
-                />
-
-                {/* Contextual Translation Provider Status & Configuration Panel */}
-                {(() => {
-                  const p = formData.translation.active_provider || 'GoogleFree';
-                  const isGoogleFree = p === 'GoogleFree' || p === 'google_free';
-                  const rawTransId = p.replace(/^(plugin|dynamic|builtin):/i, '').trim();
-                  const dynamicTrans = dynamicTranslators.find(
-                    (d) => d.id.toLowerCase() === rawTransId.toLowerCase()
-                  );
-                  const cleanTransId = dynamicTrans
-                    ? dynamicTrans.id
-                    : normalizePluginId(p.replace(/^plugin:/, ''), 'translator');
-                  const transDesc = getPluginDescriptor(cleanTransId, dynamicTrans?.configSchema);
-                  const hasConfig = transDesc.schema.length > 0 || Boolean(transDesc.capabilities?.modelRequirement);
-
-                  if (isGoogleFree) {
-                    return renderActiveEngineCard({
-                      cleanId: 'google_free_translator',
-                      icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
-                      statusSummary: {
-                        sectionTitle: 'Google Translate (Web Scraper)',
-                        sectionDescription:
-                          'W 100% bezpłatny i nielimitowany tłumacz online. Działa natychmiast bez podawania kluczy API i bez rejestracji.',
-                        title: 'Silnik gotowy od zaraz — nie wymaga kluczy API ani pobierania modeli.',
-                        tone: 'ready',
-                      },
-                    });
-                  }
-
-                  if (p === 'Multi') {
-                    return renderActiveEngineCard({
-                      cleanId: 'Multi',
-                      icon: <Layers size={14} className="text-[var(--accent)] shrink-0" />,
-                      openCardId: null,
-                      statusSummary: {
-                        sectionTitle: 'Multi-Translators Pool (Równoległy)',
-                        sectionDescription:
-                          'Równoległe zapytania do wielu dostawców tłumaczeń z automatycznym fallbackiem w przypadku błędu.',
-                        title: 'Aktywna pula wielosilnikowa — silniki podrzędne dziedziczą swoją konfigurację.',
-                        tone: 'neutral',
-                        icon: <Layers size={15} />,
-                      },
-                    });
-                  }
-
-                  if (p === 'Disabled') {
-                    return renderActiveEngineCard({
-                      cleanId: 'Disabled',
-                      icon: <Languages size={14} className="text-[var(--fg-dim)] shrink-0" />,
-                      openCardId: null,
-                      statusSummary: {
-                        sectionTitle: 'Tłumaczenie wyłączone',
-                        sectionDescription:
-                          'Aplikacja działa w trybie samego rozpoznawania tekstu (OCR) bez wysyłania zapytań do tłumaczy.',
-                        title: 'Tłumaczenie jest wyłączone — rozpoznany tekst nie jest przekazywany do tłumaczy.',
-                        tone: 'neutral',
-                      },
-                    });
-                  }
-
-                  if (hasConfig) {
-                    return renderActiveEngineCard({
-                      cleanId: dynamicTrans ? `dynamic:${dynamicTrans.id}` : cleanTransId,
-                      titleName: dynamicTrans?.name,
-                      icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
-                      dynamicSchema: dynamicTrans?.configSchema,
-                      rendererFooter:
-                        cleanTransId === 'custom_llm_translator' ? (
-                          <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
-                            <span className="text-[11px] text-[var(--fg-dim)]">
-                              Zarządzaj zaawansowanymi profilami modeli w zakładce AI &amp; LLM.
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => navigateSettingsView({ settingsTab: 'llm' })}
-                              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Ustawienia LLM</span>
-                              <ArrowRight size={11} />
-                            </button>
-                          </div>
-                        ) : undefined,
-                    });
-                  }
-
-                  return renderActiveEngineCard({
-                    cleanId: cleanTransId,
-                    titleName: dynamicTrans?.name || p,
-                    icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
-                    openCardId: p,
-                    statusSummary: {
-                      sectionTitle: dynamicTrans?.name || p,
-                      sectionDescription:
-                        dynamicTrans?.description ||
-                        'Moduł tłumaczenia bez dodatkowych parametrów konfiguracyjnych.',
-                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
-                      tone: 'neutral',
-                      icon: <Languages size={15} />,
-                    },
-                  });
-                })()}
-              </SettingSection>
-
-              {(() => {
-                const transActiveProviderId = normalizePluginId(
-                  normalizedTranslationProvider || formData.translation.active_provider || 'GoogleFree'
-                );
-                const transActiveDesc = getPluginDescriptor(transActiveProviderId);
-                const transActiveReq = transActiveDesc.capabilities?.modelRequirement;
-                const transActiveModelId = transActiveReq
-                  ? resolvePluginModelId(transActiveProviderId, transActiveDesc, formData)
-                  : '';
-                const transActiveStatusKey = transActiveReq ? `${transActiveReq.engine}:${transActiveModelId}` : '';
-                const transActiveModelStatus = transActiveReq ? modelStatuses[transActiveStatusKey] : undefined;
-                const isTransModelMissing = Boolean(
-                  transActiveReq &&
-                    transActiveModelStatus &&
-                    (!transActiveModelStatus.installed || (transActiveReq.isBinaryTool && !transActiveModelStatus.has_binary))
-                );
-                const isTransModelDownloading = Boolean(transActiveReq && modelDownloading[transActiveStatusKey]);
-
-                return (
-                  <TranslationTestSection
-                    activeProvider={formData.translation.active_provider || 'GoogleFree'}
-                    normalizedProvider={normalizedTranslationProvider || 'GoogleFree'}
-                    sourceLanguage={formData.translation.source_language || 'auto'}
-                    targetLanguage={formData.translation.target_language || 'Polish'}
-                    deeplApiKey={formData.translation.deepl_api_key}
-                    disabledPlugins={formData.disabled_plugins}
-                    dynamicTranslators={dynamicTranslators}
-                    isModelMissing={isTransModelMissing}
-                    missingReason={t('settings.translationModelMissingNotice', {
-                      engine: transActiveDesc.title || transActiveProviderId,
-                    })}
-                    onDownloadModel={
-                      transActiveReq ? () => handleDownloadModel(transActiveReq.engine, transActiveModelId) : undefined
-                    }
-                    isDownloadingModel={isTransModelDownloading}
-                  />
-                );
-              })()}
-
-              <SettingSection title="Nasłuch schowka (Clipboard Watcher)">
-                <SettingRow
-                  label="Automatyczny nasłuch schowka"
-                  description="Przechwytuj i tłumacz kopiowany tekst ze schowka systemowego"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={formData.translation.clipboard_watcher_enabled}
-                        onChange={(e) => updateSetting('translation', 'clipboard_watcher_enabled', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Automatyczne tłumaczenie po skopiowaniu"
-                  description="Natychmiast wykonaj tłumaczenie po wykryciu nowego tekstu"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={formData.translation.clipboard_watcher_auto_translate}
-                        onChange={(e) => updateSetting('translation', 'clipboard_watcher_auto_translate', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Dedykowane wtyczki tłumaczeń">
-                <SettingRow
-                  label="DeepL Translator"
-                  description="Oficjalny silnik tłumaczeń neuronowych DeepL (Free / Pro API)"
-                  badge={
-                    formData.translation.deepl_api_key ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        Skonfigurowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga klucza API
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('deepl_translator')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki DeepL"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Modele LLM & Sztuczna Inteligencja"
-                  description="Tłumaczenia kontekstowe oparte na modelach OpenAI, Groq, Gemini, Ollama, Claude, DeepSeek"
-                  badge={
-                    (formData.llm?.api_key || formData.translation.openai_api_key || formData.llm?.provider_preset === 'ollama' || formData.llm?.provider_preset === 'lm_studio') ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
-                        Centrum LLM
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga konfiguracji
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateSettingsView({ settingsTab: 'llm' })}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)] hover:text-white"
-                      title="Przejdź do konfiguracji modeli LLM & AI"
-                    >
-                      <Bot size={12} />
-                      <span>Konfiguruj modele LLM</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Grok Web Translator"
-                  description="Tłumaczenie oparte o silnik xAI Grok z automatyczną sesją przeglądarki"
-                  badge={
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
-                      Wtyczka DLL
-                    </span>
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('grok_translator')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki Grok"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Dynamiczne wtyczki tłumaczeń"
-                  description="Zarządzaj wtyczkami internetowymi i scraperami QuickJS"
-                  badge={
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium border border-[var(--accent)]/30">
-                      {dynamicTranslators.length} wtyczek JS
-                    </span>
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: null, selectedPluginName: null })}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Przejdź do zakładki Wtyczki"
-                    >
-                      <Layers size={12} />
-                      <span>Przeglądaj wtyczki</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-              </SettingSection>
-            </div>
+            <TranslationSettingsTab
+              formData={formData}
+              dynamicTranslators={dynamicTranslators}
+              nativeTranslatorPlugins={nativeTranslatorPlugins}
+              languagePresets={languagePresets}
+              normalizedTranslationProvider={normalizedTranslationProvider}
+              modelStatuses={modelStatuses}
+              modelDownloading={modelDownloading}
+              updateSetting={updateSetting}
+              updateSection={updateSection}
+              onOpenLanguagePresets={() => setShowLanguagePresetsModal(true)}
+              renderActiveEngineCard={renderActiveEngineCard}
+              onNavigateToLlm={() => navigateSettingsView({ settingsTab: 'llm' })}
+              onNavigateToPluginSettings={navigateToPluginSettings}
+              onNavigateToInstalledPlugins={() =>
+                navigateSettingsView({
+                  settingsTab: 'plugins',
+                  pluginSubTab: 'installed',
+                  selectedPluginKey: null,
+                  selectedPluginName: null,
+                })
+              }
+              onDownloadModel={handleDownloadModel}
+            />
           )}
 
           {/* TAB: LLM & AI */}
           {activeTab === 'llm' && (
-            <div className="space-y-6">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                    Modele LLM & Sztuczna Inteligencja
-                  </h2>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
-                    Multimodal AI
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--fg-dim)]">
-                  Centralna konfiguracja modeli językowych i multimodalnych. Jeden spójny ekosystem AI dla tłumaczeń, odczytu tekstu z obrazów (Vision OCR), rozpoznawania mowy (STT), syntezy mowy (TTS) oraz asystenta czatu.
-                </p>
-              </div>
-
-              {/* Sekcja: Dostawca i Połączenie */}
-              <SettingSection title="Dostawca i Połączenie z modelem">
-                <SettingRow
-                  label="Dostawca i preset silnika LLM"
-                  description="Błyskawiczne skonfigurowanie adresu bazowego, parametrów połączenia i zalecanych modeli"
-                  control={
-                    <div className="flex items-center gap-2">
-                      <SearchableSelect
-                        id="llm-provider-preset"
-                        value={formData.llm?.provider_preset || 'openai'}
-                        onChange={(val) => {
-                          handleSwitchLlmProvider(val);
-                        }}
-                        groups={llmPresetSelectGroups}
-                        placeholder="Wybierz dostawcę LLM..."
-                        searchPlaceholder="Szukaj dostawcy (OpenAI, Ollama, Groq, DeepSeek, LM Studio)..."
-                        className="w-72 sm:w-80"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const current = formData.llm?.provider_preset || 'openai';
-                          handleResetLlmProvider(current);
-                        }}
-                        title="Przywróć domyślne parametry fabryczne dla wybranego dostawcy"
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)] flex items-center gap-1.5"
-                      >
-                        <RotateCcw size={12} />
-                        <span>Domyślne</span>
-                      </button>
-                    </div>
-                  }
-                />
-
-                {/* Contextual LLM Provider Requirements Card */}
-                {(() => {
-                  const preset = formData.llm?.provider_preset || 'openai';
-                  const hasApiKey = Boolean(formData.llm?.api_key?.trim());
-
-                  const presetMap: Record<string, ActiveEngineStatusSummary> = {
-                    ollama: {
-                      sectionTitle: 'Ollama — Lokalny serwer LLM (:11434)',
-                      sectionDescription:
-                        'Zapewnia w 100% lokalną, prywatną sztuczną inteligencję bez wysyłania danych do chmury.',
-                      title: 'Upewnij się, że usługa Ollama jest uruchomiona lokalnie w tle.',
-                      tone: 'neutral',
-                      icon: <Server size={15} />,
-                      codeHint: 'ollama run llama3.2',
-                    },
-                    lm_studio: {
-                      sectionTitle: 'LM Studio — Lokalny serwer LLM (:1234)',
-                      sectionDescription: 'Lokalny serwer modeli LLM kompatybilny z OpenAI API.',
-                      title:
-                        'W aplikacji LM Studio załaduj wybrany model, przejdź do zakładki Developer (</>) i uruchom serwer przyciskiem Start Server.',
-                      tone: 'neutral',
-                      icon: <Server size={15} />,
-                    },
-                    openai: {
-                      sectionTitle: 'OpenAI Cloud API',
-                      sectionDescription: 'Oficjalna chmura OpenAI (GPT-4o, GPT-4.1, GPT-4o-mini).',
-                      title: hasApiKey
-                        ? 'Klucz API skonfigurowany — silnik OpenAI gotowy do użycia.'
-                        : 'Wymagany klucz API — wklej klucz z platform.openai.com w polu poniżej, aby aktywować.',
-                      tone: hasApiKey ? 'ready' : 'warning',
-                      icon: hasApiKey ? undefined : <KeyRound size={15} />,
-                    },
-                    groq: {
-                      sectionTitle: 'Groq Cloud LPU (Ultra-szybka inferencja)',
-                      sectionDescription: 'Błyskawiczne odpowiedzi dzięki procesorom LPU Groq.',
-                      title: hasApiKey
-                        ? 'Klucz API skonfigurowany — silnik Groq gotowy do użycia.'
-                        : 'Wymagany klucz API — pobierz darmowy klucz z console.groq.com i wklej w polu poniżej.',
-                      tone: hasApiKey ? 'ready' : 'warning',
-                      icon: hasApiKey ? undefined : <Sparkles size={15} />,
-                    },
-                    deepseek: {
-                      sectionTitle: 'DeepSeek API (DeepSeek-V3 / DeepSeek-R1)',
-                      sectionDescription: 'Ekonomiczne modele rozumujące i tłumaczeniowe DeepSeek.',
-                      title: hasApiKey
-                        ? 'Klucz API skonfigurowany — silnik DeepSeek gotowy do użycia.'
-                        : 'Wymagany klucz API — wygeneruj klucz w panelu platform.deepseek.com i wpisz poniżej.',
-                      tone: hasApiKey ? 'ready' : 'warning',
-                      icon: hasApiKey ? undefined : <KeyRound size={15} />,
-                    },
-                    openrouter: {
-                      sectionTitle: 'OpenRouter (Agregator setek modeli AI)',
-                      sectionDescription:
-                        'Dostęp do modeli Claude, Gemini, Llama i Mistral za pomocą jednego klucza z openrouter.ai.',
-                      title: hasApiKey
-                        ? 'Klucz API skonfigurowany — połączenie OpenRouter gotowe do użycia.'
-                        : 'Wymagany klucz API — wklej klucz z serwisu openrouter.ai w polu poniżej.',
-                      tone: hasApiKey ? 'ready' : 'warning',
-                      icon: hasApiKey ? undefined : <KeyRound size={15} />,
-                    },
-                    custom: {
-                      sectionTitle: 'Własny endpoint OpenAI-compatible',
-                      sectionDescription:
-                        'Połączenie z serwerami vLLM, LiteLLM, LocalAI, Jan lub własnym proxy OpenAI.',
-                      title: 'Skonfiguruj ręcznie adres bazowy API Base URL oraz nazwy modeli roboczych poniżej.',
-                      tone: 'neutral',
-                      icon: <Server size={15} />,
-                    },
-                  };
-
-                  const summary = presetMap[preset];
-                  return summary ? (
-                    <div className="border-b border-[var(--border)]/35">
-                      <EngineStatusBanner summary={summary} flat />
-                    </div>
-                  ) : null;
-                })()}
-
-                <SettingRow
-                  label="API Base URL"
-                  description="Adres bazowy zgodny ze standardem OpenAI (np. localhost:11434/v1 dla Ollama lub api.openai.com/v1)"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.api_url || ''}
-                      onChange={(e) => updateSetting('llm', 'api_url', e.target.value)}
-                      placeholder="https://api.openai.com/v1"
-                      className="form-input text-xs w-full max-w-md font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Klucz API (API Key)"
-                  description="Klucz autoryzacyjny (dla lokalnych Ollama / LM Studio można pozostawić puste)"
-                  control={
-                    <div className="relative w-full max-w-md">
-                      <input
-                        type={showApiKey ? 'text' : 'password'}
-                        value={formData.llm?.api_key || ''}
-                        onChange={(e) => updateSetting('llm', 'api_key', e.target.value)}
-                        placeholder="sk-... lub opcjonalne dla localhost"
-                        className="form-input text-xs w-full font-mono pr-8"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowApiKey(!showApiKey)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] transition-colors p-1 cursor-pointer"
-                        title={showApiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
-                      >
-                        {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                    </div>
-                  }
-                />
-
-                <div className="p-4 bg-[var(--control-bg)]/30 border-t border-[var(--border)]/35 space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="text-xs text-[var(--fg-dim)]">
-                      Sprawdź czy serwer odpowiada i pobierz listę dostępnych modeli:
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleFetchLlmModels}
-                        disabled={fetchingModels}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      >
-                        <RefreshCw size={12} className={fetchingModels ? 'animate-spin' : ''} />
-                        <span>{fetchingModels ? 'Pobieranie...' : 'Pobierz listę modeli'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleTestLlmConnection}
-                        disabled={llmTesting}
-                        className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5"
-                      >
-                        <Activity size={12} className={llmTesting ? 'animate-spin' : ''} />
-                        <span>{llmTesting ? 'Testowanie...' : 'Testuj połączenie'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {llmTestResult && (
-                    <div
-                      className={`p-3 rounded-lg border text-xs space-y-1 ${
-                        llmTestResult.success
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : 'bg-red-500/10 border-red-500/30 text-red-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between font-semibold">
-                        <div className="flex items-center gap-1.5">
-                          {llmTestResult.success ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                          <span>
-                            {llmTestResult.success
-                              ? `Połączono pomyślnie (${llmTestResult.latency_ms} ms)`
-                              : 'Błąd połączenia z modelem'}
-                          </span>
-                        </div>
-                        <span className="text-[11px] opacity-80 font-mono">
-                          {formData.llm?.model || 'gpt-4o-mini'}
-                        </span>
-                      </div>
-                      {llmTestResult.success && llmTestResult.reply && (
-                        <p className="text-[11px] opacity-90 font-mono">
-                          Odpowiedź serwera: "{llmTestResult.reply}"
-                        </p>
-                      )}
-                      {!llmTestResult.success && llmTestResult.error && (
-                        <p className="text-[11px] opacity-90 break-all font-mono">
-                          {llmTestResult.error}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {availableModels.length > 0 && (
-                    <div className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]/50 space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                        <span>Pobrano {availableModels.length} modeli z serwera:</span>
-                        <span className="opacity-70">(Kliknij model, aby ustawić jako domyślny)</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap max-h-32 overflow-y-auto pr-1">
-                        {availableModels.slice(0, 30).map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => updateSection('llm', { model: m, translation_model: m })}
-                            className="text-[10px] px-2 py-0.5 rounded bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] font-mono transition-colors"
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </SettingSection>
-
-              {/* Sekcja: Role modeli (Role-based Model Assignment) */}
-              <SettingSection title="Przypisanie modeli do zadań (Specjalizacje)">
-                <SettingRow
-                  label="Domyślny model bazowy"
-                  description="Główny model wykorzystywany jako ogólny fallback"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.model || ''}
-                      onChange={(e) => updateSetting('llm', 'model', e.target.value)}
-                      placeholder="gpt-4o-mini"
-                      className="form-input text-xs w-64 font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Model do tłumaczeń tekstu i napisów"
-                  description="Wykorzystywany do precyzyjnego przekładu z zachowaniem stylu wypowiedzi i paczkowania napisów"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.translation_model || ''}
-                      onChange={(e) => updateSetting('llm', 'translation_model', e.target.value)}
-                      placeholder="gpt-4o-mini lub llama3.1"
-                      className="form-input text-xs w-64 font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Model Vision / OCR (Odczyt ze zdjęć)"
-                  description="Multimodalny model z analizą obrazu do odczytywania tekstu z gier, wideo i trudnych grafik"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.vision_model || ''}
-                      onChange={(e) => updateSetting('llm', 'vision_model', e.target.value)}
-                      placeholder="gpt-4o lub llava:latest"
-                      className="form-input text-xs w-64 font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Model mowy / STT (Transkrypcja audio)"
-                  description="Model do zamiany głosu i nagrań mikrofonowych na tekst"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.audio_model || ''}
-                      onChange={(e) => updateSetting('llm', 'audio_model', e.target.value)}
-                      placeholder="whisper-1 lub whisper-large-v3-turbo"
-                      className="form-input text-xs w-64 font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Model syntezy mowy / TTS"
-                  description="Model generujący naturalny głos lektora do odczytywania tłumaczeń"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.tts_model || ''}
-                      onChange={(e) => updateSetting('llm', 'tts_model', e.target.value)}
-                      placeholder="tts-1 lub kokoro"
-                      className="form-input text-xs w-64 font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Model asystenta i czatu"
-                  description="Dedykowany do okna Czatu AI: pytania o światy anime, kultywację Donghua i niuanse fabularne"
-                  control={
-                    <input
-                      type="text"
-                      value={formData.llm?.chat_model || ''}
-                      onChange={(e) => updateSetting('llm', 'chat_model', e.target.value)}
-                      placeholder="gpt-4o lub claude-3-5-sonnet"
-                      className="form-input text-xs w-64 font-mono"
-                    />
-                  }
-                />
-              </SettingSection>
-
-              {/* Sekcja: Parametry generowania */}
-              <SettingSection title="Parametry generowania (Hiperparametry)">
-                <SettingRow
-                  label="Temperatura (Kreatywność / Ścisłość)"
-                  description={`Wartość: ${(formData.llm?.temperature ?? 0.3).toFixed(2)} (niższe = wierniejsze tłumaczenia, wyższe = większa kreatywność)`}
-                  control={
-                    <div className="flex items-center gap-3 w-64">
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        value={formData.llm?.temperature ?? 0.3}
-                        onChange={(e) => updateSetting('llm', 'temperature', parseFloat(e.target.value))}
-                        className="range-input flex-1"
-                      />
-                      <span className="text-xs font-mono w-10 text-right">
-                        {(formData.llm?.temperature ?? 0.3).toFixed(2)}
-                      </span>
-                    </div>
-                  }
-                />
-
-                <SettingRow
-                  label="Maksymalna liczba tokenów (Max Tokens)"
-                  description="Limit długości pojedynczej odpowiedzi zwracanej przez model"
-                  control={
-                    <input
-                      type="number"
-                      min={128}
-                      max={32768}
-                      step={128}
-                      value={formData.llm?.max_tokens ?? 2048}
-                      onChange={(e) => updateSetting('llm', 'max_tokens', parseInt(e.target.value, 10) || 2048)}
-                      className="form-input text-xs w-28 text-center font-mono"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Nadrzędny prompt systemowy"
-                  description="Opcjonalna instrukcja bazowa dodawana do każdego zapytania do modelu"
-                  control={
-                    <textarea
-                      rows={2}
-                      value={formData.llm?.system_prompt || ''}
-                      onChange={(e) => updateSetting('llm', 'system_prompt', e.target.value)}
-                      placeholder="np. Zachowaj oryginalne nazewnictwo stopni kultywacji..."
-                      className="form-input text-xs w-full max-w-md font-mono resize-y"
-                    />
-                  }
-                />
-              </SettingSection>
-
-              {/* Sekcja: Grok Web */}
-              <SettingSection title={t('settings.grokWebTitle')}>
-                <div className="p-4 space-y-4">
-                  <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
-                    <div className="flex items-center gap-2">
-                      <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                        <Sparkles size={14} className="text-[var(--accent)]" />
-                        <span>{t('settings.grokWebTitle')}</span>
-                      </div>
-                      {grokWebStatus && (
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
-                          grokWebStatus.is_running && grokWebStatus.is_logged_in
-                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                            : grokWebStatus.is_running
-                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                            : 'bg-red-500/15 text-red-400 border-red-500/30'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            grokWebStatus.is_running && grokWebStatus.is_logged_in
-                              ? 'bg-emerald-400 animate-pulse'
-                              : grokWebStatus.is_running
-                              ? 'bg-amber-400'
-                              : 'bg-red-400'
-                          }`} />
-                          <span>
-                            {grokWebStatus.is_running && grokWebStatus.is_logged_in
-                              ? t('settings.grokStatusConnected')
-                              : grokWebStatus.is_running
-                              ? t('settings.grokStatusLoginRequired')
-                              : t('settings.grokStatusDisconnected')}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleLaunchGrokWeb}
-                        disabled={grokWebLoading}
-                        className="btn-secondary !py-1 !px-2.5 text-xs"
-                      >
-                        {grokWebLoading ? t('settings.grokLaunching') : t('settings.grokLaunchSession')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCheckGrokWebStatus}
-                        disabled={grokWebLoading}
-                        className="btn-secondary !py-1 !px-2.5 text-xs"
-                      >
-                        {grokWebLoading ? t('settings.grokChecking') : t('settings.grokCheckStatus')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleTestGrokWeb}
-                        disabled={grokTestLoading}
-                        className="btn-secondary !py-1 !px-2.5 text-xs"
-                      >
-                        {grokTestLoading ? t('settings.grokTesting') : t('settings.grokTestTranslation')}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Informacja o aktywnym profilu */}
-                  {grokWebStatus?.profile_dir && (
-                    <div className="text-[11px] text-[var(--fg-dim)] flex items-center gap-1.5 flex-wrap">
-                      <span className="font-semibold text-[var(--fg)]">{t('settings.grokActiveProfile')}:</span>
-                      <code className="font-mono text-[10px] bg-[var(--bg)] px-2 py-0.5 rounded border border-[var(--border)] break-all">
-                        {grokWebStatus.profile_dir}
-                      </code>
-                    </div>
-                  )}
-
-                  {/* Baner wykrycia profilu z ocrTranslator3 */}
-                  {autoDetectedGrokProfile && formData.translation.grok_profile_dir !== autoDetectedGrokProfile && (
-                    <div className="p-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-xs space-y-2">
-                      <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
-                        <FolderOpen size={14} className="text-[var(--accent)] shrink-0" />
-                        <span>{t('settings.grokDetectedPythonProfile')}</span>
-                      </div>
-                      <div className="font-mono text-[11px] text-[var(--fg-dim)] break-all bg-[var(--bg)] p-1.5 rounded border border-[var(--border)]">
-                        {autoDetectedGrokProfile}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap pt-1">
-                        <button
-                          type="button"
-                          onClick={handleUseDetectedGrokProfile}
-                          className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--accent)] font-medium"
-                        >
-                          {t('settings.grokUseDetectedProfile')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCopyGrokProfile}
-                          disabled={grokCopyLoading}
-                          className="btn-secondary !py-1 !px-2.5 text-xs"
-                        >
-                          {grokCopyLoading ? t('settings.grokCopyingProfile') : t('settings.grokCopyProfile')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Konfiguracja szczegółowa parametrów Grok Web */}
-                  <div className="space-y-3 pt-2">
-                    <SettingRow
-                      label={t('settings.grokProfileDirLabel')}
-                      description={t('settings.grokProfileDirDesc')}
-                      control={
-                        <PathInput
-                          value={formData.translation.grok_profile_dir || ''}
-                          onChange={(val) => updateSetting('translation', 'grok_profile_dir', val)}
-                          placeholder={t('settings.grokProfileDirPlaceholder')}
-                          mode="directory"
-                          dialogTitle={t('settings.grokProfileDirLabel')}
-                          className="w-full max-w-md"
-                        />
-                      }
-                    />
-
-                    <SettingRow
-                      label={t('settings.grokBrowserLabel')}
-                      description={t('settings.grokBrowserDesc')}
-                      control={
-                        <select
-                          value={formData.translation.grok_browser_type || 'auto'}
-                          onChange={(e) => updateSetting('translation', 'grok_browser_type', e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'custom')}
-                          className="form-input text-xs w-full max-w-md"
-                        >
-                          <option value="auto">Auto (Google Chrome / Edge / Brave)</option>
-                          <option value="chrome">Google Chrome</option>
-                          <option value="edge">Microsoft Edge</option>
-                          <option value="brave">Brave Browser</option>
-                          <option value="custom">Własna ścieżka</option>
-                        </select>
-                      }
-                    />
-
-                    <SettingRow
-                      label={t('settings.grokBrowserPathLabel')}
-                      description={t('settings.grokBrowserPathDesc')}
-                      control={
-                        <PathInput
-                          value={formData.translation.grok_chrome_path || ''}
-                          onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
-                          placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
-                          mode="file"
-                          filters={[{ name: 'Przeglądarka', extensions: ['exe'] }]}
-                          dialogTitle={t('settings.grokBrowserPathLabel')}
-                          className="w-full max-w-md"
-                        />
-                      }
-                    />
-
-                    <SettingRow
-                      label={t('settings.grokPlatformUrlLabel')}
-                      description={t('settings.grokPlatformUrlDesc')}
-                      control={
-                        <div className="flex items-center gap-2 w-full max-w-md">
-                          <input
-                            type="text"
-                            value={formData.translation.grok_web_url || 'https://grok.com'}
-                            onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
-                            placeholder="https://grok.com"
-                            className="form-input text-xs flex-1"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.com')}
-                            className="btn-secondary !py-1 !px-2 text-[10px]"
-                          >
-                            grok.com
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.x.ai')}
-                            className="btn-secondary !py-1 !px-2 text-[10px]"
-                          >
-                            grok.x.ai
-                          </button>
-                        </div>
-                      }
-                    />
-
-                    <SettingRow
-                      label={t('settings.grokPortLabel')}
-                      description={t('settings.grokPortDesc')}
-                      control={
-                        <input
-                          type="number"
-                          value={formData.translation.grok_port ?? 9222}
-                          onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
-                          min={1024}
-                          max={65535}
-                          className="form-input text-xs w-28"
-                        />
-                      }
-                    />
-                  </div>
-
-                  {grokTestResult && (
-                    <div className="text-xs font-mono p-2.5 rounded bg-[var(--bg)] border border-[var(--border)] mt-2">
-                      {grokTestResult}
-                    </div>
-                  )}
-                </div>
-              </SettingSection>
-            </div>
+            <LlmSettingsTab
+              formData={formData}
+              llmPresetSelectGroups={llmPresetSelectGroups}
+              showApiKey={showApiKey}
+              onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
+              fetchingModels={fetchingModels}
+              llmTesting={llmTesting}
+              llmTestResult={llmTestResult}
+              availableModels={availableModels}
+              grokWebStatus={grokWebStatus}
+              grokWebLoading={grokWebLoading}
+              grokTestLoading={grokTestLoading}
+              grokTestResult={grokTestResult}
+              autoDetectedGrokProfile={autoDetectedGrokProfile}
+              grokCopyLoading={grokCopyLoading}
+              updateSetting={updateSetting}
+              updateSection={updateSection}
+              onSwitchLlmProvider={handleSwitchLlmProvider}
+              onResetLlmProvider={handleResetLlmProvider}
+              onFetchLlmModels={handleFetchLlmModels}
+              onTestLlmConnection={handleTestLlmConnection}
+              onLaunchGrokWeb={handleLaunchGrokWeb}
+              onCheckGrokWebStatus={handleCheckGrokWebStatus}
+              onTestGrokWeb={handleTestGrokWeb}
+              onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
+              onCopyGrokProfile={handleCopyGrokProfile}
+            />
           )}
 
           {/* TAB 5: Speech */}
