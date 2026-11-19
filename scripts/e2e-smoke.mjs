@@ -2,6 +2,17 @@
 /**
  * Visiglot Automated E2E UI Smoke Test (Chromium via playwright-cli)
  *
+ * Covers:
+ * - AppShell boot & English i18n integrity
+ * - OCR Translator (Single/Multi mode toggle + Language Presets modal)
+ * - Subtitles view
+ * - History view (search, provider filter, pin/unpin favorites)
+ * - AI Assistant (Chat channels, prompt template, send flow)
+ * - Benchmarks (Snapshot Diff, Markdown Report, History & Trends SVG sparklines)
+ * - Settings (General Backup & Restore + extracted OCR/Translation/LLM/Speech/TTS/Plugins tabs)
+ * - Arabic (ar) RTL layout & bounds verification
+ * - Light/Dark theme toggle round-trip
+ *
  * Usage:
  *   npm run test:e2e
  *   E2E_BASE_URL=http://localhost:3000 node scripts/e2e-smoke.mjs
@@ -21,7 +32,7 @@ function pw(args, { allowFail = false } = {}) {
     return execFileSync('playwright-cli', [`-s=${SESSION}`, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 60000,
+      timeout: 90000,
     });
   } catch (err) {
     if (allowFail) return '';
@@ -69,11 +80,45 @@ async function main() {
         if (!cond) throw new Error('E2E ASSERTION FAILED: ' + msg);
       };
 
-      // Force clean English locale for deterministic i18n smoke assertions
+      // Force clean English locale & seed deterministic History entries for E2E verification
       await page.evaluate(() => {
         try {
           localStorage.setItem('i18nextLng', 'en');
+          localStorage.setItem('ocr_active_tab', 'ocr');
           localStorage.removeItem('visiglot_benchmark_trend_history_v1');
+          const nowIso = new Date().toISOString();
+          localStorage.setItem('visiglot_history', JSON.stringify([
+            {
+              id: 'e2e-hist-1',
+              timestamp: nowIso,
+              source_text: 'Ancient Dragon Shrine Gate',
+              translated_text: 'Brama Starożytnej Świątyni Smoka',
+              provider: 'GoogleFree',
+              source_lang: 'en',
+              target_lang: 'pl',
+              is_favorite: false,
+            },
+            {
+              id: 'e2e-hist-2',
+              timestamp: nowIso,
+              source_text: 'Critical Strike Damage +45%',
+              translated_text: 'Obrażenia Krytyczne +45%',
+              provider: 'DeepL',
+              source_lang: 'en',
+              target_lang: 'pl',
+              is_favorite: false,
+            },
+            {
+              id: 'e2e-hist-3',
+              timestamp: nowIso,
+              source_text: 'Press E to interact with merchant',
+              translated_text: 'Naciśnij E, aby porozmawiać z kupcem',
+              provider: 'BingFree',
+              source_lang: 'en',
+              target_lang: 'pl',
+              is_favorite: false,
+            },
+          ]));
         } catch {}
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
@@ -81,9 +126,39 @@ async function main() {
       // Step 1: Boot & AppShell visible
       const aside = page.locator('aside').first();
       await aside.waitFor({ state: 'visible', timeout: 10000 });
-      steps.push('PASS: AppShell booted and sidebar visible');
+      const initialDir = await page.evaluate(() => document.documentElement.dir || 'ltr');
+      assert(initialDir === 'ltr', 'Expected initial EN direction to be ltr, got: ' + initialDir);
+      steps.push('PASS: AppShell booted and sidebar visible (dir=ltr)');
 
-      // Step 2: Subtitles view & English i18n verification (no Polish leaks)
+      // Step 2: OCR Translator view (Single/Multi mode toggle + Language Presets modal + EN i18n)
+      const ocrNav = page.locator('aside button').filter({ hasText: /OCR|Translator/i }).first();
+      await ocrNav.click();
+      await page.waitForTimeout(450);
+
+      const multiOcrBtn = page.locator('[data-testid="ocr-mode-multi"]').first();
+      await multiOcrBtn.waitFor({ state: 'visible', timeout: 8000 });
+      await multiOcrBtn.click();
+      await page.locator('[data-testid="ocr-multi-selector-bar"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      const singleOcrBtn = page.locator('[data-testid="ocr-mode-single"]').first();
+      await singleOcrBtn.click();
+      await page.waitForTimeout(200);
+
+      const presetsBtn = page.locator('[data-testid="ocr-open-presets-btn"]').first();
+      await presetsBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await presetsBtn.click();
+      await page.locator('[data-testid="language-presets-modal-body"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="language-presets-close-btn"]').click();
+      await page.locator('[data-testid="language-presets-modal-body"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      const ocrMainText = await page.locator('main').innerText();
+      assert(
+        !ocrMainText.includes('Gotowy do pracy') && !ocrMainText.includes('Przechwyć ekran'),
+        'OCR view leaked Polish labels in EN locale'
+      );
+      steps.push('PASS: OCR Translator Single/Multi toggle, Language Presets modal, and EN i18n verified');
+
+      // Step 3: Subtitles view & English i18n verification (no Polish leaks)
       const subsNav = page.locator('aside button').filter({ hasText: /Subtitles|Napisy/i }).first();
       await subsNav.click();
       await page.waitForTimeout(450);
@@ -94,7 +169,79 @@ async function main() {
       );
       steps.push('PASS: Subtitles view rendered cleanly without Polish i18n leaks');
 
-      // Step 3: Benchmarks view + Snapshot Diff + Markdown + History & Trends
+      // Step 4: History view (search, provider filter, pin/unpin entries)
+      const historyNav = page.locator('aside button').filter({ hasText: /History|Historia/i }).first();
+      await historyNav.click();
+      await page.waitForTimeout(450);
+
+      const historySearch = page.locator('[data-testid="history-search-input"]').first();
+      await historySearch.waitFor({ state: 'visible', timeout: 8000 });
+      await historySearch.fill('Dragon');
+      await page.waitForTimeout(200);
+      const searchedHistoryText = await page.locator('main').innerText();
+      assert(
+        searchedHistoryText.includes('Ancient Dragon Shrine Gate') &&
+          !searchedHistoryText.includes('Critical Strike Damage +45%'),
+        'History search should filter down to matching Dragon entry'
+      );
+      await historySearch.fill('');
+      await page.waitForTimeout(200);
+
+      const deepLChip = page.locator('[data-testid="history-filter-provider-DeepL"]').first();
+      await deepLChip.click();
+      await page.waitForTimeout(200);
+      const filteredProviderText = await page.locator('main').innerText();
+      assert(
+        filteredProviderText.includes('Critical Strike Damage +45%') &&
+          !filteredProviderText.includes('Ancient Dragon Shrine Gate'),
+        'History provider filter should isolate DeepL entries'
+      );
+      await deepLChip.click(); // reset provider filter
+      await page.waitForTimeout(200);
+
+      const pinBtn = page.locator('[data-testid="history-pin-btn-e2e-hist-2"]').first();
+      await pinBtn.click();
+      await page.waitForTimeout(200);
+      const pinnedAttr = await pinBtn.getAttribute('aria-pressed');
+      assert(pinnedAttr === 'true', 'History pin button should report aria-pressed=true after pinning');
+
+      const favFilterBtn = page.locator('[data-testid="history-filter-favorites"]').first();
+      await favFilterBtn.click();
+      await page.waitForTimeout(200);
+      const favText = await page.locator('main').innerText();
+      assert(
+        favText.includes('Critical Strike Damage +45%') &&
+          !favText.includes('Ancient Dragon Shrine Gate'),
+        'Favorites filter should show only pinned history entries'
+      );
+      await favFilterBtn.click();
+      await page.waitForTimeout(150);
+      steps.push('PASS: History view search, provider filter, and pin/favorites flow verified');
+
+      // Step 5: AI Assistant (Chat) view
+      const chatNav = page.locator('aside button').filter({ hasText: /AI Assistant|Asystent AI|Chat/i }).first();
+      await chatNav.click();
+      await page.waitForTimeout(450);
+
+      const chatInput = page.locator('[data-testid="chat-input"]').first();
+      await chatInput.waitFor({ state: 'visible', timeout: 8000 });
+      await page.locator('[data-testid="chat-channel-tab-grok"]').click();
+      await page.waitForTimeout(150);
+      await page.locator('[data-testid="chat-channel-tab-chatgpt"]').click();
+      await page.waitForTimeout(150);
+      await page.locator('[data-testid="chat-template-donghua"]').click();
+      const filledPrompt = await chatInput.inputValue();
+      assert(filledPrompt.trim().length > 5, 'Chat template chip should populate prompt textarea');
+      await page.locator('[data-testid="chat-send-btn"]').click();
+      await page.waitForTimeout(450);
+      const chatStreamText = await page.locator('[data-testid="chat-messages-list"]').innerText();
+      assert(
+        chatStreamText.includes(filledPrompt.trim().slice(0, 18)),
+        'Chat message stream should append the user prompt after send'
+      );
+      steps.push('PASS: AI Assistant (Chat) channel switching, prompt template, and send flow verified');
+
+      // Step 6: Benchmarks view + Snapshot Diff + Markdown + History & Trends
       const benchNav = page.locator('aside button').filter({ hasText: /Benchmarks|Benchmark/i }).first();
       await benchNav.click();
       await page.waitForTimeout(700);
@@ -104,18 +251,15 @@ async function main() {
       await diffBtn.click();
       await page.locator('[data-testid="snapshot-diff-modal-body"]').waitFor({ state: 'visible', timeout: 5000 });
 
-      // Capture baseline & verify diff table
       await page.locator('[data-testid="snapshot-capture-baseline-btn"]').click();
       await page.locator('[data-testid="snapshot-diff-results"]').waitFor({ state: 'visible', timeout: 5000 });
       steps.push('PASS: Benchmarks Snapshot Diff baseline captured and delta table rendered');
 
-      // Markdown Report tab
       await page.locator('[data-testid="snapshot-modal-tab-markdown"]').click();
       const mdPreview = await page.locator('[data-testid="snapshot-markdown-preview"]').innerText();
       assert(mdPreview.includes('# Visiglot'), 'Markdown report should include Visiglot header');
       steps.push('PASS: Markdown Report tab rendered valid report');
 
-      // History & Trends tab + SVG Sparklines
       await page.locator('[data-testid="snapshot-modal-tab-trends"]').click();
       await page.locator('[data-testid="benchmark-trends-panel"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="trends-run-label-input"]').fill('E2E Run #1');
@@ -125,11 +269,10 @@ async function main() {
       assert(svgCount >= 4, 'Expected at least 4 SVG sparklines in History & Trends panel, found ' + svgCount);
       steps.push('PASS: History & Trends saved run and rendered ' + svgCount + ' SVG sparklines');
 
-      // Close modal
       await page.keyboard.press('Escape');
       await page.waitForTimeout(300);
 
-      // Step 4: Settings view + localized nav + Subtitles tab
+      // Step 7: Settings view + Backup & Restore + extracted tabs EN i18n verification
       const settingsNav = page.locator('aside button').filter({ hasText: /Settings|Ustawienia/i }).last();
       await settingsNav.click();
       await page.waitForTimeout(600);
@@ -138,19 +281,118 @@ async function main() {
         !settingsNavText.includes('Główne i Wygląd'),
         'Settings navigation leaked Polish group header in EN locale'
       );
-      const subsSettingsTab = page.locator('main button:visible').filter({ hasText: /^Subtitles/i }).first();
-      if (await subsSettingsTab.count()) {
-        await subsSettingsTab.click();
-        await page.waitForTimeout(350);
-        const tabText = await page.locator('main').innerText();
-        assert(
-          !tabText.includes('Konfiguruj wielkość paczek'),
-          'Subtitles settings tab leaked Polish description in EN locale'
-        );
-      }
-      steps.push('PASS: Settings navigation and Subtitles tab localized cleanly in EN');
 
-      // Step 5: Theme toggle round-trip
+      // Check General tab Backup & Restore controls
+      const generalTab = page.locator('main button:visible').filter({ hasText: /^General$/i }).first();
+      if (await generalTab.count()) {
+        await generalTab.click();
+        await page.waitForTimeout(300);
+      }
+      await page.locator('[data-testid="settings-export-profile-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="settings-import-profile-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="settings-export-profile-btn"]').click();
+      await page.locator('[data-testid="settings-backup-feedback"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      // Check extracted tabs for EN localization (zero hardcoded Polish headers)
+      const tabChecks = [
+        { pattern: /^Subtitles/i, forbidden: 'Konfiguruj wielkość paczek' },
+        { pattern: /^OCR/i, forbidden: 'Rozpoznawanie tekstu (OCR)' },
+        { pattern: /^Translation/i, forbidden: 'Tłumaczenia tekstu' },
+        { pattern: /^LLM|AI Models/i, forbidden: 'Modele LLM i AI' },
+        { pattern: /^Speech/i, forbidden: 'Rozpoznawanie mowy (Speech-to-Text)' },
+        { pattern: /^TTS|Voice Synthesis|Text-to-Speech/i, forbidden: 'Synteza mowy (Text-to-Speech)' },
+        { pattern: /^Plugins/i, forbidden: 'Menedżer wtyczek' },
+      ];
+      for (const tc of tabChecks) {
+        const tabBtn = page.locator('main button:visible').filter({ hasText: tc.pattern }).first();
+        if (await tabBtn.count()) {
+          await tabBtn.click();
+          await page.waitForTimeout(250);
+          const tabBody = await page.locator('main').innerText();
+          assert(
+            !tabBody.includes(tc.forbidden),
+            'Settings tab (' + tc.pattern + ') leaked Polish text in EN locale: ' + tc.forbidden
+          );
+        }
+      }
+      steps.push('PASS: Settings Backup & Restore and all extracted tabs localized cleanly in EN');
+
+      // Step 8: Arabic (ar) RTL switching + layout integrity assertions
+      if (await generalTab.count()) {
+        await generalTab.click();
+        await page.waitForTimeout(300);
+      }
+      const langSelectBtn = page.locator('#app-ui-language').first();
+      await langSelectBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await langSelectBtn.click();
+      await page.waitForTimeout(200);
+      const arabicOption = page.locator('button:visible').filter({ hasText: /العربية/ }).first();
+      await arabicOption.waitFor({ state: 'visible', timeout: 5000 });
+      await arabicOption.click();
+      await page.waitForTimeout(450);
+
+      const rtlState = await page.evaluate(() => {
+        const asideEl = document.querySelector('aside');
+        const mainEl = document.querySelector('main');
+        const asideRect = asideEl ? asideEl.getBoundingClientRect() : null;
+        const mainRect = mainEl ? mainEl.getBoundingClientRect() : null;
+        const visibleNavButtons = Array.from(document.querySelectorAll('aside button'))
+          .map((btn) => btn.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0);
+        return {
+          dir: document.documentElement.dir,
+          lang: document.documentElement.lang,
+          innerWidth: window.innerWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          asideRect: asideRect ? { x: asideRect.x, y: asideRect.y, w: asideRect.width, h: asideRect.height } : null,
+          mainRect: mainRect ? { x: mainRect.x, y: mainRect.y, w: mainRect.width, h: mainRect.height } : null,
+          visibleNavCount: visibleNavButtons.length,
+        };
+      });
+
+      assert(rtlState.dir === 'rtl', 'Expected document.documentElement.dir === "rtl" in Arabic, got: ' + rtlState.dir);
+      assert(rtlState.asideRect && rtlState.asideRect.w >= 48 && rtlState.asideRect.h >= 300, 'Sidebar lost layout bounds in RTL');
+      assert(rtlState.mainRect && rtlState.mainRect.w >= 600 && rtlState.mainRect.h >= 300, 'Main content area lost layout bounds in RTL');
+      assert(rtlState.asideRect.x > rtlState.mainRect.x, 'In RTL layout, sidebar should sit to the right of main content');
+      assert(rtlState.visibleNavCount >= 5, 'Expected >= 5 visible nav buttons in RTL sidebar, got: ' + rtlState.visibleNavCount);
+      assert(
+        rtlState.scrollWidth <= rtlState.innerWidth + 24,
+        'Unexpected horizontal overflow in RTL mode: scrollWidth=' + rtlState.scrollWidth + ' > innerWidth=' + rtlState.innerWidth
+      );
+
+      // Verify OCR view also renders cleanly in RTL
+      const firstNavInRtl = page.locator('aside button').first();
+      await firstNavInRtl.click();
+      await page.waitForTimeout(350);
+      const rtlOcrOverflow = await page.evaluate(() => ({
+        dir: document.documentElement.dir,
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      }));
+      assert(rtlOcrOverflow.dir === 'rtl', 'RTL dir must persist across tab switches');
+      assert(
+        rtlOcrOverflow.scrollWidth <= rtlOcrOverflow.innerWidth + 24,
+        'Unexpected horizontal overflow in OCR view under RTL'
+      );
+
+      // Switch back to English via Settings -> General -> #app-ui-language
+      const settingsNavRtl = page.locator('aside button').filter({ hasText: /الإعدادات|Settings|Ustawienia/i }).last();
+      await settingsNavRtl.click();
+      await page.waitForTimeout(350);
+      const generalTabRtl = page.locator('main button:visible').filter({ hasText: /عام|General/i }).first();
+      if (await generalTabRtl.count()) {
+        await generalTabRtl.click();
+        await page.waitForTimeout(250);
+      }
+      await page.locator('#app-ui-language').first().click();
+      await page.waitForTimeout(200);
+      await page.locator('button:visible').filter({ hasText: /English/i }).first().click();
+      await page.waitForTimeout(350);
+      const restoredDir = await page.evaluate(() => document.documentElement.dir || 'ltr');
+      assert(restoredDir === 'ltr', 'Expected dir to return to ltr after switching back to English, got: ' + restoredDir);
+      steps.push('PASS: Arabic (ar) RTL layout verified (dir=rtl, sidebar right-aligned, no overflow/lost elements, restored to ltr)');
+
+      // Step 9: Theme toggle round-trip
       const themeBtn = page.locator('aside button[title*="theme" i], aside button[title*="motyw" i], aside button[aria-label*="theme" i], aside button[aria-label*="motyw" i]').first();
       if (await themeBtn.count()) {
         const beforeTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));

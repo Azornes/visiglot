@@ -232,6 +232,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
             <button
               key={ch.id}
               type="button"
+              data-testid={`chat-channel-tab-${ch.id}`}
               onClick={() => setActiveChannelId(ch.id)}
               className={`chrome-tab ${activeChannelId === ch.id ? 'active' : ''}`}
               title={ch.systemHint}
@@ -289,6 +290,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
         </span>
         <button
           type="button"
+          data-testid="chat-template-donghua"
           onClick={() =>
             setInputText(t('chat.templateDonghuaPrompt'))
           }
@@ -317,7 +319,10 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       </div>
 
       {/* Chat Messages Stream */}
-      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg p-3 overflow-y-auto space-y-2.5 shadow-inner">
+      <div
+        data-testid="chat-messages-list"
+        className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg p-3 overflow-y-auto space-y-2.5 shadow-inner"
+      >
         {activeChannel.messages.map((msg) => (
           <div
             key={msg.id}
@@ -370,6 +375,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
       <div className="settings-card" style={{ padding: '8px 12px' }}>
         <div className="flex items-center gap-2.5">
           <textarea
+            data-testid="chat-input"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyDown={(e) => {
@@ -385,6 +391,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
 
           <button
             type="button"
+            data-testid="chat-send-btn"
             onClick={() => handleSend()}
             disabled={!inputText.trim() || isLoading}
             className="btn-primary"
