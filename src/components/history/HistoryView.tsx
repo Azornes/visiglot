@@ -654,6 +654,7 @@ export const HistoryView = ({
               />
               <input
                 ref={searchInputRef}
+                data-testid="history-search-input"
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -849,6 +850,7 @@ export const HistoryView = ({
             {/* Favorites Chip */}
             <button
               type="button"
+              data-testid="history-filter-favorites"
               onClick={() => setOnlyFavorites(!onlyFavorites)}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
                 onlyFavorites
@@ -869,6 +871,7 @@ export const HistoryView = ({
                 <button
                   key={p}
                   type="button"
+                  data-testid={`history-filter-provider-${p}`}
                   onClick={() => {
                     setSelectedProvider(isSelected ? 'all' : p);
                     setOnlyFavorites(false);
@@ -1186,6 +1189,8 @@ export const HistoryView = ({
                     {onToggleFavorite && (
                       <button
                         type="button"
+                        data-testid={`history-pin-btn-${item.id}`}
+                        aria-pressed={Boolean(item.is_favorite)}
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleFavorite(item.id);

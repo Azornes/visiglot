@@ -175,6 +175,9 @@ function mapLanguageNameToIso(lang: string): string {
 
 async function browserTranslateText(text: string, sourceLang: string, targetLang: string): Promise<string> {
   if (!text.trim()) return '';
+  if (sourceLang.toLowerCase() === 'chat') {
+    return `[Browser Preview Assistant] ${text.trim()}`;
+  }
   const sl = mapLanguageNameToIso(sourceLang);
   const tl = mapLanguageNameToIso(targetLang === 'auto' ? 'pl' : targetLang);
 
