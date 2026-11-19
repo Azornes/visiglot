@@ -57,13 +57,23 @@ export default defineConfig({
             },
             {
               name: 'vendor-i18n',
-              test: /[\\/]node_modules[\\/](i18next|react-i18next)[\\/]|[\\/]src[\\/]i18n[\\/]locales[\\/]/,
+              test: /[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/,
               priority: 25,
             },
             {
               name: 'benchmark-data',
               test: /[\\/]src[\\/]data[\\/]measured(Ocr|Translator)Raw\.json/,
               priority: 20,
+            },
+            {
+              name: 'shared-ui',
+              test: /[\\/]src[\\/]shared-ui[\\/]/,
+              priority: 18,
+            },
+            {
+              name: 'locale-en',
+              test: /[\\/]src[\\/]i18n[\\/]locales[\\/]en\.json/,
+              priority: 17,
             },
             {
               name: 'vendor-lucide',

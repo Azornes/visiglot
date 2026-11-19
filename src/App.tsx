@@ -16,6 +16,7 @@ import {
   Cpu,
   Activity,
   ShoppingBag,
+  Search,
 } from 'lucide-react';
 import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types';
 import { api } from './api/tauri';
@@ -57,8 +58,10 @@ import {
 } from './utils/tabHistory';
 import { useTranslation } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
+import { AppCommandPalette } from './components/common/AppCommandPalette';
 import { createDefaultAppSettings } from './utils/settings';
 import { type ThemePresetId } from './utils/themeEngine';
+import type { LanguagePreset } from './utils/languages';
 
 const OcrView = lazyWithRetry(
   () => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })),
@@ -186,10 +189,11 @@ export function App() {
   const { t } = useTranslation();
   const { toast, showToast, dismissToast } = useToast();
 
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
   const [logViewerFilter, setLogViewerFilter] = useState<LogLevel | 'all' | 'backend'>('all');
   const [errorCount, setErrorCount] = useState<number>(() => logger.getErrorCount());
-  const [ocrStatus, setOcrStatus] = useState<string>('Gotowy do pracy');
+  const [ocrStatus, setOcrStatus] = useState<string>('');
   const [ocrPreloadedText, setOcrPreloadedText] = useState<string | null>(null);
 
   useEffect(() => {
@@ -214,6 +218,11 @@ export function App() {
           combo: 'Mod+Shift+L',
           allowInInputs: true,
           handler: () => setIsLogViewerOpen((prev) => !prev),
+        },
+        {
+          combo: 'Mod+Shift+P',
+          allowInInputs: true,
+          handler: () => setIsCommandPaletteOpen((prev) => !prev),
         },
       ],
       []
@@ -397,7 +406,15 @@ export function App() {
       const { text, autoTranslate } = event.payload;
       if (text) {
         showToast(
-          `Schowek: Przechwycono ${text.length} znaków${autoTranslate ? ' (auto-tłumaczenie)' : ''}`,
+          autoTranslate
+            ? t('ocr.clipboardCapturedAutoToast', {
+                count: text.length,
+                defaultValue: `Clipboard: captured ${text.length} chars (auto-translate)`,
+              })
+            : t('ocr.clipboardCapturedToast', {
+                count: text.length,
+                defaultValue: `Clipboard: captured ${text.length} chars`,
+              }),
           'info'
         );
       }
@@ -410,14 +427,42 @@ export function App() {
         unlistenFn();
       }
     };
-  }, [showToast]);
+  }, [showToast, t]);
 
   const handleUpdateSettings = useCallback((newSettings: AppSettings) => {
     setSettings(newSettings);
     api.saveSettings(newSettings).catch((err) => {
-      console.error('Błąd zapisu ustawień:', err);
+      console.error('Failed to save settings:', err);
     });
   }, []);
+
+  const handleApplyLanguagePreset = useCallback(
+    (preset: LanguagePreset) => {
+      setSettings((prev) => {
+        const updated: AppSettings = {
+          ...prev,
+          translation: {
+            ...prev.translation,
+            source_language: preset.from,
+            target_language: preset.to,
+          },
+        };
+        api.saveSettings(updated).catch((err) => {
+          console.error('Failed to save preset settings:', err);
+        });
+        return updated;
+      });
+      handleSelectTab('ocr');
+      showToast(
+        t('commandPalette.presetAppliedToast', {
+          label: preset.label,
+          defaultValue: 'Applied language preset: {{label}}',
+        }),
+        'success'
+      );
+    },
+    [handleSelectTab, showToast, t]
+  );
 
   const handleClearHistory = () => {
     setHistory([]);
@@ -454,6 +499,16 @@ export function App() {
       const updated = prev.map((item) =>
         item.id === id ? { ...item, is_favorite: !item.is_favorite } : item
       );
+      try {
+        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const handleUpdateHistoryTags = (id: string, tags: string[]) => {
+    setHistory((prev) => {
+      const updated = prev.map((item) => (item.id === id ? { ...item, tags } : item));
       try {
         localStorage.setItem('visiglot_history', JSON.stringify(updated));
       } catch {}
@@ -577,10 +632,10 @@ export function App() {
     (loc: NavLocation): string => {
       if (loc.tab === 'subtitles') {
         if (loc.subtitlesSubView === 'manual-input') {
-          return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', 'Korekta')}`;
+          return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', { defaultValue: 'Correction' })}`;
         }
         if (loc.subtitlesSubView === 'video-extract') {
-          return `${getTabLabel('subtitles')} › ${t('subtitles.videoExtractBreadcrumb', 'Ścieżki wideo')}`;
+          return `${getTabLabel('subtitles')} › ${t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' })}`;
         }
       }
       if (loc.tab !== 'settings') {
@@ -616,8 +671,8 @@ export function App() {
         {
           label:
             currentLocation.subtitlesSubView === 'manual-input'
-              ? t('subtitles.manualCorrectionBreadcrumb', 'Korekta')
-              : t('subtitles.videoExtractBreadcrumb', 'Ścieżki wideo'),
+              ? t('subtitles.manualCorrectionBreadcrumb', { defaultValue: 'Correction' })
+              : t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' }),
         },
       ];
     }
@@ -742,6 +797,28 @@ export function App() {
           onJumpToHistoryIndex={handleJumpToHistoryIndex}
           backEntries={backEntries}
           forwardEntries={forwardEntries}
+          rightActions={
+            <button
+              type="button"
+              data-testid="open-command-palette-btn"
+              onClick={() => setIsCommandPaletteOpen(true)}
+              title={t('commandPalette.triggerTooltip', {
+                defaultValue: 'Command Palette (Ctrl+Shift+P)',
+              })}
+              aria-label={t('commandPalette.triggerTooltip', {
+                defaultValue: 'Command Palette (Ctrl+Shift+P)',
+              })}
+              className="h-7 px-2 rounded-lg bg-[var(--control-bg)]/80 hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <Search size={13} className="text-[var(--accent)] shrink-0" />
+              <span className="hidden md:inline">
+                {t('commandPalette.triggerLabel', { defaultValue: 'Jump' })}
+              </span>
+              <kbd className="hidden lg:inline px-1 py-0.5 rounded bg-[var(--panel)] border border-[var(--border)] font-mono text-[9.5px] leading-none text-[var(--fg-dim)]">
+                Ctrl+Shift+P
+              </kbd>
+            </button>
+          }
         />
       }
       footerSlot={(isEffectiveCollapsed) => (
@@ -771,25 +848,40 @@ export function App() {
               setLogViewerFilter('error');
             }}
             className="px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--bg)] hover:bg-[var(--card-bg)] border border-[var(--border)] text-[var(--fg)] flex items-center gap-1 transition-colors"
-            title="Otwórz dziennik zdarzeń i zobacz szczegóły błędu"
+            title={t('nav.openLogsErrorTitle', { defaultValue: 'Open event log to inspect error details' })}
           >
             <ScrollText size={11} />
-            <span>{t('nav.logs', { defaultValue: 'Logi' })}</span>
+            <span>{t('nav.logs', { defaultValue: 'Logs' })}</span>
           </button>
         ) : null
       }
       modalsSlot={
-        <LogViewerModal
-          isOpen={isLogViewerOpen}
-          onClose={() => setIsLogViewerOpen(false)}
-          initialFilter={logViewerFilter}
-          exportFilePrefix="visiglot"
-          onLoadDiagnostics={() => api.getSystemDiagnostics()}
-          onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
-          onOpenLogsFolder={async () => {
-            await api.openLogsFolder();
-          }}
-        />
+        <>
+          <AppCommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            theme={theme}
+            onSelectTab={handleSelectTab}
+            onNavigateSettings={handleNavigateSettings}
+            onToggleTheme={handleToggleTheme}
+            onOpenLogs={() => {
+              setIsLogViewerOpen(true);
+              setLogViewerFilter('all');
+            }}
+            onApplyLanguagePreset={handleApplyLanguagePreset}
+          />
+          <LogViewerModal
+            isOpen={isLogViewerOpen}
+            onClose={() => setIsLogViewerOpen(false)}
+            initialFilter={logViewerFilter}
+            exportFilePrefix="visiglot"
+            onLoadDiagnostics={() => api.getSystemDiagnostics()}
+            onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
+            onOpenLogsFolder={async () => {
+              await api.openLogsFolder();
+            }}
+          />
+        </>
       }
     >
       <main className="flex-1 overflow-hidden flex flex-col relative">
@@ -867,6 +959,7 @@ export function App() {
                   onDeleteBatchItems={handleDeleteBatchHistoryItems}
                   onSelectForOcr={handleSelectForOcr}
                   onToggleFavorite={handleToggleFavorite}
+                  onUpdateTags={handleUpdateHistoryTags}
                   onRestoreItem={handleRestoreHistoryItem}
                   onRestoreBatchItems={handleRestoreBatchHistoryItems}
                   isActive={activeTab === 'history'}
