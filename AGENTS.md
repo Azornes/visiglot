@@ -17,11 +17,12 @@ Always run verification before committing:
 - **Launchers (Human CLI/GUI)**: `START_MENU.bat [dev|build|test|diag|clean]` and `START_DEV_GUI.bat`.
 
 ## Git Policy
-- **ALWAYS commit automatically** upon completing any code change, feature, fix, or refactor — **do NOT leave completed work uncommitted or wait for the user to ask**.
+- **ALWAYS commit and push automatically** upon completing any final code change, feature, fix, or refactor after passing verification — **do NOT leave completed work uncommitted or unpushed, and do NOT wait for the user to ask**.
 - Make atomic, incremental commits using Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`).
-- Stage only files belonging to your task (never run blind `git add -A` if unrelated user changes exist in the working tree), and never `git push` unless asked.
-- **Gate**: Run `npm test && npm run lint && npm run build` and `cargo test --manifest-path src-tauri/Cargo.toml --lib` and verify all pass before committing.
-- **Exceptions (do not commit)**: only when the user explicitly asks not to commit, or when the verification gate fails.
+- Stage only files belonging to your task (never run blind `git add -A` if unrelated user changes exist in the working tree).
+- **Push order**: If `src/shared-ui/` was modified, commit and push `src/shared-ui` (`origin main` + tags if released) **first**, then commit the updated submodule pointer & app changes and push the main repo (`origin master`).
+- **Gate**: Run `npm test && npm run lint && npm run build` (and `cargo test --manifest-path src-tauri/Cargo.toml --lib` when Rust files changed) and verify all pass before committing and pushing.
+- **Exceptions (do not commit/push)**: only when the user explicitly asks not to commit or push, or when the verification gate fails.
 
 ## Architecture & File Map
 
