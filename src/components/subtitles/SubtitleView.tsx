@@ -110,18 +110,25 @@ export const SubtitleView = ({
     }
   }, []);
 
+  const subtitleActionsRef = useRef<{
+    handleOpenFile?: (customPath?: string) => Promise<void>;
+    handleTranslateAll?: (autoSaveAfter?: boolean) => Promise<void>;
+    handleTranslateSelected?: () => Promise<void>;
+    handleStopTranslation?: () => void;
+    handleProcessDroppedPaths?: (paths: string[]) => Promise<void>;
+  }>({});
+
+  if (subtitlesSubView !== 'manual-input' && showManualInput) {
+    setShowManualInput(null);
+  }
+
   useEffect(() => {
-    if (subtitlesSubView !== 'manual-input') {
-      if (showManualInput) {
-        setShowManualInput(null);
-      }
-    } else {
-      if (!showManualInput) {
-        if (activeManualSessionRef.current) {
-          setShowManualInput(activeManualSessionRef.current);
-        } else {
-          onNavigateSubView?.('table');
-        }
+    if (subtitlesSubView === 'manual-input' && !showManualInput) {
+      if (activeManualSessionRef.current) {
+        const session = activeManualSessionRef.current;
+        queueMicrotask(() => setShowManualInput(session));
+      } else {
+        onNavigateSubView?.('table');
       }
     }
   }, [subtitlesSubView, showManualInput, onNavigateSubView]);
@@ -161,16 +168,17 @@ export const SubtitleView = ({
     }
   }, [onGoBack, onNavigateSubView]);
 
+  if (subtitlesSubView !== 'video-extract' && showVideoExtract) {
+    setShowVideoExtract(false);
+  }
+
   useEffect(() => {
-    if (subtitlesSubView !== 'video-extract') {
-      if (showVideoExtract) {
-        setShowVideoExtract(false);
-      }
-    } else {
-      if (!showVideoExtract) {
-        setExtractVideoPath(activeVideoPathRef.current);
+    if (subtitlesSubView === 'video-extract' && !showVideoExtract) {
+      const path = activeVideoPathRef.current;
+      queueMicrotask(() => {
+        setExtractVideoPath(path);
         setShowVideoExtract(true);
-      }
+      });
     }
   }, [subtitlesSubView, showVideoExtract]);
 
@@ -191,10 +199,12 @@ export const SubtitleView = ({
   const lastDropTimeRef = useRef<number>(0);
 
   const isActiveRef = useRef<boolean>(isActive);
+  if (!isActive && isDraggingOver) {
+    setIsDraggingOver(false);
+  }
   useEffect(() => {
     isActiveRef.current = isActive;
     if (!isActive) {
-      setIsDraggingOver(false);
       html5DragCounter.current = 0;
     }
   }, [isActive]);
@@ -253,21 +263,21 @@ export const SubtitleView = ({
       if (!isInput && e.key === 'F5') {
         e.preventDefault();
         if (e.shiftKey) {
-          handleTranslateAll(false);
+          void subtitleActionsRef.current.handleTranslateAll?.(false);
         } else {
-          handleTranslateSelected();
+          void subtitleActionsRef.current.handleTranslateSelected?.();
         }
         return;
       }
       if (e.key === 'Escape' && isTranslating) {
         e.preventDefault();
-        handleStopTranslation();
+        subtitleActionsRef.current.handleStopTranslation?.();
         return;
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, project, isTranslating, selectedIndices]);
+  }, [isActive, project, isTranslating, selectedIndices, t]);
 
   // Auto-save interval (e.g. every 5 minutes)
   useEffect(() => {
@@ -333,7 +343,7 @@ export const SubtitleView = ({
 
       if (isVideoFilePath(singlePath)) {
         soundEffects.playSuccessChime();
-        await handleOpenFile(singlePath);
+        await subtitleActionsRef.current.handleOpenFile?.(singlePath);
         return;
       }
 
@@ -344,12 +354,12 @@ export const SubtitleView = ({
         soundEffects.playSuccessChime();
         setStatusMessage(t('subtitles.fileAddedToQueue', { name: fileName }));
         if (!projectRef.current) {
-          await handleOpenFile(singlePath);
+          await subtitleActionsRef.current.handleOpenFile?.(singlePath);
         }
       } else {
         // Direct open in editor
         soundEffects.playSuccessChime();
-        await handleOpenFile(singlePath);
+        await subtitleActionsRef.current.handleOpenFile?.(singlePath);
       }
       return;
     }
@@ -363,14 +373,16 @@ export const SubtitleView = ({
 
     // If no project loaded and first file is a subtitle file, load it into the editor
     if (!projectRef.current && subtitlePaths.length > 0) {
-      await handleOpenFile(subtitlePaths[0]);
+      await subtitleActionsRef.current.handleOpenFile?.(subtitlePaths[0]);
     }
   };
 
   // Register Tauri 2 Native Window/Webview Drag & Drop Listener
   useEffect(() => {
-    let isMounted = true;
-    let unlistenFn: (() => void) | null = null;
+    const lifecycle: { mounted: boolean; unlistenFn: (() => void) | null } = {
+      mounted: true,
+      unlistenFn: null,
+    };
 
     const setupTauriDropListener = async () => {
       try {
@@ -393,7 +405,7 @@ export const SubtitleView = ({
           const webview = getCurrentWebview();
           if (webview && typeof webview.onDragDropEvent === 'function') {
             cleanup = await webview.onDragDropEvent((event) => {
-              if (!isMounted || !isActiveRef.current) return;
+              if (!lifecycle.mounted || !isActiveRef.current) return;
               const payload = event.payload;
               if (payload.type === 'enter') {
                 if (payload.paths && payload.paths.length > 0) {
@@ -405,7 +417,7 @@ export const SubtitleView = ({
                 setIsDraggingOver(false);
                 html5DragCounter.current = 0;
                 if (payload.paths && payload.paths.length > 0) {
-                  handleProcessDroppedPaths(payload.paths);
+                  void subtitleActionsRef.current.handleProcessDroppedPaths?.(payload.paths);
                 }
               } else if (payload.type === 'leave') {
                 setIsDraggingOver(false);
@@ -424,7 +436,7 @@ export const SubtitleView = ({
             const win = getCurrentWindow();
             if (win && typeof win.onDragDropEvent === 'function') {
               cleanup = await win.onDragDropEvent((event) => {
-                if (!isMounted || !isActiveRef.current) return;
+                if (!lifecycle.mounted || !isActiveRef.current) return;
                 const payload = event.payload;
                 if (payload.type === 'enter') {
                   if (payload.paths && payload.paths.length > 0) {
@@ -436,7 +448,7 @@ export const SubtitleView = ({
                   setIsDraggingOver(false);
                   html5DragCounter.current = 0;
                   if (payload.paths && payload.paths.length > 0) {
-                    handleProcessDroppedPaths(payload.paths);
+                    void subtitleActionsRef.current.handleProcessDroppedPaths?.(payload.paths);
                   }
                 } else if (payload.type === 'leave') {
                   setIsDraggingOver(false);
@@ -449,8 +461,8 @@ export const SubtitleView = ({
           }
         }
 
-        if (isMounted && cleanup) {
-          unlistenFn = cleanup;
+        if (lifecycle.mounted && cleanup) {
+          lifecycle.unlistenFn = cleanup;
         } else if (cleanup) {
           cleanup();
         }
@@ -462,10 +474,10 @@ export const SubtitleView = ({
     setupTauriDropListener();
 
     return () => {
-      isMounted = false;
-      if (unlistenFn) {
+      lifecycle.mounted = false;
+      if (lifecycle.unlistenFn) {
         try {
-          unlistenFn();
+          lifecycle.unlistenFn();
         } catch (err) {
           logger.warn('SubtitleView', 'Failed to unlisten drag-drop event', err);
         }
@@ -1013,6 +1025,16 @@ export const SubtitleView = ({
     setActiveTranslatingIndices([]);
     setStatusMessage(t('subtitles.queueStopped', 'Zatrzymano proces tłumaczenia'));
   };
+
+  useEffect(() => {
+    subtitleActionsRef.current = {
+      handleOpenFile,
+      handleTranslateAll,
+      handleTranslateSelected,
+      handleStopTranslation,
+      handleProcessDroppedPaths,
+    };
+  });
 
   const handleStopQueue = () => {
     stopQueueRequestedRef.current = true;

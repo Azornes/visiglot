@@ -133,7 +133,15 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   }, []);
 
   useEffect(() => {
-    loadMarketplace(customUrl.trim() || undefined);
+    const lifecycle = { cancelled: false };
+    queueMicrotask(() => {
+      if (!lifecycle.cancelled) {
+        void loadMarketplace(customUrl.trim() || undefined);
+      }
+    });
+    return () => {
+      lifecycle.cancelled = true;
+    };
   }, [loadMarketplace, customUrl]);
 
   const handleInstallOrUpdate = async (item: MarketplacePluginItem) => {
@@ -229,29 +237,21 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     return categoryFilteredPlugins.filter((p) => p.isInstalled).length;
   }, [categoryFilteredPlugins]);
 
-  useEffect(() => {
-    if (methodFilter !== 'all' && methodCounts[methodFilter] === 0) {
-      setMethodFilter('all');
+  if (methodFilter !== 'all' && methodCounts[methodFilter] === 0) {
+    setMethodFilter('all');
+  }
+  if (formatFilter !== 'all') {
+    const count = formatFilter === 'native' ? formatCounts.native : formatCounts.dynamic;
+    if (count === 0) {
+      setFormatFilter('all');
     }
-  }, [methodCounts, methodFilter]);
-
-  useEffect(() => {
-    if (formatFilter !== 'all') {
-      const count = formatFilter === 'native' ? formatCounts.native : formatCounts.dynamic;
-      if (count === 0) {
-        setFormatFilter('all');
-      }
+  }
+  if (languageFilter !== 'all') {
+    const count = languageCounts[languageFilter as keyof typeof languageCounts] ?? 0;
+    if (count === 0) {
+      setLanguageFilter('all');
     }
-  }, [formatCounts, formatFilter]);
-
-  useEffect(() => {
-    if (languageFilter !== 'all') {
-      const count = languageCounts[languageFilter as keyof typeof languageCounts] ?? 0;
-      if (count === 0) {
-        setLanguageFilter('all');
-      }
-    }
-  }, [languageCounts, languageFilter]);
+  }
 
   const filteredPlugins = useMemo(() => {
     return categoryFilteredPlugins.filter((p) => {

@@ -37,7 +37,9 @@ export const VideoExtractDialog = ({
   const [previewCache, setPreviewCache] = useState<Record<number, TrackPreviewData>>({});
 
   const previewCacheRef = useRef<Record<number, TrackPreviewData>>({});
-  previewCacheRef.current = previewCache;
+  useEffect(() => {
+    previewCacheRef.current = previewCache;
+  }, [previewCache]);
   const currentPreviewTargetRef = useRef<number | null>(null);
 
   const loadTrackPreview = useCallback(
@@ -155,10 +157,16 @@ export const VideoExtractDialog = ({
   );
 
   useEffect(() => {
-    if (initialVideoPath) {
+    if (!initialVideoPath) return;
+    const lifecycle = { cancelled: false };
+    queueMicrotask(() => {
+      if (lifecycle.cancelled) return;
       setVideoPath(initialVideoPath);
       void loadTracks(initialVideoPath);
-    }
+    });
+    return () => {
+      lifecycle.cancelled = true;
+    };
   }, [initialVideoPath, loadTracks]);
 
   const handlePickVideo = async () => {

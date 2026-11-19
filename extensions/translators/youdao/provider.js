@@ -46,7 +46,7 @@ export default {
                         }
                     }
                 }
-            } catch (_e) {}
+            } catch {}
 
             try {
                 const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(srcText)}`;
@@ -65,7 +65,7 @@ export default {
                         }
                     }
                 }
-            } catch (_e) {}
+            } catch {}
 
             throw new Error("Błąd pomocniczego tłumaczenia Youdao");
         };
@@ -104,7 +104,7 @@ export default {
         if (nativeTo) {
             try {
                 return await callYoudaoDemo(text, from, nativeTo);
-            } catch (_err) {
+            } catch {
                 // Jeśli Youdao demo jest przeciążone (kod 411) lub nie powiodło się, przełącz na stabilny fallback
                 return await callAuxTranslator(text, from, nativeTo);
             }

@@ -74,11 +74,15 @@ export const ManualInputDialog = ({
     setPrevRawResponse(rawResponse);
     const resetText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
     setEditedText(resetText);
-    historyRef.current = [resetText];
-    historyIndexRef.current = 0;
     setCanUndo(false);
     setCanRedo(false);
   }
+
+  useEffect(() => {
+    const resetText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
+    historyRef.current = [resetText];
+    historyIndexRef.current = 0;
+  }, [rawResponse, initialDraftText]);
 
   const pushHistory = useCallback((newText: string) => {
     if (newText === historyRef.current[historyIndexRef.current]) return;

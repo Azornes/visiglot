@@ -101,14 +101,11 @@ export function App() {
   const activeTab: AppTab = currentLocation.tab;
   const [visitedTabs, setVisitedTabs] = useState<Set<AppTab>>(() => new Set<AppTab>([activeTab]));
 
-  useEffect(() => {
-    setVisitedTabs((prev) => {
-      if (prev.has(activeTab)) return prev;
-      const next = new Set(prev);
-      next.add(activeTab);
-      return next;
-    });
-  }, [activeTab]);
+  if (!visitedTabs.has(activeTab)) {
+    const next = new Set(visitedTabs);
+    next.add(activeTab);
+    setVisitedTabs(next);
+  }
 
   const lastSettingsLocationRef = useRef<NavLocation>({
     tab: 'settings',
