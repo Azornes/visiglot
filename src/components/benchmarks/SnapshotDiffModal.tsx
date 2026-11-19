@@ -6,6 +6,7 @@ import {
   FileCode2,
   FileJson,
   GitCompareArrows,
+  LineChart,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -33,7 +34,9 @@ import {
   type SnapshotEngineKind,
 } from '../../services/benchmarkSnapshotDiff';
 
-export type SnapshotModalTab = 'diff' | 'markdown';
+import { BenchmarkTrendsPanel } from './BenchmarkTrendsPanel';
+
+export type SnapshotModalTab = 'diff' | 'markdown' | 'trends';
 
 export interface SnapshotDiffModalProps {
   isOpen: boolean;
@@ -406,6 +409,23 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
               <FileCode2 size={13} />
               <span>
                 {t('benchmarks.snapshotDiff.tabMarkdown', { defaultValue: 'Markdown Report' })}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'trends'}
+              data-testid="snapshot-modal-tab-trends"
+              onClick={() => onChangeTab('trends')}
+              className={`px-3 py-1.5 rounded-md text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                activeTab === 'trends'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'bg-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+              }`}
+            >
+              <LineChart size={13} />
+              <span>
+                {t('benchmarks.trends.tabLabel', { defaultValue: 'History & Trends' })}
               </span>
             </button>
           </div>
@@ -943,6 +963,20 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
               {markdownReport}
             </pre>
           </div>
+        )}
+
+        {/* TAB 3: HISTORY & TRENDS */}
+        {activeTab === 'trends' && (
+          <BenchmarkTrendsPanel
+            currentLiveRows={currentLiveRows}
+            schemaVersion={BENCHMARK_SCHEMA_VERSION}
+            hardwareLabel={`${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'}T`}
+            onUseRunAsBaseline={(json, label) => {
+              onSetBaselineSnapshot(json, label);
+              onChangeTab('diff');
+            }}
+            onShowToast={onShowToast}
+          />
         )}
       </div>
     </Modal>
