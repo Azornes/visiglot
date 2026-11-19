@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '../../i18n';
 import { computeScatterLayout } from './scatterChartLayout';
 
 export interface RadarSeries {
@@ -14,26 +15,25 @@ export interface EngineRadarChartProps {
   size?: number;
 }
 
-const SERIES_COLORS = ['#d97757', '#38bdf8', '#10b981', '#a855f7'];
-
-export function getSeriesColor(index: number): string {
-  return SERIES_COLORS[index % SERIES_COLORS.length];
-}
+const SERIES_DASHES = [undefined, undefined, '6 3', '3 2'];
 
 export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
   axes,
   series,
   size = 380,
 }) => {
+  const { t } = useTranslation();
+  const [hoveredSeriesId, setHoveredSeriesId] = React.useState<string | null>(null);
   const cx = size / 2;
   const cy = size / 2;
-  const radius = size * 0.355;
+  const radius = size * 0.33;
   const levels = [25, 50, 75, 100];
   const n = axes.length;
 
-  const getPoint = (axisIdx: number, valPct: number) => {
+  const getPoint = (axisIdx: number, valPct: number, clamp = true) => {
     const angle = (Math.PI * 2 * axisIdx) / n - Math.PI / 2;
-    const r = (Math.max(0, Math.min(100, valPct)) / 100) * radius;
+    const effectivePct = clamp ? Math.max(0, Math.min(100, valPct)) : valPct;
+    const r = (effectivePct / 100) * radius;
     return {
       x: cx + r * Math.cos(angle),
       y: cy + r * Math.sin(angle),
@@ -43,7 +43,10 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
   if (series.length === 0) {
     return (
       <div className="flex items-center justify-center flex-1 min-h-[260px] w-full text-[12px] text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-lg px-4 text-center">
-        Zaznacz co najmniej jeden przetestowany silnik w tabeli poniżej, aby porównać profile.
+        {t('benchmarks.radarEmptyHint', {
+          defaultValue:
+            'Select at least one tested engine in the table below to compare profiles.',
+        })}
       </div>
     );
   }
@@ -52,10 +55,12 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
     <div className="flex flex-col items-center justify-between gap-2 w-full flex-1 min-h-0">
       <div className="w-full flex-1 flex items-center justify-center min-h-[260px]">
         <svg
-          viewBox={`-68 0 ${size + 136} ${size}`}
-          className="w-full max-w-[740px] max-h-[500px] h-auto select-none overflow-visible"
+          viewBox={`-104 -18 ${size + 208} ${size + 36}`}
+          className="w-full max-w-[740px] max-h-[480px] h-auto select-none overflow-visible"
           role="img"
-          aria-label="Wykres radarowy porównujący silniki"
+          aria-label={t('benchmarks.radarAriaLabel', {
+            defaultValue: 'Radar chart comparing engine profiles',
+          })}
         >
           {/* Concentric grid polygons */}
           {levels.map((lvl) => {
@@ -77,17 +82,17 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
             );
           })}
 
-          {/* Axis spokes & labels */}
+          {/* Axis spokes & well-padded labels (zero vertex overlap) */}
           {axes.map((label, idx) => {
             const outer = getPoint(idx, 100);
-            const labelPt = getPoint(idx, 120);
+            const labelPt = getPoint(idx, 117, false);
             const textAnchor =
               Math.abs(labelPt.x - cx) < 12
                 ? 'middle'
                 : labelPt.x > cx
                   ? 'start'
                   : 'end';
-            const dy = labelPt.y < cy - radius * 0.85 ? -6 : labelPt.y > cy + radius * 0.85 ? 7 : 0;
+            const dy = labelPt.y < cy - radius * 0.9 ? -4 : labelPt.y > cy + radius * 0.9 ? 4 : 0;
             return (
               <g key={label}>
                 <line
@@ -112,60 +117,90 @@ export const EngineRadarChart: React.FC<EngineRadarChartProps> = ({
             );
           })}
 
-          {/* Series Polygons */}
-          {series.map((s) => {
-            const pts = s.values
-              .map((v, idx) => {
-                const p = getPoint(idx, v);
-                return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-              })
-              .join(' ');
-
-            return (
-              <g key={s.id}>
-                <polygon
-                  points={pts}
-                  fill={s.color}
-                  fillOpacity={0.16}
-                  stroke={s.color}
-                  strokeWidth={2.4}
-                />
-                {s.values.map((v, idx) => {
+          {/* Series Polygons (ordered so hovered series renders on top) */}
+          {[...series]
+            .sort((a, b) =>
+              a.id === hoveredSeriesId ? 1 : b.id === hoveredSeriesId ? -1 : 0
+            )
+            .map((s) => {
+              const origIdx = series.findIndex((x) => x.id === s.id);
+              const isHighlighted = hoveredSeriesId === s.id;
+              const isDimmed = hoveredSeriesId !== null && !isHighlighted;
+              const pts = s.values
+                .map((v, idx) => {
                   const p = getPoint(idx, v);
-                  return (
-                    <circle
-                      key={`${s.id}-${idx}`}
-                      cx={p.x}
-                      cy={p.y}
-                      r={4}
-                      fill={s.color}
-                      stroke="var(--panel)"
-                      strokeWidth={1.3}
-                    >
-                      <title>{`${s.name} — ${axes[idx]}: ${v}/100`}</title>
-                    </circle>
-                  );
-                })}
-              </g>
-            );
-          })}
+                  return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                })
+                .join(' ');
+
+              return (
+                <g
+                  key={s.id}
+                  onMouseEnter={() => setHoveredSeriesId(s.id)}
+                  onMouseLeave={() => setHoveredSeriesId((prev) => (prev === s.id ? null : prev))}
+                  className="cursor-pointer transition-opacity"
+                >
+                  <polygon
+                    points={pts}
+                    fill={s.color}
+                    fillOpacity={isHighlighted ? 0.24 : isDimmed ? 0.03 : 0.11}
+                    stroke={s.color}
+                    strokeOpacity={isDimmed ? 0.25 : 0.95}
+                    strokeWidth={isHighlighted ? 3.2 : 2.2}
+                    strokeDasharray={SERIES_DASHES[origIdx % SERIES_DASHES.length]}
+                  />
+                  {s.values.map((v, idx) => {
+                    const p = getPoint(idx, v);
+                    return (
+                      <circle
+                        key={`${s.id}-${idx}`}
+                        cx={p.x}
+                        cy={p.y}
+                        r={isHighlighted ? 4.8 : 3.8}
+                        fill={s.color}
+                        fillOpacity={isDimmed ? 0.3 : 1}
+                        stroke="var(--panel)"
+                        strokeWidth={1.3}
+                      >
+                        <title>{`${s.name} — ${axes[idx]}: ${v}/100`}</title>
+                      </circle>
+                    );
+                  })}
+                </g>
+              );
+            })}
         </svg>
       </div>
 
-      {/* Clean Legend */}
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-2 pt-1">
-        {series.map((s) => (
-          <div
-            key={s.id}
-            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fg-heading)]"
-          >
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: s.color }}
-            />
-            <span className="truncate max-w-[220px]">{s.name}</span>
-          </div>
-        ))}
+      {/* Interactive Legend (hover isolates series on overlapping polygons) */}
+      <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 px-2 pt-1">
+        {series.map((s) => {
+          const isHighlighted = hoveredSeriesId === s.id;
+          const isDimmed = hoveredSeriesId !== null && !isHighlighted;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onMouseEnter={() => setHoveredSeriesId(s.id)}
+              onMouseLeave={() => setHoveredSeriesId((prev) => (prev === s.id ? null : prev))}
+              onFocus={() => setHoveredSeriesId(s.id)}
+              onBlur={() => setHoveredSeriesId((prev) => (prev === s.id ? null : prev))}
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer border ${
+                isHighlighted
+                  ? 'bg-[var(--control-bg)] border-[var(--border-strong)] text-[var(--fg-heading)]'
+                  : isDimmed
+                    ? 'border-transparent text-[var(--fg-dim)] opacity-45'
+                    : 'border-transparent text-[var(--fg-heading)] hover:bg-[var(--control-bg)]/60'
+              }`}
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: s.color }}
+              />
+              <span className="truncate max-w-[200px]">{s.name}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -196,35 +231,58 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
   points,
   onSelectPoint,
   xLabel,
-  yLabel = 'Wynik jakości (0–100 pkt)',
+  yLabel,
 }) => {
+  const { t } = useTranslation();
   const [hoveredId, setHoveredId] = React.useState<string | null>(null);
   const [latencyMode, setLatencyMode] = React.useState<'warm_p50' | 'avg_cold'>('warm_p50');
+  const [labelMode, setLabelMode] = React.useState<'auto' | 'all' | 'focus'>('auto');
+  const [zoomLiveHud, setZoomLiveHud] = React.useState<boolean>(false);
 
   const hasWarmBreakdown = React.useMemo(
     () => points.some((p) => (p.warmP50Ms ?? 0) > 0 && (p.coldStartMs ?? 0) > 0),
     [points]
   );
 
-  const effectivePoints = React.useMemo(
+  const effectivePoints = React.useMemo(() => {
+    const mapped = points.map((p) => ({
+      ...p,
+      latencyMs:
+        latencyMode === 'warm_p50'
+          ? (p.warmP50Ms ?? p.latencyMs)
+          : (p.avgLatencyMs ?? p.latencyMs),
+    }));
+    if (zoomLiveHud) {
+      const fast = mapped.filter((p) => p.latencyMs <= 550);
+      if (fast.length >= 2) return fast;
+    }
+    return mapped;
+  }, [points, latencyMode, zoomLiveHud]);
+
+  const hasFastCluster = React.useMemo(
     () =>
-      points.map((p) => ({
-        ...p,
-        latencyMs:
-          latencyMode === 'warm_p50'
-            ? (p.warmP50Ms ?? p.latencyMs)
-            : (p.avgLatencyMs ?? p.latencyMs),
-      })),
-    [points, latencyMode]
+      points.filter((p) => (p.warmP50Ms ?? p.latencyMs) <= 550).length >= 2 &&
+      points.some((p) => (p.warmP50Ms ?? p.latencyMs) > 650),
+    [points]
   );
+
+  const resolvedYLabel =
+    yLabel || t('benchmarks.scatterYLabel', { defaultValue: 'Quality score (0–100 pts)' });
 
   const resolvedXLabel =
     xLabel ||
     (latencyMode === 'warm_p50'
-      ? 'Opóźnienie Warm P50 (ms — po rozgrzewce modelu, skala √)'
-      : 'Średnia arytmetyczna z Cold Start (ms — zawiera start modelu, skala √)');
+      ? t('benchmarks.scatterXWarm', {
+          defaultValue: 'Warm P50 latency (ms — after model warmup, √ scale)',
+        })
+      : t('benchmarks.scatterXCold', {
+          defaultValue: 'Mean latency incl. Cold Start (ms — √ scale)',
+        }));
 
   const layout = React.useMemo(() => computeScatterLayout(effectivePoints), [effectivePoints]);
+
+  const effectiveFocusLabels =
+    labelMode === 'focus' || (labelMode === 'auto' && layout.points.length > 12);
 
   const getCategoryColor = (cat: string) => {
     if (cat === 'offline') return '#10b981';
@@ -236,7 +294,9 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
   if (points.length === 0) {
     return (
       <div className="flex items-center justify-center h-[240px] text-[12px] text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-lg">
-        Brak przetestowanych silników do wyświetlenia na wykresie.
+        {t('benchmarks.scatterEmptyHint', {
+          defaultValue: 'No tested engines to display on the chart.',
+        })}
       </div>
     );
   }
@@ -248,44 +308,90 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
   return (
     <div className="flex flex-col gap-2.5 w-full" data-testid="latency-quality-scatter">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-        <div className="flex items-center gap-1 bg-[var(--control-bg)] p-0.5 rounded-lg border border-[var(--border)]">
-          <button
-            type="button"
-            data-testid="scatter-mode-warm"
-            onClick={() => setLatencyMode('warm_p50')}
-            className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
-              latencyMode === 'warm_p50'
-                ? 'bg-[var(--accent)] text-white'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-          >
-            Warm P50 (Stabilny)
-          </button>
-          <button
-            type="button"
-            data-testid="scatter-mode-cold"
-            onClick={() => setLatencyMode('avg_cold')}
-            className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
-              latencyMode === 'avg_cold'
-                ? 'bg-[var(--accent)] text-white'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-          >
-            Śr. z Cold Start
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-[var(--control-bg)] p-0.5 rounded-lg border border-[var(--border)]">
+            <button
+              type="button"
+              data-testid="scatter-mode-warm"
+              onClick={() => setLatencyMode('warm_p50')}
+              className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
+                latencyMode === 'warm_p50'
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {t('benchmarks.scatterWarmP50', { defaultValue: 'Warm P50 (Steady)' })}
+            </button>
+            <button
+              type="button"
+              data-testid="scatter-mode-cold"
+              onClick={() => setLatencyMode('avg_cold')}
+              className={`px-2 py-0.5 rounded-md font-bold transition-colors cursor-pointer ${
+                latencyMode === 'avg_cold'
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {t('benchmarks.scatterAvgCold', { defaultValue: 'Avg incl. Cold Start' })}
+            </button>
+          </div>
+
+          {hasFastCluster && (
+            <button
+              type="button"
+              data-testid="scatter-zoom-fast-btn"
+              onClick={() => setZoomLiveHud((z) => !z)}
+              className={`px-2 py-0.5 rounded-md font-semibold border transition-colors cursor-pointer ${
+                zoomLiveHud
+                  ? 'bg-sky-500/20 border-sky-500/45 text-sky-300'
+                  : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {zoomLiveHud
+                ? t('benchmarks.scatterZoomAll', { defaultValue: 'Reset zoom' })
+                : t('benchmarks.scatterZoomFast', { defaultValue: 'Zoom <550ms' })}
+            </button>
+          )}
+
+          {layout.points.length > 8 && (
+            <button
+              type="button"
+              data-testid="scatter-declutter-btn"
+              onClick={() =>
+                setLabelMode((prev) =>
+                  prev === 'all' ? 'focus' : 'all'
+                )
+              }
+              className={`px-2 py-0.5 rounded-md font-semibold border transition-colors cursor-pointer ${
+                effectiveFocusLabels
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {effectiveFocusLabels
+                ? t('benchmarks.scatterLabelsClean', { defaultValue: 'Labels: Clean' })
+                : t('benchmarks.scatterLabelsAll', { defaultValue: 'Labels: All' })}
+            </button>
+          )}
         </div>
+
         {hasWarmBreakdown && latencyMode === 'warm_p50' && (
           <span className="text-[10px] font-mono text-emerald-400">
-            Oddzielono skoki ładowania modeli (Cold Start)
+            {t('benchmarks.scatterColdSeparated', {
+              defaultValue: 'Cold-start spikes isolated',
+            })}
           </span>
         )}
       </div>
+
       <div className="relative w-full">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="w-full h-auto select-none overflow-visible"
           role="img"
-          aria-label="Wykres rozrzutu Jakość kontra Opóźnienie"
+          aria-label={t('benchmarks.scatterAriaLabel', {
+            defaultValue: 'Scatter chart of Quality versus Latency',
+          })}
         >
           {/* Horizontal grid lines */}
           {layout.yTicks.map((tick) => (
@@ -399,14 +505,16 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
             transform={`rotate(-90, 13, ${layout.padT + layout.plotH / 2})`}
             className="text-[10px] font-medium"
           >
-            {yLabel}
+            {resolvedYLabel}
           </text>
 
-          {/* Engine points with collision-free labels */}
-          {layout.points.map((pt) => {
+          {/* Engine points with decluttered or full labels */}
+          {layout.points.map((pt, idx) => {
             const col = getCategoryColor(pt.category);
             const isHovered = hoveredId === pt.id;
             const { placement } = pt;
+            const showLabel =
+              !effectiveFocusLabels || pt.isSelected || isHovered || idx < 3;
 
             return (
               <g
@@ -417,7 +525,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
                 onMouseLeave={() => setHoveredId((prev) => (prev === pt.id ? null : prev))}
                 role="button"
                 tabIndex={0}
-                aria-label={`${pt.name}: ${pt.score} pkt, ${pt.latencyMs} ms`}
+                aria-label={`${pt.name}: ${pt.score} pts, ${pt.latencyMs} ms`}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -425,7 +533,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
                   }
                 }}
               >
-                {placement.hasLeader && (
+                {showLabel && placement.hasLeader && (
                   <line
                     x1={pt.cx}
                     y1={pt.cy}
@@ -455,19 +563,21 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
                   stroke="var(--panel)"
                   strokeWidth={1.3}
                 >
-                  <title>{`${pt.name}: ${pt.score} pkt (${pt.latencyMs} ms)`}</title>
+                  <title>{`${pt.name}: ${pt.score} pts (${pt.latencyMs} ms)`}</title>
                 </circle>
-                <text
-                  x={placement.lx}
-                  y={placement.ly}
-                  textAnchor={placement.anchor}
-                  fill={pt.isSelected || isHovered ? 'var(--fg-heading)' : 'var(--fg)'}
-                  className={`text-[9.5px] ${
-                    pt.isSelected || isHovered ? 'font-bold' : 'font-medium opacity-90'
-                  }`}
-                >
-                  {placement.shortName}
-                </text>
+                {showLabel && (
+                  <text
+                    x={placement.lx}
+                    y={placement.ly}
+                    textAnchor={placement.anchor}
+                    fill={pt.isSelected || isHovered ? 'var(--fg-heading)' : 'var(--fg)'}
+                    className={`text-[9.5px] ${
+                      pt.isSelected || isHovered ? 'font-bold' : 'font-medium opacity-90'
+                    }`}
+                  >
+                    {placement.shortName}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -479,11 +589,11 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
         <div className="flex flex-wrap items-center gap-2.5 text-[var(--fg-dim)]">
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#10b981]" />
-            Offline
+            {t('benchmarks.catOffline', { defaultValue: 'Offline' })}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#38bdf8]" />
-            Web Free
+            {t('benchmarks.catWebFree', { defaultValue: 'Web Free' })}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#a855f7]" />
@@ -491,7 +601,7 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-            Klucz API
+            {t('benchmarks.catApiKey', { defaultValue: 'API Key' })}
           </span>
         </div>
 
@@ -499,13 +609,17 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
           {hoveredPoint ? (
             <span>
               <strong className="text-[var(--fg-heading)]">{hoveredPoint.name}</strong>
-              {`: ${hoveredPoint.score} pkt • Warm P50: ${hoveredPoint.warmP50Ms ?? hoveredPoint.latencyMs} ms`}
+              {`: ${hoveredPoint.score} ${t('benchmarks.ptsShort', { defaultValue: 'pts' })} • Warm P50: ${hoveredPoint.warmP50Ms ?? hoveredPoint.latencyMs} ms`}
               {hoveredPoint.coldStartMs ? ` • Cold Start: ${hoveredPoint.coldStartMs} ms` : ''}
-              {hoveredPoint.coveragePct !== undefined ? ` • Pokrycie: ${hoveredPoint.coveragePct}%` : ''}
+              {hoveredPoint.coveragePct !== undefined
+                ? ` • ${t('benchmarks.coverageShort', { defaultValue: 'Coverage' })}: ${hoveredPoint.coveragePct}%`
+                : ''}
             </span>
           ) : (
             <span className="text-[var(--fg-dim)]">
-              Kliknij punkt, aby porównać (pierścień = aktywny)
+              {t('benchmarks.scatterClickHint', {
+                defaultValue: 'Click a point to compare (ring = active)',
+              })}
             </span>
           )}
         </div>

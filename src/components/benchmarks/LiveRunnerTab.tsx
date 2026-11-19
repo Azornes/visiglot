@@ -95,6 +95,8 @@ import {
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import type { MissingBenchmarksSummary } from './benchmarkPresentation';
+import { Switch } from '../../shared-ui';
+import type { BenchmarkRepeatMode, MultiRunStats } from '../../services/benchmarkEnhancements';
 
 type LabGroup = 'all' | 'corpus' | 'hud' | 'subtitles' | 'regression';
 
@@ -103,6 +105,9 @@ export interface LiveRunnerTabProps {
   hardwareInfo: HardwareTelemetryInfo;
   realismLevel: 'clean' | 'compressed_hud';
   onChangeRealismLevel: (lvl: 'clean' | 'compressed_hud') => void;
+  repeatMode: BenchmarkRepeatMode;
+  onChangeRepeatMode: (mode: BenchmarkRepeatMode) => void;
+  lastMultiRunStats?: { engineId: string; stats: MultiRunStats } | null;
   testedOcrCount: number;
   pendingOcrCount: number;
   testedTranslatorCount: number;
@@ -263,6 +268,9 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
   hardwareInfo,
   realismLevel,
   onChangeRealismLevel,
+  repeatMode,
+  onChangeRepeatMode,
+  lastMultiRunStats,
   testedOcrCount,
   pendingOcrCount,
   testedTranslatorCount,
@@ -413,11 +421,17 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           <div className="flex items-center gap-2">
             <CheckCircle2 size={17} className="text-emerald-400 shrink-0" />
             <h2 className="text-[14px] font-bold text-[var(--fg-heading)]">
-              Szybki Tester Silników na Twoim Komputerze
+              {t('benchmarks.runnerTitle', {
+                defaultValue: 'Quick Engine Tester on Your PC',
+              })}
             </h2>
           </div>
           <p className="text-[12px] text-[var(--fg-dim)]">
-            Uruchamia lokalne i sieciowe silniki OCR ({ALL_VISUAL_BENCHMARK_SCENES.length} scen testowych) oraz tłumacze ({TRANSLATION_BENCHMARK_CORPUS.length} próbek w 9 językach), mierząc rzeczywisty czas i jakość na Twoim sprzęcie.
+            {t('benchmarks.runnerSubtitle', {
+              scenes: ALL_VISUAL_BENCHMARK_SCENES.length,
+              samples: TRANSLATION_BENCHMARK_CORPUS.length,
+              defaultValue: `Runs local and web OCR engines (${ALL_VISUAL_BENCHMARK_SCENES.length} test scenes) and translators (${TRANSLATION_BENCHMARK_CORPUS.length} samples in 9 languages), measuring real latency and quality on your hardware.`,
+            })}
           </p>
         </div>
 
@@ -432,8 +446,13 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             <Play size={15} />
             <span>
               {isBatchRunning
-                ? 'Testowanie oczekujących silników...'
-                : `Przetestuj oczekujące (${pendingOcrCount + pendingTranslatorCount})`}
+                ? t('benchmarks.runnerTestingPendingBtn', {
+                    defaultValue: 'Testing pending engines...',
+                  })
+                : t('benchmarks.runnerTestPendingBtn', {
+                    count: pendingOcrCount + pendingTranslatorCount,
+                    defaultValue: `Test pending (${pendingOcrCount + pendingTranslatorCount})`,
+                  })}
             </span>
           </button>
 
@@ -444,7 +463,11 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             className="px-3 py-2.5 rounded-xl bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <ClipboardCopy size={14} className="text-[var(--accent)]" />
-            <span>Kopiuj Raport Markdown</span>
+            <span>
+              {t('benchmarks.runnerCopyMarkdownBtn', {
+                defaultValue: 'Copy Markdown Report',
+              })}
+            </span>
           </button>
 
           <button
@@ -453,12 +476,12 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             className="px-3 py-2.5 rounded-xl bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Download size={14} />
-            <span>{t('benchmarks.exportJson', { defaultValue: 'Eksportuj JSON' })}</span>
+            <span>{t('benchmarks.exportJson', { defaultValue: 'Export JSON' })}</span>
           </button>
 
           <label className="px-3 py-2.5 rounded-xl bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer">
             <Upload size={14} />
-            <span>Importuj JSON</span>
+            <span>{t('benchmarks.runnerImportJsonBtn', { defaultValue: 'Import JSON' })}</span>
             <input
               type="file"
               accept=".json"
@@ -504,19 +527,25 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           ) : (
             <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums">
               <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
-                Sceny OCR: <strong className="text-[var(--accent)]">{missingSummary.totalMissingOcrScenes}</strong>{' '}
-                ({missingSummary.testedOcrWithMissingScenes.length} siln.)
+                {t('benchmarks.runnerMissingOcrScenes', { defaultValue: 'OCR scenes:' })}{' '}
+                <strong className="text-[var(--accent)]">{missingSummary.totalMissingOcrScenes}</strong>{' '}
+                ({missingSummary.testedOcrWithMissingScenes.length}{' '}
+                {t('benchmarks.runnerEnginesShort', { defaultValue: 'eng.' })})
               </span>
               <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
-                Próbki tłumaczy: <strong className="text-sky-400">{missingSummary.totalMissingTranslatorSamples}</strong>{' '}
-                ({missingSummary.testedTranslatorsWithMissingSamples.length} siln.)
+                {t('benchmarks.runnerMissingTrSamples', { defaultValue: 'Translator samples:' })}{' '}
+                <strong className="text-sky-400">{missingSummary.totalMissingTranslatorSamples}</strong>{' '}
+                ({missingSummary.testedTranslatorsWithMissingSamples.length}{' '}
+                {t('benchmarks.runnerEnginesShort', { defaultValue: 'eng.' })})
               </span>
               <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)]">
-                Test stabilności: <strong className="text-amber-400">{missingSummary.testedOcrWithoutStabilityIds.length}</strong> OCR
+                {t('benchmarks.runnerMissingStability', { defaultValue: 'Stability test:' })}{' '}
+                <strong className="text-amber-400">{missingSummary.testedOcrWithoutStabilityIds.length}</strong> OCR
               </span>
               {missingSummary.totalPendingEngines > 0 && (
                 <span className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                  Oczekujące silniki: <strong>{missingSummary.totalPendingEngines}</strong>
+                  {t('benchmarks.runnerMissingPendingEngines', { defaultValue: 'Pending engines:' })}{' '}
+                  <strong>{missingSummary.totalPendingEngines}</strong>
                 </span>
               )}
             </div>
@@ -525,22 +554,20 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 lg:shrink-0">
           {missingSummary.totalPendingEngines > 0 && (
-            <label className="inline-flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                data-testid="include-pending-toggle"
+            <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg)] select-none">
+              <Switch
                 checked={includePendingInMissing}
                 disabled={isBatchRunning || Boolean(testingEngineId)}
-                onChange={(e) => setIncludePendingInMissing(e.target.checked)}
-                className="accent-[var(--accent)] cursor-pointer"
+                onChange={setIncludePendingInMissing}
+                data-testid="include-pending-toggle"
               />
               <span className="tabular-nums">
                 {t('benchmarks.fillMissingIncludePending', {
                   count: missingSummary.totalPendingEngines,
-                  defaultValue: `Dołącz nieprzetestowane silniki (${missingSummary.totalPendingEngines})`,
+                  defaultValue: `Also try untested engines (${missingSummary.totalPendingEngines})`,
                 })}
               </span>
-            </label>
+            </div>
           )}
 
           <div className="flex items-center gap-2">
@@ -552,7 +579,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                 className="px-3.5 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 font-bold text-[12px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Square size={13} />
-                <span>{t('benchmarks.stopBatchBtn', { defaultValue: 'Zatrzymaj' })}</span>
+                <span>{t('benchmarks.stopBatchBtn', { defaultValue: 'Stop' })}</span>
               </button>
             )}
 
@@ -567,7 +594,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
               <span>
                 {t('benchmarks.fillMissingBtn', {
                   count: missingActionCount,
-                  defaultValue: `Uzupełnij brakujące (${missingActionCount})`,
+                  defaultValue: `Fill missing (${missingActionCount})`,
                 })}
               </span>
             </button>
@@ -575,7 +602,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
         </div>
       </div>
 
-      {/* Hardware & Realism Strip */}
+      {/* Hardware, Repeat Mode & Realism Strip */}
       <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div
           data-testid="hardware-telemetry-strip"
@@ -583,10 +610,14 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
         >
           <span className="inline-flex items-center gap-1.5 font-sans font-bold text-[var(--fg-heading)]">
             <Cpu size={14} className="text-[var(--accent)]" />
-            Środowisko ({BENCHMARK_SCHEMA_VERSION}):
+            {t('benchmarks.runnerEnvironmentLabel', {
+              version: BENCHMARK_SCHEMA_VERSION,
+              defaultValue: `Environment (${BENCHMARK_SCHEMA_VERSION}):`,
+            })}
           </span>
           <span>
-            {hardwareInfo.os.toUpperCase()} ({hardwareInfo.arch}) • CPU {hardwareInfo.cpuCores ?? '?'} wątków
+            {hardwareInfo.os.toUpperCase()} ({hardwareInfo.arch}) • CPU {hardwareInfo.cpuCores ?? '?'}{' '}
+            {t('benchmarks.runnerThreadsShort', { defaultValue: 'threads' })}
           </span>
           {hardwareInfo.jsHeapUsedMb !== null && (
             <span>
@@ -596,11 +627,20 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           <span>
             PP-OCRv6: {(settings.ocr.pp_ocrv6_device || 'cpu').toUpperCase()}
           </span>
+          {lastMultiRunStats && (
+            <span
+              data-testid="multi-run-stats-badge"
+              className="px-2 py-0.5 rounded bg-sky-500/12 border border-sky-500/35 text-sky-300 font-semibold"
+            >
+              {lastMultiRunStats.engineId} ({lastMultiRunStats.stats.runs}×): med{' '}
+              {lastMultiRunStats.stats.median} ms • IQR {lastMultiRunStats.stats.iqr} ms
+            </span>
+          )}
           {resourceDelta && (
             <span
               data-testid="live-resource-telemetry"
               className="px-2 py-0.5 rounded bg-emerald-500/12 border border-emerald-500/30 text-emerald-300 font-semibold"
-              title={`Proces: RSS ${resourceDelta.rssAfterMb} MB (Δ ${resourceDelta.rssDeltaMb >= 0 ? '+' : ''}${resourceDelta.rssDeltaMb} MB) • Peak ${resourceDelta.peakRssMb} MB • CPU ${resourceDelta.cpuDeltaMs} ms (${resourceDelta.cpuUtilizationPct}%)`}
+              title={`RSS ${resourceDelta.rssAfterMb} MB (Δ ${resourceDelta.rssDeltaMb >= 0 ? '+' : ''}${resourceDelta.rssDeltaMb} MB) • Peak ${resourceDelta.peakRssMb} MB • CPU ${resourceDelta.cpuDeltaMs} ms (${resourceDelta.cpuUtilizationPct}%)`}
             >
               RAM {resourceDelta.rssAfterMb} MB (Δ{resourceDelta.rssDeltaMb >= 0 ? '+' : ''}
               {resourceDelta.rssDeltaMb} MB) • CPU {resourceDelta.cpuDeltaMs} ms
@@ -616,7 +656,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             onClick={onSampleResourceMetrics}
             className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-amber-300 text-[10.5px] font-bold cursor-pointer"
           >
-            Pomiar RAM/CPU
+            {t('benchmarks.runnerMeasureRamCpuBtn', { defaultValue: 'Measure RAM/CPU' })}
           </button>
           <button
             type="button"
@@ -625,7 +665,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             onClick={() => onRunRealWorldPack(e2eOcrId)}
             className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-sky-400 text-[10.5px] font-bold cursor-pointer"
           >
-            Test Real-World PNG ({REAL_WORLD_BENCHMARK_SCENES.length})
+            {t('benchmarks.runnerRealWorldBtn', {
+              count: REAL_WORLD_BENCHMARK_SCENES.length,
+              defaultValue: `Test Real-World PNG (${REAL_WORLD_BENCHMARK_SCENES.length})`,
+            })}
           </button>
           <button
             type="button"
@@ -634,8 +677,42 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             onClick={() => onRunEmptyFrameFp(e2eOcrId)}
             className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-emerald-400 text-[10.5px] font-bold cursor-pointer"
           >
-            Test Puste Klatki FP ({EMPTY_FRAME_BENCHMARK_SCENES.length})
+            {t('benchmarks.runnerEmptyFrameBtn', {
+              count: EMPTY_FRAME_BENCHMARK_SCENES.length,
+              defaultValue: `Test Empty Frames FP (${EMPTY_FRAME_BENCHMARK_SCENES.length})`,
+            })}
           </button>
+          <div
+            className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5"
+            title={t('benchmarks.runnerRepeatHint', {
+              defaultValue: '3× runs each test 3 times to compute median latency and IQR variance.',
+            })}
+          >
+            <button
+              type="button"
+              data-testid="repeat-mode-1x"
+              onClick={() => onChangeRepeatMode(1)}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                repeatMode === 1
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {t('benchmarks.runnerRepeat1x', { defaultValue: '1× Fast' })}
+            </button>
+            <button
+              type="button"
+              data-testid="repeat-mode-3x"
+              onClick={() => onChangeRepeatMode(3)}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                repeatMode === 3
+                  ? 'bg-sky-500 text-black'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {t('benchmarks.runnerRepeat3x', { defaultValue: '3× Median+IQR' })}
+            </button>
+          </div>
           <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5">
             <button
               type="button"
@@ -647,7 +724,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
             >
-              Czysty PNG
+              {t('benchmarks.runnerCleanPngBtn', { defaultValue: 'Clean PNG' })}
             </button>
             <button
               type="button"
@@ -659,7 +736,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
             >
-              Realistyczny HUD
+              {t('benchmarks.runnerRealisticHudBtn', { defaultValue: 'Realistic HUD' })}
             </button>
           </div>
         </div>
@@ -670,7 +747,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-              Przetestowani Tłumacze
+              {t('benchmarks.runnerTestedTranslatorsCard', { defaultValue: 'TESTED TRANSLATORS' })}
             </span>
             <span
               data-testid="live-scenes-count"
@@ -679,43 +756,53 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
               {testedTranslatorCount} / {TRANSLATOR_ENGINE_BENCHMARKS.length}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Oczekuje: {pendingTranslatorCount}
+              {t('benchmarks.pendingCount', { defaultValue: 'Pending' })}: {pendingTranslatorCount}
             </span>
           </div>
 
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-              Przetestowane Silniki OCR
+              {t('benchmarks.runnerTestedOcrCard', { defaultValue: 'TESTED OCR ENGINES' })}
             </span>
             <span className="text-[19px] font-mono font-bold text-sky-400 tabular-nums">
               {testedOcrCount} / {OCR_ENGINE_BENCHMARKS.length}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Oczekuje na PC: {pendingOcrCount}
+              {t('benchmarks.runnerWaitingPc', {
+                count: pendingOcrCount,
+                defaultValue: `Awaiting PC: ${pendingOcrCount}`,
+              })}
             </span>
           </div>
 
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-              Korpus Przekładów
+              {t('benchmarks.runnerCorpusCard', { defaultValue: 'TRANSLATION CORPUS' })}
             </span>
             <span className="text-[19px] font-mono font-bold text-[var(--fg-heading)] tabular-nums">
-              {liveSummary.totalCorpusSamplesEvaluated} próbek
+              {t('benchmarks.runnerSamplesCount', {
+                count: liveSummary.totalCorpusSamplesEvaluated,
+                defaultValue: `${liveSummary.totalCorpusSamplesEvaluated} samples`,
+              })}
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              9 języków • chrF++ • HUD Fit
+              9 lang • chrF++ • HUD Fit
             </span>
           </div>
 
           <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-0.5">
             <span className="text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-              Sceny &amp; Layout Solver
+              {t('benchmarks.runnerLayoutCard', { defaultValue: 'SCENES & LAYOUT SOLVER' })}
             </span>
             <span className="text-[19px] font-mono font-bold text-[var(--accent)] tabular-nums">
-              {VISUAL_BENCHMARK_SCENES.length} scen ({liveSummary.layoutSolverAvgMs} ms)
+              {t('benchmarks.runnerScenesCount', {
+                count: VISUAL_BENCHMARK_SCENES.length,
+                defaultValue: `${VISUAL_BENCHMARK_SCENES.length} scenes`,
+              })}{' '}
+              ({liveSummary.layoutSolverAvgMs} ms)
             </span>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Ostatni pomiar: {liveSummary.timestamp}
+              {liveSummary.timestamp}
             </span>
           </div>
         </div>
@@ -744,18 +831,22 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           <div className="flex items-center gap-2">
             <ImageIcon size={16} className="text-[var(--accent)]" />
             <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-              Przetestuj własny zrzut ekranu (Upload / Ctrl+V)
+              {t('benchmarks.runnerCustomShotTitle', {
+                defaultValue: 'Test Your Own Screenshot (Upload / Ctrl+V)',
+              })}
             </h3>
           </div>
           <span className="text-[10.5px] text-[var(--fg-dim)]">
-            Sprawdź czas i odczyt OCR na swoim obrazie z gry lub mangi
+            {t('benchmarks.runnerCustomShotSubtitle', {
+              defaultValue: 'Check OCR speed and accuracy on your own game or manga screenshot',
+            })}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer">
             <Upload size={13} />
-            <span>Wybierz plik zrzutu</span>
+            <span>{t('benchmarks.runnerUploadShotBtn', { defaultValue: 'Choose screenshot' })}</span>
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -775,7 +866,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             onClick={async () => {
               try {
                 if (!navigator.clipboard?.read) {
-                  onShowToast?.('Wklej obraz skrótem Ctrl+V bezpośrednio na tę kartę.', 'info');
+                  onShowToast?.('Paste an image with Ctrl+V directly onto this card.', 'info');
                   return;
                 }
                 const clipItems = await navigator.clipboard.read();
@@ -787,19 +878,19 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     return;
                   }
                 }
-                onShowToast?.('Schowek nie zawiera obrazu (skopiuj fragment ekranu lub PrintScreen).', 'info');
+                onShowToast?.('Clipboard does not contain an image.', 'info');
               } catch {
-                onShowToast?.('Kliknij tę kartę i naciśnij Ctrl+V, aby wkleić obraz ze schowka.', 'info');
+                onShowToast?.('Click this card and press Ctrl+V to paste an image.', 'info');
               }
             }}
             className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <ClipboardPaste size={13} />
-            <span>Wklej ze Schowka</span>
+            <span>{t('benchmarks.runnerPasteShotBtn', { defaultValue: 'Paste from Clipboard' })}</span>
           </button>
 
           <select
-            aria-label="Silnik OCR dla własnego zrzutu"
+            aria-label={t('benchmarks.ocrLabel', { defaultValue: 'OCR Engine' })}
             value={customShotOcrId}
             onChange={(e) => onChangeCustomShotOcrId(e.target.value)}
             className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-heading)]"
@@ -812,7 +903,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           </select>
 
           <select
-            aria-label="Język własnego zrzutu"
+            aria-label="Language"
             value={customShotLang}
             onChange={(e) => onChangeCustomShotLang(e.target.value)}
             className="px-2 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-mono font-semibold text-[var(--fg-heading)]"
@@ -837,7 +928,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Play size={13} />
-            <span>Uruchom OCR na Zrzucie</span>
+            <span>{t('benchmarks.runnerRunShotBtn', { defaultValue: 'Run OCR on Screenshot' })}</span>
           </button>
 
           <button
@@ -848,7 +939,11 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
             className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Sparkles size={13} />
-            <span>Zapisz jako Scenę Regresyjną</span>
+            <span>
+              {t('benchmarks.runnerSaveRegressionBtn', {
+                defaultValue: 'Save as Regression Scene',
+              })}
+            </span>
           </button>
         </div>
 
@@ -856,8 +951,10 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           type="text"
           value={customShotGroundTruth}
           onChange={(e) => onChangeCustomShotGroundTruth(e.target.value)}
-          placeholder="Opcjonalny tekst wzorcowy (Ground Truth) do obliczenia dokładności 100-CER..."
-          aria-label="Opcjonalny tekst wzorcowy Ground Truth"
+          placeholder={t('benchmarks.runnerShotGtPlaceholder', {
+            defaultValue: 'Optional ground-truth text to compute 100-CER accuracy...',
+          })}
+          aria-label="Ground Truth"
           className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
         />
 
@@ -865,7 +962,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
             <div className="p-2 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)] flex flex-col gap-1">
               <div className="flex items-center justify-between text-[10px] font-mono text-[var(--fg-dim)]">
-                <span>Podgląd zrzutu</span>
+                <span>Preview</span>
                 {customShotDims && (
                   <span>
                     {customShotDims.width}×{customShotDims.height}px
@@ -874,7 +971,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
               </div>
               <img
                 src={customShotPreview}
-                alt="Podgląd wgranego zrzutu ekranu"
+                alt="Uploaded screenshot preview"
                 className="w-full max-h-[140px] object-contain rounded border border-[var(--border)]/60 bg-black/30"
               />
             </div>
@@ -883,7 +980,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                 <>
                   <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono tabular-nums">
                     <span className="text-emerald-400 font-bold">{customShotResult.durationMs} ms</span>
-                    <span>• Linie: {customShotResult.linesCount}</span>
+                    <span>• Lines: {customShotResult.linesCount}</span>
                     <span className="text-sky-400">Inpaint: {customShotResult.rustInpaintCount}</span>
                     {customShotResult.cerAccuracyPct !== null && (
                       <span className="text-[var(--accent)] font-bold">
@@ -892,19 +989,22 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = ({
                     )}
                   </div>
                   <pre className="font-mono text-[10.5px] text-[var(--fg-heading)] whitespace-pre-wrap break-words max-h-[100px] overflow-y-auto">
-                    {customShotResult.cleanedText || customShotResult.recognizedText || '(brak tekstu)'}
+                    {customShotResult.cleanedText || customShotResult.recognizedText || '(no text)'}
                   </pre>
                 </>
               ) : (
                 <span className="text-[11px] text-[var(--fg-dim)] my-auto">
-                  Obraz gotowy ({customShotDims?.width}×{customShotDims?.height}px). Kliknij „Uruchom OCR na Zrzucie” lub „Zapisz jako Scenę Regresyjną”.
+                  {customShotDims?.width}×{customShotDims?.height}px ready.
                 </span>
               )}
             </div>
           </div>
         ) : (
           <div className="p-3 rounded-lg border border-dashed border-[var(--border)] text-[11px] text-[var(--fg-dim)] text-center">
-            Wgraj zrzut ekranu (PNG/WebP/JPG) lub wklej obraz ze schowka (Ctrl+V), aby przetestować OCR na własnych grafikach.
+            {t('benchmarks.runnerShotDropHint', {
+              defaultValue:
+                'Upload a screenshot (PNG/WebP/JPG) or paste from clipboard (Ctrl+V) to test OCR on your own graphics.',
+            })}
           </div>
         )}
 

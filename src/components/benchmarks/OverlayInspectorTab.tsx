@@ -140,12 +140,12 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
     <div className="flex flex-col gap-3">
       {/* Compact Single-Row Controls Toolbar */}
       <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
-        <div className="lg:col-span-4 flex flex-col gap-1">
+        <div className="lg:col-span-4 flex flex-col gap-1 min-w-0">
           <label
             htmlFor="inspector-scene-select"
             className="text-[10.5px] font-bold text-[var(--fg-dim)] uppercase"
           >
-            Scena testowa
+            {t('benchmarks.inspectorSceneLabel', { defaultValue: 'Test Scene' })}
           </label>
           <select
             id="inspector-scene-select"
@@ -155,9 +155,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               onChangeSceneId(e.target.value);
               onSelectBlock(null);
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold focus:outline-none focus:border-[var(--accent)]"
+            className="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold focus:outline-none focus:border-[var(--accent)]"
           >
-            <optgroup label={`Sceny syntetyczne Canvas (${VISUAL_BENCHMARK_SCENES.length})`}>
+            <optgroup label={`Canvas (${VISUAL_BENCHMARK_SCENES.length})`}>
               {VISUAL_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
@@ -173,7 +173,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </option>
               ))}
             </optgroup>
-            <optgroup label={`Puste Klatki FP (${EMPTY_FRAME_BENCHMARK_SCENES.length})`}>
+            <optgroup label={`Empty Frames FP (${EMPTY_FRAME_BENCHMARK_SCENES.length})`}>
               {EMPTY_FRAME_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
@@ -181,7 +181,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </option>
               ))}
             </optgroup>
-            <optgroup label={`Pionowe CJK & SFX (${TATEGAKI_SFX_BENCHMARK_SCENES.length})`}>
+            <optgroup label={`Vertical CJK & SFX (${TATEGAKI_SFX_BENCHMARK_SCENES.length})`}>
               {TATEGAKI_SFX_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
@@ -189,7 +189,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </option>
               ))}
             </optgroup>
-            <optgroup label={`Skalowanie & Mały HUD 1440p (${SCALE_STRESS_BENCHMARK_SCENES.length})`}>
+            <optgroup label={`Scale Stress 1440p (${SCALE_STRESS_BENCHMARK_SCENES.length})`}>
               {SCALE_STRESS_BENCHMARK_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
@@ -197,7 +197,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 </option>
               ))}
             </optgroup>
-            <optgroup label={`Diakrytyki PL/DE, Cyrylica & RTL (${DIACRITICS_RTL_OCR_SCENES.length})`}>
+            <optgroup label={`Diacritics, Cyrillic & RTL (${DIACRITICS_RTL_OCR_SCENES.length})`}>
               {DIACRITICS_RTL_OCR_SCENES.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {isSceneMeasured(sc.id) ? '✓ ' : '○ '}
@@ -206,7 +206,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               ))}
             </optgroup>
             {resolvedCustomScenes.length > 0 && (
-              <optgroup label={`Moje Sceny Regresyjne (${resolvedCustomScenes.length})`}>
+              <optgroup label={`Custom Regression (${resolvedCustomScenes.length})`}>
                 {resolvedCustomScenes.map((sc) => (
                   <option key={sc.id} value={sc.id}>
                     {isSceneMeasured(sc.id) ? '✓ ' : '★ '}
@@ -218,57 +218,57 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </select>
         </div>
 
-        <div className="lg:col-span-3 flex flex-col gap-1">
+        <div className="lg:col-span-3 flex flex-col gap-1 min-w-0">
           <label
             htmlFor="inspector-ocr-select"
             className="text-[10.5px] font-bold text-[var(--fg-dim)] uppercase"
           >
-            Silnik OCR
+            {t('benchmarks.ocrLabel', { defaultValue: 'OCR Engine' })}
           </label>
           <select
             id="inspector-ocr-select"
             data-testid="inspector-ocr-select"
             value={inspectorOcrId}
             onChange={(e) => onChangeInspectorOcrId(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold focus:outline-none focus:border-[var(--accent)]"
+            className="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold focus:outline-none focus:border-[var(--accent)]"
           >
             {OCR_ENGINE_BENCHMARKS.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}{' '}
                 {o.tested
                   ? !o.supportsWordBoxes || o.scores.boundsIoU === 0
-                    ? `(IoU ${o.scores.boundsIoU}% • ${t('benchmarks.textOnlyShort', { defaultValue: 'tylko tekst' })})`
-                    : `(IoU ${o.scores.boundsIoU}%)`
-                  : '(Oczekuje)'}
+                    ? `(${t('benchmarks.textOnlyShort', { defaultValue: 'text only' })})`
+                    : `(${o.scores.boundsIoU}%)`
+                  : `(${t('benchmarks.pendingCount', { defaultValue: 'Pending' })})`}
               </option>
             ))}
           </select>
         </div>
 
-        <div className="lg:col-span-3 flex flex-col gap-1">
+        <div className="lg:col-span-3 flex flex-col gap-1 min-w-0">
           <label
             htmlFor="inspector-translator-select"
             className="text-[10.5px] font-bold text-[var(--fg-dim)] uppercase"
           >
-            Tłumacz
+            {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
           </label>
           <select
             id="inspector-translator-select"
             data-testid="inspector-translator-select"
             value={inspectorTranslatorId}
             onChange={(e) => onChangeInspectorTranslatorId(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold focus:outline-none focus:border-[var(--accent)]"
+            className="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[12px] text-[var(--fg-heading)] font-semibold focus:outline-none focus:border-[var(--accent)]"
           >
             {TRANSLATOR_ENGINE_BENCHMARKS.map((tr) => (
               <option key={tr.id} value={tr.id}>
                 {tr.name}{' '}
                 {tr.tested
-                  ? `(HUD ${tr.scores.hudLengthFit}%)`
+                  ? `(${tr.scores.hudLengthFit}%)`
                   : tr.failedOnUserPc
                     ? isBenchmarkConfigError(tr.pendingReason)
-                      ? '(Konfiguracja)'
-                      : '(Błąd)'
-                    : '(Oczekuje)'}
+                      ? '(API)'
+                      : '(Err)'
+                    : `(${t('benchmarks.pendingCount', { defaultValue: 'Pending' })})`}
               </option>
             ))}
           </select>
@@ -279,7 +279,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             htmlFor="inspector-font-offset"
             className="text-[10.5px] font-bold text-[var(--fg-dim)] uppercase flex items-center justify-between"
           >
-            <span>Czcionka</span>
+            <span>{t('benchmarks.inspectorFontLabel', { defaultValue: 'Font' })}</span>
             <span className="font-mono text-[var(--accent)] tabular-nums">
               {fontSizeOffset >= 0 ? `+${fontSizeOffset}px` : `${fontSizeOffset}px`}
             </span>
@@ -297,17 +297,17 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         </div>
       </div>
 
-      {/* Compact 5-KPI Strip + Real OCR Status Action */}
-      <div className="grid grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(265px,1.6fr)] gap-2.5 items-stretch">
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center">
+      {/* Compact 5-KPI Strip + Non-Truncating Real OCR Status Action */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 items-stretch">
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
-            <span>Czystość tła</span>
-            <HelpTip text="Ghosting oznacza stopień przebijania oryginalnych liter przez łatkę tłumaczenia. 0% to idealne zakrycie." size={11} />
+            <span>{t('benchmarks.inspectorBgCleanKpi', { defaultValue: 'Background' })}</span>
+            <HelpTip text="Ghosting measures how much original text bleeds through the translation patch. 0% is clean coverage." size={11} />
           </div>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-col leading-tight">
             <span
               data-testid="metric-ghosting-pct"
-              className={`text-[17px] font-mono font-bold tabular-nums ${
+              className={`text-[16px] font-mono font-bold tabular-nums ${
                 inspectorEvaluation.avgGhostingBleedPct <= 3
                   ? 'text-emerald-400'
                   : inspectorEvaluation.avgGhostingBleedPct <= 9
@@ -317,45 +317,47 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             >
               {inspectorEvaluation.avgGhostingBleedPct}%
             </span>
-            <span className="text-[10.5px] text-[var(--fg-dim)] truncate">
+            <span className="text-[10px] text-[var(--fg-dim)] leading-snug">
               {t(ghostVerdict.labelKey, { defaultValue: ghostVerdict.defaultLabel })}
             </span>
           </div>
         </div>
 
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center">
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
-            <span>Trafność ramek</span>
-            <HelpTip text="IoU określa dokładność pokrycia wykrytej ramki OCR względem wzorca; CER to odsetek błędnych znaków." size={11} />
+            <span>{t('benchmarks.inspectorBboxKpi', { defaultValue: 'Box Accuracy' })}</span>
+            <HelpTip text="IoU measures OCR bounding box overlap vs reference; CER is Character Error Rate." size={11} />
           </div>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
               data-testid="metric-bbox-iou"
               className={`font-mono font-bold tabular-nums ${
-                isTextOnlyScan ? 'text-[13px] text-amber-400' : 'text-[17px] text-sky-400'
+                isTextOnlyScan ? 'text-[12.5px] text-amber-400' : 'text-[16px] text-sky-400'
               }`}
             >
-              {isTextOnlyScan ? 'N/A (brak ramek)' : `${inspectorEvaluation.avgBboxIoUPct}%`}
+              {isTextOnlyScan
+                ? `N/A (${t('benchmarks.noBoxesLabel', { defaultValue: 'No boxes' })})`
+                : `${inspectorEvaluation.avgBboxIoUPct}%`}
             </span>
-            <span className="text-[10.5px] text-[var(--fg-dim)] font-mono tabular-nums">
+            <span className="text-[10px] text-[var(--fg-dim)] font-mono tabular-nums">
               CER {inspectorEvaluation.avgCerPct}%
             </span>
           </div>
         </div>
 
         <div
-          className={`bg-[var(--panel)] border rounded-xl px-3 py-2 flex flex-col justify-center ${
+          className={`bg-[var(--panel)] border rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0 ${
             isTextOnlyScan ? 'border-amber-500/35' : 'border-[var(--border)]'
           }`}
         >
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
-            <span>Układ tekstu</span>
-            <HelpTip text="Jakość automatycznego dopasowania czcionki i separacji sąsiadujących bloków bez nakładania." size={11} />
+            <span>{t('benchmarks.inspectorLayoutKpi', { defaultValue: 'Text Layout' })}</span>
+            <HelpTip text="Automatic font sizing and non-overlapping block separation quality." size={11} />
           </div>
-          <div className="flex items-baseline justify-between gap-1.5 min-w-0">
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
               data-testid="metric-typography-score"
-              className={`text-[16px] font-mono font-bold tabular-nums whitespace-nowrap shrink-0 ${
+              className={`text-[16px] font-mono font-bold tabular-nums whitespace-nowrap ${
                 isTextOnlyScan ? 'text-amber-400' : 'text-[var(--accent)]'
               }`}
             >
@@ -365,53 +367,53 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               )}
             </span>
             <span
-              className={`text-[10px] font-mono tabular-nums whitespace-nowrap truncate ${
+              className={`text-[10px] font-mono tabular-nums whitespace-nowrap ${
                 isTextOnlyScan ? 'text-amber-400' : 'text-emerald-400'
               }`}
             >
               {isTextOnlyScan
-                ? t('benchmarks.noBoxesLabel', { defaultValue: 'Brak ramek' })
+                ? t('benchmarks.noBoxesLabel', { defaultValue: 'No boxes' })
                 : `Sep ${inspectorEvaluation.separationScore}%`}
             </span>
           </div>
         </div>
 
-        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center">
+        <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <span className="text-[10px] font-bold uppercase text-[var(--fg-dim)]">
-            Ocena wizualna
+            {t('benchmarks.inspectorVisualKpi', { defaultValue: 'Visual Score' })}
           </span>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
               data-testid="metric-overall-visual"
-              className={`text-[17px] font-mono font-bold tabular-nums ${
+              className={`text-[16px] font-mono font-bold tabular-nums ${
                 isTextOnlyScan ? 'text-amber-400' : 'text-emerald-400'
               }`}
             >
-              {inspectorEvaluation.overallVisualScore} pkt
+              {inspectorEvaluation.overallVisualScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
             </span>
-            <span className="text-[10.5px] text-[var(--fg-dim)] font-mono tabular-nums">
+            <span className="text-[10px] text-[var(--fg-dim)] font-mono tabular-nums">
               {inspectorEvaluation.estimatedWarmTotalLatencyMs > 0
                 ? `~${inspectorEvaluation.estimatedWarmTotalLatencyMs} ms`
-                : 'Brak ms'}
+                : '—'}
             </span>
           </div>
         </div>
 
         <div
           data-testid="wcag-contrast-kpi"
-          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-center"
+          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0"
         >
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
-            <span>Czytelność WCAG</span>
+            <span>{t('benchmarks.inspectorWcagKpi', { defaultValue: 'WCAG Contrast' })}</span>
             <HelpTip
-              text="Kontrast luminancji WCAG 2.1 wyrenderowanego tłumaczenia (wraz z obrysem ochronnym) względem próbkowanego tła pod tekstem. Minimum AA: 4.5:1 (tekst zwykły) lub 3.0:1 (duży tekst HUD)."
+              text="WCAG 2.1 luminance contrast ratio of rendered translation against sampled background. Minimum AA: 4.5:1 (normal) or 3.0:1 (large HUD)."
               size={11}
             />
           </div>
-          <div className="flex items-baseline justify-between gap-1.5">
+          <div className="flex items-baseline justify-between gap-1 flex-wrap">
             <span
               data-testid="metric-wcag-ratio"
-              className={`text-[16px] font-mono font-bold tabular-nums ${
+              className={`text-[15.5px] font-mono font-bold tabular-nums ${
                 !wcagSummary || wcagSummary.overallGrade === 'AAA' || wcagSummary.overallGrade === 'AA'
                   ? 'text-emerald-400'
                   : wcagSummary.overallGrade === 'AA Large'
@@ -424,7 +426,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 : '—'}
             </span>
             <span
-              className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold ${
+              className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold whitespace-nowrap ${
                 !wcagSummary || wcagSummary.overallGrade === 'AAA' || wcagSummary.overallGrade === 'AA'
                   ? 'bg-emerald-500/15 text-emerald-400'
                   : wcagSummary.overallGrade === 'AA Large'
@@ -434,13 +436,13 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             >
               {wcagSummary && wcagSummary.totalBlocks > 0
                 ? `${wcagSummary.overallGrade} (${wcagSummary.aaPassCount}/${wcagSummary.totalBlocks})`
-                : 'N/D'}
+                : 'N/A'}
             </span>
           </div>
         </div>
 
         <div
-          className={`col-span-2 lg:col-span-1 rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${
+          className={`rounded-xl px-3 py-2 border flex flex-col justify-between gap-1.5 min-w-0 ${
             isTextOnlyScan
               ? 'bg-amber-500/12 border-amber-500/40'
               : inspectorEvaluation.hasRealOcrSceneData
@@ -450,35 +452,39 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         >
           <div className="flex items-center gap-1.5 min-w-0">
             {isTextOnlyScan ? (
-              <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+              <AlertTriangle size={13} className="text-amber-400 shrink-0" />
             ) : inspectorEvaluation.hasRealOcrSceneData ? (
-              <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+              <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
             ) : (
-              <Clock size={15} className="text-amber-400 shrink-0" />
+              <Clock size={13} className="text-amber-400 shrink-0" />
             )}
-            <span className="text-[11px] font-semibold truncate text-[var(--fg-heading)]">
+            <span className="text-[10.5px] font-semibold text-[var(--fg-heading)] leading-tight">
               {inspectorEvaluation.hasRealOcrSceneData
                 ? inspectorEvaluation.hasRealOcrBoundingBoxes === false
                   ? t('benchmarks.realTextOnlyScanActive', {
-                      defaultValue: 'Realny skan (tylko tekst)',
+                      defaultValue: 'Real scan (text only)',
                     })
                   : t('benchmarks.realScanActive', {
-                      defaultValue: 'Realny skan aktywny',
+                      defaultValue: 'Real scan active',
                     })
                 : t('benchmarks.scenePending', {
-                    defaultValue: 'Scena oczekuje',
+                    defaultValue: 'Scene pending',
                   })}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               disabled={Boolean(testingEngineId) || isBatchRunning}
               onClick={() => onRunSceneOcr(inspectorOcrId, selectedScene.id)}
-              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+              className="px-2 py-0.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <Eye size={12} />
-              <span>{testingEngineId === inspectorOcrId ? 'Skan...' : 'Skanuj'}</span>
+              <Eye size={11} />
+              <span>
+                {testingEngineId === inspectorOcrId
+                  ? t('benchmarks.inspectorScanningBtn', { defaultValue: 'Scanning...' })
+                  : t('benchmarks.inspectorScanBtn', { defaultValue: 'Scan' })}
+              </span>
             </button>
             {missingScenesCount > 0 && (
               <button
@@ -486,12 +492,12 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 data-testid="inspector-fill-missing-scenes-btn"
                 disabled={Boolean(testingEngineId) || isBatchRunning}
                 onClick={() => onFillMissingScenesForOcr(inspectorOcrId)}
-                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap tabular-nums"
+                className="px-2 py-0.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] disabled:opacity-50 border border-[var(--border)] text-[var(--fg-heading)] font-bold text-[10.5px] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap tabular-nums"
               >
                 <span>
                   {t('benchmarks.fillMissingScenesBtn', {
                     count: missingScenesCount,
-                    defaultValue: `Brakujące (${missingScenesCount})`,
+                    defaultValue: `Missing (${missingScenesCount})`,
                   })}
                 </span>
               </button>
@@ -504,7 +510,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-[var(--fg-heading)]">
-              Audyt pikselowy inpaintingu (PSNR / SSIM):
+              {t('benchmarks.pixelAuditTitle', {
+                defaultValue: 'Pixel Inpainting Audit (PSNR / SSIM):',
+              })}
             </span>
             <span
               data-testid="inspector-pixel-audit-count"
@@ -514,12 +522,15 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
               }`}
             >
-              {pixelAuditCount}/12 scen zmierzonych
+              {t('benchmarks.pixelAuditMeasuredCount', {
+                done: pixelAuditCount,
+                defaultValue: `${pixelAuditCount}/12 scenes measured`,
+              })}
             </span>
             {activeOcrProfile?.avgPixelPsnrDb !== null &&
               activeOcrProfile?.avgPixelPsnrDb !== undefined && (
                 <span className="font-mono text-[var(--fg-dim)] tabular-nums">
-                  Śr. PSNR {activeOcrProfile.avgPixelPsnrDb} dB • SSIM {activeOcrProfile.avgPixelSsimPct}%
+                  PSNR {activeOcrProfile.avgPixelPsnrDb} dB • SSIM {activeOcrProfile.avgPixelSsimPct}%
                 </span>
               )}
           </div>
@@ -532,8 +543,12 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             className="px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold text-[10.5px] cursor-pointer transition-colors whitespace-nowrap"
           >
             {isRunningBatchPixelAudit
-              ? 'Liczenie audytu pikselowego...'
-              : 'Przelicz audyt pikselowy (wszystkie sceny)'}
+              ? t('benchmarks.pixelAuditRunningBtn', {
+                  defaultValue: 'Computing pixel audit...',
+                })
+              : t('benchmarks.pixelAuditRunAllBtn', {
+                  defaultValue: 'Run pixel audit (all scenes)',
+                })}
           </button>
         </div>
       )}
@@ -561,10 +576,22 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'final_overlay', label: 'Wynik Nakładki' },
-                  { id: 'ghosting_heatmap', label: 'Mapa Przebijania' },
-                  { id: 'bounds_geometry', label: 'Geometria Ramek' },
-                  { id: 'original_source', label: 'Oryginał' },
+                  {
+                    id: 'final_overlay',
+                    label: t('benchmarks.inspectorLayerOverlay', { defaultValue: 'Overlay Result' }),
+                  },
+                  {
+                    id: 'ghosting_heatmap',
+                    label: t('benchmarks.inspectorLayerGhosting', { defaultValue: 'Ghosting Map' }),
+                  },
+                  {
+                    id: 'bounds_geometry',
+                    label: t('benchmarks.inspectorLayerGeometry', { defaultValue: 'Box Geometry' }),
+                  },
+                  {
+                    id: 'original_source',
+                    label: t('benchmarks.inspectorLayerOriginal', { defaultValue: 'Original' }),
+                  },
                 ] as const
               ).map((m) => (
                 <button
@@ -596,7 +623,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 }`}
               >
                 <Columns2 size={13} />
-                <span>{t('benchmarks.splitCompare', { defaultValue: 'Suwak Przed / Po' })}</span>
+                <span>{t('benchmarks.splitCompare', { defaultValue: 'Before / After Split' })}</span>
               </button>
             )}
           </div>
@@ -612,10 +639,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             splitCompare={splitCompare}
             splitPercent={splitPercent}
             onSplitPercentChange={setSplitPercent}
-            originalBadgeText={t('benchmarks.splitOriginal', { defaultValue: 'Oryginał' })}
-            overlayBadgeText={t('benchmarks.splitOverlay', { defaultValue: 'Nakładka Tłumaczenia' })}
+            originalBadgeText={t('benchmarks.splitOriginal', { defaultValue: 'Original' })}
+            overlayBadgeText={t('benchmarks.splitOverlay', { defaultValue: 'Translated Overlay' })}
             textOnlyCanvasBadge={t('benchmarks.textOnlyCanvasBadge', {
-              defaultValue: 'Symulacja na ramkach GT (brak ramek OCR)',
+              defaultValue: 'Simulated on GT boxes (no OCR boxes)',
             })}
           />
 
@@ -632,7 +659,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               {pixelInpaintQuality && (
                 <>
                   <span data-testid="pixel-inpaint-telemetry" className="text-[var(--fg)]">
-                    PSNR {pixelInpaintQuality.psnrDb} dB • SSIM {pixelInpaintQuality.ssimPct}% • Czystość {pixelInpaintQuality.cleanScore100}/100
+                    PSNR {pixelInpaintQuality.psnrDb} dB • SSIM {pixelInpaintQuality.ssimPct}% • {pixelInpaintQuality.cleanScore100}/100
                   </span>
                   <span
                     data-testid="pixel-reference-mode-badge"
@@ -641,22 +668,17 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
                         : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                     }`}
-                    title={
-                      pixelInpaintQuality.referenceMode === 'true_clean_bg'
-                        ? 'Prawdziwy pikselowy audyt względem klatki bez HUD (I_clean)'
-                        : 'Estymacja obwodu z ramki 2px wokół bloku (brak czystej klatki HUD OFF)'
-                    }
                   >
                     {pixelInpaintQuality.referenceMode === 'true_clean_bg'
                       ? 'HUD ON/OFF GT'
-                      : 'Estymacja obwodu'}
+                      : 'Perimeter Ref'}
                   </span>
                 </>
               )}
               {inspectorEvaluation.readingOrderAccuracyPct !== null &&
                 inspectorEvaluation.readingOrderAccuracyPct !== undefined && (
                   <span data-testid="reading-order-badge" className="text-sky-400 font-semibold">
-                    Czytanie: {inspectorEvaluation.readingOrderAccuracyPct}%
+                    Order: {inspectorEvaluation.readingOrderAccuracyPct}%
                   </span>
                 )}
             </div>
@@ -669,11 +691,14 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <div className="flex items-center gap-1.5">
               <Sliders size={15} className="text-[var(--accent)]" />
               <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                Bloki Tekstu ({inspectorEvaluation.blocks.length})
+                {t('benchmarks.inspectorTextBlocksTitle', {
+                  count: inspectorEvaluation.blocks.length,
+                  defaultValue: `Text Blocks (${inspectorEvaluation.blocks.length})`,
+                })}
               </h3>
             </div>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Kliknij na obrazie
+              {t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click on image' })}
             </span>
           </div>
 
@@ -736,7 +761,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <div className="bg-[var(--control-bg)]/55 border border-[var(--accent)]/60 rounded-xl p-3 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-mono font-bold text-[var(--accent)] tabular-nums">
-                  Czcionka {activeBlockEval.solvedLayout.fontSizePx}px (skala {activeBlockEval.solvedLayout.fontStretchPct}%)
+                  {t('benchmarks.inspectorFontLabel', { defaultValue: 'Font' })}{' '}
+                  {activeBlockEval.solvedLayout.fontSizePx}px ({activeBlockEval.solvedLayout.fontStretchPct}%)
                 </span>
                 <span
                   className={`font-mono font-bold tabular-nums ${
@@ -751,14 +777,14 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 <div className="text-[var(--fg-dim)]">
                   <span className="text-[10px] uppercase font-bold block">OCR:</span>
                   <span className="select-text text-[var(--fg)]">
-                    &ldquo;{activeBlockEval.recognizedText || '(brak)'}&rdquo;
+                    &ldquo;{activeBlockEval.recognizedText || '—'}&rdquo;
                   </span>
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-0.5 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] uppercase font-bold text-[var(--fg-dim)]">
-                        Tłumaczenie:
+                        {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}:
                       </span>
                       <span
                         data-testid="block-translation-provenance-badge"
@@ -784,7 +810,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                         className="px-2 py-0.5 rounded bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white disabled:opacity-50 border border-[var(--border)] text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <Languages size={11} />
-                        <span>Przetłumacz bloki sceny</span>
+                        <span>
+                          {t('benchmarks.inspectorTranslateBlocksBtn', {
+                            defaultValue: 'Translate scene blocks',
+                          })}
+                        </span>
                       </button>
                     )}
                   </div>

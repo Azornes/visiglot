@@ -127,23 +127,6 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
   });
   const [diffOnlyNotable, setDiffOnlyNotable] = useState<boolean>(false);
 
-  // Sync props when reopened for a different engine or mode
-  React.useEffect(() => {
-    if (!isOpen) return;
-    setMode(initialMode);
-    setSelectedAId(engineId);
-    if (diffEngineBId && diffEngineBId !== engineId) {
-      setSelectedBId(diffEngineBId);
-    } else {
-      const pool =
-        engineType === 'ocr'
-          ? OCR_ENGINE_BENCHMARKS.filter((o) => o.tested && o.role !== 'layout_detector')
-          : TRANSLATOR_ENGINE_BENCHMARKS.filter((t) => t.tested && t.role !== 'dictionary');
-      const other = pool.find((e) => e.id !== engineId);
-      if (other) setSelectedBId(other.id);
-    }
-  }, [isOpen, initialMode, engineType, engineId, diffEngineBId]);
-
   const testedCandidates = useMemo(
     () =>
       engineType === 'ocr'

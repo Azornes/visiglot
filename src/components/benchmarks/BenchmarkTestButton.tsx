@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Loader2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -43,21 +43,14 @@ export const BenchmarkTestButton: React.FC<BenchmarkTestButtonProps> = ({
   const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
 
+  const isCurrentTesting = testingEngineId === engineId;
   const visualState = resolveBenchmarkButtonState(
     engineId,
     testingEngineId,
     isStopping,
     isBatchRunning,
-    isHovered
+    isCurrentTesting && isHovered
   );
-  const isCurrentTesting = testingEngineId === engineId;
-
-  // Reset hover state whenever the active engine changes or stops
-  useEffect(() => {
-    if (!isCurrentTesting) {
-      setIsHovered(false);
-    }
-  }, [isCurrentTesting]);
 
   const sizeClasses =
     size === 'sm'

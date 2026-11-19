@@ -72,12 +72,15 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const onPixelQualityComputedRef = useRef(onPixelQualityComputed);
-  onPixelQualityComputedRef.current = onPixelQualityComputed;
   const onWcagContrastComputedRef = useRef(onWcagContrastComputed);
-  onWcagContrastComputedRef.current = onWcagContrastComputed;
   const [loadedAssetRev, setLoadedAssetRev] = useState(0);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const clampedSplit = clampSplitPercent(splitPercent);
+
+  useEffect(() => {
+    onPixelQualityComputedRef.current = onPixelQualityComputed;
+    onWcagContrastComputedRef.current = onWcagContrastComputed;
+  }, [onPixelQualityComputed, onWcagContrastComputed]);
 
   useEffect(() => {
     const urlsToLoad = [scene.assetUrl, scene.cleanAssetUrl].filter(
@@ -86,19 +89,19 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     if (urlsToLoad.length === 0 || typeof Image === 'undefined') {
       return;
     }
-    let cancelled = false;
+    const token = { aborted: false };
     for (const url of urlsToLoad) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        if (cancelled) return;
+        if (token.aborted) return;
         imageCacheRef.current[url] = img;
         setLoadedAssetRev((r) => r + 1);
       };
       img.src = url;
     }
     return () => {
-      cancelled = true;
+      token.aborted = true;
     };
   }, [scene.assetUrl, scene.cleanAssetUrl]);
 
