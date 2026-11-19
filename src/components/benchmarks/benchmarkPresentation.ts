@@ -97,34 +97,34 @@ export function formatSpeedVerdict(latencyMs: number | null | undefined): SpeedV
     return {
       tier: 'unknown',
       labelKey: 'benchmarks.verdict.speedUnknown',
-      defaultLabel: 'Brak pomiaru',
+      defaultLabel: 'Not measured',
     };
   }
   if (latencyMs < 160) {
     return {
       tier: 'instant',
       labelKey: 'benchmarks.verdict.speedInstant',
-      defaultLabel: 'Błyskawiczny',
+      defaultLabel: 'Instant',
     };
   }
   if (latencyMs < 450) {
     return {
       tier: 'fast',
       labelKey: 'benchmarks.verdict.speedFast',
-      defaultLabel: 'Szybki',
+      defaultLabel: 'Fast',
     };
   }
   if (latencyMs < 1200) {
     return {
       tier: 'medium',
       labelKey: 'benchmarks.verdict.speedMedium',
-      defaultLabel: 'Umiarkowany',
+      defaultLabel: 'Moderate',
     };
   }
   return {
     tier: 'slow',
     labelKey: 'benchmarks.verdict.speedSlow',
-    defaultLabel: 'Wolny',
+    defaultLabel: 'Slow',
   };
 }
 
@@ -133,27 +133,27 @@ export function formatAccuracyVerdict(score: number): AccuracyVerdict {
     return {
       tier: 'high',
       labelKey: 'benchmarks.verdict.accuracyHigh',
-      defaultLabel: 'Świetny',
+      defaultLabel: 'Excellent',
     };
   }
   if (score >= 75) {
     return {
       tier: 'good',
       labelKey: 'benchmarks.verdict.accuracyGood',
-      defaultLabel: 'Dobry',
+      defaultLabel: 'Good',
     };
   }
   if (score >= 55) {
     return {
       tier: 'fair',
       labelKey: 'benchmarks.verdict.accuracyFair',
-      defaultLabel: 'Średni',
+      defaultLabel: 'Fair',
     };
   }
   return {
     tier: 'low',
     labelKey: 'benchmarks.verdict.accuracyLow',
-    defaultLabel: 'Niski',
+    defaultLabel: 'Low',
   };
 }
 
@@ -162,20 +162,20 @@ export function formatGhostingVerdict(ghostingBleedPct: number): GhostingVerdict
     return {
       tier: 'clean',
       labelKey: 'benchmarks.verdict.ghostingClean',
-      defaultLabel: 'Brak przebijania',
+      defaultLabel: 'No bleed-through',
     };
   }
   if (ghostingBleedPct <= 7) {
     return {
       tier: 'slight',
       labelKey: 'benchmarks.verdict.ghostingSlight',
-      defaultLabel: 'Lekki ślad tła',
+      defaultLabel: 'Slight background trace',
     };
   }
   return {
     tier: 'bleed',
     labelKey: 'benchmarks.verdict.ghostingBleed',
-    defaultLabel: 'Przebija oryginał',
+    defaultLabel: 'Original bleeds through',
   };
 }
 

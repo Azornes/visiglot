@@ -41,7 +41,7 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Wybierz proces gry (Text Hooker)"
+      title={t('textHooker.title', { defaultValue: 'Select Game Process (Text Hooker)' })}
       icon={<Gamepad2 size={16} color="var(--accent)" />}
       maxWidth="540px"
       maxHeight="82vh"
@@ -53,7 +53,7 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
             onClick={onClose}
             className="btn-secondary text-xs px-3 py-1 cursor-pointer"
           >
-            Zamknij
+            {t('common.close', { defaultValue: 'Close' })}
           </button>
         </div>
       }
@@ -66,7 +66,9 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtruj procesy (np. visual_novel, yuzu, unity)..."
+            placeholder={t('textHooker.filterPlaceholder', {
+              defaultValue: 'Filter processes (e.g. visual_novel, yuzu, unity)...',
+            })}
             className="w-full pl-8 pr-2.5 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
           />
         </div>
@@ -78,7 +80,7 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
           title={t('tooltips.refreshProcesses')}
         >
           <RefreshCw size={12} className={isFetchingProcesses ? 'animate-spin' : ''} />
-          <span>Odśwież</span>
+          <span>{t('common.refresh', { defaultValue: 'Refresh' })}</span>
         </button>
       </div>
 
@@ -86,7 +88,9 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
       <div className="px-3 py-2 bg-[var(--accent)]/10 border-b border-[var(--accent)]/20 text-[11px] text-[var(--fg-dim)] flex items-center gap-2">
         <Terminal size={13} color="var(--accent)" className="shrink-0" />
         <span>
-          Obsługa <strong>Named Pipe</strong>: Działa natywnie z <code>\\.\pipe\ocr_translator_hook</code> oraz <code>\\.\pipe\textractor</code> (Textractor / Luna / Injector DLL).
+          {t('textHooker.namedPipePrefix', { defaultValue: 'Named Pipe support: works natively with' })}{' '}
+          <code>\\.\pipe\ocr_translator_hook</code> {t('common.and', { defaultValue: 'and' })}{' '}
+          <code>\\.\pipe\textractor</code> (Textractor / Luna / Injector DLL).
         </span>
       </div>
 
@@ -95,11 +99,13 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
         {isFetchingProcesses ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-[var(--fg-dim)]">
             <RefreshCw size={20} className="animate-spin text-[var(--accent)]" />
-            <span>Skanowanie aktywnych okien i procesów...</span>
+            <span>{t('textHooker.scanning', { defaultValue: 'Scanning active windows and processes...' })}</span>
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-10 text-center text-xs text-[var(--fg-dim)]">
-            Nie znaleziono procesów odpowiadających filtrowi. Upewnij się, że gra jest uruchomiona i widoczna w pasku zadań.
+            {t('textHooker.empty', {
+              defaultValue: 'No processes matching the filter. Make sure the game is running and visible in the taskbar.',
+            })}
           </div>
         ) : (
           filtered.map((proc) => {
@@ -134,7 +140,12 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
                         title={t('tooltips.antiCheatWarning', { name: proc.anticheat_name || 'Anti-Cheat' })}
                       >
                         <AlertTriangle size={10} />
-                        <span>{proc.anticheat_name || 'Anti-Cheat'} (Zalecany OCR)</span>
+                        <span>
+                          {t('textHooker.antiCheatBadge', {
+                            name: proc.anticheat_name || 'Anti-Cheat',
+                            defaultValue: '{{name}} (OCR Recommended)',
+                          })}
+                        </span>
                       </span>
                     )}
                   </div>
@@ -152,7 +163,11 @@ export const TextHookerModal: React.FC<TextHookerModalProps> = ({
                       : 'btn-primary'
                   }`}
                 >
-                  {isCurrent ? 'Podłączono' : proc.is_anticheat_protected ? 'Ostrzeżenie' : 'Podłącz'}
+                  {isCurrent
+                    ? t('textHooker.attached', { defaultValue: 'Attached' })
+                    : proc.is_anticheat_protected
+                    ? t('textHooker.warning', { defaultValue: 'Warning' })
+                    : t('textHooker.attach', { defaultValue: 'Attach' })}
                 </button>
               </div>
             );

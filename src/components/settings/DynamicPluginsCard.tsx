@@ -1,7 +1,7 @@
 import React from 'react';
 import { Puzzle, RefreshCw } from 'lucide-react';
 import type { DynamicExtensionInfo } from '../../types';
-import { pluralizePolish } from '../../i18n';
+import { useTranslation } from '../../i18n';
 import { CollapsibleCard } from '../../shared-ui';
 
 export interface DynamicPluginsCardProps {
@@ -28,14 +28,21 @@ export const DynamicPluginsCard: React.FC<DynamicPluginsCardProps> = ({
   onReload,
   isReloading,
   reloadMsg,
-  reloadButtonLabel = 'Przeładuj wtyczki',
+  reloadButtonLabel,
   emptyMessage,
   isSelected = (plugin) => plugin.enabled,
   renderAction,
 }) => {
+  const { t } = useTranslation();
+  const resolvedReloadLabel =
+    reloadButtonLabel ?? t('plugin.reloadPluginsBtn', { defaultValue: 'Reload plugins' });
+
   const badge = (
     <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-      {plugins.length} {pluralizePolish(plugins.length, 'wtyczka', 'wtyczki', 'wtyczek')}
+      {plugins.length}{' '}
+      {plugins.length === 1
+        ? t('plugin.singlePlugin', { defaultValue: 'plugin' })
+        : t('plugin.manyPlugins', { defaultValue: 'plugins' })}
     </span>
   );
 
@@ -49,10 +56,14 @@ export const DynamicPluginsCard: React.FC<DynamicPluginsCardProps> = ({
         onClick={onReload}
         disabled={isReloading}
         className="btn btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
-        title="Przeładuj wtyczki z dysku bez rekompilacji"
+        title={t('plugin.reloadFromDiskTooltip', { defaultValue: 'Reload plugins from disk without recompiling' })}
       >
         <RefreshCw size={13} className={isReloading ? 'animate-spin' : ''} />
-        <span>{isReloading ? 'Przeładowywanie...' : reloadButtonLabel}</span>
+        <span>
+          {isReloading
+            ? t('plugin.reloadingLabel', { defaultValue: 'Reloading...' })
+            : resolvedReloadLabel}
+        </span>
       </button>
     </>
   );
@@ -87,12 +98,17 @@ export const DynamicPluginsCard: React.FC<DynamicPluginsCardProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-[var(--fg-dim)] line-clamp-2 mb-2">
-                  {plugin.description || 'Brak opisu wtyczki'}
+                  {plugin.description || t('plugin.noDescriptionFallback', { defaultValue: 'No plugin description' })}
                 </p>
               </div>
 
               <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                <span>Autor: {plugin.author || 'Nieznany'}</span>
+                <span>
+                  {t('plugin.authorPrefix', {
+                    author: plugin.author || t('common.unknown', { defaultValue: 'Unknown' }),
+                    defaultValue: `Author: ${plugin.author || 'Unknown'}`,
+                  })}
+                </span>
                 {renderAction(plugin)}
               </div>
             </div>

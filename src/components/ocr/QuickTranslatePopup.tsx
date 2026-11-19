@@ -13,6 +13,7 @@ import {
   normalizeLanguageCode,
   SUPPORTED_APP_LANGUAGES,
 } from '../../utils/languages';
+import { useTranslation } from '../../i18n';
 
 interface QuickTranslatePopupProps {
   settings: AppSettings;
@@ -23,6 +24,7 @@ interface QuickTranslatePayload {
 }
 
 export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settings }) => {
+  const { t } = useTranslation();
   const [sourceText, setSourceText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [activeProvider, setActiveProvider] = useState(settings.translation.active_provider || 'GoogleFree');
@@ -146,7 +148,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             <AppLogo size={18} />
           </div>
           <span className="font-semibold text-xs text-[var(--fg-heading)] tracking-tight truncate">
-            Szybkie Tłumaczenie
+            {t('quickPopup.title', { defaultValue: 'Quick Translate' })}
           </span>
           <div
             className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg-dim)] flex items-center gap-1.5 shadow-xs shrink-0"
@@ -169,15 +171,15 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               if (sourceText) translate(sourceText, prov);
             }}
             className="text-[11px] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] border border-[var(--border)] hover:border-[var(--border-strong)] focus:border-[var(--accent)] rounded-md px-2 py-0.5 outline-none cursor-pointer transition-colors"
-            title="Dostawca tłumaczenia"
+            title={t('quickPopup.providerTitle', { defaultValue: 'Translation provider' })}
           >
-            <optgroup label="Wbudowane">
+            <optgroup label={t('quickPopup.builtInGroup', { defaultValue: 'Built-in' })}>
               <option value="GoogleFree">Google Free</option>
               <option value="DeepL">DeepL</option>
               <option value="OpenAI">OpenAI (LLM)</option>
             </optgroup>
             {dynamicTranslators.length > 0 && (
-              <optgroup label="Wtyczki dynamiczne">
+              <optgroup label={t('quickPopup.dynamicPluginsGroup', { defaultValue: 'Dynamic plugins' })}>
                 {dynamicTranslators
                   .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
                   .map((d) => (
@@ -193,7 +195,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             type="button"
             onClick={close}
             className="p-1 rounded-md text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
-            title="Zamknij (Esc)"
+            title={t('quickPopup.closeEsc', { defaultValue: 'Close (Esc)' })}
           >
             <X size={14} />
           </button>
@@ -206,10 +208,10 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
           <div className="flex items-center justify-between text-[10px] text-[var(--fg-dim)]">
             <div className="flex items-center gap-1.5 font-medium">
               <span className="uppercase tracking-wider font-semibold text-[9px] text-[var(--fg-dim)] opacity-80">
-                Oryginał
+                {t('quickPopup.originalLabel', { defaultValue: 'Original' })}
               </span>
               <span className="font-mono text-[9px] opacity-60">
-                ({sourceText.length} zn.)
+                ({t('quickPopup.charCount', { count: sourceText.length, defaultValue: '{{count}} chars' })})
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -218,13 +220,13 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
                 size={11}
                 disabled={!sourceText.trim()}
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
-                title="Kopiuj tekst źródłowy"
+                title={t('quickPopup.copySource', { defaultValue: 'Copy source text' })}
               />
               <button
                 type="button"
                 onClick={() => speakText(sourceText, settings.translation.source_language, settings.tts)}
                 className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer"
-                title="Odsłuchaj oryginał (TTS)"
+                title={t('quickPopup.listenOriginal', { defaultValue: 'Listen to original (TTS)' })}
               >
                 <Volume2 size={11} />
               </button>
@@ -240,7 +242,12 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       ) : (
         <div className="mb-2 bg-[var(--bg-card)]/50 border border-dashed border-[var(--border)] rounded-lg py-2.5 px-3 text-[11px] text-[var(--fg-dim)] flex items-center justify-center gap-2 select-none shrink-0">
           <Sparkles size={13} className="text-[var(--accent)] shrink-0" />
-          <span>Oczekiwanie na zaznaczony tekst ({settings.ui?.selection_hotkey || 'Control+Alt+T'})...</span>
+          <span>
+            {t('quickPopup.waitingSelection', {
+              hotkey: settings.ui?.selection_hotkey || 'Control+Alt+T',
+              defaultValue: 'Waiting for selected text ({{hotkey}})...',
+            })}
+          </span>
         </div>
       )}
 
@@ -249,17 +256,17 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
         <div className="flex items-center justify-between text-[10px] text-[var(--fg-dim)] pb-1 mb-1 border-b border-[var(--border)]/50 shrink-0">
           <div className="flex items-center gap-1.5 font-medium">
             <span className="uppercase tracking-wider font-semibold text-[9px] text-[var(--accent)]">
-              Tłumaczenie
+              {t('quickPopup.translationLabel', { defaultValue: 'Translation' })}
             </span>
             {translatedText && (
               <span className="font-mono text-[9px] opacity-60">
-                ({translatedText.length} zn.)
+                ({t('quickPopup.charCount', { count: translatedText.length, defaultValue: '{{count}} chars' })})
               </span>
             )}
           </div>
           {isLoading && (
             <span className="text-[10px] text-[var(--accent)] font-medium animate-pulse flex items-center gap-1">
-              <Sparkles size={10} /> Przetwarzanie...
+              <Sparkles size={10} /> {t('quickPopup.processing', { defaultValue: 'Processing...' })}
             </span>
           )}
         </div>
@@ -268,7 +275,9 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
           {isLoading ? (
             <div className="flex flex-col items-center justify-center h-full text-xs text-[var(--accent)] gap-2 py-4">
               <Sparkles size={16} className="animate-pulse" />
-              <span className="text-[11.5px] text-[var(--fg-dim)]">Tłumaczenie tekstu...</span>
+              <span className="text-[11.5px] text-[var(--fg-dim)]">
+                {t('quickPopup.translatingText', { defaultValue: 'Translating text...' })}
+              </span>
             </div>
           ) : error ? (
             <div className="text-xs text-rose-300 p-2 bg-rose-500/10 border border-rose-500/20 rounded-md">
@@ -278,7 +287,9 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             <p className="text-[13px] leading-relaxed text-[var(--fg-heading)] whitespace-pre-wrap select-text font-normal break-words selection:bg-[var(--accent)]/30">
               {translatedText || (
                 <span className="text-[var(--fg-dim)] italic text-xs">
-                  {sourceText ? 'Brak wyniku tłumaczenia' : 'Wynik pojawi się tutaj'}
+                  {sourceText
+                    ? t('quickPopup.noResult', { defaultValue: 'No translation result' })
+                    : t('quickPopup.resultPlaceholder', { defaultValue: 'Result will appear here' })}
                 </span>
               )}
             </p>
@@ -292,7 +303,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
           <kbd className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shadow-xs">
             Esc
           </kbd>
-          <span>aby zamknąć</span>
+          <span>{t('quickPopup.toClose', { defaultValue: 'to close' })}</span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -302,7 +313,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               onClick={() => translate(sourceText, activeProvider)}
               disabled={isLoading}
               className="p-1.5 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-40 transition-colors cursor-pointer"
-              title="Przetłumacz ponownie"
+              title={t('quickPopup.retranslate', { defaultValue: 'Retranslate' })}
             >
               <RotateCw size={12} className={isLoading ? 'animate-spin text-[var(--accent)]' : ''} />
             </button>
@@ -313,7 +324,7 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             onClick={() => speakText(translatedText, settings.translation.target_language, settings.tts)}
             disabled={!translatedText.trim() || isLoading}
             className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
-            title="Odsłuchaj tłumaczenie (TTS)"
+            title={t('quickPopup.listenTranslation', { defaultValue: 'Listen to translation (TTS)' })}
           >
             <Volume2 size={12} className="text-[var(--fg-dim)]" />
             <span>TTS</span>
@@ -324,18 +335,18 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             onClick={replaceInTargetWindow}
             disabled={!translatedText.trim() || isLoading}
             className="flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] hover:text-[var(--accent)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
-            title="Zastąp zaznaczony tekst w oknie docelowym"
+            title={t('quickPopup.replaceInTargetTitle', { defaultValue: 'Replace selected text in target window' })}
           >
             <ArrowRightLeft size={12} className="text-[var(--accent)]" />
-            <span>Zastąp</span>
+            <span>{t('quickPopup.replace', { defaultValue: 'Replace' })}</span>
           </button>
 
           <CopyButton
             text={translatedText}
             size={12}
             disabled={!translatedText.trim()}
-            label="Kopiuj"
-            copiedLabel="Skopiowano"
+            label={t('common.copy', { defaultValue: 'Copy' })}
+            copiedLabel={t('common.copied', { defaultValue: 'Copied' })}
             className="flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-md font-semibold shadow-sm transition-all cursor-pointer bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white disabled:opacity-40 active:scale-95"
           />
         </div>

@@ -40,10 +40,11 @@ import type {
 } from '../../types';
 import { api } from '../../api/tauri';
 import { useModelDownloader } from '../../hooks/useModelDownloader';
-import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
+import { useOcrVoiceCapture } from './useOcrVoiceCapture';
 import { soundEffects } from '../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { applyGlossaryPostProcess } from '../../utils/glossary';
 import { getOcrDisplayName, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import {
   getOcrModelConfig,
@@ -255,19 +256,19 @@ export const OcrView = ({
     download: api.downloadModel,
     subscribeProgress: api.onModelDownloadProgress,
     onCheckStatusError: (engine, modelId, err) => {
-      logger.debug('OcrView', `Nie udało się sprawdzić statusu modelu ${engine}:${modelId}: ${err}`);
+      logger.debug('OcrView', `Failed to check model status ${engine}:${modelId}: ${err}`);
     },
     onSubscribeError: (err) => {
-      logger.debug('OcrView', `Nie udało się podłączyć nasłuchiwacza postępu modeli: ${err}`);
+      logger.debug('OcrView', `Failed to attach model progress listener: ${err}`);
     },
     onDownloadStart: (engine, modelId) => {
-      logger.info('OcrView', `Rozpoczęto pobieranie modelu OCR ${engine}:${modelId}...`);
+      logger.info('OcrView', `Started downloading OCR model ${engine}:${modelId}...`);
     },
     onDownloadSuccess: () => {
       soundEffects.playSuccessChime();
     },
     onDownloadError: (engine, modelId, err) => {
-      logger.error('OcrView', `Błąd pobierania modelu ${engine}:${modelId}: ${err}`);
+      logger.error('OcrView', `Model download error ${engine}:${modelId}: ${err}`);
       soundEffects.playErrorTone();
     },
   });
@@ -338,8 +339,8 @@ export const OcrView = ({
           >
             <span className="truncate">
               {isMulti
-                ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: `Wariant modelu (${cfg.engineTitle})` })
-                : t('ocr.modelVariant', { defaultValue: 'Wariant modelu' })}:
+                ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: 'Model variant ({{engine}})' })
+                : t('ocr.modelVariant', { defaultValue: 'Model variant' })}:
             </span>
           </label>
 
@@ -348,38 +349,38 @@ export const OcrView = ({
             {isCurrentInPlaceSupported && (
               <span
                 className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium leading-none mr-1"
-                title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Silnik wspiera nakładanie tekstu bezpośrednio na obraz (In-Place)' })}
+                title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Engine supports rendering translated text directly on the image (In-Place)' })}
               >
                 <Gamepad2 size={11} />
-                <span>Wspiera In-Place</span>
+                <span>{t('ocr.supportsInPlace', { defaultValue: 'Supports In-Place' })}</span>
               </span>
             )}
             {isDownloading ? (
               <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] font-medium leading-none animate-pulse">
                 <RefreshCw size={10} className="animate-spin" />
-                <span>{progress ? `${progress.percent}%` : t('common.downloading', { defaultValue: 'Pobieranie...' })}</span>
+                <span>{progress ? `${progress.percent}%` : t('common.downloading', { defaultValue: 'Downloading...' })}</span>
               </span>
             ) : status ? (
               status.installed ? (
                 <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-400 font-medium leading-none">
                   <Check size={11} />
-                  <span>{t('ocr.modelReady', { defaultValue: 'Gotowy' })}</span>
+                  <span>{t('ocr.modelReady', { defaultValue: 'Ready' })}</span>
                 </span>
               ) : (
                 <div className="flex items-center gap-1 leading-none">
                   <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-400 font-medium leading-none">
                     <AlertCircle size={10} />
-                    <span>{t('ocr.needsDownload', { defaultValue: 'Wymaga pobrania' })}</span>
+                    <span>{t('ocr.needsDownload', { defaultValue: 'Download required' })}</span>
                   </span>
                   {cfg.canDownload && (
                     <button
                       type="button"
                       onClick={() => handleDownloadModel(cfg.engineId, cfg.modelId)}
                       className="px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs flex items-center gap-0.5 transition-all cursor-pointer leading-none"
-                      title={t('ocr.downloadModelTooltip', { defaultValue: 'Pobierz wagi wybranego modelu' })}
+                      title={t('ocr.downloadModelTooltip', { defaultValue: 'Download weights for selected model' })}
                     >
                       <Download size={10} />
-                      <span>{t('ocr.downloadModel', { defaultValue: 'Pobierz' })}</span>
+                      <span>{t('ocr.downloadModel', { defaultValue: 'Download' })}</span>
                     </button>
                   )}
                 </div>
@@ -403,7 +404,7 @@ export const OcrView = ({
                 badgeType: 'neural',
               }))}
               hideSearch={cfg.options.length <= 4}
-              placeholder={t('ocr.selectModel', { defaultValue: 'Wybierz model OCR...' })}
+              placeholder={t('ocr.selectModel', { defaultValue: 'Select OCR model...' })}
               className="w-full"
               buttonClassName="!h-[36px] !py-1 text-xs"
             />
@@ -420,7 +421,7 @@ export const OcrView = ({
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
-                title={t('ocr.hardwareCpuTooltip', { defaultValue: 'CPU (Wielowątkowy, bezpieczny dla gier — 0% obciążenia karty graficznej)' })}
+                title={t('ocr.hardwareCpuTooltip', { defaultValue: 'CPU (Multi-threaded, safe for games — 0% GPU load)' })}
               >
                 CPU
               </button>
@@ -432,7 +433,7 @@ export const OcrView = ({
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
-                title={t('ocr.hardwareGpuTooltip', { defaultValue: 'GPU (DirectML — Akceleracja DirectX 12)' })}
+                title={t('ocr.hardwareGpuTooltip', { defaultValue: 'GPU (DirectML — DirectX 12 acceleration)' })}
               >
                 GPU
               </button>
@@ -876,7 +877,7 @@ export const OcrView = ({
             await api.showGameHud(trans);
           }
         } catch (err) {
-          console.error('Błąd automatycznego tłumaczenia tekstu z gry:', err);
+          console.error('Failed to auto-translate game hook text:', err);
         }
       }
     }).then((unsub) => {
@@ -926,310 +927,19 @@ export const OcrView = ({
     }
   };
 
-  // Voice recording state
-  const [isRecording, setIsRecording] = useState(false);
-  const isRecordingRef = useRef(isRecording);
-  useEffect(() => {
-    isRecordingRef.current = isRecording;
-  }, [isRecording]);
-
-  const [audioVolume, setAudioVolume] = useState(0);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const isDictationHotKeyTriggered = useRef(false);
-  const recorderRef = useRef<AudioRecorder | null>(null);
-  const webSpeechStopRef = useRef<(() => void) | null>(null);
-  const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
-  const recordingTimerRef = useRef<number | null>(null);
-
-  const getWebSpeechErrorMessage = (err: string): string => {
-    if (err === 'network') {
-      return t('ocr.voiceErrNetwork');
-    }
-    if (err === 'not-allowed' || err === 'permission-denied') {
-      return t('ocr.voiceErrNotAllowed');
-    }
-    if (err === 'no-speech') {
-      return t('ocr.voiceErrNoSpeech');
-    }
-    if (err === 'audio-capture') {
-      return t('ocr.voiceErrAudioCapture');
-    }
-    if (err === 'language-not-supported') {
-      return t('ocr.voiceErrLangUnsupported');
-    }
-    return t('ocr.voiceErrGeneric', { error: err });
-  };
-
-  useEffect(() => {
-    return () => {
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-      }
-      if (recorderRef.current) {
-        recorderRef.current.cancel();
-      }
-      if (webSpeechStopRef.current) {
-        webSpeechStopRef.current();
-      }
-      if (chromeSpeechUnlistenRef.current) {
-        chromeSpeechUnlistenRef.current();
-        api.stopChromeSpeech().catch(() => {});
-      }
-    };
-  }, []);
-
-  const startVoiceRecording = async (isDictationMode: boolean = false) => {
-    isDictationHotKeyTriggered.current = isDictationMode;
-    setIsRecording(true);
-    setRecordingSeconds(0);
-    soundEffects.playRecordStart();
-
-    const initialStatus = isDictationMode
-      ? t('ocr.voiceStatusDictatingStart')
-      : t('ocr.voiceStatusListeningStart');
-    setStatusMessage(initialStatus);
-
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-    }
-    recordingTimerRef.current = window.setInterval(() => {
-      setRecordingSeconds((prev) => {
-        const next = prev + 1;
-        setStatusMessage(
-          isDictationMode
-            ? t('ocr.voiceStatusDictatingActiveWindow', { seconds: next })
-            : t('ocr.voiceStatusMicDictating', { seconds: next })
-        );
-        return next;
-      });
-    }, 1000);
-
-    const provider = settings.speech?.active_provider || 'ChromeWebSpeech';
-
-    if (provider === 'ChromeWebSpeech') {
-      const lang = settings.speech?.language || settings.translation.source_language || 'pl-PL';
-      setStatusMessage(t('ocr.voiceStatusStartingChrome'));
-
-      try {
-        const unlisten = await listen<{ type: string; text?: string; error?: string }>(
-          'chrome-speech-event',
-          async (event) => {
-            const payload = event.payload;
-            if (payload.type === 'started') {
-              setStatusMessage(t('ocr.voiceStatusChromeListening'));
-            } else if (payload.type === 'interim' && payload.text) {
-              setStatusMessage(t('ocr.voiceStatusChromeLive', { text: payload.text }));
-            } else if (payload.type === 'final' && payload.text) {
-              soundEffects.playSuccessChime();
-              setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
-              if (settings.speech?.auto_translate) {
-                await runTranslation(payload.text!);
-              }
-              if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
-                api.pasteTextToActiveWindow(payload.text!).catch(console.warn);
-              }
-            } else if (payload.type === 'error') {
-              soundEffects.playErrorTone();
-              setStatusMessage(
-                t('ocr.voiceStatusChromeError', { error: payload.error || t('common.error') })
-              );
-              stopVoiceRecording();
-            }
-          }
-        );
-        chromeSpeechUnlistenRef.current = unlisten;
-        await api.startChromeSpeech(lang);
-      } catch (err: unknown) {
-        setIsRecording(false);
-        setAudioVolume(0);
-        soundEffects.playErrorTone();
-        if (recordingTimerRef.current) {
-          clearInterval(recordingTimerRef.current);
-        }
-        setStatusMessage(t('ocr.voiceStatusChromeLaunchError', { error: String(err) }));
-      }
-      return;
-    }
-
-    if ((provider === 'WebSpeech' || provider === 'EdgeSpeech') && isWebSpeechSupported()) {
-      const isEdge = provider === 'EdgeSpeech' || (provider === 'WebSpeech' && settings.speech?.edge_process_locally);
-      const stop = startWebSpeechRecognition(
-        settings.speech?.language || settings.translation.source_language || 'pl-PL',
-        (interim) => {
-          setStatusMessage(t('ocr.voiceStatusLiveRecognition', { text: interim }));
-        },
-        async (final) => {
-          soundEffects.playSuccessChime();
-          setOcrText((prev) => (prev ? `${prev} ${final}` : final));
-          if (settings.speech?.auto_translate) {
-            await runTranslation(final);
-          }
-          if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
-            api.pasteTextToActiveWindow(final).catch(console.warn);
-          }
-        },
-        (err) => {
-          soundEffects.playErrorTone();
-          const friendly = getWebSpeechErrorMessage(err);
-          stopVoiceRecording(friendly);
-        },
-        {
-          processLocally: isEdge ? (settings.speech?.edge_process_locally ?? true) : false,
-          quality: settings.speech?.edge_quality || 'dictation',
-        }
-      );
-      webSpeechStopRef.current = stop;
-      return;
-    }
-
-    try {
-      const recorder = new AudioRecorder();
-      recorderRef.current = recorder;
-      await recorder.start(
-        (vol) => setAudioVolume(vol),
-        settings.speech?.microphone_device_id
-      );
-    } catch (err: unknown) {
-      setIsRecording(false);
-      setAudioVolume(0);
-      soundEffects.playErrorTone();
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-      }
-      setStatusMessage(t('ocr.voiceStatusMicAccessError', { error: String(err) }));
-    }
-  };
-
-  const stopVoiceRecording = async (customMessage?: string) => {
-    soundEffects.playRecordStop();
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
-    setIsRecording(false);
-    setAudioVolume(0);
-
-    if (chromeSpeechUnlistenRef.current) {
-      chromeSpeechUnlistenRef.current();
-      chromeSpeechUnlistenRef.current = null;
-      api.stopChromeSpeech().catch(() => {});
-      setStatusMessage(customMessage || t('ocr.voiceStatusChromeStopped'));
-      return;
-    }
-
-    if (webSpeechStopRef.current) {
-      webSpeechStopRef.current();
-      webSpeechStopRef.current = null;
-      setStatusMessage(customMessage || t('ocr.voiceStatusWebSpeechStopped'));
-      return;
-    }
-
-    if (!recorderRef.current) return;
-    const recorder = recorderRef.current;
-    recorderRef.current = null;
-
-    try {
-      setIsLoading(true);
-      setStatusMessage(t('ocr.voiceStatusTranscribing'));
-      const vadOptions = {
-        enabled: settings.speech?.vad_enabled ?? true,
-        threshold: settings.speech?.vad_threshold ?? 0.015,
-      };
-      const { base64, durationSec, hasSpeech, rawDurationSec } = await recorder.stop(vadOptions);
-
-      if (!hasSpeech) {
-        soundEffects.playErrorTone();
-        setStatusMessage(
-          t('ocr.voiceStatusVadRejected', { seconds: rawDurationSec.toFixed(1) })
-        );
-        setIsLoading(false);
-        isDictationHotKeyTriggered.current = false;
-        return;
-      }
-
-      const lang = settings.speech?.language || settings.translation.source_language || 'auto';
-      const provider = settings.speech?.active_provider || 'GroqWhisper';
-
-      const transcript = await api.transcribeAudio(base64, 'wav', lang, provider);
-      const trimmed = transcript.trim();
-
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setStatusMessage(t('ocr.voiceStatusNoText'));
-        setIsLoading(false);
-        isDictationHotKeyTriggered.current = false;
-        return;
-      }
-
-      soundEffects.playSuccessChime();
-      setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
-      setStatusMessage(
-        t('ocr.voiceStatusRecognized', {
-          seconds: durationSec.toFixed(1),
-          preview: trimmed.substring(0, 35),
-        })
-      );
-
-      if (settings.speech?.auto_translate) {
-        await runTranslation(trimmed);
-      }
-
-      // If triggered by dictation hotkey or auto-paste is enabled, paste into the active window!
-      const shouldPaste = isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window;
-      if (shouldPaste) {
-        try {
-          await api.pasteTextToActiveWindow(trimmed);
-          setStatusMessage(
-            t('ocr.voiceStatusPastedActiveWindow', { preview: trimmed.substring(0, 30) })
-          );
-        } catch (pasteErr) {
-          console.warn('Auto-paste to active window failed:', pasteErr);
-        }
-      }
-    } catch (err: unknown) {
-      soundEffects.playErrorTone();
-      setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
-    } finally {
-      setIsLoading(false);
-      isDictationHotKeyTriggered.current = false;
-    }
-  };
-
-  const toggleVoiceRecording = () => {
-    if (isRecording) {
-      stopVoiceRecording();
-    } else {
-      startVoiceRecording(false);
-    }
-  };
-
-  // Sync ref functions for global listeners
-  const startVoiceRecordingRef = useRef(startVoiceRecording);
-  const stopVoiceRecordingRef = useRef(stopVoiceRecording);
-  useEffect(() => {
-    startVoiceRecordingRef.current = startVoiceRecording;
-    stopVoiceRecordingRef.current = stopVoiceRecording;
+  const {
+    isRecording,
+    audioVolume,
+    recordingSeconds,
+    toggleVoiceRecording,
+  } = useOcrVoiceCapture({
+    settings,
+    setOcrText,
+    setIsLoading,
+    setStatusMessage,
+    runTranslation,
+    t,
   });
-
-  // Global dictation hotkey listener (Dictate & Paste to active window)
-  useEffect(() => {
-    let unlistenFn: (() => void) | null = null;
-    listen('trigger-dictation-toggle', () => {
-      if (isRecordingRef.current) {
-        stopVoiceRecordingRef.current();
-      } else {
-        startVoiceRecordingRef.current(true);
-      }
-    }).then((unlisten) => {
-      unlistenFn = unlisten;
-    });
-
-    return () => {
-      if (unlistenFn) {
-        unlistenFn();
-      }
-    };
-  }, []);
 
   const handleStart = async () => {
     if (inputMode === 'voice') {
@@ -1673,29 +1383,48 @@ export const OcrView = ({
           settings.translation.target_language,
           activeList
         );
+        const processedResults = settings.translation.glossary_enabled
+          ? results.map((r) =>
+              r.success && r.text
+                ? {
+                    ...r,
+                    text: applyGlossaryPostProcess(r.text, settings.translation.glossary_entries, {
+                      sourceLang: settings.translation.source_language,
+                      targetLang: settings.translation.target_language,
+                    }).text,
+                  }
+                : r
+            )
+          : results;
         const transMs = Math.round(performance.now() - t0);
-        setMultiResults(results);
+        setMultiResults(processedResults);
 
-        const firstSuccess = results.find((r) => r.success && r.text.trim());
+        const firstSuccess = processedResults.find((r) => r.success && r.text.trim());
         const resultText = firstSuccess ? firstSuccess.text : 'Multi-Engine';
-        const providerLabel = `Multi (${results.map((r) => r.provider).join(', ')})`;
+        const providerLabel = `Multi (${processedResults.map((r) => r.provider).join(', ')})`;
 
         await finalizeTranslationResult({
           translatedText: resultText,
           sourceText: text,
           providerLabel,
           transMs,
-          statusDetail: `Multi-Engine ${results.length}`,
+          statusDetail: `Multi-Engine ${processedResults.length}`,
           coords,
           linesToUse,
           colorProfileToUse,
         });
       } else {
-        const trans = await api.translateText(
+        const rawTrans = await api.translateText(
           text,
           settings.translation.source_language,
           settings.translation.target_language
         );
+        const trans = settings.translation.glossary_enabled
+          ? applyGlossaryPostProcess(rawTrans, settings.translation.glossary_entries, {
+              sourceLang: settings.translation.source_language,
+              targetLang: settings.translation.target_language,
+            }).text
+          : rawTrans;
         const transMs = Math.round(performance.now() - t0);
 
         await finalizeTranslationResult({

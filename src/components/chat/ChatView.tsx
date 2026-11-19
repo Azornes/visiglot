@@ -4,6 +4,11 @@ import type { AppSettings, ChatMessage } from '../../types';
 import { api } from '../../api/tauri';
 import { CopyButton } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
+import {
+  parseChatMessageSegments,
+  resolveChatProvider,
+  buildGlossaryEnrichedChatPrompt,
+} from './chatHelpers';
 
 interface ChatViewProps {
   settings: AppSettings;
@@ -18,53 +23,41 @@ interface ChatBotChannel {
 }
 
 function renderMessageContent(content: string) {
-  if (!content.includes('`')) {
+  const segments = parseChatMessageSegments(content);
+  if (segments.length <= 1 && segments[0]?.kind === 'text') {
     return <div className="whitespace-pre-wrap select-text content-font leading-relaxed">{content}</div>;
   }
 
-  const parts = content.split(/(```[\s\S]*?```)/g);
   return (
     <div className="select-text space-y-1.5 leading-relaxed">
-      {parts.map((part, i) => {
-        if (part.startsWith('```') && part.endsWith('```')) {
-          const inner = part.slice(3, -3);
-          const firstLineBreak = inner.indexOf('\n');
-          let code = inner;
-          let lang = '';
-          if (firstLineBreak !== -1) {
-            lang = inner.slice(0, firstLineBreak).trim();
-            code = inner.slice(firstLineBreak + 1);
-          }
+      {segments.map((seg, i) => {
+        if (seg.kind === 'code-block') {
           return (
             <div key={i} className="my-1.5 rounded-md border border-[var(--border)] overflow-hidden bg-[var(--control-bg)]/80">
-              {lang && (
+              {seg.lang && (
                 <div className="px-3 py-1 bg-[var(--card-bg)] text-[10px] font-mono text-[var(--fg-dim)] border-b border-[var(--border)] uppercase select-none">
-                  {lang}
+                  {seg.lang}
                 </div>
               )}
               <pre className="p-2.5 overflow-x-auto code-font whitespace-pre leading-normal">
-                <code>{code}</code>
+                <code>{seg.code}</code>
               </pre>
             </div>
           );
         }
-
-        const inlineParts = part.split(/(`[^`\n]+`)/g);
+        if (seg.kind === 'inline-code') {
+          return (
+            <code
+              key={i}
+              className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] code-font font-semibold"
+            >
+              {seg.code}
+            </code>
+          );
+        }
         return (
           <span key={i} className="whitespace-pre-wrap content-font">
-            {inlineParts.map((inline, j) => {
-              if (inline.startsWith('`') && inline.endsWith('`') && inline.length > 2) {
-                return (
-                  <code
-                    key={j}
-                    className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] code-font font-semibold"
-                  >
-                    {inline.slice(1, -1)}
-                  </code>
-                );
-              }
-              return inline;
-            })}
+            {seg.text}
           </span>
         );
       })}
@@ -107,7 +100,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
     },
     {
       id: 'donghua',
-      name: 'Ekspert Donghua (Xianxia/Wuxia)',
+      name: t('chat.channelDonghua'),
       provider: 'CustomLLM',
       systemHint: t('chat.donghuaHint'),
       messages: [
@@ -122,7 +115,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
     },
     {
       id: 'ollama',
-      name: 'Lokalne LLM (Ollama)',
+      name: t('chat.channelOllama'),
       provider: 'CustomLLM',
       systemHint: t('chat.ollamaHint'),
       messages: [
@@ -164,13 +157,18 @@ export const ChatView = ({ settings }: ChatViewProps) => {
     setIsLoading(true);
 
     try {
-      const response = await api.translateText(
+      const enrichedPrompt = buildGlossaryEnrichedChatPrompt(
         textToSend,
+        settings.translation.glossary_enabled,
+        settings.translation.glossary_entries,
+        settings.translation.source_language,
+        settings.translation.target_language
+      );
+      const response = await api.translateText(
+        enrichedPrompt,
         'chat',
         settings.translation.target_language,
-        activeChannel.provider === 'CustomLLM' && settings.translation.active_provider !== 'CustomLLM'
-          ? 'CustomLLM'
-          : activeChannel.provider
+        resolveChatProvider(activeChannel.provider, settings.translation.active_provider)
       );
 
       const botMsg: ChatMessage = {
@@ -353,7 +351,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 }`}
               >
                 <span className="font-semibold">
-                  {msg.sender === 'user' ? 'Ty' : msg.provider || activeChannel.name}
+                  {msg.sender === 'user' ? t('chat.senderYou') : msg.provider || activeChannel.name}
                 </span>
                 <span>{msg.timestamp}</span>
               </div>
@@ -364,7 +362,7 @@ export const ChatView = ({ settings }: ChatViewProps) => {
                 size={13}
                 copiedIconClassName="text-[var(--c-new)]"
                 className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] transition cursor-pointer"
-                title="Kopiuj treść"
+                title={t('common.copy')}
               />
             </div>
           </div>

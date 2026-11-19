@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from '../../i18n';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import { drawEmptyFrameProceduralChrome } from '../../services/sceneCanvasRenderer';
 import {
@@ -64,10 +65,20 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
   splitCompare = false,
   splitPercent = 50,
   onSplitPercentChange,
-  originalBadgeText = 'Oryginał',
-  overlayBadgeText = 'Tłumaczenie',
-  textOnlyCanvasBadge = 'Symulacja na ramkach GT (brak ramek OCR)',
+  originalBadgeText,
+  overlayBadgeText,
+  textOnlyCanvasBadge,
 }) => {
+  const { t } = useTranslation();
+  const resolvedOriginalBadge =
+    originalBadgeText ?? t('benchmarks.inspector.originalBadge', { defaultValue: 'Original' });
+  const resolvedOverlayBadge =
+    overlayBadgeText ?? t('benchmarks.inspector.overlayBadge', { defaultValue: 'Translation' });
+  const resolvedTextOnlyBadge =
+    textOnlyCanvasBadge ??
+    t('benchmarks.inspector.textOnlyCanvasBadge', {
+      defaultValue: 'Simulation on GT boxes (no OCR boxes)',
+    });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
@@ -350,7 +361,13 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       ctx.stroke();
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 11px monospace';
-      ctx.fillText('TEST ANTY-HALUCYNACJI: 0 ZNAKÓW TEKSTU NA SCENIE', 24, h - 22);
+      ctx.fillText(
+        t('benchmarks.inspector.antiHallucinationCanvasBanner', {
+          defaultValue: 'ANTI-HALLUCINATION TEST: 0 TEXT CHARACTERS ON SCENE',
+        }),
+        24,
+        h - 22
+      );
       ctx.restore();
     }
 
@@ -649,7 +666,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
 
           // Badge showing exact bleed-through percentage on block
           ctx.save();
-          const badgeText = `Przebijanie: ${ev.ghostingBleedPct}%`;
+          const badgeText = t('benchmarks.inspector.bleedBadge', {
+            pct: ev.ghostingBleedPct,
+            defaultValue: 'Bleed: {{pct}}%',
+          });
           ctx.font = 'bold 10px monospace';
           const bw = ctx.measureText(badgeText).width + 10;
           const bx = ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw;
@@ -664,7 +684,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         } else {
           // 0% Ghosting clean badge
           ctx.save();
-          const badgeText = `Czysto (${ev.ghostingBleedPct}%)`;
+          const badgeText = t('benchmarks.inspector.cleanBadge', {
+            pct: ev.ghostingBleedPct,
+            defaultValue: 'Clean ({{pct}}%)',
+          });
           ctx.font = 'bold 10px monospace';
           const bw = ctx.measureText(badgeText).width + 10;
           const bx = ev.detectedTightBounds.x + ev.detectedTightBounds.w - bw;
@@ -945,7 +968,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         }
       }
     }
-  }, [scene, evaluation, layerMode, selectedBlockId, loadedAssetRev, splitCompare, clampedSplit]);
+  }, [scene, evaluation, layerMode, selectedBlockId, loadedAssetRev, splitCompare, clampedSplit, t]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -997,7 +1020,10 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         ref={canvasRef}
         onClick={handleCanvasClick}
         data-testid="benchmark-inspector-canvas"
-        aria-label={`Wizualny inspektor nakładania tekstu: ${scene.title}`}
+        aria-label={t('benchmarks.inspector.canvasAria', {
+          title: scene.title,
+          defaultValue: 'Visual text overlay inspector: {{title}}',
+        })}
         className="w-full h-auto block cursor-pointer"
         style={{ aspectRatio: `${scene.width} / ${scene.height}` }}
       />
@@ -1005,17 +1031,17 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       {splitCompare && layerMode !== 'original_source' && (
         <>
           <div className="pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold tracking-wide border border-white/20">
-            {originalBadgeText}
+            {resolvedOriginalBadge}
           </div>
           <div className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-[var(--accent)]/90 text-white text-[10px] font-bold tracking-wide border border-white/20">
-            {overlayBadgeText}
+            {resolvedOverlayBadge}
           </div>
 
           <div
             role="slider"
             tabIndex={0}
             data-testid="inspector-split-slider"
-            aria-label={overlayBadgeText}
+            aria-label={resolvedOverlayBadge}
             aria-valuemin={5}
             aria-valuemax={95}
             aria-valuenow={clampedSplit}
@@ -1052,7 +1078,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             data-testid="canvas-text-only-gt-badge"
             className="pointer-events-none absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-amber-950/90 text-amber-300 text-[10px] font-bold tracking-wide border border-amber-500/45 shadow-sm"
           >
-            {textOnlyCanvasBadge}
+            {resolvedTextOnlyBadge}
           </div>
         )}
     </div>

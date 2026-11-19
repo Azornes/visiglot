@@ -109,12 +109,21 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
       );
       if (res.success) {
         setEdgeStatus('available');
-        onShowToast?.('Pakiet językowy Edge został zainstalowany.', 'success');
+        onShowToast?.(
+          t('ocr.middleCard.edgePackInstalled', { defaultValue: 'Edge language pack has been installed.' }),
+          'success'
+        );
       } else {
         onShowToast?.(res.message, 'error');
       }
     } catch (e) {
-      onShowToast?.(`Błąd instalacji pakietu Edge: ${e}`, 'error');
+      onShowToast?.(
+        t('ocr.middleCard.edgePackInstallError', {
+          error: String(e),
+          defaultValue: `Edge pack installation error: ${e}`,
+        }),
+        'error'
+      );
     } finally {
       setIsInstallingEdge(false);
     }
@@ -132,14 +141,18 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
       }
       setIsTestingMic(false);
       setTestVolume(0);
-      setStatusMessage('Zakończono test mikrofonu.');
+      setStatusMessage(t('ocr.middleCard.micTestStopped', { defaultValue: 'Microphone test ended.' }));
       return;
     }
 
     try {
       setIsTestingMic(true);
       soundEffects.playRecordStart();
-      setStatusMessage('Testowanie mikrofonu... Mów do mikrofonu (obserwuj wskaźnik).');
+      setStatusMessage(
+        t('ocr.middleCard.micTestingStatus', {
+          defaultValue: 'Testing microphone... Speak into the mic (watch the meter).',
+        })
+      );
 
       const recorder = new AudioRecorder();
       testRecorderRef.current = recorder;
@@ -156,16 +169,31 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
         setIsTestingMic(false);
         setTestVolume(0);
         soundEffects.playSuccessChime();
-        setStatusMessage('Test mikrofonu zakończony. Urządzenie działa poprawnie!');
-        onShowToast?.('Test mikrofonu zakończony sukcesem!', 'success');
+        setStatusMessage(
+          t('ocr.middleCard.micTestPassedStatus', {
+            defaultValue: 'Microphone test finished. Device works properly!',
+          })
+        );
+        onShowToast?.(
+          t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
+          'success'
+        );
       }, 4000);
     } catch (err: unknown) {
       setIsTestingMic(false);
       setTestVolume(0);
       soundEffects.playErrorTone();
       const msg = err instanceof Error ? err.message : String(err);
-      setStatusMessage(`Błąd testu mikrofonu: ${msg}`);
-      onShowToast?.(`Błąd mikrofonu: ${msg}`, 'error');
+      setStatusMessage(
+        t('ocr.middleCard.micTestErrorStatus', {
+          error: msg,
+          defaultValue: `Microphone test error: ${msg}`,
+        })
+      );
+      onShowToast?.(
+        t('ocr.middleCard.micErrorToast', { error: msg, defaultValue: `Microphone error: ${msg}` }),
+        'error'
+      );
     }
   };
 
@@ -175,24 +203,29 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
       <div className="dense-card-header">
         <div className="dense-card-title">
           <Mic size={15} color="var(--accent)" />
-          <h3>{t('ocr.middleCard.voiceTitle', 'Silniki Mowy (STT)')}</h3>
+          <h3>{t('ocr.middleCard.voiceTitle', { defaultValue: 'Speech Engines (STT)' })}</h3>
         </div>
 
         <div className="flex items-center gap-1.5">
           {isRecording ? (
             <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium border bg-red-500/15 text-red-400 border-red-500/35 flex items-center gap-1 animate-pulse">
               <Mic size={10} />
-              <span>Nagrywa ({recordingSeconds}s)</span>
+              <span>
+                {t('ocr.middleCard.recordingSeconds', {
+                  seconds: recordingSeconds,
+                  defaultValue: `Recording (${recordingSeconds}s)`,
+                })}
+              </span>
             </span>
           ) : isTestingMic ? (
             <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium border bg-cyan-500/15 text-cyan-400 border-cyan-500/35 flex items-center gap-1 animate-pulse">
               <Volume2 size={10} />
-              <span>Test mic</span>
+              <span>{t('ocr.middleCard.testMicBadge', { defaultValue: 'Mic test' })}</span>
             </span>
           ) : (
             <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium border bg-emerald-500/15 text-emerald-400 border-emerald-500/35 flex items-center gap-1">
               <Check size={10} />
-              <span>Gotowy</span>
+              <span>{t('ocr.middleCard.readyBadge', { defaultValue: 'Ready' })}</span>
             </span>
           )}
 
@@ -210,10 +243,10 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
         </div>
       </div>
 
-      {/* Body: Główny selektor + Środek */}
+      {/* Body */}
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
         <div className="flex flex-col gap-1.5 min-w-0">
-          {/* Główny selektor: Silnik rozpoznawania mowy */}
+          {/* Primary selector: Speech recognition engine */}
           <div className="flex flex-col min-w-0">
             <SearchableSelect
               id="speech-engine-provider"
@@ -228,18 +261,20 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                 })
               }
               groups={speechSelectGroups}
-              placeholder={t('ocr.middleCard.selectSpeechEngine', 'Wybierz silnik mowy...')}
-              searchPlaceholder="Szukaj silnika mowy (Faster-Whisper, Groq, Windows, Edge)..."
+              placeholder={t('ocr.middleCard.selectSpeechEngine', { defaultValue: 'Select speech engine...' })}
+              searchPlaceholder={t('ocr.middleCard.searchSpeechEnginePlaceholder', {
+                defaultValue: 'Search speech engine (Faster-Whisper, Groq, Windows, Edge)...',
+              })}
               variant="card-tile"
             />
           </div>
 
-          {/* Wybór mikrofonu wejściowego */}
+          {/* Input microphone selector */}
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="relative flex-1 min-w-0">
               <select
                 id="voice-mic-device"
-                aria-label="Mikrofon wejściowy"
+                aria-label={t('ocr.middleCard.inputMicAria', { defaultValue: 'Input microphone' })}
                 value={settings.speech?.microphone_device_id || 'default'}
                 onChange={(e) =>
                   onUpdateSettings({
@@ -252,7 +287,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                 }
                 className="w-full h-[30px] pl-7 pr-3 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
               >
-                <option value="default">{t('ocr.middleCard.defaultMic', '🎙️ Domyślny mikrofon systemowy')}</option>
+                <option value="default">
+                  {t('ocr.middleCard.defaultMic', { defaultValue: 'Default system microphone' })}
+                </option>
                 {audioDevices.map((dev) => (
                   <option key={dev.deviceId} value={dev.deviceId}>
                     {dev.label}
@@ -263,13 +300,13 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             </div>
           </div>
 
-          {/* Środek: Konfiguracja specyficzna dla wybranego silnika mowy */}
+          {/* Engine-specific controls */}
           {isEdgeEngine ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0">
                 <select
                   id="edge-quality-select"
-                  aria-label="Profil jakości Edge"
+                  aria-label={t('ocr.middleCard.edgeQualityAria', { defaultValue: 'Edge quality profile' })}
                   value={settings.speech?.edge_quality || 'dictation'}
                   onChange={(e) =>
                     onUpdateSettings({
@@ -282,8 +319,12 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   }
                   className="w-full h-[30px] px-2 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
                 >
-                  <option value="dictation">Dyktowanie ciągłe (Wysoka dokładność)</option>
-                  <option value="command">Krótkie polecenia (Niskie opóźnienie)</option>
+                  <option value="dictation">
+                    {t('ocr.middleCard.edgeDictation', { defaultValue: 'Continuous dictation (High accuracy)' })}
+                  </option>
+                  <option value="command">
+                    {t('ocr.middleCard.edgeCommand', { defaultValue: 'Short commands (Low latency)' })}
+                  </option>
                 </select>
               </div>
 
@@ -305,7 +346,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Przetwarzaj mowę lokalnie w Edge na urządzeniu (100% offline)"
+                  title={t('ocr.middleCard.edgeOfflineTooltip', {
+                    defaultValue: 'Process speech locally in Edge on-device (100% offline)',
+                  })}
                 >
                   Offline
                 </button>
@@ -325,9 +368,11 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Użyj usługi rozpoznawania mowy w chmurze Microsoft"
+                  title={t('ocr.middleCard.edgeCloudTooltip', {
+                    defaultValue: 'Use Microsoft cloud speech recognition',
+                  })}
                 >
-                  Chmura
+                  {t('ocr.middleCard.cloudLabel', { defaultValue: 'Cloud' })}
                 </button>
               </div>
 
@@ -337,10 +382,16 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   onClick={handleInstallEdge}
                   disabled={isInstallingEdge}
                   className="h-[30px] px-2 rounded bg-[var(--accent)] hover:brightness-110 text-white text-[10.5px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
-                  title="Pobierz pakiet językowy Edge On-Device"
+                  title={t('ocr.middleCard.edgeDownloadTooltip', {
+                    defaultValue: 'Download Edge On-Device language pack',
+                  })}
                 >
                   <Download size={11} />
-                  <span>{isInstallingEdge ? 'Pobieranie...' : 'Pobierz'}</span>
+                  <span>
+                    {isInstallingEdge
+                      ? t('common.downloading', { defaultValue: 'Downloading...' })
+                      : t('common.download', { defaultValue: 'Download' })}
+                  </span>
                 </button>
               )}
             </div>
@@ -349,7 +400,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
               <div className="flex-1 min-w-0">
                 <select
                   id="chrome-process-mode-select"
-                  aria-label="Cykl życia procesu Chrome"
+                  aria-label={t('ocr.middleCard.chromeLifecycleAria', { defaultValue: 'Chrome process lifecycle' })}
                   value={settings.speech?.chrome_process_mode || 'close_on_stop'}
                   onChange={(e) =>
                     onUpdateSettings({
@@ -362,9 +413,15 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   }
                   className="w-full h-[30px] px-2 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
                 >
-                  <option value="close_on_stop">Zamykaj proces po zakończeniu (Mniej RAM)</option>
-                  <option value="keep_alive">Utrzymuj w tle (Szybki start 0ms)</option>
-                  <option value="timeout_30s">Uśpij po 30s bezczynności</option>
+                  <option value="close_on_stop">
+                    {t('ocr.middleCard.chromeCloseOnStop', { defaultValue: 'Close process after stop (Less RAM)' })}
+                  </option>
+                  <option value="keep_alive">
+                    {t('ocr.middleCard.chromeKeepAlive', { defaultValue: 'Keep running in background (Instant 0ms start)' })}
+                  </option>
+                  <option value="timeout_30s">
+                    {t('ocr.middleCard.chromeTimeout30s', { defaultValue: 'Sleep after 30s of inactivity' })}
+                  </option>
                 </select>
               </div>
               <span className="px-2 py-1 rounded text-[10px] font-mono text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 shrink-0">
@@ -374,10 +431,10 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
           ) : isWebSpeechEngine ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center truncate">
-                Wbudowany silnik mowy WebView2 (Windows API)
+                {t('ocr.middleCard.webSpeechBuiltinDesc', { defaultValue: 'Built-in WebView2 speech engine (Windows API)' })}
               </div>
               <span className="px-2 py-1 rounded text-[10px] font-mono text-[var(--fg-dim)] bg-[var(--bg)] border border-[var(--border)] shrink-0">
-                Systemowy
+                {t('ocr.middleCard.systemBadge', { defaultValue: 'System' })}
               </span>
             </div>
           ) : isWhistleEngine ? (
@@ -385,7 +442,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center justify-between truncate">
                 <span className="truncate font-medium">Whistle STT (Cactus ~17.9 MB)</span>
-                <span className="text-[10px] text-emerald-400 font-mono shrink-0 ml-1">Lokalny offline</span>
+                <span className="text-[10px] text-emerald-400 font-mono shrink-0 ml-1">
+                  {t('ocr.middleCard.localOfflineBadge', { defaultValue: 'Local offline' })}
+                </span>
               </div>
 
               {/* Segmented CPU / GPU Toggle */}
@@ -406,7 +465,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Wykonywanie transkrypcji na procesorze CPU (SIMD)"
+                  title={t('ocr.middleCard.cpuSimdTooltip', { defaultValue: 'Run transcription on CPU (SIMD)' })}
                 >
                   CPU
                 </button>
@@ -426,7 +485,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Wykonywanie transkrypcji na akceleratorze GPU"
+                  title={t('ocr.middleCard.gpuAccelTooltip', { defaultValue: 'Run transcription on GPU accelerator' })}
                 >
                   GPU
                 </button>
@@ -437,7 +496,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center justify-between truncate">
                 <span className="truncate font-medium">Groq Whisper (whisper-large-v3-turbo)</span>
-                <span className="text-[10px] text-amber-400 font-mono shrink-0 ml-1">Chmura ~0.15s</span>
+                <span className="text-[10px] text-amber-400 font-mono shrink-0 ml-1">
+                  {t('ocr.middleCard.cloudFastBadge', { defaultValue: 'Cloud ~0.15s' })}
+                </span>
               </div>
             </div>
           ) : isOpenAiWhisper ? (
@@ -445,16 +506,18 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center justify-between truncate">
                 <span className="truncate font-medium">OpenAI Whisper (whisper-1)</span>
-                <span className="text-[10px] text-sky-400 font-mono shrink-0 ml-1">Chmura API</span>
+                <span className="text-[10px] text-sky-400 font-mono shrink-0 ml-1">
+                  {t('ocr.middleCard.cloudApiBadge', { defaultValue: 'Cloud API' })}
+                </span>
               </div>
             </div>
           ) : (
-            /* Whisper AI: Modele Tiny/Base/Small/Medium/Large + CPU/GPU */
+            /* Whisper AI: Tiny/Base/Small/Medium/Large + CPU/GPU */
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0">
                 <select
                   id="whisper-model-tier-select"
-                  aria-label="Wariant modelu Whisper"
+                  aria-label={t('ocr.middleCard.whisperVariantAria', { defaultValue: 'Whisper model variant' })}
                   value={whisperModelTier}
                   onChange={(e) =>
                     onUpdateSettings({
@@ -467,11 +530,21 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   }
                   className="w-full h-[30px] px-2 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
                 >
-                  <option value="tiny">Whisper Tiny (Ultraszybki ~39 MB)</option>
-                  <option value="base">Whisper Base (Zrównoważony ~74 MB)</option>
-                  <option value="small">Whisper Small (Wysoka dokładność ~244 MB)</option>
-                  <option value="medium">Whisper Medium (Ekspert ~769 MB)</option>
-                  <option value="large">Whisper Large-v3 (Maksymalna precyzja ~1.5 GB)</option>
+                  <option value="tiny">
+                    {t('ocr.middleCard.whisperTinyOpt', { defaultValue: 'Whisper Tiny (Ultra-fast ~39 MB)' })}
+                  </option>
+                  <option value="base">
+                    {t('ocr.middleCard.whisperBaseOpt', { defaultValue: 'Whisper Base (Balanced ~74 MB)' })}
+                  </option>
+                  <option value="small">
+                    {t('ocr.middleCard.whisperSmallOpt', { defaultValue: 'Whisper Small (High accuracy ~244 MB)' })}
+                  </option>
+                  <option value="medium">
+                    {t('ocr.middleCard.whisperMediumOpt', { defaultValue: 'Whisper Medium (Expert ~769 MB)' })}
+                  </option>
+                  <option value="large">
+                    {t('ocr.middleCard.whisperLargeOpt', { defaultValue: 'Whisper Large-v3 (Maximum precision ~1.5 GB)' })}
+                  </option>
                 </select>
               </div>
 
@@ -493,7 +566,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Wykonywanie transkrypcji na procesorze CPU"
+                  title={t('ocr.middleCard.cpuTooltip', { defaultValue: 'Run transcription on CPU' })}
                 >
                   CPU
                 </button>
@@ -513,7 +586,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                   }`}
-                  title="Wykonywanie transkrypcji z akceleracją GPU (CUDA / DirectML)"
+                  title={t('ocr.middleCard.gpuCudaTooltip', {
+                    defaultValue: 'Run transcription with GPU acceleration (CUDA / DirectML)',
+                  })}
                 >
                   GPU
                 </button>
@@ -521,14 +596,14 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             </div>
           )}
 
-          {/* Środek: Wskaźnik wysterowania mikrofonu (VU Meter) */}
+          {/* Microphone VU Meter */}
           <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-[var(--bg)] border border-[var(--border)] text-xs">
             <div className="flex items-center gap-1 text-[10.5px] text-[var(--fg-dim)] font-medium shrink-0">
               <Volume2
                 size={12}
                 className={displayVolume > 5 ? 'text-emerald-400 animate-pulse' : 'text-[var(--fg-dim)] opacity-60'}
               />
-              <span>{t('ocr.middleCard.micLevel', 'Poziom mic:')}</span>
+              <span>{t('ocr.middleCard.micLevel', { defaultValue: 'Mic level:' })}</span>
             </div>
             <div className="flex-1 h-2 rounded bg-[var(--panel)] border border-[var(--border)] overflow-hidden relative">
               <div
@@ -549,11 +624,11 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
         </div>
       </div>
 
-      {/* Dolny pasek akcji: Tryb aktywacji głosu */}
+      {/* Footer: Voice activation mode */}
       <div className="dense-card-footer">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg)] shrink-0">
           <Mic size={13} color="var(--accent)" />
-          <span>{t('ocr.middleCard.activationMode', 'Tryb aktywacji:')}</span>
+          <span>{t('ocr.middleCard.activationMode', { defaultValue: 'Activation mode:' })}</span>
         </div>
 
         <div className="inline-flex items-center gap-1">
@@ -575,7 +650,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
-              title="Push-to-Talk: Nagrywa tylko po kliknięciu lub przytrzymaniu skrótu"
+              title={t('ocr.middleCard.pttTooltip', {
+                defaultValue: 'Push-to-Talk: Records only while clicking or holding the shortcut',
+              })}
             >
               Push-to-Talk
             </button>
@@ -596,9 +673,11 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
-              title="Ciągły nasłuch (VAD): Automatyczne wykrywanie obecności głosu i wycinanie ciszy"
+              title={t('ocr.middleCard.vadTooltip', {
+                defaultValue: 'Continuous listening (VAD): Automatically detects speech and trims silence',
+              })}
             >
-              Ciągły nasłuch (VAD)
+              {t('ocr.middleCard.vadLabel', { defaultValue: 'Continuous (VAD)' })}
             </button>
           </div>
 
@@ -610,10 +689,16 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                 ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 shadow-xs animate-pulse'
                 : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
             }`}
-            title="Przetestuj mikrofon przez 4 sekundy i zobacz poziom sygnału"
+            title={t('ocr.middleCard.testMicTooltip', {
+              defaultValue: 'Test microphone for 4 seconds and monitor signal level',
+            })}
           >
             <Volume2 size={11} className={isTestingMic ? 'text-cyan-300' : 'text-[var(--accent)]'} />
-            <span>{isTestingMic ? 'Testuję...' : 'Test mikrofonu'}</span>
+            <span>
+              {isTestingMic
+                ? t('ocr.middleCard.testingMicBtn', { defaultValue: 'Testing...' })
+                : t('ocr.middleCard.testMicBtn', { defaultValue: 'Test mic' })}
+            </span>
           </button>
         </div>
       </div>

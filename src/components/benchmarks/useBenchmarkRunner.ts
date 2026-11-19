@@ -74,17 +74,32 @@ export interface UseBenchmarkRunnerOptions {
   t: (key: string, options?: Record<string, unknown>) => string;
 }
 
-const isFatalOcrError = (msg: string): boolean =>
-  msg.includes('nie został znaleziony') ||
-  msg.includes('nie została znaleziona') ||
-  msg.includes('Nie znaleziono') ||
-  msg.includes('brak pliku') ||
-  msg.includes('Błąd ładowania') ||
-  msg.includes('DirectML') ||
-  msg.includes('HTTP 4') ||
-  msg.includes('API key') ||
-  msg.includes('klucz API') ||
-  msg.includes('zablokowany');
+const foldPolishDiacritics = (value: string): string =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0142/g, 'l')
+    .replace(/\u0141/g, 'L')
+    .toLowerCase();
+
+const isFatalOcrError = (msg: string): boolean => {
+  const folded = foldPolishDiacritics(msg);
+  return (
+    folded.includes('nie zostal znaleziony') ||
+    folded.includes('nie zostala znaleziona') ||
+    folded.includes('nie znaleziono') ||
+    folded.includes('not found') ||
+    folded.includes('brak pliku') ||
+    folded.includes('blad ladowania') ||
+    folded.includes('failed to load') ||
+    folded.includes('directml') ||
+    folded.includes('http 4') ||
+    folded.includes('api key') ||
+    folded.includes('klucz api') ||
+    folded.includes('zablokowany') ||
+    folded.includes('blocked')
+  );
+};
 
 const mapRawOcrLines = (
   rawLines: Array<{
@@ -337,7 +352,13 @@ export function useBenchmarkRunner({
           } else if (tested && newSuccessCount > 0) {
             soundEffects.playSuccessChime();
             onShowToast?.(
-              `Przetestowano ${engineId}: ${merged.successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${merged.avgLatencyMs} ms)`,
+              t('benchmarks.runner.translatorTestedToast', {
+                engine: engineId,
+                done: merged.successCount,
+                total: TRANSLATION_BENCHMARK_CORPUS.length,
+                avgMs: merged.avgLatencyMs,
+                defaultValue: 'Tested {{engine}}: {{done}}/{{total}} samples (avg {{avgMs}} ms)',
+              }),
               'success'
             );
             if (!comparedTranslatorIds.includes(engineId)) {
@@ -351,8 +372,19 @@ export function useBenchmarkRunner({
               cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
             onShowToast?.(
               needsCfg
-                ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${previewErr}`
-                : `Test ${engineId} nie powiódł się na tym PC: ${previewErr || 'błąd połączenia'}`,
+                ? t('benchmarks.runner.engineNeedsConfigToast', {
+                    engine: engineId,
+                    error: previewErr,
+                    defaultValue:
+                      'Engine {{engine}} requires configuration (API key / server): {{error}}',
+                  })
+                : t('benchmarks.runner.translatorFailedToast', {
+                    engine: engineId,
+                    error:
+                      previewErr ||
+                      t('benchmarks.runner.connectionError', { defaultValue: 'connection error' }),
+                    defaultValue: 'Test {{engine}} failed on this PC: {{error}}',
+                  }),
               'error'
             );
           }
@@ -450,7 +482,12 @@ export function useBenchmarkRunner({
 
         if (!onlySceneId && coldStartMs === null && scenesToRun.length >= 2 && !cancelBatchRef.current) {
           const warmScene = scenesToRun[0];
-          setTestingProgressText(`Rozgrzewka modelu (Cold Start) dla ${engineId}...`);
+          setTestingProgressText(
+            t('benchmarks.runner.coldStartWarmup', {
+              engine: engineId,
+              defaultValue: 'Model warm-up (Cold Start) for {{engine}}...',
+            })
+          );
           const warmPng = await renderSceneSourceToBase64PngAsync(warmScene, {
             realismLevel: effectiveRealism,
           });
@@ -659,7 +696,13 @@ export function useBenchmarkRunner({
           } else if (tested && newSuccessCount > 0) {
             soundEffects.playSuccessChime();
             onShowToast?.(
-              `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length} scen zmierzonych (Warm P50: ${warmP50Ms ?? avgLatencyMs} ms)`,
+              t('benchmarks.runner.ocrCompletedToast', {
+                engine: engineId,
+                count: succeededScenes.length,
+                warmMs: warmP50Ms ?? avgLatencyMs,
+                defaultValue:
+                  'OCR benchmark ({{engine}}) finished: {{count}} scenes measured (Warm P50: {{warmMs}} ms)',
+              }),
               'success'
             );
             if (!comparedOcrIds.includes(engineId)) {
@@ -673,8 +716,18 @@ export function useBenchmarkRunner({
               cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
             onShowToast?.(
               needsCfg
-                ? `Silnik OCR ${engineId} wymaga konfiguracji: ${previewErr}`
-                : `Test OCR ${engineId} nie powiódł się na tym PC: ${previewErr || 'brak wyniku'}`,
+                ? t('benchmarks.runner.ocrNeedsConfigToast', {
+                    engine: engineId,
+                    error: previewErr,
+                    defaultValue: 'OCR engine {{engine}} requires configuration: {{error}}',
+                  })
+                : t('benchmarks.runner.ocrFailedToast', {
+                    engine: engineId,
+                    error:
+                      previewErr ||
+                      t('benchmarks.runner.noResult', { defaultValue: 'no result' }),
+                    defaultValue: 'OCR test {{engine}} failed on this PC: {{error}}',
+                  }),
               'error'
             );
           }
@@ -795,7 +848,13 @@ export function useBenchmarkRunner({
         store.ocr[ocrId]?.scenes
       ).length;
       if (missingCount === 0) {
-        onShowToast?.(`Wszystkie sceny dla ${ocrId} są już zmierzone.`, 'info');
+        onShowToast?.(
+          t('benchmarks.runner.allScenesMeasured', {
+            engine: ocrId,
+            defaultValue: 'All scenes for {{engine}} are already measured.',
+          }),
+          'info'
+        );
         return;
       }
       await handleTestSingleOcr(ocrId, undefined, false, {
@@ -804,7 +863,7 @@ export function useBenchmarkRunner({
         skipIfComplete: true,
       });
     },
-    [cancelBatchRef, handleTestSingleOcr, onShowToast]
+    [cancelBatchRef, handleTestSingleOcr, onShowToast, t]
   );
 
   const handleFillAllMissingBenchmarks = useCallback(
@@ -849,7 +908,12 @@ export function useBenchmarkRunner({
             for (let f = 0; f < perturbations.length; f++) {
               if (cancelBatchRef.current) break;
               setTestingProgressText(
-                `Test stabilności Game HUD (${ocrId}): klatka ${f + 1}/3...`
+                t('benchmarks.runner.stabilityProgress', {
+                  engine: ocrId,
+                  frame: f + 1,
+                  total: perturbations.length,
+                  defaultValue: 'Game HUD stability test ({{engine}}): frame {{frame}}/{{total}}...',
+                })
               );
               const png = renderSceneSourceToBase64Png(stabilityScene, perturbations[f]);
               const res = await api.ocrImageStructured(png, stabilityLang, ocrId);
@@ -870,7 +934,7 @@ export function useBenchmarkRunner({
             }
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            logger.warn('Benchmark', `Pominięto stabilność ${ocrId}: ${msg}`);
+            logger.warn('Benchmark', `Skipped stability check for ${ocrId}: ${msg}`);
           }
         }
 
@@ -897,18 +961,27 @@ export function useBenchmarkRunner({
 
         if (cancelBatchRef.current) {
           onShowToast?.(
-            `Zatrzymano uzupełnianie benchmarków (zapisano ${completedTasks} postępów).`,
+            t('benchmarks.runner.fillMissingStopped', {
+              count: completedTasks,
+              defaultValue: 'Stopped filling benchmarks (saved {{count}} updates).',
+            }),
             'info'
           );
         } else if (completedTasks > 0) {
           soundEffects.playSuccessChime();
           onShowToast?.(
-            `Uzupełniono brakujące benchmarki (${completedTasks} silników/testów)!`,
+            t('benchmarks.runner.fillMissingDone', {
+              count: completedTasks,
+              defaultValue: 'Filled missing benchmarks ({{count}} engines/tests)!',
+            }),
             'success'
           );
         } else {
           onShowToast?.(
-            'Żaden z brakujących testów nie odpowiedział w tym środowisku (część silników wymaga Windows Desktop lub klucza API).',
+            t('benchmarks.runner.fillMissingNoResponse', {
+              defaultValue:
+                'None of the missing tests responded in this environment (some engines require Windows Desktop or an API key).',
+            }),
             'info'
           );
         }
@@ -933,6 +1006,7 @@ export function useBenchmarkRunner({
       setTestingEngineId,
       setTestingProgressText,
       syncEmpiricalStoreToSettings,
+      t,
     ]
   );
 
@@ -962,18 +1036,27 @@ export function useBenchmarkRunner({
       setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
       if (cancelBatchRef.current) {
         onShowToast?.(
-          `Zatrzymano testowanie oczekujących (przetestowano ${newlyTestedCount}).`,
+          t('benchmarks.runner.batchPendingStopped', {
+            count: newlyTestedCount,
+            defaultValue: 'Stopped testing pending engines (tested {{count}}).',
+          }),
           'info'
         );
       } else if (newlyTestedCount > 0) {
         soundEffects.playSuccessChime();
         onShowToast?.(
-          `Pomyślnie przetestowano ${newlyTestedCount} nowych silników na tym komputerze!`,
+          t('benchmarks.runner.batchPendingDone', {
+            count: newlyTestedCount,
+            defaultValue: 'Successfully tested {{count}} new engines on this PC!',
+          }),
           'success'
         );
       } else {
         onShowToast?.(
-          'Żaden z oczekujących silników nie odpowiedział w tym środowisku (uruchom aplikację na Windows lub dodaj klucze API).',
+          t('benchmarks.runner.batchPendingNoResponse', {
+            defaultValue:
+              'None of the pending engines responded in this environment (run the app on Windows or add API keys).',
+          }),
           'info'
         );
       }
@@ -993,6 +1076,7 @@ export function useBenchmarkRunner({
     setLiveSummary,
     setTestingEngineId,
     setTestingProgressText,
+    t,
   ]);
 
   return {

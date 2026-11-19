@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpDown,
@@ -40,6 +40,7 @@ import {
   splitEnginesByTested,
 } from './benchmarkPresentation';
 import { BenchmarkTestButton } from './BenchmarkTestButton';
+import { useVirtualList } from '../../hooks/useVirtualList';
 
 export type MatrixDomainMode = 'ocr' | 'translator';
 export type MatrixStatusFilter =
@@ -207,12 +208,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
     () =>
       (
         [
-          { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'Wszystkie' }) },
-          { id: 'tested', label: t('benchmarks.testedCount', { defaultValue: 'Przetestowane' }) },
-          { id: 'missing_config', label: t('benchmarks.filterConfig', { defaultValue: 'Wymaga konfiguracji' }) },
+          { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'All' }) },
+          { id: 'tested', label: t('benchmarks.testedCount', { defaultValue: 'Tested' }) },
+          { id: 'missing_config', label: t('benchmarks.filterConfig', { defaultValue: 'Requires config' }) },
           { id: 'cloudflare_captcha', label: t('benchmarks.filterCloudflare', { defaultValue: 'Cloudflare / CAPTCHA' }) },
-          { id: 'script_bug', label: t('benchmarks.filterScriptBug', { defaultValue: 'Błąd skryptu' }) },
-          { id: 'pending', label: t('benchmarks.filterPending', { defaultValue: 'Oczekujące na test' }) },
+          { id: 'script_bug', label: t('benchmarks.filterScriptBug', { defaultValue: 'Script bug' }) },
+          { id: 'pending', label: t('benchmarks.filterPending', { defaultValue: 'Pending test' }) },
         ] as const
       ).filter((chip) => chip.id === 'all' || chip.id === 'tested' || (statusCounts[chip.id] || 0) > 0),
     [statusCounts, t]
@@ -233,6 +234,54 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   const translatorPartition = useMemo(
     () => splitEnginesByTested(filteredTranslatorList),
     [filteredTranslatorList]
+  );
+
+  const ocrRows = useMemo(
+    () => [...ocrPartition.tested, ...ocrPartition.pending],
+    [ocrPartition]
+  );
+  const translatorRows = useMemo(
+    () => [...translatorPartition.tested, ...translatorPartition.pending],
+    [translatorPartition]
+  );
+
+  const matrixScrollRef = useRef<HTMLDivElement | null>(null);
+  const MATRIX_ROW_HEIGHT = 64;
+  const activeRowsCount = matrixMode === 'ocr' ? ocrRows.length : translatorRows.length;
+  const matrixVirtual = useVirtualList({
+    containerRef: matrixScrollRef,
+    itemCount: activeRowsCount,
+    itemHeight: MATRIX_ROW_HEIGHT,
+    overscan: 6,
+    threshold: 28,
+  });
+  const topSpacerHeight = matrixVirtual.offsetTop;
+  const bottomSpacerHeight = Math.max(
+    0,
+    matrixVirtual.totalHeight - matrixVirtual.offsetTop - matrixVirtual.visibleCount * MATRIX_ROW_HEIGHT
+  );
+
+  const visibleOcrRows = useMemo(
+    () =>
+      matrixMode === 'ocr'
+        ? matrixVirtual.isVirtualized
+          ? matrixVirtual.endIndex >= matrixVirtual.startIndex
+            ? ocrRows.slice(matrixVirtual.startIndex, matrixVirtual.endIndex + 1)
+            : []
+          : ocrRows
+        : [],
+    [matrixMode, ocrRows, matrixVirtual.isVirtualized, matrixVirtual.startIndex, matrixVirtual.endIndex]
+  );
+  const visibleTranslatorRows = useMemo(
+    () =>
+      matrixMode === 'translator'
+        ? matrixVirtual.isVirtualized
+          ? matrixVirtual.endIndex >= matrixVirtual.startIndex
+            ? translatorRows.slice(matrixVirtual.startIndex, matrixVirtual.endIndex + 1)
+            : []
+          : translatorRows
+        : [],
+    [matrixMode, translatorRows, matrixVirtual.isVirtualized, matrixVirtual.startIndex, matrixVirtual.endIndex]
   );
 
   const heatmapMatrix = useMemo(() => {
@@ -511,6 +560,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           </div>
         </div>
 
+        <div
+          ref={matrixScrollRef}
+          onScroll={matrixVirtual.onScroll}
+          className={matrixVirtual.isVirtualized ? 'max-h-[68vh] overflow-auto' : 'overflow-x-auto'}
+        >
         {matrixMode === 'ocr' ? (
           <table className="w-full text-left border-collapse min-w-[640px]">
             <thead>
@@ -612,7 +666,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
-              {[...ocrPartition.tested, ...ocrPartition.pending].map((e) => {
+              {matrixVirtual.isVirtualized && topSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={tableViewMode === 'simple' ? 7 : 11} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleOcrRows.map((e) => {
                 const isCompared = comparedOcrIds.includes(e.id);
                 const consistency = getLiveOcrConsistency(e);
                 const activeProf = getActiveExecutionProfile(e.id);
@@ -645,7 +704,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           disabled={!e.tested}
                           checked={e.tested && isCompared}
                           onChange={() => {}}
-                          aria-label={`Porównaj ${e.name} na wykresie radarowym`}
+                          aria-label={t('benchmarks.compareRadarAria', { name: e.name })}
                           className="accent-[var(--accent)] cursor-pointer disabled:opacity-30"
                         />
                         <EngineIcon id={e.id} size={16} />
@@ -701,10 +760,18 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                   ev.stopPropagation();
                                   onInspectEngine?.('ocr', e.id);
                                 }}
-                                title={`Wykryto ${e.ocrSimilarityPct ?? 95}% identycznych odczytów względem ${e.similarToOcrId}. Kliknij, aby zobaczyć dowody.`}
+                                title={t('benchmarks.charts.ocrSimilarityTooltip', {
+                                  pct: e.ocrSimilarityPct ?? 95,
+                                  target: e.similarToOcrId,
+                                  defaultValue:
+                                    'Detected {{pct}}% identical readings compared to {{target}}. Click to inspect evidence.',
+                                })}
                                 className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 cursor-pointer"
                               >
-                                Podobny OCR: {e.ocrSimilarityPct}%
+                                {t('benchmarks.charts.similarOcrBadge', {
+                                  pct: e.ocrSimilarityPct,
+                                  defaultValue: 'Similar OCR: {{pct}}%',
+                                })}
                               </button>
                             )}
                             {e.tested && e.isTailUnstable && (
@@ -713,7 +780,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 title={e.tailSeverityLabel}
                                 className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
                               >
-                                Niestabilny P95 ({e.tailLatencyRatio}×)
+                                {t('benchmarks.charts.unstableP95Badge', {
+                                  ratio: e.tailLatencyRatio,
+                                  defaultValue: 'Unstable P95 ({{ratio}}×)',
+                                })}
                               </span>
                             )}
                             {consistency.warningKind === 'device_mismatch' && (
@@ -833,7 +903,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 data-testid={`matrix-ocr-na-bounds-${e.id}`}
                                 className="text-[10px] font-mono text-amber-400 font-semibold whitespace-nowrap"
                               >
-                                N/A (brak ramek)
+                                  {t('benchmarks.naNoBoxes')}
                               </span>
                             )}
                           </td>
@@ -869,7 +939,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               <span className="text-[9.5px] text-[var(--fg-dim)]">
                                 {e.hasColdStartOutlier && e.coldStartMs
                                   ? `Cold ${(e.coldStartMs / 1000).toFixed(1)}s • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`
-                                  : `śr. ${e.avgLatencyMs} • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`}
+                                  : `${t('benchmarks.avgShort')} ${e.avgLatencyMs} • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`}
                               </span>
                             </div>
                           </td>
@@ -930,6 +1000,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   </tr>
                 );
               })}
+              {matrixVirtual.isVirtualized && bottomSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={tableViewMode === 'simple' ? 7 : 11} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
             </tbody>
           </table>
         ) : (
@@ -1036,7 +1111,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
-              {[...translatorPartition.tested, ...translatorPartition.pending].map((e) => {
+              {matrixVirtual.isVirtualized && topSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={tableViewMode === 'simple' ? 7 : 12} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleTranslatorRows.map((e) => {
                 const isCompared = comparedTranslatorIds.includes(e.id);
                 const warmMs = e.warmP50Ms || e.avgLatencyMs;
                 const speedVerdict = formatSpeedVerdict(warmMs);
@@ -1067,7 +1147,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           disabled={!e.tested}
                           checked={e.tested && isCompared}
                           onChange={() => {}}
-                          aria-label={`Porównaj ${e.name} na wykresie radarowym`}
+                          aria-label={t('benchmarks.compareRadarAria', { name: e.name })}
                           className="accent-[var(--accent)] cursor-pointer disabled:opacity-30"
                         />
                         <EngineIcon id={e.id} size={16} />
@@ -1081,7 +1161,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 data-testid={`translator-role-badge-${e.id}`}
                                 className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35"
                               >
-                                SŁOWNIK
+                                {t('benchmarks.roleDictionaryBadge')}
                               </span>
                             )}
                             {e.crossLangScore !== null && e.crossLangScore !== undefined && (
@@ -1091,7 +1171,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             )}
                             {e.contrastiveScore !== null && e.contrastiveScore !== undefined && (
                               <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 tabular-nums">
-                                Kontrast. {e.contrastiveScore}%
+                                {t('benchmarks.contrastiveShort')} {e.contrastiveScore}%
                               </span>
                             )}
                             {e.cloneOfEngineId && (
@@ -1102,10 +1182,16 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                   ev.stopPropagation();
                                   onInspectEngine?.('translator', e.id);
                                 }}
-                                title={`Wykryto ${e.cloneOverlapPct ?? 100}% identycznych odpowiedzi względem ${e.cloneOfEngineId}. Kliknij, aby zobaczyć próbki.`}
+                                title={t('benchmarks.cloneTooltip', {
+                                  pct: e.cloneOverlapPct ?? 100,
+                                  engine: e.cloneOfEngineId,
+                                })}
                                 className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/35 cursor-pointer"
                               >
-                                Klon: {e.cloneOfEngineId} ({e.cloneOverlapPct ?? 100}%)
+                                {t('benchmarks.cloneBadge', {
+                                  engine: e.cloneOfEngineId,
+                                  pct: e.cloneOverlapPct ?? 100,
+                                })}
                               </button>
                             )}
                             {e.tested && e.isTailUnstable && (
@@ -1114,7 +1200,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 title={e.tailSeverityLabel}
                                 className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40"
                               >
-                                Niestabilny P95 ({e.tailLatencyRatio}×)
+                                {t('benchmarks.unstableP95Badge', { ratio: e.tailLatencyRatio })}
                               </span>
                             )}
                             {e.tested && e.provenanceLabel && (
@@ -1252,7 +1338,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             <div className="flex flex-col leading-tight">
                               <span className="font-bold">{warmMs} ms</span>
                               <span className="text-[9.5px] text-[var(--fg-dim)]">
-                                śr. {e.avgLatencyMs} • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
+                                {t('benchmarks.avgShort')} {e.avgLatencyMs} • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
                               </span>
                             </div>
                           </td>
@@ -1298,9 +1384,15 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   </tr>
                 );
               })}
+              {matrixVirtual.isVirtualized && bottomSpacerHeight > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={tableViewMode === 'simple' ? 7 : 12} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
             </tbody>
           </table>
         )}
+        </div>
       </div>
 
       {/* Per-Language & Per-Domain Heatmap */}

@@ -26,6 +26,10 @@ import {
   RotateCcw,
   CheckSquare,
   FlaskConical,
+  Tag,
+  Plus,
+  FileText,
+  BookOpen,
 } from 'lucide-react';
 import type { HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale, formatDate, formatRelativeTime } from '../../i18n';
@@ -36,6 +40,14 @@ import { LocaleFlagIcon } from '../../shared-ui';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { speakText } from '../../utils/speech';
 import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
+import {
+  collectAllHistoryTags,
+  normalizeHistoryTag,
+  formatHistoryAsAnkiTsv,
+  formatHistoryAsCsv,
+  formatHistoryAsMarkdown,
+} from '../../utils/historyExport';
+import { useVirtualList } from '../../hooks/useVirtualList';
 
 interface HistoryViewProps {
   history: HistoryItem[];
@@ -44,6 +56,7 @@ interface HistoryViewProps {
   onDeleteBatchItems?: (ids: string[]) => void;
   onSelectForOcr?: (text: string) => void;
   onToggleFavorite?: (id: string) => void;
+  onUpdateTags?: (id: string, tags: string[]) => void;
   onRestoreItem?: (item: HistoryItem, index?: number) => void;
   onRestoreBatchItems?: (items: HistoryItem[]) => void;
   onAddToBenchmark?: (item: HistoryItem) => void;
@@ -146,6 +159,7 @@ export const HistoryView = ({
   onDeleteBatchItems,
   onSelectForOcr,
   onToggleFavorite,
+  onUpdateTags,
   onRestoreItem,
   onRestoreBatchItems,
   onAddToBenchmark,
@@ -157,11 +171,14 @@ export const HistoryView = ({
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<string>('all');
+  const [selectedTag, setSelectedTag] = useState<string>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [onlyToday, setOnlyToday] = useState(false);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [viewMode, setViewMode] = useState<'cards' | 'compact'>('cards');
   const [isMonospace, setIsMonospace] = useState(false);
+  const [addingTagForId, setAddingTagForId] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
 
   // Batch Selection State
   const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -179,6 +196,7 @@ export const HistoryView = ({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
   const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Extract unique providers for quick filter pills
@@ -189,6 +207,9 @@ export const HistoryView = ({
     });
     return Array.from(set);
   }, [history]);
+
+  // Extract unique tags across all history items
+  const allTags = useMemo(() => collectAllHistoryTags(history), [history]);
 
   // Total favorites count
   const favoritesCount = useMemo(() => {
@@ -215,6 +236,10 @@ export const HistoryView = ({
       if (selectedProvider !== 'all' && item.provider !== selectedProvider) {
         return false;
       }
+      // Tag filter
+      if (selectedTag !== 'all' && !(item.tags || []).includes(selectedTag)) {
+        return false;
+      }
       // Search term
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
@@ -223,7 +248,8 @@ export const HistoryView = ({
           ? item.translated_text.toLowerCase().includes(q)
           : false;
         const matchesProv = item.provider ? item.provider.toLowerCase().includes(q) : false;
-        return matchesSrc || matchesTrans || matchesProv;
+        const matchesTag = (item.tags || []).some((tag) => tag.toLowerCase().includes(q));
+        return matchesSrc || matchesTrans || matchesProv || matchesTag;
       }
       return true;
     });
@@ -240,7 +266,45 @@ export const HistoryView = ({
     });
 
     return result;
-  }, [history, selectedProvider, onlyFavorites, onlyToday, searchTerm, sortOrder]);
+  }, [history, selectedProvider, selectedTag, onlyFavorites, onlyToday, searchTerm, sortOrder]);
+
+  const virtualList = useVirtualList({
+    containerRef: listContainerRef,
+    itemCount: filtered.length,
+    itemHeight: viewMode === 'compact' ? 58 : 196,
+    overscan: 6,
+    threshold: 40,
+  });
+
+  const visibleItems = useMemo(() => {
+    if (!virtualList.isVirtualized || virtualList.endIndex < virtualList.startIndex) {
+      return filtered.map((item, idx) => ({ item, idx }));
+    }
+    return filtered
+      .slice(virtualList.startIndex, virtualList.endIndex + 1)
+      .map((item, i) => ({ item, idx: virtualList.startIndex + i }));
+  }, [filtered, virtualList.isVirtualized, virtualList.startIndex, virtualList.endIndex]);
+
+  const handleCommitTag = (item: HistoryItem) => {
+    const clean = normalizeHistoryTag(tagDraft);
+    if (clean && onUpdateTags) {
+      const current = item.tags || [];
+      if (!current.includes(clean)) {
+        onUpdateTags(item.id, [...current, clean]);
+      }
+    }
+    setTagDraft('');
+    setAddingTagForId(null);
+  };
+
+  const handleRemoveTag = (item: HistoryItem, tagToRemove: string) => {
+    if (!onUpdateTags) return;
+    const next = (item.tags || []).filter((tVal) => tVal !== tagToRemove);
+    onUpdateTags(item.id, next);
+    if (selectedTag === tagToRemove && next.length === 0) {
+      setSelectedTag('all');
+    }
+  };
 
   const toggleSelect = (id: string) => {
     setIsSelectionMode(true);
@@ -582,7 +646,7 @@ export const HistoryView = ({
         (it, idx) =>
           `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${t('history.source')}]:\n${
             it.source_text
-          }\n\n[${t('history.translation')}]:\n${it.translated_text || '(brak)'}\n`
+          }\n\n[${t('history.translation')}]:\n${it.translated_text || t('history.noTranslation')}\n`
       )
       .join('\n----------------------------------------\n\n');
     copyText('all-visible', all);
@@ -607,6 +671,46 @@ export const HistoryView = ({
     setShowExportMenu(false);
   };
 
+  // Export as Markdown
+  const handleExportMarkdown = () => {
+    if (filtered.length === 0) return;
+    const dateStr = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      formatHistoryAsMarkdown(filtered),
+      `visiglot-history-${dateStr}.md`,
+      'text/markdown;charset=utf-8'
+    );
+    setShowExportMenu(false);
+  };
+
+  // Export as CSV
+  const handleExportCsv = () => {
+    if (filtered.length === 0) return;
+    const dateStr = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      formatHistoryAsCsv(filtered),
+      `visiglot-history-${dateStr}.csv`,
+      'text/csv;charset=utf-8'
+    );
+    setShowExportMenu(false);
+  };
+
+  // Export as Anki Flashcards TSV
+  const handleExportAnki = () => {
+    const sourceItems =
+      isSelectionMode && selectedIds.size > 0
+        ? history.filter((i) => selectedIds.has(i.id))
+        : filtered;
+    if (sourceItems.length === 0) return;
+    const dateStr = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      formatHistoryAsAnkiTsv(sourceItems),
+      `visiglot-anki-${dateStr}.tsv`,
+      'text/tab-separated-values;charset=utf-8'
+    );
+    setShowExportMenu(false);
+  };
+
   // Toggle card expansion
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -620,7 +724,7 @@ export const HistoryView = ({
   return (
     <div className="flex flex-col h-full p-3 md:p-5 gap-3 overflow-hidden relative">
       {/* Top Header Card - Exact .dense-card Standard */}
-      <div className="dense-card flex-none border border-[var(--border)] rounded-xl shadow-xs">
+      <div className="dense-card !overflow-visible relative z-20 flex-none border border-[var(--border)] rounded-xl shadow-xs">
         <div className="dense-card-header flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
           {/* Title & Count Badge */}
           <div className="flex items-center gap-2.5">
@@ -753,6 +857,7 @@ export const HistoryView = ({
             <div className="relative" ref={exportMenuRef}>
               <button
                 type="button"
+                data-testid="history-export-menu-btn"
                 disabled={filtered.length === 0}
                 onClick={() => setShowExportMenu(!showExportMenu)}
                 className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg disabled:opacity-40"
@@ -764,7 +869,10 @@ export const HistoryView = ({
               </button>
 
               {showExportMenu && (
-                <div className="absolute right-0 mt-1.5 w-52 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div
+                  data-testid="history-export-menu"
+                  className="absolute right-0 mt-1.5 w-56 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
+                >
                   <button
                     type="button"
                     onClick={handleCopyAllVisible}
@@ -789,6 +897,34 @@ export const HistoryView = ({
                     <Download size={13} className="text-blue-400" />
                     <span>{t('history.exportJson')}</span>
                   </button>
+                  <div className="my-1 border-t border-[var(--border)]" />
+                  <button
+                    type="button"
+                    data-testid="history-export-markdown"
+                    onClick={handleExportMarkdown}
+                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                  >
+                    <FileText size={13} className="text-purple-400" />
+                    <span>{t('history.exportMarkdown')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="history-export-csv"
+                    onClick={handleExportCsv}
+                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                  >
+                    <Download size={13} className="text-cyan-400" />
+                    <span>{t('history.exportCsv')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="history-export-anki"
+                    onClick={handleExportAnki}
+                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                  >
+                    <BookOpen size={13} className="text-amber-400" />
+                    <span>{t('history.exportAnki')}</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -809,7 +945,7 @@ export const HistoryView = ({
 
         {/* Filter Bar: All, Favorites, Providers */}
         {history.length > 0 && (
-          <div className="px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/50 text-xs bg-[var(--bg)]">
+          <div className="px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/50 text-xs bg-[var(--bg)] rounded-b-xl">
             <span className="text-[var(--fg-dim)] text-[11px] font-medium mr-1 flex items-center gap-1">
               <SlidersHorizontal size={11} />
               {t('history.filterAll')}:
@@ -889,11 +1025,33 @@ export const HistoryView = ({
               );
             })}
 
-            {(selectedProvider !== 'all' || onlyFavorites || onlyToday || searchTerm) && (
+            {/* Tag Chips */}
+            {allTags.map((tag) => {
+              const isTagSelected = selectedTag === tag;
+              return (
+                <button
+                  key={`tag-${tag}`}
+                  type="button"
+                  data-testid={`history-filter-tag-${tag}`}
+                  onClick={() => setSelectedTag(isTagSelected ? 'all' : tag)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+                    isTagSelected
+                      ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
+                      : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
+                  }`}
+                >
+                  <Tag size={10} />
+                  <span>#{tag}</span>
+                </button>
+              );
+            })}
+
+            {(selectedProvider !== 'all' || selectedTag !== 'all' || onlyFavorites || onlyToday || searchTerm) && (
               <button
                 type="button"
                 onClick={() => {
                   setSelectedProvider('all');
+                  setSelectedTag('all');
                   setOnlyFavorites(false);
                   setOnlyToday(false);
                   setSearchTerm('');
@@ -940,7 +1098,11 @@ export const HistoryView = ({
       </div>
 
       {/* History Items Container */}
-      <div className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-2.5 md:p-3 overflow-y-auto space-y-2.5 shadow-inner">
+      <div
+        ref={listContainerRef}
+        onScroll={virtualList.onScroll}
+        className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-2.5 md:p-3 overflow-y-auto space-y-2.5 shadow-inner"
+      >
         {history.length === 0 ? (
           /* Empty State */
           <div className="flex flex-col items-center justify-center h-full text-center p-6 gap-3 select-none">
@@ -974,6 +1136,7 @@ export const HistoryView = ({
                 onClick={() => {
                   setSearchTerm('');
                   setSelectedProvider('all');
+                  setSelectedTag('all');
                   setOnlyFavorites(false);
                   setOnlyToday(false);
                 }}
@@ -985,8 +1148,15 @@ export const HistoryView = ({
           </div>
         ) : viewMode === 'compact' ? (
           /* ================= COMPACT TABLE / LIST VIEW ================= */
-          <div className="divide-y divide-[var(--border)]/60 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden shadow-xs">
-            {filtered.map((item, idx) => {
+          <div
+            className="divide-y divide-[var(--border)]/60 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden shadow-xs"
+            style={
+              virtualList.isVirtualized
+                ? { paddingTop: virtualList.offsetTop, minHeight: virtualList.totalHeight }
+                : undefined
+            }
+          >
+            {visibleItems.map(({ item, idx }) => {
               const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
               const isSelected = selectedIds.has(item.id);
               return (
@@ -1030,7 +1200,7 @@ export const HistoryView = ({
                         className={`p-1 rounded hover:bg-white/10 transition-colors ${
                           item.is_favorite ? 'text-amber-400' : 'text-[var(--fg-dim)]/50 hover:text-amber-300'
                         }`}
-                        title={item.is_favorite ? 'Usuń z ulubionych' : 'Oznacz jako ulubione'}
+                        title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
                       >
                         <Star size={12} className={item.is_favorite ? 'fill-current' : ''} />
                       </button>
@@ -1065,7 +1235,7 @@ export const HistoryView = ({
                       </div>
                     ) : (
                       <div className="text-[var(--fg-dim)] text-[10.5px] italic px-2 py-1">
-                        (brak tłumaczenia)
+                        {t('history.noTranslation')}
                       </div>
                     )}
                   </div>
@@ -1137,7 +1307,15 @@ export const HistoryView = ({
           </div>
         ) : (
           /* ================= ELEVATED POLISHED CARDS VIEW ================= */
-          filtered.map((item, idx) => {
+          <div
+            className="space-y-2.5"
+            style={
+              virtualList.isVirtualized
+                ? { paddingTop: virtualList.offsetTop, minHeight: virtualList.totalHeight }
+                : undefined
+            }
+          >
+          {visibleItems.map(({ item, idx }) => {
             const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
             const srcStats = getTextStats(item.source_text);
             const trStats = item.translated_text ? getTextStats(item.translated_text) : null;
@@ -1180,7 +1358,7 @@ export const HistoryView = ({
                           ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
                           : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover/card:opacity-70 hover:!opacity-100'
                       }`}
-                      title={isSelected ? t('history.deselectAll') : `${t('history.selectAll')} (Ctrl+Klik / Shift+Klik)`}
+                      title={isSelected ? t('history.deselectAll') : t('history.selectAll')}
                     >
                       <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
                     </button>
@@ -1200,7 +1378,7 @@ export const HistoryView = ({
                             ? 'text-amber-400 hover:text-amber-300'
                             : 'text-[var(--fg-dim)]/40 hover:text-amber-300'
                         }`}
-                        title={item.is_favorite ? 'Usuń z ulubionych' : 'Oznacz jako ulubione'}
+                        title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
                       >
                         <Star size={13} className={item.is_favorite ? 'fill-current' : ''} />
                       </button>
@@ -1451,11 +1629,80 @@ export const HistoryView = ({
                     ) : (
                       <div className="flex flex-col items-center justify-center h-full text-center text-[var(--fg-dim)] text-xs gap-1 opacity-60">
                         <Sparkles size={14} className="opacity-40" />
-                        <span className="text-[11px]">(Brak tłumaczenia)</span>
+                        <span className="text-[11px]">{t('history.noTranslation')}</span>
                       </div>
                     )}
                   </div>
                 </div>
+
+                {/* Inline Tags Bar */}
+                {(onUpdateTags || (item.tags && item.tags.length > 0)) && (
+                  <div
+                    className="border-t border-[var(--border)]/40 bg-[var(--panel)]/15 px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 text-[11px]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Tag size={11} className="text-[var(--fg-dim)] shrink-0" />
+                    {(item.tags || []).map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] text-[var(--fg)]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTag(selectedTag === tag ? 'all' : tag)}
+                          className="hover:text-[var(--accent)] cursor-pointer"
+                        >
+                          #{tag}
+                        </button>
+                        {onUpdateTags && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag(item, tag)}
+                            aria-label={t('history.removeTagAria', { tag })}
+                            className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer"
+                          >
+                            <X size={9} />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                    {onUpdateTags &&
+                      (addingTagForId === item.id ? (
+                        <input
+                          type="text"
+                          data-testid={`history-tag-input-${item.id}`}
+                          autoFocus
+                          value={tagDraft}
+                          onChange={(e) => setTagDraft(e.target.value)}
+                          onBlur={() => handleCommitTag(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitTag(item);
+                            } else if (e.key === 'Escape') {
+                              setTagDraft('');
+                              setAddingTagForId(null);
+                            }
+                          }}
+                          placeholder={t('history.tagPlaceholder')}
+                          className="px-1.5 py-0.5 text-[10.5px] w-24 rounded bg-[var(--control-bg)] border border-[var(--accent)] outline-none text-[var(--fg)]"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`history-add-tag-btn-${item.id}`}
+                          onClick={() => {
+                            setAddingTagForId(item.id);
+                            setTagDraft('');
+                          }}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--control-bg)] transition-colors cursor-pointer"
+                        >
+                          <Plus size={10} />
+                          <span>{t('history.addTag')}</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
 
                 {/* Single Unified Expand/Collapse Bar across full card width */}
                 {isLong && (
@@ -1484,7 +1731,8 @@ export const HistoryView = ({
                 )}
               </div>
             );
-          })
+          })}
+          </div>
         )}
       </div>
 
@@ -1510,23 +1758,23 @@ export const HistoryView = ({
 
             {/* Desktop Shortcut Badges */}
             <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-[var(--border)] text-[10.5px] text-[var(--fg-dim)] select-none">
-              <span className="flex items-center gap-1" title="Zaznacz zakres klikając z wciśniętym Shift">
-                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Shift+Klik</kbd>
+              <span className="flex items-center gap-1" title={t('history.rangeSelectHint')}>
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Shift+Click</kbd>
                 <span>{t('history.rangeSelect')}</span>
               </span>
-              <span className="flex items-center gap-1" title="Zaznacz wszystkie widoczne wpisy">
+              <span className="flex items-center gap-1" title={t('history.selectAll')}>
                 <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Ctrl+A</kbd>
                 <span>{t('common.all')}</span>
               </span>
-              <span className="flex items-center gap-1" title="Usuń zaznaczone wpisy">
+              <span className="flex items-center gap-1" title={t('history.deleteSelectedTooltip', { defaultValue: 'Delete selected entries' })}>
                 <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Del</kbd>
                 <span>{t('common.delete')}</span>
               </span>
-              <span className="flex items-center gap-1" title="Kopiuj zaznaczone wpisy do schowka">
+              <span className="flex items-center gap-1" title={t('history.copySelectedTooltip', { defaultValue: 'Copy selected entries to clipboard' })}>
                 <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Ctrl+C</kbd>
                 <span>{t('common.copy')}</span>
               </span>
-              <span className="flex items-center gap-1" title="Odznacz i wyjdź z trybu zaznaczania">
+              <span className="flex items-center gap-1" title={t('history.exitSelectionTooltip', { defaultValue: 'Clear selection and exit selection mode' })}>
                 <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Esc</kbd>
                 <span>{t('common.close')}</span>
               </span>

@@ -32,11 +32,11 @@ export const ScaffoldPluginModal: React.FC<ScaffoldPluginModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cleanId) {
-      setError(t('plugin.pluginIdHint') || 'Identyfikator nie może być pusty');
+      setError(t('plugin.pluginIdHint', { defaultValue: 'Identifier cannot be empty' }));
       return;
     }
     if (!pluginName.trim()) {
-      setError(t('plugin.pluginName') || 'Nazwa nie może być pusta');
+      setError(t('plugin.pluginName', { defaultValue: 'Name cannot be empty' }));
       return;
     }
 
@@ -102,7 +102,9 @@ export const ScaffoldPluginModal: React.FC<ScaffoldPluginModalProps> = ({
                 className={category === 'translator' ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'}
               />
               <div>
-                <div className="font-semibold text-[var(--fg-heading)]">Tłumacz</div>
+                <div className="font-semibold text-[var(--fg-heading)]">
+                  {t('plugin.categoryTranslator', { defaultValue: 'Translator' })}
+                </div>
                 <div className="text-[10.5px] text-[var(--fg-dim)] mt-0.5">
                   extensions/translators/
                 </div>
@@ -123,7 +125,9 @@ export const ScaffoldPluginModal: React.FC<ScaffoldPluginModalProps> = ({
                 className={category === 'ocr' ? 'text-[var(--accent)]' : 'text-[var(--fg-dim)]'}
               />
               <div>
-                <div className="font-semibold text-[var(--fg-heading)]">Silnik OCR</div>
+                <div className="font-semibold text-[var(--fg-heading)]">
+                  {t('plugin.categoryOcrEngine', { defaultValue: 'OCR Engine' })}
+                </div>
                 <div className="text-[10.5px] text-[var(--fg-dim)] mt-0.5">
                   extensions/ocr/
                 </div>
@@ -141,7 +145,7 @@ export const ScaffoldPluginModal: React.FC<ScaffoldPluginModalProps> = ({
             type="text"
             value={pluginId}
             onChange={(e) => setPluginId(e.target.value)}
-            placeholder="np. moj_tlumacz_api"
+            placeholder={t('plugin.pluginIdPlaceholder', { defaultValue: 'e.g. my_custom_translator' })}
             className="form-input text-xs w-full font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-2 focus:border-[var(--accent)]"
             required
           />
@@ -159,7 +163,7 @@ export const ScaffoldPluginModal: React.FC<ScaffoldPluginModalProps> = ({
             type="text"
             value={pluginName}
             onChange={(e) => setPluginName(e.target.value)}
-            placeholder={t('plugin.pluginNamePlaceholder') || 'np. Mój Tłumacz Serwisu'}
+            placeholder={t('plugin.pluginNamePlaceholder', { defaultValue: 'e.g. My Custom Translator' })}
             className="form-input text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-2 focus:border-[var(--accent)]"
             required
           />
@@ -174,7 +178,7 @@ export const ScaffoldPluginModal: React.FC<ScaffoldPluginModalProps> = ({
             type="text"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
-            placeholder="Twórca wtyczki..."
+            placeholder={t('plugin.pluginAuthorPlaceholder', { defaultValue: 'Plugin author...' })}
             className="form-input text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-3 py-2 focus:border-[var(--accent)]"
           />
         </div>

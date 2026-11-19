@@ -19,6 +19,7 @@ import {
 } from '../../../utils/pluginSchemas';
 import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { TranslationTestSection } from '../EngineTestSections';
+import { GlossaryManagerSection } from './GlossaryManagerSection';
 import type { LanguagePreset } from '../../../utils/languages';
 
 export interface RenderActiveEngineCardArgs {
@@ -263,6 +264,15 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
           });
         })()}
       </SettingSection>
+
+      <GlossaryManagerSection
+        enabled={Boolean(formData.translation.glossary_enabled)}
+        entries={formData.translation.glossary_entries || []}
+        sourceLanguage={formData.translation.source_language || 'auto'}
+        targetLanguage={formData.translation.target_language || 'Polish'}
+        onToggleEnabled={(checked) => updateSetting('translation', 'glossary_enabled', checked)}
+        onChangeEntries={(entries) => updateSetting('translation', 'glossary_entries', entries)}
+      />
 
       {(() => {
         const transActiveProviderId = normalizePluginId(

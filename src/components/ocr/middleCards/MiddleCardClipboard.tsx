@@ -35,7 +35,9 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
         clipboard_watcher_enabled: next,
       },
     });
-    const msg = next ? 'Włączono nasłuch schowka Windows.' : 'Wstrzymano nasłuch schowka Windows.';
+    const msg = next
+      ? t('ocr.middleCard.clipboardWatcherOn', { defaultValue: 'Windows clipboard watcher enabled.' })
+      : t('ocr.middleCard.clipboardWatcherOff', { defaultValue: 'Windows clipboard watcher paused.' });
     setStatusMessage(msg);
     onShowToast?.(msg, next ? 'success' : 'info');
   };
@@ -49,7 +51,11 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
         clipboard_dedup: next,
       },
     });
-    setStatusMessage(next ? 'Włączono pomijanie duplikatów schowka.' : 'Wyłączono pomijanie duplikatów.');
+    setStatusMessage(
+      next
+        ? t('ocr.middleCard.clipboardDedupOn', { defaultValue: 'Clipboard duplicate skipping enabled.' })
+        : t('ocr.middleCard.clipboardDedupOff', { defaultValue: 'Duplicate skipping disabled.' })
+    );
   };
 
   return (
@@ -58,19 +64,19 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
       <div className="dense-card-header">
         <div className="dense-card-title">
           <Clipboard size={15} color="var(--accent)" />
-          <h3>{t('ocr.middleCard.clipboardTitle', 'Monitor i Filtry Schowka')}</h3>
+          <h3>{t('ocr.middleCard.clipboardTitle', { defaultValue: 'Clipboard Monitor & Filters' })}</h3>
         </div>
 
         <div className="flex items-center gap-1.5">
           {isWatcherEnabled ? (
             <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Nasłuch aktywny</span>
+              <span>{t('ocr.middleCard.watchingActive', { defaultValue: 'Listening' })}</span>
             </span>
           ) : (
             <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-400 border border-amber-500/35 flex items-center gap-1">
               <ShieldAlert size={10} />
-              <span>Wstrzymany</span>
+              <span>{t('ocr.middleCard.watchingPaused', { defaultValue: 'Paused' })}</span>
             </span>
           )}
 
@@ -80,10 +86,10 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
         </div>
       </div>
 
-      {/* Body: Główny selektor + Środek */}
+      {/* Body */}
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
         <div className="flex flex-col gap-1.5 min-w-0">
-          {/* Główny selektor: Tryb reakcji na schowek Windows */}
+          {/* Windows clipboard reaction mode */}
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -112,10 +118,10 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <span className="block text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                  Automatycznie (Ctrl+C)
+                  {t('ocr.middleCard.clipboardAutoTitle', { defaultValue: 'Automatic (Ctrl+C)' })}
                 </span>
                 <span className="block text-[9px] text-[var(--fg-dim)] truncate">
-                  Tłumacz natychmiast po skopiowaniu
+                  {t('ocr.middleCard.clipboardAutoDesc', { defaultValue: 'Translate immediately after copying' })}
                 </span>
               </div>
             </button>
@@ -147,21 +153,21 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <span className="block text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                  Tylko po skrócie
+                  {t('ocr.middleCard.clipboardHotkeyTitle', { defaultValue: 'Hotkey only' })}
                 </span>
                 <span className="block text-[9px] text-[var(--fg-dim)] truncate">
-                  Czeka na wywołanie skrótem
+                  {t('ocr.middleCard.clipboardHotkeyDesc', { defaultValue: 'Waits for shortcut trigger' })}
                 </span>
               </div>
             </button>
           </div>
 
-          {/* Środek: Reguła czyszczenia tekstu + Ignoruj linki i kod */}
+          {/* Text clean rule + Ignore links/code */}
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="flex-1 min-w-0">
               <select
                 id="clipboard-clean-rule-select"
-                aria-label="Reguła czyszczenia tekstu"
+                aria-label={t('ocr.middleCard.cleanRuleAria', { defaultValue: 'Text cleanup rule' })}
                 value={cleanRule}
                 onChange={(e) =>
                   onUpdateSettings({
@@ -174,14 +180,22 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
                 }
                 className="w-full h-[30px] px-2 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
               >
-                <option value="join_broken_lines">Łącz połamane linie (PDF / gry)</option>
-                <option value="keep_paragraphs">Zachowaj układ akapitów</option>
-                <option value="clean_spaces">Wyczyść podwójne spacje i taby</option>
-                <option value="raw">Bez zmian (dokładny tekst)</option>
+                <option value="join_broken_lines">
+                  {t('ocr.middleCard.ruleJoinBrokenLines', { defaultValue: 'Join broken lines (PDF / games)' })}
+                </option>
+                <option value="keep_paragraphs">
+                  {t('ocr.middleCard.ruleKeepParagraphs', { defaultValue: 'Preserve paragraph layout' })}
+                </option>
+                <option value="clean_spaces">
+                  {t('ocr.middleCard.ruleCleanSpaces', { defaultValue: 'Clean double spaces and tabs' })}
+                </option>
+                <option value="raw">
+                  {t('ocr.middleCard.ruleRaw', { defaultValue: 'Unchanged (exact text)' })}
+                </option>
               </select>
             </div>
 
-            {/* Przełącznik Ignoruj linki i kod */}
+            {/* Ignore links and code */}
             <button
               type="button"
               onClick={() =>
@@ -198,30 +212,41 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
                   ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] shadow-2xs'
                   : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
-              title="Ignoruj adresy URL (http://) oraz fragmenty kodu źródłowego"
+              title={t('ocr.middleCard.ignoreLinksCodeTooltip', {
+                defaultValue: 'Ignore URLs (http://) and source code snippets',
+              })}
             >
               <Check size={11} className={ignoreCode ? 'opacity-100' : 'opacity-0'} />
-              <span>Ignoruj linki i kod</span>
+              <span>{t('ocr.middleCard.ignoreLinksCodeBtn', { defaultValue: 'Ignore links & code' })}</span>
             </button>
           </div>
 
-          {/* Pomocniczy wskaźnik stanu filtrów */}
+          {/* Filter status strip */}
           <div className="flex items-center justify-between px-2 py-1 rounded bg-[var(--bg)] border border-[var(--border)] text-[10px] text-[var(--fg-dim)]">
-            <span>Filtrowanie: {cleanRule === 'join_broken_lines' ? 'Usuwanie podziałów wiersza z PDF/gier' : 'Standard'}</span>
-            <span className="font-mono">{dedup ? 'Pomiń duplikaty: WŁ' : 'Pomiń duplikaty: WYŁ'}</span>
+            <span>
+              {t('ocr.middleCard.filteringPrefix', { defaultValue: 'Filtering:' })}{' '}
+              {cleanRule === 'join_broken_lines'
+                ? t('ocr.middleCard.filteringJoinDesc', { defaultValue: 'Removing line breaks from PDF/games' })
+                : t('ocr.middleCard.filteringStandard', { defaultValue: 'Standard' })}
+            </span>
+            <span className="font-mono">
+              {dedup
+                ? t('ocr.middleCard.dedupOnBadge', { defaultValue: 'Skip duplicates: ON' })
+                : t('ocr.middleCard.dedupOffBadge', { defaultValue: 'Skip duplicates: OFF' })}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Dolny pasek: Szybkie akcje */}
+      {/* Footer: Quick actions */}
       <div className="dense-card-footer">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg)] shrink-0">
           <Zap size={13} color="var(--accent)" />
-          <span>Szybkie akcje:</span>
+          <span>{t('ocr.middleCard.quickActionsLabel', { defaultValue: 'Quick actions:' })}</span>
         </div>
 
         <div className="inline-flex items-center gap-1">
-          {/* Wstrzymaj / Wznów nasłuch */}
+          {/* Pause / Resume watcher */}
           <button
             type="button"
             onClick={toggleWatcher}
@@ -230,12 +255,16 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/35 hover:bg-amber-500/30'
                 : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
             }`}
-            title="Włącz lub zatrzymaj automatyczny nasłuch schowka Windows"
+            title={t('ocr.middleCard.toggleWatcherTooltip', {
+              defaultValue: 'Start or pause automatic Windows clipboard watching',
+            })}
           >
-            {isWatcherEnabled ? 'Wstrzymaj nasłuch' : 'Wznów nasłuch'}
+            {isWatcherEnabled
+              ? t('ocr.middleCard.pauseWatcherBtn', { defaultValue: 'Pause watching' })
+              : t('ocr.middleCard.resumeWatcherBtn', { defaultValue: 'Resume watching' })}
           </button>
 
-          {/* Pomiń duplikaty */}
+          {/* Skip duplicates */}
           <button
             type="button"
             onClick={toggleDedup}
@@ -244,20 +273,24 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
                 ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs'
                 : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
             }`}
-            title="Nie tłumacz ponownie, jeśli skopiowano dokładnie ten sam tekst"
+            title={t('ocr.middleCard.skipDuplicatesTooltip', {
+              defaultValue: 'Do not re-translate if the exact same text is copied again',
+            })}
           >
-            Pomiń duplikaty
+            {t('ocr.middleCard.skipDuplicatesBtn', { defaultValue: 'Skip duplicates' })}
           </button>
 
-          {/* Przetłumacz schowek teraz */}
+          {/* Translate clipboard now */}
           <button
             type="button"
             onClick={onTranslateClipboardNow}
             className="px-2 py-1 rounded text-[10.5px] font-semibold bg-[var(--accent)] hover:brightness-110 text-white flex items-center gap-1 shadow-xs cursor-pointer active:scale-95 transition-all"
-            title="Pobierz aktualny tekst ze schowka systemowego i natychmiast przetłumacz"
+            title={t('ocr.middleCard.translateClipboardNowTooltip', {
+              defaultValue: 'Grab current text from system clipboard and translate immediately',
+            })}
           >
             <ArrowRight size={10} />
-            <span>Przetłumacz schowek teraz</span>
+            <span>{t('ocr.middleCard.translateClipboardNowBtn', { defaultValue: 'Translate clipboard now' })}</span>
           </button>
         </div>
       </div>

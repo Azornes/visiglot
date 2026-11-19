@@ -730,7 +730,7 @@ test('credibility improvements #1-#5: RW/FP scoring, pixel PSNR/SSIM blend, E2E 
     crossSample.referenceTranslation,
     {
       ...crossSample,
-      domain: crossSample.domain as any,
+      domain: 'general_web',
       domainLabel: 'Cross-Lang',
       engineOutputs: {},
     },

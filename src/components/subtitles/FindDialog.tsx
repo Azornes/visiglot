@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Search, ChevronUp, ChevronDown } from 'lucide-react';
 import { Modal } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
 
 interface FindDialogProps {
   onFind: (query: string, matchCase: boolean, direction: 'forward' | 'backward') => void;
@@ -8,6 +9,7 @@ interface FindDialogProps {
 }
 
 export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
+  const { t } = useTranslation();
   const [searchText, setSearchText] = useState('');
   const [matchCase, setMatchCase] = useState(false);
 
@@ -26,7 +28,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
   return (
     <Modal
       onClose={onClose}
-      title="Szukaj w napisach (Find)"
+      title={t('subtitles.findTitle', { defaultValue: 'Find in Subtitles' })}
       icon={<Search size={17} color="var(--accent)" />}
       maxWidth="440px"
       footer={
@@ -38,7 +40,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
             className="btn-secondary"
           >
             <ChevronUp size={14} />
-            <span>Poprzedni</span>
+            <span>{t('subtitles.findPrev', { defaultValue: 'Previous' })}</span>
           </button>
           <button
             type="button"
@@ -47,7 +49,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
             className="btn-primary"
           >
             <ChevronDown size={14} />
-            <span>Znajdź następny</span>
+            <span>{t('subtitles.findNext', { defaultValue: 'Find next' })}</span>
           </button>
         </>
       }
@@ -61,7 +63,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleNext();
           }}
-          placeholder="Wyszukaj frazę w napisach..."
+          placeholder={t('subtitles.findPlaceholder', { defaultValue: 'Search phrase in subtitles...' })}
           autoFocus
         />
       </div>
@@ -73,7 +75,7 @@ export const FindDialog = ({ onFind, onClose }: FindDialogProps) => {
           onChange={(e) => setMatchCase(e.target.checked)}
         />
         <div className="checkbox-tile-content">
-          <span className="tile-title">Rozróżniaj wielkość liter (Aa)</span>
+          <span className="tile-title">{t('subtitles.matchCase', { defaultValue: 'Match case (Aa)' })}</span>
         </div>
       </label>
     </Modal>

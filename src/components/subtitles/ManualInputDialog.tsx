@@ -339,12 +339,12 @@ export const ManualInputDialog = ({
           </div>
           <div className="flex flex-col min-w-0">
             <h2 className="text-sm font-bold text-[var(--fg-heading)] truncate">
-              {t('subtitles.manualInputTitle', 'Ręczna Korekta Tłumaczenia Paczki (Manual Input)')}
+              {t('subtitles.manualInputTitle', { defaultValue: 'Manual Batch Translation Correction (Manual Input)' })}
             </h2>
             <p className="text-xs text-[var(--fg-dim)] truncate">
               {t('subtitles.manualInputSubtitle', {
-                defaultValue: `Wykryto niezgodność liczby linii: ${errorMessage || 'Wymagana korekta'}`,
-                error: errorMessage || 'Wymagana korekta',
+                defaultValue: 'Line count mismatch detected: {{error}}',
+                error: errorMessage || t('subtitles.correctionRequired', { defaultValue: 'Correction required' }),
               })}
             </p>
           </div>
@@ -355,8 +355,8 @@ export const ManualInputDialog = ({
           onClick={onCancel}
           className="icon-btn"
           style={{ width: '28px', height: '28px' }}
-          title={t('common.close', 'Zamknij')}
-          aria-label={t('common.close', 'Zamknij')}
+          title={t('common.close', { defaultValue: 'Close' })}
+          aria-label={t('common.close', { defaultValue: 'Close' })}
         >
           <X size={15} />
         </button>
@@ -366,11 +366,11 @@ export const ManualInputDialog = ({
       <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs shrink-0 select-none">
         <div className="flex items-center gap-4 text-[var(--fg-dim)]">
           <span>
-            {t('subtitles.expectedLines', { defaultValue: 'Oczekiwano linii: {{count}}', count: expectedCount })}{' '}
+            {t('subtitles.expectedLines', { defaultValue: 'Expected lines: {{count}}', count: expectedCount })}{' '}
             <strong className="text-[var(--fg-heading)]">{expectedCount}</strong>
           </span>
           <span>
-            {t('subtitles.enteredLines', { defaultValue: 'Aktualnie wprowadzono: {{count}}', count: currentCount })}{' '}
+            {t('subtitles.enteredLines', { defaultValue: 'Currently entered: {{count}}', count: currentCount })}{' '}
             <strong className={isMatch ? 'text-[var(--c-new)]' : 'text-[var(--c-errored)]'}>
               {currentCount}
             </strong>
@@ -383,11 +383,11 @@ export const ManualInputDialog = ({
             >
               ({difference < 0
                 ? t('subtitles.missingLinesCount', {
-                    defaultValue: 'brakuje {{count}}',
+                    defaultValue: 'missing {{count}}',
                     count: Math.abs(difference),
                   })
                 : t('subtitles.extraLinesCount', {
-                    defaultValue: 'nadmiar {{count}}',
+                    defaultValue: 'extra {{count}}',
                     count: difference,
                   })})
             </span>
@@ -401,11 +401,11 @@ export const ManualInputDialog = ({
               title={t('subtitles.autoAlignTooltip')}
             >
               <Wand2 size={12} className="text-[var(--accent)]" />
-              <span>{t('subtitles.autoAlign', 'Wyrównaj automatycznie')}</span>
+              <span>{t('subtitles.autoAlign', { defaultValue: 'Auto-align' })}</span>
               <span className="text-[10px] opacity-80">
                 ({t('subtitles.probableGapCount', {
                   count: driftResult.driftPoints.length,
-                  defaultValue: `wykryto ${driftResult.driftPoints.length} luk`,
+                  defaultValue: '{{count}} gaps detected',
                 })})
               </span>
             </button>
@@ -419,9 +419,9 @@ export const ManualInputDialog = ({
           <span className={`dot-indicator ${isMatch ? 'dot-idle' : 'dot-needs'}`} />
           <span>
             {isMatch
-              ? t('subtitles.lineCountValid', 'Liczba linii poprawna')
+              ? t('subtitles.lineCountValid', { defaultValue: 'Line count valid' })
               : t('subtitles.lineCountMismatch', {
-                  defaultValue: `Brak zgodności (${currentCount}/${expectedCount})`,
+                  defaultValue: 'Mismatch ({{current}}/{{expected}})',
                   current: currentCount,
                   expected: expectedCount,
                 })}
@@ -435,7 +435,7 @@ export const ManualInputDialog = ({
         <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between">
           <span className="uppercase tracking-wider">
             {t('subtitles.originalLines', {
-              defaultValue: `Oryginalne linie (${expectedCount}):`,
+              defaultValue: 'Original lines ({{count}}):',
               count: expectedCount,
             })}
           </span>
@@ -453,8 +453,8 @@ export const ManualInputDialog = ({
               )}
               <span>
                 {isCopiedPrompt
-                  ? t('common.copied', 'Skopiowano!')
-                  : t('subtitles.copyPrompt', 'Kopiuj Prompt (AI)')}
+                  ? t('common.copied', { defaultValue: 'Copied!' })
+                  : t('subtitles.copyPrompt', { defaultValue: 'Copy Prompt (AI)' })}
               </span>
             </button>
 
@@ -462,7 +462,7 @@ export const ManualInputDialog = ({
               type="button"
               onClick={handleCopyOriginal}
               className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5 cursor-pointer"
-              title={t('subtitles.copyLinesOnly', 'Kopiuj same linie')}
+              title={t('subtitles.copyLinesOnly', { defaultValue: 'Copy lines only' })}
             >
               {isCopiedOriginal ? (
                 <Check size={12} className="text-[var(--c-new)]" />
@@ -471,8 +471,8 @@ export const ManualInputDialog = ({
               )}
               <span>
                 {isCopiedOriginal
-                  ? t('common.copied', 'Skopiowano!')
-                  : t('subtitles.copyOriginal', 'Kopiuj oryginał')}
+                  ? t('common.copied', { defaultValue: 'Copied!' })
+                  : t('subtitles.copyOriginal', { defaultValue: 'Copy original' })}
               </span>
             </button>
           </div>
@@ -483,38 +483,38 @@ export const ManualInputDialog = ({
           <div className="flex items-center gap-2">
             <span className="uppercase tracking-wider">
               {t('subtitles.editableTranslation', {
-                defaultValue: `Edytowalne Tłumaczenie (${currentCount} / ${expectedCount}):`,
+                defaultValue: 'Editable Translation ({{current}} / {{expected}}):',
                 current: currentCount,
                 expected: expectedCount,
               })}
             </span>
             <span className="text-[10px] text-[var(--fg-dim)] lowercase font-normal">
-              {t('subtitles.oneLinePerEntry', '1 linia = 1 wpis')}
+              {t('subtitles.oneLinePerEntry', { defaultValue: '1 line = 1 entry' })}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Undo & Redo (Cofnij & Ponów) Buttons */}
+            {/* Undo & Redo Buttons */}
             <div className="flex items-center gap-1 border-r border-[var(--border)] pr-1.5 mr-0.5">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={!canUndo}
                 className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed"
-                title={t('subtitles.undoTooltip', 'Cofnij (Ctrl+Z)')}
+                title={t('subtitles.undoTooltip', { defaultValue: 'Undo (Ctrl+Z)' })}
               >
                 <RotateCcw size={11} />
-                <span>{t('subtitles.undo', 'Cofnij')}</span>
+                <span>{t('subtitles.undo', { defaultValue: 'Undo' })}</span>
               </button>
               <button
                 type="button"
                 onClick={handleRedo}
                 disabled={!canRedo}
                 className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed"
-                title={t('subtitles.redoTooltip', 'Ponów / Cofnij cofnięcie (Ctrl+Y / Ctrl+Shift+Z)')}
+                title={t('subtitles.redoTooltip', { defaultValue: 'Redo (Ctrl+Y / Ctrl+Shift+Z)' })}
               >
                 <RotateCw size={11} />
-                <span>{t('subtitles.redo', 'Ponów')}</span>
+                <span>{t('subtitles.redo', { defaultValue: 'Redo' })}</span>
               </button>
             </div>
 
@@ -523,29 +523,29 @@ export const ManualInputDialog = ({
               onClick={handleAutoAlign}
               disabled={isMatch}
               className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--accent)] disabled:opacity-30 disabled:cursor-not-allowed"
-              title={t('subtitles.autoAlignTooltip', 'Automatycznie wyrównaj linie wg sekwencji i interpunkcji')}
+              title={t('subtitles.autoAlignTooltip', { defaultValue: 'Automatically align lines by sequence and punctuation' })}
             >
               <Wand2 size={11} />
-              <span>{t('subtitles.autoAlignShort', 'Wyrównaj')}</span>
+              <span>{t('subtitles.autoAlignShort', { defaultValue: 'Align' })}</span>
             </button>
 
             <button
               type="button"
               onClick={handleInsertOriginal}
               className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
-              title={t('subtitles.insertOriginal', 'Wstaw oryginał')}
+              title={t('subtitles.insertOriginal', { defaultValue: 'Insert original' })}
             >
               <RefreshCw size={11} />
-              <span>{t('subtitles.insertOriginal', 'Wstaw oryginał')}</span>
+              <span>{t('subtitles.insertOriginal', { defaultValue: 'Insert original' })}</span>
             </button>
             <button
               type="button"
               onClick={handleStripNumbers}
               className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
-              title={t('subtitles.cleanNumbers', 'Wyczyść numerację')}
+              title={t('subtitles.cleanNumbers', { defaultValue: 'Strip numbering' })}
             >
               <Eraser size={11} />
-              <span>{t('subtitles.cleanNumbers', 'Wyczyść numerację')}</span>
+              <span>{t('subtitles.cleanNumbers', { defaultValue: 'Strip numbering' })}</span>
             </button>
           </div>
         </div>
@@ -596,7 +596,7 @@ export const ManualInputDialog = ({
                         title={t('subtitles.probableGapTooltip')}
                       >
                         <AlertTriangle size={10} />
-                        <span>luka?</span>
+                        <span>{t('subtitles.probableGapBadge', { defaultValue: 'gap?' })}</span>
                       </span>
                     )}
                     <span className="text-[var(--fg)] pr-4">
@@ -692,10 +692,9 @@ export const ManualInputDialog = ({
               onChange={handleTextareaChange}
               onClick={handleTextareaClick}
               onPaste={handlePaste}
-              placeholder={t(
-                'subtitles.placeholderManualInput',
-                'Wklej lub popraw linie tłumaczenia...'
-              )}
+              placeholder={t('subtitles.placeholderManualInput', {
+                defaultValue: 'Paste or fix translation lines...',
+              })}
               wrap="off"
               spellCheck={false}
               className="flex-1 p-0 py-2 px-3 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
@@ -714,13 +713,12 @@ export const ManualInputDialog = ({
           type="button"
           onClick={onSkip}
           className="btn-secondary"
-          title={t(
-            'subtitles.skipBatchTooltip',
-            'Pomiń tę paczkę (pozostawi linie nieprzetłumaczone)'
-          )}
+          title={t('subtitles.skipBatchTooltip', {
+            defaultValue: 'Skip this batch (leaves lines untranslated)',
+          })}
         >
           <RefreshCw size={14} />
-          <span>{t('subtitles.skipBatch', 'Pomiń tę paczkę')}</span>
+          <span>{t('subtitles.skipBatch', { defaultValue: 'Skip batch' })}</span>
         </button>
 
         <div className="flex items-center gap-3">
@@ -729,7 +727,7 @@ export const ManualInputDialog = ({
             onClick={onCancel}
             className="btn-secondary"
           >
-            {t('common.cancel', 'Anuluj')}
+            {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
           <button
             type="button"
@@ -738,7 +736,7 @@ export const ManualInputDialog = ({
             className="btn-primary"
           >
             <Check size={14} />
-            <span>{t('subtitles.submitAndContinue', 'Zatwierdź i kontynuuj')}</span>
+            <span>{t('subtitles.submitAndContinue', { defaultValue: 'Approve & continue' })}</span>
           </button>
         </div>
       </div>

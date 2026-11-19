@@ -130,7 +130,14 @@ export const QueuePanel = ({
                 className={`flex items-center justify-between bg-[var(--bg)] border border-[var(--border)] rounded-lg p-2.5 text-xs hover:border-[var(--border-strong)] transition ${
                   onSelectItem ? 'cursor-pointer hover:bg-[var(--panel-hover)]' : ''
                 }`}
-                title={onSelectItem ? `Otwórz ${item.fileName} w edytorze` : undefined}
+                title={
+                  onSelectItem
+                    ? t('subtitles.openFileInEditor', {
+                        fileName: item.fileName,
+                        defaultValue: 'Open {{fileName}} in editor',
+                      })
+                    : undefined
+                }
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-3">
                   {item.status === 'completed' && <CheckCircle2 size={15} color="var(--c-new)" />}
