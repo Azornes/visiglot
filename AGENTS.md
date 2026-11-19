@@ -11,7 +11,7 @@ Always run verification before committing:
   `cargo check --manifest-path src-tauri/Cargo.toml`
   `cargo clippy --manifest-path src-tauri/Cargo.toml`
 - **Frontend Test, Lint & Build (~2.5s)**:
-  `npm test && npm run lint && npm run build`
+  `npm test && npm run lint && npm run build` (`lint` runs `oxlint --deny-warnings` — 0 warnings enforced; `test` includes `shared-ui`, strict 4-locale i18n parity/leak checks, and all Node unit test suites)
 - **Dev / Release**:
   `npm run tauri dev` | `npm run tauri build` | `cargo build --manifest-path src-tauri/Cargo.toml [--release]`
 - **Launchers (Human CLI/GUI)**: `START_MENU.bat [dev|build|test|diag|clean]` and `START_DEV_GUI.bat`.
@@ -27,14 +27,18 @@ Always run verification before committing:
 ## Architecture & File Map
 
 ### Frontend (`src/`)
-- **Entry & Routing**: `main.tsx` (`RootRouter` dispatches `?window=game-hud|quick-popup`), `App.tsx` (tabs: OCR, Subtitles, Chat, History, Settings), `windows/` (`GameHudWindow.tsx`, `QuickPopupWindow.tsx`).
-- **IPC & Types**: `api/tauri.ts` (typed `invoke` wrappers), `types/index.ts` (mirrors Rust serde structs: `AppSettings`, `SubtitleEntry`, `SubtitleProject`, `ChunkTranslationResponse`, etc.).
+- **Entry & Routing**: `main.tsx` (`RootRouter` dispatches `?window=game-hud|quick-popup`), `App.tsx` (wrapped in `AppErrorBoundary` + `AppShell` + `TopNavigation` + `useTabHistory`; tabs: OCR, Subtitles, Chat, History, Benchmarks, Settings), `windows/` (`GameHudWindow.tsx`, `QuickPopupWindow.tsx`).
+- **Shared GUI Submodule (`src/shared-ui/`)**: Central reusable UI layer (`AppShell`, `SidebarFooterActions`, `TopNavigation`, `SettingsLayout`, `AppearanceSettingsSection`, `LanguageSettingsSection`, `HotkeysSettingsSection`, `DiagnosticsSettingsSection`, `AboutSettingsSection`, `QuickJumpModal`, `LogViewerModal`, `Modal`, `ConfirmModal`, `EmptyState`, `Switch`, `SecretInput`, `HotkeyRecorder`, `SearchableSelect`, `CollapsibleCard`, `DropzoneCard`, `CopyButton`, `HelpTip`, `PathInput`, `PixelNumberInput`, `ProgressBar`, `ToastContainer`, `FlagIcons`, theme engine & shared locales).
+- **IPC & Types**: `api/tauri.ts` (typed `invoke` wrappers), `api/tauriBrowserPolyfill.ts` (browser preview shim), `types/index.ts` (mirrors Rust serde structs: `AppSettings`, `SubtitleEntry`, `SubtitleProject`, `ChunkTranslationResponse`, etc.).
 - **Components (`components/`)**:
-  - `common/`: `Modal`, `SearchableSelect`, `CollapsibleCard`, `HotkeyRecorder`, `GlobalTooltip`, `HelpTip`, `LogViewerModal`, `MultiResultCard`, `TranslatorInfoCard`.
-  - `ocr/`: `OcrView`, `ScreenSelectorModal`, `GameHudOverlay`, `QuickTranslatePopup`, `TextHookerModal`.
+  - `common/`: App-specific helpers (`EngineIcons`, `LanguageSelect`, `LanguagePresetsModal`, `MultiResultCard`, `TranslatorInfoCard`, `AppLogo`, plus thin re-exports of `shared-ui` primitives).
+  - `ocr/`: `OcrView`, `middleCards/` (`MiddleCardVoice`, etc.), `ScreenSelectorModal`, `GameHudOverlay`, `QuickTranslatePopup`, `TextHookerModal`.
   - `subtitles/`: `SubtitleView`, `SubtitleTableView` (virtualized), `QueuePanel`, `ManualInputDialog`, `FindDialog`, `ShiftLinesDialog`, `DualSubSettingsDialog`, `BulkPasteDialog`, `SubtitleProgressDialog`, `VideoExtractDialog`.
-  - `chat/`: `ChatView` | `history/`: `HistoryView` | `settings/`: `SettingsView`, `ThemePickerDropdown`, `ColorPresetDropdown`, `FontPickerDropdown`, `PixelNumberInput`, `NativePluginsCard`, `DynamicPluginsCard`.
-- **Core Modules**: `layoutSolver.ts` (OffscreenCanvas 2D text metrics/inpainting solver), `i18n/` (`en.json`, `pl.json`, `de.json`, `ar.json`), `services/` (`logger.ts`, `smartLineFilter.ts`, `subtitleOperations.ts`), `utils/` (`themeEngine.ts`, `soundEffects.ts`, `shortcutHelper.ts`, `clipboard.ts`, `languages.ts`, `engineCategories.ts`), `hooks/` (`useClipboard.ts`, `usePluginReloader.ts`).
+  - `benchmarks/`: `BenchmarkView` (header with Before-vs-After Snapshot Diff & Markdown Report triggers), `AdvisorTab`, lazy `ChartsMatrixTab`, lazy `OverlayInspectorTab`, lazy `LiveRunnerTab`, lazy `EngineDrilldownModal`, lazy `SnapshotDiffModal`, `BenchmarkCharts`, `OverlayInspectorCanvas`, `BenchmarkTestButton`, `benchmarkPresentation.ts`, `scatterChartLayout.ts`, `podiumLayout.ts`.
+  - `chat/`: `ChatView` | `history/`: `HistoryView`
+  - `settings/`: `SettingsView`, `settingsPluginMetadata.ts`, `tabs/` (`GeneralSettingsTab`, `SubtitlesSettingsTab`), `MarketplaceView`, `NativePluginsCard`, `DynamicPluginsCard`.
+- **Core Modules**: `layoutSolver.ts` (OffscreenCanvas 2D text metrics/inpainting solver), `i18n/` (`en.json`, `pl.json`, `de.json`, `ar.json` merged with `sharedLocales` via `createSharedI18n`), `services/` (`logger.ts`, `smartLineFilter.ts`, `subtitleOperations.ts`, `benchmarkEngine.ts`, `benchmarkMetrics.ts`, `benchmarkEnhancements.ts`, `benchmarkSnapshotDiff.ts`, `benchmarkInsights.ts`, `benchmarkAdvanced.ts`, `benchmarkExtendedLabs.ts`, `benchmarkPhase3Labs.ts`, `sceneCanvasRenderer.ts`), `utils/` (`themeEngine.ts`, `soundEffects.ts`, `shortcutHelper.ts`, `clipboard.ts`, `languages.ts`, `engineCategories.ts`, `pluginSchemas.ts`), `hooks/` (`useClipboard.ts`, `usePluginReloader.ts`, `useModelDownloader.ts`).
+- **Build Chunking (`vite.config.ts`)**: Uses Rolldown `codeSplitting` groups (`vendor-react`, `vendor-i18n`, `vendor-lucide`, `benchmark-data`) to keep initial and lazy chunks well below 500 kB.
 
 ### Rust Backend (`src-tauri/`)
 - **Core**: `src/main.rs`, `src/lib.rs` (plugins, `WEBVIEW2_FAST_ARGS`, window builders `get_or_create_quick_popup` / `get_or_create_game_hud`, IPC registration), `src/clipboard_watcher.rs` (`WM_CLIPBOARDUPDATE`).
@@ -56,21 +60,21 @@ Always run verification before committing:
    - **NEVER** use ad-hoc `localStorage` for feature state. `AppSettings` (`ocr`, `translation`, `llm`, `subtitles`, `speech`, `tts`, `ui`, `disabled_plugins`) is the single source of truth.
    - To add a setting: (1) add field with serde default in `settings.rs`, (2) add to `src/types/index.ts`, (3) read/write via `api.getSettings()` / `api.saveSettings()`.
 
-3. **Theming & UI Primitives (`src/utils/themeEngine.ts`, `src/index.css`)**
+3. **Theming & UI Primitives (`src/shared-ui/`, `src/utils/themeEngine.ts`, `src/index.css`)**
    - **NEVER** hardcode Tailwind colors (`bg-zinc-900`, `text-white`, `#hex`). Support all 30+ Dark/Light presets and contrast levels (20–100%) using semantic CSS variables:
      - Bg: `bg-[var(--bg)]`, `bg-[var(--panel)]`, `bg-[var(--panel-hover)]`, `bg-[var(--control-bg)]`, `bg-[var(--topbar-bg)]`, `bg-[var(--bg-card)]`
      - Border: `border-[var(--border)]`, `border-[var(--border-strong)]`
      - Text: `text-[var(--fg)]`, `text-[var(--fg-dim)]`, `text-[var(--fg-heading)]`
      - Accent: `bg-[var(--accent)]`, `hover:bg-[var(--accent-hover)]`, `text-[var(--accent)]`
      - Status: `var(--c-working)`, `var(--c-processing)`, `var(--c-errored)`, `var(--c-new)`
-   - Reuse `Modal`, `CollapsibleCard`, and `SearchableSelect` from `src/components/common/`.
+   - Reuse UI primitives (`Modal`, `ConfirmModal`, `EmptyState`, `Switch`, `SecretInput`, `CollapsibleCard`, `SearchableSelect`, `CopyButton`, `HelpTip`, `HotkeyRecorder`) from `src/shared-ui`.
 
 4. **Typography & Scaling (`src/index.css`)**
    - Use proportional pixel classes (`text-[10px]` to `text-[14px]`) scaled by `--ui-font-scale` (`ui_font_size`, default 14px).
    - Respect `--ui-font-family` and `--code-font-family` (bundled font: `Roboto Condensed` at `/fonts/roboto-condensed-latin-ext.woff2`).
 
 5. **i18n & RTL (`src/i18n/locales/{en,pl,de,ar}.json`)**
-   - **NEVER** hardcode user-facing strings in JSX. Use `const { t } = useTranslation();` and add every new key to **all 4 locale files** (`en`, `pl`, `de`, `ar`).
+   - **NEVER** hardcode user-facing strings in JSX. Use `const { t } = useTranslation();` and add every new key to **all 4 locale files** (`en`, `pl`, `de`, `ar`) with strict leaf-string, bidirectional `{{param}}`, and zero-Polish-leak parity (verified by `npm run test:i18n`).
    - Ensure layouts remain RTL-safe (`dir="rtl"` for Arabic) using flexbox/grid and logical properties instead of hardcoded left/right offsets.
 
 6. **Logging & Audio Cues (`src/services/logger.ts`, `src/utils/soundEffects.ts`)**
