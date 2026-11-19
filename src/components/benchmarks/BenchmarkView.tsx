@@ -66,19 +66,16 @@ import {
   getTopEnginesForUseCase,
   runLocalBenchmarkSuite,
   saveUserMeasuredTranslatorEngine,
-  saveUserMeasuredOcrEngine,
   hydrateUserMeasuredBenchmarksFromJson,
   registerDynamicExtensionMetadata,
   exportAllMeasuredBenchmarksJson,
   getMergedEmpiricalStore,
-  isBenchmarkConfigError,
   classifyBenchmarkError,
   resolveSceneOcrLang,
   evaluateSubtitleChunkBatch,
   evaluateFrameStability,
   evaluateBurstStressResult,
   assessProfileConsistency,
-  getMissingSceneIds,
   computeCer,
   cleanOcrTextVisiglot,
   SUBTITLE_CHUNK_BENCHMARK_PACKS,
@@ -157,7 +154,6 @@ import {
   type OcrEngineBenchmarkProfile,
   type TranslatorEngineBenchmarkProfile,
   type RawMeasuredTranslatorSample,
-  type RawMeasuredOcrScene,
   type SubtitleChunkBenchmarkResult,
   type NoisyOcrE2eResult,
   type FrameStabilityReport,
@@ -199,14 +195,17 @@ import {
   type MissingBenchmarksSummary,
 } from './benchmarkPresentation';
 import {
-  computeMultiRunStats,
-  selectQuickSmokeOcrScenes,
-  selectQuickSmokeTranslatorSamples,
   summarizeEngineAvailability,
   type BenchmarkRepeatMode,
-  type MultiRunStats,
 } from '../../services/benchmarkEnhancements';
 import { AdvisorTab } from './AdvisorTab';
+import {
+  applyComboBenchmarkSelection,
+  applyOcrBenchmarkSelection,
+  applyTranslatorBenchmarkSelection,
+  resolveActiveOcrExecutionProfile,
+} from './benchmarkApplyConfig';
+import { useBenchmarkRunner } from './useBenchmarkRunner';
 import type { MatrixDomainMode, MatrixStatusFilter } from './ChartsMatrixTab';
 
 const ChartsMatrixTab = React.lazy(() =>
@@ -325,28 +324,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [fontSizeOffset, setFontSizeOffset] = useState<number>(0);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
 
-  // Live Benchmark Runner states
+  // Live Benchmark Runner shared state (batch/single execution lives in useBenchmarkRunner)
   const [testingEngineId, setTestingEngineId] = useState<string | null>(null);
   const [testingProgressText, setTestingProgressText] = useState<string>('');
-  const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
-  const [isQuickTestingActivePair, setIsQuickTestingActivePair] = useState<boolean>(false);
   const [repeatMode, setRepeatMode] = useState<BenchmarkRepeatMode>(1);
-  const [lastMultiRunStats, setLastMultiRunStats] = useState<{
-    engineId: string;
-    stats: MultiRunStats;
-  } | null>(null);
   const cancelBatchRef = useRef<boolean>(false);
-  const [isStopping, setIsStopping] = useState<boolean>(false);
-
-  const handleStopTest = useCallback(() => {
-    cancelBatchRef.current = true;
-    setIsStopping(true);
-    setTestingProgressText(
-      t('benchmarks.stoppingTest', {
-        defaultValue: 'Zatrzymywanie...',
-      })
-    );
-  }, [t]);
   const [isRunningBatchPixelAudit, setIsRunningBatchPixelAudit] = useState<boolean>(false);
   const [drilldownModal, setDrilldownModal] = useState<{
     mode: 'drilldown' | 'diff';
@@ -785,43 +767,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const handleApplyCombo = useCallback(
     (ocrId: string, translatorId: string) => {
-      let activeOcr = ocrId;
-      let ppocrTier = settings.ocr.pp_ocrv6_tier || 'small';
-      if (ocrId === 'pp_ocrv6:tiny') {
-        activeOcr = 'pp_ocrv6';
-        ppocrTier = 'tiny';
-      } else if (ocrId === 'pp_ocrv6:medium') {
-        activeOcr = 'pp_ocrv6';
-        ppocrTier = 'medium';
-      } else if (ocrId === 'pp_ocrv6:small' || ocrId === 'pp_ocrv6') {
-        activeOcr = 'pp_ocrv6';
-        ppocrTier = 'small';
-      } else if (ocrId === 'google_vision_free') {
-        activeOcr = 'google_free';
-      }
-
-      const updated: AppSettings = {
-        ...settings,
-        ocr: {
-          ...settings.ocr,
-          active_engine: activeOcr,
-          pp_ocrv6_tier: ppocrTier,
-          windows_local: activeOcr === 'windows_ocr',
-          google_free: activeOcr === 'google_free',
-          tesseract: activeOcr === 'tesseract',
-          rapid_ocr: activeOcr === 'rapid_ocr',
-          mirage_ocr: activeOcr === 'mirage_ocr',
-          pp_ocrv6: activeOcr === 'pp_ocrv6',
-          pp_doclayout: activeOcr === 'pp_doclayout',
-          baidu: activeOcr === 'baidu',
-          capture2text: activeOcr === 'capture2text',
-        },
-        translation: {
-          ...settings.translation,
-          active_provider: translatorId,
-        },
-      };
-      onUpdateSettings(updated);
+      onUpdateSettings(applyComboBenchmarkSelection(settings, ocrId, translatorId));
       soundEffects.playSuccessChime();
       logger.info(
         'Benchmark',
@@ -841,37 +787,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const handleApplySingleOcr = useCallback(
     (ocrId: string) => {
-      let activeOcr = ocrId;
-      let ppocrTier = settings.ocr.pp_ocrv6_tier || 'small';
-      if (ocrId === 'pp_ocrv6:tiny') {
-        activeOcr = 'pp_ocrv6';
-        ppocrTier = 'tiny';
-      } else if (ocrId === 'pp_ocrv6:medium') {
-        activeOcr = 'pp_ocrv6';
-        ppocrTier = 'medium';
-      } else if (ocrId === 'pp_ocrv6:small' || ocrId === 'pp_ocrv6') {
-        activeOcr = 'pp_ocrv6';
-        ppocrTier = 'small';
-      } else if (ocrId === 'google_vision_free') {
-        activeOcr = 'google_free';
-      }
-      onUpdateSettings({
-        ...settings,
-        ocr: {
-          ...settings.ocr,
-          active_engine: activeOcr,
-          pp_ocrv6_tier: ppocrTier,
-          windows_local: activeOcr === 'windows_ocr',
-          google_free: activeOcr === 'google_free',
-          tesseract: activeOcr === 'tesseract',
-          rapid_ocr: activeOcr === 'rapid_ocr',
-          mirage_ocr: activeOcr === 'mirage_ocr',
-          pp_ocrv6: activeOcr === 'pp_ocrv6',
-          pp_doclayout: activeOcr === 'pp_doclayout',
-          baidu: activeOcr === 'baidu',
-          capture2text: activeOcr === 'capture2text',
-        },
-      });
+      onUpdateSettings(applyOcrBenchmarkSelection(settings, ocrId));
       soundEffects.playSuccessChime();
       logger.info('Benchmark', `Aktywowano silnik OCR z podium: ${ocrId}`);
       onShowToast?.(`Aktywowano silnik OCR: ${ocrId}`, 'success');
@@ -881,13 +797,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const handleApplySingleTranslator = useCallback(
     (translatorId: string) => {
-      onUpdateSettings({
-        ...settings,
-        translation: {
-          ...settings.translation,
-          active_provider: translatorId,
-        },
-      });
+      onUpdateSettings(applyTranslatorBenchmarkSelection(settings, translatorId));
       soundEffects.playSuccessChime();
       logger.info('Benchmark', `Aktywowano tłumacza z podium: ${translatorId}`);
       onShowToast?.(`Aktywowano tłumacza: ${translatorId}`, 'success');
@@ -895,237 +805,62 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     [settings, onUpdateSettings, onShowToast]
   );
 
-  // -------------------------------------------------------------------------
-  // Real On-Demand Testing Functions (Executes Real Engines on User's PC!)
-  // -------------------------------------------------------------------------
+  const missingSummary = useMemo<MissingBenchmarksSummary>(() => {
+    void catalogRevision;
+    const store = getMergedEmpiricalStore();
+    return computeMissingBenchmarksSummary({
+      ocrEngines: OCR_ENGINE_BENCHMARKS,
+      translatorEngines: TRANSLATOR_ENGINE_BENCHMARKS,
+      recordedOcr: store.ocr,
+      recordedTranslators: store.translators,
+      allSceneIds: ALL_VISUAL_BENCHMARK_SCENES.map((sc) => sc.id),
+      coreSceneIds: VISUAL_BENCHMARK_SCENES.map((sc) => sc.id),
+      realWorldSceneIds: REAL_WORLD_BENCHMARK_SCENES.map((sc) => sc.id),
+      emptyFrameSceneIds: EMPTY_FRAME_BENCHMARK_SCENES.map((sc) => sc.id),
+      corpusSampleKeys: TRANSLATION_BENCHMARK_CORPUS.map((sp) => sp.rawSampleKey),
+    });
+  }, [catalogRevision]);
 
-  const handleTestSingleTranslator = useCallback(
-    async (
-      engineId: string,
-      silentToast = false,
-      options?: { onlyMissing?: boolean; onlySampleIds?: string[] }
-    ): Promise<boolean> => {
-      const existingRecord = getMergedEmpiricalStore().translators[engineId];
-      const existingSamples = existingRecord?.samples;
-      const samplesToRun =
-        options?.onlySampleIds && options.onlySampleIds.length > 0
-          ? TRANSLATION_BENCHMARK_CORPUS.filter((s) => options.onlySampleIds!.includes(s.id))
-          : options?.onlyMissing
-            ? TRANSLATION_BENCHMARK_CORPUS.filter(
-                (s) => !existingSamples?.[s.rawSampleKey]?.success
-              )
-            : TRANSLATION_BENCHMARK_CORPUS;
-
-      if (samplesToRun.length === 0) {
-        return options?.onlyMissing ? false : Boolean(existingRecord?.tested);
-      }
-
-      if (!isBatchRunning) {
-        cancelBatchRef.current = false;
-        setIsStopping(false);
-      }
-      setTestingEngineId(engineId);
-      setTestingProgressText(
-        `Testing ${engineId} (0/${samplesToRun.length}${repeatMode > 1 ? ` • ${repeatMode}×` : ''})...`
-      );
-
-      try {
-        await api.reloadDynamicTranslators().catch(() => []);
-
-        const resBefore = await api.getProcessResourceMetrics().catch(() => null);
-        const tRunStart = performance.now();
-
-        const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
-        const multiRunDurations: number[] = [];
-        let newSuccessCount = 0;
-        let lastError: string | null = null;
-        const effectiveRepeats = options?.onlySampleIds ? 1 : repeatMode;
-
-        for (let i = 0; i < samplesToRun.length; i++) {
-          if (cancelBatchRef.current) break;
-          const sample = samplesToRun[i];
-          setTestingProgressText(
-            `Testing ${engineId}: ${i + 1}/${samplesToRun.length} (${sample.domainLabel})${effectiveRepeats > 1 ? ` • ${effectiveRepeats}×` : ''}...`
-          );
-
-          const sampleRunDurations: number[] = [];
-          let lastGoodOut = '';
-          let failedMsg: string | null = null;
-
-          for (let r = 0; r < effectiveRepeats; r++) {
-            if (cancelBatchRef.current) break;
-            const t0 = performance.now();
-            try {
-              const out = await api.translateText(
-                sample.sourceText,
-                sample.sourceLang,
-                sample.targetLang,
-                engineId
-              );
-              if (cancelBatchRef.current) break;
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              const cleanOut = (out || '').trim();
-              const stubCheck = detectStubOrEchoTranslation(
-                cleanOut,
-                sample.sourceText,
-                sample.sourceLang,
-                sample.targetLang
-              );
-
-              if (stubCheck.isStubOrEcho) {
-                throw new Error(
-                  stubCheck.detail || stubCheck.reason || 'Empty or untranslated output'
-                );
-              }
-              lastGoodOut = cleanOut;
-              sampleRunDurations.push(dur);
-              multiRunDurations.push(dur);
-            } catch (err) {
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              failedMsg = err instanceof Error ? err.message : String(err);
-              if (sampleRunDurations.length === 0) {
-                sampleRunDurations.push(dur);
-              }
-              break;
-            }
-          }
-
-          if (cancelBatchRef.current) break;
-          if (lastGoodOut) {
-            const stats = computeMultiRunStats(sampleRunDurations);
-            newSamples[sample.rawSampleKey] = {
-              success: true,
-              translatedText: lastGoodOut,
-              durationMs: stats.median,
-            };
-            newSuccessCount++;
-          } else {
-            lastError = failedMsg || 'Connection error';
-            newSamples[sample.rawSampleKey] = {
-              success: false,
-              translatedText: '',
-              durationMs: sampleRunDurations[0] ?? 1,
-              error: lastError,
-            };
-            // If first 2 samples fail with connection/auth error, stop early to save time
-            if (i === 1 && newSuccessCount === 0) {
-              break;
-            }
-          }
-        }
-
-        if (effectiveRepeats > 1 && multiRunDurations.length >= 2) {
-          setLastMultiRunStats({
-            engineId,
-            stats: computeMultiRunStats(multiRunDurations),
-          });
-        }
-
-        const wasCancelled = cancelBatchRef.current;
-        const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
-        const tested = merged.successCount > 0;
-        saveUserMeasuredTranslatorEngine({
-          id: engineId,
-          tested,
-          testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
-          testedAt: new Date().toISOString(),
-          successCount: merged.successCount,
-          totalSamples: TRANSLATION_BENCHMARK_CORPUS.length,
-          avgLatencyMs: merged.avgLatencyMs,
-          p95LatencyMs: merged.p95LatencyMs,
-          burstStressReport: existingRecord?.burstStressReport,
-          errorReason: tested ? null : lastError,
-          samples: merged.samples,
-        });
-
-        const resAfter = await api.getProcessResourceMetrics().catch(() => null);
-        if (resBefore && resAfter) {
-          const delta = evaluateProcessResourceDelta(
-            resBefore,
-            resAfter,
-            Math.max(1, Math.round(performance.now() - tRunStart)),
-            engineId
-          );
-          saveUserResourceTelemetry(delta);
-          setResourceDelta(delta);
-        }
-
-        setCatalogRevision((r) => r + 1);
-        setLiveSummary(runLocalBenchmarkSuite(engineId));
-        syncEmpiricalStoreToSettings();
-
-        if (!silentToast) {
-          if (wasCancelled) {
-            onShowToast?.(
-              t('benchmarks.testCancelled', {
-                engine: engineId,
-                defaultValue: `Zatrzymano testowanie silnika ${engineId}.`,
-              }),
-              'info'
-            );
-          } else if (tested && newSuccessCount > 0) {
-            soundEffects.playSuccessChime();
-            onShowToast?.(
-              `Przetestowano ${engineId}: ${merged.successCount}/${TRANSLATION_BENCHMARK_CORPUS.length} próbek (śr. ${merged.avgLatencyMs} ms)`,
-              'success'
-            );
-            if (!comparedTranslatorIds.includes(engineId)) {
-              setComparedTranslatorIds((prev) => [...prev.slice(-3), engineId]);
-            }
-          } else {
-            soundEffects.playErrorTone();
-            const needsCfg = isBenchmarkConfigError(lastError);
-            const cleanErr = lastError?.trim() || '';
-            const previewErr =
-              cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
-            onShowToast?.(
-              needsCfg
-                ? `Silnik ${engineId} wymaga konfiguracji (klucz API / serwer): ${previewErr}`
-                : `Test ${engineId} nie powiódł się na tym PC: ${previewErr || 'błąd połączenia'}`,
-              'error'
-            );
-          }
-        }
-        return options?.onlyMissing ? newSuccessCount > 0 : tested;
-      } finally {
-        if (!isBatchRunning) {
-          cancelBatchRef.current = false;
-          setIsStopping(false);
-        }
-        setTestingEngineId(null);
-        setTestingProgressText('');
-      }
-    },
-    [comparedTranslatorIds, isBatchRunning, onShowToast, repeatMode, syncEmpiricalStoreToSettings, t]
-  );
+  const {
+    isBatchRunning,
+    isQuickTestingActivePair,
+    isStopping,
+    lastMultiRunStats,
+    handleStopTest,
+    handleCancelBatch,
+    handleTestSingleTranslator,
+    handleTestSingleOcr,
+    handleQuickTestActivePair,
+    handleRunRealWorldOcrPack,
+    handleRunEmptyFrameFpTest,
+    handleFillMissingScenesForOcr,
+    handleFillAllMissingBenchmarks,
+    handleBatchTestPendingOnPc,
+  } = useBenchmarkRunner({
+    settings,
+    repeatMode,
+    realismLevel,
+    inspectorTranslatorId,
+    selectedScene,
+    missingSummary,
+    comparedOcrIds,
+    comparedTranslatorIds,
+    testingEngineId,
+    setTestingEngineId,
+    setTestingProgressText,
+    cancelBatchRef,
+    setComparedOcrIds,
+    setComparedTranslatorIds,
+    setCatalogRevision,
+    setLiveSummary,
+    setResourceDelta,
+    syncEmpiricalStoreToSettings,
+    onShowToast,
+    t,
+  });
 
   const getActiveExecutionProfile = useCallback(
-    (engineId: string) => {
-      const lower = engineId.toLowerCase();
-      if (lower.startsWith('pp_ocrv6')) {
-        return {
-          device: settings.ocr.pp_ocrv6_device || 'cpu',
-          tier: engineId.split(':')[1] || settings.ocr.pp_ocrv6_tier || 'small',
-          langMode: 'scene-aware (auto/eng)',
-        };
-      }
-      if (lower === 'rapid_ocr') {
-        return {
-          device: settings.ocr.rapid_ocr_device || 'cpu',
-          langMode: 'scene-aware (auto/eng)',
-        };
-      }
-      if (lower === 'pp_doclayout') {
-        return {
-          device: settings.ocr.pp_doclayout_device || 'cpu',
-          langMode: 'layout-23-classes',
-        };
-      }
-      return {
-        device: lower === 'ocr_space' || lower === 'google_vision_ocr' ? 'cloud' : 'cpu',
-        langMode: 'scene-aware (auto/eng)',
-      };
-    },
+    (engineId: string) => resolveActiveOcrExecutionProfile(settings.ocr, engineId),
     [settings.ocr]
   );
 
@@ -1145,431 +880,6 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       });
     },
     [getActiveExecutionProfile]
-  );
-
-  const handleTestSingleOcr = useCallback(
-    async (
-      engineId: string,
-      onlySceneId?: string,
-      silentToast = false,
-      options?: {
-        onlyMissing?: boolean;
-        onlySceneIds?: string[];
-        includeExtendedScenes?: boolean;
-        skipIfComplete?: boolean;
-        realismLevel?: 'clean' | 'compressed_hud';
-      }
-    ): Promise<boolean> => {
-      const store = getMergedEmpiricalStore();
-      const existingRecord = store.ocr[engineId];
-      const existingScenes: Record<string, RawMeasuredOcrScene> = {
-        ...(existingRecord?.scenes || {}),
-      };
-      const effectiveRealism = options?.realismLevel ?? realismLevel;
-
-      const allScenesPool = getAllVisualBenchmarkScenesWithCustom();
-      const scenesToRun = onlySceneId
-        ? allScenesPool.filter((s) => s.id === onlySceneId)
-        : options?.onlySceneIds && options.onlySceneIds.length > 0
-          ? allScenesPool.filter((s) => options.onlySceneIds!.includes(s.id))
-          : options?.onlyMissing
-            ? (() => {
-                const pool =
-                  options.includeExtendedScenes === false
-                    ? VISUAL_BENCHMARK_SCENES
-                    : ALL_VISUAL_BENCHMARK_SCENES;
-                const missingIds = new Set(
-                  getMissingSceneIds(
-                    pool.map((s) => s.id),
-                    existingScenes
-                  )
-                );
-                const filtered = pool.filter((s) => missingIds.has(s.id));
-                if (filtered.length === 0 && options.skipIfComplete) {
-                  return [];
-                }
-                return filtered.length > 0 ? filtered : VISUAL_BENCHMARK_SCENES;
-              })()
-            : VISUAL_BENCHMARK_SCENES;
-
-      if (scenesToRun.length === 0) {
-        return false;
-      }
-
-      if (!isBatchRunning) {
-        cancelBatchRef.current = false;
-        setIsStopping(false);
-      }
-      setTestingEngineId(engineId);
-      try {
-        // Zawsze upewnij się, że wtyczki dynamiczne OCR na dysku są załadowane na świeżo przed testem
-      await api.reloadDynamicOcrEngines().catch(() => []);
-      const resBefore = await api.getProcessResourceMetrics().catch(() => null);
-      const tRunStart = performance.now();
-
-      let lastError: string | null = null;
-      let coldStartMs: number | null = existingRecord?.coldStartMs ?? null;
-      const warmLatencies: number[] = [];
-      let newSuccessCount = 0;
-
-      const isFatalMsg = (msg: string) =>
-        msg.includes('nie został znaleziony') ||
-        msg.includes('nie została znaleziona') ||
-        msg.includes('Nie znaleziono') ||
-        msg.includes('brak pliku') ||
-        msg.includes('Błąd ładowania') ||
-        msg.includes('DirectML') ||
-        msg.includes('HTTP 4') ||
-        msg.includes('API key') ||
-        msg.includes('klucz API') ||
-        msg.includes('zablokowany');
-
-      const mapRawLines = (rawLines: Array<{
-        text: string;
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-        inpaint_bounds?: { x: number; y: number; w: number; h: number };
-        safe_bounds?: { x: number; y: number; w: number; h: number };
-        tight_bounds?: { x: number; y: number; w: number; h: number };
-        text_color?: string;
-        bg_color?: string;
-        words?: Array<{ text: string; x: number; y: number; width: number; height: number }>;
-      }>) =>
-        rawLines.map((l) => ({
-          text: l.text,
-          x: l.x,
-          y: l.y,
-          width: l.width,
-          height: l.height,
-          ...(l.inpaint_bounds ? { inpaint_bounds: l.inpaint_bounds } : {}),
-          ...(l.safe_bounds ? { safe_bounds: l.safe_bounds } : {}),
-          ...(l.tight_bounds ? { tight_bounds: l.tight_bounds } : {}),
-          ...(l.text_color ? { text_color: l.text_color } : {}),
-          ...(l.bg_color ? { bg_color: l.bg_color } : {}),
-          words: (l.words || []).map((w) => ({
-            text: w.text,
-            x: w.x,
-            y: w.y,
-            width: w.width,
-            height: w.height,
-          })),
-        }));
-
-      // Explicit Warmup pass on full-suite runs so cold model-load spikes do not distort Warm P50
-      if (!onlySceneId && coldStartMs === null && scenesToRun.length >= 2 && !cancelBatchRef.current) {
-        const warmScene = scenesToRun[0];
-        setTestingProgressText(
-          `Rozgrzewka modelu (Cold Start) dla ${engineId}...`
-        );
-        const warmPng = await renderSceneSourceToBase64PngAsync(warmScene, {
-          realismLevel: effectiveRealism,
-        });
-        const warmLang = resolveSceneOcrLang(warmScene);
-        const wt0 = performance.now();
-        try {
-          const warmStructured = await api.ocrImageStructured(warmPng, warmLang, engineId);
-          const wDur = Math.max(1, Math.round(performance.now() - wt0));
-          coldStartMs = wDur;
-          // If warmup was already fast (<1200ms), also reuse its result when needed
-          const wLines = Array.isArray(warmStructured.lines) ? warmStructured.lines : [];
-          const wText = (
-            warmStructured.recognized_text || wLines.map((l) => l.text).join('\n')
-          ).trim();
-          if ((wLines.length > 0 || wText) && wDur < 1200) {
-            existingScenes[warmScene.id] = {
-              success: true,
-              durationMs: wDur,
-              recognizedText: wText,
-              lines: mapRawLines(wLines),
-            };
-          }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          lastError = msg;
-          if (isFatalMsg(msg)) {
-            scenesToRun.length = 0; // Abort remaining scenes early
-          }
-        }
-      }
-
-      const effectiveOcrRepeats = onlySceneId || options?.onlySceneIds ? 1 : repeatMode;
-      const ocrMultiRunDurations: number[] = [];
-
-      for (let i = 0; i < scenesToRun.length; i++) {
-        if (cancelBatchRef.current) break;
-        const scene = scenesToRun[i];
-        setTestingProgressText(
-          `OCR (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD' : 'PNG'}): ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})${effectiveOcrRepeats > 1 ? ` • ${effectiveOcrRepeats}×` : ''}...`
-        );
-
-        // Render PNG BEFORE starting performance.now() so Canvas/image decoding is never billed to OCR latency
-        const base64Png = await renderSceneSourceToBase64PngAsync(scene, {
-          realismLevel: effectiveRealism,
-        });
-        const ocrLang = resolveSceneOcrLang(scene);
-        const sceneRunDurations: number[] = [];
-        let lastLines: ReturnType<typeof mapRawLines> = [];
-        let lastRecognizedText = '';
-        let failedMsg: string | null = null;
-
-        for (let r = 0; r < effectiveOcrRepeats; r++) {
-          if (cancelBatchRef.current) break;
-          const t0 = performance.now();
-          try {
-            const structured = await api.ocrImageStructured(base64Png, ocrLang, engineId);
-            if (cancelBatchRef.current) break;
-            const dur = Math.max(1, Math.round(performance.now() - t0));
-            const rawLines = Array.isArray(structured.lines) ? structured.lines : [];
-            const recognizedText = (
-              structured.recognized_text || rawLines.map((l) => l.text).join('\n')
-            ).trim();
-
-            if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
-              throw new Error(
-                engineId === 'pp_doclayout'
-                  ? 'PP-DocLayout-S detected no layout regions on this scene'
-                  : 'OCR engine returned no text or bounding lines'
-              );
-            }
-
-            sceneRunDurations.push(dur);
-            ocrMultiRunDurations.push(dur);
-            lastLines = mapRawLines(rawLines);
-            lastRecognizedText = recognizedText;
-          } catch (err) {
-            const dur = Math.max(1, Math.round(performance.now() - t0));
-            failedMsg = err instanceof Error ? err.message : String(err);
-            if (sceneRunDurations.length === 0) sceneRunDurations.push(dur);
-            break;
-          }
-        }
-
-        if (cancelBatchRef.current) break;
-        if (!failedMsg && sceneRunDurations.length > 0) {
-          const stats = computeMultiRunStats(sceneRunDurations);
-          warmLatencies.push(stats.median);
-          existingScenes[scene.id] = {
-            success: true,
-            durationMs: stats.median,
-            recognizedText: lastRecognizedText,
-            lines: lastLines,
-          };
-          newSuccessCount++;
-        } else {
-          const msg = failedMsg || 'OCR error';
-          lastError = msg;
-          existingScenes[scene.id] = {
-            success: false,
-            durationMs: sceneRunDurations[0] ?? 1,
-            recognizedText: '',
-            lines: [],
-            error: msg,
-          };
-
-          if (i === 0 && !onlySceneId && isFatalMsg(msg)) {
-            break;
-          }
-        }
-      }
-
-      if (effectiveOcrRepeats > 1 && ocrMultiRunDurations.length >= 2) {
-        setLastMultiRunStats({
-          engineId,
-          stats: computeMultiRunStats(ocrMultiRunDurations),
-        });
-      }
-
-      const emptyFrameIds = new Set(EMPTY_FRAME_BENCHMARK_SCENES.map((s) => s.id));
-      const succeededScenes = Object.entries(existingScenes)
-        .filter(([scId, s]) =>
-          Boolean(
-            s &&
-              s.success &&
-              (emptyFrameIds.has(scId) ||
-                (s.lines && s.lines.length > 0) ||
-                s.recognizedText.trim().length > 0)
-          )
-        )
-        .map(([, s]) => s);
-      const latencies = succeededScenes
-        .map((s) => s.durationMs)
-        .sort((a, b) => a - b);
-      const avgLatencyMs =
-        latencies.length > 0
-          ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
-          : null;
-      const p95LatencyMs =
-        latencies.length > 0
-          ? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
-          : null;
-
-      const mergedWarmLatencies =
-        options?.onlyMissing || onlySceneId || (options?.onlySceneIds && options.onlySceneIds.length > 0)
-          ? [...(existingRecord?.warmLatencies || []), ...warmLatencies]
-          : warmLatencies;
-
-      const warmSorted = (mergedWarmLatencies.length > 0 ? mergedWarmLatencies : latencies)
-        .slice()
-        .sort((a, b) => a - b);
-      const warmP50Ms =
-        warmSorted.length > 0 ? warmSorted[Math.floor((warmSorted.length - 1) / 2)] : null;
-      const warmP95Ms =
-        warmSorted.length > 0
-          ? warmSorted[Math.min(warmSorted.length - 1, Math.floor(warmSorted.length * 0.95))]
-          : null;
-
-      const tested = succeededScenes.length > 0;
-      saveUserMeasuredOcrEngine({
-        id: engineId,
-        tested,
-        testedInEnvironment: isBrowserPolyfillRuntime() ? 'browser_polyfill_sim' : 'user_pc_live',
-        testedAt: new Date().toISOString(),
-        datasetVersion: BENCHMARK_SCHEMA_VERSION,
-        realismLevel: effectiveRealism,
-        successCount: succeededScenes.length,
-        totalScenes: VISUAL_BENCHMARK_SCENES.length,
-        avgLatencyMs,
-        p95LatencyMs,
-        warmP50Ms,
-        warmP95Ms,
-        coldStartMs,
-        warmLatencies: mergedWarmLatencies.length > 0 ? mergedWarmLatencies : undefined,
-        executionProfile: getActiveExecutionProfile(engineId),
-        stabilityReport: existingRecord?.stabilityReport,
-        errorReason: tested ? null : lastError,
-        scenes: existingScenes,
-      });
-
-      const resAfter = await api.getProcessResourceMetrics().catch(() => null);
-      if (resBefore && resAfter) {
-        const delta = evaluateProcessResourceDelta(
-          resBefore,
-          resAfter,
-          Math.max(1, Math.round(performance.now() - tRunStart)),
-          engineId
-        );
-        saveUserResourceTelemetry(delta);
-        setResourceDelta(delta);
-      }
-
-        const wasCancelled = cancelBatchRef.current;
-        setCatalogRevision((r) => r + 1);
-        setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
-        syncEmpiricalStoreToSettings();
-
-        if (!silentToast) {
-          if (wasCancelled) {
-            onShowToast?.(
-              t('benchmarks.testCancelled', {
-                engine: engineId,
-                defaultValue: `Zatrzymano testowanie silnika ${engineId}.`,
-              }),
-              'info'
-            );
-          } else if (tested && newSuccessCount > 0) {
-            soundEffects.playSuccessChime();
-            onShowToast?.(
-              `Pomiar OCR (${engineId}) zakończony: ${succeededScenes.length} scen zmierzonych (Warm P50: ${warmP50Ms ?? avgLatencyMs} ms)`,
-              'success'
-            );
-            if (!comparedOcrIds.includes(engineId)) {
-              setComparedOcrIds((prev) => [...prev.slice(-3), engineId]);
-            }
-          } else {
-            soundEffects.playErrorTone();
-            const needsCfg = isBenchmarkConfigError(lastError);
-            const cleanErr = lastError?.trim() || '';
-            const previewErr =
-              cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
-            onShowToast?.(
-              needsCfg
-                ? `Silnik OCR ${engineId} wymaga konfiguracji: ${previewErr}`
-                : `Test OCR ${engineId} nie powiódł się na tym PC: ${previewErr || 'brak wyniku'}`,
-              'error'
-            );
-          }
-        }
-        return options?.onlyMissing ? newSuccessCount > 0 : tested;
-      } finally {
-        if (!isBatchRunning) {
-          cancelBatchRef.current = false;
-          setIsStopping(false);
-        }
-        setTestingEngineId(null);
-        setTestingProgressText('');
-      }
-    },
-    [
-      comparedOcrIds,
-      getActiveExecutionProfile,
-      inspectorTranslatorId,
-      isBatchRunning,
-      onShowToast,
-      realismLevel,
-      repeatMode,
-      syncEmpiricalStoreToSettings,
-      t,
-    ]
-  );
-
-  const handleQuickTestActivePair = useCallback(
-    async (ocrId: string, translatorId: string) => {
-      if (isBatchRunning || isQuickTestingActivePair || testingEngineId) return;
-      cancelBatchRef.current = false;
-      setIsQuickTestingActivePair(true);
-      try {
-        const smokeScenes = selectQuickSmokeOcrScenes(ALL_VISUAL_BENCHMARK_SCENES, 3).map(
-          (s) => s.id
-        );
-        const smokeSamples = selectQuickSmokeTranslatorSamples(
-          TRANSLATION_BENCHMARK_CORPUS,
-          3
-        ).map((s) => s.id);
-        const ocrOk = await handleTestSingleOcr(ocrId, undefined, true, {
-          onlySceneIds: smokeScenes,
-        });
-        let trOk = false;
-        if (!cancelBatchRef.current) {
-          trOk = await handleTestSingleTranslator(translatorId, true, {
-            onlySampleIds: smokeSamples,
-          });
-        }
-        if (cancelBatchRef.current) {
-          onShowToast?.(
-            t('benchmarks.testCancelled', {
-              engine: `${ocrId} + ${translatorId}`,
-              defaultValue: `Testing stopped for ${ocrId} + ${translatorId}.`,
-            }),
-            'info'
-          );
-        } else if (ocrOk || trOk) {
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            `${ocrId} (${ocrOk ? 'OK' : '—'}) + ${translatorId} (${trOk ? 'OK' : '—'})`,
-            'success'
-          );
-        } else {
-          soundEffects.playErrorTone();
-          onShowToast?.(
-            `${ocrId} + ${translatorId}: no live response in this environment.`,
-            'error'
-          );
-        }
-      } finally {
-        setIsQuickTestingActivePair(false);
-      }
-    },
-    [
-      handleTestSingleOcr,
-      handleTestSingleTranslator,
-      isBatchRunning,
-      isQuickTestingActivePair,
-      onShowToast,
-      t,
-      testingEngineId,
-    ]
   );
 
   const handleRunBurstStressTest = useCallback(
@@ -2052,24 +1362,6 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
     },
     [onShowToast, syncEmpiricalStoreToSettings]
-  );
-
-  const handleRunRealWorldOcrPack = useCallback(
-    async (ocrId: string) => {
-      await handleTestSingleOcr(ocrId, undefined, false, {
-        onlySceneIds: REAL_WORLD_BENCHMARK_SCENES.map((s) => s.id),
-      });
-    },
-    [handleTestSingleOcr]
-  );
-
-  const handleRunEmptyFrameFpTest = useCallback(
-    async (ocrId: string) => {
-      await handleTestSingleOcr(ocrId, undefined, false, {
-        onlySceneIds: EMPTY_FRAME_BENCHMARK_SCENES.map((s) => s.id),
-      });
-    },
-    [handleTestSingleOcr]
   );
 
   const handleRunTrueE2ePipeline = useCallback(
@@ -3614,231 +2906,6 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     soundEffects.playSuccessChime();
     onShowToast?.('Skopiowano kartę raportu Markdown (GitHub/Discord) do schowka!', 'success');
   }, [hardwareInfo, onShowToast, selectedUseCaseId, useCaseRanking]);
-
-  const missingSummary = useMemo<MissingBenchmarksSummary>(() => {
-    void catalogRevision;
-    const store = getMergedEmpiricalStore();
-    return computeMissingBenchmarksSummary({
-      ocrEngines: OCR_ENGINE_BENCHMARKS,
-      translatorEngines: TRANSLATOR_ENGINE_BENCHMARKS,
-      recordedOcr: store.ocr,
-      recordedTranslators: store.translators,
-      allSceneIds: ALL_VISUAL_BENCHMARK_SCENES.map((s) => s.id),
-      coreSceneIds: VISUAL_BENCHMARK_SCENES.map((s) => s.id),
-      realWorldSceneIds: REAL_WORLD_BENCHMARK_SCENES.map((s) => s.id),
-      emptyFrameSceneIds: EMPTY_FRAME_BENCHMARK_SCENES.map((s) => s.id),
-      corpusSampleKeys: TRANSLATION_BENCHMARK_CORPUS.map((s) => s.rawSampleKey),
-    });
-  }, [catalogRevision]);
-
-  const handleCancelBatch = useCallback(() => {
-    cancelBatchRef.current = true;
-    setIsStopping(true);
-    setTestingProgressText(
-      t('benchmarks.stoppingBatch', {
-        defaultValue: 'Zatrzymywanie po bieżącym kroku...',
-      })
-    );
-  }, [t]);
-
-  const handleFillMissingScenesForOcr = useCallback(
-    async (ocrId: string) => {
-      cancelBatchRef.current = false;
-      const store = getMergedEmpiricalStore();
-      const missingCount = getMissingSceneIds(
-        ALL_VISUAL_BENCHMARK_SCENES.map((s) => s.id),
-        store.ocr[ocrId]?.scenes
-      ).length;
-      if (missingCount === 0) {
-        onShowToast?.(`Wszystkie sceny dla ${ocrId} są już zmierzone.`, 'info');
-        return;
-      }
-      await handleTestSingleOcr(ocrId, undefined, false, {
-        onlyMissing: true,
-        includeExtendedScenes: true,
-        skipIfComplete: true,
-      });
-    },
-    [handleTestSingleOcr, onShowToast]
-  );
-
-  const handleFillAllMissingBenchmarks = useCallback(
-    async (includePending: boolean) => {
-      cancelBatchRef.current = false;
-      setIsBatchRunning(true);
-      let completedTasks = 0;
-
-      try {
-        // 1. Fill missing scenes on already-tested OCR engines
-        for (const entry of missingSummary.testedOcrWithMissingScenes) {
-          if (cancelBatchRef.current) break;
-          const ok = await handleTestSingleOcr(entry.id, undefined, true, {
-            onlyMissing: true,
-            includeExtendedScenes: true,
-            skipIfComplete: true,
-          });
-          if (ok) completedTasks++;
-        }
-
-        // 2. Fill missing corpus samples on already-tested translators
-        for (const entry of missingSummary.testedTranslatorsWithMissingSamples) {
-          if (cancelBatchRef.current) break;
-          const ok = await handleTestSingleTranslator(entry.id, true, {
-            onlyMissing: true,
-          });
-          if (ok) completedTasks++;
-        }
-
-        // 3. Fill missing 3-frame stability tests on already-tested OCR engines
-        const stabilityScene =
-          VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') ||
-          selectedScene;
-        const stabilityLang = resolveSceneOcrLang(stabilityScene);
-        const perturbations = [
-          { offsetX: 0, offsetY: 0, noiseSeed: 0 },
-          { offsetX: 1, offsetY: 0, noiseSeed: 7 },
-          { offsetX: 0, offsetY: 1, noiseSeed: 19 },
-        ];
-        for (const ocrId of missingSummary.testedOcrWithoutStabilityIds) {
-          if (cancelBatchRef.current) break;
-          setTestingEngineId(ocrId);
-          try {
-            const frameLineSets = [];
-            for (let f = 0; f < perturbations.length; f++) {
-              if (cancelBatchRef.current) break;
-              setTestingProgressText(
-                `Test stabilności Game HUD (${ocrId}): klatka ${f + 1}/3...`
-              );
-              const png = renderSceneSourceToBase64Png(stabilityScene, perturbations[f]);
-              const res = await api.ocrImageStructured(png, stabilityLang, ocrId);
-              frameLineSets.push(
-                (res.lines || []).map((l) => ({
-                  text: l.text,
-                  x: l.x,
-                  y: l.y,
-                  width: l.width,
-                  height: l.height,
-                }))
-              );
-            }
-            if (!cancelBatchRef.current && frameLineSets.length === perturbations.length) {
-              const report = evaluateFrameStability(stabilityScene.blocks, frameLineSets);
-              saveUserOcrStabilityReport(ocrId, report);
-              completedTasks++;
-            }
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            logger.warn('Benchmark', `Pominięto stabilność ${ocrId}: ${msg}`);
-          }
-        }
-
-        // 4. Optional: also run completely pending engines across all scenes & corpus
-        if (includePending && !cancelBatchRef.current) {
-          for (const ocrId of missingSummary.pendingOcrIds) {
-            if (cancelBatchRef.current) break;
-            const ok = await handleTestSingleOcr(ocrId, undefined, true, {
-              onlyMissing: true,
-              includeExtendedScenes: true,
-              skipIfComplete: true,
-            });
-            if (ok) completedTasks++;
-          }
-          for (const trId of missingSummary.pendingTranslatorIds) {
-            if (cancelBatchRef.current) break;
-            const ok = await handleTestSingleTranslator(trId, true);
-            if (ok) completedTasks++;
-          }
-        }
-
-        setCatalogRevision((r) => r + 1);
-        setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
-        syncEmpiricalStoreToSettings();
-
-        if (cancelBatchRef.current) {
-          onShowToast?.(
-            `Zatrzymano uzupełnianie benchmarków (zapisano ${completedTasks} postępów).`,
-            'info'
-          );
-        } else if (completedTasks > 0) {
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            `Uzupełniono brakujące benchmarki (${completedTasks} silników/testów)!`,
-            'success'
-          );
-        } else {
-          onShowToast?.(
-            'Żaden z brakujących testów nie odpowiedział w tym środowisku (część silników wymaga Windows Desktop lub klucza API).',
-            'info'
-          );
-        }
-      } finally {
-        cancelBatchRef.current = false;
-        setIsBatchRunning(false);
-        setIsStopping(false);
-        setTestingEngineId(null);
-        setTestingProgressText('');
-      }
-    },
-    [
-      handleTestSingleOcr,
-      handleTestSingleTranslator,
-      inspectorTranslatorId,
-      missingSummary,
-      onShowToast,
-      selectedScene,
-      syncEmpiricalStoreToSettings,
-    ]
-  );
-
-  const handleBatchTestPendingOnPc = useCallback(async () => {
-    cancelBatchRef.current = false;
-    setIsBatchRunning(true);
-    let newlyTestedCount = 0;
-    try {
-      const pendingOcr = OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
-      for (const ocr of pendingOcr) {
-        if (cancelBatchRef.current) break;
-        const ok = await handleTestSingleOcr(ocr.id, undefined, true, {
-          onlyMissing: true,
-          includeExtendedScenes: true,
-          skipIfComplete: true,
-        });
-        if (ok) newlyTestedCount++;
-      }
-
-      const pendingTrans = TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested);
-      for (const tr of pendingTrans) {
-        if (cancelBatchRef.current) break;
-        const ok = await handleTestSingleTranslator(tr.id, true);
-        if (ok) newlyTestedCount++;
-      }
-
-      setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
-      if (cancelBatchRef.current) {
-        onShowToast?.(
-          `Zatrzymano testowanie oczekujących (przetestowano ${newlyTestedCount}).`,
-          'info'
-        );
-      } else if (newlyTestedCount > 0) {
-        soundEffects.playSuccessChime();
-        onShowToast?.(
-          `Pomyślnie przetestowano ${newlyTestedCount} nowych silników na tym komputerze!`,
-          'success'
-        );
-      } else {
-        onShowToast?.(
-          'Żaden z oczekujących silników nie odpowiedział w tym środowisku (uruchom aplikację na Windows lub dodaj klucze API).',
-          'info'
-        );
-      }
-    } finally {
-      cancelBatchRef.current = false;
-      setIsBatchRunning(false);
-      setIsStopping(false);
-      setTestingEngineId(null);
-      setTestingProgressText('');
-    }
-  }, [handleTestSingleOcr, handleTestSingleTranslator, inspectorTranslatorId, onShowToast]);
 
   const handleExportBenchmarksJson = useCallback(() => {
     const json = exportAllMeasuredBenchmarksJson();
