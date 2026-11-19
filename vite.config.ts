@@ -45,6 +45,36 @@ export default defineConfig({
   css: {
     transformer: 'lightningcss',
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-i18n',
+              test: /[\\/]node_modules[\\/](i18next|react-i18next)[\\/]|[\\/]src[\\/]i18n[\\/]locales[\\/]/,
+              priority: 25,
+            },
+            {
+              name: 'benchmark-data',
+              test: /[\\/]src[\\/]data[\\/]measured(Ocr|Translator)Raw\.json/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-lucide',
+              test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
+  },
   optimizeDeps: {
     entries: ['index.html'],
     include: [

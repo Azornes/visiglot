@@ -46,7 +46,7 @@ import {
   Star,
   Package,
 } from 'lucide-react';
-import type { AppSettings, DynamicExtensionInfo, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, PluginTestResult, PluginConfigField } from '../../types';
+import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, PluginTestResult, PluginConfigField } from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
@@ -76,7 +76,6 @@ import {
   cleanPluginName,
   areOcrIdsEquivalent,
   getPluginExecutionMethod,
-  type PluginExecutionMethod,
 } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, normalizeLocale } from '../../i18n';
 import {
@@ -86,7 +85,6 @@ import {
   SettingRow,
   SettingSection,
   SettingsLayout,
-  LanguageSettingsSection,
   soundEffects,
   PathInput,
   LogViewerModal,
@@ -104,8 +102,16 @@ import {
   resolvePluginModelId,
 } from '../../utils/pluginSchemas';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
-import { OcrTestSection, TranslationTestSection, SubtitlesTestSection } from './EngineTestSections';
+import { OcrTestSection, TranslationTestSection } from './EngineTestSections';
 import { MarketplaceView } from './MarketplaceView';
+import {
+  getPluginDeveloper,
+  getPluginMethods,
+  getMethodBadgeClass,
+  type UnifiedPluginItem,
+} from './settingsPluginMetadata';
+import { GeneralSettingsTab } from './tabs/GeneralSettingsTab';
+import { SubtitlesSettingsTab } from './tabs/SubtitlesSettingsTab';
 import type { PluginUpdateInfo } from '../../types';
 import { PluginHeaderDropzone } from './PluginDropzoneCard';
 import { logger } from '../../services/logger';
@@ -373,12 +379,14 @@ export const SettingsView = ({
   const [isTestingAll, setIsTestingAll] = useState(false);
   const [testAuditMsg, setTestAuditMsg] = useState<string | null>(null);
 
+  const allPluginItemsRef = useRef<UnifiedPluginItem[]>([]);
+
   const handleTestAllPlugins = async () => {
     if (isTestingAll) return;
     setIsTestingAll(true);
     setTestAuditMsg(null);
 
-    const itemsToTest = allPluginItems.filter(
+    const itemsToTest = allPluginItemsRef.current.filter(
       (p) => p.category === 'ocr' || p.category === 'translator' || p.category === 'speech' || p.category === 'tts'
     );
     let okCount = 0;
@@ -474,8 +482,9 @@ export const SettingsView = ({
     };
   }, []);
 
+  const initialUiRef = useRef(formData.ui);
   useEffect(() => {
-    applyThemeToDom(formData.ui);
+    applyThemeToDom(initialUiRef.current);
   }, []);
 
   const handleAppearanceUiChange = useCallback(
@@ -561,15 +570,16 @@ export const SettingsView = ({
     return clean ? clean : 'STT';
   }, [normalizedSpeechProvider]);
 
+  const ttsActiveProvider = formData.tts?.active_provider;
   const ttsBadge = useMemo(() => {
-    const p = (formData.tts?.active_provider || 'web_speech').toLowerCase();
+    const p = (ttsActiveProvider || 'web_speech').toLowerCase();
     if (p === 'web_speech' || p === 'system') return 'System';
     if (p.includes('piper')) return 'Piper';
     if (p.includes('pocket')) return 'Pocket';
     if (p.includes('openai')) return 'OpenAI';
     if (p.includes('custom')) return 'HTTP';
-    return cleanPluginName(formData.tts.active_provider);
-  }, [formData.tts?.active_provider]);
+    return cleanPluginName(ttsActiveProvider || '');
+  }, [ttsActiveProvider]);
 
   const normalizedTranslationProvider = (() => {
     const p = formData.translation.active_provider;
@@ -801,7 +811,15 @@ export const SettingsView = ({
   );
 
   useEffect(() => {
-    runFilterTest(testFilterInput);
+    const lifecycle = { cancelled: false };
+    queueMicrotask(() => {
+      if (!lifecycle.cancelled) {
+        void runFilterTest(testFilterInput);
+      }
+    });
+    return () => {
+      lifecycle.cancelled = true;
+    };
   }, [testFilterInput, formData.ocr.text_clean, runFilterTest]);
 
   // Mic volume test state
@@ -1426,7 +1444,10 @@ export const SettingsView = ({
       checkModelStatus('whistle_stt', 'whistle');
 
       const opusPair = String(
-        getPluginFieldValue('opus_mt_translator', 'pair', formData) || 'pl-en'
+        getPluginFieldValue('opus_mt_translator', 'pair', {
+          ...({} as AppSettings),
+          plugin_configs: formData.plugin_configs,
+        }) || 'pl-en'
       );
       checkModelStatus('opus_mt_translator', opusPair);
     }, 80);
@@ -1630,66 +1651,6 @@ export const SettingsView = ({
     );
   }, [formData.speech.active_provider, normalizedSpeechProvider]);
 
-  const getPluginDeveloper = (id: string, author?: string): string => {
-    if (author && author.trim()) return author.trim();
-    const norm = id.toLowerCase();
-    if (norm.includes('google')) return 'Google LLC';
-    if (norm.includes('windows')) return 'Microsoft Corporation';
-    if (norm.includes('deepl')) return 'DeepL SE';
-    if (norm.includes('grok') || norm.includes('xai')) return 'xAI Corporation';
-    if (norm.includes('openai') || norm.includes('chatgpt')) return 'OpenAI Inc.';
-    if (norm.includes('groq')) return 'Groq Inc.';
-    if (norm.includes('whisper')) return 'OpenAI Whisper Community';
-    if (norm.includes('tesseract')) return 'Tesseract Open Source';
-    if (norm.includes('rapid')) return 'RapidAI / ONNX Runtime';
-    if (norm.includes('capture2text')) return 'Capture2Text Team';
-    return 'Visiglot Plugin Team';
-  };
-
-  const getPluginMethods = (
-    type: 'native' | 'dynamic',
-    category: 'ocr' | 'translator' | 'speech' | 'tts',
-    id: string,
-    dynamicExt?: DynamicExtensionInfo
-  ): string => {
-    if (dynamicExt?.highlights && dynamicExt.highlights.length > 0) {
-      return dynamicExt.highlights.join(', ');
-    }
-    if (dynamicExt?.specialization) {
-      return dynamicExt.specialization;
-    }
-    if (category === 'tts') {
-      if (id.includes('piper')) return 'Neuronowy lektor VITS ONNX, Lokalne generowanie próbek PCM WAV, 0 ms do sieci';
-      if (id.includes('pocket')) return 'Ultralekki model Kyutai Labs (1.9M-18.2M), Niskie zużycie RAM, Lokalne audio';
-      if (id.includes('openai')) return 'OpenAI Audio Speech API, tts-1 / tts-1-hd, Studyjna jakość głosu';
-      return 'Natywna synteza mowy C-ABI, Buforowanie audio RIFF WAVE';
-    }
-    if (category === 'ocr') {
-      if (id === 'windows_ocr') return 'In-Place HUD Zero-Copy (0 ms), Bitmap direct scan, Windows Media OCR';
-      if (id.includes('google')) return 'Google Cloud Vision REST API, Detekcja akapitów i orientacji tekstu';
-      if (id.includes('tesseract')) return 'Lokalny proces CLI, Wykrywanie ponad 100 języków, LSTM Engine';
-      if (id.includes('rapid')) return 'Lokalny model ONNX Runtime, Detekcja kąta obrotu, Wysoka prędkość CPU';
-      if (id.includes('baidu')) return 'Baidu AIP Chmura, Azjatyckie znaki CJK, Precyzyjne rozpoznawanie';
-      if (id.includes('capture2text')) return 'Lokalny CLI, Wycinanie fragmentów gier i komiksów';
-      return 'Lokalna analiza obrazu, OCR bounding boxes, Formatowanie linii';
-    }
-    if (category === 'speech') {
-      if (id.includes('groq')) return 'Groq LPU Inference Cloud, Ultra-niskie opóźnienie, Whisper Large v3';
-      if (id.includes('openai')) return 'OpenAI Whisper API, Wielojęzyczna transkrypcja i tłumaczenie audio';
-      if (id.includes('custom')) return 'Zewnętrzny serwer OpenAI-compatible Whisper, Przechwytywanie WASAPI';
-      return 'Transkrypcja strumieniowa, Przechwytywanie mikrofonu Windows WASAPI';
-    }
-    // Translator
-    if (type === 'native') {
-      if (id.includes('deepl')) return 'DeepL v2 API, Zachowanie tagów XML/ASS, Precyzyjny dobór słownictwa';
-      if (id.includes('grok')) return 'xAI Grok API, Dogłębna analiza kulturowa, Tłumaczenie idiomów i slangu';
-      if (id.includes('custom_llm')) return 'OpenAI-Compatible Chat Completions, Prompty kontekstowe, Token budgeting';
-      if (id.includes('google')) return 'Google Translate REST, Błyskawiczny czas odpowiedzi, Brak limitu zapytań';
-      return 'Natywne tłumaczenie C-ABI, Cache zapytań, Równoległe przetwarzanie zdań';
-    }
-    return 'Dynamiczny QuickJS Web Scraper, Automatyczna detekcja języka, Bezkluczowy endpoint';
-  };
-
   const getMethodIcon = (type: string) => {
     switch (type) {
       case 'local':
@@ -1706,67 +1667,6 @@ export const SettingsView = ({
         return <ShieldCheck size={10.5} className="shrink-0 text-zinc-400" />;
     }
   };
-
-  const getMethodBadgeClass = (type: string) => {
-    switch (type) {
-      case 'local':
-        return 'plugin-badge-local';
-      case 'api':
-        return 'plugin-badge-api';
-      case 'scraper':
-        return 'plugin-badge-scraper';
-      case 'llm':
-        return 'plugin-badge-llm';
-      case 'neural':
-        return 'plugin-badge-neural';
-      default:
-        return 'plugin-badge-local';
-    }
-  };
-
-  interface UnifiedPluginBadge {
-    text: string;
-    type: string;
-    title?: string;
-    tooltip?: string;
-    badgeClass?: string;
-    icon?: React.ReactNode;
-  }
-
-  interface UnifiedPluginItem {
-    uniqueKey: string;
-    id: string;
-    name: string;
-    description: string;
-    type: 'native' | 'dynamic' | 'builtin';
-    category: 'ocr' | 'translator' | 'speech' | 'tts';
-    originBadge: string;
-    categoryBadge: string;
-    methodBadge: {
-      type: PluginExecutionMethod;
-      label: string;
-      tooltip: string;
-      badgeClass: string;
-      icon: React.ReactNode;
-    };
-    badges: UnifiedPluginBadge[];
-    isLocal: boolean;
-    isAi: boolean;
-    isCloudApi: boolean;
-    isScraper: boolean;
-    enabled: boolean;
-    isActiveMain: boolean;
-    icon: React.ReactNode;
-    developer: string;
-    version: string;
-    fileName: string;
-    filePath: string;
-    verificationStatus: string;
-    supportedMethods: string;
-    configSchema?: PluginConfigField[];
-    onSelectMain?: () => void;
-    onToggle?: (enabled: boolean) => void;
-  }
 
   const getPluginReadiness = useCallback(
     (
@@ -2375,7 +2275,12 @@ export const SettingsView = ({
     handleToggleNativePlugin,
     handleToggleTranslatorEngine,
     handleToggleOcrEngine,
+    updateSetting,
   ]);
+
+  useEffect(() => {
+    allPluginItemsRef.current = allPluginItems;
+  }, [allPluginItems]);
 
   const activePluginDetail = useMemo(
     () => (selectedPluginKey ? allPluginItems.find((p) => p.uniqueKey === selectedPluginKey) || null : null),
@@ -2523,25 +2428,21 @@ export const SettingsView = ({
     return categoryFilteredItems.filter((p) => p.enabled).length;
   }, [categoryFilteredItems]);
 
-  useEffect(() => {
-    if (pluginMethodFilter !== 'all' && methodCounts[pluginMethodFilter] === 0) {
-      setPluginMethodFilter('all');
-    }
-  }, [methodCounts, pluginMethodFilter]);
+  if (pluginMethodFilter !== 'all' && methodCounts[pluginMethodFilter] === 0) {
+    setPluginMethodFilter('all');
+  }
 
-  useEffect(() => {
-    if (pluginFormatFilter !== 'all') {
-      const count =
-        pluginFormatFilter === 'native'
-          ? formatCounts.native
-          : pluginFormatFilter === 'dynamic'
-          ? formatCounts.dynamic
-          : formatCounts.builtin;
-      if (count === 0) {
-        setPluginFormatFilter('all');
-      }
+  if (pluginFormatFilter !== 'all') {
+    const count =
+      pluginFormatFilter === 'native'
+        ? formatCounts.native
+        : pluginFormatFilter === 'dynamic'
+        ? formatCounts.dynamic
+        : formatCounts.builtin;
+    if (count === 0) {
+      setPluginFormatFilter('all');
     }
-  }, [formatCounts, pluginFormatFilter]);
+  }
 
   const filteredPluginItems = useMemo(() => {
     return categoryFilteredItems.filter((item) => {
@@ -2815,111 +2716,15 @@ export const SettingsView = ({
       >
           {/* TAB 1: General (Ogólne) */}
           {activeTab === 'general' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Ogólne
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Podstawowe ustawienia języka interfejsu, uruchamiania i zachowania aplikacji.
-                </p>
-              </div>
-
-              <LanguageSettingsSection
-                value={selectedLang}
-                onChange={handleLanguageChange}
-              />
-
-              <SettingSection title="Uruchamianie i Działanie">
-                <SettingRow
-                  label="Uruchom przy logowaniu"
-                  description="Uruchamiaj Visiglot automatycznie wraz ze startem systemu Windows"
-                  control={
-                    <span className="text-xs text-[var(--fg-dim)] py-1 px-2.5 bg-[var(--control-bg)] border border-[var(--border)] rounded-md font-medium">
-                      Otwórz ustawienia aplikacji startowych
-                    </span>
-                  }
-                />
-
-                <SettingRow
-                  label="Domyślny pełny widok"
-                  description="Otwieraj aplikację w pełnym oknie przy uruchomieniu"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        defaultChecked={false}
-                        onChange={() => {}}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Zasobnik systemowy (Tray)"
-                  description="Minimalizuj aplikację do zasobnika systemowego po kliknięciu przycisku zamknięcia"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        defaultChecked={true}
-                        onChange={() => {}}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Pytaj o potwierdzenie przed wyjściem"
-                  description="Ostrzegaj, gdy zamknięcie okna przerwałoby trwający proces OCR lub tłumaczenie napisów"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        defaultChecked={true}
-                        onChange={() => {}}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Modele AI i Pamięć Lokalna">
-                <SettingRow
-                  label="Główny katalog modeli (opcjonalny)"
-                  description="Wspólny folder dla wszystkich lokalnych wag sztucznej inteligencji (TTS, OCR, tłumaczenia). Jeśli pozostawisz puste, program używa domyślnego folderu ./models/ z fallbackiem na dane aplikacji."
-                  control={
-                    <div className="flex items-center gap-2 w-full max-w-lg">
-                      <PathInput
-                        value={formData.global_models_dir || ''}
-                        onChange={(val) => {
-                          setFormData((prev) => ({ ...prev, global_models_dir: val }));
-                          onUpdateSettings({ ...formData, global_models_dir: val });
-                        }}
-                        placeholder="Domyślnie: ./models/ lub AppData"
-                        mode="directory"
-                        dialogTitle="Wybierz główny folder modeli"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => api.openModelsFolder()}
-                        className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shrink-0"
-                        title="Otwórz główny folder modeli w Eksploratorze Windows"
-                      >
-                        <FolderOpen size={13} />
-                        <span>Otwórz</span>
-                      </button>
-                    </div>
-                  }
-                />
-              </SettingSection>
-            </div>
+            <GeneralSettingsTab
+              selectedLang={selectedLang}
+              onLanguageChange={handleLanguageChange}
+              globalModelsDir={formData.global_models_dir || ''}
+              onGlobalModelsDirChange={(val) => {
+                setFormData((prev) => ({ ...prev, global_models_dir: val }));
+                onUpdateSettings({ ...formData, global_models_dir: val });
+              }}
+            />
           )}
 
           {/* TAB 2: Appearance */}
@@ -5405,171 +5210,12 @@ export const SettingsView = ({
 
           {/* TAB 7: Subtitles */}
           {activeTab === 'subtitles' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Napisy filmowe
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Zaawansowane opcje paczkowania (chunking), profile promptów LLM oraz napisy dwujęzyczne (Dual-Subs).
-                </p>
-              </div>
-
-              <SettingSection title="Parametry paczek (Chunking)">
-                <SettingRow
-                  label="Domyślny rozmiar paczki (linie)"
-                  description="Liczba linii napisów wysyłanych jednorazowo w pojedynczym zapytaniu do LLM"
-                  tooltipText={t('tooltips.subtitlesBatchConfig')}
-                  control={
-                    <input
-                      type="number"
-                      min={5}
-                      max={100}
-                      value={formData.subtitles.default_chunk_size}
-                      onChange={(e) => updateSetting('subtitles', 'default_chunk_size', parseInt(e.target.value, 10) || 30)}
-                      className="form-input text-xs w-28 text-center"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Interwał auto-zapisu (minuty)"
-                  description="Częstotliwość automatycznego zapisywania postępów tłumaczenia (.progress.json)"
-                  control={
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={formData.subtitles.auto_save_interval_mins}
-                      onChange={(e) => updateSetting('subtitles', 'auto_save_interval_mins', parseInt(e.target.value, 10) || 5)}
-                      className="form-input text-xs w-28 text-center"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Limit znaków w linii"
-                  description="Maksymalna długość pojedynczego wersu napisów przed zawinięciem"
-                  control={
-                    <input
-                      type="number"
-                      min={20}
-                      max={120}
-                      value={formData.subtitles.line_char_limit}
-                      onChange={(e) => updateSetting('subtitles', 'line_char_limit', parseInt(e.target.value, 10) || 45)}
-                      className="form-input text-xs w-28 text-center"
-                    />
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Profile promptów tłumaczeniowych">
-                <SettingRow
-                  label="Aktywny profil promptu"
-                  description="Styl i instrukcje kontekstowe dla modelu LLM"
-                  tooltipText={t('tooltips.promptProfile')}
-                  control={
-                    <select
-                      value={formData.subtitles.prompt_profile}
-                      onChange={(e) => updateSetting('subtitles', 'prompt_profile', e.target.value)}
-                      className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
-                    >
-                      <option value="general">Ogólny (General)</option>
-                      <option value="english_polish">Angielski &rarr; Polski (Naturalny dubbing)</option>
-                      <option value="chinese_cultivation">Donghua / Xianxia (Terminologia kultywacji)</option>
-                      <option value="custom">Własny prompt</option>
-                    </select>
-                  }
-                />
-
-                <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15">
-                  <label className="text-[11px] text-[var(--fg-dim)] block mb-1.5 font-medium">
-                    Dostosuj instrukcję systemową (Prompt):
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={formData.subtitles.custom_prompt || ''}
-                    onChange={(e) => updateSetting('subtitles', 'custom_prompt', e.target.value)}
-                    placeholder="Wpisz własny prompt systemowy dla modelu..."
-                    className="form-input text-xs w-full font-mono resize-y"
-                  />
-                </div>
-              </SettingSection>
-
-              <SubtitlesTestSection
-                promptProfile={formData.subtitles.prompt_profile || 'general'}
-                customPrompt={formData.subtitles.custom_prompt}
-                activeProvider={formData.translation.active_provider || 'GoogleFree'}
-                sourceLanguage={formData.translation.source_language || 'auto'}
-                targetLanguage={formData.translation.target_language || 'Polish'}
-                dynamicTranslators={dynamicTranslators}
-              />
-
-              <SettingSection title="Domyślne ustawienia napisów dwujęzycznych (Dual Subs)">
-                <SettingRow
-                  label="Łączenie napisów dwujęzycznych"
-                  description="Domyślnie generuj plik z napisami dwujęzycznymi (oryginał + tłumaczenie)"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={formData.subtitles.merge_dual_subs}
-                        onChange={(e) => updateSetting('subtitles', 'merge_dual_subs', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Pozycja napisów podrzędnych (oryginału)"
-                  description="Gdzie umieścić oryginalny tekst względem tłumaczenia"
-                  control={
-                    <select
-                      value={formData.subtitles.secondary_on_top ? 'top' : 'bottom'}
-                      onChange={(e) => updateSetting('subtitles', 'secondary_on_top', e.target.value === 'top')}
-                      className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
-                    >
-                      <option value="top">Na górze (oryginał nad tłumaczeniem)</option>
-                      <option value="bottom">Na dole (oryginał pod tłumaczeniem)</option>
-                    </select>
-                  }
-                />
-
-                <SettingRow
-                  label="Skala wielkości czcionki podrzędnej"
-                  description="Mnożnik rozmiaru czcionki dla drugiego języka"
-                  control={
-                    <input
-                      type="number"
-                      step={0.05}
-                      min={0.4}
-                      max={1.2}
-                      value={formData.subtitles.secondary_scale}
-                      onChange={(e) => updateSetting('subtitles', 'secondary_scale', parseFloat(e.target.value) || 0.8)}
-                      className="form-input text-xs w-28 text-center"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Przezroczystość (Alfa) tekstu podrzędnego"
-                  description="Współczynnik krycia napisów oryginalnych (0.0 = przezroczysty, 1.0 = pełny)"
-                  control={
-                    <input
-                      type="number"
-                      step={0.05}
-                      min={0.1}
-                      max={1.0}
-                      value={formData.subtitles.secondary_alpha}
-                      onChange={(e) => updateSetting('subtitles', 'secondary_alpha', parseFloat(e.target.value) || 0.85)}
-                      className="form-input text-xs w-28 text-center"
-                    />
-                  }
-                />
-              </SettingSection>
-            </div>
+            <SubtitlesSettingsTab
+              subtitles={formData.subtitles}
+              translation={formData.translation}
+              dynamicTranslators={dynamicTranslators}
+              onUpdateSubtitleSetting={(key, value) => updateSetting('subtitles', key, value)}
+            />
           )}
 
           {/* TAB 8: Plugins (Codex Style) */}
