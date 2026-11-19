@@ -1338,6 +1338,7 @@ export const SubtitleView = ({
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              data-testid="subtitles-open-file-btn"
               onClick={() => handleOpenFile()}
               className="btn-primary"
             >
@@ -1396,6 +1397,7 @@ export const SubtitleView = ({
             </button>
             <button
               type="button"
+              data-testid="subtitles-shift-lines-btn"
               onClick={() => setShowShiftLines(true)}
               disabled={!project}
               className="icon-btn"
@@ -1405,6 +1407,7 @@ export const SubtitleView = ({
             </button>
             <button
               type="button"
+              data-testid="subtitles-find-btn"
               onClick={() => setShowFindDialog(true)}
               disabled={!project}
               className="icon-btn"
@@ -1414,6 +1417,7 @@ export const SubtitleView = ({
             </button>
             <button
               type="button"
+              data-testid="subtitles-bulk-paste-btn"
               onClick={() => setShowBulkPaste(true)}
               disabled={!project}
               className="icon-btn"
@@ -1689,7 +1693,7 @@ export const SubtitleView = ({
         <span className="flex items-center gap-2">
           <span className="dot-indicator dot-working" />
           <span>{t('subtitles.statusLabel', { defaultValue: 'Status:' })}</span>
-          <strong className="text-[var(--fg-heading)] font-medium">
+          <strong data-testid="subtitles-status-message" className="text-[var(--fg-heading)] font-medium">
             {statusMessage ||
               t('subtitles.statusReadyHint', {
                 defaultValue: 'Open an .srt or .ass file to get started',

@@ -59,6 +59,7 @@ export const ShiftLinesDialog = ({
           </button>
           <button
             type="button"
+            data-testid="subtitles-shift-apply-btn"
             onClick={handleConfirm}
             className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold"
           >

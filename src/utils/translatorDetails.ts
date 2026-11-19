@@ -1,6 +1,7 @@
 import type { DynamicExtensionInfo } from '../types';
 import { SUPPORTED_APP_LANGUAGES } from './languages.ts';
 import { stripPluginPrefixes } from './pluginSchemas.ts';
+import i18n from '../i18n/index.ts';
 
 export interface TranslatorLanguageItem {
   code: string;
@@ -27,218 +28,238 @@ export interface TranslatorEngineInfo {
   proTip?: string;
 }
 
-// Helpers to get language items
-const lang = (code: string, flag: string, name: string): TranslatorLanguageItem => ({ code, flag, name });
+const t = (key: string, params?: Record<string, string | number>): string =>
+  i18n.t(key, params) as string;
 
-const PL = lang('pl', '🇵🇱', 'Polski');
-const EN = lang('en', '🇬🇧', 'Angielski');
-const ZH = lang('zh', '🇨🇳', 'Chiński');
-const JA = lang('ja', '🇯🇵', 'Japoński');
-const KO = lang('ko', '🇰🇷', 'Koreański');
-const DE = lang('de', '🇩🇪', 'Niemiecki');
-const FR = lang('fr', '🇫🇷', 'Francuski');
-const ES = lang('es', '🇪🇸', 'Hiszpański');
-const IT = lang('it', '🇮🇹', 'Włoski');
-const RU = lang('ru', '🇷🇺', 'Rosyjski');
-const UK = lang('uk', '🇺🇦', 'Ukraiński');
-const PT = lang('pt', '🇵🇹', 'Portugalski');
-const CS = lang('cs', '🇨🇿', 'Czeski');
-const NL = lang('nl', '🇳🇱', 'Holenderski');
-const TR = lang('tr', '🇹🇷', 'Turecki');
-const SV = lang('sv', '🇸🇪', 'Szwedzki');
-const AR = lang('ar', '🇸🇦', 'Arabski');
-const HI = lang('hi', '🇮🇳', 'Hindi');
-
-const STANDARD_GLOBAL_LANGS: TranslatorLanguageItem[] = [
-  PL, EN, ZH, JA, KO, DE, FR, ES, IT, RU, UK, PT, CS, NL, TR, AR, HI, SV,
-];
-
-const GOOGLE_FREE_CATALOG_ENTRY: Partial<TranslatorEngineInfo> = {
-  id: 'GoogleFree',
-  name: 'Google Translate',
-  category: 'web_free',
-  categoryLabel: 'Darmowy Web (Bez Klucza API)',
-  badge: 'DARMOWY .DLL',
-  badgeType: 'dll',
-  specializationBadge: 'Ultra-szybki',
-  description: 'Darmowy oficjalny endpoint webowy Google Translate. Najpopularniejszy tłumacz świata o błyskawicznym czasie odpowiedzi.',
-  languagesCount: '130+ języków',
-  supportsAutoDetect: true,
-  supportedLanguages: STANDARD_GLOBAL_LANGS,
-  extraLanguagesNote: '+ ponad 110 kolejnych języków świata z pełną automatyczną detekcją',
-  highlights: [
-    'Błyskawiczny czas odpowiedzi (często < 80 ms) — idealny do tłumaczeń na żywo',
-    'Zero opłat, brak limitów konta i brak konieczności rejestracji',
-    'Precyzyjne automatyczne wykrywanie języka źródłowego (Auto)',
-    'Najszersza baza słownictwa i uniwersalność dla dowolnego tekstu',
-  ],
-  requirements: 'Darmowy (brak klucza API)',
-  requiresApiKey: false,
-  proTip: 'Najlepszy uniwersalny wybór do natychmiastowego tłumaczenia tekstu z gier, komiksów i stron.',
+const LANG_FLAGS: Record<string, string> = {
+  pl: '🇵🇱',
+  en: '🇬🇧',
+  zh: '🇨🇳',
+  ja: '🇯🇵',
+  ko: '🇰🇷',
+  de: '🇩🇪',
+  fr: '🇫🇷',
+  es: '🇪🇸',
+  it: '🇮🇹',
+  ru: '🇷🇺',
+  uk: '🇺🇦',
+  pt: '🇵🇹',
+  cs: '🇨🇿',
+  nl: '🇳🇱',
+  tr: '🇹🇷',
+  sv: '🇸🇪',
+  ar: '🇸🇦',
+  hi: '🇮🇳',
 };
 
-// Curated dictionary of translator engine metadata
-const TRANSLATOR_CATALOG: Record<string, Partial<TranslatorEngineInfo>> = {
-  // Built-in & DLL engines
-  googlefree: GOOGLE_FREE_CATALOG_ENTRY,
-  google: GOOGLE_FREE_CATALOG_ENTRY,
-  deepl: {
-    id: 'DeepL',
-    name: 'DeepL API',
-    category: 'api_key',
-    categoryLabel: 'Oficjalne API (Wymaga Klucza)',
-    badge: 'OFICJALNE API .DLL',
-    badgeType: 'api',
-    specializationBadge: 'Najwyższa Jakość',
-    description: 'Wiodący na świecie neuronowy silnik translacji DeepL. Zapewnia naturalnie brzmiące tłumaczenia zachowujące kontekst i styl.',
-    languagesCount: '32 języki',
-    supportsAutoDetect: true,
-    supportedLanguages: [PL, EN, DE, FR, ES, IT, PT, NL, RU, UK, CS, SV, ZH, JA, KO, AR, TR],
-    extraLanguagesNote: '+ pozostałe języki europejskie, w tym odmiany regionalne (EN-US/GB, PT-PT/BR)',
-    highlights: [
-      'Bezkonkurencyjna jakość gramatyczna i stylistyczna dla języków europejskich',
-      'Naturalnie brzmiące idiomy, związki frazeologiczne i metafory',
-      'Obsługa tonu formalnego i nieformalnego wypowiedzi',
-      'Oficjalne stabilne API REST o wysokiej niezawodności',
-    ],
-    requirements: 'Wymaga darmowego klucza DeepL API Free (500 tys. znaków/miesiąc) lub Pro',
-    requiresApiKey: true,
-    proTip: 'Niezastąpiony do dialogów fabularnych, napisów filmowych i literatury.',
-  },
-  grok: {
-    id: 'Grok',
-    name: 'Grok API (x.ai)',
-    category: 'api_key',
-    categoryLabel: 'Oficjalne API (Wymaga Klucza)',
-    badge: 'API KEY .DLL',
-    badgeType: 'api',
-    specializationBadge: 'Inteligentny LLM',
-    description: 'Zaawansowany model językowy xAI. Znakomicie rozumie skomplikowany kontekst kulturowy, gry słowne i slang.',
-    languagesCount: 'Wielojęzyczny (Dowolny)',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: 'Wspiera dowolne języki świata rozumiane przez model Grok',
-    highlights: [
-      'Wysoka inteligencja językowa nowoczesnego modelu LLM od xAI',
-      'Świetne radzenie sobie ze slangiem, sarkazmem i humorem dialogowym',
-      'Precyzyjne zachowywanie formatowania, znaczników i linii',
-    ],
-    requirements: 'Wymaga skonfigurowanego klucza API w x.ai Console',
-    requiresApiKey: true,
-    proTip: 'Świetny do gier RPG, żargonu internetowego i trudnych dialogów komediowych.',
-  },
-  grokweb: {
-    id: 'GrokWeb',
-    name: 'Grok Web (Darmowy CDP)',
-    category: 'llm',
-    categoryLabel: 'Sztuczna Inteligencja (LLM)',
-    badge: 'WEB CDP',
-    badgeType: 'dynamic',
-    specializationBadge: 'Darmowy AI',
-    description: 'Darmowa automatyzacja Grok.com przez przeglądarkę bez opłat za tokeny i bez klucza API.',
-    languagesCount: 'Wielojęzyczny (Dowolny)',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: 'Wspiera dowolny język obsługiwany przez interfejs Grok.com',
-    highlights: [
-      '100% bezpłatny dostęp do modeli Grok bez opłat za tokeny API',
-      'Nie wymaga karty płatniczej ani subskrypcji deweloperskiej',
-      'Łączy się automatycznie z Twoją przeglądarką przez protokół CDP',
-    ],
-    requirements: 'Wymaga uruchomionej przeglądarki z aktywną sesją na grok.com',
-    requiresApiKey: false,
-    proTip: 'Idealny, gdy chcesz mieć potęgę AI bez ponoszenia kosztów za API.',
-  },
-  customllm: {
-    id: 'CustomLLM',
-    name: 'OpenAI & Custom LLM',
-    category: 'llm',
-    categoryLabel: 'Sztuczna Inteligencja (LLM & Offline)',
-    badge: 'AI / LLM .DLL',
-    badgeType: 'offline',
-    specializationBadge: '100% Offline / Cloud',
-    description: 'Wspiera lokalne modele Ollama i LM Studio (100% prywatności offline) oraz chmurę OpenAI (GPT-4o), Anthropic Claude i OpenRouter.',
-    languagesCount: 'Uniwersalny (Wszystkie)',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: 'Dowolne języki świata obsługiwane przez załadowany model LLM',
-    highlights: [
-      '100% prywatności przy lokalnym Ollama / LM Studio (zero danych wychodzi w sieć)',
-      'Możliwość użycia dedykowanych promptów (Anime, Donghua, Literal, General)',
-      'Obsługa glosariusza pojęć i stałych nazw własnych postaci',
-      'Wsparcie dla najpotężniejszych modeli chmurowych (GPT-4o, Claude 3.5 Sonnet)',
-    ],
-    requirements: 'Lokalny serwer Ollama/LM Studio lub klucz OpenAI/OpenRouter',
-    requiresApiKey: false,
-    proTip: 'Najlepszy wybór do czytania japońskich nowel, chińskich manhua oraz pełnej prywatności offline.',
-  },
-  custom_llm: {
-    id: 'CustomLLM',
-    name: 'OpenAI & Custom LLM',
-    category: 'llm',
-    categoryLabel: 'Sztuczna Inteligencja (LLM & Offline)',
-    badge: 'AI / LLM .DLL',
-    badgeType: 'offline',
-    specializationBadge: '100% Offline / Cloud',
-    description: 'Wspiera lokalne modele Ollama i LM Studio (100% prywatności offline) oraz chmurę OpenAI (GPT-4o), Anthropic Claude i OpenRouter.',
-    languagesCount: 'Uniwersalny (Wszystkie)',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: 'Dowolne języki świata obsługiwane przez załadowany model LLM',
-    highlights: [
-      '100% prywatności przy lokalnym Ollama / LM Studio (zero danych wychodzi w sieć)',
-      'Możliwość użycia dedykowanych promptów (Anime, Donghua, Literal, General)',
-      'Obsługa glosariusza pojęć i stałych nazw własnych postaci',
-      'Wsparcie dla najpotężniejszych modeli chmurowych (GPT-4o, Claude 3.5 Sonnet)',
-    ],
-    requirements: 'Lokalny serwer Ollama/LM Studio lub klucz OpenAI/OpenRouter',
-    requiresApiKey: false,
-    proTip: 'Najlepszy wybór do czytania japońskich nowel, chińskich manhua oraz pełnej prywatności offline.',
-  },
-  multi: {
-    id: 'Multi',
-    name: 'Multi-Translators Pool',
-    category: 'llm',
-    categoryLabel: 'Sztuczna Inteligencja (LLM & Offline)',
-    badge: 'PULA AGREGATOR',
-    badgeType: 'default',
-    specializationBadge: 'Niezawodny Fallback',
-    description: 'Agregator kaskadowy. Automatycznie przełącza na kolejny silnik w razie błędu sieci lub limitu zapytań.',
-    languagesCount: 'Wielojęzyczny',
-    supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS,
-    extraLanguagesNote: 'Języki zależne od aktywnych silników w puli',
-    highlights: [
-      'Maksymalna stabilność — tłumacz nigdy nie zatrzyma pracy przy błędzie jednego serwera',
-      'Równoległe lub sekwencyjne odpytywanie wielu źródeł',
-      'Świetne do maratonów czytania i długich sesji',
-    ],
-    requirements: 'Korzysta z aktywnych darmowych i skonfigurowanych translatorów',
-    requiresApiKey: false,
-    proTip: 'Wybierz, gdy zależy Ci na 100% stabilności bez przerw na błędy sieci.',
-  },
+const STANDARD_GLOBAL_LANG_CODES = [
+  'pl', 'en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'it',
+  'ru', 'uk', 'pt', 'cs', 'nl', 'tr', 'ar', 'hi', 'sv',
+] as const;
 
-  disabled: {
-    id: 'Disabled',
-    name: 'Wyłączone (Tylko OCR)',
-    category: 'disabled',
-    categoryLabel: 'Wyłączone',
-    badge: 'OCR ONLY',
-    badgeType: 'default',
-    specializationBadge: 'Tylko Rozpoznawanie',
-    description: 'Wyłącza automatyczne tłumaczenie tekstu. Aplikacja rozpoznaje tekst z ekranu lub schowka bez zmiany języka.',
-    languagesCount: 'Brak tłumaczenia',
-    supportsAutoDetect: false,
-    supportedLanguages: [],
-    highlights: [
-      'Pobiera oryginalny tekst bezpośrednio do edytora i schowka',
-      'Zerowe zużycie transferu sieciowego i zasobów procesora',
-    ],
-    requirements: 'Brak wymagań',
-    requiresApiKey: false,
-    proTip: 'Wybierz, gdy chcesz wyłącznie skopiować japoński, chiński lub angielski tekst z ekranu.',
-  },
-};
+const DEEPL_LANG_CODES = [
+  'pl', 'en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'ru',
+  'uk', 'cs', 'sv', 'zh', 'ja', 'ko', 'ar', 'tr',
+] as const;
+
+function getLocalizedLanguageItem(code: string): TranslatorLanguageItem {
+  const norm = code.toLowerCase();
+  const flag = LANG_FLAGS[norm];
+  if (flag) {
+    return {
+      code: norm,
+      flag,
+      name: t(`translatorDetails.lang.${norm}`),
+    };
+  }
+  const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code.toLowerCase() === norm);
+  if (found) {
+    return { code: found.code, flag: found.flagEmoji, name: found.englishName };
+  }
+  return { code: code.toUpperCase(), flag: '', name: code.toUpperCase() };
+}
+
+function getStandardGlobalLangs(): TranslatorLanguageItem[] {
+  return STANDARD_GLOBAL_LANG_CODES.map(getLocalizedLanguageItem);
+}
+
+function buildCatalogEntry(normId: string): Partial<TranslatorEngineInfo> | undefined {
+  switch (normId) {
+    case 'googlefree':
+    case 'google':
+      return {
+        id: 'GoogleFree',
+        name: 'Google Translate',
+        category: 'web_free',
+        categoryLabel: t('translatorDetails.googlefree.categoryLabel'),
+        badge: t('translatorDetails.googlefree.badge'),
+        badgeType: 'dll',
+        specializationBadge: t('translatorDetails.googlefree.specialization'),
+        description: t('translatorDetails.googlefree.description'),
+        languagesCount: t('translatorDetails.googlefree.languagesCount'),
+        supportsAutoDetect: true,
+        supportedLanguages: getStandardGlobalLangs(),
+        extraLanguagesNote: t('translatorDetails.googlefree.extraLanguagesNote'),
+        highlights: [
+          t('translatorDetails.googlefree.h0'),
+          t('translatorDetails.googlefree.h1'),
+          t('translatorDetails.googlefree.h2'),
+          t('translatorDetails.googlefree.h3'),
+        ],
+        requirements: t('translatorDetails.googlefree.requirements'),
+        requiresApiKey: false,
+        proTip: t('translatorDetails.googlefree.proTip'),
+      };
+
+    case 'deepl':
+      return {
+        id: 'DeepL',
+        name: 'DeepL API',
+        category: 'api_key',
+        categoryLabel: t('translatorDetails.deepl.categoryLabel'),
+        badge: t('translatorDetails.deepl.badge'),
+        badgeType: 'api',
+        specializationBadge: t('translatorDetails.deepl.specialization'),
+        description: t('translatorDetails.deepl.description'),
+        languagesCount: t('translatorDetails.deepl.languagesCount'),
+        supportsAutoDetect: true,
+        supportedLanguages: DEEPL_LANG_CODES.map(getLocalizedLanguageItem),
+        extraLanguagesNote: t('translatorDetails.deepl.extraLanguagesNote'),
+        highlights: [
+          t('translatorDetails.deepl.h0'),
+          t('translatorDetails.deepl.h1'),
+          t('translatorDetails.deepl.h2'),
+          t('translatorDetails.deepl.h3'),
+        ],
+        requirements: t('translatorDetails.deepl.requirements'),
+        requiresApiKey: true,
+        proTip: t('translatorDetails.deepl.proTip'),
+      };
+
+    case 'grok':
+      return {
+        id: 'Grok',
+        name: 'Grok API (x.ai)',
+        category: 'api_key',
+        categoryLabel: t('translatorDetails.grok.categoryLabel'),
+        badge: t('translatorDetails.grok.badge'),
+        badgeType: 'api',
+        specializationBadge: t('translatorDetails.grok.specialization'),
+        description: t('translatorDetails.grok.description'),
+        languagesCount: t('translatorDetails.grok.languagesCount'),
+        supportsAutoDetect: true,
+        supportedLanguages: getStandardGlobalLangs(),
+        extraLanguagesNote: t('translatorDetails.grok.extraLanguagesNote'),
+        highlights: [
+          t('translatorDetails.grok.h0'),
+          t('translatorDetails.grok.h1'),
+          t('translatorDetails.grok.h2'),
+        ],
+        requirements: t('translatorDetails.grok.requirements'),
+        requiresApiKey: true,
+        proTip: t('translatorDetails.grok.proTip'),
+      };
+
+    case 'grokweb':
+      return {
+        id: 'GrokWeb',
+        name: t('translatorDetails.grokweb.name'),
+        category: 'llm',
+        categoryLabel: t('translatorDetails.grokweb.categoryLabel'),
+        badge: t('translatorDetails.grokweb.badge'),
+        badgeType: 'dynamic',
+        specializationBadge: t('translatorDetails.grokweb.specialization'),
+        description: t('translatorDetails.grokweb.description'),
+        languagesCount: t('translatorDetails.grokweb.languagesCount'),
+        supportsAutoDetect: true,
+        supportedLanguages: getStandardGlobalLangs(),
+        extraLanguagesNote: t('translatorDetails.grokweb.extraLanguagesNote'),
+        highlights: [
+          t('translatorDetails.grokweb.h0'),
+          t('translatorDetails.grokweb.h1'),
+          t('translatorDetails.grokweb.h2'),
+        ],
+        requirements: t('translatorDetails.grokweb.requirements'),
+        requiresApiKey: false,
+        proTip: t('translatorDetails.grokweb.proTip'),
+      };
+
+    case 'customllm':
+    case 'custom_llm':
+      return {
+        id: 'CustomLLM',
+        name: 'OpenAI & Custom LLM',
+        category: 'llm',
+        categoryLabel: t('translatorDetails.customllm.categoryLabel'),
+        badge: t('translatorDetails.customllm.badge'),
+        badgeType: 'offline',
+        specializationBadge: t('translatorDetails.customllm.specialization'),
+        description: t('translatorDetails.customllm.description'),
+        languagesCount: t('translatorDetails.customllm.languagesCount'),
+        supportsAutoDetect: true,
+        supportedLanguages: getStandardGlobalLangs(),
+        extraLanguagesNote: t('translatorDetails.customllm.extraLanguagesNote'),
+        highlights: [
+          t('translatorDetails.customllm.h0'),
+          t('translatorDetails.customllm.h1'),
+          t('translatorDetails.customllm.h2'),
+          t('translatorDetails.customllm.h3'),
+        ],
+        requirements: t('translatorDetails.customllm.requirements'),
+        requiresApiKey: false,
+        proTip: t('translatorDetails.customllm.proTip'),
+      };
+
+    case 'multi':
+      return {
+        id: 'Multi',
+        name: 'Multi-Translators Pool',
+        category: 'llm',
+        categoryLabel: t('translatorDetails.multi.categoryLabel'),
+        badge: t('translatorDetails.multi.badge'),
+        badgeType: 'default',
+        specializationBadge: t('translatorDetails.multi.specialization'),
+        description: t('translatorDetails.multi.description'),
+        languagesCount: t('translatorDetails.multi.languagesCount'),
+        supportsAutoDetect: true,
+        supportedLanguages: getStandardGlobalLangs(),
+        extraLanguagesNote: t('translatorDetails.multi.extraLanguagesNote'),
+        highlights: [
+          t('translatorDetails.multi.h0'),
+          t('translatorDetails.multi.h1'),
+          t('translatorDetails.multi.h2'),
+        ],
+        requirements: t('translatorDetails.multi.requirements'),
+        requiresApiKey: false,
+        proTip: t('translatorDetails.multi.proTip'),
+      };
+
+    case 'disabled':
+      return {
+        id: 'Disabled',
+        name: t('translatorDetails.disabled.name'),
+        category: 'disabled',
+        categoryLabel: t('translatorDetails.disabled.categoryLabel'),
+        badge: t('translatorDetails.disabled.badge'),
+        badgeType: 'default',
+        specializationBadge: t('translatorDetails.disabled.specialization'),
+        description: t('translatorDetails.disabled.description'),
+        languagesCount: t('translatorDetails.disabled.languagesCount'),
+        supportsAutoDetect: false,
+        supportedLanguages: [],
+        highlights: [
+          t('translatorDetails.disabled.h0'),
+          t('translatorDetails.disabled.h1'),
+        ],
+        requirements: t('translatorDetails.disabled.requirements'),
+        requiresApiKey: false,
+        proTip: t('translatorDetails.disabled.proTip'),
+      };
+
+    default:
+      return undefined;
+  }
+}
 
 const registeredDynamicTranslatorsMap = new Map<string, DynamicExtensionInfo>();
 const registeredDynamicOcrMap = new Map<string, DynamicExtensionInfo>();
@@ -289,33 +310,33 @@ export function normalizeTranslatorId(id: string): string {
 }
 
 /**
- * Returns comprehensive structured info for a translator by ID.
+ * Returns comprehensive localized info for a translator by ID.
  * Supports built-in engines, known dynamic scrapers, and dynamic plugins.
  */
 export function getTranslatorInfo(id: string, extInfo?: DynamicExtensionInfo): TranslatorEngineInfo {
   const normId = normalizeTranslatorId(id);
   const resolvedExt = extInfo || registeredDynamicTranslatorsMap.get(normId);
-  const catalogEntry = TRANSLATOR_CATALOG[normId];
+  const catalogEntry = buildCatalogEntry(normId);
 
   if (catalogEntry) {
     return {
       id,
       name: resolvedExt?.name || catalogEntry.name || id,
       category: catalogEntry.category || 'web_free',
-      categoryLabel: resolvedExt?.categoryLabel || catalogEntry.categoryLabel || 'Darmowy Silnik Web',
-      badge: catalogEntry.badge || 'DARMOWY',
+      categoryLabel: resolvedExt?.categoryLabel || catalogEntry.categoryLabel || t('translatorDetails.fallback.webFreeCategory'),
+      badge: catalogEntry.badge || t('translatorDetails.fallback.freeBadge'),
       badgeType: catalogEntry.badgeType || 'free',
       specializationBadge: resolvedExt?.specialization || catalogEntry.specializationBadge,
-      description: resolvedExt?.description || catalogEntry.description || 'Silnik translacji neuronowej',
-      languagesCount: catalogEntry.languagesCount || 'Wielojęzyczny',
+      description: resolvedExt?.description || catalogEntry.description || t('translatorDetails.fallback.neuralDesc'),
+      languagesCount: catalogEntry.languagesCount || t('translatorDetails.fallback.multilingual'),
       supportsAutoDetect: catalogEntry.supportsAutoDetect ?? true,
-      supportedLanguages: catalogEntry.supportedLanguages || STANDARD_GLOBAL_LANGS,
+      supportedLanguages: catalogEntry.supportedLanguages || getStandardGlobalLangs(),
       extraLanguagesNote: catalogEntry.extraLanguagesNote,
       highlights: resolvedExt?.highlights || catalogEntry.highlights || [
-        'Automatyczna translacja tekstu',
-        'Wysoka stabilność i szybkość',
+        t('translatorDetails.fallback.autoTranslateHighlight'),
+        t('translatorDetails.fallback.stabilityHighlight'),
       ],
-      requirements: catalogEntry.requirements || 'Darmowy',
+      requirements: catalogEntry.requirements || t('translatorDetails.fallback.freeReq'),
       requiresApiKey: catalogEntry.requiresApiKey ?? false,
       proTip: resolvedExt?.proTip || catalogEntry.proTip,
     };
@@ -325,13 +346,8 @@ export function getTranslatorInfo(id: string, extInfo?: DynamicExtensionInfo): T
   if (resolvedExt) {
     const rawLangs = resolvedExt.supportedLanguages || [];
     const mappedLangs: TranslatorLanguageItem[] = rawLangs.length > 0
-      ? rawLangs.map((c) => {
-          const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code.toLowerCase() === c.toLowerCase());
-          return found
-            ? { code: found.code, name: found.name, flag: found.flagEmoji }
-            : { code: c.toUpperCase(), name: c.toUpperCase(), flag: '' };
-        })
-      : STANDARD_GLOBAL_LANGS.slice(0, 8);
+      ? rawLangs.map(getLocalizedLanguageItem)
+      : getStandardGlobalLangs().slice(0, 8);
 
     const hasSecretKey = Boolean(
       resolvedExt.configSchema?.some(
@@ -344,22 +360,32 @@ export function getTranslatorInfo(id: string, extInfo?: DynamicExtensionInfo): T
       id,
       name: resolvedExt.name || id,
       category: isApi ? 'api_key' : 'web_free',
-      categoryLabel: resolvedExt.categoryLabel || (isApi ? 'Oficjalne API (Wymaga Klucza)' : 'Dynamiczny Skrypt Web'),
+      categoryLabel:
+        resolvedExt.categoryLabel ||
+        (isApi ? t('translatorDetails.fallback.apiCategory') : t('translatorDetails.fallback.dynamicCategory')),
       badge: `JS v${resolvedExt.version || '1.0'}`,
       badgeType: isApi ? 'api' : 'dynamic',
-      specializationBadge: resolvedExt.specialization || 'Wtyczka Społeczności',
-      description: resolvedExt.description || 'Dynamiczna wtyczka tłumaczeniowa QuickJS ładowana w czasie rzeczywistym.',
-      languagesCount: rawLangs.length > 0 ? `${rawLangs.length} języków` : 'Wielojęzyczny',
+      specializationBadge: resolvedExt.specialization || t('translatorDetails.fallback.communityPlugin'),
+      description: resolvedExt.description || t('translatorDetails.fallback.quickjsDesc'),
+      languagesCount:
+        rawLangs.length > 0
+          ? t('translatorDetails.fallback.langCountMany', { count: rawLangs.length })
+          : t('translatorDetails.fallback.multilingual'),
       supportsAutoDetect: true,
       supportedLanguages: mappedLangs,
-      highlights: resolvedExt.highlights && resolvedExt.highlights.length > 0
-        ? resolvedExt.highlights
-        : [
-            `Wersja wtyczki: v${resolvedExt.version || '1.0.0'}`,
-            resolvedExt.author ? `Autor: ${resolvedExt.author}` : 'Otwarta wtyczka QuickJS',
-            'Działa w bezpiecznym środowisku sandbox bez rekompilacji aplikacji',
-          ],
-      requirements: isApi ? 'Wymaga konfiguracji klucza API' : 'Darmowy skrypt QuickJS',
+      highlights:
+        resolvedExt.highlights && resolvedExt.highlights.length > 0
+          ? resolvedExt.highlights
+          : [
+              t('translatorDetails.fallback.pluginVersion', { version: resolvedExt.version || '1.0.0' }),
+              resolvedExt.author
+                ? t('translatorDetails.fallback.pluginAuthor', { author: resolvedExt.author })
+                : t('translatorDetails.fallback.openQuickjs'),
+              t('translatorDetails.fallback.sandboxHighlight'),
+            ],
+      requirements: isApi
+        ? t('translatorDetails.fallback.reqApiKey')
+        : t('translatorDetails.fallback.reqQuickjs'),
       requiresApiKey: isApi,
       proTip: resolvedExt.proTip,
     };
@@ -371,19 +397,21 @@ export function getTranslatorInfo(id: string, extInfo?: DynamicExtensionInfo): T
     id,
     name: id.replace(/^plugin:/, ''),
     category: isPlugin ? 'plugin' : 'web_free',
-    categoryLabel: isPlugin ? 'Zewnętrzna Wtyczka C-ABI' : 'Silnik Tłumaczenia',
-    badge: isPlugin ? '.DLL' : 'MODUŁ',
+    categoryLabel: isPlugin
+      ? t('translatorDetails.fallback.externalCAbiCategory')
+      : t('translatorDetails.fallback.translationEngineCategory'),
+    badge: isPlugin ? '.DLL' : t('translatorDetails.fallback.moduleBadge'),
     badgeType: isPlugin ? 'dll' : 'default',
-    specializationBadge: 'Zewnętrzny Moduł',
-    description: 'Zewnętrzny moduł tłumaczący Visiglot.',
-    languagesCount: 'Wielojęzyczny',
+    specializationBadge: t('translatorDetails.fallback.externalModuleSpec'),
+    description: t('translatorDetails.fallback.externalDesc'),
+    languagesCount: t('translatorDetails.fallback.multilingual'),
     supportsAutoDetect: true,
-    supportedLanguages: STANDARD_GLOBAL_LANGS.slice(0, 10),
+    supportedLanguages: getStandardGlobalLangs().slice(0, 10),
     highlights: [
-      'Wielojęzyczna translacja tekstu',
-      'Natywny moduł C-ABI ładowany dynamicznie z folderu plugins/',
+      t('translatorDetails.fallback.multilingualHighlight'),
+      t('translatorDetails.fallback.nativeCAbiHighlight'),
     ],
-    requirements: 'Zależne od wtyczki',
+    requirements: t('translatorDetails.fallback.dependsOnPlugin'),
     requiresApiKey: false,
   };
 }

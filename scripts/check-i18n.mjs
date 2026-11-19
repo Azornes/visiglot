@@ -225,6 +225,10 @@ const srcRoot = path.resolve(__dirname, '../src');
 const scanTargets = [
   path.join(srcRoot, 'App.tsx'),
   path.join(srcRoot, 'components'),
+  path.join(srcRoot, 'utils', 'translatorDetails.ts'),
+  path.join(srcRoot, 'utils', 'pluginSchemas.ts'),
+  path.join(srcRoot, 'utils', 'engineCategories.ts'),
+  path.join(srcRoot, 'services', 'bundledDynamicMeta.ts'),
 ];
 
 const UI_DIACRITIC_ALLOWLIST = new Set([

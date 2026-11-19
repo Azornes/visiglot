@@ -1,4 +1,7 @@
 import type { AppSettings, PluginDescriptor, PluginConfigField } from '../types';
+import i18n from '../i18n/index.ts';
+
+const t = (key: string): string => String(i18n.t(key));
 
 /**
  * Strips leading engine namespace prefixes (`plugin:`, `dynamic:`, `builtin:`).
@@ -58,716 +61,827 @@ export function normalizePluginId(
   }
 }
 
+function buildPluginDescriptors(): Record<string, PluginDescriptor> {
+  return {
+    // 1. Translators
+    deepl_translator: {
+      schema: [
+        {
+          id: 'api_key',
+          label: t('pluginSchemas.fields.deeplKeyLabel'),
+          type: 'secret',
+          required: true,
+          placeholder: t('pluginSchemas.fields.deeplKeyPlaceholder'),
+          hint: t('pluginSchemas.fields.deeplKeyHint'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    custom_llm_translator: {
+      schema: [
+        {
+          id: 'api_url',
+          label: t('pluginSchemas.fields.llmUrlLabel'),
+          type: 'text',
+          defaultValue: 'https://api.openai.com/v1',
+          placeholder: 'https://api.openai.com/v1',
+          urlProtocol: true,
+          hint: t('pluginSchemas.fields.llmUrlHint'),
+        },
+        {
+          id: 'model',
+          label: t('pluginSchemas.fields.llmModelLabel'),
+          type: 'text',
+          defaultValue: 'gpt-4o-mini',
+          placeholder: 'gpt-4o-mini',
+          hint: t('pluginSchemas.fields.llmModelHint'),
+        },
+        {
+          id: 'api_key',
+          label: t('pluginSchemas.fields.llmKeyLabel'),
+          type: 'secret',
+          placeholder: 'sk-...',
+          hint: t('pluginSchemas.fields.llmKeyHint'),
+        },
+      ],
+      capabilities: {
+        isAi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    grok_translator: {
+      schema: [
+        {
+          id: 'chrome_path',
+          label: t('pluginSchemas.fields.grokChromeLabel'),
+          type: 'file_path',
+          fileFilter: { name: 'Google Chrome', extensions: ['exe'] },
+          placeholder: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          hint: t('pluginSchemas.fields.grokChromeHint'),
+        },
+        {
+          id: 'profile_dir',
+          label: t('pluginSchemas.fields.grokProfileLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.grokProfilePlaceholder'),
+          hint: t('pluginSchemas.fields.grokProfileHint'),
+        },
+      ],
+      capabilities: {
+        isScraper: true,
+        requiresNetwork: true,
+      },
+    },
+
+    opus_mt_translator: {
+      schema: [
+        {
+          id: 'pair',
+          label: t('pluginSchemas.fields.opusPairLabel'),
+          type: 'select',
+          defaultValue: 'pl-en',
+          options: [
+            { value: 'pl-en', label: t('pluginSchemas.fields.opusPlEn') },
+            { value: 'de-en', label: t('pluginSchemas.fields.opusDeEn') },
+            { value: 'en-de', label: t('pluginSchemas.fields.opusEnDe') },
+            { value: 'fr-en', label: t('pluginSchemas.fields.opusFrEn') },
+            { value: 'en-fr', label: t('pluginSchemas.fields.opusEnFr') },
+            { value: 'es-en', label: t('pluginSchemas.fields.opusEsEn') },
+            { value: 'en-es', label: t('pluginSchemas.fields.opusEnEs') },
+            { value: 'ja-en', label: t('pluginSchemas.fields.opusJaEn') },
+            { value: 'zh-en', label: t('pluginSchemas.fields.opusZhEn') },
+            { value: 'ru-en', label: t('pluginSchemas.fields.opusRuEn') },
+            { value: 'mul-en', label: t('pluginSchemas.fields.opusMulEn') },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.common.cpuGameSafe'),
+              hint: t('pluginSchemas.common.cpuGameSafeHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuDirectml'),
+              hint: t('pluginSchemas.common.gpuDirectmlHint'),
+            },
+          ],
+        },
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.opusModelsDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.opusModelsDirPlaceholder'),
+          hint: t('pluginSchemas.fields.opusModelsDirHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'opus_mt_translator',
+          modelId: 'dynamic_pair',
+          title: 'Opus-MT (Helsinki-NLP ONNX)',
+          description: t('pluginSchemas.fields.opusReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'opus_models_dir',
+        },
+      },
+    },
+
+    // 2. OCR
+    tesseract_ocr: {
+      schema: [
+        {
+          id: 'executable_path',
+          label: t('pluginSchemas.fields.tessExeLabel'),
+          type: 'file_path',
+          required: true,
+          fileFilter: { name: 'Tesseract OCR', extensions: ['exe'] },
+          placeholder: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe',
+          hint: t('pluginSchemas.fields.tessExeHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'tesseract_ocr',
+          modelId: 'tesseract',
+          title: t('pluginSchemas.fields.tessReqTitle'),
+          description: t('pluginSchemas.fields.tessReqDesc'),
+          canDownload: true,
+          isBinaryTool: true,
+          downloadLabelKey: 'settings.downloadInstallerExe',
+        },
+      },
+    },
+
+    capture2text_ocr: {
+      schema: [
+        {
+          id: 'executable_path',
+          label: t('pluginSchemas.fields.c2tExeLabel'),
+          type: 'file_path',
+          required: true,
+          fileFilter: { name: 'Capture2Text CLI', extensions: ['exe'] },
+          placeholder: 'D:\\Capture2Text\\Capture2Text_CLI.exe',
+          hint: t('pluginSchemas.fields.c2tExeHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'capture2text_ocr',
+          modelId: 'capture2text',
+          title: t('pluginSchemas.fields.c2tReqTitle'),
+          description: t('pluginSchemas.fields.c2tReqDesc'),
+          canDownload: true,
+          isBinaryTool: true,
+          downloadLabelKey: 'settings.downloadArchiveZip',
+        },
+      },
+    },
+
+    mirage_ocr: {
+      schema: [
+        {
+          id: 'tier',
+          label: t('pluginSchemas.fields.mirageTierLabel'),
+          type: 'select',
+          defaultValue: 'mirage',
+          options: [
+            {
+              value: 'mirage',
+              label: t('pluginSchemas.fields.mirageTierOpt'),
+              hint: t('pluginSchemas.fields.mirageTierHint'),
+            },
+          ],
+        },
+        {
+          id: 'model_path',
+          label: t('pluginSchemas.fields.mirageModelLabel'),
+          type: 'file_path',
+          fileFilter: { name: 'Cactus Model Weights', extensions: ['cact', 'bin', 'onnx'] },
+          placeholder: t('pluginSchemas.fields.mirageModelPlaceholder'),
+          hint: t('pluginSchemas.fields.mirageModelHint'),
+        },
+        {
+          id: 'dll_path',
+          label: t('pluginSchemas.fields.mirageDllLabel'),
+          type: 'file_path',
+          fileFilter: { name: t('pluginSchemas.common.dllFilterName'), extensions: ['dll'] },
+          placeholder: t('pluginSchemas.fields.mirageDllPlaceholder'),
+          hint: t('pluginSchemas.fields.mirageDllHint'),
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.common.cpuSimd'),
+              hint: t('pluginSchemas.common.cpuSimdCactusHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuExperimental'),
+              hint: t('pluginSchemas.common.gpuExperimentalOffloadHint'),
+            },
+          ],
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'mirage_ocr',
+          modelId: 'mirage',
+          title: 'Mirage OCR (Cactus Compute)',
+          description: t('pluginSchemas.fields.mirageReqDesc'),
+          canDownload: true,
+        },
+      },
+    },
+
+    pp_ocrv6: {
+      schema: [
+        {
+          id: 'tier',
+          label: t('pluginSchemas.fields.ppOcrTierLabel'),
+          type: 'select',
+          defaultValue: 'small',
+          options: [
+            {
+              value: 'tiny',
+              label: t('pluginSchemas.fields.ppOcrTinyLabel'),
+              hint: t('pluginSchemas.fields.ppOcrTinyHint'),
+            },
+            {
+              value: 'small',
+              label: t('pluginSchemas.fields.ppOcrSmallLabel'),
+              hint: t('pluginSchemas.fields.ppOcrSmallHint'),
+            },
+            {
+              value: 'medium',
+              label: t('pluginSchemas.fields.ppOcrMediumLabel'),
+              hint: t('pluginSchemas.fields.ppOcrMediumHint'),
+            },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.common.cpuGameSafe'),
+              hint: t('pluginSchemas.common.cpuGameSafeHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuDirectml'),
+              hint: t('pluginSchemas.common.gpuDirectmlDx12Hint'),
+            },
+          ],
+        },
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.ppOcrDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.ppOcrDirPlaceholder'),
+          hint: t('pluginSchemas.fields.ppOcrDirHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'pp_ocrv6',
+          modelId: 'dynamic_tier',
+          title: 'PP-OCRv6 ONNX (PaddleOCR)',
+          description: t('pluginSchemas.fields.ppOcrReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'pp_ocrv6_models_dir',
+          tierSettingKey: 'pp_ocrv6_tier',
+        },
+      },
+    },
+
+    rapid_ocr: {
+      schema: [
+        {
+          id: 'tier',
+          label: t('pluginSchemas.fields.rapidTierLabel'),
+          type: 'select',
+          defaultValue: 'ppocrv6-small',
+          options: [
+            {
+              value: 'ppocrv6-small',
+              label: t('pluginSchemas.fields.rapidTierOpt'),
+              hint: t('pluginSchemas.fields.rapidTierHint'),
+            },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.common.cpuGameSafe'),
+              hint: t('pluginSchemas.common.cpuGameSafeHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuDirectml'),
+              hint: t('pluginSchemas.common.gpuDirectmlDx12Hint'),
+            },
+          ],
+        },
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.rapidDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.rapidDirPlaceholder'),
+          hint: t('pluginSchemas.fields.rapidDirHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'rapid_ocr',
+          modelId: 'ppocrv6-small',
+          title: 'RapidOCR (ONNX Runtime)',
+          description: t('pluginSchemas.fields.rapidReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'rapid_ocr_models_dir',
+        },
+      },
+    },
+
+    pp_doclayout: {
+      schema: [
+        {
+          id: 'tier',
+          label: t('pluginSchemas.fields.docLayoutTierLabel'),
+          type: 'select',
+          defaultValue: 'pp_doclayout_s',
+          options: [
+            {
+              value: 'pp_doclayout_s',
+              label: t('pluginSchemas.fields.docLayoutTierOpt'),
+              hint: t('pluginSchemas.fields.docLayoutTierHint'),
+            },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.common.cpuGameSafe'),
+              hint: t('pluginSchemas.common.cpuGameSafeHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuDirectml'),
+              hint: t('pluginSchemas.common.gpuDirectmlDx12Hint'),
+            },
+          ],
+        },
+        {
+          id: 'model_path',
+          label: t('pluginSchemas.fields.docLayoutPathLabel'),
+          type: 'file_path',
+          fileFilter: { name: t('pluginSchemas.common.onnxFilterName'), extensions: ['onnx'] },
+          placeholder: t('pluginSchemas.fields.docLayoutPathPlaceholder'),
+          hint: t('pluginSchemas.fields.docLayoutPathHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'pp_doclayout',
+          modelId: 'pp_doclayout_s',
+          title: t('pluginSchemas.fields.docLayoutReqTitle'),
+          description: t('pluginSchemas.fields.docLayoutReqDesc'),
+          canDownload: true,
+        },
+      },
+    },
+
+    baidu_ocr: {
+      schema: [
+        {
+          id: 'app_id',
+          label: 'App ID (Baidu AI Cloud)',
+          type: 'text',
+          placeholder: t('pluginSchemas.fields.baiduAppIdPlaceholder'),
+        },
+        {
+          id: 'api_key',
+          label: t('pluginSchemas.fields.baiduApiKeyLabel'),
+          type: 'secret',
+          required: true,
+          placeholder: t('pluginSchemas.fields.baiduApiKeyPlaceholder'),
+        },
+        {
+          id: 'secret_key',
+          label: t('pluginSchemas.fields.baiduSecretLabel'),
+          type: 'secret',
+          required: true,
+          placeholder: t('pluginSchemas.fields.baiduSecretPlaceholder'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    google_vision_ocr: {
+      schema: [
+        {
+          id: 'creds_path',
+          label: t('pluginSchemas.fields.gvisionCredsLabel'),
+          type: 'secret',
+          placeholder: t('pluginSchemas.fields.gvisionCredsPlaceholder'),
+          hint: t('pluginSchemas.fields.gvisionCredsHint'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    ocr_space: {
+      schema: [
+        {
+          id: 'api_key',
+          label: t('pluginSchemas.fields.ocrSpaceKeyLabel'),
+          type: 'secret',
+          placeholder: 'K8...',
+          hint: t('pluginSchemas.fields.ocrSpaceKeyHint'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    // 3. Speech STT
+    groq_whisper: {
+      schema: [
+        {
+          id: 'api_key',
+          label: 'Groq Cloud API Key (Whisper LPU)',
+          type: 'secret',
+          required: true,
+          placeholder: 'gsk_...',
+          hint: t('pluginSchemas.fields.groqWhisperHint'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        isAi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    openai_whisper: {
+      schema: [
+        {
+          id: 'api_key',
+          label: 'OpenAI API Key (Whisper Cloud)',
+          type: 'secret',
+          required: true,
+          placeholder: 'sk-...',
+          hint: t('pluginSchemas.fields.openaiWhisperHint'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        isAi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    custom_whisper: {
+      schema: [
+        {
+          id: 'endpoint',
+          label: t('pluginSchemas.fields.customWhisperUrlLabel'),
+          type: 'text',
+          placeholder: 'http://localhost:8000/v1/audio/transcriptions',
+          urlProtocol: true,
+          hint: t('pluginSchemas.fields.customWhisperUrlHint'),
+        },
+        {
+          id: 'model',
+          label: 'Whisper Model',
+          type: 'text',
+          defaultValue: 'whisper-large-v3',
+          placeholder: 'whisper-large-v3',
+          hint: t('pluginSchemas.fields.customWhisperModelHint'),
+        },
+        {
+          id: 'api_key',
+          label: t('pluginSchemas.fields.customWhisperKeyLabel'),
+          type: 'secret',
+          placeholder: t('pluginSchemas.fields.customWhisperKeyPlaceholder'),
+        },
+      ],
+      capabilities: {
+        isAi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    whistle_speech: {
+      schema: [
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.whistleDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.whistleDirPlaceholder'),
+        },
+        {
+          id: 'model_path',
+          label: t('pluginSchemas.fields.whistleModelLabel'),
+          type: 'file_path',
+          fileFilter: { name: 'Whistle Model Weights', extensions: ['cact', 'bin'] },
+          placeholder: t('pluginSchemas.fields.whistleModelPlaceholder'),
+        },
+        {
+          id: 'dll_path',
+          label: t('pluginSchemas.fields.mirageDllLabel'),
+          type: 'file_path',
+          fileFilter: { name: t('pluginSchemas.common.dllFilterName'), extensions: ['dll'] },
+          placeholder: t('pluginSchemas.fields.whistleDllPlaceholder'),
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.common.cpuSimd'),
+              hint: t('pluginSchemas.common.cpuSimdSttHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuExperimental'),
+              hint: t('pluginSchemas.common.gpuExperimentalAccelHint'),
+            },
+          ],
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'whistle_stt',
+          modelId: 'whistle',
+          title: 'Whistle Whisper STT (Cactus Compute)',
+          description: t('pluginSchemas.fields.whistleReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'whistle_models_dir',
+        },
+      },
+    },
+
+    // 4. TTS
+    piper_tts: {
+      schema: [
+        {
+          id: 'voice',
+          label: t('pluginSchemas.fields.piperVoiceLabel'),
+          type: 'select',
+          defaultValue: 'pl_PL-gosia-medium',
+          options: [
+            { value: 'pl_PL-gosia-medium', label: t('pluginSchemas.fields.piperVoiceGosia') },
+            { value: 'pl_PL-mc_speech-medium', label: t('pluginSchemas.fields.piperVoiceMc') },
+            { value: 'pl_PL-darkman-medium', label: t('pluginSchemas.fields.piperVoiceDarkman') },
+            { value: 'en_US-lessac-medium', label: t('pluginSchemas.fields.piperVoiceLessac') },
+            { value: 'en_US-ryan-medium', label: t('pluginSchemas.fields.piperVoiceRyan') },
+            { value: 'de_DE-thorsten-medium', label: t('pluginSchemas.fields.piperVoiceThorsten') },
+            { value: 'uk_UA-ukrainian_tts-medium', label: t('pluginSchemas.fields.piperVoiceLada') },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.fields.piperCpuOpt'),
+              hint: t('pluginSchemas.fields.piperCpuHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuExperimental'),
+              hint: t('pluginSchemas.fields.piperGpuHint'),
+            },
+          ],
+        },
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.piperDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.piperDirPlaceholder'),
+          hint: t('pluginSchemas.fields.piperDirHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'piper_tts',
+          modelId: 'dynamic_voice',
+          title: 'Piper Neural TTS (ONNX VITS)',
+          description: t('pluginSchemas.fields.piperReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'piper_models_dir',
+          tierSettingKey: 'piper_voice',
+        },
+      },
+    },
+
+    pocket_tts: {
+      schema: [
+        {
+          id: 'tier',
+          label: t('pluginSchemas.fields.pocketTierLabel'),
+          type: 'select',
+          defaultValue: '18.2m',
+          options: [
+            { value: '1.9m', label: 'Pocket TTS Nano (2M ~45 MB)' },
+            { value: '3.8m', label: 'Pocket TTS Micro (7M ~63 MB)' },
+            { value: '7.8m', label: 'Pocket TTS Mini (7M ~63 MB)' },
+            { value: '18.2m', label: 'Pocket TTS Base (18M ~107 MB)' },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'cpu',
+          options: [
+            {
+              value: 'cpu',
+              label: t('pluginSchemas.fields.pocketCpuOpt'),
+              hint: t('pluginSchemas.fields.pocketCpuHint'),
+            },
+            {
+              value: 'gpu',
+              label: t('pluginSchemas.common.gpuExperimental'),
+              hint: t('pluginSchemas.common.gpuExperimentalAccelHint'),
+            },
+          ],
+        },
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.pocketDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.pocketDirPlaceholder'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'pocket_tts',
+          modelId: 'dynamic_tier',
+          title: 'Pocket TTS (Kyutai Labs)',
+          description: t('pluginSchemas.fields.pocketReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'pocket_models_dir',
+          tierSettingKey: 'pocket_tier',
+        },
+      },
+    },
+
+    openai_tts: {
+      schema: [
+        {
+          id: 'voice',
+          label: t('pluginSchemas.fields.openaiVoiceLabel'),
+          type: 'select',
+          defaultValue: 'alloy',
+          options: [
+            { value: 'alloy', label: t('pluginSchemas.fields.openaiVoiceAlloy') },
+            { value: 'echo', label: t('pluginSchemas.fields.openaiVoiceEcho') },
+            { value: 'fable', label: t('pluginSchemas.fields.openaiVoiceFable') },
+            { value: 'onyx', label: t('pluginSchemas.fields.openaiVoiceOnyx') },
+            { value: 'nova', label: t('pluginSchemas.fields.openaiVoiceNova') },
+            { value: 'shimmer', label: t('pluginSchemas.fields.openaiVoiceShimmer') },
+          ],
+        },
+        {
+          id: 'api_key',
+          label: t('pluginSchemas.fields.openaiKeyLabel'),
+          type: 'secret',
+          required: true,
+          placeholder: 'sk-...',
+          hint: t('pluginSchemas.fields.openaiTtsHint'),
+        },
+      ],
+      capabilities: {
+        isCloudApi: true,
+        isAi: true,
+        requiresNetwork: true,
+      },
+    },
+
+    custom_http_tts: {
+      schema: [
+        {
+          id: 'endpoint',
+          label: t('pluginSchemas.fields.httpTtsUrlLabel'),
+          type: 'text',
+          placeholder: 'http://localhost:8880/v1/audio/speech',
+          urlProtocol: true,
+          hint: t('pluginSchemas.fields.httpTtsUrlHint'),
+        },
+        {
+          id: 'model',
+          label: t('pluginSchemas.fields.httpTtsModelLabel'),
+          type: 'text',
+          defaultValue: 'kokoro',
+          placeholder: 'kokoro',
+          hint: t('pluginSchemas.fields.httpTtsModelHint'),
+        },
+      ],
+      capabilities: {
+        isAi: true,
+        requiresNetwork: true,
+      },
+    },
+  };
+}
+
 /**
  * Universal Plugin Schemas Registry.
- * Defines configuration fields and capabilities for all engines.
+ * Resolves localized labels/hints dynamically for the active i18n language.
  */
-export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = {
-  // 1. Tłumacze
-  deepl_translator: {
-    schema: [
-      {
-        id: 'api_key',
-        label: 'Klucz DeepL API (Auth Key)',
-        type: 'secret',
-        required: true,
-        placeholder: 'Wklej klucz API DeepL...',
-        hint: 'Obsługuje darmowe konta DeepL API (:fx) oraz płatne plany DeepL Pro.',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      requiresNetwork: true,
+export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = new Proxy(
+  {} as Record<string, PluginDescriptor>,
+  {
+    get(_target, prop) {
+      if (typeof prop !== 'string') return undefined;
+      return buildPluginDescriptors()[prop];
     },
-  },
-
-  custom_llm_translator: {
-    schema: [
-      {
-        id: 'api_url',
-        label: 'Adres URL API (Endpoint)',
-        type: 'text',
-        defaultValue: 'https://api.openai.com/v1',
-        placeholder: 'https://api.openai.com/v1',
-        urlProtocol: true,
-        hint: 'Standardowy endpoint zgodny z OpenAI API (Ollama, LM Studio, Groq, OpenRouter).',
-      },
-      {
-        id: 'model',
-        label: 'Model LLM',
-        type: 'text',
-        defaultValue: 'gpt-4o-mini',
-        placeholder: 'gpt-4o-mini',
-        hint: 'Identyfikator modelu (np. gpt-4o-mini, llama3.2, qwen2.5:7b).',
-      },
-      {
-        id: 'api_key',
-        label: 'Klucz API',
-        type: 'secret',
-        placeholder: 'sk-...',
-        hint: 'Dla lokalnych serwerów (Ollama/LM Studio) możesz wpisać dowolny ciąg znaków.',
-      },
-    ],
-    capabilities: {
-      isAi: true,
-      requiresNetwork: true,
+    has(_target, prop) {
+      if (typeof prop !== 'string') return false;
+      return prop in buildPluginDescriptors();
     },
-  },
-
-  grok_translator: {
-    schema: [
-      {
-        id: 'chrome_path',
-        label: 'Ścieżka do przeglądarki Chrome (CDP)',
-        type: 'file_path',
-        fileFilter: { name: 'Google Chrome', extensions: ['exe'] },
-        placeholder: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-        hint: 'Używana do bezpłatnego tłumaczenia przez automatyzację sesji przeglądarki.',
-      },
-      {
-        id: 'profile_dir',
-        label: 'Katalog profilu sesji Chrome (User Data Dir)',
-        type: 'directory_path',
-        placeholder: 'Pozostaw puste dla domyślnego (%LOCALAPPDATA% lub ocrTranslator3)',
-        hint: 'Katalog przechowujący zalogowaną sesję na grok.com (np. grok_chrome_profile z ocrTranslator3).',
-      },
-    ],
-    capabilities: {
-      isScraper: true,
-      requiresNetwork: true,
+    ownKeys() {
+      return Object.keys(buildPluginDescriptors());
     },
-  },
-
-  opus_mt_translator: {
-    schema: [
-      {
-        id: 'pair',
-        label: 'Para językowa modelu Opus-MT',
-        type: 'select',
-        defaultValue: 'pl-en',
-        options: [
-          { value: 'pl-en', label: 'Polski → Angielski (opus-mt-pl-en, ~106 MB)' },
-          { value: 'de-en', label: 'Niemiecki → Angielski (opus-mt-de-en, ~101 MB)' },
-          { value: 'en-de', label: 'Angielski → Niemiecki (opus-mt-en-de, ~101 MB)' },
-          { value: 'fr-en', label: 'Francuski → Angielski (opus-mt-fr-en, ~102 MB)' },
-          { value: 'en-fr', label: 'Angielski → Francuski (opus-mt-en-fr, ~102 MB)' },
-          { value: 'es-en', label: 'Hiszpański → Angielski (opus-mt-es-en, ~108 MB)' },
-          { value: 'en-es', label: 'Angielski → Hiszpański (opus-mt-en-es, ~108 MB)' },
-          { value: 'ja-en', label: 'Japoński → Angielski (opus-mt-ja-en, ~104 MB)' },
-          { value: 'zh-en', label: 'Chiński → Angielski (opus-mt-zh-en, ~108 MB)' },
-          { value: 'ru-en', label: 'Rosyjski → Angielski (opus-mt-ru-en, ~105 MB)' },
-          { value: 'mul-en', label: 'Wielojęzyczny → Angielski (opus-mt-mul-en, ~107 MB)' },
-        ],
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
-          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (NVIDIA, AMD Radeon, Intel Arc/Iris)' },
-        ],
-      },
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli Opus-MT (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/opus_mt/ lub AppData',
-        hint: 'Folder z plikami modeli ONNX MarianMT / Helsinki-NLP.',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'opus_mt_translator',
-        modelId: 'dynamic_pair',
-        title: 'Opus-MT (Helsinki-NLP ONNX)',
-        description: 'Lokalne tłumaczenie maszynowe offline oparte na modelach ONNX MarianMT.',
-        canDownload: true,
-        modelsDirSettingKey: 'opus_models_dir',
-      },
+    getOwnPropertyDescriptor(_target, prop) {
+      if (typeof prop !== 'string') return undefined;
+      const value = buildPluginDescriptors()[prop];
+      if (!value) return undefined;
+      return { configurable: true, enumerable: true, value };
     },
-  },
-
-  // 2. OCR
-  tesseract_ocr: {
-    schema: [
-      {
-        id: 'executable_path',
-        label: 'Ścieżka do pliku tesseract.exe',
-        type: 'file_path',
-        required: true,
-        fileFilter: { name: 'Tesseract OCR', extensions: ['exe'] },
-        placeholder: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe',
-        hint: 'Możesz wskazać własny plik tesseract.exe lub pobrać instalator automatycznie powyżej.',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'tesseract_ocr',
-        modelId: 'tesseract',
-        title: 'Tesseract OCR (Instalator Windows .exe)',
-        description:
-          'Pobiera oficjalny instalator UB-Mannheim (.exe, ~48 MB), instaluje go cicho do katalogu modeli oraz dołącza dane językowe (eng, pol).',
-        canDownload: true,
-        isBinaryTool: true,
-        downloadLabelKey: 'settings.downloadInstallerExe',
-      },
-    },
-  },
-
-  capture2text_ocr: {
-    schema: [
-      {
-        id: 'executable_path',
-        label: 'Ścieżka do Capture2Text_CLI.exe',
-        type: 'file_path',
-        required: true,
-        fileFilter: { name: 'Capture2Text CLI', extensions: ['exe'] },
-        placeholder: 'D:\\Capture2Text\\Capture2Text_CLI.exe',
-        hint: 'Narzędzie CLI do szybkiego przechwytywania tekstu — możesz je pobrać automatycznie powyżej.',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'capture2text_ocr',
-        modelId: 'capture2text',
-        title: 'Capture2Text CLI (Paczka Portable .zip)',
-        description:
-          'Pobiera i rozpakowuje przenośną paczkę Capture2Text (~64 MB) z plikiem Capture2Text_CLI.exe — bez instalacji w systemie.',
-        canDownload: true,
-        isBinaryTool: true,
-        downloadLabelKey: 'settings.downloadArchiveZip',
-      },
-    },
-  },
-
-  mirage_ocr: {
-    schema: [
-      {
-        id: 'tier',
-        label: 'Wariant modelu Mirage OCR',
-        type: 'select',
-        defaultValue: 'mirage',
-        options: [
-          { value: 'mirage', label: 'Mirage Vision-Language (~22 MB)', hint: 'Wielozadaniowy lokalny model wizyjny Cactus VLM' },
-        ],
-      },
-      {
-        id: 'model_path',
-        label: 'Ścieżka do wag mirage.cact (opcjonalnie)',
-        type: 'file_path',
-        fileFilter: { name: 'Cactus Model Weights', extensions: ['cact', 'bin', 'onnx'] },
-        placeholder: 'Automatycznie: models/mirage/mirage.cact',
-        hint: 'Domyślnie automatycznie wykrywane w folderze models/mirage/ lub plugins/.',
-      },
-      {
-        id: 'dll_path',
-        label: 'Ścieżka do libcactus.dll (opcjonalnie)',
-        type: 'file_path',
-        fileFilter: { name: 'Biblioteka DLL', extensions: ['dll'] },
-        placeholder: 'Automatycznie: models/mirage/libcactus.dll',
-        hint: 'Biblioteka wykonawcza akceleratora Cactus Compute VLM.',
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Zoptymalizowany x86_64 SIMD)', hint: 'Natywna inferencja CPU Cactus Compute' },
-          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba odciążenia procesora' },
-        ],
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'mirage_ocr',
-        modelId: 'mirage',
-        title: 'Mirage OCR (Cactus Compute)',
-        description: 'Lokalne rozpoznawanie oparte na architekturze Cactus Vision-Language (~21 MB + libcactus.dll).',
-        canDownload: true,
-      },
-    },
-  },
-
-  pp_ocrv6: {
-    schema: [
-      {
-        id: 'tier',
-        label: 'Wariant modelu PP-OCRv6',
-        type: 'select',
-        defaultValue: 'small',
-        options: [
-          { value: 'tiny', label: 'PP-OCRv6 Tiny (Ultraszybki ~6 MB)', hint: 'Minimalne zużycie CPU, błyskawiczny start' },
-          { value: 'small', label: 'PP-OCRv6 Small (Mobilny / Zbalansowany ~31 MB)', hint: 'Optymalny do gier i tłumaczeń live' },
-          { value: 'medium', label: 'PP-OCRv6 Medium (Serwerowy / Wysoka dokładność ~139 MB)', hint: 'Najwyższa dokładność dla małych i ozdobnych czcionek' },
-        ],
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
-          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (DirectX 12)' },
-        ],
-      },
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli PP-OCRv6 (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/pp_ocrv6/ lub AppData',
-        hint: 'Lokalizacja plików ONNX detektora i rozpoznawania PP-OCRv6.',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'pp_ocrv6',
-        modelId: 'dynamic_tier',
-        title: 'PP-OCRv6 ONNX (PaddleOCR)',
-        description: 'Nowoczesny silnik OCR offline o wysokiej precyzji znaków łacińskich, azjatyckich i cyfr.',
-        canDownload: true,
-        modelsDirSettingKey: 'pp_ocrv6_models_dir',
-        tierSettingKey: 'pp_ocrv6_tier',
-      },
-    },
-  },
-
-  rapid_ocr: {
-    schema: [
-      {
-        id: 'tier',
-        label: 'Wariant modelu RapidOCR',
-        type: 'select',
-        defaultValue: 'ppocrv6-small',
-        options: [
-          { value: 'ppocrv6-small', label: 'PP-OCRv6 Small (ONNX Runtime ~31 MB)', hint: 'Natywny zestaw modeli detektora i rozpoznawania RapidOCR' },
-        ],
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
-          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (DirectX 12)' },
-        ],
-      },
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli RapidOCR (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/rapid_ocr/ lub AppData',
-        hint: 'Lokalizacja wag detektora i rozpoznawania RapidOCR ONNX.',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'rapid_ocr',
-        modelId: 'ppocrv6-small',
-        title: 'RapidOCR (ONNX Runtime)',
-        description: 'Kompaktowy silnik ONNX Runtime zoptymalizowany pod kątem niskiego zużycia CPU/RAM.',
-        canDownload: true,
-        modelsDirSettingKey: 'rapid_ocr_models_dir',
-      },
-    },
-  },
-
-  pp_doclayout: {
-    schema: [
-      {
-        id: 'tier',
-        label: 'Wariant modelu PP-DocLayout',
-        type: 'select',
-        defaultValue: 'pp_doclayout_s',
-        options: [
-          { value: 'pp_doclayout_s', label: 'PP-DocLayout-S (PicoDet LCNet ~4.8 MB)', hint: 'Segmentacja dymków komiksowych i analizy układu' },
-        ],
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Wielowątkowy, bezpieczny dla gier)', hint: 'Zero obciążenia karty graficznej, idealny podczas gry' },
-          { value: 'gpu', label: 'GPU (DirectML / Karta graficzna)', hint: 'Akceleracja na GPU (DirectX 12)' },
-        ],
-      },
-      {
-        id: 'model_path',
-        label: 'Ścieżka do modelu pp_doclayout_s.onnx (opcjonalnie)',
-        type: 'file_path',
-        fileFilter: { name: 'Model ONNX', extensions: ['onnx'] },
-        placeholder: 'Automatycznie: models/pp_doclayout/pp_doclayout_s.onnx',
-        hint: 'Model segmentacji dymków komiksowych i układu wielokolumnowego (waga 4.8 MB).',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'pp_doclayout',
-        modelId: 'pp_doclayout_s',
-        title: 'PP-DocLayout-S (Segmentacja ONNX)',
-        description: 'Wykrywanie struktury tekstu, dymków i kolumn w trudnych układach graficznych (~4.7 MB).',
-        canDownload: true,
-      },
-    },
-  },
-
-  baidu_ocr: {
-    schema: [
-      {
-        id: 'app_id',
-        label: 'App ID (Baidu AI Cloud)',
-        type: 'text',
-        placeholder: 'Wprowadź App ID...',
-      },
-      {
-        id: 'api_key',
-        label: 'Klucz API (API Key)',
-        type: 'secret',
-        required: true,
-        placeholder: 'Wprowadź API Key...',
-      },
-      {
-        id: 'secret_key',
-        label: 'Klucz Secret (Secret Key)',
-        type: 'secret',
-        required: true,
-        placeholder: 'Wprowadź Secret Key...',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  google_vision_ocr: {
-    schema: [
-      {
-        id: 'creds_path',
-        label: 'Klucz API Google Cloud Vision / Ścieżka JSON',
-        type: 'secret',
-        placeholder: 'AIzaSy... lub C:\\credentials.json',
-        hint: 'Wprowadź bezpośredni klucz API lub ścieżkę do pliku konta usługi (Service Account JSON).',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  ocr_space: {
-    schema: [
-      {
-        id: 'api_key',
-        label: 'Klucz API OCR.space (Personal Key)',
-        type: 'secret',
-        placeholder: 'K8...',
-        hint: 'Darmowy osobisty klucz API z https://ocr.space/ocrapi/freekey (25 000 zapytań/miesiąc). Pozostaw puste dla współdzielonego klucza demo "helloworld".',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  // 3. Mowa STT
-  groq_whisper: {
-    schema: [
-      {
-        id: 'api_key',
-        label: 'Groq Cloud API Key (Whisper LPU)',
-        type: 'secret',
-        required: true,
-        placeholder: 'gsk_...',
-        hint: 'Umożliwia błyskawiczną transkrypcję mowy Whisper Turbo na procesorach LPU Groq (~200ms).',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      isAi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  openai_whisper: {
-    schema: [
-      {
-        id: 'api_key',
-        label: 'OpenAI API Key (Whisper Cloud)',
-        type: 'secret',
-        required: true,
-        placeholder: 'sk-...',
-        hint: 'Oficjalny model rozpoznawania mowy whisper-1 od OpenAI.',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      isAi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  custom_whisper: {
-    schema: [
-      {
-        id: 'endpoint',
-        label: 'Adres URL serwera Whisper API',
-        type: 'text',
-        placeholder: 'http://localhost:8000/v1/audio/transcriptions',
-        urlProtocol: true,
-        hint: 'Kompatybilne z lokalnymi instancjami Faster-Whisper, Whisper.cpp lub serwerami REST.',
-      },
-      {
-        id: 'model',
-        label: 'Model Whisper',
-        type: 'text',
-        defaultValue: 'whisper-large-v3',
-        placeholder: 'whisper-large-v3',
-        hint: 'Nazwa modelu przekazywana w żądaniu HTTP (np. whisper-large-v3, whisper-1).',
-      },
-      {
-        id: 'api_key',
-        label: 'Klucz autoryzacyjny Bearer (opcjonalnie)',
-        type: 'secret',
-        placeholder: 'Bearer token lub klucz API...',
-      },
-    ],
-    capabilities: {
-      isAi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  whistle_speech: {
-    schema: [
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli Whistle STT (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/whistle/ lub AppData',
-      },
-      {
-        id: 'model_path',
-        label: 'Ścieżka do wag whistle.cact (opcjonalnie)',
-        type: 'file_path',
-        fileFilter: { name: 'Whistle Model Weights', extensions: ['cact', 'bin'] },
-        placeholder: 'Automatycznie: models/whistle/whistle.cact',
-      },
-      {
-        id: 'dll_path',
-        label: 'Ścieżka do libcactus.dll (opcjonalnie)',
-        type: 'file_path',
-        fileFilter: { name: 'Biblioteka DLL', extensions: ['dll'] },
-        placeholder: 'Automatycznie: models/whistle/libcactus.dll',
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Zoptymalizowany x86_64 SIMD)', hint: 'Natywna inferencja Cactus STT' },
-          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba akceleracji GPU' },
-        ],
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'whistle_stt',
-        modelId: 'whistle',
-        title: 'Whistle Whisper STT (Cactus Compute)',
-        description: 'Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus (~17 MB + libcactus.dll).',
-        canDownload: true,
-        modelsDirSettingKey: 'whistle_models_dir',
-      },
-    },
-  },
-
-  // 4. Synteza TTS
-  piper_tts: {
-    schema: [
-      {
-        id: 'voice',
-        label: 'Głos lektora Piper ONNX',
-        type: 'select',
-        defaultValue: 'pl_PL-gosia-medium',
-        options: [
-          { value: 'pl_PL-gosia-medium', label: 'Polski: Gosia (Żeński, naturalny)' },
-          { value: 'pl_PL-mc_speech-medium', label: 'Polski: MC Speech (Męski)' },
-          { value: 'pl_PL-darkman-medium', label: 'Polski: Darkman (Głęboki, lektorski)' },
-          { value: 'en_US-lessac-medium', label: 'Angielski: Lessac (Żeński)' },
-          { value: 'en_US-ryan-medium', label: 'Angielski: Ryan (Męski)' },
-          { value: 'de_DE-thorsten-medium', label: 'Niemiecki: Thorsten (Męski)' },
-          { value: 'uk_UA-ukrainian_tts-medium', label: 'Ukraiński: Lada (Żeński)' },
-        ],
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Zoptymalizowany ONNX CPU)', hint: 'Niezwykle szybka synteza mowy na rdzeniach CPU' },
-          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba syntezy z użyciem karty graficznej' },
-        ],
-      },
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli Piper ONNX (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/piper/ lub AppData',
-        hint: 'Folder z pobranymi plikami .onnx oraz .onnx.json dla syntezy głosu.',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'piper_tts',
-        modelId: 'dynamic_voice',
-        title: 'Piper Neural TTS (ONNX VITS)',
-        description: 'Lokalna synteza mowy neuronowej offline o bardzo niskim opóźnieniu.',
-        canDownload: true,
-        modelsDirSettingKey: 'piper_models_dir',
-        tierSettingKey: 'piper_voice',
-      },
-    },
-  },
-
-  pocket_tts: {
-    schema: [
-      {
-        id: 'tier',
-        label: 'Wariant modelu Pocket TTS',
-        type: 'select',
-        defaultValue: '18.2m',
-        options: [
-          { value: '1.9m', label: 'Pocket TTS Nano (2M ~45 MB)' },
-          { value: '3.8m', label: 'Pocket TTS Micro (7M ~63 MB)' },
-          { value: '7.8m', label: 'Pocket TTS Mini (7M ~63 MB)' },
-          { value: '18.2m', label: 'Pocket TTS Base (18M ~107 MB)' },
-        ],
-      },
-      {
-        id: 'device',
-        label: 'Urządzenie obliczeniowe (Hardware)',
-        type: 'select',
-        defaultValue: 'cpu',
-        options: [
-          { value: 'cpu', label: 'CPU (Wielowątkowy)', hint: 'Inferencja PocketTTS na procesorze' },
-          { value: 'gpu', label: 'GPU (Eksperymentalny / Auto-fallback)', hint: 'Próba akceleracji GPU' },
-        ],
-      },
-      {
-        id: 'models_dir',
-        label: 'Katalog modeli Pocket TTS (opcjonalnie)',
-        type: 'directory_path',
-        placeholder: 'Automatycznie: models/pocket_tts/ lub AppData',
-      },
-    ],
-    capabilities: {
-      isLocal: true,
-      isAi: true,
-      requiresNetwork: false,
-      modelRequirement: {
-        engine: 'pocket_tts',
-        modelId: 'dynamic_tier',
-        title: 'Pocket TTS (Kyutai Labs)',
-        description: 'Ultralekki neuronowy generator mowy o minimalnym zużyciu zasobów pamięciowych.',
-        canDownload: true,
-        modelsDirSettingKey: 'pocket_models_dir',
-        tierSettingKey: 'pocket_tier',
-      },
-    },
-  },
-
-  openai_tts: {
-    schema: [
-      {
-        id: 'voice',
-        label: 'Głos AI OpenAI',
-        type: 'select',
-        defaultValue: 'alloy',
-        options: [
-          { value: 'alloy', label: 'Alloy (Neutralny, zrównoważony)' },
-          { value: 'echo', label: 'Echo (Męski, ciepły)' },
-          { value: 'fable', label: 'Fable (Brytyjski, ekspresyjny)' },
-          { value: 'onyx', label: 'Onyx (Męski, głęboki)' },
-          { value: 'nova', label: 'Nova (Kobiecy, energiczny)' },
-          { value: 'shimmer', label: 'Shimmer (Kobiecy, czysty)' },
-        ],
-      },
-      {
-        id: 'api_key',
-        label: 'Klucz OpenAI API',
-        type: 'secret',
-        required: true,
-        placeholder: 'sk-...',
-        hint: 'Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd).',
-      },
-    ],
-    capabilities: {
-      isCloudApi: true,
-      isAi: true,
-      requiresNetwork: true,
-    },
-  },
-
-  custom_http_tts: {
-    schema: [
-      {
-        id: 'endpoint',
-        label: 'Adres URL serwera Kokoro / HTTP TTS',
-        type: 'text',
-        placeholder: 'http://localhost:8880/v1/audio/speech',
-        urlProtocol: true,
-        hint: 'Kompatybilne z lokalnymi serwerami Kokoro TTS, Ollama, ElevenLabs-compatible.',
-      },
-      {
-        id: 'model',
-        label: 'Model TTS',
-        type: 'text',
-        defaultValue: 'kokoro',
-        placeholder: 'kokoro',
-        hint: 'Identyfikator modelu na docelowym serwerze HTTP TTS.',
-      },
-    ],
-    capabilities: {
-      isAi: true,
-      requiresNetwork: true,
-    },
-  },
-};
+  }
+);
 
 export interface PluginDisplayMeta {
   headerTitle: string;
@@ -775,160 +889,162 @@ export interface PluginDisplayMeta {
   description: string;
 }
 
-const PLUGIN_DISPLAY_META: Record<string, PluginDisplayMeta> = {
-  // Translators
-  deepl_translator: {
-    headerTitle: 'DeepL Translator',
-    title: 'DeepL Translator (API)',
-    description: 'Profesjonalny tłumacz neuronowy wspierający darmowe konta Free (:fx) oraz plany DeepL Pro.',
-  },
-  custom_llm_translator: {
-    headerTitle: 'Custom LLM / OpenAI',
-    title: 'Własny punkt końcowy LLM (OpenAI-compatible)',
-    description: 'Tłumaczenie kontekstowe przez OpenAI API, Ollama, LM Studio, OpenRouter, Groq lub własny serwer.',
-  },
-  grok_translator: {
-    headerTitle: 'Grok Web Scraper',
-    title: 'Grok AI (Automatyzacja Chrome)',
-    description: 'Darmowe tłumaczenie kontekstowe wykorzystujące sesję przeglądarki Chrome z debugowaniem CDP.',
-  },
-  opus_mt_translator: {
-    headerTitle: 'Opus-MT',
-    title: 'Opus-MT (Helsinki-NLP ONNX)',
-    description: 'Lokalne tłumaczenie maszynowe offline oparte na modelach ONNX MarianMT.',
-  },
-  google_free_translator: {
-    headerTitle: 'Google Translate',
-    title: 'Google Translate (Web Scraper)',
-    description: 'W 100% bezpłatny i nielimitowany tłumacz online działający bez kluczy API i bez rejestracji.',
-  },
-  multi: {
-    headerTitle: 'Multi-Translators',
-    title: 'Multi-Translators Pool (Równoległy)',
-    description: 'Równoległe zapytania do wielu dostawców tłumaczeń z automatycznym fallbackiem w razie błędu.',
-  },
-  disabled: {
-    headerTitle: 'Wyłączone',
-    title: 'Tłumaczenie wyłączone',
-    description: 'Aplikacja działa w trybie samego rozpoznawania tekstu (OCR) bez wysyłania zapytań tłumaczących.',
-  },
+function buildPluginDisplayMeta(): Record<string, PluginDisplayMeta> {
+  return {
+    // Translators
+    deepl_translator: {
+      headerTitle: 'DeepL Translator',
+      title: 'DeepL Translator (API)',
+      description: t('pluginSchemas.displayMeta.deeplDesc'),
+    },
+    custom_llm_translator: {
+      headerTitle: 'Custom LLM / OpenAI',
+      title: t('pluginSchemas.displayMeta.customLlmTitle'),
+      description: t('pluginSchemas.displayMeta.customLlmDesc'),
+    },
+    grok_translator: {
+      headerTitle: 'Grok Web Scraper',
+      title: t('pluginSchemas.displayMeta.grokTitle'),
+      description: t('pluginSchemas.displayMeta.grokDesc'),
+    },
+    opus_mt_translator: {
+      headerTitle: 'Opus-MT',
+      title: 'Opus-MT (Helsinki-NLP ONNX)',
+      description: t('pluginSchemas.displayMeta.opusDesc'),
+    },
+    google_free_translator: {
+      headerTitle: 'Google Translate',
+      title: 'Google Translate (Web Scraper)',
+      description: t('pluginSchemas.displayMeta.googleFreeDesc'),
+    },
+    multi: {
+      headerTitle: 'Multi-Translators',
+      title: t('pluginSchemas.displayMeta.multiTitle'),
+      description: t('pluginSchemas.displayMeta.multiDesc'),
+    },
+    disabled: {
+      headerTitle: t('pluginSchemas.displayMeta.disabledHeader'),
+      title: t('pluginSchemas.displayMeta.disabledTitle'),
+      description: t('pluginSchemas.displayMeta.disabledDesc'),
+    },
 
-  // OCR Engines
-  pp_ocrv6: {
-    headerTitle: 'PP-OCRv6',
-    title: 'PP-OCRv6 (PaddleOCR)',
-    description: 'Nowoczesny silnik OCR offline o wysokiej precyzji znaków łacińskich, azjatyckich i cyfr.',
-  },
-  rapid_ocr: {
-    headerTitle: 'RapidOCR',
-    title: 'RapidOCR (ONNX Runtime)',
-    description: 'Kompaktowy silnik ONNX Runtime zoptymalizowany pod kątem niskiego zużycia CPU/RAM.',
-  },
-  pp_doclayout: {
-    headerTitle: 'PP-DocLayout-S',
-    title: 'PP-DocLayout-S (Segmentacja ONNX)',
-    description: 'Wykrywanie struktury tekstu, dymków i kolumn w trudnych układach graficznych.',
-  },
-  mirage_ocr: {
-    headerTitle: 'Mirage OCR',
-    title: 'Mirage OCR (Cactus Compute)',
-    description: 'Lokalne rozpoznawanie oparte na architekturze Cactus Vision-Language (~21 MB + libcactus.dll).',
-  },
-  tesseract_ocr: {
-    headerTitle: 'Tesseract OCR',
-    title: 'Tesseract OCR (Silnik CLI)',
-    description: 'Lokalny silnik OCR oparty na pliku wykonywalnym tesseract.exe z automatycznym instalatorem Windows.',
-  },
-  capture2text_ocr: {
-    headerTitle: 'Capture2Text CLI',
-    title: 'Capture2Text CLI (Paczka Portable)',
-    description: 'Narzędzie wiersza poleceń Capture2Text_CLI.exe do szybkiego rozpoznawania tekstu z ekranu.',
-  },
-  baidu_ocr: {
-    headerTitle: 'Baidu AI Cloud',
-    title: 'Baidu AI Cloud OCR',
-    description: 'Rozpoznawanie pisma chińskiego, japońskiego i łacińskiego przez chmurowe API Baidu AIP.',
-  },
-  google_vision_ocr: {
-    headerTitle: 'Google Cloud Vision',
-    title: 'Google Cloud Vision API',
-    description: 'Zaawansowane chmurowe OCR od Google Cloud wymagające poświadczeń Service Account JSON.',
-  },
-  windows_ocr: {
-    headerTitle: 'Windows Media OCR',
-    title: 'Windows Media OCR (WinRT)',
-    description: 'Wbudowany w system Windows 10/11. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms).',
-  },
-  google_free: {
-    headerTitle: 'Google Vision Free',
-    title: 'Google Vision Free Proxy',
-    description: 'Darmowy odczyt tekstu bez kluczy API z obsługą ramek słownych oraz automatycznego inpaintingu.',
-  },
-  ocr_space: {
-    headerTitle: 'OCR.space',
-    title: 'OCR.space Web Engine',
-    description: 'Chmurowy silnik OCR z darmowym kluczem API (do 25 000 zapytań/miesiąc) oraz współdzielonym kluczem demonstracyjnym.',
-  },
+    // OCR Engines
+    pp_ocrv6: {
+      headerTitle: 'PP-OCRv6',
+      title: 'PP-OCRv6 (PaddleOCR)',
+      description: t('pluginSchemas.displayMeta.ppOcrDesc'),
+    },
+    rapid_ocr: {
+      headerTitle: 'RapidOCR',
+      title: 'RapidOCR (ONNX Runtime)',
+      description: t('pluginSchemas.displayMeta.rapidOcrDesc'),
+    },
+    pp_doclayout: {
+      headerTitle: 'PP-DocLayout-S',
+      title: t('pluginSchemas.displayMeta.docLayoutTitle'),
+      description: t('pluginSchemas.displayMeta.docLayoutDesc'),
+    },
+    mirage_ocr: {
+      headerTitle: 'Mirage OCR',
+      title: 'Mirage OCR (Cactus Compute)',
+      description: t('pluginSchemas.displayMeta.mirageDesc'),
+    },
+    tesseract_ocr: {
+      headerTitle: 'Tesseract OCR',
+      title: t('pluginSchemas.displayMeta.tessTitle'),
+      description: t('pluginSchemas.displayMeta.tessDesc'),
+    },
+    capture2text_ocr: {
+      headerTitle: 'Capture2Text CLI',
+      title: t('pluginSchemas.displayMeta.c2tTitle'),
+      description: t('pluginSchemas.displayMeta.c2tDesc'),
+    },
+    baidu_ocr: {
+      headerTitle: 'Baidu AI Cloud',
+      title: 'Baidu AI Cloud OCR',
+      description: t('pluginSchemas.displayMeta.baiduDesc'),
+    },
+    google_vision_ocr: {
+      headerTitle: 'Google Cloud Vision',
+      title: 'Google Cloud Vision API',
+      description: t('pluginSchemas.displayMeta.gvisionDesc'),
+    },
+    windows_ocr: {
+      headerTitle: 'Windows Media OCR',
+      title: 'Windows Media OCR (WinRT)',
+      description: t('pluginSchemas.displayMeta.winrtDesc'),
+    },
+    google_free: {
+      headerTitle: 'Google Vision Free',
+      title: 'Google Vision Free Proxy',
+      description: t('pluginSchemas.displayMeta.googleFreeOcrDesc'),
+    },
+    ocr_space: {
+      headerTitle: 'OCR.space',
+      title: 'OCR.space Web Engine',
+      description: t('pluginSchemas.displayMeta.ocrSpaceDesc'),
+    },
 
-  // Speech (STT)
-  chrome_speech: {
-    headerTitle: 'Chrome Speech',
-    title: 'Rozpoznawanie mowy Chromium / WebView2',
-    description: 'Wbudowany silnik STT gotowy do pracy od zaraz. Działa bezpłatnie, bez limitów i kluczy API.',
-  },
-  edge: {
-    headerTitle: 'Edge On-Device',
-    title: 'Modele mowy Edge On-Device',
-    description: 'Lokalne rozpoznawanie mowy wbudowane w silnik Microsoft Edge WebView2.',
-  },
-  whistle_speech: {
-    headerTitle: 'Whistle STT',
-    title: 'Whistle Whisper STT (Cactus Compute)',
-    description: 'Lokalne rozpoznawanie mowy offline oparte na architekturze Whisper i akceleratorze Cactus.',
-  },
-  groq_whisper: {
-    headerTitle: 'Groq Whisper',
-    title: 'Groq Whisper Cloud (Ultraszybki)',
-    description: 'Ekstremalnie szybka transkrypcja w chmurze Groq za pomocą modelu whisper-large-v3-turbo.',
-  },
-  openai_whisper: {
-    headerTitle: 'OpenAI Whisper',
-    title: 'OpenAI Whisper Cloud (whisper-1)',
-    description: 'Chmurowa transkrypcja mowy z wykorzystaniem oficjalnego interfejsu OpenAI Audio API.',
-  },
-  custom_whisper: {
-    headerTitle: 'Custom Whisper HTTP',
-    title: 'Własny serwer Whisper (Faster-Whisper / REST)',
-    description: 'Połączenie z lokalną instancją Faster-Whisper, Whisper.cpp lub kompatybilnym serwerem REST.',
-  },
+    // Speech (STT)
+    chrome_speech: {
+      headerTitle: 'Chrome Speech',
+      title: t('pluginSchemas.displayMeta.chromeSpeechTitle'),
+      description: t('pluginSchemas.displayMeta.chromeSpeechDesc'),
+    },
+    edge: {
+      headerTitle: 'Edge On-Device',
+      title: t('pluginSchemas.displayMeta.edgeTitle'),
+      description: t('pluginSchemas.displayMeta.edgeDesc'),
+    },
+    whistle_speech: {
+      headerTitle: 'Whistle STT',
+      title: 'Whistle Whisper STT (Cactus Compute)',
+      description: t('pluginSchemas.displayMeta.whistleDesc'),
+    },
+    groq_whisper: {
+      headerTitle: 'Groq Whisper',
+      title: t('pluginSchemas.displayMeta.groqTitle'),
+      description: t('pluginSchemas.displayMeta.groqDesc'),
+    },
+    openai_whisper: {
+      headerTitle: 'OpenAI Whisper',
+      title: 'OpenAI Whisper Cloud (whisper-1)',
+      description: t('pluginSchemas.displayMeta.openaiWhisperDesc'),
+    },
+    custom_whisper: {
+      headerTitle: 'Custom Whisper HTTP',
+      title: t('pluginSchemas.displayMeta.customWhisperTitle'),
+      description: t('pluginSchemas.displayMeta.customWhisperDesc'),
+    },
 
-  // TTS
-  web_speech: {
-    headerTitle: 'Web Speech API',
-    title: 'Web Speech API (Syntezator systemowy)',
-    description: 'Wbudowany syntezator systemu Windows / Chromium. Działa lokalnie, bezpłatnie i bez modeli (0 ms).',
-  },
-  piper_tts: {
-    headerTitle: 'Piper TTS',
-    title: 'Piper Neural TTS (ONNX VITS)',
-    description: 'Lokalna synteza mowy neuronowej offline o bardzo niskim opóźnieniu i naturalnej barwie głosu.',
-  },
-  pocket_tts: {
-    headerTitle: 'Pocket TTS',
-    title: 'Pocket TTS (Kyutai Labs)',
-    description: 'Ultralekki neuronowy generator mowy offline o minimalnym zużyciu zasobów pamięciowych.',
-  },
-  openai_tts: {
-    headerTitle: 'OpenAI TTS',
-    title: 'OpenAI Generative TTS (API)',
-    description: 'Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd).',
-  },
-  custom_http_tts: {
-    headerTitle: 'Custom HTTP TTS',
-    title: 'Własny serwer HTTP TTS (Kokoro / Coqui / OpenAI)',
-    description: 'Synteza mowy przez lokalny lub zdalny serwer HTTP kompatybilny ze standardem OpenAI Audio.',
-  },
-};
+    // TTS
+    web_speech: {
+      headerTitle: 'Web Speech API',
+      title: t('pluginSchemas.displayMeta.webSpeechTitle'),
+      description: t('pluginSchemas.displayMeta.webSpeechDesc'),
+    },
+    piper_tts: {
+      headerTitle: 'Piper TTS',
+      title: 'Piper Neural TTS (ONNX VITS)',
+      description: t('pluginSchemas.displayMeta.piperDesc'),
+    },
+    pocket_tts: {
+      headerTitle: 'Pocket TTS',
+      title: 'Pocket TTS (Kyutai Labs)',
+      description: t('pluginSchemas.displayMeta.pocketDesc'),
+    },
+    openai_tts: {
+      headerTitle: 'OpenAI TTS',
+      title: 'OpenAI Generative TTS (API)',
+      description: t('pluginSchemas.displayMeta.openaiTtsDesc'),
+    },
+    custom_http_tts: {
+      headerTitle: 'Custom HTTP TTS',
+      title: t('pluginSchemas.displayMeta.httpTtsTitle'),
+      description: t('pluginSchemas.displayMeta.httpTtsDesc'),
+    },
+  };
+}
 
 export function getPluginDisplayMeta(
   pluginId: string,
@@ -936,10 +1052,11 @@ export function getPluginDisplayMeta(
   fallbackDescription?: string
 ): PluginDisplayMeta {
   const cleanId = normalizePluginId(pluginId);
-  const direct = PLUGIN_DISPLAY_META[cleanId] || PLUGIN_DISPLAY_META[cleanId.toLowerCase()];
+  const displayMeta = buildPluginDisplayMeta();
+  const direct = displayMeta[cleanId] || displayMeta[cleanId.toLowerCase()];
   if (direct) return direct;
 
-  const req = PLUGIN_DESCRIPTORS[cleanId]?.capabilities?.modelRequirement;
+  const req = buildPluginDescriptors()[cleanId]?.capabilities?.modelRequirement;
   const headerTitle = fallbackName || req?.title || cleanId;
   return {
     headerTitle,
@@ -956,16 +1073,17 @@ export function getPluginDescriptor(
   dynamicSchema?: PluginConfigField[]
 ): PluginDescriptor {
   const cleanId = normalizePluginId(pluginId);
-  const meta = PLUGIN_DISPLAY_META[cleanId];
+  const meta = buildPluginDisplayMeta()[cleanId];
+  const descriptors = buildPluginDescriptors();
   if (dynamicSchema && dynamicSchema.length > 0) {
     return {
       title: meta?.title,
       description: meta?.description,
       schema: dynamicSchema,
-      capabilities: PLUGIN_DESCRIPTORS[cleanId]?.capabilities || { isLocal: false },
+      capabilities: descriptors[cleanId]?.capabilities || { isLocal: false },
     };
   }
-  const base = PLUGIN_DESCRIPTORS[cleanId];
+  const base = descriptors[cleanId];
   if (!base) {
     return { title: meta?.title, description: meta?.description, schema: [] };
   }
@@ -1321,7 +1439,7 @@ export function validatePluginField(
     try {
       const reg = new RegExp(field.pattern);
       if (!reg.test(strVal)) {
-        return field.validationMessage || 'Wartość ma nieprawidłowy format';
+        return field.validationMessage || t('pluginSchemas.invalidFormat');
       }
     } catch {}
   }
@@ -1425,7 +1543,8 @@ export function getOcrModelConfig(engineId: string, settings: AppSettings): OcrM
       lowerId.includes('model') ||
       lowerId.includes('tier') ||
       lowerLabel.includes('model') ||
-      lowerLabel.includes('wariant')
+      lowerLabel.includes('wariant') ||
+      lowerLabel.includes('variant')
     );
   });
 
@@ -1455,7 +1574,7 @@ export function getOcrModelConfig(engineId: string, settings: AppSettings): OcrM
     engineId: cleanId,
     engineTitle: descriptor.title || cleanId,
     fieldId: modelField.id,
-    label: modelField.label || 'Wariant modelu',
+    label: modelField.label || t('pluginSchemas.modelVariantFallback'),
     currentValue,
     options: modelField.options.map((opt) => ({
       value: opt.value,

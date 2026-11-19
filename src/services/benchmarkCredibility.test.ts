@@ -43,7 +43,10 @@ import {
   evaluateOverlayAndGhosting,
   resolveBlockTranslationWithProvenance,
   getTopEnginesForUseCase,
+  ensureMeasuredBenchmarkDataLoaded,
 } from './benchmarkEngine.ts';
+
+await ensureMeasuredBenchmarkDataLoaded();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../../');

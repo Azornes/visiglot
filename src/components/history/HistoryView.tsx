@@ -31,15 +31,17 @@ import {
   FileText,
   BookOpen,
 } from 'lucide-react';
-import type { HistoryItem } from '../../types';
+import type { GlossaryEntry, HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale, formatDate, formatRelativeTime } from '../../i18n';
 import { useClipboard } from '../../shared-ui';
 import { writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
+import { QuickGlossaryModal } from '../common/QuickGlossaryModal';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { speakText } from '../../utils/speech';
 import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
+import type { QuickGlossaryDraft } from '../../utils/glossary';
 import {
   collectAllHistoryTags,
   normalizeHistoryTag,
@@ -60,6 +62,7 @@ interface HistoryViewProps {
   onRestoreItem?: (item: HistoryItem, index?: number) => void;
   onRestoreBatchItems?: (items: HistoryItem[]) => void;
   onAddToBenchmark?: (item: HistoryItem) => void;
+  onQuickAddGlossary?: (draft: QuickGlossaryDraft) => GlossaryEntry[] | null | Promise<GlossaryEntry[] | null>;
   isActive?: boolean;
 }
 
@@ -163,6 +166,7 @@ export const HistoryView = ({
   onRestoreItem,
   onRestoreBatchItems,
   onAddToBenchmark,
+  onQuickAddGlossary,
   isActive = true,
 }: HistoryViewProps) => {
   const { t, i18n } = useTranslation();
@@ -192,6 +196,7 @@ export const HistoryView = ({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
   const [recentlyDeleted, setRecentlyDeleted] = useState<{ item: HistoryItem; index: number } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1272,6 +1277,26 @@ export const HistoryView = ({
                       </button>
                     )}
 
+                    {onQuickAddGlossary && (
+                      <button
+                        type="button"
+                        data-testid={`history-glossary-btn-${item.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setGlossaryDraft({
+                            source: item.source_text,
+                            target: item.translated_text || '',
+                            source_lang: item.source_lang,
+                            target_lang: item.target_lang,
+                          });
+                        }}
+                        className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
+                        title={t('quickGlossary.buttonTooltip')}
+                      >
+                        <BookOpen size={12} />
+                      </button>
+                    )}
+
                     {onAddToBenchmark && (
                       <button
                         type="button"
@@ -1469,6 +1494,28 @@ export const HistoryView = ({
                         title={t('history.useInOcr')}
                       >
                         <ArrowUpRight size={13} />
+                      </button>
+                    )}
+
+                    {/* Quick Add to RPG Glossary */}
+                    {onQuickAddGlossary && (
+                      <button
+                        type="button"
+                        data-testid={`history-glossary-btn-${item.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setGlossaryDraft({
+                            source: item.source_text,
+                            target: item.translated_text || '',
+                            source_lang: item.source_lang,
+                            target_lang: item.target_lang,
+                          });
+                        }}
+                        className="px-2 py-0.5 rounded-md text-[11px] text-[var(--fg)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/12 border border-[var(--border)] hover:border-[var(--accent)]/40 transition-colors flex items-center gap-1 font-medium cursor-pointer"
+                        title={t('quickGlossary.buttonTooltip')}
+                      >
+                        <BookOpen size={11} className="text-[var(--accent)]" />
+                        <span>{t('quickGlossary.buttonLabel')}</span>
                       </button>
                     )}
 
@@ -1857,6 +1904,17 @@ export const HistoryView = ({
             <span>{t('history.undo')}</span>
           </button>
         </div>
+      )}
+      {/* Quick Add Glossary Modal */}
+      {onQuickAddGlossary && (
+        <QuickGlossaryModal
+          isOpen={glossaryDraft !== null}
+          initialDraft={glossaryDraft}
+          onClose={() => setGlossaryDraft(null)}
+          onSave={async (draft) => {
+            await onQuickAddGlossary(draft);
+          }}
+        />
       )}
     </div>
   );

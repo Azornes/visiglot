@@ -8,6 +8,7 @@ import {
   parseGlossaryTextImport,
   formatGlossaryAsTsv,
   sanitizeGlossaryEntries,
+  upsertGlossaryEntry,
 } from './glossary.ts';
 
 const SAMPLE_ENTRIES: GlossaryEntry[] = [
@@ -115,4 +116,38 @@ test('sanitizeGlossaryEntries rejects malformed payloads and keeps valid entries
   assert.equal(out.length, 1);
   assert.equal(out[0].source, 'Sword');
   assert.equal(out[0].target, 'Miecz');
+});
+
+test('upsertGlossaryEntry prepends new terms, updates existing case-insensitively, and rejects blanks', () => {
+  assert.equal(upsertGlossaryEntry(SAMPLE_ENTRIES, { source: '   ', target: 'X' }), null);
+  assert.equal(upsertGlossaryEntry(SAMPLE_ENTRIES, { source: 'X', target: '' }), null);
+
+  const inserted = upsertGlossaryEntry(SAMPLE_ENTRIES, {
+    source: '  Elden Ring ',
+    target: '  Elden Ring  ',
+    source_lang: 'auto',
+    target_lang: 'Polish',
+    notes: 'Proper noun',
+  });
+  assert.ok(inserted);
+  assert.equal(inserted.updated, false);
+  assert.equal(inserted.entries.length, SAMPLE_ENTRIES.length + 1);
+  assert.equal(inserted.entries[0].source, 'Elden Ring');
+  assert.equal(inserted.entries[0].source_lang, '');
+  assert.equal(inserted.entries[0].target_lang, 'pl');
+  assert.equal(inserted.entries[0].enabled, true);
+
+  const updated = upsertGlossaryEntry(inserted.entries, {
+    source: 'spirit qi',
+    target: 'Esencja Qi',
+    source_lang: 'English',
+    target_lang: 'pl',
+  });
+  assert.ok(updated);
+  assert.equal(updated.updated, true);
+  assert.equal(updated.entries.length, inserted.entries.length);
+  const g1 = updated.entries.find((e) => e.id === 'g1');
+  assert.ok(g1);
+  assert.equal(g1.target, 'Esencja Qi');
+  assert.equal(g1.notes, 'Cultivation term');
 });

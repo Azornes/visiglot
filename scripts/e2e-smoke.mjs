@@ -4,12 +4,12 @@
  *
  * Covers:
  * - AppShell boot & English i18n integrity
- * - OCR Translator (Single/Multi mode toggle + Language Presets modal)
- * - Subtitles view
- * - History view (search, provider filter, pin/unpin favorites)
+ * - OCR Translator (Single/Multi mode toggle, TranslatorInfoCard EN tooltip, Multi-Provider Word-Level Diff, Quick Glossary modal, Language Presets modal)
+ * - Subtitles view (SRT load, bulk paste, inline search FindDialog, ShiftLinesDialog correction)
+ * - History view (search, provider filter, pin/unpin favorites, tags, export menu, 1-click Quick Glossary)
  * - AI Assistant (Chat channels, prompt template, send flow)
- * - Benchmarks (Snapshot Diff, Markdown Report, History & Trends SVG sparklines)
- * - Settings (General Backup & Restore + extracted OCR/Translation/LLM/Speech/TTS/Plugins tabs)
+ * - Benchmarks (lazy benchmark-data load, Snapshot Diff, Markdown Report, History & Trends SVG sparklines)
+ * - Settings (General Backup & Restore, Quick Search, Glossary persistence check, extracted tabs)
  * - Arabic (ar) RTL layout & bounds verification
  * - Light/Dark theme toggle round-trip
  *
@@ -79,6 +79,11 @@ async function main() {
       const assert = (cond, msg) => {
         if (!cond) throw new Error('E2E ASSERTION FAILED: ' + msg);
       };
+
+      // Grant clipboard permissions so auto-copy translations succeed cleanly in headless Chromium
+      try {
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      } catch {}
 
       // Force clean English locale & seed deterministic History entries for E2E verification
       await page.evaluate(() => {
@@ -151,6 +156,88 @@ async function main() {
       await page.locator('[data-testid="language-presets-close-btn"]').click();
       await page.locator('[data-testid="language-presets-modal-body"]').waitFor({ state: 'hidden', timeout: 5000 });
 
+      // Step 2b: Verify TranslatorInfoCard renders 100% localized EN content on hover
+      const providerTrigger = page.locator('#ocr-translation-provider').first();
+      await providerTrigger.waitFor({ state: 'visible', timeout: 5000 });
+      await providerTrigger.click();
+      await page.waitForTimeout(250);
+      const deepLOption = page.locator('button[data-selected]:visible').filter({ hasText: /DeepL|Google Translate/i }).first();
+      await deepLOption.waitFor({ state: 'visible', timeout: 5000 });
+      const infoTrigger = deepLOption.locator('span[role="button"]').first();
+      await infoTrigger.waitFor({ state: 'visible', timeout: 5000 });
+      await infoTrigger.hover();
+      const infoCard = page.locator('[role="tooltip"]').first();
+      await infoCard.waitFor({ state: 'visible', timeout: 5000 });
+      await page.waitForTimeout(200);
+      const infoCardText = await infoCard.innerText();
+      assert(
+        infoCardText.length > 25 &&
+          !infoCardText.includes('Darmowy') &&
+          !infoCardText.includes('języków') &&
+          !infoCardText.includes('Błyskawiczny') &&
+          !infoCardText.includes('Klucz API') &&
+          !infoCardText.includes('Wymaga') &&
+          !infoCardText.includes('Specjalizacja'),
+        'TranslatorInfoCard leaked Polish text in EN mode: ' + infoCardText.slice(0, 140)
+      );
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      steps.push('PASS: TranslatorInfoCard hover tooltip localized cleanly in EN');
+
+      // Step 2c: Multi-Provider Word-Level Diff + Quick Glossary from OCR Translator
+      await page.locator('[data-testid="ocr-input-mode-text"]').first().click();
+      await page.waitForTimeout(200);
+      const ocrTextarea = page.locator('[data-testid="ocr-source-textarea"]').first();
+      await ocrTextarea.waitFor({ state: 'visible', timeout: 5000 });
+      await ocrTextarea.fill('Ancient Dragon Shrine Gate');
+      await page.locator('[data-testid="ocr-translation-mode-multi"]').first().click();
+      await page.locator('[data-testid="multi-translator-selector-bar"]').waitFor({ state: 'visible', timeout: 5000 });
+      const bingChip = page.locator('[data-testid="multi-trans-chip-dynamic:bing"]').first();
+      await bingChip.waitFor({ state: 'visible', timeout: 5000 });
+      if ((await bingChip.getAttribute('aria-pressed')) !== 'true') {
+        await bingChip.click();
+        await page.waitForTimeout(150);
+      }
+      await page.locator('[data-testid="ocr-translate-text-btn"]').first().click();
+
+      const diffToggle = page.locator('[data-testid="multi-diff-toggle"]').first();
+      await diffToggle.waitFor({ state: 'visible', timeout: 10000 });
+      await diffToggle.click();
+      await page.waitForTimeout(250);
+
+      const simBadges = page.locator('[data-testid^="multi-similarity-"]');
+      const simCount = await simBadges.count();
+      assert(simCount >= 1, 'Expected at least 1 similarity badge when Word-Level Diff is active, found ' + simCount);
+      const simText = await simBadges.first().innerText();
+      assert(simText.includes('%'), 'Expected similarity badge to display percentage, got: ' + simText);
+
+      const diffMarksCount = await page.locator('mark[data-diff="changed"]').count();
+      assert(diffMarksCount >= 1, 'Expected at least 1 highlighted changed word mark in Multi-Provider diff');
+
+      const setBaseBtn = page.locator('[data-testid^="multi-set-baseline-"]').first();
+      if (await setBaseBtn.count()) {
+        await setBaseBtn.click();
+        await page.waitForTimeout(200);
+      }
+
+      // Quick Glossary from OCR Translator header button
+      const ocrGlossBtn = page.locator('[data-testid="ocr-add-glossary-btn"]').first();
+      await ocrGlossBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await ocrGlossBtn.click();
+      await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'visible', timeout: 5000 });
+      const ocrGlossSrc = await page.locator('[data-testid="quick-glossary-source-input"]').inputValue();
+      assert(
+        ocrGlossSrc.includes('Ancient Dragon Shrine Gate'),
+        'Quick Glossary modal from OCR should pre-fill source text, got: ' + ocrGlossSrc
+      );
+      await page.locator('[data-testid="quick-glossary-save-btn"]').click();
+      await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      // Reset OCR view back to single mode / screen mode
+      await page.locator('[data-testid="ocr-translation-mode-single"]').first().click();
+      await page.locator('[data-testid="ocr-input-mode-screen"]').first().click();
+      await page.waitForTimeout(200);
+
       const ocrMainText = await page.locator('main').innerText();
       assert(
         !ocrMainText.includes('Gotowy do pracy') &&
@@ -160,9 +247,9 @@ async function main() {
           !ocrMainText.includes('Chiński → PL'),
         'OCR view leaked Polish labels or engine descriptions in EN locale'
       );
-      steps.push('PASS: OCR Translator Single/Multi toggle, Language Presets modal, and EN i18n verified');
+      steps.push('PASS: OCR Multi-Provider Word-Level Diff, baseline switching, Quick Glossary modal, and EN i18n verified');
 
-      // Step 3: Subtitles view & English i18n verification (no Polish leaks)
+      // Step 3: Subtitles view — load sample SRT, bulk paste, search (FindDialog), and shift lines (ShiftLinesDialog)
       const subsNav = page.locator('aside button').filter({ hasText: /Subtitles|Napisy/i }).first();
       await subsNav.click();
       await page.waitForTimeout(450);
@@ -171,7 +258,47 @@ async function main() {
         !subsText.includes('Nie wczytano żadnego pliku napisów'),
         'Subtitles view leaked Polish empty state string in EN locale'
       );
-      steps.push('PASS: Subtitles view rendered cleanly without Polish i18n leaks');
+
+      await page.locator('[data-testid="subtitles-open-file-btn"]').first().click();
+      await page.locator('#sub-row-1').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('#sub-row-4').waitFor({ state: 'visible', timeout: 5000 });
+
+      // Bulk paste translations starting at row #3
+      await page.locator('#sub-row-3').click();
+      await page.locator('[data-testid="subtitles-bulk-paste-btn"]').click();
+      const bulkTextarea = page.locator('[data-testid="subtitles-bulk-paste-textarea"]');
+      await bulkTextarea.waitFor({ state: 'visible', timeout: 5000 });
+      await bulkTextarea.fill('Sprawdź kompas i ruszaj na północ.' + String.fromCharCode(10) + 'Nie łam pieczęci przed końcem rytuału.');
+      await page.locator('[data-testid="subtitles-bulk-paste-apply-btn"]').click();
+      await bulkTextarea.waitFor({ state: 'hidden', timeout: 5000 });
+      const row3Text = await page.locator('#sub-row-3').innerText();
+      const row4Text = await page.locator('#sub-row-4').innerText();
+      assert(row3Text.includes('Sprawdź kompas'), 'Bulk paste should populate translation in row #3, got: ' + row3Text);
+      assert(row4Text.includes('Nie łam pieczęci'), 'Bulk paste should populate translation in row #4, got: ' + row4Text);
+
+      // Find phrase via FindDialog
+      await page.locator('[data-testid="subtitles-find-btn"]').click();
+      const findInput = page.locator('[data-testid="subtitles-find-input"]');
+      await findInput.waitFor({ state: 'visible', timeout: 5000 });
+      await findInput.fill('Dragon');
+      await page.locator('[data-testid="subtitles-find-next-btn"]').click();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      const findStatus = await page.locator('[data-testid="subtitles-status-message"]').innerText();
+      assert(findStatus.includes('#2'), 'FindDialog should locate Dragon at row #2, status: ' + findStatus);
+
+      // Shift lines via ShiftLinesDialog
+      await page.locator('[data-testid="subtitles-shift-lines-btn"]').click();
+      const shiftApplyBtn = page.locator('[data-testid="subtitles-shift-apply-btn"]');
+      await shiftApplyBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await shiftApplyBtn.click();
+      await shiftApplyBtn.waitFor({ state: 'hidden', timeout: 5000 });
+      const shiftStatus = await page.locator('[data-testid="subtitles-status-message"]').innerText();
+      assert(
+        shiftStatus.toLowerCase().includes('shift') || shiftStatus.includes('#2'),
+        'ShiftLinesDialog should report shifted lines in status bar, got: ' + shiftStatus
+      );
+      steps.push('PASS: Subtitles SRT workflow verified (load, bulk paste, FindDialog search, ShiftLinesDialog shift)');
 
       // Step 4: History view (search, provider filter, pin/unpin entries)
       const historyNav = page.locator('aside button').filter({ hasText: /History|Historia/i }).first();
@@ -259,7 +386,22 @@ async function main() {
         await removeRpgTagBtn.click();
         await page.waitForTimeout(150);
       }
-      steps.push('PASS: History view search, provider filter, pin/favorites, tags, and Markdown/CSV/Anki export menu verified');
+
+      // 1-click Quick Glossary directly from a History card
+      const histGlossBtn = page.locator('[data-testid="history-glossary-btn-e2e-hist-2"]').first();
+      await histGlossBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await histGlossBtn.click();
+      await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'visible', timeout: 5000 });
+      const histGlossSrc = await page.locator('[data-testid="quick-glossary-source-input"]').inputValue();
+      const histGlossTgt = await page.locator('[data-testid="quick-glossary-target-input"]').inputValue();
+      assert(
+        histGlossSrc === 'Critical Strike Damage +45%' && histGlossTgt === 'Obrażenia Krytyczne +45%',
+        'History Quick Glossary modal should pre-fill both source & target, got: ' + histGlossSrc + ' -> ' + histGlossTgt
+      );
+      await page.locator('[data-testid="quick-glossary-save-btn"]').click();
+      await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      steps.push('PASS: History view search, provider filter, pin/favorites, tags, export menu, and 1-click Quick Glossary verified');
 
       // Step 5: AI Assistant (Chat) view
       const chatNav = page.locator('aside button').filter({ hasText: /AI Assistant|Asystent AI|Chat/i }).first();
@@ -355,8 +497,10 @@ async function main() {
       await page.waitForTimeout(250);
       const glossListText = await page.locator('[data-testid="glossary-entries-list"]').innerText();
       assert(
-        glossListText.includes('Soul Core') && glossListText.includes('Spirit Core'),
-        'Glossary list should display newly added Soul Core -> Spirit Core term'
+        glossListText.includes('Soul Core') &&
+          glossListText.includes('Spirit Core') &&
+          glossListText.includes('Critical Strike Damage +45%'),
+        'Glossary list should display Soul Core -> Spirit Core and the entry added from History'
       );
 
       // Check extracted tabs for EN localization (zero hardcoded Polish headers)

@@ -39,6 +39,8 @@ import {
   evaluateRecommendedE2eCombo,
   saveUserE2ePipelineRun,
   getMergedEmpiricalStore,
+  ensureMeasuredBenchmarkDataLoaded,
+  isMeasuredBenchmarkDataLoaded,
 } from './benchmarkEngine.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,7 +67,12 @@ function loadBundledManifests(subdir: string) {
   return results;
 }
 
-// Capture catalog state immediately on module import (before any IPC/bootstrap call)
+// Hydrate lazy-loaded measured benchmark JSON datasets before assertions
+assert.equal(isMeasuredBenchmarkDataLoaded(), false);
+await ensureMeasuredBenchmarkDataLoaded();
+assert.equal(isMeasuredBenchmarkDataLoaded(), true);
+
+// Capture catalog state immediately after empirical baseline hydration (before any IPC/bootstrap call)
 const INITIAL_TRANSLATOR_IDS_ON_LOAD = TRANSLATOR_ENGINE_BENCHMARKS.map((e) => e.id);
 const INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD = getTopEnginesForUseCase('inplace_game_hud').translatorPending.map((e) => e.id);
 const INITIAL_OCR_IDS_ON_LOAD = OCR_ENGINE_BENCHMARKS.map((e) => e.id);

@@ -18,7 +18,8 @@ import {
   ShoppingBag,
   Search,
 } from 'lucide-react';
-import type { AppSettings, ClipboardCapturedPayload, HistoryItem } from './types';
+import type { AppSettings, ClipboardCapturedPayload, GlossaryEntry, HistoryItem } from './types';
+import { upsertGlossaryEntry, type QuickGlossaryDraft } from './utils/glossary';
 import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import {
@@ -435,6 +436,35 @@ export function App() {
       console.error('Failed to save settings:', err);
     });
   }, []);
+
+  const handleQuickAddGlossary = useCallback(
+    (draft: QuickGlossaryDraft): GlossaryEntry[] | null => {
+      const result = upsertGlossaryEntry(settings.translation.glossary_entries, draft);
+      if (!result) return null;
+
+      const updatedSettings: AppSettings = {
+        ...settings,
+        translation: {
+          ...settings.translation,
+          glossary_enabled: true,
+          glossary_entries: result.entries,
+        },
+      };
+      setSettings(updatedSettings);
+      api.saveSettings(updatedSettings).catch((err) => {
+        logger.error('Glossary', 'Failed to save quick glossary entry', err);
+      });
+      showToast(
+        t(result.updated ? 'quickGlossary.updatedToast' : 'quickGlossary.savedToast', {
+          source: result.entry.source,
+          target: result.entry.target,
+        }),
+        'success'
+      );
+      return result.entries;
+    },
+    [settings, showToast, t]
+  );
 
   const handleApplyLanguagePreset = useCallback(
     (preset: LanguagePreset) => {
@@ -896,6 +926,7 @@ export function App() {
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
                   onAddHistory={handleAddHistory}
+                  onQuickAddGlossary={handleQuickAddGlossary}
                   onStatusChange={setOcrStatus}
                   initialOcrText={ocrPreloadedText}
                   onClearInitialOcrText={() => setOcrPreloadedText(null)}
@@ -962,6 +993,7 @@ export function App() {
                   onUpdateTags={handleUpdateHistoryTags}
                   onRestoreItem={handleRestoreHistoryItem}
                   onRestoreBatchItems={handleRestoreBatchHistoryItems}
+                  onQuickAddGlossary={handleQuickAddGlossary}
                   isActive={activeTab === 'history'}
                   onAddToBenchmark={async (item) => {
                     const {

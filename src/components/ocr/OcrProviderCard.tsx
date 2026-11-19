@@ -425,6 +425,7 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = ({
         ) : inputMode === 'text' ? (
           <button
             type="button"
+            data-testid="ocr-translate-text-btn"
             onClick={onStart}
             disabled={isLoading || !ocrText.trim()}
             className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-50"

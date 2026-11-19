@@ -245,3 +245,82 @@ export function sanitizeGlossaryEntries(raw: unknown): GlossaryEntry[] {
   }
   return valid;
 }
+
+export interface QuickGlossaryDraft {
+  source: string;
+  target: string;
+  source_lang?: string;
+  target_lang?: string;
+  case_sensitive?: boolean;
+  is_regex?: boolean;
+  notes?: string;
+}
+
+export interface UpsertGlossaryResult {
+  entries: GlossaryEntry[];
+  entry: GlossaryEntry;
+  updated: boolean;
+}
+
+/**
+ * Adds a new glossary term or updates an existing entry matching the same
+ * source phrase (case-insensitively) and normalized language pair.
+ */
+export function upsertGlossaryEntry(
+  entries: readonly GlossaryEntry[] | undefined,
+  draft: QuickGlossaryDraft
+): UpsertGlossaryResult | null {
+  const source = draft.source.trim();
+  const target = draft.target.trim();
+  if (!source || !target) return null;
+
+  const sourceLang = normalizeLangTag(draft.source_lang);
+  const targetLang = normalizeLangTag(draft.target_lang);
+  const notes = (draft.notes ?? '').trim();
+  const list = entries ? [...entries] : [];
+
+  const matchIdx = list.findIndex((item) => {
+    const sameSource = item.source.trim().toLowerCase() === source.toLowerCase();
+    if (!sameSource) return false;
+    return (
+      normalizeLangTag(item.source_lang) === sourceLang &&
+      normalizeLangTag(item.target_lang) === targetLang
+    );
+  });
+
+  if (matchIdx >= 0) {
+    const existing = list[matchIdx];
+    const updatedEntry: GlossaryEntry = {
+      ...existing,
+      source,
+      target,
+      source_lang: sourceLang,
+      target_lang: targetLang,
+      case_sensitive: draft.case_sensitive ?? existing.case_sensitive ?? false,
+      is_regex: draft.is_regex ?? existing.is_regex ?? false,
+      enabled: true,
+      notes: notes || existing.notes || '',
+    };
+    list[matchIdx] = updatedEntry;
+    return { entries: list, entry: updatedEntry, updated: true };
+  }
+
+  const newEntry: GlossaryEntry = {
+    id: `gloss-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    source,
+    target,
+    source_lang: sourceLang,
+    target_lang: targetLang,
+    case_sensitive: Boolean(draft.case_sensitive),
+    is_regex: Boolean(draft.is_regex),
+    enabled: true,
+    notes,
+  };
+
+  return {
+    entries: [newEntry, ...list],
+    entry: newEntry,
+    updated: false,
+  };
+}
+
