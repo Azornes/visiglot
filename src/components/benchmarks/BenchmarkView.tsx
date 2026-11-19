@@ -18,6 +18,8 @@ import {
   ChevronDown,
   ChevronUp,
   Square,
+  GitCompareArrows,
+  FileCode2,
 } from 'lucide-react';
 import { BenchmarkTestButton } from './BenchmarkTestButton';
 import { useTranslation } from '../../i18n';
@@ -224,6 +226,10 @@ const LiveRunnerTab = React.lazy(() =>
 const EngineDrilldownModal = React.lazy(() =>
   import('./EngineDrilldownModal').then((m) => ({ default: m.EngineDrilldownModal }))
 );
+const SnapshotDiffModal = React.lazy(() =>
+  import('./SnapshotDiffModal').then((m) => ({ default: m.SnapshotDiffModal }))
+);
+import type { SnapshotModalTab } from './SnapshotDiffModal';
 
 function parseHexRgbaLocal(hex: string): [number, number, number, number] {
   const clean = (hex || '#000000').replace('#', '').trim();
@@ -353,6 +359,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     engineId: string;
     diffEngineBId?: string;
   } | null>(null);
+  const [snapshotModalTab, setSnapshotModalTab] = useState<SnapshotModalTab | null>(null);
 
   // Sync live dynamic extensions (including any custom user plugins) into benchmark engine
   useEffect(() => {
@@ -2464,16 +2471,27 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   const handleCaptureBaselineSnapshot = useCallback(() => {
     const json = exportAllMeasuredBenchmarksJson();
-    const label = `Migawka #${new Date().toLocaleTimeString('pl-PL', {
+    const timeStr = new Date().toLocaleTimeString(undefined, {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
-    })}`;
+      hour12: false,
+    });
+    const label = t('benchmarks.snapshotDiff.capturedBaselineLabel', {
+      time: timeStr,
+      defaultValue: `Snapshot #${timeStr}`,
+    });
     setBaselineSnapshotLabel(label);
     setBaselineSnapshotJson(json);
     soundEffects.playSuccessChime();
-    onShowToast?.(`Zapisano punkt odniesienia „${label}” do porównania regresji`, 'success');
-  }, [onShowToast]);
+    onShowToast?.(
+      t('benchmarks.snapshotDiff.capturedBaselineToast', {
+        label,
+        defaultValue: `Saved baseline "${label}" for regression comparison.`,
+      }),
+      'success'
+    );
+  }, [onShowToast, t]);
 
   const handleUploadBaselineSnapshot = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -4530,16 +4548,49 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            data-testid="toggle-methodology-btn"
-            onClick={() => setShowMethodology((v) => !v)}
-            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <HelpCircle size={13} className="text-[var(--accent)]" />
-            <span>{t('benchmarks.howWeMeasure', { defaultValue: 'How we measure' })}</span>
-            {showMethodology ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="open-snapshot-diff-btn"
+              onClick={() => setSnapshotModalTab('diff')}
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <GitCompareArrows size={13} className="text-[var(--accent)]" />
+              <span>
+                {t('benchmarks.snapshotDiff.headerBtnDiff', {
+                  defaultValue: 'Before vs After Diff',
+                })}
+              </span>
+              {baselineSnapshotJson && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="open-markdown-report-btn"
+              onClick={() => setSnapshotModalTab('markdown')}
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <FileCode2 size={13} className="text-[var(--accent)]" />
+              <span>
+                {t('benchmarks.snapshotDiff.headerBtnMarkdown', {
+                  defaultValue: 'Markdown',
+                })}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toggle-methodology-btn"
+              onClick={() => setShowMethodology((v) => !v)}
+              className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <HelpCircle size={13} className="text-[var(--accent)]" />
+              <span>{t('benchmarks.howWeMeasure', { defaultValue: 'How we measure' })}</span>
+              {showMethodology ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            </button>
+          </div>
         </div>
 
         {showMethodology && (
@@ -5029,6 +5080,55 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             engineType={drilldownModal.engineType}
             engineId={drilldownModal.engineId}
             diffEngineBId={drilldownModal.diffEngineBId}
+          />
+        </Suspense>
+      )}
+
+      {snapshotModalTab && (
+        <Suspense fallback={null}>
+          <SnapshotDiffModal
+            isOpen={Boolean(snapshotModalTab)}
+            activeTab={snapshotModalTab}
+            onChangeTab={setSnapshotModalTab}
+            onClose={() => setSnapshotModalTab(null)}
+            ocrProfiles={OCR_ENGINE_BENCHMARKS}
+            translatorProfiles={TRANSLATOR_ENGINE_BENCHMARKS}
+            baselineSnapshotJson={baselineSnapshotJson}
+            baselineSnapshotLabel={baselineSnapshotLabel}
+            onCaptureCurrentBaseline={handleCaptureBaselineSnapshot}
+            onSetBaselineSnapshot={(json, label) => {
+              setBaselineSnapshotJson(json);
+              setBaselineSnapshotLabel(label);
+              soundEffects.playSuccessChime();
+              onShowToast?.(
+                t('benchmarks.snapshotDiff.loadedBaselineToast', {
+                  label,
+                  defaultValue: `Loaded baseline snapshot: ${label}`,
+                }),
+                'success'
+              );
+            }}
+            onClearBaselineSnapshot={() => {
+              setBaselineSnapshotJson(null);
+              setBaselineSnapshotLabel('');
+            }}
+            useCaseTitle={(() => {
+              const uc = BENCHMARK_USE_CASES.find((u) => u.id === selectedUseCaseId);
+              return uc ? t(uc.titleKey, { defaultValue: uc.defaultTitle }) : selectedUseCaseId;
+            })()}
+            hardwareInfo={hardwareInfo}
+            e2eSummary={
+              useCaseRanking.recommendedE2eCombo
+                ? {
+                    ocrName: useCaseRanking.recommendedE2eCombo.ocrName,
+                    translatorName: useCaseRanking.recommendedE2eCombo.translatorName,
+                    combinedScore: useCaseRanking.recommendedE2eCombo.combinedScore,
+                    estimatedWarmLatencyMs:
+                      useCaseRanking.recommendedE2eCombo.estimatedWarmLatencyMs,
+                  }
+                : null
+            }
+            onShowToast={onShowToast}
           />
         </Suspense>
       )}

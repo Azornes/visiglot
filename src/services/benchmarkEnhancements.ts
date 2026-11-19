@@ -5,7 +5,7 @@ import {
   type TranslationBenchmarkSample,
   type TranslatorEngineBenchmarkProfile,
   type VisualBenchmarkScene,
-} from './benchmarkEngine';
+} from './benchmarkEngine.ts';
 
 export type EngineCostTier = 'free_offline' | 'free_web' | 'paid_api' | 'paid_llm';
 
