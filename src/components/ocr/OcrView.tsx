@@ -1,8 +1,7 @@
 import { useTranslation } from '../../i18n';
-import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
-  Play,
   Copy,
   Check,
   Trash2,
@@ -10,23 +9,13 @@ import {
   ArrowRightLeft,
   Sparkles,
   Plus,
-  Monitor,
   Gamepad2,
-  Clipboard,
   Layers,
   Crop,
-  Radio,
   Mic,
   MicOff,
-  Eye,
-  EyeOff,
   AlertCircle,
-  AlertTriangle,
-  Zap,
-  Sliders,
-  Unlink,
   ScrollText,
-  MessageSquare,
   ArrowRight,
   Download,
   RefreshCw,
@@ -53,9 +42,7 @@ import { api } from '../../api/tauri';
 import { useModelDownloader } from '../../hooks/useModelDownloader';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { soundEffects } from '../../shared-ui';
-import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
-import { EngineIcon } from '../common/EngineIcons';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { getOcrDisplayName, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import {
@@ -85,7 +72,10 @@ import {
 import { useClipboard } from '../../shared-ui';
 import { writeTextToClipboard, readTextFromClipboard } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
-import { formatShortcutForDisplay } from '../../shared-ui';
+import { OcrSourceCard, type OcrInputMode } from './OcrSourceCard';
+import { OcrProviderCard } from './OcrProviderCard';
+import { isOcrStatusError } from './ocrTaskQueue';
+import { useOcrTaskQueue } from './useOcrTaskQueue';
 
 interface OcrViewProps {
   settings: AppSettings;
@@ -136,12 +126,13 @@ export const OcrView = ({
   }, [initialOcrText, onClearInitialOcrText]);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessageState] = useState('Gotowy do pracy');
+  const { pendingCount, enqueueTask } = useOcrTaskQueue();
+  const [statusMessage, setStatusMessageState] = useState(() => t('ocr.statusReady'));
 
   const setStatusMessage = useCallback(
     (msg: string) => {
       setStatusMessageState(msg);
-      if (msg.startsWith('Błąd') || msg.includes('Błąd:') || msg.includes('Error:')) {
+      if (isOcrStatusError(msg)) {
         logger.error('OCR', msg);
         onShowToast?.(msg, 'error');
       }
@@ -150,8 +141,8 @@ export const OcrView = ({
   );
 
   useEffect(() => {
-    onStatusChange?.(statusMessage || 'Gotowy do pracy');
-  }, [statusMessage, onStatusChange]);
+    onStatusChange?.(statusMessage || t('ocr.statusReady'));
+  }, [statusMessage, onStatusChange, t]);
 
   const { copy: copyToClipboard, isCopied } = useClipboard({ timeout: 2000 });
 
@@ -828,9 +819,10 @@ export const OcrView = ({
 
     let unlisten: (() => void) | undefined;
     listen('google-captcha-solved', async () => {
-      setStatusMessage('Pomyślnie rozwiązano reCAPTCHA! Sesja Google Vision aktywna.');
-      onShowToast?.('Pomyślnie rozwiązano reCAPTCHA! Sesja Google Vision aktywna.', 'success');
-      logger.info('reCAPTCHA', 'Pomyślnie rozwiązano Google reCAPTCHA. Sesja aktywna.');
+      const msg = t('ocr.recaptchaSolvedStatus');
+      setStatusMessage(msg);
+      onShowToast?.(msg, 'success');
+      logger.info('reCAPTCHA', 'Google reCAPTCHA solved. Session active.');
       try {
         await api.closeGoogleCaptchaResolver();
       } catch {}
@@ -841,7 +833,7 @@ export const OcrView = ({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [setStatusMessage, onShowToast]);
+  }, [setStatusMessage, onShowToast, t]);
 
   // Game Mode HUD state
   const [hudCoords, setHudCoords] = useState<{ x: number; y: number; width: number; height: number }>({
@@ -854,7 +846,7 @@ export const OcrView = ({
   const [detectedColorProfile, setDetectedColorProfile] = useState<TextColorProfile | undefined>();
 
   // Input source mode
-  const [inputMode, setInputMode] = useState<'screen' | 'text' | 'clipboard' | 'voice' | 'game_hook'>('screen');
+  const [inputMode, setInputMode] = useState<OcrInputMode>('screen');
 
   // Game Text Hooker state
   const [hookStatus, setHookStatus] = useState<HookStatus>({ is_attached: false });
@@ -904,8 +896,8 @@ export const OcrView = ({
       const list = await api.getHookableProcesses();
       setHookableProcesses(list);
     } catch (err) {
-      console.error('Błąd pobierania procesów:', err);
-      setStatusMessage(`Błąd pobierania procesów gier: ${err}`);
+      console.error('Failed to load hookable processes:', err);
+      setStatusMessage(t('ocr.statusHookListError', { error: String(err) }));
     } finally {
       setIsFetchingProcesses(false);
     }
@@ -917,10 +909,10 @@ export const OcrView = ({
       const status = await api.getTextHookStatus();
       setHookStatus(status);
       setShowHookModal(false);
-      setStatusMessage(`Podłączono do gry: ${proc.name} (PID: ${proc.pid})`);
+      setStatusMessage(t('ocr.statusHookAttached', { name: proc.name, pid: proc.pid }));
     } catch (err) {
-      console.error('Błąd podłączania pod proces:', err);
-      setStatusMessage(`Błąd podłączania: ${err}`);
+      console.error('Failed to attach process:', err);
+      setStatusMessage(t('ocr.statusHookAttachError', { error: String(err) }));
     }
   };
 
@@ -928,9 +920,9 @@ export const OcrView = ({
     try {
       await api.detachTextHook();
       setHookStatus({ is_attached: false });
-      setStatusMessage('Odłączono od procesu gry.');
+      setStatusMessage(t('ocr.statusHookDetached'));
     } catch (err) {
-      console.error('Błąd odłączania:', err);
+      console.error('Failed to detach process:', err);
     }
   };
 
@@ -951,21 +943,21 @@ export const OcrView = ({
 
   const getWebSpeechErrorMessage = (err: string): string => {
     if (err === 'network') {
-      return 'Błąd sieci (network): Web Speech API nie działa w aplikacji desktopowej (WebView2 nie posiada kluczy Google). W Ustawieniach przełącz na Groq Whisper (darmowy).';
+      return t('ocr.voiceErrNetwork');
     }
     if (err === 'not-allowed' || err === 'permission-denied') {
-      return 'Brak uprawnień do mikrofonu. Zezwól na dostęp do mikrofonu w Ustawieniach Prywatności Windows.';
+      return t('ocr.voiceErrNotAllowed');
     }
     if (err === 'no-speech') {
-      return 'Nie wykryto mowy z mikrofonu.';
+      return t('ocr.voiceErrNoSpeech');
     }
     if (err === 'audio-capture') {
-      return 'Nie wykryto mikrofonu lub urządzenie jest zajęte przez inną aplikację.';
+      return t('ocr.voiceErrAudioCapture');
     }
     if (err === 'language-not-supported') {
-      return 'Brak obsługi języka w silniku Windows. W Ustawieniach przełącz dostawcę mowy na Groq Whisper (działa od ręki z wykrywaniem auto).';
+      return t('ocr.voiceErrLangUnsupported');
     }
-    return `Błąd rozpoznawania mowy (${err}).`;
+    return t('ocr.voiceErrGeneric', { error: err });
   };
 
   useEffect(() => {
@@ -993,8 +985,8 @@ export const OcrView = ({
     soundEffects.playRecordStart();
 
     const initialStatus = isDictationMode
-      ? 'Dyktowanie w toku... Mów do mikrofonu (naciśnij skrót ponownie, aby wkleić).'
-      : 'Nasłuchiwanie mikrofonu... Mów teraz.';
+      ? t('ocr.voiceStatusDictatingStart')
+      : t('ocr.voiceStatusListeningStart');
     setStatusMessage(initialStatus);
 
     if (recordingTimerRef.current) {
@@ -1005,8 +997,8 @@ export const OcrView = ({
         const next = prev + 1;
         setStatusMessage(
           isDictationMode
-            ? `Dyktowanie do aktywnego okna (${next}s)... Mów teraz`
-            : `Dyktowanie z mikrofonu (${next}s)...`
+            ? t('ocr.voiceStatusDictatingActiveWindow', { seconds: next })
+            : t('ocr.voiceStatusMicDictating', { seconds: next })
         );
         return next;
       });
@@ -1016,7 +1008,7 @@ export const OcrView = ({
 
     if (provider === 'ChromeWebSpeech') {
       const lang = settings.speech?.language || settings.translation.source_language || 'pl-PL';
-      setStatusMessage('Uruchamianie silnika Google Chrome w tle...');
+      setStatusMessage(t('ocr.voiceStatusStartingChrome'));
 
       try {
         const unlisten = await listen<{ type: string; text?: string; error?: string }>(
@@ -1024,9 +1016,9 @@ export const OcrView = ({
           async (event) => {
             const payload = event.payload;
             if (payload.type === 'started') {
-              setStatusMessage('Google Chrome nasłuchuje (mów do mikrofonu)...');
+              setStatusMessage(t('ocr.voiceStatusChromeListening'));
             } else if (payload.type === 'interim' && payload.text) {
-              setStatusMessage(`Google Speech (na żywo): ${payload.text}`);
+              setStatusMessage(t('ocr.voiceStatusChromeLive', { text: payload.text }));
             } else if (payload.type === 'final' && payload.text) {
               soundEffects.playSuccessChime();
               setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
@@ -1038,7 +1030,9 @@ export const OcrView = ({
               }
             } else if (payload.type === 'error') {
               soundEffects.playErrorTone();
-              setStatusMessage(`Błąd Google Chrome Speech: ${payload.error || 'Błąd'}`);
+              setStatusMessage(
+                t('ocr.voiceStatusChromeError', { error: payload.error || t('common.error') })
+              );
               stopVoiceRecording();
             }
           }
@@ -1052,7 +1046,7 @@ export const OcrView = ({
         if (recordingTimerRef.current) {
           clearInterval(recordingTimerRef.current);
         }
-        setStatusMessage(`Błąd uruchamiania Google Chrome: ${err}`);
+        setStatusMessage(t('ocr.voiceStatusChromeLaunchError', { error: String(err) }));
       }
       return;
     }
@@ -1062,7 +1056,7 @@ export const OcrView = ({
       const stop = startWebSpeechRecognition(
         settings.speech?.language || settings.translation.source_language || 'pl-PL',
         (interim) => {
-          setStatusMessage(`Rozpoznawanie na żywo: ${interim}`);
+          setStatusMessage(t('ocr.voiceStatusLiveRecognition', { text: interim }));
         },
         async (final) => {
           soundEffects.playSuccessChime();
@@ -1102,7 +1096,7 @@ export const OcrView = ({
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
       }
-      setStatusMessage(`Błąd dostępu do mikrofonu: ${err}`);
+      setStatusMessage(t('ocr.voiceStatusMicAccessError', { error: String(err) }));
     }
   };
 
@@ -1119,14 +1113,14 @@ export const OcrView = ({
       chromeSpeechUnlistenRef.current();
       chromeSpeechUnlistenRef.current = null;
       api.stopChromeSpeech().catch(() => {});
-      setStatusMessage(customMessage || 'Zakończono dyktowanie Google Chrome.');
+      setStatusMessage(customMessage || t('ocr.voiceStatusChromeStopped'));
       return;
     }
 
     if (webSpeechStopRef.current) {
       webSpeechStopRef.current();
       webSpeechStopRef.current = null;
-      setStatusMessage(customMessage || 'Zakończono dyktowanie Web Speech.');
+      setStatusMessage(customMessage || t('ocr.voiceStatusWebSpeechStopped'));
       return;
     }
 
@@ -1136,7 +1130,7 @@ export const OcrView = ({
 
     try {
       setIsLoading(true);
-      setStatusMessage('Przetwarzanie nagrania i transkrypcja AI (Whisper)...');
+      setStatusMessage(t('ocr.voiceStatusTranscribing'));
       const vadOptions = {
         enabled: settings.speech?.vad_enabled ?? true,
         threshold: settings.speech?.vad_threshold ?? 0.015,
@@ -1146,7 +1140,7 @@ export const OcrView = ({
       if (!hasSpeech) {
         soundEffects.playErrorTone();
         setStatusMessage(
-          `Nie wykryto mowy w nagraniu (${rawDurationSec.toFixed(1)}s ciszy/szumu - VAD odrzucił puste audio).`
+          t('ocr.voiceStatusVadRejected', { seconds: rawDurationSec.toFixed(1) })
         );
         setIsLoading(false);
         isDictationHotKeyTriggered.current = false;
@@ -1161,7 +1155,7 @@ export const OcrView = ({
 
       if (!trimmed) {
         soundEffects.playErrorTone();
-        setStatusMessage('Nie wykryto tekstu mowy w nagraniu.');
+        setStatusMessage(t('ocr.voiceStatusNoText'));
         setIsLoading(false);
         isDictationHotKeyTriggered.current = false;
         return;
@@ -1169,7 +1163,12 @@ export const OcrView = ({
 
       soundEffects.playSuccessChime();
       setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
-      setStatusMessage(`Rozpoznano mowę (${durationSec.toFixed(1)}s): ${trimmed.substring(0, 35)}...`);
+      setStatusMessage(
+        t('ocr.voiceStatusRecognized', {
+          seconds: durationSec.toFixed(1),
+          preview: trimmed.substring(0, 35),
+        })
+      );
 
       if (settings.speech?.auto_translate) {
         await runTranslation(trimmed);
@@ -1180,14 +1179,16 @@ export const OcrView = ({
       if (shouldPaste) {
         try {
           await api.pasteTextToActiveWindow(trimmed);
-          setStatusMessage(`Wklejono tekst pod kursor w aktywnym oknie! (${trimmed.substring(0, 30)}...)`);
+          setStatusMessage(
+            t('ocr.voiceStatusPastedActiveWindow', { preview: trimmed.substring(0, 30) })
+          );
         } catch (pasteErr) {
-          console.warn('Błąd automatycznego wklejania do aktywnego okna:', pasteErr);
+          console.warn('Auto-paste to active window failed:', pasteErr);
         }
       }
     } catch (err: unknown) {
       soundEffects.playErrorTone();
-      setStatusMessage(`Błąd transkrypcji mowy: ${err}`);
+      setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
     } finally {
       setIsLoading(false);
       isDictationHotKeyTriggered.current = false;
@@ -1236,98 +1237,97 @@ export const OcrView = ({
       return;
     }
 
-    setIsLoading(true);
+    await enqueueTask('ocr_capture', t('ocr.taskLabelCapture'), async () => {
+      setIsLoading(true);
 
-    try {
-      if (inputMode === 'text') {
-        setStatusMessage('Tłumaczenie z pola tekstowego...');
-        await runTranslation(ocrText);
-        setIsLoading(false);
-        return;
-      }
-
-      if (inputMode === 'clipboard') {
-        setStatusMessage('Pobieranie ze schowka...');
-        try {
-          const clipText = await readTextFromClipboard();
-          setOcrText(clipText);
-          await runTranslation(clipText);
-        } catch {
-          setStatusMessage('Nie udało się odczytać schowka');
+      try {
+        if (inputMode === 'text') {
+          setStatusMessage(t('ocr.statusTranslatingTextInput'));
+          await executeTranslation(ocrText);
+          return;
         }
-        setIsLoading(false);
-        return;
-      }
 
-      const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
-      const multiEnginesParam = isMultiOcr
-        ? selectedMultiOcrEngines.length > 0
-          ? selectedMultiOcrEngines
-          : ['windows_ocr', 'google_free', 'rapid_ocr']
-        : undefined;
+        if (inputMode === 'clipboard') {
+          setStatusMessage(t('ocr.statusReadingClipboard'));
+          try {
+            const clipText = await readTextFromClipboard();
+            setOcrText(clipText);
+            await executeTranslation(clipText);
+          } catch {
+            setStatusMessage(t('ocr.statusClipboardReadFailed'));
+          }
+          return;
+        }
 
-      // Screen mode: check if Saved last area
-      if (settings.ocr.last_ocr_area_mode === 'saved') {
+        const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
+        const multiEnginesParam = isMultiOcr
+          ? selectedMultiOcrEngines.length > 0
+            ? selectedMultiOcrEngines
+            : ['windows_ocr', 'google_free', 'rapid_ocr']
+          : undefined;
+
+        // Screen mode: check if Saved last area
+        if (settings.ocr.last_ocr_area_mode === 'saved') {
+          setStatusMessage(
+            isMultiOcr
+              ? t('ocr.statusCapturingSavedMulti', { count: multiEnginesParam?.length ?? 0 })
+              : t('ocr.statusCapturingSaved')
+          );
+          const t0 = performance.now();
+          const res = await api.ocrLastSavedArea(
+            settings.translation.source_language,
+            engineParam,
+            multiEnginesParam
+          );
+          soundEffects.playShutterSound();
+          const ocrMs = Math.round(performance.now() - t0);
+          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+          await handleOcrResult(
+            res.recognized_text,
+            res.image_base64,
+            ocrMs,
+            res.multi_results,
+            res.bounds,
+            res.lines,
+            res.color_profile
+          );
+          return;
+        }
+
+        // Professional multi-monitor native snipping tool (like ShareX)
         setStatusMessage(
           isMultiOcr
-            ? `Przechwytywanie zapisanego obszaru (Multi-OCR ${multiEnginesParam?.length} silników)...`
-            : 'Przechwytywanie zapisanego obszaru...'
+            ? t('ocr.statusSelectAreaMulti', { count: multiEnginesParam?.length ?? 0 })
+            : t('ocr.statusSelectArea')
         );
         const t0 = performance.now();
-        const res = await api.ocrLastSavedArea(
+        const res = await api.startInteractiveSnipping(
           settings.translation.source_language,
           engineParam,
           multiEnginesParam
         );
-        soundEffects.playShutterSound();
-        const ocrMs = Math.round(performance.now() - t0);
-        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-        await handleOcrResult(
-          res.recognized_text,
-          res.image_base64,
-          ocrMs,
-          res.multi_results,
-          res.bounds,
-          res.lines,
-          res.color_profile
-        );
+        if (res) {
+          soundEffects.playShutterSound();
+          const ocrMs = Math.round(performance.now() - t0);
+          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+          await handleOcrResult(
+            res.recognized_text,
+            res.image_base64,
+            ocrMs,
+            res.multi_results,
+            res.bounds,
+            res.lines,
+            res.color_profile
+          );
+        } else {
+          setStatusMessage(t('ocr.statusSelectionCancelled'));
+        }
+      } catch (err: unknown) {
+        setStatusMessage(t('ocr.statusGenericError', { error: String(err) }));
+      } finally {
         setIsLoading(false);
-        return;
       }
-
-      // Professional multi-monitor native snipping tool (like ShareX)
-      setStatusMessage(
-        isMultiOcr
-          ? `Zaznacz obszar (Multi-OCR ${multiEnginesParam?.length} silników, ESC / PPM anuluje)...`
-          : 'Tryb zaznaczania na pełnym ekranie (ESC / PPM anuluje)...'
-      );
-      const t0 = performance.now();
-      const res = await api.startInteractiveSnipping(
-        settings.translation.source_language,
-        engineParam,
-        multiEnginesParam
-      );
-      if (res) {
-        soundEffects.playShutterSound();
-        const ocrMs = Math.round(performance.now() - t0);
-        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-        await handleOcrResult(
-          res.recognized_text,
-          res.image_base64,
-          ocrMs,
-          res.multi_results,
-          res.bounds,
-          res.lines,
-          res.color_profile
-        );
-      } else {
-        setStatusMessage('Anulowano zaznaczanie obszaru');
-      }
-      setIsLoading(false);
-    } catch (err: unknown) {
-      setStatusMessage(`Błąd: ${err}`);
-      setIsLoading(false);
-    }
+    });
   };
 
   const handleStartRef = useRef(handleStart);
@@ -1361,56 +1361,59 @@ export const OcrView = ({
     setOcrText(prevTrans);
     setTranslatedText(prevOcr);
     swapLanguages();
-    setStatusMessage('Zamieniono teksty i parę językową');
+    setStatusMessage(t('ocr.statusSwappedTexts'));
   };
 
   const handleRegionSelected = async (x1: number, y1: number, x2: number, y2: number) => {
     setCaptureModalData(null);
-    setIsLoading(true);
-    setStatusMessage('Rozpoznawanie tekstu (OCR)...');
 
-    setHudCoords({
-      x: Math.min(x1, x2),
-      y: Math.min(y1, y2),
-      width: Math.abs(x2 - x1),
-      height: Math.abs(y2 - y1),
+    await enqueueTask('ocr_capture', t('ocr.taskLabelRegionOcr'), async () => {
+      setIsLoading(true);
+      setStatusMessage(t('ocr.statusRecognizingOcr'));
+
+      setHudCoords({
+        x: Math.min(x1, x2),
+        y: Math.min(y1, y2),
+        width: Math.abs(x2 - x1),
+        height: Math.abs(y2 - y1),
+      });
+
+      const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
+      const multiEnginesParam = isMultiOcr
+        ? selectedMultiOcrEngines.length > 0
+          ? selectedMultiOcrEngines
+          : ['windows_ocr', 'google_free', 'rapid_ocr']
+        : undefined;
+
+      const t0 = performance.now();
+      try {
+        const res = await api.captureAndOcr(
+          x1,
+          y1,
+          x2,
+          y2,
+          settings.translation.source_language,
+          engineParam,
+          multiEnginesParam
+        );
+        soundEffects.playShutterSound();
+        const ocrMs = Math.round(performance.now() - t0);
+        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+        await handleOcrResult(
+          res.recognized_text,
+          res.image_base64,
+          ocrMs,
+          res.multi_results,
+          res.bounds,
+          res.lines,
+          res.color_profile
+        );
+      } catch (err: unknown) {
+        setStatusMessage(t('ocr.statusOcrError', { error: String(err) }));
+      } finally {
+        setIsLoading(false);
+      }
     });
-
-    const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
-    const multiEnginesParam = isMultiOcr
-      ? selectedMultiOcrEngines.length > 0
-        ? selectedMultiOcrEngines
-        : ['windows_ocr', 'google_free', 'rapid_ocr']
-      : undefined;
-
-    const t0 = performance.now();
-    try {
-      const res = await api.captureAndOcr(
-        x1,
-        y1,
-        x2,
-        y2,
-        settings.translation.source_language,
-        engineParam,
-        multiEnginesParam
-      );
-      soundEffects.playShutterSound();
-      const ocrMs = Math.round(performance.now() - t0);
-      setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-      await handleOcrResult(
-        res.recognized_text,
-        res.image_base64,
-        ocrMs,
-        res.multi_results,
-        res.bounds,
-        res.lines,
-        res.color_profile
-      );
-    } catch (err: unknown) {
-      setStatusMessage(`Błąd OCR: ${err}`);
-    } finally {
-      setIsLoading(false);
-    }
   };
 
   const handleOcrResult = async (
@@ -1450,16 +1453,16 @@ export const OcrView = ({
     if (settings.translation.active_provider !== 'Disabled') {
       const ocrInfo =
         isMultiOcr && multiResults?.length
-          ? `Multi-OCR (${multiResults.length} silników: ${ocrMs}ms)`
+          ? t('ocr.statusMultiOcrTiming', { count: multiResults.length, ms: ocrMs ?? 0 })
           : `OCR: ${ocrMs ? `${ocrMs}ms` : ''}`;
-      setStatusMessage(`${ocrInfo}. Tłumaczenie...`);
-      await runTranslation(recognized, bounds, lines, colorProfile);
+      setStatusMessage(t('ocr.statusOcrThenTranslating', { ocrInfo }));
+      await executeTranslation(recognized, bounds, lines, colorProfile);
     } else {
       soundEffects.playSuccessChime();
       setStatusMessage(
         isMultiOcr && multiResults?.length
-          ? `Multi-OCR zakończone (${multiResults.length} silników, ${ocrMs}ms)`
-          : `OCR zakończony sukcesem ${ocrMs ? `(${ocrMs}ms)` : ''}`
+          ? t('ocr.statusMultiOcrDone', { count: multiResults.length, ms: ocrMs ?? 0 })
+          : t('ocr.statusOcrDone', { timing: ocrMs ? `(${ocrMs}ms)` : '' })
       );
       if (settings.translation.game_mode) {
         api.showGameHud(
@@ -1482,54 +1485,58 @@ export const OcrView = ({
       return;
     }
 
-    setIsLoading(true);
-    const t0 = performance.now();
+    await enqueueTask('ocr_rerun', t('ocr.taskLabelRerunOcr'), async () => {
+      setIsLoading(true);
+      const t0 = performance.now();
 
-    if (isMultiOcr) {
+      if (isMultiOcr) {
+        try {
+          const activeList =
+            selectedMultiOcrEngines.length > 0
+              ? selectedMultiOcrEngines
+              : ['windows_ocr', 'google_free', 'rapid_ocr'];
+          setStatusMessage(t('ocr.statusRerunningMultiOcr', { count: activeList.length }));
+          const results = await api.ocrImageMulti(
+            lastCapturedImage,
+            settings.translation.source_language,
+            activeList
+          );
+          const ocrMs = Math.round(performance.now() - t0);
+          setMultiOcrResults(results);
+
+          const firstSuccess = results.find((r) => r.success && r.text.trim());
+          if (firstSuccess) {
+            await handleOcrResult(firstSuccess.text, lastCapturedImage, ocrMs, results);
+          } else {
+            setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+            setStatusMessage(t('ocr.statusMultiOcrNoText', { ms: ocrMs }));
+          }
+        } catch (err: unknown) {
+          setStatusMessage(t('ocr.statusRerunMultiOcrError', { error: String(err) }));
+        } finally {
+          setIsLoading(false);
+        }
+        return;
+      }
+
       try {
-        const activeList =
-          selectedMultiOcrEngines.length > 0
-            ? selectedMultiOcrEngines
-            : ['windows_ocr', 'google_free', 'rapid_ocr'];
-        setStatusMessage(`Ponowne rozpoznawanie Multi-OCR (${activeList.length} silników)...`);
-        const results = await api.ocrImageMulti(
+        setStatusMessage(
+          t('ocr.statusRerunningSingleOcr', { engine: getOcrDisplayName(activeSingleOcrEngine) })
+        );
+        const recognized = await api.ocrImageBase64(
           lastCapturedImage,
           settings.translation.source_language,
-          activeList
+          activeSingleOcrEngine
         );
         const ocrMs = Math.round(performance.now() - t0);
-        setMultiOcrResults(results);
-
-        const firstSuccess = results.find((r) => r.success && r.text.trim());
-        if (firstSuccess) {
-          await handleOcrResult(firstSuccess.text, lastCapturedImage, ocrMs, results);
-        } else {
-          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-          setStatusMessage(`Multi-OCR zakończone bez wykrytego tekstu (${ocrMs}ms)`);
-        }
+        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+        await handleOcrResult(recognized, lastCapturedImage, ocrMs);
       } catch (err: unknown) {
-        setStatusMessage(`Błąd ponownego Multi-OCR: ${err}`);
+        setStatusMessage(t('ocr.statusRerunOcrError', { error: String(err) }));
       } finally {
         setIsLoading(false);
       }
-      return;
-    }
-
-    try {
-      setStatusMessage(`Ponowne rozpoznawanie (${getOcrDisplayName(activeSingleOcrEngine)})...`);
-      const recognized = await api.ocrImageBase64(
-        lastCapturedImage,
-        settings.translation.source_language,
-        activeSingleOcrEngine
-      );
-      const ocrMs = Math.round(performance.now() - t0);
-      setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-      await handleOcrResult(recognized, lastCapturedImage, ocrMs);
-    } catch (err: unknown) {
-      setStatusMessage(`Błąd ponownego OCR: ${err}`);
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
 
   const dispatchGameHudUpdate = async (
@@ -1544,7 +1551,6 @@ export const OcrView = ({
     let enrichedLines = linesToUse;
     if (linesToUse && linesToUse.length > 1) {
       if (transLines.length === linesToUse.length) {
-        // Direct 1:1 mapping from the already translated text - 0 extra network calls!
         enrichedLines = linesToUse.map((l, idx) => ({
           ...l,
           translated_text: transLines[idx] || l.text,
@@ -1622,7 +1628,9 @@ export const OcrView = ({
     setPerfMetrics((prev) => {
       const next = { ...prev, transMs };
       const ocrPart = next.ocrMs ? `OCR: ${next.ocrMs}ms, ` : '';
-      setStatusMessage(`Gotowe (${ocrPart}${statusDetail}: ${transMs}ms)`);
+      setStatusMessage(
+        t('ocr.statusDoneSummary', { ocrPart, detail: statusDetail, ms: transMs })
+      );
       return next;
     });
 
@@ -1638,14 +1646,14 @@ export const OcrView = ({
     });
   };
 
-  async function runTranslation(
+  async function executeTranslation(
     text: string,
     overrideBounds?: ScreenBounds,
     overrideLines?: DetectedLine[],
     overrideColorProfile?: TextColorProfile
   ) {
     if (!text || !text.trim()) {
-      setStatusMessage('Brak tekstu do przetłumaczenia');
+      setStatusMessage(t('ocr.statusNoTextToTranslate'));
       return;
     }
 
@@ -1658,7 +1666,7 @@ export const OcrView = ({
     try {
       if (isMultiEngine) {
         const activeList = selectedMultiProviders.length > 0 ? selectedMultiProviders : ['GoogleFree'];
-        setStatusMessage(`Tłumaczenie równoległe (${activeList.length} silników)...`);
+        setStatusMessage(t('ocr.statusParallelTranslating', { count: activeList.length }));
         const results = await api.translateTextMulti(
           text,
           settings.translation.source_language,
@@ -1695,7 +1703,7 @@ export const OcrView = ({
           sourceText: text,
           providerLabel: `${settings.translation.active_provider}`,
           transMs,
-          statusDetail: 'Tłumaczenie',
+          statusDetail: t('ocr.statusTranslationDetail'),
           coords,
           linesToUse,
           colorProfileToUse,
@@ -1703,34 +1711,49 @@ export const OcrView = ({
       }
     } catch (err: unknown) {
       soundEffects.playErrorTone();
-      setStatusMessage(`Błąd tłumaczenia: ${err}`);
+      setStatusMessage(t('ocr.statusTranslationError', { error: String(err) }));
     } finally {
       setIsLoading(false);
     }
   }
 
+  async function runTranslation(
+    text: string,
+    overrideBounds?: ScreenBounds,
+    overrideLines?: DetectedLine[],
+    overrideColorProfile?: TextColorProfile
+  ) {
+    await enqueueTask('translate', t('ocr.taskLabelTranslate'), () =>
+      executeTranslation(text, overrideBounds, overrideLines, overrideColorProfile)
+    );
+  }
+
+  const executeTranslationRef = useRef(executeTranslation);
   const runTranslationRef = useRef(runTranslation);
   useEffect(() => {
+    executeTranslationRef.current = executeTranslation;
     runTranslationRef.current = runTranslation;
   });
 
   // Quick translate current clipboard text
   const handleTranslateClipboardNow = useCallback(async () => {
-    setStatusMessage('Pobieranie tekstu ze schowka...');
-    try {
-      const clipText = await readTextFromClipboard();
-      if (!clipText || !clipText.trim()) {
-        setStatusMessage('Schowek jest pusty.');
-        onShowToast?.('Schowek nie zawiera tekstu', 'info');
-        return;
+    await enqueueTask('clipboard', t('ocr.taskLabelClipboard'), async () => {
+      setStatusMessage(t('ocr.statusReadingClipboard'));
+      try {
+        const clipText = await readTextFromClipboard();
+        if (!clipText || !clipText.trim()) {
+          setStatusMessage(t('ocr.statusClipboardEmpty'));
+          onShowToast?.(t('ocr.toastClipboardEmpty'), 'info');
+          return;
+        }
+        setOcrText(clipText);
+        await executeTranslationRef.current(clipText);
+      } catch (err) {
+        console.error('Failed to read clipboard:', err);
+        setStatusMessage(t('ocr.statusClipboardError', { error: String(err) }));
       }
-      setOcrText(clipText);
-      await runTranslationRef.current(clipText);
-    } catch (err) {
-      console.error('Błąd pobierania ze schowka:', err);
-      setStatusMessage(`Błąd schowka: ${err}`);
-    }
-  }, [setStatusMessage, onShowToast]);
+    });
+  }, [enqueueTask, setStatusMessage, onShowToast, t]);
 
   // Debounced live translation in text mode when 'live' mode is selected
   useEffect(() => {
@@ -1754,13 +1777,11 @@ export const OcrView = ({
       if (!text || !text.trim()) return;
 
       const trimmed = text.trim();
-      // Skip duplicate check if dedup is enabled
       if (settings.translation?.clipboard_dedup !== false && lastClipboardTextRef.current === trimmed) {
         return;
       }
       lastClipboardTextRef.current = trimmed;
 
-      // Ignore links and code if setting enabled
       if (settings.translation?.clipboard_ignore_code) {
         if (
           trimmed.startsWith('http://') ||
@@ -1771,7 +1792,6 @@ export const OcrView = ({
         }
       }
 
-      // Apply cleaning rules
       let processed = text;
       const cleanRule = settings.translation?.clipboard_clean_rule || 'join_broken_lines';
       if (cleanRule === 'join_broken_lines') {
@@ -1794,7 +1814,7 @@ export const OcrView = ({
       if (autoTranslate || isAutoMode) {
         void runTranslationRef.current(processed);
       } else {
-        setStatusMessage(`Przechwycono ze schowka (${processed.length} zn.)`);
+        setStatusMessage(t('ocr.statusClipboardCaptured', { count: processed.length }));
       }
     }).then((un) => {
       unlisten = un;
@@ -1803,7 +1823,7 @@ export const OcrView = ({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [settings.translation, setStatusMessage]);
+  }, [settings.translation, setStatusMessage, t]);
 
   const swapLanguages = () => {
     const from = settings.translation.source_language;
@@ -1832,253 +1852,16 @@ export const OcrView = ({
       {/* Top 3 Cards in High-Density Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 items-stretch">
         {/* Card 1: Input Mode & HUD Presentation */}
-        <div className="dense-card flex flex-col h-full min-w-0">
-          <div className="dense-card-header">
-            <div className="dense-card-title">
-              <Monitor size={15} color="var(--accent)" />
-              <h3>Źródło i Prezentacja</h3>
-            </div>
-          </div>
-
-          <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
-            {/* Input Mode Grid */}
-            <div className="grid grid-cols-2 gap-1.5 text-xs">
-              {[
-                {
-                  id: 'screen' as const,
-                  label: 'Ekran (ROI)',
-                  desc: 'Zrzut celownikiem',
-                  icon: <Monitor size={13} />,
-                  title: 'Ekran (ROI)\nZaznacz myszą obszar na ekranie lub użyj zapisanego profilu współrzędnych.',
-                },
-                {
-                  id: 'game_hook' as const,
-                  label: 'Gra / Text Hooker',
-                  desc: hookStatus.is_attached
-                    ? (hookStatus.process_name || 'Podłączono')
-                    : 'Zamiast OCR',
-                  icon: <Gamepad2 size={13} color={hookStatus.is_attached ? '#10b981' : undefined} />,
-                  title: hookStatus.is_attached
-                    ? `Gra / Text Hooker (Połączono)\nPodłączono do procesu: ${hookStatus.process_name || `PID ${hookStatus.pid}`}`
-                    : 'Gra / Text Hooker\nPrzechwytywanie tekstu bezpośrednio z silnika gry przez wstrzyknięcie DLL / Named Pipe (bez potrzeby OCR).',
-                },
-                {
-                  id: 'clipboard' as const,
-                  label: 'Schowek',
-                  desc: 'Ze schowka Windows',
-                  icon: <Clipboard size={13} />,
-                  title: 'Schowek Windows\nAutomatyczne pobranie tekstu lub obrazu ze schowka systemowego i natychmiastowe przetłumaczenie.',
-                },
-                {
-                  id: 'voice' as const,
-                  label: 'Głos / Mikrofon',
-                  desc: isRecording ? `Nagrywa: ${recordingSeconds}s` : 'Speech-to-Text',
-                  icon: <Mic size={13} color={isRecording ? '#ef4444' : undefined} />,
-                  title: 'Głos / Mikrofon (Speech-to-Text)\nMów do mikrofonu – zamiana mowy na tekst przez silnik Whisper AI oraz tłumaczenie na żywo.',
-                },
-                {
-                  id: 'text' as const,
-                  label: 'Pole tekstu',
-                  desc: 'Wpisz lub wklej',
-                  icon: <Radio size={13} />,
-                  title: 'Pole tekstu\nRęczne wpisywanie lub wklejanie tekstu bezpośrednio do tłumaczenia (bez robienia zrzutu ekranu).',
-                },
-              ].map((mode) => {
-                const isSelected = inputMode === mode.id;
-                const isVoiceActive = mode.id === 'voice' && isRecording;
-
-                return (
-                  <div
-                    key={mode.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setInputMode(mode.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setInputMode(mode.id);
-                      }
-                    }}
-                    title={mode.title}
-                    className={`group relative flex items-center gap-2 p-1.5 min-h-[44px] rounded-lg border transition-all cursor-pointer select-none text-left ${
-                      mode.id === 'text' ? 'col-span-2' : ''
-                    } ${
-                      isVoiceActive
-                        ? 'bg-red-500/15 border-red-500/60 ring-1 ring-red-500/40'
-                        : isSelected
-                        ? 'bg-[var(--accent)]/10 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]/40'
-                        : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--bg)]/80'
-                    }`}
-                  >
-                    <div
-                      className={`w-6 h-6 rounded flex items-center justify-center shrink-0 border shadow-xs transition-colors ${
-                        isVoiceActive
-                          ? 'bg-red-500 border-red-400 text-white animate-pulse'
-                          : isSelected
-                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                          : 'bg-[var(--panel)] border-[var(--border)] text-[var(--accent)]'
-                      }`}
-                    >
-                      {mode.icon}
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1 leading-tight">
-                        <span className="font-semibold text-[11.5px] text-[var(--fg-heading)] truncate">
-                          {mode.label}
-                        </span>
-                        {isVoiceActive && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping shrink-0" />}
-                      </div>
-                      <span
-                        className={`text-[9.5px] block truncate mt-0.5 ${
-                          isVoiceActive ? 'text-red-400 font-mono font-medium' : 'text-[var(--fg-dim)] opacity-80'
-                        }`}
-                      >
-                        {mode.desc}
-                      </span>
-                    </div>
-
-                    <div className="shrink-0 pl-0.5">
-                      <div
-                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
-                          isSelected
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-xs'
-                            : 'border-[var(--border-strong)] bg-transparent opacity-40 group-hover:opacity-70'
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Card 1 Footer */}
-          <div className="dense-card-footer">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg-dim)] shrink-0">
-              <Sliders size={12} color="var(--accent)" />
-              <span>Opcje wyjścia:</span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Schowek toggle */}
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    translation: {
-                      ...settings.translation,
-                      results_to_clipboard: !settings.translation.results_to_clipboard,
-                    },
-                  })
-                }
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all cursor-pointer ${
-                  settings.translation.results_to_clipboard
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] shadow-2xs ring-1 ring-[var(--accent)]/30'
-                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
-                }`}
-                title={t('tooltips.autoCopyTranslation')}
-              >
-                <Clipboard size={11} className={settings.translation.results_to_clipboard ? 'text-[var(--accent)]' : 'opacity-60'} />
-                <span>Schowek</span>
-              </button>
-
-              {/* Game HUD toggle */}
-              <div
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-medium transition-all ${
-                  settings.translation.game_mode
-                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] shadow-2xs ring-1 ring-[var(--accent)]/30'
-                    : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
-                }`}
-                title={t('tooltips.floatingHudOcrView')}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextState = !settings.translation.game_mode;
-                    if (!nextState) {
-                      api.hideGameHud().catch(() => {});
-                    }
-                    onUpdateSettings({
-                      ...settings,
-                      translation: {
-                        ...settings.translation,
-                        game_mode: nextState,
-                      },
-                    });
-                  }}
-                  className="flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Gamepad2 size={11} className={settings.translation.game_mode ? 'text-[var(--accent)]' : 'opacity-60'} />
-                  <span>Game HUD</span>
-                </button>
-
-                {settings.translation.game_mode && (
-                  <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[9px] ml-0.5">
-                    <button
-                      type="button"
-                      title={t('tooltips.inPlaceOcrRequires')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUpdateSettings({
-                          ...settings,
-                          translation: {
-                            ...settings.translation,
-                            game_hud_mode: 'inplace',
-                          },
-                        });
-                      }}
-                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
-                        (settings.translation.game_hud_mode || 'inplace') === 'inplace'
-                          ? 'bg-[var(--accent)] text-white shadow-2xs'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      <Gamepad2 size={9} />
-                      <span>Wklej</span>
-                    </button>
-                    <button
-                      type="button"
-                      title={t('tooltips.floatingHudBubble')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUpdateSettings({
-                          ...settings,
-                          translation: {
-                            ...settings.translation,
-                            game_hud_mode: 'floating',
-                          },
-                        });
-                      }}
-                      className={`px-1.5 py-0.2 rounded font-medium transition flex items-center gap-1 ${
-                        settings.translation.game_hud_mode === 'floating'
-                          ? 'bg-[var(--accent)] text-white shadow-2xs'
-                          : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      <MessageSquare size={9} />
-                      <span>Dymek</span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Warning / indicator if In-Place mode selected but active OCR engine does not support it */}
-                {settings.translation.game_mode && (settings.translation.game_hud_mode || 'inplace') === 'inplace' && !isCurrentInPlaceSupported && (
-                  <span
-                    className="inline-flex items-center gap-0.5 text-[8.5px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded cursor-help font-mono"
-                    title={t('tooltips.ocrNoCoordsWarning')}
-                  >
-                    <AlertTriangle size={8.5} className="text-amber-400 shrink-0" />
-                    <span>Dymek (brak koord.)</span>
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <OcrSourceCard
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          inputMode={inputMode}
+          onSelectInputMode={setInputMode}
+          hookStatus={hookStatus}
+          isRecording={isRecording}
+          recordingSeconds={recordingSeconds}
+          isCurrentInPlaceSupported={isCurrentInPlaceSupported}
+        />
 
         {/* Card 2: Dynamic Middle Card depending on inputMode */}
         {inputMode === 'voice' ? (
@@ -2159,370 +1942,50 @@ export const OcrView = ({
         )}
 
         {/* Card 3: Translation Provider & Language Selection */}
-        <div className="dense-card flex flex-col h-full min-w-0">
-          <div className="dense-card-header">
-            <div className="dense-card-title">
-              <Sparkles size={15} color="var(--accent)" />
-              <h3>Dostawca & Języki</h3>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Filter Button: Only Configured / All */}
-              <button
-                type="button"
-                onClick={toggleHideUnreadyTranslation}
-                className={`px-1.5 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1 transition-all cursor-pointer ${
-                  hideUnreadyTranslation
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35 shadow-xs'
-                    : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
-                }`}
-                title={
-                  hideUnreadyTranslation
-                    ? `Ukryto ${hiddenTranslationCount} nieskonfigurowanych silników tłumaczeń. Kliknij, aby pokazać wszystkie.`
-                    : 'Ukryj silniki tłumaczeń wymagające konfiguracji (brak klucza API)'
-                }
-              >
-                {hideUnreadyTranslation ? <EyeOff size={11} /> : <Eye size={11} />}
-                <span>{hideUnreadyTranslation ? 'Gotowe' : 'Wszystkie'}</span>
-                {hideUnreadyTranslation && hiddenTranslationCount > 0 && (
-                  <span className="px-1 py-0 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-bold">
-                    -{hiddenTranslationCount}
-                  </span>
-                )}
-              </button>
-
-              {/* Segmented Mode Switch: Single vs Multi-Engine */}
-              <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setIsMultiEngine(false)}
-                  className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
-                    !isMultiEngine
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title="Tryb pojedynczego tłumacza"
-                >
-                  <span>Single</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsMultiEngine(true)}
-                  className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
-                    isMultiEngine
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title="Tryb Multi-Engine (równoległe tłumaczenie wieloma silnikami)"
-                >
-                  <span>Multi</span>
-                  {isMultiEngine && (
-                    <span className="px-1 py-0 rounded-full bg-white/20 text-[9px]">
-                      {selectedMultiProviders.length}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-              <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
-                <div className="flex flex-col gap-2 min-w-0">
-                  <div className="flex flex-col min-w-0">
-                    <SearchableSelect
-                      id="ocr-translation-provider"
-                      value={settings.translation.active_provider}
-                      onChange={(val) =>
-                        onUpdateSettings({
-                          ...settings,
-                          translation: {
-                            ...settings.translation,
-                            active_provider: val,
-                          },
-                        })
-                      }
-                      isMulti={isMultiEngine}
-                      selectedValues={selectedMultiProviders}
-                      onMultiChange={(vals) => setSelectedMultiProviders(vals)}
-                      groups={translationGroups}
-                      placeholder={isMultiEngine ? 'Wybierz silniki do równoległego tłumaczenia...' : 'Wybierz silnik tłumaczenia...'}
-                      searchPlaceholder="Szukaj tłumacza (Google, DeepL, Grok, LLM)..."
-                      variant="card-tile"
-                    />
-
-                    {/* Multi-Engine Selected Quick Pills */}
-                    {isMultiEngine && selectedMultiProviders.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                        <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">Aktywne:</span>
-                        {selectedMultiProviders.map((pid) => {
-                          const allOpts = translationGroups.flatMap((g) => g.options);
-                          const opt = allOpts.find((o) => o.value === pid);
-                          const name = opt?.label || pid.replace(/^dynamic:/, '');
-                          return (
-                            <span
-                              key={pid}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[10.5px] font-medium text-[var(--fg-heading)]"
-                            >
-                              <EngineIcon id={opt?.iconId || pid} size={11} />
-                              <span className="truncate max-w-[120px]">{name}</span>
-                              {selectedMultiProviders.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedMultiProviders((prev) => prev.filter((p) => p !== pid));
-                                  }}
-                                  className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ml-0.5 text-xs leading-none font-bold"
-                                  title="Usuń z puli tłumaczeń"
-                                >
-                                  ×
-                                </button>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Language Pair Selectors */}
-                  <div className="flex flex-col gap-1 w-full min-w-0">
-                    <div className="h-[16px] min-h-[16px] flex items-center justify-between gap-1.5 text-xs min-w-0 leading-none">
-                      <label htmlFor="ocr-source-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none">
-                        Z języka (Źródłowy):
-                      </label>
-                      <span className="w-8 shrink-0" aria-hidden="true" />
-                      <label htmlFor="ocr-target-lang" className="flex-1 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none">
-                        Na język (Docelowy):
-                      </label>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 w-full min-w-0">
-                      <div className="flex-1 min-w-0">
-                        <LanguageSelect
-                          id="ocr-source-lang"
-                          includeAuto={true}
-                          value={settings.translation.source_language}
-                          onChange={(code) =>
-                            onUpdateSettings({
-                              ...settings,
-                              translation: {
-                                ...settings.translation,
-                                source_language: code,
-                              },
-                            })
-                          }
-                          className="w-full"
-                          selectClassName="!h-[36px]"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={swapLanguages}
-                        className="w-9 h-[36px] rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--accent)]/15 hover:border-[var(--accent)] text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
-                        title={t('tooltips.swapLanguages')}
-                      >
-                        <ArrowRightLeft size={13} />
-                      </button>
-
-                      <div className="flex-1 min-w-0">
-                        <LanguageSelect
-                          id="ocr-target-lang"
-                          includeAuto={false}
-                          value={settings.translation.target_language}
-                          onChange={(code) =>
-                            onUpdateSettings({
-                              ...settings,
-                              translation: {
-                                ...settings.translation,
-                                target_language: code,
-                              },
-                            })
-                          }
-                          className="w-full"
-                          selectClassName="!h-[36px]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Quick Language Presets */}
-                  <div className="flex items-center gap-1 flex-wrap min-w-0 pt-0.5">
-                    <span className="text-[10px] text-[var(--fg-dim)] font-medium shrink-0 flex items-center gap-1">
-                      <Sparkles size={10} className="text-[var(--accent)]" />
-                      Presety:
-                    </span>
-                    {languagePresets.map((preset) => {
-                      const isActive =
-                        settings.translation.source_language === preset.from &&
-                        settings.translation.target_language === preset.to;
-
-                      return (
-                        <button
-                          key={preset.id || `${preset.from}-${preset.to}-${preset.label}`}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSettings({
-                              ...settings,
-                              translation: {
-                                ...settings.translation,
-                                source_language: preset.from,
-                                target_language: preset.to,
-                              },
-                            })
-                          }
-                          title={`${preset.from.toUpperCase()} → ${preset.to.toUpperCase()}`}
-                          className={`px-2 py-0.5 rounded text-[10.5px] font-medium border transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs'
-                              : 'bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] hover:border-[var(--border-strong)] hover:bg-[var(--bg)]/80'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={() => setShowPresetModal(true)}
-                      className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-dashed border-[var(--border)] hover:border-[var(--accent)] bg-[var(--bg)] hover:bg-[var(--accent)]/10 text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-all cursor-pointer"
-                      title={t('tooltips.managePresets')}
-                    >
-                      <Plus size={10} />
-                      <span>Dodaj</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 3 Footer */}
-              <div className="dense-card-footer">
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg-dim)] shrink-0">
-                  <Zap size={12} color="var(--accent)" />
-                  <span>Szybki skrót:</span>
-                  <div className="flex items-center gap-0.5 font-mono text-[10px] text-[var(--fg)]">
-                    {formatShortcutForDisplay(settings.ui?.global_hotkey || 'Control+Alt+Q').map((key, idx, arr) => (
-                      <Fragment key={idx}>
-                        <kbd className="px-1 py-0.2 bg-[var(--bg)] rounded border border-[var(--border)] font-semibold shadow-2xs">
-                          {key}
-                        </kbd>
-                        {idx < arr.length - 1 && <span className="opacity-60">+</span>}
-                      </Fragment>
-                    ))}
-                  </div>
-                </div>
-
-                {inputMode === 'voice' ? (
-                  <button
-                    type="button"
-                    onClick={toggleVoiceRecording}
-                    disabled={isLoading}
-                    className={`h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
-                      isRecording
-                        ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
-                        : 'btn-primary hover:brightness-110 active:scale-95'
-                    }`}
-                    title={t('tooltips.voiceDictation')}
-                  >
-                    {isRecording ? (
-                      <>
-                        <MicOff size={11} />
-                        <span>Zatrzymaj ({recordingSeconds}s{audioVolume > 0 ? `, ${audioVolume}%` : ''})</span>
-                      </>
-                    ) : (
-                      <>
-                        <Mic size={11} />
-                        <span>Dyktuj głosowo</span>
-                      </>
-                    )}
-                  </button>
-                ) : inputMode === 'game_hook' ? (
-                  hookStatus.is_attached ? (
-                    <button
-                      type="button"
-                      onClick={handleDetachProcess}
-                      className="h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 bg-red-600/85 hover:bg-red-600 text-white shadow-sm transition-all cursor-pointer"
-                      title={t('tooltips.detachGameHook')}
-                    >
-                      <Unlink size={11} />
-                      <span>Odłącz ({hookStatus.process_name || `PID ${hookStatus.pid}`})</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowHookModal(true);
-                        refreshHookableProcesses();
-                      }}
-                      className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer"
-                      title={t('tooltips.selectGameProcess')}
-                    >
-                      <Gamepad2 size={12} />
-                      <span>Podłącz do gry...</span>
-                    </button>
-                  )
-                ) : inputMode === 'clipboard' ? (
-                  <button
-                    type="button"
-                    onClick={handleTranslateClipboardNow}
-                    disabled={isLoading}
-                    className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-50"
-                    title="Pobierz tekst ze schowka i przetłumacz"
-                  >
-                    {isLoading ? (
-                      <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <Clipboard size={12} />
-                    )}
-                    <span>Przetłumacz schowek</span>
-                  </button>
-                ) : inputMode === 'text' ? (
-                  <button
-                    type="button"
-                    onClick={() => handleStart()}
-                    disabled={isLoading || !ocrText.trim()}
-                    className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-50"
-                    title="Przetłumacz wpisany tekst"
-                  >
-                    {isLoading ? (
-                      <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <Play size={11} fill="currentColor" />
-                    )}
-                    <span>Przetłumacz tekst</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleStart}
-                    disabled={isLoading}
-                    className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer"
-                    title={t('tooltips.runOcrTranslate')}
-                  >
-                    {isLoading ? (
-                      <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <Play size={11} fill="currentColor" />
-                    )}
-                    <span>Uruchom rozpoznawanie</span>
-                  </button>
-                )}
-              </div>
-            </div>
+        <OcrProviderCard
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          inputMode={inputMode}
+          isLoading={isLoading}
+          ocrText={ocrText}
+          isRecording={isRecording}
+          recordingSeconds={recordingSeconds}
+          audioVolume={audioVolume}
+          hookStatus={hookStatus}
+          hideUnreadyTranslation={hideUnreadyTranslation}
+          hiddenTranslationCount={hiddenTranslationCount}
+          onToggleHideUnreadyTranslation={toggleHideUnreadyTranslation}
+          isMultiEngine={isMultiEngine}
+          onSetIsMultiEngine={setIsMultiEngine}
+          selectedMultiProviders={selectedMultiProviders}
+          onSetSelectedMultiProviders={setSelectedMultiProviders}
+          translationGroups={translationGroups}
+          languagePresets={languagePresets}
+          onSwapLanguages={swapLanguages}
+          onOpenPresetsModal={() => setShowPresetModal(true)}
+          onToggleVoiceRecording={toggleVoiceRecording}
+          onDetachProcess={handleDetachProcess}
+          onOpenHookModal={() => {
+            setShowHookModal(true);
+            refreshHookableProcesses();
+          }}
+          onTranslateClipboardNow={handleTranslateClipboardNow}
+          onStart={handleStart}
+        />
       </div>
 
-      {/* Main Dual Text Editors in High-Density Studio Layout */}
+      
+
+        {/* Main Dual Text Editors in High-Density Studio Layout */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 flex-1 min-h-[360px]">
         {/* Left Card: OCR Text */}
         <div className="dense-card flex flex-col h-full">
           <div className="dense-card-header">
             <div className="dense-card-title">
               <Layers size={14} color="var(--accent)" />
-              <h3 className="text-xs font-semibold">Rozpoznany Tekst</h3>
+              <h3 className="text-xs font-semibold">{t('ocr.recognizedTextTitle')}</h3>
               <span className="text-[11px] text-[var(--fg-dim)] font-mono">
-                ({countWords(ocrText)} słów, {ocrText.length} zn.)
+                {t('ocr.wordCharStats', { words: countWords(ocrText), chars: ocrText.length })}
               </span>
             </div>
 
@@ -2530,13 +1993,14 @@ export const OcrView = ({
               {/* Multi-Engine OCR Toggle Button */}
               <button
                 type="button"
+                data-testid="ocr-panel-mode-toggle"
                 onClick={() => handleToggleMultiOcr(!isMultiOcr)}
                 className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs ${isMultiOcr ? 'active' : ''}`}
                 style={isMultiOcr ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
                 title={t('tooltips.toggleMultiEngine')}
               >
                 <Layers size={12} />
-                <span>{isMultiOcr ? 'Multi-Engine' : 'Single'}</span>
+                <span>{isMultiOcr ? t('ocr.modeMultiEngine') : t('ocr.modeSingle')}</span>
               </button>
 
               <div className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
@@ -2612,7 +2076,7 @@ export const OcrView = ({
                 {(copied) =>
                   copied ? (
                     <span className="copied-badge">
-                      <Check size={10} /> Skopiowano
+                      <Check size={10} /> {t('common.copied')}
                     </span>
                   ) : (
                     <Copy size={12} />
@@ -2627,9 +2091,9 @@ export const OcrView = ({
                   try {
                     const cleaned = await api.cleanText(ocrText, settings.ocr.text_clean);
                     setOcrText(cleaned);
-                    setStatusMessage('Oczyszczono tekst regułami RegEx i filtrami OCR');
+                    setStatusMessage(t('ocr.statusTextCleaned'));
                   } catch (err) {
-                    console.error('Błąd czyszczenia tekstu:', err);
+                    console.error('Failed to clean text:', err);
                   }
                 }}
                 disabled={!ocrText}
@@ -2656,9 +2120,13 @@ export const OcrView = ({
 
           {/* Multi-Engine OCR Selector Bar */}
           {isMultiOcr && (
-            <div className="px-3 py-1.5 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1 text-[11px]">
+            <div
+              data-testid="ocr-multi-selector-bar"
+              className="px-3 py-1.5 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1 text-[11px]"
+            >
               <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
-                <Layers size={11} color="var(--accent)" /> Silniki OCR ({selectedMultiOcrEngines.length}/6):
+                <Layers size={11} color="var(--accent)" />{' '}
+                {t('ocr.multiOcrBarLabel', { count: selectedMultiOcrEngines.length })}
               </span>
               {availableOcrEngines.map((p) => {
                 const isSelected = selectedMultiOcrEngines.includes(p.id);
@@ -2693,10 +2161,10 @@ export const OcrView = ({
                   <div className="editor-empty-state">
                     <Layers size={32} opacity={0.3} color="var(--accent)" />
                     <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                      {t('ocr.multiOcrTitle', 'Porównywanie silników OCR (Multi-OCR)')}
+                      {t('ocr.multiOcrTitle')}
                     </span>
                     <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
-                      Wybierz silniki z paska powyżej i wykonaj zrzut ekranu (lub kliknij <strong>URUCHOM</strong>), aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
+                      {t('ocr.multiOcrEmptyDesc')}
                     </span>
                   </div>
                 }
@@ -2706,23 +2174,27 @@ export const OcrView = ({
                 onSpeak={(txt) => speakText(txt, settings.translation.source_language, settings.tts)}
                 onSetAsMain={async (item) => {
                   setOcrText(item.text);
-                  setStatusMessage(`Ustawiono ${item.title} jako główny tekst OCR`);
+                  setStatusMessage(t('ocr.statusSetMainOcr', { title: item.title }));
                   if (settings.translation.active_provider !== 'Disabled') {
                     await runTranslation(item.text);
                   }
                 }}
                 copyIdPrefix="multi-ocr"
-                emptyPlaceholder="(pusty wynik OCR)"
-                defaultErrorMessage="Wystąpił błąd podczas rozpoznawania tekstu."
+                emptyPlaceholder={t('ocr.multiOcrEmptyPlaceholder')}
+                defaultErrorMessage={t('ocr.multiOcrDefaultError')}
               />
             ) : (
               <>
                 {!ocrText && (
                   <div className="editor-empty-state">
                     <Crop size={32} opacity={0.3} color="var(--accent)" />
-                    <span className="font-semibold text-xs text-[var(--fg-heading)]">Pole rozpoznanego tekstu jest puste</span>
+                    <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                      {t('ocr.emptyOcrTitle')}
+                    </span>
                     <span className="text-[11.5px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
-                      Kliknij przycisk <strong className="text-[var(--accent)]">URUCHOM</strong>, naciśnij <kbd>{settings.ui?.global_hotkey || 'Ctrl+Alt+Q'}</kbd> lub zacznij pisać tutaj ręcznie.
+                      {t('ocr.emptyOcrHint', {
+                        hotkey: settings.ui?.global_hotkey || 'Ctrl+Alt+Q',
+                      })}
                     </span>
                   </div>
                 )}
@@ -2738,7 +2210,7 @@ export const OcrView = ({
           </div>
 
           <div className="dense-card-footer">
-            {statusMessage && (statusMessage.startsWith('Błąd') || statusMessage.includes('Błąd:')) ? (
+            {statusMessage && isOcrStatusError(statusMessage) ? (
               <button
                 type="button"
                 onClick={() => {
@@ -2746,13 +2218,13 @@ export const OcrView = ({
                   onOpenLogViewer?.();
                 }}
                 className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-950/40 border border-red-500/40 text-red-300 text-[11px] hover:bg-red-900/50 transition-colors max-w-[280px] text-left"
-                title="Kliknij, aby otworzyć dziennik zdarzeń i skopiować treść błędu"
+                title={t('ocr.openLogsErrorTooltip')}
               >
                 <AlertCircle size={12} className="text-red-400 shrink-0" />
                 <span className="truncate flex-1 font-medium">{statusMessage}</span>
                 <span className="text-[10px] font-semibold text-red-200 shrink-0 flex items-center gap-0.5 underline">
                   <ScrollText size={11} />
-                  <span>Logi</span>
+                  <span>{t('ocr.logsBadge')}</span>
                 </span>
               </button>
             ) : (
@@ -2761,11 +2233,22 @@ export const OcrView = ({
                 title={statusMessage || undefined}
               >
                 {isMultiOcr ? (
-                  <>Silniki OCR: <strong className="text-[var(--fg-heading)]">{selectedMultiOcrEngines.length}</strong></>
+                  <>
+                    {t('ocr.footerOcrEnginesLabel')}{' '}
+                    <strong className="text-[var(--fg-heading)]">
+                      {selectedMultiOcrEngines.length}
+                    </strong>
+                  </>
                 ) : (
-                  <>Silnik OCR: <strong className="text-[var(--fg-heading)]">{getOcrDisplayName(activeSingleOcrEngine)}</strong></>
+                  <>
+                    {t('ocr.footerOcrEngineLabel')}{' '}
+                    <strong className="text-[var(--fg-heading)]">
+                      {getOcrDisplayName(activeSingleOcrEngine)}
+                    </strong>
+                  </>
                 )}
                 {perfMetrics?.ocrMs ? ` (${perfMetrics.ocrMs}ms)` : ''}
+                {pendingCount > 0 ? ` · ${t('ocr.queuePendingBadge', { count: pendingCount })}` : ''}
               </span>
             )}
             <div className="flex items-center gap-1.5">
@@ -2778,7 +2261,7 @@ export const OcrView = ({
                   style={{ padding: '3px 8px', fontSize: '11px' }}
                   title={t('tooltips.repeatOcrLastImage')}
                 >
-                  Ponów OCR
+                  {t('ocr.rerunOcrBtn')}
                 </button>
               )}
               <button
@@ -2788,7 +2271,7 @@ export const OcrView = ({
                 className="btn-secondary"
                 style={{ padding: '3px 10px', fontSize: '11px' }}
               >
-                Przetłumacz ten tekst
+                {t('ocr.translateThisTextBtn')}
               </button>
             </div>
           </div>
@@ -2799,9 +2282,12 @@ export const OcrView = ({
           <div className="dense-card-header">
             <div className="dense-card-title">
               <Sparkles size={14} color="var(--accent)" />
-              <h3 className="text-xs font-semibold">Przetłumaczony Tekst</h3>
+              <h3 className="text-xs font-semibold">{t('ocr.translatedTextTitle')}</h3>
               <span className="text-[11px] text-[var(--fg-dim)] font-mono">
-                ({countWords(translatedText)} słów, {translatedText.length} zn.)
+                {t('ocr.wordCharStats', {
+                  words: countWords(translatedText),
+                  chars: translatedText.length,
+                })}
               </span>
             </div>
 
@@ -2815,7 +2301,7 @@ export const OcrView = ({
                 title={t('tooltips.toggleMultiEngine')}
               >
                 <Layers size={12} />
-                <span>{isMultiEngine ? 'Multi-Engine' : 'Single'}</span>
+                <span>{isMultiEngine ? t('ocr.modeMultiEngine') : t('ocr.modeSingle')}</span>
               </button>
 
               <div className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
@@ -2870,7 +2356,7 @@ export const OcrView = ({
                 {(copied) =>
                   copied ? (
                     <span className="copied-badge">
-                      <Check size={10} /> Skopiowano
+                      <Check size={10} /> {t('common.copied')}
                     </span>
                   ) : (
                     <Copy size={12} />
@@ -2897,7 +2383,8 @@ export const OcrView = ({
           {isMultiEngine && (
             <div className="px-3 py-1.5 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1 text-[11px]">
               <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
-                <Layers size={11} color="var(--accent)" /> Silniki ({selectedMultiProviders.length}/6):
+                <Layers size={11} color="var(--accent)" />{' '}
+                {t('ocr.multiTranslatorBarLabel', { count: selectedMultiProviders.length })}
               </span>
               {[
                 { id: 'GoogleFree', label: 'Google Free' },
@@ -2939,10 +2426,10 @@ export const OcrView = ({
                   <div className="editor-empty-state">
                     <Layers size={32} opacity={0.3} color="var(--accent)" />
                     <span className="font-semibold text-xs text-[var(--fg-heading)]">
-                      Tryb porównywania silników (Multi-Engine)
+                      {t('ocr.multiTransTitle')}
                     </span>
                     <span className="text-[11.5px] max-w-sm text-center leading-relaxed text-[var(--fg-dim)]">
-                      Wybierz silniki z paska powyżej i kliknij <strong>Przetłumacz ten tekst</strong>, aby zobaczyć i porównać wyniki obok siebie w czasie rzeczywistym.
+                      {t('ocr.multiTransEmptyDesc')}
                     </span>
                   </div>
                 }
@@ -2952,21 +2439,26 @@ export const OcrView = ({
                 onSpeak={(txt) => speakText(txt, settings.translation.target_language, settings.tts)}
                 onSetAsMain={(item) => {
                   setTranslatedText(item.text);
-                  setStatusMessage(`Ustawiono ${item.title} jako główne tłumaczenie`);
+                  setStatusMessage(t('ocr.statusSetMainTranslation', { title: item.title }));
                 }}
                 copyIdPrefix="multi-trans"
-                defaultErrorMessage="Wystąpił błąd podczas tłumaczenia."
+                defaultErrorMessage={t('ocr.multiTransDefaultError')}
               />
             ) : (
               <>
                 {!translatedText && (
                   <div className="editor-empty-state">
                     <Sparkles size={28} opacity={0.3} color="var(--accent)" />
-                    <span className="font-semibold text-xs text-[var(--fg-heading)]">Tłumaczenie pojawi się tutaj natychmiast</span>
+                    <span className="font-semibold text-xs text-[var(--fg-heading)]">
+                      {t('ocr.emptyTranslationTitle')}
+                    </span>
                     <span className="text-[11px] max-w-xs leading-relaxed text-[var(--fg-dim)]">
-                      Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong>
+                      {t('ocr.footerProviderLabel')}{' '}
+                      <strong className="text-[var(--fg-heading)]">
+                        {settings.translation.active_provider}
+                      </strong>
                       <br />
-                      Kierunek:{' '}
+                      {t('ocr.directionLabel')}{' '}
                       <strong className="text-[var(--accent)] inline-flex items-center gap-1.5 align-middle">
                         <LocaleFlagIcon code={settings.translation.source_language} size={14} variant="circle" />
                         <span>{getLanguageDisplayName(settings.translation.source_language)}</span>
@@ -2991,9 +2483,19 @@ export const OcrView = ({
           <div className="dense-card-footer">
             <span className="text-[11px] text-[var(--fg-dim)]">
               {isMultiEngine ? (
-                <>Aktywne silniki: <strong className="text-[var(--fg-heading)]">{selectedMultiProviders.length}</strong></>
+                <>
+                  {t('ocr.footerActiveEnginesLabel')}{' '}
+                  <strong className="text-[var(--fg-heading)]">
+                    {selectedMultiProviders.length}
+                  </strong>
+                </>
               ) : (
-                <>Dostawca: <strong className="text-[var(--fg-heading)]">{settings.translation.active_provider}</strong></>
+                <>
+                  {t('ocr.footerProviderLabel')}{' '}
+                  <strong className="text-[var(--fg-heading)]">
+                    {settings.translation.active_provider}
+                  </strong>
+                </>
               )}
               {perfMetrics?.transMs ? ` (${perfMetrics.transMs}ms)` : ''}
             </span>
@@ -3028,7 +2530,7 @@ export const OcrView = ({
           setAntiCheatWarningProc(null);
           setShowHookModal(false);
           setInputMode('screen');
-          setStatusMessage(`Bezpieczny wybór: Przełączono na tryb Ekran (OCR) dla gry ${proc.name}`);
+          setStatusMessage(t('ocr.statusSafeSwitchScreenOcr', { name: proc.name }));
         }}
         onProceedAttach={(proc) => {
           setAntiCheatWarningProc(null);

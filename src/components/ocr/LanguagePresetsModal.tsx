@@ -80,6 +80,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
 
           <button
             type="button"
+            data-testid="language-presets-close-btn"
             onClick={onClose}
             className="btn btn-secondary text-xs px-3 py-1 cursor-pointer"
           >
@@ -89,7 +90,10 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
       }
     >
       {/* Section 1: Add Current Language Pair */}
-      <div className="p-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 flex flex-col gap-2.5">
+      <div
+        data-testid="language-presets-modal-body"
+        className="p-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/30 flex flex-col gap-2.5"
+      >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[var(--fg-heading)]">
             Bieżąca para w aplikacji:
