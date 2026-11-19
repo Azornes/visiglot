@@ -1,0 +1,233 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { AppSettings } from '../types/index.ts';
+import {
+  SETTINGS_BACKUP_SCHEMA_VERSION,
+  parseAndMergeSettingsBackup,
+  redactSettingsSecrets,
+  serializeSettingsBackup,
+} from './settingsBackup.ts';
+
+function makeSampleSettings(): AppSettings {
+  return {
+    ocr: {
+      active_engine: 'windows_ocr',
+      google_free: true,
+      windows_local: true,
+      tesseract: false,
+      rapid_ocr: false,
+      baidu: false,
+      capture2text: false,
+      google_api: false,
+      last_ocr_area_mode: 'off',
+      last_ocr_x: 0,
+      last_ocr_y: 0,
+      last_ocr_x2: 0,
+      last_ocr_y2: 0,
+      tesseract_exe_path: '',
+      capture2text_exe_path: '',
+      baidu_app_id: 'app-123',
+      baidu_api_key: 'baidu-secret-key',
+      baidu_secret_key: 'baidu-super-secret',
+      google_vision_creds_path: '',
+      text_clean: {
+        enabled: true,
+        remove_duplicate_chars: true,
+        max_duplicate_chars: 2,
+        trim_symbols_noise: true,
+        remove_empty_lines: true,
+        remove_dialogue_brackets: true,
+        custom_rules: [
+          { id: 'r1', name: 'Strip tags', pattern: '\\[.*?\\]', replacement: '', enabled: true },
+        ],
+      },
+    },
+    translation: {
+      active_provider: 'DeepL',
+      source_language: 'ja',
+      target_language: 'pl',
+      results_to_clipboard: true,
+      window_mode: false,
+      game_mode: false,
+      deepl_api_key: 'deepl-key-xyz:fx',
+      openai_api_key: 'sk-openai-trans',
+      openai_api_url: 'https://api.openai.com/v1',
+      openai_model: 'gpt-4o-mini',
+      grok_chrome_path: '',
+      grok_chromedriver_path: '',
+      edge_gpt_cookies_path: '',
+    },
+    llm: {
+      api_url: 'https://api.openai.com/v1',
+      api_key: 'sk-llm-primary',
+      model: 'gpt-4o-mini',
+      translation_model: 'gpt-4o-mini',
+      vision_model: 'gpt-4o',
+      audio_model: 'whisper-1',
+      tts_model: 'tts-1',
+      chat_model: 'gpt-4o-mini',
+      temperature: 0.25,
+      max_tokens: 2048,
+      system_prompt: 'Keep cultivation terms consistent.',
+      provider_preset: 'openai',
+      providers: {
+        openai: {
+          api_url: 'https://api.openai.com/v1',
+          api_key: 'sk-provider-openai',
+          model: 'gpt-4o-mini',
+          translation_model: 'gpt-4o-mini',
+          vision_model: 'gpt-4o',
+          audio_model: 'whisper-1',
+          tts_model: 'tts-1',
+          chat_model: 'gpt-4o-mini',
+          temperature: 0.25,
+          max_tokens: 2048,
+          system_prompt: 'Keep cultivation terms consistent.',
+        },
+      },
+    },
+    subtitles: {
+      default_chunk_size: 80,
+      auto_save_interval_mins: 3,
+      prompt_profile: 'chinese_cultivation',
+      custom_prompt: 'Translate Xianxia faithfully.',
+      merge_dual_subs: true,
+      secondary_on_top: false,
+      secondary_scale: 0.85,
+      secondary_alpha: 0.75,
+      line_char_limit: 42,
+    },
+    speech: {
+      active_provider: 'GroqWhisper',
+      language: 'pl',
+      groq_api_key: 'gsk_secret_groq',
+      openai_api_key: 'sk-speech-openai',
+      custom_endpoint: '',
+      custom_model: '',
+      auto_translate: true,
+    },
+    tts: {
+      active_provider: 'web_speech',
+      voice: 'default',
+      speed: 1.1,
+      pitch: 1.0,
+      volume: 0.9,
+      openai_api_key: 'sk-tts-openai',
+    },
+    ui: {
+      theme: 'dark',
+      scaling: '100%',
+      global_hotkey: 'Control+Alt+Q',
+      selection_hotkey: 'Control+Alt+T',
+      replace_hotkey: 'Control+Alt+R',
+      dictation_hotkey: 'Control+Alt+D',
+      sound_cues_enabled: true,
+    },
+    global_models_dir: 'D:/AI/Models',
+    disabled_plugins: ['baidu_ocr'],
+    plugin_configs: {
+      custom_ext: {
+        endpoint: 'https://example.com/api',
+        api_key: 'ext-secret-token',
+        access_token: 'tok-999',
+      },
+    },
+  };
+}
+
+test('redactSettingsSecrets clears all API keys and plugin tokens without mutating input', () => {
+  const original = makeSampleSettings();
+  const { sanitized, redactedCount } = redactSettingsSecrets(original);
+
+  assert.equal(sanitized.translation.deepl_api_key, '');
+  assert.equal(sanitized.translation.openai_api_key, '');
+  assert.equal(sanitized.llm.api_key, '');
+  assert.equal(sanitized.llm.providers?.openai?.api_key, '');
+  assert.equal(sanitized.ocr.baidu_api_key, '');
+  assert.equal(sanitized.ocr.baidu_secret_key, '');
+  assert.equal(sanitized.speech.groq_api_key, '');
+  assert.equal(sanitized.speech.openai_api_key, '');
+  assert.equal(sanitized.tts.openai_api_key, '');
+  assert.equal(sanitized.plugin_configs?.custom_ext?.api_key, '');
+  assert.equal(sanitized.plugin_configs?.custom_ext?.access_token, '');
+  assert.equal(sanitized.plugin_configs?.custom_ext?.endpoint, 'https://example.com/api');
+  assert.equal(redactedCount, 11);
+
+  // Original remains intact
+  assert.equal(original.translation.deepl_api_key, 'deepl-key-xyz:fx');
+  assert.equal(original.llm.api_key, 'sk-llm-primary');
+});
+
+test('serializeSettingsBackup redacts secrets by default and preserves non-secret profile fields', () => {
+  const original = makeSampleSettings();
+  const presets = [{ id: 'ja-pl', label: 'Japanese → PL', from: 'ja', to: 'pl' }];
+  const res = serializeSettingsBackup(original, {
+    languagePresets: presets,
+    exportedAt: '2026-11-18T12:00:00.000Z',
+  });
+
+  assert.equal(res.redactedSecrets, true);
+  assert.equal(res.redactedCount, 11);
+  assert.equal(res.backup.app, 'visiglot');
+  assert.equal(res.backup.schemaVersion, SETTINGS_BACKUP_SCHEMA_VERSION);
+  assert.equal(res.backup.settings.subtitles.custom_prompt, 'Translate Xianxia faithfully.');
+  assert.equal(res.backup.settings.ocr.text_clean?.custom_rules.length, 1);
+  assert.deepEqual(res.backup.languagePresets, presets);
+});
+
+test('parseAndMergeSettingsBackup merges profile and preserves local secrets when importing redacted backup', () => {
+  const localCurrent = makeSampleSettings();
+  const incomingSource = makeSampleSettings();
+  incomingSource.subtitles.default_chunk_size = 120;
+  incomingSource.subtitles.custom_prompt = 'Updated prompt from desktop';
+  incomingSource.ui.global_hotkey = 'Control+Shift+O';
+  incomingSource.ocr.text_clean!.custom_rules.push({
+    id: 'r2',
+    name: 'Remove quotes',
+    pattern: '"',
+    replacement: '',
+    enabled: true,
+  });
+
+  const exported = serializeSettingsBackup(incomingSource, {
+    includeSecrets: false,
+    languagePresets: [{ id: 'zh-en', label: 'ZH → EN', from: 'zh', to: 'en' }],
+  });
+
+  const restored = parseAndMergeSettingsBackup(exported.json, localCurrent);
+
+  assert.equal(restored.wasRedacted, true);
+  assert.equal(restored.settings.subtitles.default_chunk_size, 120);
+  assert.equal(restored.settings.subtitles.custom_prompt, 'Updated prompt from desktop');
+  assert.equal(restored.settings.ui.global_hotkey, 'Control+Shift+O');
+  assert.equal(restored.settings.ocr.text_clean?.custom_rules.length, 2);
+  assert.deepEqual(restored.languagePresets, [{ id: 'zh-en', label: 'ZH → EN', from: 'zh', to: 'en' }]);
+
+  // Local secrets are preserved because backup was redacted
+  assert.equal(restored.settings.translation.deepl_api_key, 'deepl-key-xyz:fx');
+  assert.equal(restored.settings.llm.api_key, 'sk-llm-primary');
+  assert.equal(restored.settings.speech.groq_api_key, 'gsk_secret_groq');
+  assert.equal(restored.preservedSecretsCount, 11);
+});
+
+test('parseAndMergeSettingsBackup overwrites secrets when backup includes explicit keys', () => {
+  const localCurrent = makeSampleSettings();
+  const incomingSource = makeSampleSettings();
+  incomingSource.translation.deepl_api_key = 'new-deepl-key';
+  incomingSource.llm.api_key = 'sk-new-llm-key';
+
+  const exported = serializeSettingsBackup(incomingSource, { includeSecrets: true });
+  const restored = parseAndMergeSettingsBackup(exported.json, localCurrent);
+
+  assert.equal(restored.wasRedacted, false);
+  assert.equal(restored.settings.translation.deepl_api_key, 'new-deepl-key');
+  assert.equal(restored.settings.llm.api_key, 'sk-new-llm-key');
+  assert.equal(restored.preservedSecretsCount, 0);
+});
+
+test('parseAndMergeSettingsBackup rejects malformed JSON and unrecognized payloads', () => {
+  const current = makeSampleSettings();
+  assert.throws(() => parseAndMergeSettingsBackup('{bad json', current), /INVALID_JSON/);
+  assert.throws(() => parseAndMergeSettingsBackup('[]', current), /INVALID_BACKUP_FORMAT/);
+  assert.throws(() => parseAndMergeSettingsBackup('{"foo": 123}', current), /UNRECOGNIZED_BACKUP_PAYLOAD/);
+});

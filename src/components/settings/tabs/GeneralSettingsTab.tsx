@@ -1,5 +1,5 @@
-import React from 'react';
-import { FolderOpen } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { CheckCircle2, Download, FolderOpen, ShieldAlert, Upload, XCircle } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import {
   LanguageSettingsSection,
@@ -10,11 +10,18 @@ import {
 import { api } from '../../../api/tauri';
 import type { SupportedLocale } from '../../../shared-ui';
 
+export interface BackupFeedbackState {
+  type: 'success' | 'error';
+  message: string;
+}
+
 export interface GeneralSettingsTabProps {
   selectedLang: SupportedLocale;
   onLanguageChange: (lang: SupportedLocale) => void;
   globalModelsDir: string;
   onGlobalModelsDirChange: (dir: string) => void;
+  onExportProfile?: (includeSecrets: boolean) => BackupFeedbackState;
+  onImportProfileJson?: (rawJson: string) => Promise<BackupFeedbackState>;
 }
 
 export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
@@ -22,8 +29,39 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   onLanguageChange,
   globalModelsDir,
   onGlobalModelsDirChange,
+  onExportProfile,
+  onImportProfileJson,
 }) => {
   const { t } = useTranslation();
+  const [includeSecretsInExport, setIncludeSecretsInExport] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<BackupFeedbackState | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExportClick = () => {
+    if (!onExportProfile) return;
+    const result = onExportProfile(includeSecretsInExport);
+    setBackupFeedback(result);
+  };
+
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportProfileJson) return;
+    setIsImporting(true);
+    try {
+      const rawJson = await file.text();
+      const result = await onImportProfileJson(rawJson);
+      setBackupFeedback(result);
+    } catch (err) {
+      setBackupFeedback({
+        type: 'error',
+        message: t('settings.backupImportErrorGeneric', { error: String(err) }),
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -151,6 +189,90 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           }
         />
       </SettingSection>
+
+      {onExportProfile && onImportProfileJson && (
+        <SettingSection title={t('settings.backupSectionTitle')}>
+          <SettingRow
+            label={t('settings.backupIncludeSecretsLabel')}
+            description={t('settings.backupIncludeSecretsDesc')}
+            control={
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  data-testid="settings-backup-include-secrets"
+                  className="switch-input"
+                  checked={includeSecretsInExport}
+                  onChange={(e) => setIncludeSecretsInExport(e.target.checked)}
+                />
+                <span className="switch-track" />
+              </label>
+            }
+          />
+
+          <SettingRow
+            label={t('settings.backupTransferLabel')}
+            description={t('settings.backupTransferDesc')}
+            control={
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  data-testid="settings-export-profile-btn"
+                  onClick={handleExportClick}
+                  className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download size={13} />
+                  <span>{t('settings.backupExportBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="settings-import-profile-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isImporting}
+                  className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload size={13} />
+                  <span>
+                    {isImporting ? t('settings.backupImportingBtn') : t('settings.backupImportBtn')}
+                  </span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  data-testid="settings-import-profile-input"
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={handleImportFileChange}
+                />
+              </div>
+            }
+          />
+
+          {includeSecretsInExport && (
+            <div className="px-4 py-2.5 border-t border-[var(--border)]/35 bg-amber-500/10 text-amber-300 text-[11px] flex items-center gap-2">
+              <ShieldAlert size={14} className="shrink-0" />
+              <span>{t('settings.backupSecretsWarning')}</span>
+            </div>
+          )}
+
+          {backupFeedback && (
+            <div
+              data-testid="settings-backup-feedback"
+              className={`px-4 py-3 border-t border-[var(--border)]/35 text-xs flex items-center gap-2 ${
+                backupFeedback.type === 'success'
+                  ? 'bg-emerald-500/10 text-emerald-300'
+                  : 'bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              {backupFeedback.type === 'success' ? (
+                <CheckCircle2 size={14} className="shrink-0" />
+              ) : (
+                <XCircle size={14} className="shrink-0" />
+              )}
+              <span>{backupFeedback.message}</span>
+            </div>
+          )}
+        </SettingSection>
+      )}
     </div>
   );
 };

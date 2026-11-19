@@ -94,22 +94,22 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
       <div>
         <div className="flex items-center gap-2 mb-1">
           <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-            Modele LLM &amp; Sztuczna Inteligencja
+            {t('settings.llmTabTitle')}
           </h2>
           <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
             Multimodal AI
           </span>
         </div>
         <p className="text-xs text-[var(--fg-dim)]">
-          Centralna konfiguracja modeli językowych i multimodalnych. Jeden spójny ekosystem AI dla tłumaczeń, odczytu tekstu z obrazów (Vision OCR), rozpoznawania mowy (STT), syntezy mowy (TTS) oraz asystenta czatu.
+          {t('settings.llmTabDesc')}
         </p>
       </div>
 
-      {/* Sekcja: Dostawca i Połączenie */}
-      <SettingSection title="Dostawca i Połączenie z modelem">
+      {/* Section: Provider & Connection */}
+      <SettingSection title={t('settings.llmProviderSection')}>
         <SettingRow
-          label="Dostawca i preset silnika LLM"
-          description="Błyskawiczne skonfigurowanie adresu bazowego, parametrów połączenia i zalecanych modeli"
+          label={t('settings.llmProviderPresetLabel')}
+          description={t('settings.llmProviderPresetDesc')}
           control={
             <div className="flex items-center gap-2">
               <SearchableSelect
@@ -119,8 +119,8 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   onSwitchLlmProvider(val);
                 }}
                 groups={llmPresetSelectGroups}
-                placeholder="Wybierz dostawcę LLM..."
-                searchPlaceholder="Szukaj dostawcy (OpenAI, Ollama, Groq, DeepSeek, LM Studio)..."
+                placeholder={t('settings.llmSelectPlaceholder')}
+                searchPlaceholder={t('settings.llmSearchPlaceholder')}
                 className="w-72 sm:w-80"
               />
               <button
@@ -129,11 +129,11 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   const current = formData.llm?.provider_preset || 'openai';
                   onResetLlmProvider(current);
                 }}
-                title="Przywróć domyślne parametry fabryczne dla wybranego dostawcy"
+                title={t('settings.llmResetDefaultsTooltip')}
                 className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)] flex items-center gap-1.5"
               >
                 <RotateCcw size={12} />
-                <span>Domyślne</span>
+                <span>{t('settings.llmResetDefaultsBtn')}</span>
               </button>
             </div>
           }
@@ -146,64 +146,52 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
 
           const presetMap: Record<string, ActiveEngineStatusSummary> = {
             ollama: {
-              sectionTitle: 'Ollama — Lokalny serwer LLM (:11434)',
-              sectionDescription:
-                'Zapewnia w 100% lokalną, prywatną sztuczną inteligencję bez wysyłania danych do chmury.',
-              title: 'Upewnij się, że usługa Ollama jest uruchomiona lokalnie w tle.',
+              sectionTitle: t('settings.llmOllamaTitle'),
+              sectionDescription: t('settings.llmOllamaDesc'),
+              title: t('settings.llmOllamaStatus'),
               tone: 'neutral',
               icon: <Server size={15} />,
               codeHint: 'ollama run llama3.2',
             },
             lm_studio: {
-              sectionTitle: 'LM Studio — Lokalny serwer LLM (:1234)',
-              sectionDescription: 'Lokalny serwer modeli LLM kompatybilny z OpenAI API.',
-              title:
-                'W aplikacji LM Studio załaduj wybrany model, przejdź do zakładki Developer (</>) i uruchom serwer przyciskiem Start Server.',
+              sectionTitle: t('settings.llmLmStudioTitle'),
+              sectionDescription: t('settings.llmLmStudioDesc'),
+              title: t('settings.llmLmStudioStatus'),
               tone: 'neutral',
               icon: <Server size={15} />,
             },
             openai: {
               sectionTitle: 'OpenAI Cloud API',
-              sectionDescription: 'Oficjalna chmura OpenAI (GPT-4o, GPT-4.1, GPT-4o-mini).',
-              title: hasApiKey
-                ? 'Klucz API skonfigurowany — silnik OpenAI gotowy do użycia.'
-                : 'Wymagany klucz API — wklej klucz z platform.openai.com w polu poniżej, aby aktywować.',
+              sectionDescription: t('settings.llmOpenaiDesc'),
+              title: hasApiKey ? t('settings.llmOpenaiReady') : t('settings.llmOpenaiNeedsKey'),
               tone: hasApiKey ? 'ready' : 'warning',
               icon: hasApiKey ? undefined : <KeyRound size={15} />,
             },
             groq: {
-              sectionTitle: 'Groq Cloud LPU (Ultra-szybka inferencja)',
-              sectionDescription: 'Błyskawiczne odpowiedzi dzięki procesorom LPU Groq.',
-              title: hasApiKey
-                ? 'Klucz API skonfigurowany — silnik Groq gotowy do użycia.'
-                : 'Wymagany klucz API — pobierz darmowy klucz z console.groq.com i wklej w polu poniżej.',
+              sectionTitle: t('settings.llmGroqTitle'),
+              sectionDescription: t('settings.llmGroqDesc'),
+              title: hasApiKey ? t('settings.llmGroqReady') : t('settings.llmGroqNeedsKey'),
               tone: hasApiKey ? 'ready' : 'warning',
               icon: hasApiKey ? undefined : <Sparkles size={15} />,
             },
             deepseek: {
               sectionTitle: 'DeepSeek API (DeepSeek-V3 / DeepSeek-R1)',
-              sectionDescription: 'Ekonomiczne modele rozumujące i tłumaczeniowe DeepSeek.',
-              title: hasApiKey
-                ? 'Klucz API skonfigurowany — silnik DeepSeek gotowy do użycia.'
-                : 'Wymagany klucz API — wygeneruj klucz w panelu platform.deepseek.com i wpisz poniżej.',
+              sectionDescription: t('settings.llmDeepseekDesc'),
+              title: hasApiKey ? t('settings.llmDeepseekReady') : t('settings.llmDeepseekNeedsKey'),
               tone: hasApiKey ? 'ready' : 'warning',
               icon: hasApiKey ? undefined : <KeyRound size={15} />,
             },
             openrouter: {
-              sectionTitle: 'OpenRouter (Agregator setek modeli AI)',
-              sectionDescription:
-                'Dostęp do modeli Claude, Gemini, Llama i Mistral za pomocą jednego klucza z openrouter.ai.',
-              title: hasApiKey
-                ? 'Klucz API skonfigurowany — połączenie OpenRouter gotowe do użycia.'
-                : 'Wymagany klucz API — wklej klucz z serwisu openrouter.ai w polu poniżej.',
+              sectionTitle: t('settings.llmOpenRouterTitle'),
+              sectionDescription: t('settings.llmOpenRouterDesc'),
+              title: hasApiKey ? t('settings.llmOpenRouterReady') : t('settings.llmOpenRouterNeedsKey'),
               tone: hasApiKey ? 'ready' : 'warning',
               icon: hasApiKey ? undefined : <KeyRound size={15} />,
             },
             custom: {
-              sectionTitle: 'Własny endpoint OpenAI-compatible',
-              sectionDescription:
-                'Połączenie z serwerami vLLM, LiteLLM, LocalAI, Jan lub własnym proxy OpenAI.',
-              title: 'Skonfiguruj ręcznie adres bazowy API Base URL oraz nazwy modeli roboczych poniżej.',
+              sectionTitle: t('settings.llmCustomTitle'),
+              sectionDescription: t('settings.llmCustomDesc'),
+              title: t('settings.llmCustomStatus'),
               tone: 'neutral',
               icon: <Server size={15} />,
             },
@@ -219,7 +207,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
 
         <SettingRow
           label="API Base URL"
-          description="Adres bazowy zgodny ze standardem OpenAI (np. localhost:11434/v1 dla Ollama lub api.openai.com/v1)"
+          description={t('settings.llmApiUrlDesc')}
           control={
             <input
               type="text"
@@ -232,22 +220,22 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Klucz API (API Key)"
-          description="Klucz autoryzacyjny (dla lokalnych Ollama / LM Studio można pozostawić puste)"
+          label={t('settings.llmApiKeyLabel')}
+          description={t('settings.llmApiKeyDesc')}
           control={
             <div className="relative w-full max-w-md">
               <input
                 type={showApiKey ? 'text' : 'password'}
                 value={formData.llm?.api_key || ''}
                 onChange={(e) => updateSetting('llm', 'api_key', e.target.value)}
-                placeholder="sk-... lub opcjonalne dla localhost"
+                placeholder={t('settings.llmApiKeyPlaceholder')}
                 className="form-input text-xs w-full font-mono pr-8"
               />
               <button
                 type="button"
                 onClick={onToggleShowApiKey}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] transition-colors p-1 cursor-pointer"
-                title={showApiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
+                title={showApiKey ? t('settings.llmHideKeyTooltip') : t('settings.llmShowKeyTooltip')}
               >
                 {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
@@ -258,7 +246,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         <div className="p-4 bg-[var(--control-bg)]/30 border-t border-[var(--border)]/35 space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <span className="text-xs text-[var(--fg-dim)]">
-              Sprawdź czy serwer odpowiada i pobierz listę dostępnych modeli:
+              {t('settings.llmTestConnectionHint')}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -268,7 +256,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
               >
                 <RefreshCw size={12} className={fetchingModels ? 'animate-spin' : ''} />
-                <span>{fetchingModels ? 'Pobieranie...' : 'Pobierz listę modeli'}</span>
+                <span>{fetchingModels ? t('settings.llmFetchingModels') : t('settings.llmFetchModelsBtn')}</span>
               </button>
               <button
                 type="button"
@@ -277,7 +265,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5"
               >
                 <Activity size={12} className={llmTesting ? 'animate-spin' : ''} />
-                <span>{llmTesting ? 'Testowanie...' : 'Testuj połączenie'}</span>
+                <span>{llmTesting ? t('settings.llmTestingBtn') : t('settings.llmTestConnectionBtn')}</span>
               </button>
             </div>
           </div>
@@ -295,8 +283,8 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   {llmTestResult.success ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
                   <span>
                     {llmTestResult.success
-                      ? `Połączono pomyślnie (${llmTestResult.latency_ms} ms)`
-                      : 'Błąd połączenia z modelem'}
+                      ? t('settings.llmConnectedSuccess', { ms: llmTestResult.latency_ms })
+                      : t('settings.llmConnectionError')}
                   </span>
                 </div>
                 <span className="text-[11px] opacity-80 font-mono">
@@ -305,7 +293,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               </div>
               {llmTestResult.success && llmTestResult.reply && (
                 <p className="text-[11px] opacity-90 font-mono">
-                  Odpowiedź serwera: &quot;{llmTestResult.reply}&quot;
+                  {t('settings.llmServerReply', { reply: llmTestResult.reply })}
                 </p>
               )}
               {!llmTestResult.success && llmTestResult.error && (
@@ -319,8 +307,8 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           {availableModels.length > 0 && (
             <div className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]/50 space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                <span>Pobrano {availableModels.length} modeli z serwera:</span>
-                <span className="opacity-70">(Kliknij model, aby ustawić jako domyślny)</span>
+                <span>{t('settings.llmFetchedModelsCount', { count: availableModels.length })}</span>
+                <span className="opacity-70">{t('settings.llmClickToSelectModelHint')}</span>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap max-h-32 overflow-y-auto pr-1">
                 {availableModels.slice(0, 30).map((m) => (
@@ -339,11 +327,11 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         </div>
       </SettingSection>
 
-      {/* Sekcja: Role modeli (Role-based Model Assignment) */}
-      <SettingSection title="Przypisanie modeli do zadań (Specjalizacje)">
+      {/* Section: Role-based Model Assignment */}
+      <SettingSection title={t('settings.llmRolesSection')}>
         <SettingRow
-          label="Domyślny model bazowy"
-          description="Główny model wykorzystywany jako ogólny fallback"
+          label={t('settings.llmBaseModelLabel')}
+          description={t('settings.llmBaseModelDesc')}
           control={
             <input
               type="text"
@@ -356,81 +344,83 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Model do tłumaczeń tekstu i napisów"
-          description="Wykorzystywany do precyzyjnego przekładu z zachowaniem stylu wypowiedzi i paczkowania napisów"
+          label={t('settings.llmTranslationModelLabel')}
+          description={t('settings.llmTranslationModelDesc')}
           control={
             <input
               type="text"
               value={formData.llm?.translation_model || ''}
               onChange={(e) => updateSetting('llm', 'translation_model', e.target.value)}
-              placeholder="gpt-4o-mini lub llama3.1"
+              placeholder="gpt-4o-mini / llama3.1"
               className="form-input text-xs w-64 font-mono"
             />
           }
         />
 
         <SettingRow
-          label="Model Vision / OCR (Odczyt ze zdjęć)"
-          description="Multimodalny model z analizą obrazu do odczytywania tekstu z gier, wideo i trudnych grafik"
+          label={t('settings.llmVisionModelLabel')}
+          description={t('settings.llmVisionModelDesc')}
           control={
             <input
               type="text"
               value={formData.llm?.vision_model || ''}
               onChange={(e) => updateSetting('llm', 'vision_model', e.target.value)}
-              placeholder="gpt-4o lub llava:latest"
+              placeholder="gpt-4o / llava:latest"
               className="form-input text-xs w-64 font-mono"
             />
           }
         />
 
         <SettingRow
-          label="Model mowy / STT (Transkrypcja audio)"
-          description="Model do zamiany głosu i nagrań mikrofonowych na tekst"
+          label={t('settings.llmAudioModelLabel')}
+          description={t('settings.llmAudioModelDesc')}
           control={
             <input
               type="text"
               value={formData.llm?.audio_model || ''}
               onChange={(e) => updateSetting('llm', 'audio_model', e.target.value)}
-              placeholder="whisper-1 lub whisper-large-v3-turbo"
+              placeholder="whisper-1 / whisper-large-v3-turbo"
               className="form-input text-xs w-64 font-mono"
             />
           }
         />
 
         <SettingRow
-          label="Model syntezy mowy / TTS"
-          description="Model generujący naturalny głos lektora do odczytywania tłumaczeń"
+          label={t('settings.llmTtsModelLabel')}
+          description={t('settings.llmTtsModelDesc')}
           control={
             <input
               type="text"
               value={formData.llm?.tts_model || ''}
               onChange={(e) => updateSetting('llm', 'tts_model', e.target.value)}
-              placeholder="tts-1 lub kokoro"
+              placeholder="tts-1 / kokoro"
               className="form-input text-xs w-64 font-mono"
             />
           }
         />
 
         <SettingRow
-          label="Model asystenta i czatu"
-          description="Dedykowany do okna Czatu AI: pytania o światy anime, kultywację Donghua i niuanse fabularne"
+          label={t('settings.llmChatModelLabel')}
+          description={t('settings.llmChatModelDesc')}
           control={
             <input
               type="text"
               value={formData.llm?.chat_model || ''}
               onChange={(e) => updateSetting('llm', 'chat_model', e.target.value)}
-              placeholder="gpt-4o lub claude-3-5-sonnet"
+              placeholder="gpt-4o / claude-3-5-sonnet"
               className="form-input text-xs w-64 font-mono"
             />
           }
         />
       </SettingSection>
 
-      {/* Sekcja: Parametry generowania */}
-      <SettingSection title="Parametry generowania (Hiperparametry)">
+      {/* Section: Generation Parameters */}
+      <SettingSection title={t('settings.llmHyperparamsSection')}>
         <SettingRow
-          label="Temperatura (Kreatywność / Ścisłość)"
-          description={`Wartość: ${(formData.llm?.temperature ?? 0.3).toFixed(2)} (niższe = wierniejsze tłumaczenia, wyższe = większa kreatywność)`}
+          label={t('settings.llmTemperatureLabel')}
+          description={t('settings.llmTemperatureDesc', {
+            value: (formData.llm?.temperature ?? 0.3).toFixed(2),
+          })}
           control={
             <div className="flex items-center gap-3 w-64">
               <input
@@ -450,8 +440,8 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Maksymalna liczba tokenów (Max Tokens)"
-          description="Limit długości pojedynczej odpowiedzi zwracanej przez model"
+          label={t('settings.llmMaxTokensLabel')}
+          description={t('settings.llmMaxTokensDesc')}
           control={
             <input
               type="number"
@@ -466,28 +456,28 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Nadrzędny prompt systemowy"
-          description="Opcjonalna instrukcja bazowa dodawana do każdego zapytania do modelu"
+          label={t('settings.llmSystemPromptLabel')}
+          description={t('settings.llmSystemPromptDesc')}
           control={
             <textarea
               rows={2}
               value={formData.llm?.system_prompt || ''}
               onChange={(e) => updateSetting('llm', 'system_prompt', e.target.value)}
-              placeholder="np. Zachowaj oryginalne nazewnictwo stopni kultywacji..."
+              placeholder={t('settings.llmSystemPromptPlaceholder')}
               className="form-input text-xs w-full max-w-md font-mono resize-y"
             />
           }
         />
       </SettingSection>
 
-      {/* Sekcja: Grok Web */}
-      <SettingSection title={t('settings.grokWebTitle')}>
+      {/* Section: Grok Web */}
+      <SettingSection title={t('tooltips.grokWebTitle')}>
         <div className="p-4 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
             <div className="flex items-center gap-2">
               <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
                 <Sparkles size={14} className="text-[var(--accent)]" />
-                <span>{t('settings.grokWebTitle')}</span>
+                <span>{t('tooltips.grokWebTitle')}</span>
               </div>
               {grokWebStatus && (
                 <span
@@ -510,10 +500,10 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   />
                   <span>
                     {grokWebStatus.is_running && grokWebStatus.is_logged_in
-                      ? t('settings.grokStatusConnected')
+                      ? t('tooltips.grokStatusConnected')
                       : grokWebStatus.is_running
-                        ? t('settings.grokStatusLoginRequired')
-                        : t('settings.grokStatusDisconnected')}
+                        ? t('tooltips.grokStatusLoginRequired')
+                        : t('tooltips.grokStatusDisconnected')}
                   </span>
                 </span>
               )}
@@ -525,7 +515,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 disabled={grokWebLoading}
                 className="btn-secondary !py-1 !px-2.5 text-xs"
               >
-                {grokWebLoading ? t('settings.grokLaunching') : t('settings.grokLaunchSession')}
+                {grokWebLoading ? t('tooltips.grokLaunching') : t('tooltips.grokLaunchSession')}
               </button>
               <button
                 type="button"
@@ -533,7 +523,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 disabled={grokWebLoading}
                 className="btn-secondary !py-1 !px-2.5 text-xs"
               >
-                {grokWebLoading ? t('settings.grokChecking') : t('settings.grokCheckStatus')}
+                {grokWebLoading ? t('tooltips.grokChecking') : t('tooltips.grokCheckStatus')}
               </button>
               <button
                 type="button"
@@ -541,27 +531,25 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 disabled={grokTestLoading}
                 className="btn-secondary !py-1 !px-2.5 text-xs"
               >
-                {grokTestLoading ? t('settings.grokTesting') : t('settings.grokTestTranslation')}
+                {grokTestLoading ? t('tooltips.grokTesting') : t('tooltips.grokTestTranslation')}
               </button>
             </div>
           </div>
 
-          {/* Informacja o aktywnym profilu */}
           {grokWebStatus?.profile_dir && (
             <div className="text-[11px] text-[var(--fg-dim)] flex items-center gap-1.5 flex-wrap">
-              <span className="font-semibold text-[var(--fg)]">{t('settings.grokActiveProfile')}:</span>
+              <span className="font-semibold text-[var(--fg)]">{t('tooltips.grokActiveProfile')}:</span>
               <code className="font-mono text-[10px] bg-[var(--bg)] px-2 py-0.5 rounded border border-[var(--border)] break-all">
                 {grokWebStatus.profile_dir}
               </code>
             </div>
           )}
 
-          {/* Baner wykrycia profilu z ocrTranslator3 */}
           {autoDetectedGrokProfile && formData.translation.grok_profile_dir !== autoDetectedGrokProfile && (
             <div className="p-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-xs space-y-2">
               <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
                 <FolderOpen size={14} className="text-[var(--accent)] shrink-0" />
-                <span>{t('settings.grokDetectedPythonProfile')}</span>
+                <span>{t('tooltips.grokDetectedPythonProfile')}</span>
               </div>
               <div className="font-mono text-[11px] text-[var(--fg-dim)] break-all bg-[var(--bg)] p-1.5 rounded border border-[var(--border)]">
                 {autoDetectedGrokProfile}
@@ -572,7 +560,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   onClick={onUseDetectedGrokProfile}
                   className="btn-secondary !py-1 !px-2.5 text-xs text-[var(--accent)] font-medium"
                 >
-                  {t('settings.grokUseDetectedProfile')}
+                  {t('tooltips.grokUseDetectedProfile')}
                 </button>
                 <button
                   type="button"
@@ -580,32 +568,31 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   disabled={grokCopyLoading}
                   className="btn-secondary !py-1 !px-2.5 text-xs"
                 >
-                  {grokCopyLoading ? t('settings.grokCopyingProfile') : t('settings.grokCopyProfile')}
+                  {grokCopyLoading ? t('tooltips.grokCopyingProfile') : t('tooltips.grokCopyProfile')}
                 </button>
               </div>
             </div>
           )}
 
-          {/* Konfiguracja szczegółowa parametrów Grok Web */}
           <div className="space-y-3 pt-2">
             <SettingRow
-              label={t('settings.grokProfileDirLabel')}
-              description={t('settings.grokProfileDirDesc')}
+              label={t('tooltips.grokProfileDirLabel')}
+              description={t('tooltips.grokProfileDirDesc')}
               control={
                 <PathInput
                   value={formData.translation.grok_profile_dir || ''}
                   onChange={(val) => updateSetting('translation', 'grok_profile_dir', val)}
-                  placeholder={t('settings.grokProfileDirPlaceholder')}
+                  placeholder={t('tooltips.grokProfileDirPlaceholder')}
                   mode="directory"
-                  dialogTitle={t('settings.grokProfileDirLabel')}
+                  dialogTitle={t('tooltips.grokProfileDirLabel')}
                   className="w-full max-w-md"
                 />
               }
             />
 
             <SettingRow
-              label={t('settings.grokBrowserLabel')}
-              description={t('settings.grokBrowserDesc')}
+              label={t('tooltips.grokBrowserLabel')}
+              description={t('tooltips.grokBrowserDesc')}
               control={
                 <select
                   value={formData.translation.grok_browser_type || 'auto'}
@@ -622,30 +609,30 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   <option value="chrome">Google Chrome</option>
                   <option value="edge">Microsoft Edge</option>
                   <option value="brave">Brave Browser</option>
-                  <option value="custom">Własna ścieżka</option>
+                  <option value="custom">{t('settings.grokCustomBrowserOption')}</option>
                 </select>
               }
             />
 
             <SettingRow
-              label={t('settings.grokBrowserPathLabel')}
-              description={t('settings.grokBrowserPathDesc')}
+              label={t('tooltips.grokBrowserPathLabel')}
+              description={t('tooltips.grokBrowserPathDesc')}
               control={
                 <PathInput
                   value={formData.translation.grok_chrome_path || ''}
                   onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
                   placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
                   mode="file"
-                  filters={[{ name: 'Przeglądarka', extensions: ['exe'] }]}
-                  dialogTitle={t('settings.grokBrowserPathLabel')}
+                  filters={[{ name: t('settings.grokBrowserFilterName'), extensions: ['exe'] }]}
+                  dialogTitle={t('tooltips.grokBrowserPathLabel')}
                   className="w-full max-w-md"
                 />
               }
             />
 
             <SettingRow
-              label={t('settings.grokPlatformUrlLabel')}
-              description={t('settings.grokPlatformUrlDesc')}
+              label={t('tooltips.grokPlatformUrlLabel')}
+              description={t('tooltips.grokPlatformUrlDesc')}
               control={
                 <div className="flex items-center gap-2 w-full max-w-md">
                   <input
@@ -674,8 +661,8 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
             />
 
             <SettingRow
-              label={t('settings.grokPortLabel')}
-              description={t('settings.grokPortDesc')}
+              label={t('tooltips.grokPortLabel')}
+              description={t('tooltips.grokPortDesc')}
               control={
                 <input
                   type="number"

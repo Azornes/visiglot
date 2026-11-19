@@ -82,17 +82,17 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-          Tłumaczenia tekstu
+          {t('settings.translationTabTitle')}
         </h2>
         <p className="text-xs text-[var(--fg-dim)] mt-1">
-          Zarządzaj dostawcami tłumaczeń maszynowych, silnikiem DeepL oraz automatycznym nasłuchem schowka systemowego.
+          {t('settings.translationTabDesc')}
         </p>
       </div>
 
-      <SettingSection title="Domyślny dostawca tłumaczeń">
+      <SettingSection title={t('settings.translationDefaultProviderSection')}>
         <SettingRow
-          label="Aktywny silnik tłumaczeń"
-          description="Silnik roboczy wybierasz bezpośrednio w widoku OCR & Tłumacz (to pole jest z nim w pełni zsynchronizowane)"
+          label={t('settings.translationActiveEngineLabel')}
+          description={t('settings.translationActiveEngineDesc')}
           control={
             <SearchableSelect
               id="active-translation-provider"
@@ -107,14 +107,14 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                 openaiApiUrl: formData.translation.openai_api_url,
                 hideUnready: true,
               })}
-              placeholder="Wybierz tłumacza..."
+              placeholder={t('settings.translationSelectPlaceholder')}
             />
           }
         />
 
         <SettingRow
-          label="Domyślna para językowa"
-          description="Język źródłowy i docelowy dla nowych zadań"
+          label={t('settings.translationDefaultPairLabel')}
+          description={t('settings.translationDefaultPairDesc')}
           control={
             <div className="flex items-center gap-2">
               <LanguageSelect
@@ -132,17 +132,17 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                 type="button"
                 onClick={onOpenLanguagePresets}
                 className="btn-secondary !py-1 !px-2 text-xs"
-                title="Zarządzaj zapisanymi parami językowymi"
+                title={t('settings.translationPresetsTooltip')}
               >
-                Presety
+                {t('settings.translationPresetsBtn')}
               </button>
             </div>
           }
         />
 
         <SettingRow
-          label="Szybkie presety językowe"
-          description="Błyskawiczne przełączanie najpopularniejszych par językowych"
+          label={t('settings.translationQuickPresetsLabel')}
+          description={t('settings.translationQuickPresetsDesc')}
           control={
             <div className="flex items-center gap-1.5 flex-wrap">
               {languagePresets.slice(0, 5).map((preset) => (
@@ -186,9 +186,8 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
               statusSummary: {
                 sectionTitle: 'Google Translate (Web Scraper)',
-                sectionDescription:
-                  'W 100% bezpłatny i nielimitowany tłumacz online. Działa natychmiast bez podawania kluczy API i bez rejestracji.',
-                title: 'Silnik gotowy od zaraz — nie wymaga kluczy API ani pobierania modeli.',
+                sectionDescription: t('settings.translationGoogleFreeDesc'),
+                title: t('settings.engineReadyNoKeysOrModels'),
                 tone: 'ready',
               },
             });
@@ -200,10 +199,9 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               icon: <Layers size={14} className="text-[var(--accent)] shrink-0" />,
               openCardId: null,
               statusSummary: {
-                sectionTitle: 'Multi-Translators Pool (Równoległy)',
-                sectionDescription:
-                  'Równoległe zapytania do wielu dostawców tłumaczeń z automatycznym fallbackiem w przypadku błędu.',
-                title: 'Aktywna pula wielosilnikowa — silniki podrzędne dziedziczą swoją konfigurację.',
+                sectionTitle: t('settings.translationMultiPoolTitle'),
+                sectionDescription: t('settings.translationMultiPoolDesc'),
+                title: t('settings.translationMultiPoolStatus'),
                 tone: 'neutral',
                 icon: <Layers size={15} />,
               },
@@ -216,10 +214,9 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               icon: <Languages size={14} className="text-[var(--fg-dim)] shrink-0" />,
               openCardId: null,
               statusSummary: {
-                sectionTitle: 'Tłumaczenie wyłączone',
-                sectionDescription:
-                  'Aplikacja działa w trybie samego rozpoznawania tekstu (OCR) bez wysyłania zapytań do tłumaczy.',
-                title: 'Tłumaczenie jest wyłączone — rozpoznany tekst nie jest przekazywany do tłumaczy.',
+                sectionTitle: t('settings.translationDisabledTitle'),
+                sectionDescription: t('settings.translationDisabledDesc'),
+                title: t('settings.translationDisabledStatus'),
                 tone: 'neutral',
               },
             });
@@ -235,14 +232,14 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                 cleanTransId === 'custom_llm_translator' ? (
                   <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
                     <span className="text-[11px] text-[var(--fg-dim)]">
-                      Zarządzaj zaawansowanymi profilami modeli w zakładce AI &amp; LLM.
+                      {t('settings.translationLlmFooterHint')}
                     </span>
                     <button
                       type="button"
                       onClick={onNavigateToLlm}
                       className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1 cursor-pointer"
                     >
-                      <span>Ustawienia LLM</span>
+                      <span>{t('settings.translationLlmSettingsBtn')}</span>
                       <ArrowRight size={11} />
                     </button>
                   </div>
@@ -258,9 +255,8 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
             statusSummary: {
               sectionTitle: dynamicTrans?.name || p,
               sectionDescription:
-                dynamicTrans?.description ||
-                'Moduł tłumaczenia bez dodatkowych parametrów konfiguracyjnych.',
-              title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
+                dynamicTrans?.description || t('settings.translationNoExtraConfigDesc'),
+              title: t('settings.engineReadyNoExtraConfig'),
               tone: 'neutral',
               icon: <Languages size={15} />,
             },
@@ -307,10 +303,10 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         );
       })()}
 
-      <SettingSection title="Nasłuch schowka (Clipboard Watcher)">
+      <SettingSection title={t('settings.translationClipboardSection')}>
         <SettingRow
-          label="Automatyczny nasłuch schowka"
-          description="Przechwytuj i tłumacz kopiowany tekst ze schowka systemowego"
+          label={t('settings.translationClipboardEnableLabel')}
+          description={t('settings.translationClipboardEnableDesc')}
           control={
             <label className="switch">
               <input
@@ -325,8 +321,8 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         />
 
         <SettingRow
-          label="Automatyczne tłumaczenie po skopiowaniu"
-          description="Natychmiast wykonaj tłumaczenie po wykryciu nowego tekstu"
+          label={t('settings.translationClipboardAutoLabel')}
+          description={t('settings.translationClipboardAutoDesc')}
           control={
             <label className="switch">
               <input
@@ -341,18 +337,18 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         />
       </SettingSection>
 
-      <SettingSection title="Dedykowane wtyczki tłumaczeń">
+      <SettingSection title={t('settings.translationDedicatedPluginsSection')}>
         <SettingRow
           label="DeepL Translator"
-          description="Oficjalny silnik tłumaczeń neuronowych DeepL (Free / Pro API)"
+          description={t('settings.translationPluginDeeplDesc')}
           badge={
             formData.translation.deepl_api_key ? (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                Skonfigurowany
+                {t('settings.badgeConfigured')}
               </span>
             ) : (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                Wymaga klucza API
+                {t('settings.badgeRequiresApiKey')}
               </span>
             )
           }
@@ -361,29 +357,29 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               type="button"
               onClick={() => onNavigateToPluginSettings('deepl_translator')}
               className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title="Otwórz pełne ustawienia wtyczki DeepL"
+              title={t('settings.configurePluginTooltip', { name: 'DeepL' })}
             >
               <Settings size={12} />
-              <span>Konfiguruj wtyczkę</span>
+              <span>{t('settings.configurePluginBtn')}</span>
               <ArrowRight size={11} />
             </button>
           }
         />
 
         <SettingRow
-          label="Modele LLM & Sztuczna Inteligencja"
-          description="Tłumaczenia kontekstowe oparte na modelach OpenAI, Groq, Gemini, Ollama, Claude, DeepSeek"
+          label={t('settings.llmTabTitle')}
+          description={t('settings.translationPluginLlmDesc')}
           badge={
             formData.llm?.api_key ||
             formData.translation.openai_api_key ||
             formData.llm?.provider_preset === 'ollama' ||
             formData.llm?.provider_preset === 'lm_studio' ? (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
-                Centrum LLM
+                {t('settings.badgeLlmHub')}
               </span>
             ) : (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                Wymaga konfiguracji
+                {t('settings.badgeRequiresConfig')}
               </span>
             )
           }
@@ -392,10 +388,10 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               type="button"
               onClick={onNavigateToLlm}
               className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)] hover:text-white"
-              title="Przejdź do konfiguracji modeli LLM & AI"
+              title={t('settings.translationConfigureLlmTooltip')}
             >
               <Bot size={12} />
-              <span>Konfiguruj modele LLM</span>
+              <span>{t('settings.translationConfigureLlmBtn')}</span>
               <ArrowRight size={11} />
             </button>
           }
@@ -403,10 +399,10 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
 
         <SettingRow
           label="Grok Web Translator"
-          description="Tłumaczenie oparte o silnik xAI Grok z automatyczną sesją przeglądarki"
+          description={t('settings.translationPluginGrokDesc')}
           badge={
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
-              Wtyczka DLL
+              {t('settings.badgeDllPlugin')}
             </span>
           }
           control={
@@ -414,21 +410,21 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               type="button"
               onClick={() => onNavigateToPluginSettings('grok_translator')}
               className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title="Otwórz pełne ustawienia wtyczki Grok"
+              title={t('settings.configurePluginTooltip', { name: 'Grok' })}
             >
               <Settings size={12} />
-              <span>Konfiguruj wtyczkę</span>
+              <span>{t('settings.configurePluginBtn')}</span>
               <ArrowRight size={11} />
             </button>
           }
         />
 
         <SettingRow
-          label="Dynamiczne wtyczki tłumaczeń"
-          description="Zarządzaj wtyczkami internetowymi i scraperami QuickJS"
+          label={t('settings.translationDynamicPluginsLabel')}
+          description={t('settings.translationDynamicPluginsDesc')}
           badge={
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium border border-[var(--accent)]/30">
-              {dynamicTranslators.length} wtyczek JS
+              {t('settings.translationJsPluginsCount', { count: dynamicTranslators.length })}
             </span>
           }
           control={
@@ -436,10 +432,10 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
               type="button"
               onClick={onNavigateToInstalledPlugins}
               className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title="Przejdź do zakładki Wtyczki"
+              title={t('settings.translationBrowsePluginsTooltip')}
             >
               <Layers size={12} />
-              <span>Przeglądaj wtyczki</span>
+              <span>{t('settings.translationBrowsePluginsBtn')}</span>
               <ArrowRight size={11} />
             </button>
           }
