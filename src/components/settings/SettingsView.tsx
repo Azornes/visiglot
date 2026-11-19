@@ -3,46 +3,32 @@ import {
   Camera,
   Languages,
   Subtitles,
-  Check,
-  RotateCcw,
   Sparkles,
-  ShoppingBag,
-  Loader2,
   Bot,
   KeyRound,
   Mic,
-  RefreshCw,
   Activity,
   Volume2,
   Cpu,
   Keyboard,
-  Plus,
-  Trash2,
-  ScrollText,
-  FolderOpen,
   Sun,
-  Search,
-  Play,
   Square,
   Settings,
-  Copy,
-  ChevronRight,
-  Puzzle,
-  ArrowLeft,
   Globe,
-  ArrowRight,
-  CheckCircle2,
-  XCircle,
-  Download,
-  ChevronDown,
-  X,
   Bell,
   ShieldCheck,
-  Zap,
-  Star,
-  Package,
 } from 'lucide-react';
-import type { AppSettings, GrokWebStatus, NativePluginInfo, RegexRule, TextCleanSettings, LlmSettings, TtsSettings, PluginTestResult, PluginConfigField } from '../../types';
+import type {
+  AppSettings,
+  GrokWebStatus,
+  NativePluginInfo,
+  TextCleanSettings,
+  LlmSettings,
+  TtsSettings,
+  PluginTestResult,
+  PluginConfigField,
+  PluginUpdateInfo,
+} from '../../types';
 import { api } from '../../api/tauri';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../utils/speech';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
@@ -59,15 +45,12 @@ import {
   type EdgeModelStatus,
   isEdgeLanguageSupported,
 } from '../../utils/audioRecorder';
-import { LanguageSelect } from '../common/LanguageSelect';
-import { SearchableSelect } from '../common/SearchableSelect';
 import { EngineIcon } from '../common/EngineIcons';
 import {
   buildSpeechSelectGroups,
   buildOcrSelectGroups,
   buildTtsSelectGroups,
   buildLlmPresetSelectGroups,
-  canonicalizeOcrId,
   cleanPluginName,
   areOcrIdsEquivalent,
   getPluginExecutionMethod,
@@ -77,8 +60,6 @@ import {
   AppearanceSettingsSection,
   DiagnosticsSettingsSection,
   HotkeysSettingsSection,
-  SettingRow,
-  SettingSection,
   SettingsLayout,
   soundEffects,
   LogViewerModal,
@@ -96,24 +77,25 @@ import {
   resolvePluginModelId,
 } from '../../utils/pluginSchemas';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
-import { OcrTestSection } from './EngineTestSections';
-import { MarketplaceView } from './MarketplaceView';
 import {
   getPluginDeveloper,
   getPluginMethods,
   getMethodBadgeClass,
   type UnifiedPluginItem,
 } from './settingsPluginMetadata';
-import { GeneralSettingsTab } from './tabs/GeneralSettingsTab';
+import { GeneralSettingsTab, type BackupFeedbackState } from './tabs/GeneralSettingsTab';
 import { SubtitlesSettingsTab } from './tabs/SubtitlesSettingsTab';
 import { TranslationSettingsTab } from './tabs/TranslationSettingsTab';
 import { LlmSettingsTab } from './tabs/LlmSettingsTab';
-import type { PluginUpdateInfo } from '../../types';
-import { PluginHeaderDropzone } from './PluginDropzoneCard';
+import { OcrSettingsTab } from './tabs/OcrSettingsTab';
+import { SpeechSettingsTab } from './tabs/SpeechSettingsTab';
+import { TtsSettingsTab } from './tabs/TtsSettingsTab';
+import { PluginsSettingsTab } from './tabs/PluginsSettingsTab';
 import { logger } from '../../services/logger';
 import { downloadTextFile } from '../../utils/download';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
-import { loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { loadLanguagePresets, saveLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { serializeSettingsBackup, parseAndMergeSettingsBackup } from '../../utils/settingsBackup';
 import {
   setSettingField,
   switchLlmProvider,
@@ -323,15 +305,6 @@ export const SettingsView = ({
     });
   }, []);
 
-  type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech' | 'tts';
-  const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
-  type PluginFormatFilter = 'all' | 'native' | 'dynamic' | 'builtin';
-  const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginFormatFilter>('all');
-  type PluginMethodFilter = 'all' | 'local' | 'api' | 'scraper' | 'llm';
-  const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginMethodFilter>('all');
-  const [onlyEnabledPlugins, setOnlyEnabledPlugins] = useState(false);
-  const [pluginSearchQuery, setPluginSearchQuery] = useState('');
-  const [copiedPluginId, setCopiedPluginId] = useState(false);
   const [testingPluginId, setTestingPluginId] = useState<string | null>(null);
   const [pluginTestResults, setPluginTestResults] = useState<Record<string, PluginTestResult>>({});
 
@@ -449,34 +422,6 @@ export const SettingsView = ({
 
   const [isPluginLogViewerOpen, setIsPluginLogViewerOpen] = useState(false);
   const [pluginLogsFilter, setPluginLogsFilter] = useState('');
-
-  const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
-  const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
-  const methodMenuRef = useRef<HTMLDivElement>(null);
-  const formatMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (methodMenuRef.current && !methodMenuRef.current.contains(e.target as Node)) {
-        setIsMethodMenuOpen(false);
-      }
-      if (formatMenuRef.current && !formatMenuRef.current.contains(e.target as Node)) {
-        setIsFormatMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsMethodMenuOpen(false);
-        setIsFormatMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
 
   const initialUiRef = useRef(formData.ui);
   useEffect(() => {
@@ -921,10 +866,10 @@ export const SettingsView = ({
       const targetPath = await api.copyGrokProfileFromSource(autoDetectedGrokProfile);
       updateSetting('translation', 'grok_profile_dir', targetPath);
       soundEffects.playSuccessChime();
-      alert(t('settings.grokProfileCopiedSuccess', { path: targetPath }));
+      setGrokTestResult(t('tooltips.grokProfileCopiedSuccess', { path: targetPath }));
     } catch (err: unknown) {
       soundEffects.playErrorTone();
-      alert(`Błąd kopiowania profilu: ${String(err)}`);
+      setGrokTestResult(t('settings.grokProfileCopyError', { error: String(err) }));
     } finally {
       setGrokCopyLoading(false);
     }
@@ -1680,10 +1625,10 @@ export const SettingsView = ({
       if (!enabled) {
         return {
           status: 'disabled',
-          label: t('plugin.statusDisabled') || 'Wyłączona',
+          label: t('plugin.statusDisabled'),
           badgeClass: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/25',
           dotColor: 'bg-zinc-400',
-          hint: 'Wtyczka jest wyłączona w programie',
+          hint: t('plugin.readinessHintDisabled'),
         };
       }
 
@@ -1705,18 +1650,18 @@ export const SettingsView = ({
           if (req.isBinaryTool) {
             return {
               status: 'needs_config',
-              label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+              label: t('plugin.statusNeedsConfig'),
               badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
               dotColor: 'bg-amber-400',
-              hint: `Wymaga pobrania lub wskazania: ${req.title || resolvedModelId}`,
+              hint: t('plugin.readinessHintBinary', { target: req.title || resolvedModelId }),
             };
           }
           return {
             status: 'needs_model',
-            label: t('plugin.statusNeedsModel') || 'Wymaga modelu',
+            label: t('plugin.statusNeedsModel'),
             badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
             dotColor: 'bg-sky-400',
-            hint: `Wymaga modelu: ${req.title || resolvedModelId}`,
+            hint: t('plugin.readinessHintModel', { target: req.title || resolvedModelId }),
           };
         }
       }
@@ -1735,10 +1680,10 @@ export const SettingsView = ({
           if (val === undefined || val === null || (typeof val === 'string' && !val.trim())) {
             return {
               status: 'needs_config',
-              label: t('plugin.statusNeedsConfig') || 'Wymaga konfiguracji',
+              label: t('plugin.statusNeedsConfig'),
               badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
               dotColor: 'bg-amber-400',
-              hint: `Wymaga: ${field.label}`,
+              hint: t('plugin.readinessHintField', { field: field.label }),
             };
           }
         }
@@ -1746,10 +1691,10 @@ export const SettingsView = ({
 
       return {
         status: 'ready',
-        label: t('plugin.statusReady') || 'Gotowa do użycia',
+        label: t('plugin.statusReady'),
         badgeClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
         dotColor: 'bg-emerald-400',
-        hint: 'Wtyczka jest w pełni skonfigurowana i gotowa do pracy',
+        hint: t('plugin.readinessHintReady'),
       };
     },
     [formData, modelStatuses, t]
@@ -2384,115 +2329,6 @@ export const SettingsView = ({
     );
   };
 
-  const pluginCounts = useMemo(() => {
-    const total = allPluginItems.length;
-    const ocr = allPluginItems.filter((p) => p.category === 'ocr').length;
-    const translator = allPluginItems.filter((p) => p.category === 'translator').length;
-    const speech = allPluginItems.filter((p) => p.category === 'speech').length;
-    const tts = allPluginItems.filter((p) => p.category === 'tts').length;
-    return { total, ocr, translator, speech, tts };
-  }, [allPluginItems]);
-
-  const categoryFilteredItems = useMemo(() => {
-    return allPluginItems.filter((item) => {
-      if (pluginCategoryFilter === 'ocr' && item.category !== 'ocr') return false;
-      if (pluginCategoryFilter === 'translator' && item.category !== 'translator') return false;
-      if (pluginCategoryFilter === 'speech' && item.category !== 'speech') return false;
-      if (pluginCategoryFilter === 'tts' && item.category !== 'tts') return false;
-      return true;
-    });
-  }, [allPluginItems, pluginCategoryFilter]);
-
-  const methodCounts = useMemo(() => {
-    const total = categoryFilteredItems.length;
-    const local = categoryFilteredItems.filter((p) => p.isLocal).length;
-    const api = categoryFilteredItems.filter((p) => p.isCloudApi).length;
-    const scraper = categoryFilteredItems.filter((p) => p.isScraper).length;
-    const llm = categoryFilteredItems.filter((p) => p.isAi).length;
-    return { total, local, api, scraper, llm };
-  }, [categoryFilteredItems]);
-
-  const formatCounts = useMemo(() => {
-    const total = categoryFilteredItems.length;
-    const native = categoryFilteredItems.filter((p) => p.type === 'native').length;
-    const dynamic = categoryFilteredItems.filter((p) => p.type === 'dynamic').length;
-    const builtin = categoryFilteredItems.filter((p) => p.type === 'builtin').length;
-    return { total, native, dynamic, builtin };
-  }, [categoryFilteredItems]);
-
-  const enabledPluginCount = useMemo(() => {
-    return categoryFilteredItems.filter((p) => p.enabled).length;
-  }, [categoryFilteredItems]);
-
-  if (pluginMethodFilter !== 'all' && methodCounts[pluginMethodFilter] === 0) {
-    setPluginMethodFilter('all');
-  }
-
-  if (pluginFormatFilter !== 'all') {
-    const count =
-      pluginFormatFilter === 'native'
-        ? formatCounts.native
-        : pluginFormatFilter === 'dynamic'
-        ? formatCounts.dynamic
-        : formatCounts.builtin;
-    if (count === 0) {
-      setPluginFormatFilter('all');
-    }
-  }
-
-  const filteredPluginItems = useMemo(() => {
-    return categoryFilteredItems.filter((item) => {
-      if (pluginFormatFilter === 'native' && item.type !== 'native') return false;
-      if (pluginFormatFilter === 'dynamic' && item.type !== 'dynamic') return false;
-      if (pluginFormatFilter === 'builtin' && item.type !== 'builtin') return false;
-
-      if (pluginMethodFilter === 'local' && !item.isLocal) return false;
-      if (pluginMethodFilter === 'api' && !item.isCloudApi) return false;
-      if (pluginMethodFilter === 'scraper' && !item.isScraper) return false;
-      if (pluginMethodFilter === 'llm' && !item.isAi) return false;
-
-      if (onlyEnabledPlugins && !item.enabled) return false;
-
-      if (pluginSearchQuery.trim()) {
-        const q = pluginSearchQuery.toLowerCase();
-        const matchesName = item.name.toLowerCase().includes(q);
-        const matchesDesc = item.description.toLowerCase().includes(q);
-        const matchesId = item.id.toLowerCase().includes(q);
-        const matchesOrigin = item.originBadge.toLowerCase().includes(q);
-        const matchesCategory = item.categoryBadge.toLowerCase().includes(q);
-        const matchesBadges = item.badges?.some(
-          (b) => b.text.toLowerCase().includes(q) || (b.title && b.title.toLowerCase().includes(q))
-        );
-        const matchesMethod =
-          item.methodBadge.label.toLowerCase().includes(q) ||
-          item.methodBadge.tooltip.toLowerCase().includes(q) ||
-          item.methodBadge.type.toLowerCase().includes(q);
-        return matchesName || matchesDesc || matchesId || matchesOrigin || matchesCategory || matchesBadges || matchesMethod;
-      }
-      return true;
-    });
-  }, [categoryFilteredItems, pluginFormatFilter, pluginMethodFilter, onlyEnabledPlugins, pluginSearchQuery]);
-
-  const isAnyPluginFilterActive = useMemo(() => {
-    return (
-      pluginCategoryFilter !== 'all' ||
-      pluginMethodFilter !== 'all' ||
-      pluginFormatFilter !== 'all' ||
-      onlyEnabledPlugins ||
-      Boolean(pluginSearchQuery.trim())
-    );
-  }, [pluginCategoryFilter, pluginMethodFilter, pluginFormatFilter, onlyEnabledPlugins, pluginSearchQuery]);
-
-  const handleClearPluginFilters = useCallback(() => {
-    setPluginCategoryFilter('all');
-    setPluginMethodFilter('all');
-    setPluginFormatFilter('all');
-    setOnlyEnabledPlugins(false);
-    setPluginSearchQuery('');
-    setIsMethodMenuOpen(false);
-    setIsFormatMenuOpen(false);
-  }, []);
-
   const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
 
   const handleSave = async () => {
@@ -2551,6 +2387,103 @@ export const SettingsView = ({
       prevSettingsUiRef.current = settings.ui;
     }
   };
+
+  const handleExportProfile = useCallback(
+    (includeSecrets: boolean): BackupFeedbackState => {
+      try {
+        const result = serializeSettingsBackup(formData, {
+          includeSecrets,
+          languagePresets,
+        });
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const suffix = includeSecrets ? 'with-secrets' : 'safe';
+        downloadTextFile(
+          result.json,
+          `visiglot-profile-${dateTag}-${suffix}.json`,
+          'application/json'
+        );
+        soundEffects.playSuccessChime();
+        logger.info(
+          'Settings',
+          `Exported profile backup (redactedSecrets=${result.redactedSecrets}, redactedCount=${result.redactedCount})`
+        );
+        return {
+          type: 'success',
+          message: includeSecrets
+            ? t('settings.backupExportSuccessWithSecrets')
+            : t('settings.backupExportSuccessRedacted', { count: result.redactedCount }),
+        };
+      } catch (err) {
+        soundEffects.playErrorTone();
+        logger.error('Settings', 'Failed to export profile backup', err);
+        return {
+          type: 'error',
+          message: t('settings.backupExportError', { error: String(err) }),
+        };
+      }
+    },
+    [formData, languagePresets, t]
+  );
+
+  const handleImportProfileJson = useCallback(
+    async (rawJson: string): Promise<BackupFeedbackState> => {
+      try {
+        const parsed = parseAndMergeSettingsBackup(rawJson, formData, {
+          preserveExistingSecrets: true,
+        });
+
+        await api.saveSettings(parsed.settings);
+        setFormData(parsed.settings);
+        onUpdateSettings(parsed.settings);
+
+        if (parsed.settings.ui) {
+          applyThemeToDom(parsed.settings.ui);
+          prevSettingsUiRef.current = parsed.settings.ui;
+          const zoomVal = parseFloat(parsed.settings.ui.scaling || '100%');
+          document.documentElement.style.zoom =
+            !isNaN(zoomVal) && zoomVal >= 50 && zoomVal <= 250 ? `${zoomVal / 100}` : '1';
+        }
+
+        if (parsed.languagePresets && parsed.languagePresets.length > 0) {
+          saveLanguagePresets(parsed.languagePresets);
+          setLanguagePresets(parsed.languagePresets);
+        }
+
+        soundEffects.playSuccessChime();
+        logger.info(
+          'Settings',
+          `Imported profile backup (sections=${parsed.importedSections.join(',')}, preservedSecrets=${parsed.preservedSecretsCount})`
+        );
+        return {
+          type: 'success',
+          message: t('settings.backupImportSuccess', {
+            sections: parsed.importedSections.length,
+            presets: parsed.languagePresets?.length ?? 0,
+            secrets: parsed.preservedSecretsCount,
+          }),
+        };
+      } catch (err) {
+        soundEffects.playErrorTone();
+        const code = err instanceof Error ? err.message : String(err);
+        logger.error('Settings', 'Failed to import profile backup', err);
+        if (code === 'INVALID_JSON') {
+          return { type: 'error', message: t('settings.backupImportErrorInvalidJson') };
+        }
+        if (
+          code === 'INVALID_BACKUP_FORMAT' ||
+          code === 'UNRECOGNIZED_BACKUP_PAYLOAD' ||
+          code === 'EMPTY_BACKUP_PAYLOAD'
+        ) {
+          return { type: 'error', message: t('settings.backupImportErrorInvalidFormat') };
+        }
+        return {
+          type: 'error',
+          message: t('settings.backupImportErrorGeneric', { error: code }),
+        };
+      }
+    },
+    [formData, onUpdateSettings, setLanguagePresets, t]
+  );
 
   useEffect(() => {
     return () => {
@@ -2711,7 +2644,7 @@ export const SettingsView = ({
         uiScale={uiScale}
         storageKey="visiglot_settings_sidebar_width"
       >
-          {/* TAB 1: General (Ogólne) */}
+          {/* TAB 1: General */}
           {activeTab === 'general' && (
             <GeneralSettingsTab
               selectedLang={selectedLang}
@@ -2721,6 +2654,8 @@ export const SettingsView = ({
                 setFormData((prev) => ({ ...prev, global_models_dir: val }));
                 onUpdateSettings({ ...formData, global_models_dir: val });
               }}
+              onExportProfile={handleExportProfile}
+              onImportProfileJson={handleImportProfileJson}
             />
           )}
 
@@ -2737,10 +2672,10 @@ export const SettingsView = ({
                   <div className="chatgpt-setting-row">
                     <div>
                       <div className="text-sm font-medium text-[var(--fg-heading)]">
-                        Dźwięki powiadomień (Audio Cues)
+                        {t('settings.audioCuesTitle')}
                       </div>
                       <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                        Odtwarzaj sygnały audio przy zrzutach OCR, zakończeniu zadań i dyktowaniu
+                        {t('settings.audioCuesDesc')}
                       </div>
                     </div>
                     <label className="switch">
@@ -2756,14 +2691,16 @@ export const SettingsView = ({
 
                   {(formData.ui.sound_cues_enabled ?? true) && (
                     <div className="px-4 py-2.5 flex items-center gap-2 flex-wrap border-t border-[var(--border)]/35 bg-[var(--control-bg)]/20">
-                      <span className="text-[11px] text-[var(--fg-dim)] mr-1">Przetestuj dźwięki:</span>
+                      <span className="text-[11px] text-[var(--fg-dim)] mr-1">
+                        {t('settings.audioCuesTestLabel')}
+                      </span>
                       <button
                         type="button"
                         onClick={() => soundEffects.playShutterSound()}
                         className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                       >
                         <Camera size={13} className="shrink-0" />
-                        <span>Migawka OCR</span>
+                        <span>{t('settings.audioCueShutter')}</span>
                       </button>
                       <button
                         type="button"
@@ -2771,7 +2708,7 @@ export const SettingsView = ({
                         className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                       >
                         <Bell size={13} className="shrink-0" />
-                        <span>Chime Sukcesu</span>
+                        <span>{t('settings.audioCueSuccess')}</span>
                       </button>
                       <button
                         type="button"
@@ -2779,7 +2716,7 @@ export const SettingsView = ({
                         className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                       >
                         <Mic size={13} className="shrink-0" />
-                        <span>Start Dyktowania</span>
+                        <span>{t('settings.audioCueDictationStart')}</span>
                       </button>
                       <button
                         type="button"
@@ -2787,7 +2724,7 @@ export const SettingsView = ({
                         className="px-2.5 py-1 text-xs rounded-md bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                       >
                         <Square size={13} className="shrink-0" />
-                        <span>Stop Dyktowania</span>
+                        <span>{t('settings.audioCueDictationStop')}</span>
                       </button>
                     </div>
                   )}
@@ -2799,14 +2736,13 @@ export const SettingsView = ({
           {/* TAB 2: Hotkeys */}
           {activeTab === 'hotkeys' && (
             <HotkeysSettingsSection
-              subtitle="Globalne kombinacje klawiszy Windows działające w dowolnej aplikacji, przeglądarce i grach pełnoekranowych."
-              sectionTitle="Globalne skróty Windows Hook"
+              subtitle={t('settings.hotkeysSubtitle')}
+              sectionTitle={t('settings.hotkeysSectionTitle')}
               bindings={[
                 {
                   id: 'global_hotkey',
-                  label: 'Zaznaczenie obszaru ekranu (OCR)',
-                  description:
-                    'Błyskawiczny zrzut wybranego fragmentu ekranu i natychmiastowe rozpoznanie tekstu',
+                  label: t('settings.hotkeyOcrLabel'),
+                  description: t('settings.hotkeyOcrDesc'),
                   tooltipText: t('tooltips.hotkeyOcr'),
                   value: formData.ui.global_hotkey || 'Control+Alt+Q',
                   defaultValue: 'Control+Alt+Q',
@@ -2814,8 +2750,8 @@ export const SettingsView = ({
                 },
                 {
                   id: 'selection_hotkey',
-                  label: 'Tłumaczenie zaznaczenia (Pop-up Selection)',
-                  description: 'Wyświetla pływające okno HUD z tłumaczeniem zaznaczonego tekstu',
+                  label: t('settings.hotkeySelectionLabel'),
+                  description: t('settings.hotkeySelectionDesc'),
                   tooltipText: t('tooltips.hotkeySelection'),
                   value: formData.ui.selection_hotkey || 'Control+Alt+T',
                   defaultValue: 'Control+Alt+T',
@@ -2823,8 +2759,8 @@ export const SettingsView = ({
                 },
                 {
                   id: 'replace_hotkey',
-                  label: 'Tłumacz i zastąp zaznaczenie (Translate & Replace)',
-                  description: 'Tłumaczy zaznaczony tekst i natychmiast podmienia go w edytorze',
+                  label: t('settings.hotkeyReplaceLabel'),
+                  description: t('settings.hotkeyReplaceDesc'),
                   tooltipText: t('tooltips.hotkeyReplace'),
                   value: formData.ui.replace_hotkey || 'Control+Alt+R',
                   defaultValue: 'Control+Alt+R',
@@ -2832,9 +2768,8 @@ export const SettingsView = ({
                 },
                 {
                   id: 'dictation_hotkey',
-                  label: 'Dyktowanie głosem (Dictate & Paste)',
-                  description:
-                    'Włącza mikrofon i automatycznie wkleja transkrybowaną mowę w pozycji kursora',
+                  label: t('settings.hotkeyDictationLabel'),
+                  description: t('settings.hotkeyDictationDesc'),
                   tooltipText: t('tooltips.hotkeyDictation'),
                   value: formData.ui.dictation_hotkey || 'Control+Alt+D',
                   defaultValue: 'Control+Alt+D',
@@ -2854,553 +2789,20 @@ export const SettingsView = ({
 
           {/* TAB 3: OCR */}
           {activeTab === 'ocr' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Rozpoznawanie tekstu (OCR)
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Konfiguracja silników OCR, lokalnych plików wykonywalnych, usług chmurowych oraz filtrów czyszczenia tekstu.
-                </p>
-              </div>
-
-              <SettingSection title="Domyślny silnik OCR">
-                <SettingRow
-                  label="Domyślny silnik OCR"
-                  description="Silnik roboczy wybierasz bezpośrednio w widoku OCR & Tłumacz (to pole jest z nim w pełni zsynchronizowane)"
-                  control={
-                    <SearchableSelect
-                      id="active-ocr-engine"
-                      value={canonicalizeOcrId(formData.ocr.active_engine || 'windows_ocr')}
-                      onChange={(val) => updateSetting('ocr', 'active_engine', val)}
-                      groups={ocrSelectGroups}
-                      placeholder="Wybierz silnik OCR..."
-                      searchPlaceholder="Szukaj silnika OCR (Windows, PP-OCR, Rapid, Tesseract)..."
-                      className="w-72 sm:w-80"
-                    />
-                  }
-                />
-
-                {/* Contextual OCR status & configuration card */}
-                {(() => {
-                  const activeOcrId = canonicalizeOcrId(formData.ocr.active_engine || 'windows_ocr');
-                  const cleanOcrId = normalizePluginId(activeOcrId.replace(/^plugin:/, ''));
-                  const dynamicOcr = dynamicOcrEngines.find((d) => normalizePluginId(d.id) === cleanOcrId);
-                  const ocrDesc = getPluginDescriptor(cleanOcrId, dynamicOcr?.configSchema);
-                  const hasConfig = ocrDesc.schema.length > 0 || Boolean(ocrDesc.capabilities?.modelRequirement);
-
-                  if (activeOcrId === 'windows_ocr') {
-                    return renderActiveEngineCard({
-                      cleanId: 'windows_ocr',
-                      icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
-                      statusSummary: {
-                        sectionTitle: 'Windows Media OCR (WinRT)',
-                        sectionDescription:
-                          'Wbudowany w system Windows 10/11. Działa w 100% lokalnie i offline z zerowym opóźnieniem (0 ms), bez konfiguracji i instalacji plików.',
-                        title: 'Silnik gotowy od zaraz — nie wymaga pobierania modeli ani kluczy API.',
-                        tone: 'ready',
-                      },
-                    });
-                  }
-
-                  if (activeOcrId === 'google_free') {
-                    return renderActiveEngineCard({
-                      cleanId: 'google_free',
-                      icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
-                      openCardId: 'google_vision_free',
-                      statusSummary: {
-                        sectionTitle: 'Google Vision Free Proxy',
-                        sectionDescription:
-                          'Darmowy odczyt tekstu bez kluczy API. Działa przez zapytania webowe z obsługą inpaintingu i ramek słownych.',
-                        title: 'Silnik gotowy od zaraz — nie wymaga kluczy API ani dodatkowych plików.',
-                        tone: 'ready',
-                      },
-                    });
-                  }
-
-                  if (hasConfig) {
-                    return renderActiveEngineCard({
-                      cleanId: cleanOcrId,
-                      titleName: dynamicOcr?.name,
-                      icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
-                      dynamicSchema: dynamicOcr?.configSchema,
-                    });
-                  }
-
-                  return renderActiveEngineCard({
-                    cleanId: cleanOcrId,
-                    titleName: dynamicOcr?.name || activeOcrId,
-                    icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
-                    openCardId: activeOcrId,
-                    statusSummary: {
-                      sectionTitle: dynamicOcr?.name || activeOcrId,
-                      sectionDescription:
-                        dynamicOcr?.description ||
-                        'Moduł rozpoznawania tekstu bez dodatkowych parametrów konfiguracyjnych.',
-                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
-                      tone: 'neutral',
-                      icon: <Puzzle size={15} />,
-                    },
-                  });
-                })()}
-              </SettingSection>
-
-              {(() => {
-                const ocrActiveEngineId = normalizePluginId(formData.ocr.active_engine || 'windows_ocr');
-                const ocrActiveDesc = getPluginDescriptor(ocrActiveEngineId);
-                const ocrActiveReq = ocrActiveDesc.capabilities?.modelRequirement;
-                const ocrActiveModelId = ocrActiveReq
-                  ? resolvePluginModelId(ocrActiveEngineId, ocrActiveDesc, formData)
-                  : '';
-                const ocrActiveStatusKey = ocrActiveReq ? `${ocrActiveReq.engine}:${ocrActiveModelId}` : '';
-                const ocrActiveModelStatus = ocrActiveReq ? modelStatuses[ocrActiveStatusKey] : undefined;
-                const isOcrModelMissing = Boolean(
-                  ocrActiveReq &&
-                    ocrActiveModelStatus &&
-                    (!ocrActiveModelStatus.installed || (ocrActiveReq.isBinaryTool && !ocrActiveModelStatus.has_binary))
-                );
-                const isOcrModelDownloading = Boolean(ocrActiveReq && modelDownloading[ocrActiveStatusKey]);
-
-                return (
-                  <OcrTestSection
-                    activeEngine={formData.ocr.active_engine || 'windows_ocr'}
-                    sourceLanguage={formData.translation.source_language || 'auto'}
-                    isMultiEngine={Boolean(formData.ocr.is_multi_engine)}
-                    dynamicOcrEngines={dynamicOcrEngines}
-                    isModelMissing={isOcrModelMissing}
-                    missingReason={
-                      ocrActiveReq?.isBinaryTool
-                        ? t('settings.ocrBinaryMissingNotice', {
-                            engine: ocrActiveDesc.title || ocrActiveEngineId,
-                          })
-                        : t('settings.ocrModelMissingNotice', {
-                            engine: ocrActiveDesc.title || ocrActiveEngineId,
-                          })
-                    }
-                    onDownloadModel={
-                      ocrActiveReq ? () => handleDownloadModel(ocrActiveReq.engine, ocrActiveModelId) : undefined
-                    }
-                    isDownloadingModel={isOcrModelDownloading}
-                  />
-                );
-              })()}
-
-              <SettingSection title="Filtry tekstu & Czyszczenie śmieci">
-                {(() => {
-                  const cleanConf: TextCleanSettings = formData.ocr.text_clean || {
-                    enabled: true,
-                    remove_duplicate_chars: false,
-                    max_duplicate_chars: 2,
-                    trim_symbols_noise: true,
-                    remove_empty_lines: true,
-                    remove_dialogue_brackets: false,
-                    custom_rules: [],
-                  };
-
-                  const updateClean = (next: TextCleanSettings) => {
-                    updateSetting('ocr', 'text_clean', next);
-                  };
-
-                  return (
-                    <>
-                      <SettingRow
-                        label="Główny przełącznik filtrów OCR"
-                        description="Włącz lub wyłącz automatyczne czyszczenie rozpoznanego tekstu"
-                        tooltipText={t('tooltips.textCleanMaster')}
-                        control={
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={cleanConf.enabled}
-                              onChange={(e) => updateClean({ ...cleanConf, enabled: e.target.checked })}
-                            />
-                            <span className="switch-track" />
-                          </label>
-                        }
-                      />
-
-                      <SettingRow
-                        label="Usuwanie powtórzonych znaków (stuttering)"
-                        description="Czyści efekt jąkania z dialogów w grach i anime (np. Bohhaterrr -> Bohater)"
-                        tooltipText={t('tooltips.cleanDuplicateChars')}
-                        control={
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={cleanConf.remove_duplicate_chars}
-                              onChange={(e) => updateClean({ ...cleanConf, remove_duplicate_chars: e.target.checked })}
-                            />
-                            <span className="switch-track" />
-                          </label>
-                        }
-                      />
-
-                      <SettingRow
-                        label="Usuwanie szumu i luźnych symboli OCR"
-                        description="Usuwa artefakty i pojedyncze znaki śmieciowe (np. |, ~, _)"
-                        tooltipText={t('tooltips.cleanSymbolsNoise')}
-                        control={
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={cleanConf.trim_symbols_noise}
-                              onChange={(e) => updateClean({ ...cleanConf, trim_symbols_noise: e.target.checked })}
-                            />
-                            <span className="switch-track" />
-                          </label>
-                        }
-                      />
-
-                      <SettingRow
-                        label="Usuwanie pustych linii"
-                        description="Kompresuje wielokrotne odstępy i usuwa puste wiersze"
-                        tooltipText={t('tooltips.cleanEmptyLines')}
-                        control={
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={cleanConf.remove_empty_lines}
-                              onChange={(e) => updateClean({ ...cleanConf, remove_empty_lines: e.target.checked })}
-                            />
-                            <span className="switch-track" />
-                          </label>
-                        }
-                      />
-
-                      <SettingRow
-                        label="Usuwanie nawiasów dialogowych z gier"
-                        description="Usuwa nawiasy typu 【...】 oraz 「...」"
-                        tooltipText={t('tooltips.cleanDialogueBrackets')}
-                        control={
-                          <label className="switch">
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={cleanConf.remove_dialogue_brackets}
-                              onChange={(e) => updateClean({ ...cleanConf, remove_dialogue_brackets: e.target.checked })}
-                            />
-                            <span className="switch-track" />
-                          </label>
-                        }
-                      />
-
-                      {/* RegEx Rules Table */}
-                      <div className="p-4 border-t border-[var(--border)]/35 space-y-3 bg-[var(--control-bg)]/10">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[var(--fg-heading)]">
-                            Własne reguły RegEx (Zamiana / Usuwanie):
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const newRule: RegexRule = {
-                                id: `rule_${Date.now()}`,
-                                name: 'Nowa reguła',
-                                pattern: '',
-                                replacement: '',
-                                enabled: true,
-                              };
-                              updateClean({
-                                ...cleanConf,
-                                custom_rules: [...(cleanConf.custom_rules || []), newRule],
-                              });
-                            }}
-                            className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                          >
-                            <Plus size={12} /> Dodaj regułę
-                          </button>
-                        </div>
-
-                        {(!cleanConf.custom_rules || cleanConf.custom_rules.length === 0) ? (
-                          <div className="text-xs text-[var(--fg-dim)] py-2 opacity-75">
-                            Brak własnych reguł RegEx.
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            {cleanConf.custom_rules.map((rule, idx) => (
-                              <div
-                                key={rule.id}
-                                className="flex items-center gap-2 p-2 rounded bg-[var(--control-bg)]/40 border border-[var(--border)] text-xs"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={rule.enabled}
-                                  onChange={(e) => {
-                                    const next = [...cleanConf.custom_rules];
-                                    next[idx].enabled = e.target.checked;
-                                    updateClean({ ...cleanConf, custom_rules: next });
-                                  }}
-                                />
-                                <input
-                                  type="text"
-                                  value={rule.name}
-                                  onChange={(e) => {
-                                    const next = [...cleanConf.custom_rules];
-                                    next[idx].name = e.target.value;
-                                    updateClean({ ...cleanConf, custom_rules: next });
-                                  }}
-                                  placeholder="Nazwa"
-                                  className="w-1/4 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-[var(--fg)]"
-                                />
-                                <input
-                                  type="text"
-                                  value={rule.pattern}
-                                  onChange={(e) => {
-                                    const next = [...cleanConf.custom_rules];
-                                    next[idx].pattern = e.target.value;
-                                    updateClean({ ...cleanConf, custom_rules: next });
-                                  }}
-                                  placeholder="Wzorzec RegEx"
-                                  className="flex-1 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded font-mono text-[var(--fg)]"
-                                />
-                                <input
-                                  type="text"
-                                  value={rule.replacement}
-                                  onChange={(e) => {
-                                    const next = [...cleanConf.custom_rules];
-                                    next[idx].replacement = e.target.value;
-                                    updateClean({ ...cleanConf, custom_rules: next });
-                                  }}
-                                  placeholder="Zamień na"
-                                  className="w-1/4 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded font-mono text-[var(--fg)]"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const next = cleanConf.custom_rules.filter((_, i) => i !== idx);
-                                    updateClean({ ...cleanConf, custom_rules: next });
-                                  }}
-                                  className="p-1 text-[var(--fg-dim)] hover:text-red-400"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Live Playground */}
-                        <div className="pt-2">
-                          <label className="text-[11px] text-[var(--fg-dim)] block mb-1">
-                            Podgląd działania filtrów na żywo:
-                          </label>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                            <textarea
-                              rows={2}
-                              value={testFilterInput}
-                              onChange={(e) => setTestFilterInput(e.target.value)}
-                              className="w-full p-2 rounded bg-[var(--bg)] border border-[var(--border)] font-mono text-xs text-[var(--fg)] resize-none"
-                              placeholder="Wpisz tekst do przetestowania..."
-                            />
-                            <div className="w-full p-2 rounded bg-[var(--bg)] border border-[var(--border)] font-mono text-xs text-emerald-400 min-h-[50px] whitespace-pre-wrap select-text">
-                              {testFilterOutput || 'Wynik czyszczenia...'}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  );
-                })()}
-              </SettingSection>
-
-              <SettingSection title="Dedykowane wtyczki OCR">
-                {!formData.disabled_plugins?.includes('tesseract_ocr') && (
-                  <SettingRow
-                    label="Tesseract OCR"
-                    description="Lokalna instalacja silnika open-source Tesseract OCR dla ponad 100 języków"
-                    badge={
-                      (modelStatuses['tesseract_ocr:tesseract']?.installed ?? false) ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                          Skonfigurowany
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                          Wymaga ścieżki
-                        </span>
-                      )
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('tesseract_ocr')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki Tesseract OCR"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-
-                {!formData.disabled_plugins?.includes('capture2text_ocr') && (
-                  <SettingRow
-                    label="Capture2Text CLI"
-                    description="Lokalny silnik konsolowy Capture2Text dla gier i komiksów"
-                    badge={
-                      (modelStatuses['capture2text_ocr:capture2text']?.installed ?? false) ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                          Skonfigurowany
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                          Wymaga ścieżki
-                        </span>
-                      )
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('capture2text_ocr')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki Capture2Text"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-
-                {!formData.disabled_plugins?.includes('pp_ocrv6') && (
-                  <SettingRow
-                    label="PP-OCRv6 (PaddlePaddle ONNX)"
-                    description="Wysokowydajny silnik lokalny 100% Rust / ONNX dla gier i komiksów"
-                    badge={
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        {(formData.ocr.pp_ocrv6_tier === 'base' ? 'MEDIUM' : formData.ocr.pp_ocrv6_tier?.toUpperCase()) || 'SMALL'}
-                      </span>
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('pp_ocrv6')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki PP-OCRv6"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-
-                {!formData.disabled_plugins?.includes('pp_doclayout') && (
-                  <SettingRow
-                    label="PP-DocLayout-S (Układ i Dymki)"
-                    description="Segmentacja dymków manga/anime, układu kolumnowego i paneli graficznych"
-                    badge={
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
-                        DocLayout ONNX
-                      </span>
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('pp_doclayout')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki PP-DocLayout"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-
-                {!formData.disabled_plugins?.includes('mirage_ocr') && (
-                  <SettingRow
-                    label="Mirage OCR (Cactus Compute VLM)"
-                    description="Multimodalny model wizyjny Cactus VLM dla złożonych zrzutów ekranu"
-                    badge={
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        VLM Model
-                      </span>
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('mirage_ocr')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki Mirage OCR"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-
-                {!formData.disabled_plugins?.includes('baidu_ocr') && (
-                  <SettingRow
-                    label="Baidu AIP OCR"
-                    description="Chmurowy silnik rozpoznawania znaków azjatyckich (CJD / Baidu AI Cloud)"
-                    badge={
-                      formData.ocr.baidu_api_key ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                          Skonfigurowany
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                          Wymaga klucza API
-                        </span>
-                      )
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('baidu_ocr')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki Baidu OCR"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-
-                {!formData.disabled_plugins?.includes('google_vision_ocr') && (
-                  <SettingRow
-                    label="Google Cloud Vision OCR"
-                    description="Oficjalny silnik Google Vision API dla ponad 100 języków"
-                    badge={
-                      formData.ocr.google_vision_creds_path ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                          Skonfigurowany
-                        </span>
-                      ) : (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                          Wymaga poświadczeń
-                        </span>
-                      )
-                    }
-                    control={
-                      <button
-                        type="button"
-                        onClick={() => navigateToPluginSettings('google_vision_ocr')}
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                        title="Otwórz pełne ustawienia wtyczki Google Cloud Vision"
-                      >
-                        <Settings size={12} />
-                        <span>Konfiguruj wtyczkę</span>
-                        <ArrowRight size={11} />
-                      </button>
-                    }
-                  />
-                )}
-              </SettingSection>
-            </div>
+            <OcrSettingsTab
+              formData={formData}
+              ocrSelectGroups={ocrSelectGroups}
+              dynamicOcrEngines={dynamicOcrEngines}
+              modelStatuses={modelStatuses}
+              modelDownloading={modelDownloading}
+              testFilterInput={testFilterInput}
+              testFilterOutput={testFilterOutput}
+              onTestFilterInputChange={setTestFilterInput}
+              updateSetting={updateSetting}
+              renderActiveEngineCard={renderActiveEngineCard}
+              onNavigateToPluginSettings={navigateToPluginSettings}
+              onDownloadModel={handleDownloadModel}
+            />
           )}
 
           {/* TAB 4: Translation */}
@@ -3464,835 +2866,57 @@ export const SettingsView = ({
 
           {/* TAB 5: Speech */}
           {activeTab === 'speech' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Rozpoznawanie mowy (Speech-to-Text)
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Transkrypcja mowy na żywo z mikrofonu, modele Whisper oraz synteza audio.
-                </p>
-              </div>
-
-              <SettingSection title="Główny silnik mowy">
-                <SettingRow
-                  label="Aktywny silnik STT"
-                  description="Wybierz dostawcę transkrypcji mowy"
-                  tooltipText={t('tooltips.speechTranscriptionConfig')}
-                  control={
-                    <SearchableSelect
-                      id="active-speech-provider"
-                      value={formData.speech.active_provider}
-                      onChange={(val) => updateSetting('speech', 'active_provider', val)}
-                      groups={speechSelectGroups}
-                      placeholder="Wybierz silnik STT..."
-                      searchPlaceholder="Szukaj silnika mowy (Groq, Whisper, Chrome, Edge)..."
-                      className="w-72 sm:w-80"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Mikrofon wejściowy"
-                  description="Urządzenie audio do przechwytywania głosu"
-                  control={
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={formData.speech.microphone_device_id || 'default'}
-                        onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
-                        className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                      >
-                        <option value="default">Domyślne urządzenie systemowe</option>
-                        {audioDevices.map((dev) => (
-                          <option key={dev.deviceId} value={dev.deviceId}>
-                            {dev.label}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setIsLoadingDevices(true);
-                          const devs = await getAudioInputDevices();
-                          setAudioDevices(devs);
-                          setIsLoadingDevices(false);
-                        }}
-                        className="btn-secondary !p-1.5"
-                        title="Odśwież listę mikrofonów"
-                      >
-                        <RefreshCw size={13} className={isLoadingDevices ? 'animate-spin' : ''} />
-                      </button>
-                    </div>
-                  }
-                />
-
-                <SettingRow
-                  label="Język mowy"
-                  description="Język, w którym wypowiadane są słowa"
-                  control={
-                    <LanguageSelect
-                      value={formData.speech.language || 'auto'}
-                      onChange={(lang) => updateSetting('speech', 'language', lang)}
-                      includeAuto={true}
-                      className="w-36"
-                    />
-                  }
-                />
-
-                {/* Contextual Speech-to-Text Status & Configuration Panel */}
-                {(() => {
-                  const p = formData.speech.active_provider;
-                  const cleanSpeechId = normalizePluginId((p || 'chrome_speech').replace(/^plugin:/, ''));
-                  const isBuiltin =
-                    cleanSpeechId === 'ChromeSpeech' ||
-                    cleanSpeechId === 'WebSpeech' ||
-                    cleanSpeechId === 'chrome_speech' ||
-                    !p;
-                  const isEdge = p === 'Edge';
-
-                  if (isBuiltin) {
-                    return renderActiveEngineCard({
-                      cleanId: 'chrome_speech',
-                      icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
-                      statusSummary: {
-                        sectionTitle: 'Rozpoznawanie mowy Chromium / WebView2',
-                        sectionDescription:
-                          'Wbudowany silnik STT gotowy do pracy od zaraz. Działa bezpłatnie, bez limitów i bez podawania kluczy API.',
-                        title: 'Silnik gotowy od zaraz — nie wymaga pobierania modeli ani kluczy API.',
-                        tone: 'ready',
-                      },
-                    });
-                  }
-
-                  if (isEdge) {
-                    return renderActiveEngineCard({
-                      cleanId: 'Edge',
-                      icon: <Cpu size={14} className="text-[var(--accent)] shrink-0" />,
-                      openCardId: null,
-                      statusSummary: {
-                        sectionTitle: `Modele Edge On-Device (${formData.speech.language || 'en-US'})`,
-                        sectionDescription:
-                          'Lokalne rozpoznawanie mowy wbudowane w silnik Microsoft Edge WebView2. Sprawdź dostępność lub pobierz pakiet językowy.',
-                        title:
-                          edgeModelStatus === 'available'
-                            ? 'Model językowy Edge jest zainstalowany — gotowy do użycia.'
-                            : edgeModelStatus === 'downloadable'
-                            ? 'Wymagane pobranie pakietu językowego Edge On-Device:'
-                            : 'Sprawdź dostępność lokalnego pakietu mowy Edge dla wybranego języka:',
-                        tone:
-                          edgeModelStatus === 'available'
-                            ? 'ready'
-                            : edgeModelStatus === 'downloadable'
-                            ? 'warning'
-                            : 'neutral',
-                        icon: edgeModelStatus === 'available' || edgeModelStatus === 'downloadable' ? undefined : <Cpu size={15} />,
-                        actions: (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleCheckEdgeModel()}
-                              disabled={isCheckingEdgeModel}
-                              className="btn-secondary !py-2 !px-3.5 text-xs"
-                            >
-                              {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź model'}
-                            </button>
-                            {edgeModelStatus === 'downloadable' && (
-                              <button
-                                type="button"
-                                onClick={() => handleInstallEdgeModel()}
-                                disabled={isInstallingEdgeModel}
-                                className="px-4 py-2 rounded-md text-xs font-medium bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                <Download size={14} />
-                                <span>{isInstallingEdgeModel ? 'Instalacja...' : 'Pobierz model'}</span>
-                              </button>
-                            )}
-                          </>
-                        ),
-                      },
-                    });
-                  }
-
-                  const speechDesc = getPluginDescriptor(cleanSpeechId);
-                  const hasConfig = speechDesc.schema.length > 0 || Boolean(speechDesc.capabilities?.modelRequirement);
-
-                  if (hasConfig) {
-                    const needsKeyOrUrl =
-                      (cleanSpeechId === 'openai_whisper' && !(formData.speech.openai_api_key || formData.llm?.api_key)) ||
-                      (cleanSpeechId === 'groq_whisper' && !formData.speech.groq_api_key) ||
-                      (cleanSpeechId === 'custom_whisper' && !formData.speech.custom_endpoint);
-
-                    return renderActiveEngineCard({
-                      cleanId: cleanSpeechId,
-                      icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
-                      statusActions: needsKeyOrUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
-                          className="btn-secondary !py-1.5 !px-3 text-xs"
-                        >
-                          Przełącz na Chrome Speech (Darmowy)
-                        </button>
-                      ) : undefined,
-                    });
-                  }
-
-                  return renderActiveEngineCard({
-                    cleanId: cleanSpeechId,
-                    titleName: p,
-                    icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
-                    openCardId: p,
-                    statusSummary: {
-                      sectionTitle: p,
-                      sectionDescription:
-                        'Natywna wtyczka rozpoznawania mowy bez dodatkowych parametrów konfiguracyjnych.',
-                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
-                      tone: 'neutral',
-                      icon: <Mic size={15} />,
-                    },
-                  });
-                })()}
-              </SettingSection>
-
-              <SettingSection title="Diagnostyka mikrofonu & Test mowy">
-                <SettingRow
-                  label="Test poziomu mikrofonu"
-                  description="Sprawdź czułość i głośność podłączonego mikrofonu"
-                  control={
-                    <div className="flex items-center gap-3">
-                      {isTestingMic && (
-                        <div className="w-28 bg-[var(--bg)] h-3 rounded-full overflow-hidden border border-[var(--border)]">
-                          <div
-                            className="bg-emerald-500 h-full transition-all duration-75"
-                            style={{ width: `${Math.min(100, micVolume)}%` }}
-                          />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleToggleMicTest}
-                        className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
-                          isTestingMic ? 'border-amber-400 text-amber-400' : ''
-                        }`}
-                      >
-                        <Volume2 size={13} />
-                        <span>{isTestingMic ? 'Zatrzymaj test' : 'Testuj poziom'}</span>
-                      </button>
-                    </div>
-                  }
-                />
-
-                <SettingRow
-                  label="Próbna transkrypcja mowy"
-                  description="Nagraj próbkę i sprawdź dokładność transkrypcji"
-                  control={
-                    <button
-                      type="button"
-                      onClick={handleToggleSttTest}
-                      className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
-                        isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
-                      }`}
-                    >
-                      {isTestingStt ? <Square size={13} /> : <Play size={13} />}
-                      <span>{isTestingStt ? `Nagrywanie (${sttTestSeconds}s) - zakończ` : 'Nagraj i przetestuj'}</span>
-                    </button>
-                  }
-                />
-
-                {sttFeedback && (
-                  <div
-                    className={`p-3 rounded-md border text-xs mt-2 ${
-                      sttFeedback.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-red-500/10 border-red-500/30 text-red-300'
-                    }`}
-                  >
-                    <div className="font-semibold mb-0.5">{sttFeedback.title}</div>
-                    <div>{sttFeedback.message}</div>
-                    {sttFeedback.action && (
-                      <button
-                        type="button"
-                        onClick={sttFeedback.action.onClick}
-                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-                      >
-                        {sttFeedback.action.label}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </SettingSection>
-
-              <SettingSection title="Dedykowane wtyczki mowy (STT)">
-                <SettingRow
-                  label="OpenAI Whisper Cloud"
-                  description="Oficjalny model rozpoznawania mowy Whisper od OpenAI (whisper-1)"
-                  badge={
-                    (formData.speech.openai_api_key || formData.llm?.api_key) ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        Skonfigurowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga klucza API
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('openai_whisper')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki OpenAI Whisper"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Groq Whisper Cloud"
-                  description="Superszybka transkrypcja mowy na procesorach LPU Groq (~0.3s)"
-                  badge={
-                    formData.speech.groq_api_key ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        Skonfigurowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/30">
-                        Wymaga klucza API
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('groq_whisper')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki Groq Whisper"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Własny serwer Whisper"
-                  description="Zewnętrzny lub lokalny endpoint zgodny ze standardem OpenAI Audio"
-                  badge={
-                    formData.speech.custom_endpoint ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono text-[10px] max-w-[120px] truncate">
-                        Skonfigurowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga serwera
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('custom_whisper')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki Custom Whisper"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <div className="p-4 border-t border-[var(--border)]/35 space-y-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-[11px] text-[var(--fg-dim)]">
-                        Modele Edge On-Device ({formData.speech.language || 'en-US'}):
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleCheckEdgeModel()}
-                          disabled={isCheckingEdgeModel}
-                          className="btn-secondary !py-0.5 !px-2 text-[11px]"
-                        >
-                          {isCheckingEdgeModel ? 'Sprawdzanie...' : 'Sprawdź model'}
-                        </button>
-                        {edgeModelStatus === 'downloadable' && (
-                          <button
-                            type="button"
-                            onClick={() => handleInstallEdgeModel()}
-                            disabled={isInstallingEdgeModel}
-                            className="btn-primary !py-0.5 !px-2 text-[11px]"
-                          >
-                            {isInstallingEdgeModel ? 'Instalacja...' : 'Pobierz model'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {edgeModelFeedback && (
-                      <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
-                        {edgeModelFeedback}
-                      </div>
-                    )}
-                  </div>
-              </SettingSection>
-            </div>
+            <SpeechSettingsTab
+              formData={formData}
+              speechSelectGroups={speechSelectGroups}
+              audioDevices={audioDevices}
+              isLoadingDevices={isLoadingDevices}
+              onRefreshAudioDevices={async () => {
+                setIsLoadingDevices(true);
+                const devs = await getAudioInputDevices();
+                setAudioDevices(devs);
+                setIsLoadingDevices(false);
+              }}
+              edgeModelStatus={edgeModelStatus}
+              isCheckingEdgeModel={isCheckingEdgeModel}
+              isInstallingEdgeModel={isInstallingEdgeModel}
+              edgeModelFeedback={edgeModelFeedback}
+              onCheckEdgeModel={() => handleCheckEdgeModel()}
+              onInstallEdgeModel={() => handleInstallEdgeModel()}
+              isTestingMic={isTestingMic}
+              micVolume={micVolume}
+              onToggleMicTest={handleToggleMicTest}
+              isTestingStt={isTestingStt}
+              sttTestSeconds={sttTestSeconds}
+              onToggleSttTest={handleToggleSttTest}
+              sttFeedback={sttFeedback}
+              updateSetting={updateSetting}
+              renderActiveEngineCard={renderActiveEngineCard}
+              onNavigateToPluginSettings={navigateToPluginSettings}
+            />
           )}
 
           {/* TAB 6: TTS (Text-to-Speech) */}
           {activeTab === 'tts' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-                  Synteza mowy (Text-to-Speech)
-                </h2>
-                <p className="text-xs text-[var(--fg-dim)] mt-1">
-                  Wybór silnika syntezy głosu, naturalność mowy lektora, parametry modulacji oraz automatyczne odczytywanie tłumaczeń.
-                </p>
-              </div>
-
-              <SettingSection title="Główny silnik mowy">
-                <SettingRow
-                  label="Aktywny silnik TTS"
-                  description="Wybierz silnik odpowiedzialny za odczytywanie tekstu na głos"
-                  control={
-                    <SearchableSelect
-                      id="active-tts-provider"
-                      value={formData.tts.active_provider || 'web_speech'}
-                      onChange={(val) => updateSetting('tts', 'active_provider', val)}
-                      groups={ttsSelectGroups}
-                      placeholder="Wybierz silnik TTS..."
-                      searchPlaceholder="Szukaj silnika mowy (Web Speech, Piper, Pocket, OpenAI)..."
-                      className="w-72 sm:w-80"
-                    />
-                  }
-                />
-
-                {/* System voices row only for built-in Web Speech */}
-                {(formData.tts.active_provider === 'web_speech' || !formData.tts.active_provider) && (
-                  <SettingRow
-                    label="Głos systemowy"
-                    description="Zainstalowane głosy syntezatora Windows / Chromium"
-                    control={
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={formData.tts.voice || 'default'}
-                          onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
-                          className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
-                        >
-                          <option value="default">Domyślny głos systemowy (Automatyczny)</option>
-                          {systemVoices.map((v) => (
-                            <option key={v.voiceURI || v.name} value={v.name}>
-                              {v.name} ({v.lang})
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const v = getWebSpeechVoices();
-                            if (v && v.length > 0) setSystemVoices(v);
-                          }}
-                          className="btn-secondary !p-1.5"
-                          title="Odśwież listę głosów systemowych"
-                        >
-                          <RefreshCw size={13} />
-                        </button>
-                      </div>
-                    }
-                  />
-                )}
-
-                {/* Speed Slider */}
-                <SettingRow
-                  label="Tempo mowy (Szybkość)"
-                  description="Dostosuj prędkość odtwarzania lektora"
-                  control={
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={2.0}
-                        step={0.05}
-                        value={formData.tts.speed ?? 1.0}
-                        onChange={(e) => updateSetting('tts', 'speed', parseFloat(e.target.value))}
-                        className="w-32 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span className="font-mono text-xs w-12 text-right">
-                        {(formData.tts.speed ?? 1.0).toFixed(2)}x
-                      </span>
-                      {formData.tts.speed !== 1.0 && (
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('tts', 'speed', 1.0)}
-                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
-                          title="Zresetuj do domyślnego 1.0x"
-                        >
-                          <RotateCcw size={10} /> 1.0x
-                        </button>
-                      )}
-                    </div>
-                  }
-                />
-
-                {/* Pitch Slider */}
-                <SettingRow
-                  label="Wysokość tonu (Pitch)"
-                  description="Dostosuj barwę i wysokość głosu syntezy"
-                  control={
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={1.5}
-                        step={0.05}
-                        value={formData.tts.pitch ?? 1.0}
-                        onChange={(e) => updateSetting('tts', 'pitch', parseFloat(e.target.value))}
-                        className="w-32 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span className="font-mono text-xs w-12 text-right">
-                        {(formData.tts.pitch ?? 1.0).toFixed(2)}
-                      </span>
-                      {formData.tts.pitch !== 1.0 && (
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('tts', 'pitch', 1.0)}
-                          className="btn-secondary !py-0.5 !px-1.5 text-[10px] flex items-center gap-1"
-                          title="Zresetuj do 1.0"
-                        >
-                          <RotateCcw size={10} /> 1.0
-                        </button>
-                      )}
-                    </div>
-                  }
-                />
-
-                {/* Volume Slider */}
-                <SettingRow
-                  label="Głośność syntezy"
-                  description="Poziom głośności odtwarzanego głosu"
-                  control={
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min={0.0}
-                        max={1.0}
-                        step={0.05}
-                        value={formData.tts.volume ?? 1.0}
-                        onChange={(e) => updateSetting('tts', 'volume', parseFloat(e.target.value))}
-                        className="w-32 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span className="font-mono text-xs w-12 text-right">
-                        {Math.round((formData.tts.volume ?? 1.0) * 100)}%
-                      </span>
-                    </div>
-                  }
-                />
-
-                {/* Contextual Text-to-Speech Status & Configuration Panel */}
-                {(() => {
-                  const p = formData.tts.active_provider || 'web_speech';
-                  const mappedId =
-                    p === 'openai'
-                      ? 'openai_tts'
-                      : p === 'custom_http'
-                      ? 'custom_http_tts'
-                      : p.replace(/^plugin:/, '');
-                  const cleanTtsId = normalizePluginId(mappedId);
-                  const ttsDesc = getPluginDescriptor(cleanTtsId);
-                  const hasSchemaOrModel = ttsDesc.schema.length > 0 || Boolean(ttsDesc.capabilities?.modelRequirement);
-
-                  if (cleanTtsId === 'web_speech') {
-                    return renderActiveEngineCard({
-                      cleanId: 'web_speech',
-                      icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-                      statusSummary: {
-                        sectionTitle: 'Web Speech API (Syntezator systemowy)',
-                        sectionDescription:
-                          'Wbudowany syntezator systemu Windows / Chromium. Działa w 100% lokalnie i bezpłatnie, bez instalacji modeli, serwerów i kluczy API (0 ms).',
-                        title: 'Silnik gotowy od zaraz — nie wymaga pobierania modeli ani kluczy API.',
-                        tone: 'ready',
-                      },
-                    });
-                  }
-
-                  if (hasSchemaOrModel) {
-                    const needsKey =
-                      cleanTtsId === 'openai_tts' && !(formData.tts.openai_api_key || formData.llm?.api_key);
-                    const needsServer = cleanTtsId === 'custom_http_tts' && !formData.tts.custom_endpoint;
-
-                    return renderActiveEngineCard({
-                      cleanId: cleanTtsId,
-                      icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-                      statusActions:
-                        needsKey || needsServer ? (
-                          <button
-                            type="button"
-                            onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                            className="btn-secondary !py-1.5 !px-3 text-xs"
-                          >
-                            Przełącz na Web Speech (Darmowy)
-                          </button>
-                        ) : undefined,
-                    });
-                  }
-
-                  const targetPlugin = allPluginItems.find(
-                    (item) =>
-                      item.id.toLowerCase() === p.toLowerCase() ||
-                      item.uniqueKey.toLowerCase().includes(p.toLowerCase())
-                  );
-
-                  return renderActiveEngineCard({
-                    cleanId: cleanTtsId,
-                    titleName: targetPlugin?.name || cleanTtsId,
-                    icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-                    openCardId: p,
-                    statusSummary: {
-                      sectionTitle: targetPlugin?.name || p,
-                      sectionDescription:
-                        targetPlugin?.description ||
-                        'Wtyczka syntezy mowy bez dodatkowych parametrów konfiguracyjnych.',
-                      title: 'Silnik gotowy do użycia — nie wymaga dodatkowej konfiguracji.',
-                      tone: 'neutral',
-                      icon: <Volume2 size={15} />,
-                      actions: (
-                        <button
-                          type="button"
-                          onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                          className="btn-secondary !py-1.5 !px-3 text-xs"
-                        >
-                          Przełącz na Web Speech (Darmowy)
-                        </button>
-                      ),
-                    },
-                  });
-                })()}
-              </SettingSection>
-
-              <SettingSection title="Test lektora & Odsłuch próbki">
-                <SettingRow
-                  label="Próbka tekstu do testu"
-                  description="Wpisz dowolne zdanie, aby sprawdzić wymowę i modulację"
-                  control={
-                    <input
-                      type="text"
-                      value={ttsTestText}
-                      onChange={(e) => setTtsTestText(e.target.value)}
-                      placeholder="Wpisz tekst próbny..."
-                      className="form-input text-xs w-64 sm:w-72"
-                    />
-                  }
-                />
-
-                <SettingRow
-                  label="Odsłuch na żywo"
-                  description="Przetestuj skonfigurowany silnik mowy, tempo i barwę"
-                  control={
-                    <button
-                      type="button"
-                      onClick={handleToggleTtsTest}
-                      className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
-                        isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
-                      }`}
-                    >
-                      {isTestingTts ? <Square size={13} /> : <Play size={13} />}
-                      <span>{isTestingTts ? 'Zatrzymaj odsłuch' : 'Przetestuj lektora'}</span>
-                    </button>
-                  }
-                />
-
-                {ttsFeedback && (
-                  <div
-                    className={`p-3 rounded-md border text-xs mt-2 ${
-                      ttsFeedback.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-red-500/10 border-red-500/30 text-red-300'
-                    }`}
-                  >
-                    <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
-                    <div>{ttsFeedback.message}</div>
-                    {ttsFeedback.action && (
-                      <button
-                        type="button"
-                        onClick={ttsFeedback.action.onClick}
-                        className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-                      >
-                        {ttsFeedback.action.label}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </SettingSection>
-
-              <SettingSection title="Automatyzacja i Odsłuch">
-                <SettingRow
-                  label="Czytaj przetłumaczony tekst OCR"
-                  description="Automatycznie odczytuj tłumaczenie na głos zaraz po rozpoznaniu tekstu i przetłumaczeniu"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={Boolean(formData.tts.auto_read_translation)}
-                        onChange={(e) => updateSetting('tts', 'auto_read_translation', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Czytaj oryginalny tekst OCR"
-                  description="Odczytuj rozpoznany tekst w języku źródłowym (idealne do nauki wymowy języków obcych)"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={Boolean(formData.tts.auto_read_ocr)}
-                        onChange={(e) => updateSetting('tts', 'auto_read_ocr', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-
-                <SettingRow
-                  label="Czytaj tekst ze schowka"
-                  description="Automatycznie odczytuj nowy tekst przechwycony ze schowka systemowego"
-                  control={
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={Boolean(formData.tts.auto_read_clipboard)}
-                        onChange={(e) => updateSetting('tts', 'auto_read_clipboard', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
-                  }
-                />
-              </SettingSection>
-
-              <SettingSection title="Dedykowane wtyczki syntezy mowy (TTS)">
-                <SettingRow
-                  label="Piper Neural TTS"
-                  description="Lokalny syntezator głosu VITS offline (pl_PL-gosia, darkman, mc_speech)"
-                  badge={
-                    modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]?.installed ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        Zainstalowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga modelu
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('piper_tts')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki Piper"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Pocket TTS"
-                  description="Ultralekki model syntezy głosu Kyutai Labs (1.9M / 6.9M / 18.2M)"
-                  badge={
-                    modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        Zainstalowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga wag
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('pocket_tts')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki Pocket TTS"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="Własny endpoint HTTP / Kokoro TTS"
-                  description="Zewnętrzny lub lokalny serwer TTS zgodny ze standardem OpenAI Audio"
-                  badge={
-                    formData.tts.custom_endpoint ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono text-[10px] max-w-[120px] truncate">
-                        {formData.tts.custom_endpoint}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
-                        Port 8880
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('custom_http_tts')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki Kokoro / HTTP"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-
-                <SettingRow
-                  label="OpenAI Cloud TTS"
-                  description="Chmurowa synteza głosu lektora neuronowego OpenAI (tts-1, tts-1-hd)"
-                  badge={
-                    (formData.tts.openai_api_key || formData.llm?.api_key) ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                        Skonfigurowany
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                        Wymaga klucza API
-                      </span>
-                    )
-                  }
-                  control={
-                    <button
-                      type="button"
-                      onClick={() => navigateToPluginSettings('openai_tts')}
-                      className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                      title="Otwórz pełne ustawienia wtyczki OpenAI TTS"
-                    >
-                      <Settings size={12} />
-                      <span>Konfiguruj wtyczkę</span>
-                      <ArrowRight size={11} />
-                    </button>
-                  }
-                />
-              </SettingSection>
-            </div>
+            <TtsSettingsTab
+              formData={formData}
+              ttsSelectGroups={ttsSelectGroups}
+              systemVoices={systemVoices}
+              onRefreshSystemVoices={() => {
+                const v = getWebSpeechVoices();
+                setSystemVoices(v);
+              }}
+              allPluginItems={allPluginItems}
+              modelStatuses={modelStatuses}
+              ttsTestText={ttsTestText}
+              onTtsTestTextChange={setTtsTestText}
+              isTestingTts={isTestingTts}
+              onToggleTtsTest={handleToggleTtsTest}
+              ttsFeedback={ttsFeedback}
+              updateSetting={updateSetting}
+              renderActiveEngineCard={renderActiveEngineCard}
+              onNavigateToPluginSettings={navigateToPluginSettings}
+            />
           )}
 
           {/* TAB 7: Subtitles */}
@@ -4305,1088 +2929,61 @@ export const SettingsView = ({
             />
           )}
 
-          {/* TAB 8: Plugins (Codex Style) */}
+          {/* TAB 8: Plugins */}
           {activeTab === 'plugins' && (
-            <div className="space-y-6">
-              {/* Seanime-Style Segmented Pill Bar: Installed / Marketplace */}
-              <div className="flex items-center justify-center pt-1 pb-1">
-                <div className="inline-flex items-center p-1 rounded-full bg-[var(--control-bg)] border border-[var(--border)] shadow-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigateSettingsView({
-                        settingsTab: 'plugins',
-                        pluginSubTab: 'installed',
-                        selectedPluginKey: null,
-                        selectedPluginName: null,
-                      });
-                    }}
-                    className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      pluginSubTab === 'installed'
-                        ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] shadow-sm'
-                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    <Package size={14} className={pluginSubTab === 'installed' ? 'text-[var(--accent)]' : ''} />
-                    <span>{t('plugin.tabInstalled')}</span>
-                    {pluginUpdates.length > 0 && (
-                      <span
-                        className="inline-flex items-center justify-center font-black text-amber-500 text-sm ml-0.5 leading-none"
-                        title={t('plugin.updatesAvailable', { count: pluginUpdates.length })}
-                      >
-                        !
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigateSettingsView({
-                        settingsTab: 'plugins',
-                        pluginSubTab: 'marketplace',
-                        selectedPluginKey: null,
-                        selectedPluginName: null,
-                      });
-                    }}
-                    className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      pluginSubTab === 'marketplace'
-                        ? 'bg-[var(--panel-hover)] text-[var(--fg-heading)] shadow-sm'
-                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    <ShoppingBag size={14} className={pluginSubTab === 'marketplace' ? 'text-[var(--accent)]' : ''} />
-                    <span>{t('plugin.tabMarketplace')}</span>
-                  </button>
-                </div>
-              </div>
-
-              {pluginSubTab === 'marketplace' ? (
-                <MarketplaceView
-                  onPluginInstalledOrUpdated={() => {
-                    handleReloadNativePlugins();
-                    handleReloadPlugins();
-                    handleReloadOcr();
-                  }}
-                />
-              ) : (
-                activePluginDetail ? (
-              <div className="space-y-6">
-                {/* Breadcrumbs Navigation */}
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: null, selectedPluginName: null })}
-                    className="text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors cursor-pointer flex items-center gap-1.5 font-medium"
-                  >
-                    <ArrowLeft size={13} />
-                    <span>Ustawienia wtyczek</span>
-                  </button>
-                  <ChevronRight size={13} className="text-[var(--fg-dim)]/50 shrink-0" />
-                  <span className="font-semibold text-[var(--fg-heading)]">{activePluginDetail.name}</span>
-                </div>
-
-                {/* Top Header Card */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-[var(--card-bg)] border border-[var(--border)] shadow-xs space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                    <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
-                      <div className="w-14 h-14 rounded-2xl bg-[var(--topbar-bg)] border border-[var(--border)] flex items-center justify-center shrink-0 shadow-xs">
-                        <EngineIcon
-                          id={activePluginDetail.id}
-                          name={activePluginDetail.name}
-                          category={activePluginDetail.category}
-                          size={32}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <h2 className="text-xl sm:text-2xl font-bold text-[var(--fg-heading)] tracking-tight whitespace-nowrap">
-                            {activePluginDetail.name}
-                          </h2>
-                          {(() => {
-                            const readiness = getPluginReadiness(activePluginDetail.id, activePluginDetail.category, activePluginDetail.enabled, activePluginDetail.configSchema);
-                            return (
-                              <span
-                                className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0 ${readiness.badgeClass}`}
-                                title={readiness.hint || readiness.label}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
-                                <span>{readiness.label}</span>
-                              </span>
-                            );
-                          })()}
-                          {activePluginDetail.isActiveMain ? (
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0">
-                              <Check size={11} /> {t('plugin.isActive')} ({activePluginDetail.categoryBadge})
-                            </span>
-                          ) : activePluginDetail.enabled && activePluginDetail.onSelectMain ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                activePluginDetail.onSelectMain?.();
-                                soundEffects.playSuccessChime();
-                              }}
-                              className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[var(--accent)] text-white hover:opacity-90 flex items-center gap-1.5 shadow-xs cursor-pointer transition-transform active:scale-95 whitespace-nowrap shrink-0"
-                              title={`${t('plugin.setAsActive')} (${activePluginDetail.categoryBadge})`}
-                            >
-                              <Star size={11} className="fill-current text-amber-300" />
-                              <span>{t('plugin.setAsActive')}</span>
-                            </button>
-                          ) : null}
-                        </div>
-                        <div className="text-xs text-[var(--fg-dim)] mt-1.5 flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-[var(--fg)] font-medium">{activePluginDetail.id}</span>
-                          <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                          <span className="font-mono">{activePluginDetail.originBadge}</span>
-                          <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                          <span>{activePluginDetail.categoryBadge}</span>
-                          <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                          {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
-                            activePluginDetail.badges.map((b, idx) => (
-                              <span
-                                key={idx}
-                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${getMethodBadgeClass(b.type)}`}
-                                title={b.title || activePluginDetail.methodBadge.tooltip}
-                              >
-                                {getMethodIcon(b.type)}
-                                <span>{b.text}</span>
-                              </span>
-                            ))
-                          ) : (
-                            <span
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${activePluginDetail.methodBadge.badgeClass}`}
-                              title={activePluginDetail.methodBadge.tooltip}
-                            >
-                              {activePluginDetail.methodBadge.icon}
-                              <span>{activePluginDetail.methodBadge.label}</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Actions Toolbar */}
-                  <div className="flex items-center gap-2 pt-3 border-t border-[var(--border)]/60 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => handleTestPluginHealth(activePluginDetail)}
-                      disabled={testingPluginId === activePluginDetail.id}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer whitespace-nowrap"
-                      title={t('plugin.testHealth')}
-                    >
-                      {testingPluginId === activePluginDetail.id ? (
-                        <RefreshCw size={13} className="animate-spin text-[var(--accent)]" />
-                      ) : (
-                        <Zap size={13} className="text-amber-400" />
-                      )}
-                      <span>
-                        {testingPluginId === activePluginDetail.id
-                          ? t('plugin.testingHealth')
-                          : t('plugin.testHealth')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPluginLogsFilter(activePluginDetail.id);
-                        setIsPluginLogViewerOpen(true);
-                      }}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shadow-2xs font-medium cursor-pointer whitespace-nowrap"
-                      title={t('plugin.showLogs')}
-                    >
-                      <ScrollText size={13} className="text-[var(--accent)]" />
-                      <span>{t('plugin.showLogs')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (activePluginDetail.type === 'native') {
-                          handleReloadNativePlugins();
-                        } else if (activePluginDetail.category === 'ocr') {
-                          handleReloadOcr();
-                        } else {
-                          handleReloadPlugins();
-                        }
-                      }}
-                      disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                      title="Przeładuj ten moduł z dysku"
-                    >
-                      <RefreshCw
-                        size={13}
-                        className={isReloadingNative || isReloadingPlugins || isReloadingOcr ? 'animate-spin' : ''}
-                      />
-                      <span>Odśwież narzędzia</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        api.openPluginsFolder(
-                          activePluginDetail.type === 'native'
-                            ? 'native'
-                            : activePluginDetail.category === 'ocr'
-                            ? 'dynamic_ocr'
-                            : 'dynamic_translators'
-                        )
-                      }
-                      className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
-                      title={
-                        activePluginDetail.type === 'native'
-                          ? t('plugin.openNativeFolder')
-                          : t('plugin.openDynamicFolder')
-                      }
-                    >
-                      <FolderOpen size={13} />
-                      <span>{activePluginDetail.type === 'native' ? 'Folder DLL' : 'Folder JS'}</span>
-                    </button>
-                    {activePluginDetail.type === 'dynamic' && (
-                      <button
-                        type="button"
-                        onClick={() => handleExportBundle(activePluginDetail.id, activePluginDetail.category)}
-                        className="btn-secondary !py-2 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
-                        title={t('plugin.exportBundle')}
-                      >
-                        <Package size={13} className="text-[var(--accent)]" />
-                        <span>{t('plugin.exportBundle')}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Test Result Banner */}
-                {pluginTestResults[activePluginDetail.id] && (
-                  <div
-                    className={`p-3.5 rounded-xl border text-xs flex items-start gap-3 transition-all ${
-                      pluginTestResults[activePluginDetail.id].ok
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                    }`}
-                  >
-                    {pluginTestResults[activePluginDetail.id].ok ? (
-                      <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
-                    ) : (
-                      <XCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
-                    )}
-                    <div className="space-y-1 flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm">
-                          {pluginTestResults[activePluginDetail.id].ok
-                            ? t('plugin.testSuccess')
-                            : t('plugin.testFailed')}
-                        </span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                          ⏱️ {pluginTestResults[activePluginDetail.id].duration_ms} ms
-                        </span>
-                      </div>
-                      <p className="text-xs text-[var(--fg)] leading-relaxed">
-                        {pluginTestResults[activePluginDetail.id].message}
-                      </p>
-                      {pluginTestResults[activePluginDetail.id].details && (
-                        <div className="mt-1.5 p-2 rounded bg-[var(--control-bg)]/80 border border-[var(--border)]/50 font-mono text-[11px] text-[var(--fg-dim)] select-text break-all">
-                          {pluginTestResults[activePluginDetail.id].details}
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPluginTestResults((prev) => {
-                          const next = { ...prev };
-                          delete next[activePluginDetail.id];
-                          return next;
-                        });
-                      }}
-                      className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 rounded cursor-pointer"
-                      title={t('common.close')}
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                )}
-
-                {/* Section 1: Informacje */}
-                <div className="space-y-2.5">
-                  <div className="text-sm font-semibold text-[var(--fg-heading)]">
-                    Informacje
-                  </div>
-
-                  <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Typ modułu</span>
-                      <span className="font-medium text-[var(--fg)]">
-                        {activePluginDetail.type === 'native'
-                          ? 'Natywna biblioteka dynamiczna C-ABI (.DLL)'
-                          : 'Dynamiczne rozszerzenie JavaScript (QuickJS Runtime)'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Deweloper</span>
-                      <span className="font-medium text-[var(--fg)]">{activePluginDetail.developer}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Wersja</span>
-                      <span className="font-mono text-[var(--fg)]">{activePluginDetail.version}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Kategoria i rola</span>
-                      <span className="font-medium text-[var(--fg)]">{activePluginDetail.categoryBadge}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Sposób działania</span>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
-                          activePluginDetail.badges.map((b, idx) => (
-                            <span
-                              key={idx}
-                              className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${getMethodBadgeClass(b.type)}`}
-                              title={b.title}
-                            >
-                              {getMethodIcon(b.type)}
-                              <span>{b.text}</span>
-                            </span>
-                          ))
-                        ) : (
-                          <span
-                            className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
-                          >
-                            {activePluginDetail.methodBadge.icon}
-                            <span>{activePluginDetail.methodBadge.label}</span>
-                          </span>
-                        )}
-                        <span className="text-[var(--fg-dim)] text-xs">
-                          — {activePluginDetail.methodBadge.tooltip}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Ścieżka pliku</span>
-                      <span className="font-mono text-[var(--fg-dim)] text-[11px] truncate" title={activePluginDetail.filePath}>
-                        {activePluginDetail.filePath}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Identyfikator wtyczki</span>
-                      <span className="font-mono text-[var(--accent)] font-semibold">{activePluginDetail.id}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Obsługiwane technologie</span>
-                      <span className="text-[var(--fg)] leading-relaxed">{activePluginDetail.supportedMethods}</span>
-                    </div>
-
-                    <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
-                      <span className="text-[var(--fg-dim)]">Status weryfikacji</span>
-                      <span className="font-semibold text-emerald-400 font-mono tracking-wider">
-                        {activePluginDetail.verificationStatus}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 2: Zarządzaj wtyczką */}
-                <div className="space-y-2.5">
-                  <div className="text-sm font-semibold text-[var(--fg-heading)]">
-                    Zarządzaj wtyczką
-                  </div>
-
-                  <div className="chatgpt-card divide-y divide-[var(--border)]/35 text-xs">
-                    {/* Row: Stan wtyczki (Włącz / Wyłącz) */}
-                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
-                      <div>
-                        <div className="font-medium text-sm text-[var(--fg-heading)]">Aktywność wtyczki w programie</div>
-                        <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                          Włącz lub wyłącz ten moduł. Włączone wtyczki są dostępne na listach wyboru w widoku roboczym OCR i Tłumacza.
-                        </div>
-                        {activePluginDetail.isActiveMain && (
-                          <div className="text-[11.5px] text-emerald-400 flex items-center gap-1.5 mt-2 font-medium">
-                            <Check size={12} /> Ten moduł jest aktualnie wybrany w widoku roboczym {activePluginDetail.categoryBadge}.
-                          </div>
-                        )}
-                      </div>
-                      <div>
-                        <label className="switch" title={activePluginDetail.enabled ? 'Wtyczka włączona' : 'Wtyczka wyłączona'}>
-                          <input
-                            type="checkbox"
-                            className="switch-input"
-                            checked={activePluginDetail.enabled}
-                            onChange={(e) => {
-                              if (activePluginDetail.onToggle) {
-                                activePluginDetail.onToggle(e.target.checked);
-                              }
-                            }}
-                          />
-                          <span className="switch-track" />
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Row 3: Przeładuj z dysku */}
-                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
-                      <div>
-                        <div className="font-medium text-sm text-[var(--fg-heading)]">Przeładuj narzędzie</div>
-                        <div className="text-xs text-[var(--fg-dim)] mt-0.5">
-                          Przeładuj bibliotekę lub plik JS bezpośrednio ze ścieżki dyskowej
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (activePluginDetail.type === 'native') {
-                            handleReloadNativePlugins();
-                          } else if (activePluginDetail.category === 'ocr') {
-                            handleReloadOcr();
-                          } else {
-                            handleReloadPlugins();
-                          }
-                        }}
-                        disabled={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                        className="btn-secondary !py-1.5 !px-3 text-xs"
-                      >
-                        Odśwież narzędzia
-                      </button>
-                    </div>
-
-                    {/* Row 4: Kopiuj identyfikator */}
-                    <div className="flex items-center justify-between py-3.5 px-4.5 gap-4">
-                      <div>
-                        <div className="font-medium text-sm text-[var(--fg-heading)]">Identyfikator wtyczki</div>
-                        <div className="text-xs text-[var(--fg-dim)] mt-0.5 font-mono">
-                          {activePluginDetail.id}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(activePluginDetail.id);
-                          setCopiedPluginId(true);
-                          setTimeout(() => setCopiedPluginId(false), 2000);
-                        }}
-                        className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
-                      >
-                        {copiedPluginId ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
-                        <span>{copiedPluginId ? 'Skopiowano!' : 'Kopiuj ID'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 3: Konfiguracja i Klucze API */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm font-semibold text-[var(--fg-heading)] flex items-center gap-2">
-                      <KeyRound size={15} className="text-[var(--accent)]" />
-                      <span>Konfiguracja wtyczki i Klucze API</span>
-                    </div>
-                    {!activePluginDetail.enabled && (
-                      <span className="text-[11px] text-amber-400 font-medium">
-                        (Wtyczka jest obecnie wyłączona)
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="chatgpt-card">
-                    {(() => {
-                      const isDynamicDetail = activePluginDetail.type === 'dynamic';
-                      const configTargetId = isDynamicDetail
-                        ? `dynamic:${activePluginDetail.id}`
-                        : activePluginDetail.id;
-                      const cleanDetailId = normalizePluginId(
-                        configTargetId,
-                        activePluginDetail.category === 'translator' ? 'translator' : undefined
-                      );
-                      const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
-                      const req = desc.capabilities?.modelRequirement;
-                      const resolvedModelId = resolvePluginModelId(cleanDetailId, desc, formData);
-                      const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
-
-                      return (
-                        <PluginConfigRenderer
-                          pluginId={configTargetId}
-                          descriptor={desc}
-                          formData={formData}
-                          flat
-                          onUpdateField={(fieldId, val) => {
-                            const updated = setPluginFieldValue(configTargetId, fieldId, val, formData);
-                            setFormData(updated);
-                            onUpdateSettings(updated);
-                          }}
-                          modelStatus={req ? modelStatuses[statusKey] : undefined}
-                          isDownloading={req ? modelDownloading[statusKey] : undefined}
-                          modelProgress={req ? modelProgresses[statusKey] : undefined}
-                          downloadFeedback={req ? modelDownloadFeedback[statusKey] : undefined}
-                          onDownloadModel={handleDownloadModel}
-                          onResetDefaults={() => {
-                            const reset = resetPluginConfig(
-                              configTargetId,
-                              formData,
-                              activePluginDetail.configSchema
-                            );
-                            setFormData(reset);
-                            onUpdateSettings(reset);
-                            soundEffects.playSuccessChime();
-                          }}
-                          onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
-                          footer={
-                            cleanDetailId === 'custom_llm_translator' ? (
-                              <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
-                                <span className="text-[11px] text-[var(--fg-dim)]">Zaawansowane profile modeli i promptów:</span>
-                                <button
-                                  type="button"
-                                  onClick={() => navigateSettingsView({ settingsTab: 'llm' })}
-                                  className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 text-[var(--accent)]"
-                                >
-                                  <span>Przejdź do zakładki LLM &amp; AI</span>
-                                  <ArrowRight size={12} />
-                                </button>
-                              </div>
-                            ) : undefined
-                          }
-                        />
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {/* Header with Integrated Dropzone & Action Toolbar */}
-                <PluginHeaderDropzone
-                  settings={formData}
-                  onUpdateSettings={(updated) => {
-                    setFormData(updated);
-                    api.saveSettings(updated).catch((err) => {
-                      logger.error('SettingsView', 'Nie udało się zapisać zaktualizowanych konfiguracji', err);
-                    });
-                  }}
-                  onPluginsInstalled={() => {
-                    handleReloadNativePlugins();
-                    handleReloadPlugins();
-                    handleReloadOcr();
-                  }}
-                  onReloadAll={() => {
-                    handleReloadNativePlugins();
-                    handleReloadPlugins();
-                    handleReloadOcr();
-                  }}
-                  isReloading={isReloadingNative || isReloadingPlugins || isReloadingOcr}
-                  onCheckUpdates={handleCheckPluginUpdates}
-                  isCheckingUpdates={isCheckingUpdates}
-                  onTestAllPlugins={handleTestAllPlugins}
-                  isTestingAll={isTestingAll}
-                  onOpenScaffoldModal={() => setShowScaffoldModal(true)}
-                  alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
-                />
-
-                {/* Primary Category Tabs (Full-width flat tabs, zero clipping) */}
-                <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
-                  {[
-                    { id: 'all' as const, label: t('plugin.filterAll') || 'Wszystkie', count: pluginCounts.total },
-                    { id: 'ocr' as const, label: t('plugin.filterOcr') || 'OCR', count: pluginCounts.ocr },
-                    { id: 'translator' as const, label: t('plugin.filterTranslators') || 'Tłumacze', count: pluginCounts.translator },
-                    { id: 'speech' as const, label: t('plugin.filterSpeech') || 'Mowa STT', count: pluginCounts.speech },
-                    { id: 'tts' as const, label: t('plugin.filterTts') || 'Synteza TTS', count: pluginCounts.tts },
-                  ].map((tab) => {
-                    const isActive = pluginCategoryFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setPluginCategoryFilter(tab.id)}
-                        className={`px-3.5 py-2 text-xs font-medium transition-all cursor-pointer flex items-center gap-2 border-b-2 -mb-px shrink-0 ${
-                          isActive
-                            ? 'border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
-                            : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border)]'
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
-                            isActive
-                              ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                          }`}
-                        >
-                          {tab.count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Compact 1-Line Toolbar (Search + Dropdown Filters + Status) */}
-                <div className="flex items-center gap-2 text-xs flex-wrap">
-                  {/* Search input (flexible width) */}
-                  <div className="relative flex-1 min-w-[180px]">
-                    <input
-                      type="text"
-                      placeholder="Szukaj wtyczek..."
-                      value={pluginSearchQuery}
-                      onChange={(e) => setPluginSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
-                    />
-                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
-                    {pluginSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setPluginSearchQuery('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
-                        title="Wyczyść wyszukiwanie"
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Sposób (Method) Dropdown */}
-                  <div ref={methodMenuRef} className="relative shrink-0">
-                    {pluginMethodFilter === 'all' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMethodMenuOpen((prev) => !prev);
-                          setIsFormatMenuOpen(false);
-                        }}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
-                          isMethodMenuOpen
-                            ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
-                            : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                        }`}
-                      >
-                        <span>{t('plugin.filterMethod') || 'Sposób'}</span>
-                        <ChevronDown size={11} className={`opacity-60 transition-transform ${isMethodMenuOpen ? 'rotate-180' : ''}`} />
-                      </button>
-                    ) : (
-                      <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsMethodMenuOpen((prev) => !prev);
-                            setIsFormatMenuOpen(false);
-                          }}
-                          className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                          title="Zmień sposób działania"
-                        >
-                          {pluginMethodFilter === 'local' && <Cpu size={12} className="text-emerald-400" />}
-                          {pluginMethodFilter === 'api' && <KeyRound size={12} className="text-amber-400" />}
-                          {pluginMethodFilter === 'scraper' && <Globe size={12} className="text-sky-400" />}
-                          {pluginMethodFilter === 'llm' && <Bot size={12} className="text-purple-400" />}
-                          <span>
-                            {pluginMethodFilter === 'local' && (t('plugin.methodLocal') || 'Lokalne')}
-                            {pluginMethodFilter === 'api' && (t('plugin.methodApi') || 'Klucz API')}
-                            {pluginMethodFilter === 'scraper' && (t('plugin.methodScraper') || 'Web Scraper')}
-                            {pluginMethodFilter === 'llm' && (t('plugin.methodLlm') || 'AI / LLM')}
-                          </span>
-                          <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
-                            {methodCounts[pluginMethodFilter]}
-                          </span>
-                          <ChevronDown size={11} className="opacity-60" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPluginMethodFilter('all');
-                            setIsMethodMenuOpen(false);
-                          }}
-                          className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                          title="Wyczyść filtr sposobu"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Sposób Menu Popover */}
-                    {isMethodMenuOpen && (
-                      <div className="absolute left-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPluginMethodFilter('all');
-                            setIsMethodMenuOpen(false);
-                          }}
-                          className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                            pluginMethodFilter === 'all'
-                              ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                              : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                          }`}
-                        >
-                          <span>{t('plugin.allMethods') || 'Wszystkie sposoby'}</span>
-                          <span className="text-[10px] font-mono text-[var(--fg-dim)]">{methodCounts.total}</span>
-                        </button>
-                        <div className="h-px bg-[var(--border)]/40 my-1" />
-                        {[
-                          { id: 'local' as const, label: t('plugin.methodLocal') || 'Lokalne', count: methodCounts.local, icon: <Cpu size={12} className="text-emerald-400" /> },
-                          { id: 'api' as const, label: t('plugin.methodApi') || 'Klucz API', count: methodCounts.api, icon: <KeyRound size={12} className="text-amber-400" /> },
-                          { id: 'scraper' as const, label: t('plugin.methodScraper') || 'Web Scraper', count: methodCounts.scraper, icon: <Globe size={12} className="text-sky-400" /> },
-                          { id: 'llm' as const, label: t('plugin.methodLlm') || 'AI / LLM', count: methodCounts.llm, icon: <Bot size={12} className="text-purple-400" /> },
-                        ].filter((item) => item.count > 0).map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              setPluginMethodFilter(item.id);
-                              setIsMethodMenuOpen(false);
-                            }}
-                            className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                              pluginMethodFilter === item.id
-                                ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                                : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2">
-                              {item.icon}
-                              <span>{item.label}</span>
-                            </div>
-                            <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Format Dropdown */}
-                  <div ref={formatMenuRef} className="relative shrink-0">
-                    {pluginFormatFilter === 'all' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFormatMenuOpen((prev) => !prev);
-                          setIsMethodMenuOpen(false);
-                        }}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
-                          isFormatMenuOpen
-                            ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
-                            : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                        }`}
-                      >
-                        <span>{t('plugin.filterFormat') || 'Format'}</span>
-                        <ChevronDown size={11} className={`opacity-60 transition-transform ${isFormatMenuOpen ? 'rotate-180' : ''}`} />
-                      </button>
-                    ) : (
-                      <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsFormatMenuOpen((prev) => !prev);
-                            setIsMethodMenuOpen(false);
-                          }}
-                          className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                          title="Zmień format wtyczki"
-                        >
-                          <span>
-                            {pluginFormatFilter === 'native' && '.DLL'}
-                            {pluginFormatFilter === 'dynamic' && 'QuickJS'}
-                            {pluginFormatFilter === 'builtin' && 'Wbudowane'}
-                          </span>
-                          <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
-                            {pluginFormatFilter === 'native' ? formatCounts.native : pluginFormatFilter === 'dynamic' ? formatCounts.dynamic : formatCounts.builtin}
-                          </span>
-                          <ChevronDown size={11} className="opacity-60" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPluginFormatFilter('all');
-                            setIsFormatMenuOpen(false);
-                          }}
-                          className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                          title="Wyczyść filtr formatu"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Format Menu Popover */}
-                    {isFormatMenuOpen && (
-                      <div className="absolute left-0 top-full mt-1.5 w-44 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPluginFormatFilter('all');
-                            setIsFormatMenuOpen(false);
-                          }}
-                          className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                            pluginFormatFilter === 'all'
-                              ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                              : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                          }`}
-                        >
-                          <span>{t('plugin.allFormats') || 'Wszystkie formaty'}</span>
-                          <span className="text-[10px] font-mono text-[var(--fg-dim)]">{formatCounts.total}</span>
-                        </button>
-                        <div className="h-px bg-[var(--border)]/40 my-1" />
-                        {[
-                          { id: 'native' as const, label: '.DLL', count: formatCounts.native },
-                          { id: 'dynamic' as const, label: 'QuickJS', count: formatCounts.dynamic },
-                          { id: 'builtin' as const, label: 'Wbudowane', count: formatCounts.builtin },
-                        ].filter((item) => item.count > 0).map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              setPluginFormatFilter(item.id);
-                              setIsFormatMenuOpen(false);
-                            }}
-                            className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                              pluginFormatFilter === item.id
-                                ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                                : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                            }`}
-                          >
-                            <span>{item.label}</span>
-                            <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Status: Only Enabled Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => setOnlyEnabledPlugins((prev) => !prev)}
-                    className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border shrink-0 ${
-                      onlyEnabledPlugins
-                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-semibold shadow-xs'
-                        : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                    }`}
-                    title={onlyEnabledPlugins ? 'Pokaż wszystkie wtyczki' : 'Pokaż tylko aktywne wtyczki'}
-                  >
-                    <CheckCircle2 size={12} className={onlyEnabledPlugins ? 'text-emerald-400' : 'text-[var(--fg-dim)]'} />
-                    <span>{t('plugin.filterEnabled') || 'Włączone'}</span>
-                    <span
-                      className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
-                        onlyEnabledPlugins
-                          ? 'bg-emerald-500/25 text-emerald-300 font-bold'
-                          : 'bg-[var(--bg)]/70 text-[var(--fg-dim)]'
-                      }`}
-                    >
-                      {enabledPluginCount}
-                    </span>
-                    {onlyEnabledPlugins && <X size={11} className="opacity-70 hover:opacity-100 -mr-0.5" />}
-                  </button>
-
-                  {/* Right: Results summary & Clear Filters */}
-                  <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
-                    <span className="text-[11px] text-[var(--fg-dim)]">
-                      {filteredPluginItems.length === categoryFilteredItems.length ? (
-                        <span>{filteredPluginItems.length} {filteredPluginItems.length === 1 ? (t('plugin.singlePlugin') || 'wtyczka') : (t('plugin.manyPlugins') || 'wtyczek')}</span>
-                      ) : (
-                        <span>
-                          {t('plugin.showing') || 'Pokazuję'} <strong className="text-[var(--fg-heading)]">{filteredPluginItems.length}</strong> {t('plugin.of') || 'z'} {categoryFilteredItems.length}
-                        </span>
-                      )}
-                    </span>
-
-                    {isAnyPluginFilterActive && (
-                      <button
-                        type="button"
-                        onClick={handleClearPluginFilters}
-                        className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ml-1"
-                        title="Zresetuj wszystkie filtry i wyszukiwanie"
-                      >
-                        <X size={12} className="shrink-0" />
-                        <span>{t('plugin.clearFilters') || 'Wyczyść filtry'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Codex-Style List Card */}
-                <div className="chatgpt-card divide-y divide-[var(--border)]/35">
-                  {filteredPluginItems.length === 0 ? (
-                    <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
-                      <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
-                      <span className="font-medium">Nie znaleziono wtyczek spełniających kryteria.</span>
-                      {isAnyPluginFilterActive && (
-                        <button
-                          type="button"
-                          onClick={handleClearPluginFilters}
-                          className="text-[var(--accent)] hover:underline mt-1 cursor-pointer"
-                        >
-                          Wyczyść filtry i wyszukiwanie
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    filteredPluginItems.map((plugin) => (
-                      <div
-                        key={plugin.uniqueKey}
-                        className={`p-3.5 px-4.5 flex items-center justify-between gap-4 transition-colors group cursor-pointer ${
-                          plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
-                        }`}
-                        onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: plugin.uniqueKey, selectedPluginName: plugin.name })}
-                      >
-                        {/* Left: Avatar + Title & Description */}
-                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                          <div
-                            className={`w-9.5 h-9.5 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
-                              plugin.isActiveMain
-                                ? 'bg-[var(--accent)]/15 border-[var(--accent)]/35 text-[var(--accent)] shadow-xs'
-                                : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] group-hover:text-[var(--fg)]'
-                            }`}
-                          >
-                            {plugin.icon}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[13.5px] font-semibold text-[var(--fg-heading)]">
-                                {plugin.name}
-                              </span>
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                                {plugin.originBadge}
-                              </span>
-                              {plugin.categoryBadge && (
-                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 text-[var(--fg-dim)]">
-                                  {plugin.categoryBadge}
-                                </span>
-                              )}
-                              {(() => {
-                                const readiness = getPluginReadiness(plugin.id, plugin.category, plugin.enabled, plugin.configSchema);
-                                return (
-                                  <span
-                                    className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}
-                                    title={readiness.hint || readiness.label}
-                                  >
-                                    <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
-                                    <span>{readiness.label}</span>
-                                  </span>
-                                );
-                              })()}
-                              {(() => {
-                                const updateInfo = pluginUpdates.find((u) => u.id === plugin.id);
-                                if (!updateInfo) return null;
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleUpdateSinglePlugin(updateInfo.manifestUri, updateInfo.id);
-                                    }}
-                                    disabled={updatingPluginId === updateInfo.id}
-                                    className="pill text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/40 hover:bg-amber-500/25 flex items-center gap-1 cursor-pointer animate-pulse"
-                                    title={`Dostępna nowa wersja ${updateInfo.newVersion} (obecna: ${updateInfo.currentVersion})`}
-                                  >
-                                    {updatingPluginId === updateInfo.id ? (
-                                      <Loader2 size={10} className="animate-spin" />
-                                    ) : (
-                                      <RefreshCw size={10} />
-                                    )}
-                                    <span>Aktualizuj do v{updateInfo.newVersion}</span>
-                                  </button>
-                                );
-                              })()}
-                              {pluginTestResults[plugin.id] && (
-                                <span
-                                  className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shadow-2xs font-mono ${
-                                    pluginTestResults[plugin.id].ok
-                                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                      : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                                  }`}
-                                  title={pluginTestResults[plugin.id].message}
-                                >
-                                  {pluginTestResults[plugin.id].ok ? (
-                                    <>
-                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                      <span>{pluginTestResults[plugin.id].duration_ms} ms</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                                      <span>Błąd</span>
-                                    </>
-                                  )}
-                                </span>
-                              )}
-                              {plugin.badges && plugin.badges.length > 0 ? (
-                                plugin.badges.map((b, idx) => (
-                                  <span
-                                    key={idx}
-                                    className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${getMethodBadgeClass(b.type)}`}
-                                    title={b.title || plugin.methodBadge.tooltip}
-                                  >
-                                    {getMethodIcon(b.type)}
-                                    <span>{b.text}</span>
-                                  </span>
-                                ))
-                              ) : plugin.methodBadge ? (
-                                <span
-                                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${plugin.methodBadge.badgeClass}`}
-                                  title={plugin.methodBadge.tooltip}
-                                >
-                                  {plugin.methodBadge.icon}
-                                  <span>{plugin.methodBadge.label}</span>
-                                </span>
-                              ) : null}
-                              {plugin.isActiveMain && (
-                                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                                  <Check size={11} /> Wybrany w {plugin.categoryBadge}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed truncate" title={plugin.description}>
-                              {plugin.description}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Right: Actions */}
-                        <div
-                          className="flex items-center gap-3 shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {/* Switch Toggle (Włącz / Wyłącz) */}
-                          <label
-                            className="switch"
-                            title={
-                              plugin.enabled
-                                ? 'Wtyczka włączona w programie (dostępna w widoku roboczym)'
-                                : 'Wtyczka wyłączona (ukryta na listach wyboru)'
-                            }
-                          >
-                            <input
-                              type="checkbox"
-                              className="switch-input"
-                              checked={plugin.enabled}
-                              onChange={(e) => {
-                                if (plugin.onToggle) {
-                                  plugin.onToggle(e.target.checked);
-                                }
-                              }}
-                            />
-                            <span className="switch-track" />
-                          </label>
-
-                          {/* Chevron right - opens details */}
-                          <button
-                            type="button"
-                            onClick={() => navigateSettingsView({ settingsTab: 'plugins', pluginSubTab: 'installed', selectedPluginKey: plugin.uniqueKey, selectedPluginName: plugin.name })}
-                            className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 cursor-pointer"
-                            title="Pokaż szczegóły wtyczki"
-                          >
-                            <ChevronRight size={16} />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-                )
-              )}
-            </div>
+            <PluginsSettingsTab
+              formData={formData}
+              onUpdateSettingsImmediate={(updated) => {
+                setFormData(updated);
+                onUpdateSettings(updated);
+              }}
+              onUpdateSettingsPersist={(updated) => {
+                setFormData(updated);
+                onUpdateSettings(updated);
+                api.saveSettings(updated).catch(console.error);
+              }}
+              pluginSubTab={pluginSubTab}
+              allPluginItems={allPluginItems}
+              activePluginDetail={activePluginDetail}
+              pluginUpdates={pluginUpdates}
+              isCheckingUpdates={isCheckingUpdates}
+              updatingPluginId={updatingPluginId}
+              testingPluginId={testingPluginId}
+              pluginTestResults={pluginTestResults}
+              onClearPluginTestResult={(pluginId) => {
+                setPluginTestResults((prev) => {
+                  const next = { ...prev };
+                  delete next[pluginId];
+                  return next;
+                });
+              }}
+              isTestingAll={isTestingAll}
+              isReloadingNative={isReloadingNative}
+              isReloadingPlugins={isReloadingPlugins}
+              isReloadingOcr={isReloadingOcr}
+              alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
+              modelStatuses={modelStatuses}
+              modelDownloading={modelDownloading}
+              modelProgresses={modelProgresses}
+              modelDownloadFeedback={modelDownloadFeedback}
+              getPluginReadiness={getPluginReadiness}
+              getMethodIcon={getMethodIcon}
+              onNavigateSettingsView={navigateSettingsView}
+              onReloadNativePlugins={handleReloadNativePlugins}
+              onReloadPlugins={handleReloadPlugins}
+              onReloadOcr={handleReloadOcr}
+              onCheckPluginUpdates={handleCheckPluginUpdates}
+              onUpdateSinglePlugin={handleUpdateSinglePlugin}
+              onTestPluginHealth={handleTestPluginHealth}
+              onTestAllPlugins={handleTestAllPlugins}
+              onExportBundle={handleExportBundle}
+              onDownloadModel={handleDownloadModel}
+              onOpenPluginLogs={(pluginId) => {
+                setPluginLogsFilter(pluginId);
+                setIsPluginLogViewerOpen(true);
+              }}
+              onOpenScaffoldModal={() => setShowScaffoldModal(true)}
+            />
           )}
 
           {/* TAB 9: Diagnostics */}
