@@ -7,6 +7,7 @@ import {
 } from '../../utils/languages';
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect';
 import { getLocaleFlagIcon } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
 
 interface LanguageSelectProps {
   value?: string;
@@ -33,6 +34,7 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
   selectClassName = '',
   disabled = false,
 }) => {
+  const { t } = useTranslation();
   const normValue = normalizeLanguageCode(value);
 
   const baseList: AppLanguage[] = includeAuto ? SOURCE_LANGUAGES : TARGET_LANGUAGES;
@@ -45,17 +47,17 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
   const options = useMemo<SearchableSelectOption[]>(() => {
     return filteredList.map((lang) => ({
       value: lang.code,
-      label: lang.code === 'auto' ? 'Auto Wykryj' : lang.name,
+      label: lang.code === 'auto' ? t('common.autoDetectLabel', { defaultValue: 'Auto Detect' }) : lang.name,
       description:
         lang.code === 'auto'
-          ? 'Automatyczne wykrywanie języka źródłowego'
+          ? t('common.autoDetectDesc', { defaultValue: 'Automatically detect source language' })
           : lang.englishName !== lang.name
           ? lang.englishName
           : undefined,
       icon: getLocaleFlagIcon(lang.code, 16, 'circle'),
-      keywords: [lang.code, lang.name, lang.englishName, 'auto', 'wykryj'],
+      keywords: [lang.code, lang.name, lang.englishName, 'auto', 'detect'],
     }));
-  }, [filteredList]);
+  }, [filteredList, t]);
 
   return (
     <SearchableSelect
@@ -74,8 +76,8 @@ export const LanguageSelect: React.FC<LanguageSelectProps> = ({
             : `h-[36px] min-h-[36px] ${selectClassName}`.trim()
           : 'h-[36px] min-h-[36px]'
       }
-      placeholder="Wybierz język..."
-      searchPlaceholder="Szukaj języka (np. pol, en, chi, ja)..."
+      placeholder={t('common.selectLanguagePlaceholder', { defaultValue: 'Select language...' })}
+      searchPlaceholder={t('common.searchLanguagePlaceholder', { defaultValue: 'Search language (e.g. pol, en, chi, ja)...' })}
     />
   );
 };

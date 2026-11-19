@@ -64,7 +64,7 @@ export function normalizeLanguageCode(code?: string): string {
 
 export function getLanguageDisplayName(code?: string): string {
   const norm = normalizeLanguageCode(code);
-  if (norm === 'auto') return 'Automatyczne wykrywanie (Auto)';
+  if (norm === 'auto') return 'Auto Detect';
   const found = SUPPORTED_APP_LANGUAGES.find((l) => l.code === norm);
   return found ? found.name : code || '';
 }
@@ -77,10 +77,10 @@ export interface LanguagePreset {
 }
 
 export const DEFAULT_LANGUAGE_PRESETS: LanguagePreset[] = [
-  { id: 'zh-pl', label: 'Chiński → PL', from: 'zh', to: 'pl' },
-  { id: 'en-pl', label: 'Angielski → PL', from: 'en', to: 'pl' },
-  { id: 'ja-pl', label: 'Japoński → PL', from: 'ja', to: 'pl' },
-  { id: 'ko-pl', label: 'Koreański → PL', from: 'ko', to: 'pl' },
+  { id: 'zh-pl', label: 'ZH → PL', from: 'zh', to: 'pl' },
+  { id: 'en-pl', label: 'EN → PL', from: 'en', to: 'pl' },
+  { id: 'ja-pl', label: 'JA → PL', from: 'ja', to: 'pl' },
+  { id: 'ko-pl', label: 'KO → PL', from: 'ko', to: 'pl' },
 ];
 
 const PRESETS_STORAGE_KEY = 'ocr_custom_language_presets';

@@ -26,8 +26,8 @@ export const MultiResultGrid: React.FC<MultiResultGridProps> = ({
   onSpeak,
   onSetAsMain,
   copyIdPrefix,
-  emptyPlaceholder = '(brak wyniku)',
-  defaultErrorMessage = 'Wystąpił błąd podczas przetwarzania.',
+  emptyPlaceholder,
+  defaultErrorMessage,
 }) => {
   if (items.length === 0) {
     return <>{emptyState}</>;

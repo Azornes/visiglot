@@ -32,33 +32,39 @@ import {
 } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
 import { LocaleFlagIcon } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
 import { getTranslatorBenchmarkById } from '../../services/benchmarkEngine';
 
 const getSpecializationIcon = (badge: string): React.ReactNode => {
-  const b = badge.toLowerCase();
-  if (b.includes('szybki') || b.includes('ultra')) return <Zap size={10} className="shrink-0" />;
-  if (b.includes('jakość') || b.includes('wierne')) return <Target size={10} className="shrink-0" />;
-  if (b.includes('llm') || b.includes('adaptacyjny') || b.includes('inteligenc')) return <Brain size={10} className="shrink-0" />;
-  if (b.includes('offline') || b.includes('lokaln')) return <Lock size={10} className="shrink-0" />;
-  if (b.includes('król') || b.includes('crown')) return <Crown size={10} className="shrink-0" />;
+  const b = badge
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0142/g, 'l')
+    .replace(/\u0141/g, 'l')
+    .toLowerCase();
+  if (b.includes('szybki') || b.includes('fast') || b.includes('ultra')) return <Zap size={10} className="shrink-0" />;
+  if (b.includes('jakosc') || b.includes('quality') || b.includes('wierne')) return <Target size={10} className="shrink-0" />;
+  if (b.includes('llm') || b.includes('adaptacyjny') || b.includes('inteligenc') || b.includes('adaptive')) return <Brain size={10} className="shrink-0" />;
+  if (b.includes('offline') || b.includes('lokaln') || b.includes('local')) return <Lock size={10} className="shrink-0" />;
+  if (b.includes('krol') || b.includes('crown')) return <Crown size={10} className="shrink-0" />;
   if (b.includes('donghua') || b.includes('google ai')) return <Sparkles size={10} className="shrink-0" />;
-  if (b.includes('słownik') || b.includes('novels') || b.includes('manhua') || b.includes('akademick') || b.includes('europejski')) return <BookOpen size={10} className="shrink-0" />;
-  if (b.includes('korpusowy')) return <Search size={10} className="shrink-0" />;
-  if (b.includes('dialogi') || b.includes('idiomy')) return <MessageCircle size={10} className="shrink-0" />;
-  if (b.includes('bałtyck') || b.includes('nordyck')) return <Trees size={10} className="shrink-0" />;
-  if (b.includes('przemysł') || b.includes('tech') || b.includes('gigant')) return <Building2 size={10} className="shrink-0" />;
-  if (b.includes('azjatyck') || b.includes('chińsk')) return <Languages size={10} className="shrink-0" />;
-  if (b.includes('wielodomen') || b.includes('chmur')) return <Cloud size={10} className="shrink-0" />;
-  if (b.includes('ludzkie')) return <Users size={10} className="shrink-0" />;
-  if (b.includes('proxy') || b.includes('fallback') || b.includes('niezawodny')) return <ShieldCheck size={10} className="shrink-0" />;
+  if (b.includes('slownik') || b.includes('dict') || b.includes('novels') || b.includes('manhua') || b.includes('akademick') || b.includes('europejski')) return <BookOpen size={10} className="shrink-0" />;
+  if (b.includes('korpusowy') || b.includes('corpus')) return <Search size={10} className="shrink-0" />;
+  if (b.includes('dialogi') || b.includes('idiomy') || b.includes('dialogue')) return <MessageCircle size={10} className="shrink-0" />;
+  if (b.includes('baltyck') || b.includes('nordyck') || b.includes('baltic') || b.includes('nordic')) return <Trees size={10} className="shrink-0" />;
+  if (b.includes('przemysl') || b.includes('tech') || b.includes('gigant') || b.includes('industry')) return <Building2 size={10} className="shrink-0" />;
+  if (b.includes('azjatyck') || b.includes('chinsk') || b.includes('asian') || b.includes('chinese')) return <Languages size={10} className="shrink-0" />;
+  if (b.includes('wielodomen') || b.includes('chmur') || b.includes('cloud')) return <Cloud size={10} className="shrink-0" />;
+  if (b.includes('ludzkie') || b.includes('human')) return <Users size={10} className="shrink-0" />;
+  if (b.includes('proxy') || b.includes('fallback') || b.includes('niezawodny') || b.includes('reliable')) return <ShieldCheck size={10} className="shrink-0" />;
   if (b.includes('e-commerce') || b.includes('commerce')) return <Package size={10} className="shrink-0" />;
   if (b.includes('mobile') || b.includes('tiktok') || b.includes('bytedance')) return <Smartphone size={10} className="shrink-0" />;
-  if (b.includes('gry') || b.includes('słownik & gry')) return <Gamepad2 size={10} className="shrink-0" />;
-  if (b.includes('cyrylica') || b.includes('wschód')) return <Compass size={10} className="shrink-0" />;
-  if (b.includes('prywatny') || b.includes('bez klucza')) return <EyeOff size={10} className="shrink-0" />;
-  if (b.includes('wolne')) return <HeartHandshake size={10} className="shrink-0" />;
-  if (b.includes('par językow')) return <GraduationCap size={10} className="shrink-0" />;
+  if (b.includes('gry') || b.includes('game')) return <Gamepad2 size={10} className="shrink-0" />;
+  if (b.includes('cyrylica') || b.includes('wschod') || b.includes('cyrillic')) return <Compass size={10} className="shrink-0" />;
+  if (b.includes('prywatny') || b.includes('bez klucza') || b.includes('private') || b.includes('keyless')) return <EyeOff size={10} className="shrink-0" />;
+  if (b.includes('wolne') || b.includes('open')) return <HeartHandshake size={10} className="shrink-0" />;
+  if (b.includes('par jezykow') || b.includes('language pairs')) return <GraduationCap size={10} className="shrink-0" />;
   if (b.includes('microsoft') || b.includes('neural')) return <Cpu size={10} className="shrink-0" />;
   return <Sparkles size={10} className="shrink-0" />;
 };
@@ -84,6 +90,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
   onMouseEnter,
   onMouseLeave,
 }) => {
+  const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState<{ top: number; left: number; placement: 'right' | 'left' | 'bottom' }>({
     top: 0,
@@ -169,7 +176,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
     <div
       ref={cardRef}
       role="tooltip"
-      aria-label={`Informacje o ${info.name}`}
+      aria-label={t('translatorInfo.ariaAbout', { name: info.name, defaultValue: `Information about ${info.name}` })}
       data-theme={document.documentElement.getAttribute('data-theme') || undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
@@ -233,11 +240,15 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
             </span>
             {benchmark.tested ? (
               <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                Pomiar: {benchmark.overallScore}/100 • {benchmark.avgLatencyMs} ms
+                {t('translatorInfo.measuredScore', {
+                  score: benchmark.overallScore,
+                  latency: benchmark.avgLatencyMs,
+                  defaultValue: `Measured: ${benchmark.overallScore}/100 • ${benchmark.avgLatencyMs} ms`,
+                })}
               </span>
             ) : (
               <span className="font-mono font-bold text-[9.5px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                Oczekuje na przetestowanie
+                {t('translatorInfo.pendingTest', { defaultValue: 'Pending test' })}
               </span>
             )}
           </div>
@@ -245,7 +256,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
             <div className="grid grid-cols-3 gap-1.5 text-[9.5px]">
               <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
                 <div className="flex justify-between text-[var(--fg-dim)]">
-                  <span>Jakość</span>
+                  <span>{t('translatorInfo.qualityLabel', { defaultValue: 'Quality' })}</span>
                   <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.contextualQuality}%</span>
                 </div>
                 <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
@@ -254,7 +265,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
               </div>
               <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
                 <div className="flex justify-between text-[var(--fg-dim)]">
-                  <span>HUD Fit</span>
+                  <span>{t('translatorInfo.hudFitLabel', { defaultValue: 'HUD Fit' })}</span>
                   <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.hudLengthFit}%</span>
                 </div>
                 <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
@@ -263,7 +274,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
               </div>
               <div className="flex flex-col gap-0.5 bg-[var(--bg)]/70 border border-[var(--border)] rounded px-1.5 py-1">
                 <div className="flex justify-between text-[var(--fg-dim)]">
-                  <span>Napisy/Tagi</span>
+                  <span>{t('translatorInfo.tagsLabel', { defaultValue: 'Subs/Tags' })}</span>
                   <span className="font-mono font-bold text-[var(--fg)]">{benchmark.scores.formattingPreservation}%</span>
                 </div>
                 <div className="w-full h-1 rounded-full bg-[var(--border)] overflow-hidden">
@@ -274,7 +285,9 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
           ) : (
             <p className="text-[10px] text-[var(--fg-dim)] leading-snug">
               {benchmark.pendingReason ||
-                'Silnik oczekuje na przetestowanie na Twoim komputerze w zakładce Benchmarki.'}
+                t('translatorInfo.pendingDefaultReason', {
+                  defaultValue: 'Engine is waiting to be benchmarked on your machine in the Benchmarks tab.',
+                })}
             </p>
           )}
         </div>
@@ -285,7 +298,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-[var(--fg-heading)]">
           <span className="flex items-center gap-1.5">
             <Globe size={13} className="text-[var(--accent)]" />
-            <span>Obsługiwane języki</span>
+            <span>{t('translatorInfo.supportedLanguages', { defaultValue: 'Supported languages' })}</span>
           </span>
           <div className="flex items-center gap-1">
             <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-bold">
@@ -294,9 +307,9 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
             {info.supportsAutoDetect && (
               <span
                 className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium"
-                title="Automatycznie rozpoznaje język tekstu źródłowego"
+                title={t('translatorInfo.autoDetectTooltip', { defaultValue: 'Automatically detects source text language' })}
               >
-                Auto: Tak
+                {t('translatorInfo.autoYes', { defaultValue: 'Auto: Yes' })}
               </span>
             )}
           </div>
@@ -321,7 +334,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
           </div>
         ) : (
           <span className="text-[10.5px] text-[var(--fg-dim)] italic">
-            Brak translacji (OCR Only)
+            {t('translatorInfo.ocrOnlyNoTranslation', { defaultValue: 'No translation (OCR Only)' })}
           </span>
         )}
 
@@ -337,7 +350,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1 text-[11px] font-semibold text-[var(--fg-heading)]">
             <Sparkles size={12} className="text-amber-400" />
-            <span>Kluczowe cechy & zalety:</span>
+            <span>{t('translatorInfo.keyHighlights', { defaultValue: 'Key features & advantages:' })}</span>
           </div>
           <ul className="flex flex-col gap-1 pl-0.5">
             {info.highlights.map((item, idx) => (
@@ -367,7 +380,9 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
         <div className="flex items-start gap-1.5 bg-[var(--accent)]/10 border border-[var(--accent)]/20 rounded-lg p-2 text-[10px] text-[var(--fg)] leading-snug">
           <Lightbulb size={12} className="text-[var(--accent)] shrink-0 mt-0.5" />
           <div>
-            <strong className="text-[var(--accent)] font-semibold">Wskazówka: </strong>
+            <strong className="text-[var(--accent)] font-semibold">
+              {t('translatorInfo.proTipPrefix', { defaultValue: 'Tip: ' })}
+            </strong>
             <span>{info.proTip}</span>
           </div>
         </div>

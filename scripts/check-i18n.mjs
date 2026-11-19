@@ -220,10 +220,100 @@ for (const targetLocale of TARGET_LOCALES) {
   }
 }
 
+// 2. Scan React components & App.tsx for hardcoded Polish diacritics outside comments
+const srcRoot = path.resolve(__dirname, '../src');
+const scanTargets = [
+  path.join(srcRoot, 'App.tsx'),
+  path.join(srcRoot, 'components'),
+];
+
+const UI_DIACRITIC_ALLOWLIST = new Set([
+  'Polski',
+  'Język polski',
+]);
+
+function stripCommentsPreserveLines(source) {
+  // Replace block comments (/* ... */) and JSX comments ({/* ... */}) while preserving newline count
+  let cleaned = source.replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, (m) => m.replace(/[^\n]/g, ' '));
+  cleaned = cleaned.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+  // Strip // line comments (avoiding protocol URLs like http:// or https://)
+  return cleaned
+    .split('\n')
+    .map((line) => line.replace(/(^|[^:])\/\/.*$/, '$1'))
+    .join('\n');
+}
+
+function collectSourceFiles(entry, out = []) {
+  if (!fs.existsSync(entry)) return out;
+  const stat = fs.statSync(entry);
+  if (stat.isFile()) {
+    if (/\.(ts|tsx)$/.test(entry) && !entry.includes('.test.')) out.push(entry);
+    return out;
+  }
+  for (const child of fs.readdirSync(entry, { withFileTypes: true })) {
+    if (child.name === 'node_modules' || child.name === 'shared-ui') continue;
+    collectSourceFiles(path.join(entry, child.name), out);
+  }
+  return out;
+}
+
+const uiFiles = scanTargets.flatMap((t) => collectSourceFiles(t));
+let uiLeakCount = 0;
+console.log(`\nScanning ${uiFiles.length} UI source files for hardcoded Polish diacritics...`);
+for (const filePath of uiFiles) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const stripped = stripCommentsPreserveLines(raw);
+  const lines = stripped.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!POLISH_DIACRITICS_RE.test(line)) continue;
+    let remaining = line;
+    for (const allowed of UI_DIACRITIC_ALLOWLIST) {
+      remaining = remaining.split(allowed).join('');
+    }
+    if (POLISH_DIACRITICS_RE.test(remaining)) {
+      const rel = path.relative(path.resolve(__dirname, '..'), filePath);
+      console.error(`  ❌ Hardcoded Polish diacritic in UI source at ${rel}:${i + 1}: ${line.trim().slice(0, 120)}`);
+      uiLeakCount++;
+      totalErrors++;
+    }
+  }
+}
+if (uiLeakCount === 0) {
+  console.log(`  ✓ Zero hardcoded Polish diacritics found across ${uiFiles.length} UI source files`);
+}
+
+// 3. Verify every static t('namespace.key') referenced in app source exists in merged en.json
+const allAppFiles = collectSourceFiles(srcRoot);
+const staticKeyRe = /\bt\(\s*['"]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_-]+)+)['"]/g;
+const missingCodeKeys = new Map();
+for (const filePath of allAppFiles) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const stripped = stripCommentsPreserveLines(raw);
+  let match;
+  while ((match = staticKeyRe.exec(stripped)) !== null) {
+    const key = match[1];
+    if (!sourceKeys.has(key)) {
+      const rel = path.relative(path.resolve(__dirname, '..'), filePath);
+      if (!missingCodeKeys.has(key)) missingCodeKeys.set(key, rel);
+    }
+  }
+}
+console.log(`\nChecking static t('...') key coverage across ${allAppFiles.length} app source files...`);
+if (missingCodeKeys.size > 0) {
+  console.error(`  ❌ Found ${missingCodeKeys.size} static t() key(s) missing from merged en.json:`);
+  for (const [k, rel] of missingCodeKeys.entries()) {
+    console.error(`     - ${k} (referenced in ${rel})`);
+  }
+  totalErrors += missingCodeKeys.size;
+} else {
+  console.log(`  ✓ 100% of static t('...') keys referenced in source exist in all 4 locales`);
+}
+
 if (totalErrors > 0) {
   console.error(`\n❌ i18n Quality Check FAILED with ${totalErrors} issue(s).`);
   process.exit(1);
 } else {
-  console.log('\n✅ All i18n translation resources passed verification successfully!');
+  console.log('\n✅ All i18n translation resources and UI source guards passed verification successfully!');
   process.exit(0);
 }
