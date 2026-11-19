@@ -12,13 +12,31 @@ process.stdin.on = function (event: string, ...args: unknown[]) {
   return Reflect.apply(origStdinOn, this, [event, ...args])
 }
 
+const DEFAULT_LOCAL_PORT = 5173
+
+function resolveDevPort(): number {
+  const envPort = Number(process.env.VITE_PORT || process.env.PORT)
+  if (Number.isInteger(envPort) && envPort > 0) {
+    return envPort
+  }
+  if (process.env.DISABLE_HMR === 'true' || Boolean(process.env.APP_URL)) {
+    return 3000
+  }
+  return DEFAULT_LOCAL_PORT
+}
+
+const devPort = resolveDevPort()
+const isHmrDisabled = process.env.DISABLE_HMR === 'true'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    host: '127.0.0.1',
-    port: 5173,
+    host: '0.0.0.0',
+    port: devPort,
     strictPort: true,
+    allowedHosts: true as const,
+    hmr: !isHmrDisabled,
     warmup: {
       clientFiles: [
         './src/main.tsx',
@@ -28,19 +46,27 @@ export default defineConfig({
         './src/windows/QuickPopupWindow.tsx',
       ],
     },
-    watch: {
-      ignored: [
-        '**/target/**',
-        '**/src-tauri/**',
-        '**/crates/**',
-        '**/plugins_cache/**',
-        '**/plugins/**',
-        '**/models/**',
-        '**/*.cact',
-        '**/*.log',
-        '**/*.progress.json',
-      ],
-    },
+    watch: isHmrDisabled
+      ? null
+      : {
+          ignored: [
+            '**/target/**',
+            '**/src-tauri/**',
+            '**/crates/**',
+            '**/plugins_cache/**',
+            '**/plugins/**',
+            '**/models/**',
+            '**/*.cact',
+            '**/*.log',
+            '**/*.progress.json',
+          ],
+        },
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: devPort,
+    strictPort: true,
+    allowedHosts: true as const,
   },
   css: {
     transformer: 'lightningcss',

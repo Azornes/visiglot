@@ -14,17 +14,59 @@ Always run verification before committing:
   `npm test && npm run lint && npm run build` (`lint` runs `oxlint --deny-warnings` — 0 warnings enforced; `test` includes `shared-ui`, strict 4-locale i18n parity/leak checks, and all Node unit test suites)
 - **Automated E2E UI Smoke Test (Chromium via `playwright-cli`)**:
   `npm run test:e2e` (against running dev server at `E2E_BASE_URL`, default `http://localhost:3000`; verifies boot, OCR Translator Single/Multi & Presets modal, Subtitles EN i18n, History search/filter/pin, AI Assistant Chat, Benchmarks Diff/Markdown/Trends sparklines, Settings Backup & Restore and extracted tabs, Arabic `ar` RTL layout & bounds, and theme toggle with 0 console/page errors)
-- **Dev / Release**:
-  `npm run tauri dev` | `npm run tauri build` | `cargo build --manifest-path src-tauri/Cargo.toml [--release]`
+- **Dev / Preview / Release**:
+  - `npm run dev` — Vite dev server on `0.0.0.0` with automatic port resolution (`VITE_PORT`/`PORT` > `3000` in Google AI Studio > default local `5173` for Tauri `devUrl: http://127.0.0.1:5173`).
+  - `npm run preview` — serves production `dist/` on `0.0.0.0` using the same dynamic port resolution.
+  - `npm run tauri dev` | `npm run tauri build` | `cargo build --manifest-path src-tauri/Cargo.toml [--release]`
 - **Launchers (Human CLI/GUI)**: `START_MENU.bat [dev|build|test|diag|clean]` and `START_DEV_GUI.bat`.
 
-## Git Policy
-- **ALWAYS commit and push automatically** upon completing any final code change, feature, fix, or refactor after passing verification — **do NOT leave completed work uncommitted or unpushed, and do NOT wait for the user to ask**.
-- Make atomic, incremental commits using Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`).
-- Stage only files belonging to your task (never run blind `git add -A` if unrelated user changes exist in the working tree).
-- **Push order**: If `src/shared-ui/` was modified, commit and push `src/shared-ui` (`origin main` + tags if released) **first**, then commit the updated submodule pointer & app changes and push the main repo (`origin master`).
-- **Gate**: Run `npm test && npm run lint && npm run build` (and `cargo test --manifest-path src-tauri/Cargo.toml --lib` when Rust files changed) and verify all pass before committing and pushing.
-- **Exceptions (do not commit/push)**: only when the user explicitly asks not to commit or push, or when the verification gate fails.
+## Git Policy (Mandatory Auto-Commit & Auto-Push)
+
+After **every** code modification, refactoring, bug fix, or new feature — once all quality gates pass — the AI agent **MUST automatically commit and push** (do **NOT** leave completed work uncommitted or unpushed, and do **NOT** wait for the user to ask):
+
+1. **Inspect repository & submodule status first**:
+   - Run `git status` in the main repository and `git submodule status` + `git -C src/shared-ui status --short`.
+2. **Submodule (`src/shared-ui`) push-first rule**:
+   - If intentional changes were made inside `src/shared-ui`:
+     1. Stage, commit (Conventional Commits), and push **inside the submodule first** (`git -C src/shared-ui add ...`, `git -C src/shared-ui commit -m "..."`, `git -C src/shared-ui push origin main` — or the submodule's active branch).
+     2. Then stage the updated submodule pointer in the main repository (`git add src/shared-ui`) so the main repo **never** points to an unpushed submodule commit.
+   - If `src/shared-ui` was **not** intentionally modified, `git -C src/shared-ui status --short` MUST remain completely empty.
+3. **Commit & push main repository**:
+   - Stage only files belonging to your task (never blind `git add -A` if unrelated user edits or temporary files exist).
+   - Commit using **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `perf:`, `docs:`, `chore:`, `test:`).
+   - Push automatically to the main repository (`git push origin master`).
+4. **Strict quality gate — NEVER push unverified code**:
+   - No commit or push is allowed if `npm test`, `npm run lint` (`oxlint --deny-warnings`), `tsc --noEmit` / `npm run build`, or (when Rust files changed) `cargo test --manifest-path src-tauri/Cargo.toml --lib` report errors.
+5. **Exceptions**: Skip commit/push **only** when the user explicitly requests not to commit/push, or when a verification gate fails.
+
+## Google AI Studio Live Preview & Workspace Sync
+
+When operating inside **Google AI Studio** (`DISABLE_HMR=true`, `APP_URL` present, or working directory `/app/applet`):
+
+- **ALWAYS load/sync this repository directly into the active workspace root (`/app/applet`)** — **NEVER** into `/tmp/` or a nested subdirectory — so the AI Studio live preview panel immediately serves Visiglot on port `3000`.
+- **Standard AI Studio startup sequence** (note: `Azornes/visiglot` default branch is `master`; submodule `src/shared-ui` tracks `main`):
+  ```bash
+  git init -b master
+  git config --global --add safe.directory "$(pwd)"
+  git remote add origin https://github.com/Azornes/visiglot.git 2>/dev/null || git remote set-url origin https://github.com/Azornes/visiglot.git
+  git -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" fetch origin master
+  git checkout -f -B master origin/master
+  git -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" submodule update --init --recursive
+  npm install
+  # Then restart the dev server (`restart_dev_server`) so AI Studio serves Visiglot live on http://localhost:3000
+  ```
+- **One-shot authenticated push (never persist PAT on disk)**:
+  ```bash
+  # Only if src/shared-ui was intentionally changed (push submodule first):
+  git -C src/shared-ui -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" push origin main
+  # Main repository:
+  git -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" push origin master
+  ```
+- **Strict rules for AI Studio compatibility & secrets hygiene**:
+  - **NEVER** hardcode `--port=...` (including `--port=3000`) in `package.json` or hardcode port `3000` unconditionally in `vite.config.ts` — always preserve `resolveDevPort()` (`VITE_PORT`/`PORT` > `3000` in AI Studio > `5173` locally for Tauri).
+  - **NEVER** store a GitHub PAT/token in `.git/config`, `.gitmodules`, `AGENTS.md`, or any file inside the repository. Always keep `origin` clean (`https://github.com/Azornes/visiglot.git`) and pass credentials only via per-command `-c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/"`.
+  - Keep `.aistudio/` and `.playwright-cli/` ignored in `.gitignore` so container artifacts are never committed.
+
 
 ## Architecture & File Map
 
