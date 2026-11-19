@@ -29,6 +29,7 @@ import type {
 } from '../../types';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { ManualInputDialog } from './ManualInputDialog';
@@ -40,6 +41,7 @@ import { GoToLineDialog } from './GoToLineDialog';
 import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
 import { LanguageSelect } from '../common/LanguageSelect';
+import { useSubtitleTranslation } from './useSubtitleTranslation';
 import { Modal, soundEffects } from '../../shared-ui';
 import {
   shiftTranslationsByIndices,
@@ -249,7 +251,9 @@ export const SubtitleView = ({
         e.preventDefault();
         if (project) {
           api.saveProgress(project);
-          setStatusMessage(t('subtitles.savedProgress', 'Zapisano postęp tłumaczenia'));
+          setStatusMessage(
+            t('subtitles.savedProgress', { defaultValue: 'Translation progress saved' })
+          );
         }
         return;
       }
@@ -295,7 +299,12 @@ export const SubtitleView = ({
     if (targetIdx >= 0 && targetIdx < project.entries.length) {
       const entryId = project.entries[targetIdx].index;
       setSelectedIndices([entryId]);
-      setStatusMessage(`Przejście do wiersza #${lineNumber}`);
+      setStatusMessage(
+        t('subtitles.jumpedToLine', {
+          line: lineNumber,
+          defaultValue: 'Jumped to line #{{line}}',
+        })
+      );
 
       setTimeout(() => {
         const row = document.getElementById(`sub-row-${entryId}`);
@@ -315,7 +324,14 @@ export const SubtitleView = ({
     setProject(updatedProject);
     api.saveProgress(updatedProject);
     setStatusMessage(
-      `Przesunięto wiersze (${direction === 'down' ? '+1 w dół' : '-1 w górę'}) od wiersza #${startIndex + 1}`
+      t('subtitles.shiftedLines', {
+        direction:
+          direction === 'down'
+            ? t('subtitles.shiftDownShort', { defaultValue: '+1 down' })
+            : t('subtitles.shiftUpShort', { defaultValue: '-1 up' }),
+        line: startIndex + 1,
+        defaultValue: 'Shifted lines ({{direction}}) from line #{{line}}',
+      })
     );
   };
 
@@ -432,7 +448,6 @@ export const SubtitleView = ({
         // 2. Fallback to getCurrentWindow().onDragDropEvent
         if (!cleanup) {
           try {
-            const { getCurrentWindow } = await import('@tauri-apps/api/window');
             const win = getCurrentWindow();
             if (win && typeof win.onDragDropEvent === 'function') {
               cleanup = await win.onDragDropEvent((event) => {
@@ -565,14 +580,19 @@ export const SubtitleView = ({
           return;
         }
       } catch (err: unknown) {
-        logger.warn('SubtitleView', 'Błąd sprawdzania postępu wideo', err);
+        logger.warn('SubtitleView', 'Failed to check video progress', err);
       }
       await processVideoSubtitleExtraction(filePath);
       return;
     }
 
     try {
-      setStatusMessage(`Wczytywanie pliku: ${filePath}...`);
+      setStatusMessage(
+        t('subtitles.loadingFilePath', {
+          path: filePath,
+          defaultValue: 'Loading file: {{path}}...',
+        })
+      );
       const hasProgress = await api.checkProgress(filePath);
       if (hasProgress) {
         setShowResumePrompt(filePath);
@@ -581,13 +601,20 @@ export const SubtitleView = ({
 
       await loadProjectDirect(filePath);
     } catch (err: unknown) {
-      setStatusMessage(`Błąd ładowania pliku: ${err}`);
+      setStatusMessage(
+        t('subtitles.loadFileError', {
+          error: String(err),
+          defaultValue: 'File loading error: {{error}}',
+        })
+      );
     }
   };
 
   const processVideoSubtitleExtraction = async (filePath: string) => {
     try {
-      setStatusMessage(t('subtitles.scanningVideoTracks', 'Wykrywanie ścieżek napisów w wideo...'));
+      setStatusMessage(
+        t('subtitles.scanningVideoTracks', { defaultValue: 'Detecting subtitle tracks in video...' })
+      );
       const tracks = await api.listVideoSubtitleTracks(filePath);
       if (tracks.length === 1) {
         const codecLower = (tracks[0].codec_name || '').toLowerCase();
@@ -603,7 +630,7 @@ export const SubtitleView = ({
             tracks[0].codec_name.toUpperCase();
           setStatusMessage(
             t('subtitles.extractingSingleTrack', {
-              defaultValue: `Wykryto 1 ścieżkę napisów (${trackLabel}). Wyodrębnianie...`,
+              defaultValue: 'Detected 1 subtitle track ({{name}}). Extracting...',
               name: trackLabel,
             })
           );
@@ -618,7 +645,7 @@ export const SubtitleView = ({
         }
       }
     } catch (err: unknown) {
-      logger.warn('SubtitleView', 'Błąd automatycznego skanowania ścieżek wideo', err);
+      logger.warn('SubtitleView', 'Auto-scan of video subtitle tracks failed', err);
     }
 
     openVideoExtract(filePath);
@@ -628,7 +655,12 @@ export const SubtitleView = ({
     const loaded = await api.loadSubtitles(filePath);
     setProject(loaded);
     setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-    setStatusMessage(`Załadowano pomyślnie ${loaded.entries.length} napisów`);
+    setStatusMessage(
+      t('subtitles.loadedSuccessCount', {
+        count: loaded.entries.length,
+        defaultValue: 'Successfully loaded {{count}} subtitles',
+      })
+    );
   };
 
   const handleSubtitlesExtracted = async (extractedPath: string, originVideoPath?: string) => {
@@ -649,11 +681,21 @@ export const SubtitleView = ({
       }
       setProject(loaded);
       setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-      setStatusMessage(`Załadowano pomyślnie ${loaded.entries.length} napisów`);
+      setStatusMessage(
+        t('subtitles.loadedSuccessCount', {
+          count: loaded.entries.length,
+          defaultValue: 'Successfully loaded {{count}} subtitles',
+        })
+      );
       void api.saveProgress(loaded);
     } catch (err: unknown) {
-      setStatusMessage(`Błąd ładowania wyodrębnionych napisów: ${err}`);
-      logger.error('SubtitleView', 'Błąd ładowania wyodrębnionych napisów', err);
+      setStatusMessage(
+        t('subtitles.loadExtractedError', {
+          error: String(err),
+          defaultValue: 'Failed to load extracted subtitles: {{error}}',
+        })
+      );
+      logger.error('SubtitleView', 'Failed to load extracted subtitles', err);
     }
   };
 
@@ -667,9 +709,19 @@ export const SubtitleView = ({
         const loaded = await api.loadProgress(path);
         setProject(loaded);
         setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-        setStatusMessage(`Wznowiono stan projektu (${loaded.entries.length} napisów)`);
+        setStatusMessage(
+          t('subtitles.resumedProjectStatus', {
+            count: loaded.entries.length,
+            defaultValue: 'Resumed project state ({{count}} subtitles)',
+          })
+        );
       } catch (err: unknown) {
-        setStatusMessage(`Błąd wznawiania: ${err}, ładowanie bezpośrednie...`);
+        setStatusMessage(
+          t('subtitles.resumeErrorFallback', {
+            error: String(err),
+            defaultValue: 'Resume failed: {{error}}, loading directly...',
+          })
+        );
         if (isVideoFilePath(path)) {
           await processVideoSubtitleExtraction(path);
         } else {
@@ -734,7 +786,7 @@ export const SubtitleView = ({
     setProject(updatedProject);
     setSelectedIndices(newIndices);
     api.saveProgress(updatedProject);
-    setStatusMessage('Przesunięto tłumaczenia o 1 wiersz w górę');
+    setStatusMessage(t('subtitles.shiftedUpStatus', { defaultValue: 'Shifted translations up by 1 row' }));
   };
 
   const handleShiftTranslationsDown = (indices: number[]) => {
@@ -746,7 +798,7 @@ export const SubtitleView = ({
     setProject(updatedProject);
     setSelectedIndices(newIndices);
     api.saveProgress(updatedProject);
-    setStatusMessage('Przesunięto tłumaczenia o 1 wiersz w dół');
+    setStatusMessage(t('subtitles.shiftedDownStatus', { defaultValue: 'Shifted translations down by 1 row' }));
   };
 
   const handleDeleteTranslations = (indices: number[]) => {
@@ -761,19 +813,25 @@ export const SubtitleView = ({
     const updatedProject = { ...project, entries: updated };
     setProject(updatedProject);
     api.saveProgress(updatedProject);
-    setStatusMessage(`Wyczyszczono tłumaczenie dla ${indices.length} wierszy`);
+    setStatusMessage(
+      t('subtitles.clearedRowsStatus', {
+        count: indices.length,
+        defaultValue: 'Cleared translation for {{count}} rows',
+      })
+    );
   };
 
   const handleClearSelection = () => {
     setSelectedIndices([]);
-    setStatusMessage(t('subtitles.selectionCleared', 'Wyczyszczono zaznaczenie'));
+    setStatusMessage(t('subtitles.selectionCleared', { defaultValue: 'Selection cleared' }));
   };
 
   const handleSelectAll = () => {
     if (!project) return;
     setSelectedIndices(project.entries.map((e) => e.index));
     setStatusMessage(
-      t('subtitles.allSelected', 'Zaznaczono wszystkie wiersze ({{count}})', {
+      t('subtitles.allSelected', {
+        defaultValue: 'Selected all rows ({{count}})',
         count: project.entries.length,
       })
     );
@@ -824,7 +882,7 @@ export const SubtitleView = ({
     api.saveProgress(updatedProject);
     setShowClearAllConfirm(false);
     setStatusMessage(
-      t('subtitles.allTranslationsCleared', 'Wyczyszczono wszystkie tłumaczenia w projekcie')
+      t('subtitles.allTranslationsCleared', { defaultValue: 'Cleared all translations in project' })
     );
   };
 
@@ -846,7 +904,8 @@ export const SubtitleView = ({
     );
     api.saveProgress(updatedProject);
     setStatusMessage(
-      t('subtitles.deletedEntriesMsg', 'Usunięto całkowicie {{count}} napisów', {
+      t('subtitles.deletedEntriesMsg', {
+        defaultValue: 'Permanently deleted {{count}} subtitles',
         count: indices.length,
       })
     );
@@ -870,7 +929,12 @@ export const SubtitleView = ({
     setProject(updatedProject);
     api.saveProgress(updatedProject);
     setShowBulkPaste(false);
-    setStatusMessage(`Wklejono pomyślnie ${appliedCount} przetłumaczonych linii`);
+    setStatusMessage(
+      t('subtitles.bulkPastedStatus', {
+        count: appliedCount,
+        defaultValue: 'Successfully pasted {{count}} translated lines',
+      })
+    );
   };
 
   const handleFind = (query: string, matchCase: boolean, direction: 'forward' | 'backward') => {
@@ -913,118 +977,55 @@ export const SubtitleView = ({
 
     if (foundIdx !== -1) {
       setSelectedIndices([project.entries[foundIdx].index]);
-      setStatusMessage(`Znaleziono w wierszu #${project.entries[foundIdx].index}`);
-    } else {
-      setStatusMessage(`Nie znaleziono frazy: "${query}"`);
-    }
-  };
-
-  const translateSingleChunk = async (chunk: SubtitleEntry[]): Promise<boolean> => {
-    setActiveTranslatingIndices(chunk.map((e) => e.index));
-    try {
-      const res = await api.translateSubtitleChunk(
-        chunk,
-        settings.translation.source_language,
-        settings.translation.target_language,
-        settings.subtitles.prompt_profile,
-        settings.subtitles.custom_prompt
+      setStatusMessage(
+        t('subtitles.foundAtRowStatus', {
+          row: project.entries[foundIdx].index,
+          defaultValue: 'Found at row #{{row}}',
+        })
       );
-
-      if (res.success && res.translations.length === chunk.length) {
-        applyChunkTranslations(chunk, res.translations);
-        return true;
-      } else {
-        openManualInput({
-          chunk,
-          rawResponse: res.raw_response,
-          errorMessage: res.error_message || 'Niezgodność liczby zwróconych linii',
-        });
-        return false;
-      }
-    } catch (err: unknown) {
-      openManualInput({
-        chunk,
-        rawResponse: '',
-        errorMessage: `Błąd połączenia / API: ${err}`,
-      });
-      return false;
-    } finally {
-      setActiveTranslatingIndices([]);
+    } else {
+      setStatusMessage(
+        t('subtitles.phraseNotFoundStatus', {
+          query,
+          defaultValue: 'Phrase not found: "{{query}}"',
+        })
+      );
     }
   };
 
-  const applyChunkTranslations = (chunk: SubtitleEntry[], translations: string[]) => {
-    setProject((prev) => {
-      if (!prev) return prev;
-      const chunkIndices = chunk.map((e) => e.index);
-      const transMap = new Map<number, string>();
-      chunk.forEach((entry, i) => {
-        transMap.set(entry.index, translations[i] || '');
-      });
-
-      const updated = prev.entries.map((e) => {
-        if (chunkIndices.includes(e.index)) {
-          const text = transMap.get(e.index) || '';
-          return {
-            ...e,
-            translated_text: text,
-            is_translated: text.trim().length > 0,
-          };
-        }
-        return e;
-      });
-
-      const updatedProject = { ...prev, entries: updated };
-      api.saveProgress(updatedProject);
-      return updatedProject;
-    });
-  };
-
-  const handleTranslateSelected = async () => {
-    if (!project || selectedIndices.length === 0 || isTranslating) return;
-    setIsTranslating(true);
-    stopRequestedRef.current = false;
-
-    const chunk = project.entries.filter((e) => selectedIndices.includes(e.index));
-    setStatusMessage(`Tłumaczenie zaznaczonych ${chunk.length} linii...`);
-    await translateSingleChunk(chunk);
-    setIsTranslating(false);
-  };
-
-  const handleTranslateAll = async (autoSaveAfter: boolean = false) => {
-    if (!project || isTranslating) return;
-    setIsTranslating(true);
-    stopRequestedRef.current = false;
-
-    const chunkSize = settings.subtitles.default_chunk_size || 50;
-    const untranslated = project.entries.filter((e) => !e.is_translated);
-
-    setStatusMessage(`Rozpoczynanie tłumaczenia ${untranslated.length} pozostałych linii...`);
-
-    for (let i = 0; i < untranslated.length; i += chunkSize) {
-      if (stopRequestedRef.current) break;
-      const chunk = untranslated.slice(i, i + chunkSize);
-      setStatusMessage(`Tłumaczenie paczki ${i + 1} - ${Math.min(i + chunkSize, untranslated.length)} z ${untranslated.length}...`);
-
-      const ok = await translateSingleChunk(chunk);
-      if (!ok) break;
-    }
-
-    setIsTranslating(false);
-    if (autoSaveAfter && !stopRequestedRef.current) {
-      setShowExportDialog(true);
-    }
-  };
-
-  const handleStopTranslation = () => {
-    stopRequestedRef.current = true;
-    stopQueueRequestedRef.current = true;
-    isQueueProcessingRef.current = false;
-    setIsQueueProcessing(false);
-    setIsTranslating(false);
-    setActiveTranslatingIndices([]);
-    setStatusMessage(t('subtitles.queueStopped', 'Zatrzymano proces tłumaczenia'));
-  };
+  const {
+    handleTranslateSelected,
+    handleTranslateAll,
+    handleStopTranslation,
+    handleStopQueue,
+    handleStartQueue,
+    handleManualInputSubmit,
+    handleManualInputSkip,
+    handleManualInputCancel,
+  } = useSubtitleTranslation({
+    settings,
+    project,
+    setProject,
+    selectedIndices,
+    isTranslating,
+    setIsTranslating,
+    setActiveTranslatingIndices,
+    stopRequestedRef,
+    setStatusMessage,
+    setShowExportDialog,
+    showManualInput,
+    setShowManualInput,
+    activeManualSessionRef,
+    openManualInput,
+    setQueue,
+    queueRef,
+    setIsQueueProcessing,
+    stopQueueRequestedRef,
+    isQueueProcessingRef,
+    onGoBack,
+    onNavigateSubView,
+    t,
+  });
 
   useEffect(() => {
     subtitleActionsRef.current = {
@@ -1035,275 +1036,6 @@ export const SubtitleView = ({
       handleProcessDroppedPaths,
     };
   });
-
-  const handleStopQueue = () => {
-    stopQueueRequestedRef.current = true;
-    stopRequestedRef.current = true;
-    isQueueProcessingRef.current = false;
-    setIsQueueProcessing(false);
-    setIsTranslating(false);
-    setActiveTranslatingIndices([]);
-    soundEffects.playRecordStop();
-    setStatusMessage(t('subtitles.queueStopped', 'Zatrzymano przetwarzanie kolejki'));
-    setQueue((prev) =>
-      prev.map((q) => (q.status === 'translating' ? { ...q, status: 'pending' } : q))
-    );
-  };
-
-  const handleStartQueue = async () => {
-    if (queueRef.current.length === 0 || isQueueProcessingRef.current || isTranslating) return;
-
-    // Reset pending status if everything was finished or had errors
-    const hasPending = queueRef.current.some((q) => q.status === 'pending');
-    if (!hasPending) {
-      setQueue((prev) =>
-        prev.map((q) => (q.status !== 'completed' ? { ...q, status: 'pending', error: undefined } : q))
-      );
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-
-    setIsQueueProcessing(true);
-    isQueueProcessingRef.current = true;
-    stopQueueRequestedRef.current = false;
-    stopRequestedRef.current = false;
-    soundEffects.playRecordStart();
-
-    logger.info('SubtitleView', `Starting batch queue for ${queueRef.current.length} files`);
-
-    while (!stopQueueRequestedRef.current) {
-      const currentItem = queueRef.current.find((q) => q.status === 'pending');
-      if (!currentItem) break;
-
-      // Mark current item as active
-      setQueue((prev) =>
-        prev.map((q) => (q.id === currentItem.id ? { ...q, status: 'translating', error: undefined } : q))
-      );
-
-      // 1. Load project or progress
-      let currentProject: SubtitleProject;
-      try {
-        const hasProg = await api.checkProgress(currentItem.filePath);
-        if (hasProg) {
-          currentProject = await api.loadProgress(currentItem.filePath);
-        } else {
-          currentProject = await api.loadSubtitles(currentItem.filePath);
-        }
-      } catch (loadErr: unknown) {
-        logger.error('SubtitleView', `Failed to load queue file: ${currentItem.filePath}`, loadErr);
-        setQueue((prev) =>
-          prev.map((q) =>
-            q.id === currentItem.id
-              ? { ...q, status: 'error', error: `Błąd ładowania: ${loadErr}` }
-              : q
-          )
-        );
-        continue;
-      }
-
-      setProject(currentProject);
-      const totalLines = currentProject.entries.length;
-      const initialTranslated = currentProject.entries.filter((e) => e.is_translated).length;
-
-      setQueue((prev) =>
-        prev.map((q) =>
-          q.id === currentItem.id
-            ? {
-                ...q,
-                totalLines,
-                translatedLines: initialTranslated,
-                progress: totalLines > 0 ? Math.round((initialTranslated / totalLines) * 100) : 0,
-              }
-            : q
-        )
-      );
-
-      // 2. Chunk translation loop
-      const chunkSize = settings.subtitles.default_chunk_size || 50;
-      let hasFailedChunk = false;
-
-      while (!stopQueueRequestedRef.current) {
-        const untranslated = currentProject.entries.filter((e) => !e.is_translated);
-        if (untranslated.length === 0) break;
-
-        const chunk = untranslated.slice(0, chunkSize);
-        setActiveTranslatingIndices(chunk.map((e) => e.index));
-        setStatusMessage(
-          t('subtitles.queueTranslatingFile', {
-            name: currentItem.fileName,
-            current: currentProject.entries.length - untranslated.length + 1,
-            total: currentProject.entries.length,
-          })
-        );
-
-        let chunkSuccess = false;
-        let chunkTranslations: string[] = [];
-
-        try {
-          const res = await api.translateSubtitleChunk(
-            chunk,
-            settings.translation.source_language,
-            settings.translation.target_language,
-            settings.subtitles.prompt_profile,
-            settings.subtitles.custom_prompt
-          );
-
-          if (res.success && res.translations.length === chunk.length) {
-            chunkSuccess = true;
-            chunkTranslations = res.translations;
-          } else {
-            logger.warn(
-              'SubtitleView',
-              `Queue chunk translation count mismatch for ${currentItem.fileName}: expected ${chunk.length}, got ${res.translations.length}`
-            );
-          }
-        } catch (apiErr: unknown) {
-          logger.error('SubtitleView', `Queue chunk translation API error: ${apiErr}`);
-        } finally {
-          setActiveTranslatingIndices([]);
-        }
-
-        if (!chunkSuccess) {
-          hasFailedChunk = true;
-          setQueue((prev) =>
-            prev.map((q) =>
-              q.id === currentItem.id
-                ? { ...q, status: 'error', error: 'Niezgodność paczki lub błąd API' }
-                : q
-            )
-          );
-          break;
-        }
-
-        // Apply translations to current project
-        currentProject = {
-          ...currentProject,
-          entries: currentProject.entries.map((entry) => {
-            const chunkIdx = chunk.findIndex((c) => c.index === entry.index);
-            if (chunkIdx !== -1) {
-              return {
-                ...entry,
-                translated_text: chunkTranslations[chunkIdx],
-                is_translated: true,
-              };
-            }
-            return entry;
-          }),
-        };
-
-        await api.saveProgress(currentProject);
-        setProject(currentProject);
-
-        const newlyTranslated = currentProject.entries.filter((e) => e.is_translated).length;
-        const newPct = totalLines > 0 ? Math.round((newlyTranslated / totalLines) * 100) : 0;
-
-        setQueue((prev) =>
-          prev.map((q) =>
-            q.id === currentItem.id
-              ? {
-                  ...q,
-                  translatedLines: newlyTranslated,
-                  progress: newPct,
-                }
-              : q
-          )
-        );
-      }
-
-      if (stopQueueRequestedRef.current) break;
-
-      // 3. Silent auto-export on complete translation
-      if (!hasFailedChunk && currentProject.entries.every((e) => e.is_translated)) {
-        try {
-          const targetCode = (settings.translation.target_language || 'pl').toUpperCase();
-          const isDual = settings.subtitles.merge_dual_subs;
-          const ext = isDual || currentItem.filePath.toLowerCase().endsWith('.ass') ? '.ass' : '.srt';
-          const outputPath = currentItem.filePath.replace(/\.[^.]+$/, `_${targetCode}${ext}`);
-
-          await api.exportSubtitles({
-            outputPath,
-            project: currentProject,
-            useTranslated: true,
-            mergeDual: isDual,
-            secondaryOnTop: settings.subtitles.secondary_on_top,
-            secondaryScale: settings.subtitles.secondary_scale,
-            secondaryAlpha: settings.subtitles.secondary_alpha,
-            lineCharLimit: settings.subtitles.line_char_limit,
-          });
-
-          setQueue((prev) =>
-            prev.map((q) =>
-              q.id === currentItem.id
-                ? {
-                    ...q,
-                    status: 'completed',
-                    progress: 100,
-                    translatedLines: totalLines,
-                  }
-                : q
-            )
-          );
-
-          soundEffects.playSuccessChime();
-          setStatusMessage(
-            t('subtitles.queueExportedFile', { name: extractFileNameFromPath(outputPath) })
-          );
-        } catch (exportErr: unknown) {
-          logger.error('SubtitleView', `Failed to auto-export queue file: ${currentItem.filePath}`, exportErr);
-          setQueue((prev) =>
-            prev.map((q) =>
-              q.id === currentItem.id
-                ? { ...q, status: 'error', error: `Błąd eksportu: ${exportErr}` }
-                : q
-            )
-          );
-        }
-      }
-    }
-
-    setIsQueueProcessing(false);
-    isQueueProcessingRef.current = false;
-    setActiveTranslatingIndices([]);
-
-    if (!stopQueueRequestedRef.current) {
-      soundEffects.playSuccessChime();
-      setStatusMessage(t('subtitles.queueAllCompleted', { count: queueRef.current.length }));
-    }
-  };
-
-  const handleManualInputSubmit = (translations: string[]) => {
-    if (showManualInput) {
-      applyChunkTranslations(showManualInput.chunk, translations);
-      activeManualSessionRef.current = null;
-      setShowManualInput(null);
-      setStatusMessage(t('subtitles.statusManualSuccess', 'Zastosowano poprawione tłumaczenie'));
-      if (onGoBack) {
-        onGoBack();
-      } else {
-        onNavigateSubView?.('table');
-      }
-    }
-  };
-
-  const handleManualInputSkip = () => {
-    activeManualSessionRef.current = null;
-    setShowManualInput(null);
-    setStatusMessage(t('subtitles.statusManualSkipped', 'Pominięto paczkę'));
-    if (onGoBack) {
-      onGoBack();
-    } else {
-      onNavigateSubView?.('table');
-    }
-  };
-
-  const handleManualInputCancel = () => {
-    activeManualSessionRef.current = null;
-    setShowManualInput(null);
-    if (onGoBack) {
-      onGoBack();
-    } else {
-      onNavigateSubView?.('table');
-    }
-  };
 
   const handleExport = async (options: {
     outputPath: string;
@@ -1326,9 +1058,19 @@ export const SubtitleView = ({
         secondaryAlpha: options.secondaryAlpha,
         lineCharLimit: options.lineCharLimit,
       });
-      setStatusMessage(`Wyeksportowano napisy do: ${options.outputPath}`);
+      setStatusMessage(
+        t('subtitles.exportedToStatus', {
+          path: options.outputPath,
+          defaultValue: 'Exported subtitles to: {{path}}',
+        })
+      );
     } catch (e: unknown) {
-      setStatusMessage(`Błąd eksportu: ${e}`);
+      setStatusMessage(
+        t('subtitles.exportErrorShort', {
+          error: String(e),
+          defaultValue: 'Export error: {{error}}',
+        })
+      );
     }
   };
 
@@ -1484,7 +1226,7 @@ export const SubtitleView = ({
       <Modal
         isOpen={Boolean(showResumePrompt)}
         onClose={() => handleResumeProgress(false)}
-        title="Znaleziono zapisany postęp"
+        title={t('subtitles.resumeProgressTitle', { defaultValue: 'Saved Progress Found' })}
         icon={<HelpCircle size={18} color="var(--accent)" />}
         maxWidth="480px"
         bodyClassName="text-xs"
@@ -1495,20 +1237,23 @@ export const SubtitleView = ({
               onClick={() => handleResumeProgress(false)}
               className="btn-secondary"
             >
-              Rozpocznij od nowa
+              {t('subtitles.startFresh', { defaultValue: 'Start fresh' })}
             </button>
             <button
               type="button"
               onClick={() => handleResumeProgress(true)}
               className="btn-primary"
             >
-              Wznów postęp
+              {t('subtitles.resumeProgressBtn', { defaultValue: 'Resume progress' })}
             </button>
           </>
         }
       >
         <p>
-          Dla tego pliku istnieje zapisany stan w pliku <span className="font-mono text-[var(--accent)]">.progress.json</span>. Czy chcesz wznowić tłumaczenie od zapisanego momentu?
+          {t('subtitles.resumeProgressBody', {
+            defaultValue:
+              'A saved state file (.progress.json) exists for this file. Would you like to resume translating from where you left off?',
+          })}
         </p>
       </Modal>
 
@@ -1516,7 +1261,7 @@ export const SubtitleView = ({
       <Modal
         isOpen={showClearAllConfirm}
         onClose={() => setShowClearAllConfirm(false)}
-        title={t('subtitles.clearAllTranslationsConfirmTitle', 'Wyczyścić wszystkie tłumaczenia?')}
+        title={t('subtitles.clearAllTranslationsConfirmTitle', { defaultValue: 'Clear all translations?' })}
         icon={<AlertTriangle size={18} color="var(--c-errored)" />}
         maxWidth="480px"
         bodyClassName="text-xs"
@@ -1527,7 +1272,7 @@ export const SubtitleView = ({
               onClick={() => setShowClearAllConfirm(false)}
               className="btn-secondary"
             >
-              Anuluj
+              {t('common.cancel', { defaultValue: 'Cancel' })}
             </button>
             <button
               type="button"
@@ -1536,16 +1281,16 @@ export const SubtitleView = ({
               style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
             >
               <Eraser size={14} />
-              <span>{t('subtitles.clearTranslations', 'Wyczyść tłumaczenia')}</span>
+              <span>{t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}</span>
             </button>
           </>
         }
       >
         <p className="text-[var(--fg-dim)] leading-relaxed">
-          {t(
-            'subtitles.clearAllTranslationsConfirmMsg',
-            'Czy na pewno chcesz wyczyścić wszystkie przetłumaczone teksty w tym projekcie? Oryginalne linie i znaczniki czasu pozostaną nienaruszone. Operacji nie można cofnąć.'
-          )}
+          {t('subtitles.clearAllTranslationsConfirmMsg', {
+            defaultValue:
+              'Are you sure you want to clear all translated text in this project? Original lines and timestamps will remain untouched. This action cannot be undone.',
+          })}
         </p>
       </Modal>
 
@@ -1553,7 +1298,7 @@ export const SubtitleView = ({
       <Modal
         isOpen={Boolean(deleteEntriesConfirm)}
         onClose={() => setDeleteEntriesConfirm(null)}
-        title={t('subtitles.deleteEntriesConfirmTitle', 'Usuń zaznaczone napisy')}
+        title={t('subtitles.deleteEntriesConfirmTitle', { defaultValue: 'Delete selected subtitles' })}
         icon={<AlertTriangle size={18} color="var(--c-errored)" />}
         maxWidth="480px"
         bodyClassName="text-xs"
@@ -1564,7 +1309,7 @@ export const SubtitleView = ({
               onClick={() => setDeleteEntriesConfirm(null)}
               className="btn-secondary"
             >
-              Anuluj
+              {t('common.cancel', { defaultValue: 'Cancel' })}
             </button>
             <button
               type="button"
@@ -1573,17 +1318,17 @@ export const SubtitleView = ({
               style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
             >
               <Trash2 size={14} />
-              <span>{t('subtitles.deleteEntries', 'Usuń zaznaczone napisy całkowicie')}</span>
+              <span>{t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}</span>
             </button>
           </>
         }
       >
         <p className="text-[var(--fg-dim)] leading-relaxed">
-          {t(
-            'subtitles.deleteEntriesConfirmMsg',
-            'Czy na pewno chcesz całkowicie usunąć {{count}} zaznaczonych napisów (wraz z czasem i tekstem)? Pozostałe napisy zostaną przenumerowane.',
-            { count: deleteEntriesConfirm?.length || 0 }
-          )}
+          {t('subtitles.deleteEntriesConfirmMsg', {
+            defaultValue:
+              'Are you sure you want to permanently delete {{count}} selected subtitles (including timestamps and text)? Remaining subtitles will be renumbered.',
+            count: deleteEntriesConfirm?.length || 0,
+          })}
         </p>
       </Modal>
 
@@ -1645,7 +1390,7 @@ export const SubtitleView = ({
               onClick={() => setShowGoToLine(true)}
               disabled={!project}
               className="icon-btn"
-              title="Skocz do wiersza (Ctrl+G)"
+              title={t('subtitles.goToLineTooltip', { defaultValue: 'Go to line (Ctrl+G)' })}
             >
               <Hash size={14} />
             </button>
@@ -1654,7 +1399,7 @@ export const SubtitleView = ({
               onClick={() => setShowShiftLines(true)}
               disabled={!project}
               className="icon-btn"
-              title="Korekta przesunięcia wierszy (Shift ±1)"
+              title={t('subtitles.shiftLinesTitle', { defaultValue: 'Line Shift Correction (Shift ±1)' })}
             >
               <ArrowUpDown size={14} />
             </button>
@@ -1663,7 +1408,7 @@ export const SubtitleView = ({
               onClick={() => setShowFindDialog(true)}
               disabled={!project}
               className="icon-btn"
-              title="Szukaj w napisach (Ctrl+F)"
+              title={t('subtitles.findTooltip', { defaultValue: 'Find in subtitles (Ctrl+F)' })}
             >
               <Search size={14} />
             </button>
@@ -1672,7 +1417,7 @@ export const SubtitleView = ({
               onClick={() => setShowBulkPaste(true)}
               disabled={!project}
               className="icon-btn"
-              title="Wklej masowo tłumaczenia (Ctrl+Shift+V)"
+              title={t('subtitles.bulkPasteTooltip', { defaultValue: 'Bulk paste translations (Ctrl+Shift+V)' })}
             >
               <ClipboardPaste size={14} />
             </button>
@@ -1681,7 +1426,7 @@ export const SubtitleView = ({
               onClick={handleClearAllTranslations}
               disabled={!project}
               className="icon-btn icon-btn-danger"
-              title={t('subtitles.clearAllTranslations', 'Wyczyść wszystkie tłumaczenia')}
+              title={t('subtitles.clearAllTranslations', { defaultValue: 'Clear all translations' })}
             >
               <Eraser size={14} />
             </button>
@@ -1783,7 +1528,9 @@ export const SubtitleView = ({
             <div className="flex items-center flex-wrap gap-2.5 text-xs">
               <div className="flex items-center gap-1.5 bg-[var(--control-bg)] px-2 py-0.5 rounded-lg border border-[var(--border)]">
                 <Languages size={13} className="text-[var(--accent)] shrink-0" />
-                <span className="text-[var(--fg-dim)] text-[11px] font-medium">Język:</span>
+                <span className="text-[var(--fg-dim)] text-[11px] font-medium">
+                  {t('subtitles.languageLabel', { defaultValue: 'Language:' })}
+                </span>
                 <LanguageSelect
                   value={settings.translation.source_language}
                   onChange={(val) =>
@@ -1815,7 +1562,9 @@ export const SubtitleView = ({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[var(--fg-dim)]">Profil Promptu:</span>
+                <span className="text-[var(--fg-dim)]">
+                  {t('subtitles.promptProfileLabel', { defaultValue: 'Prompt Profile:' })}
+                </span>
                 <select
                   value={settings.subtitles.prompt_profile}
                   onChange={(e) =>
@@ -1830,15 +1579,25 @@ export const SubtitleView = ({
                   className="sort-select"
                   style={{ padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
                 >
-                  <option value="general">Standardowy (General)</option>
-                  <option value="english_polish">Angielski &rarr; Polski</option>
-                  <option value="chinese_cultivation">Chiński (Donghua / Kultywacja)</option>
-                  <option value="custom">Niestandardowy</option>
+                  <option value="general">
+                    {t('subtitles.profileGeneral', { defaultValue: 'Standard (General)' })}
+                  </option>
+                  <option value="english_polish">
+                    {t('subtitles.profileEnPl', { defaultValue: 'English → Polish' })}
+                  </option>
+                  <option value="chinese_cultivation">
+                    {t('subtitles.profileZhCultivation', { defaultValue: 'Chinese (Donghua / Cultivation)' })}
+                  </option>
+                  <option value="custom">
+                    {t('subtitles.profileCustom', { defaultValue: 'Custom' })}
+                  </option>
                 </select>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[var(--fg-dim)]">Paczka:</span>
+                <span className="text-[var(--fg-dim)]">
+                  {t('subtitles.batchLabel', { defaultValue: 'Batch:' })}
+                </span>
                 <input
                   type="number"
                   min="10"
@@ -1856,7 +1615,9 @@ export const SubtitleView = ({
                   className="form-input text-center font-mono"
                   style={{ width: '56px', padding: '3px 6px', fontSize: '11.5px' }}
                 />
-                <span className="text-[var(--fg-dim)]">linii</span>
+                <span className="text-[var(--fg-dim)]">
+                  {t('subtitles.linesUnit', { defaultValue: 'lines' })}
+                </span>
               </div>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { FullScreenCaptureResult } from '../../types';
+import { useTranslation } from '../../i18n';
 
 interface ScreenSelectorModalProps {
   captureData: FullScreenCaptureResult;
@@ -12,6 +13,7 @@ export const ScreenSelectorModal: React.FC<ScreenSelectorModalProps> = ({
   onSelect,
   onCancel,
 }) => {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
 
@@ -165,13 +167,19 @@ export const ScreenSelectorModal: React.FC<ScreenSelectorModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 overflow-hidden cursor-crosshair"
     >
       <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-slate-900/90 text-white px-4 py-2 rounded-full shadow-lg border border-slate-700 text-sm flex items-center gap-3 select-none">
-        <span className="font-semibold text-orange-400">Tryb Zaznaczania:</span>
-        <span>Przeciągnij myszą lewym przyciskiem myszy, aby wybrać obszar.</span>
+        <span className="font-semibold text-orange-400">
+          {t('screenSelector.modeLabel', { defaultValue: 'Selection Mode:' })}
+        </span>
+        <span>
+          {t('screenSelector.instruction', {
+            defaultValue: 'Drag with the left mouse button to select an area.',
+          })}
+        </span>
         <button
           onClick={onCancel}
           className="ml-3 px-2 py-0.5 bg-red-600/80 hover:bg-red-600 text-white rounded text-xs transition"
         >
-          ESC / Anuluj
+          {t('screenSelector.cancelEsc', { defaultValue: 'ESC / Cancel' })}
         </button>
       </div>
 

@@ -32,11 +32,14 @@ export interface MarketplaceViewProps {
 }
 
 function getPluginLanguageTag(plugin: MarketplacePluginItem): string | null {
-  const text = `${plugin.id} ${plugin.name} ${plugin.description}`.toLowerCase();
+  const text = `${plugin.id} ${plugin.name} ${plugin.description}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
   if (text.includes('english') || text.includes('en-us') || text.includes('en_us')) return 'English';
   if (text.includes('polish') || text.includes('polski')) return 'Polski';
-  if (text.includes('japanese') || text.includes('japoński') || text.includes('jp')) return 'Japanese';
-  if (text.includes('chinese') || text.includes('chiński') || text.includes('zh')) return 'Chinese';
+  if (text.includes('japanese') || text.includes('japonski') || text.includes('jp')) return 'Japanese';
+  if (text.includes('chinese') || text.includes('chinski') || text.includes('zh')) return 'Chinese';
   if (text.includes('german') || text.includes('niemiecki') || text.includes('de')) return 'Deutsch';
   if (plugin.category === 'translator' || text.includes('multi') || text.includes('deepl') || text.includes('google')) return 'Universal';
   return null;
@@ -371,13 +374,13 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       {/* Primary Category Tabs (Full-width flat tabs, unified with Installed plugins) */}
       <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
         {[
-          { id: 'all' as const, label: t('plugin.filterAll') || 'Wszystkie', count: pluginCounts.total },
-          { id: 'ocr' as const, label: t('plugin.filterOcr') || 'OCR', count: pluginCounts.ocr },
-          { id: 'translator' as const, label: t('plugin.filterTranslators') || 'Tłumacze', count: pluginCounts.translator },
-          { id: 'speech' as const, label: t('plugin.filterSpeech') || 'Mowa STT', count: pluginCounts.speech },
-          { id: 'tts' as const, label: t('plugin.filterTts') || 'Synteza TTS', count: pluginCounts.tts },
+          { id: 'all' as const, label: t('plugin.filterAll', { defaultValue: 'All' }), count: pluginCounts.total },
+          { id: 'ocr' as const, label: t('plugin.filterOcr', { defaultValue: 'OCR' }), count: pluginCounts.ocr },
+          { id: 'translator' as const, label: t('plugin.filterTranslators', { defaultValue: 'Translators' }), count: pluginCounts.translator },
+          { id: 'speech' as const, label: t('plugin.filterSpeech', { defaultValue: 'Speech STT' }), count: pluginCounts.speech },
+          { id: 'tts' as const, label: t('plugin.filterTts', { defaultValue: 'Speech TTS' }), count: pluginCounts.tts },
           ...(pluginCounts.custom > 0
-            ? [{ id: 'custom' as const, label: t('plugin.filterScripts') || 'Skrypty', count: pluginCounts.custom }]
+            ? [{ id: 'custom' as const, label: t('plugin.filterScripts', { defaultValue: 'Scripts' }), count: pluginCounts.custom }]
             : []),
         ].map((tab) => {
           const isActive = categoryFilter === tab.id;
@@ -413,7 +416,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         <div className="relative flex-1 min-w-[180px]">
           <input
             type="text"
-            placeholder={t('plugin.marketplaceSearchPlaceholder') || 'Szukaj wtyczek w katalogu...'}
+            placeholder={t('plugin.marketplaceSearchPlaceholder', { defaultValue: 'Search plugins in catalog...' })}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
@@ -424,14 +427,14 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
-              title="Wyczyść wyszukiwanie"
+              title={t('plugin.clearSearchTooltip', { defaultValue: 'Clear search' })}
             >
               <X size={12} />
             </button>
           )}
         </div>
 
-        {/* Sposób (Method) Dropdown */}
+        {/* Method Dropdown */}
         <div ref={methodMenuRef} className="relative shrink-0">
           {methodFilter === 'all' ? (
             <button
@@ -447,7 +450,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
               }`}
             >
-              <span>{t('plugin.filterMethod') || 'Sposób'}</span>
+              <span>{t('plugin.filterMethod', { defaultValue: 'Method' })}</span>
               <ChevronDown size={11} className={`opacity-60 transition-transform ${isMethodMenuOpen ? 'rotate-180' : ''}`} />
             </button>
           ) : (
@@ -460,17 +463,17 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsLangMenuOpen(false);
                 }}
                 className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                title="Zmień sposób działania"
+                title={t('plugin.changeMethodTooltip', { defaultValue: 'Change execution method' })}
               >
                 {methodFilter === 'local' && <Cpu size={12} className="text-emerald-400" />}
                 {methodFilter === 'api' && <KeyRound size={12} className="text-amber-400" />}
                 {methodFilter === 'scraper' && <Globe size={12} className="text-sky-400" />}
                 {methodFilter === 'llm' && <Bot size={12} className="text-purple-400" />}
                 <span>
-                  {methodFilter === 'local' && (t('plugin.methodLocal') || 'Lokalne')}
-                  {methodFilter === 'api' && (t('plugin.methodApi') || 'Klucz API')}
-                  {methodFilter === 'scraper' && (t('plugin.methodScraper') || 'Web Scraper')}
-                  {methodFilter === 'llm' && (t('plugin.methodLlm') || 'AI / LLM')}
+                  {methodFilter === 'local' && t('plugin.methodLocal', { defaultValue: 'Local' })}
+                  {methodFilter === 'api' && t('plugin.methodApi', { defaultValue: 'API Key' })}
+                  {methodFilter === 'scraper' && t('plugin.methodScraper', { defaultValue: 'Web Scraper' })}
+                  {methodFilter === 'llm' && t('plugin.methodLlm', { defaultValue: 'AI / LLM' })}
                 </span>
                 <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
                   {methodCounts[methodFilter]}
@@ -485,7 +488,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsMethodMenuOpen(false);
                 }}
                 className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                title="Wyczyść filtr sposobu"
+                title={t('plugin.clearMethodFilterTooltip', { defaultValue: 'Clear method filter' })}
               >
                 <X size={12} />
               </button>
@@ -570,7 +573,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsLangMenuOpen(false);
                 }}
                 className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                title="Zmień format wtyczki"
+                title={t('plugin.changeFormatTooltip', { defaultValue: 'Change plugin format' })}
               >
                 <span>
                   {formatFilter === 'native' && '.DLL'}
@@ -589,7 +592,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsFormatMenuOpen(false);
                 }}
                 className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                title="Wyczyść filtr formatu"
+                title={t('plugin.clearFormatFilterTooltip', { defaultValue: 'Clear format filter' })}
               >
                 <X size={12} />
               </button>
@@ -656,7 +659,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
               }`}
             >
-              <span>{t('plugin.filterLanguage') || 'Język'}</span>
+              <span>{t('plugin.filterLanguage', { defaultValue: 'Language' })}</span>
               <ChevronDown size={11} className={`opacity-60 transition-transform ${isLangMenuOpen ? 'rotate-180' : ''}`} />
             </button>
           ) : (
@@ -669,7 +672,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsFormatMenuOpen(false);
                 }}
                 className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                title="Zmień język"
+                title={t('plugin.changeLanguageTooltip', { defaultValue: 'Change language' })}
               >
                 <Globe size={12} className="text-[var(--accent)]" />
                 <span>{languageLabel}</span>
@@ -686,14 +689,14 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsLangMenuOpen(false);
                 }}
                 className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                title="Wyczyść filtr języka"
+                title={t('plugin.clearLanguageFilterTooltip', { defaultValue: 'Clear language filter' })}
               >
                 <X size={12} />
               </button>
             </div>
           )}
 
-          {/* Język Menu Popover */}
+          {/* Language Menu Popover */}
           {isLangMenuOpen && (
             <div className="absolute left-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
               <button
@@ -708,7 +711,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
                 }`}
               >
-                <span>{t('plugin.allLanguages') || 'Wszystkie języki'}</span>
+                <span>{t('plugin.allLanguages', { defaultValue: 'All languages' })}</span>
                 <span className="text-[10px] font-mono text-[var(--fg-dim)]">{languageCounts.total}</span>
               </button>
               <div className="h-px bg-[var(--border)]/40 my-1" />
@@ -750,10 +753,14 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-semibold shadow-xs'
               : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
           }`}
-          title={onlyInstalled ? (t('plugin.showAllPlugins') || 'Pokaż wszystkie wtyczki') : (t('plugin.showOnlyInstalled') || 'Pokaż tylko zainstalowane wtyczki')}
+          title={
+            onlyInstalled
+              ? t('plugin.showAllPlugins', { defaultValue: 'Show all plugins' })
+              : t('plugin.showOnlyInstalled', { defaultValue: 'Show only installed plugins' })
+          }
         >
           <CheckCircle2 size={12} className={onlyInstalled ? 'text-emerald-400' : 'text-[var(--fg-dim)]'} />
-          <span>{t('plugin.filterInstalled') || 'Zainstalowane'}</span>
+          <span>{t('plugin.filterInstalled', { defaultValue: 'Installed' })}</span>
           <span
             className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
               onlyInstalled
@@ -770,10 +777,17 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
           <span className="text-[11px] text-[var(--fg-dim)]">
             {filteredPlugins.length === categoryFilteredPlugins.length ? (
-              <span>{filteredPlugins.length} {filteredPlugins.length === 1 ? (t('plugin.singlePlugin') || 'wtyczka') : (t('plugin.manyPlugins') || 'wtyczek')}</span>
+              <span>
+                {filteredPlugins.length}{' '}
+                {filteredPlugins.length === 1
+                  ? t('plugin.singlePlugin', { defaultValue: 'plugin' })
+                  : t('plugin.manyPlugins', { defaultValue: 'plugins' })}
+              </span>
             ) : (
               <span>
-                {t('plugin.showing') || 'Pokazuję'} <strong className="text-[var(--fg-heading)]">{filteredPlugins.length}</strong> {t('plugin.of') || 'z'} {categoryFilteredPlugins.length}
+                {t('plugin.showing', { defaultValue: 'Showing' })}{' '}
+                <strong className="text-[var(--fg-heading)]">{filteredPlugins.length}</strong>{' '}
+                {t('plugin.of', { defaultValue: 'of' })} {categoryFilteredPlugins.length}
               </span>
             )}
           </span>
@@ -783,10 +797,10 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               type="button"
               onClick={handleClearFilters}
               className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ml-1"
-              title={t('plugin.resetAllFilters') || 'Zresetuj wszystkie filtry i wyszukiwanie'}
+              title={t('plugin.resetAllFilters', { defaultValue: 'Reset all filters and search' })}
             >
               <X size={12} className="shrink-0" />
-              <span>{t('plugin.clearFilters') || 'Wyczyść filtry'}</span>
+              <span>{t('plugin.clearFilters', { defaultValue: 'Clear filters' })}</span>
             </button>
           )}
         </div>
@@ -797,7 +811,9 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         <div className="flex items-start gap-3 p-3.5 rounded-xl text-xs border bg-rose-500/10 border-rose-500/30 text-rose-300 animate-fadeIn shadow-2xs">
           <AlertCircle size={16} className="shrink-0 mt-0.5 text-rose-400" />
           <div className="flex-1 space-y-1">
-            <span className="font-semibold block text-sm">Błąd pobierania katalogu</span>
+            <span className="font-semibold block text-sm">
+              {t('plugin.catalogFetchErrorTitle', { defaultValue: 'Failed to load catalog' })}
+            </span>
             <span className="leading-relaxed block">{error}</span>
           </div>
           <button
@@ -805,7 +821,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
             onClick={() => loadMarketplace(customUrl.trim() || undefined)}
             className="btn-secondary !py-1 !px-2.5 text-xs shrink-0 cursor-pointer"
           >
-            Spróbuj ponownie
+            {t('common.tryAgain', { defaultValue: 'Try again' })}
           </button>
         </div>
       )}
@@ -814,13 +830,15 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3 text-[var(--fg-dim)] bg-[var(--card-bg)] border border-[var(--border)] rounded-xl">
           <Loader2 size={32} className="animate-spin text-[var(--accent)]" />
-          <span className="text-xs font-medium">Ładowanie wtyczek z repozytorium...</span>
+          <span className="text-xs font-medium">
+            {t('plugin.loadingRepoPlugins', { defaultValue: 'Loading plugins from repository...' })}
+          </span>
         </div>
       ) : filteredPlugins.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-2 text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-xl bg-[var(--card-bg)]/40">
           <ShoppingBag size={28} className="opacity-40 mb-1" />
           <span className="text-sm font-semibold text-[var(--fg)]">
-            {t('plugin.noMatchingPlugins') || 'Nie znaleziono wtyczek spełniających kryteria.'}
+            {t('plugin.noMatchingPlugins', { defaultValue: 'No plugins match the selected criteria.' })}
           </span>
           {isAnyFilterActive && (
             <button
@@ -828,7 +846,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               onClick={handleClearFilters}
               className="text-xs text-[var(--accent)] hover:underline mt-1 cursor-pointer font-medium"
             >
-              {t('plugin.clearFiltersAndSearch') || 'Wyczyść filtry i wyszukiwanie'}
+              {t('plugin.clearFiltersAndSearch', { defaultValue: 'Clear filters and search' })}
             </button>
           )}
         </div>
@@ -1000,7 +1018,10 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
             />
           </div>
           <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
-            Wprowadź adres do pliku JSON o formacie indeksu rynku rozszerzeń Visiglot. Plik musi zawierać tablicę wtyczek wraz z ich metadanymi i adresami manifestów.
+            {t('plugin.repoUrlHelpText', {
+              defaultValue:
+                'Enter the URL of a JSON file matching the Visiglot extension marketplace index format. The file must contain an array of plugins with their metadata and manifest URLs.',
+            })}
           </p>
         </div>
       </Modal>

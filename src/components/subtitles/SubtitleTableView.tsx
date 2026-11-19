@@ -361,8 +361,8 @@ export const SubtitleTableView = ({
             className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] transition cursor-pointer flex items-center justify-center"
             title={
               allSelected
-                ? t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')
-                : t('subtitles.selectAll', 'Zaznacz wszystko (Ctrl+A)')
+                ? t('subtitles.deselectAll', { defaultValue: 'Deselect all (Esc)' })
+                : t('subtitles.selectAll', { defaultValue: 'Select all (Ctrl+A)' })
             }
           >
             {allSelected ? (
@@ -374,9 +374,9 @@ export const SubtitleTableView = ({
             )}
           </button>
         </div>
-        <div>{t('subtitles.colStart', 'Czas (Start → Koniec)')}</div>
-        <div>{t('subtitles.colOriginal', 'Tekst Oryginalny')}</div>
-        <div>{t('subtitles.colTranslation', 'Tekst Przetłumaczony')}</div>
+        <div>{t('subtitles.colStart', { defaultValue: 'Time (Start → End)' })}</div>
+        <div>{t('subtitles.colOriginal', { defaultValue: 'Original Text' })}</div>
+        <div>{t('subtitles.colTranslation', { defaultValue: 'Translated Text' })}</div>
       </div>
 
       {/* Table Body (Virtualized Window) */}
@@ -397,7 +397,7 @@ export const SubtitleTableView = ({
       >
         {entries.length === 0 ? (
           <div className="flex-1 flex items-center justify-center p-8 text-xs text-[var(--fg-dim)] select-none">
-            {t('subtitles.emptyProject', 'Brak napisów w projekcie')}
+            {t('subtitles.emptyProject', { defaultValue: 'No subtitles in project' })}
           </div>
         ) : (
           <div
@@ -525,7 +525,7 @@ export const SubtitleTableView = ({
                         >
                           {entry.is_translated
                             ? entry.translated_text.replace('\n', ' ')
-                            : '(brak tłumaczenia)'}
+                            : t('subtitles.noTranslationPlaceholder', { defaultValue: '(no translation)' })}
                         </span>
                       )}
                     </div>
@@ -546,7 +546,8 @@ export const SubtitleTableView = ({
         >
           <div className="px-2 py-1 text-[10px] text-[var(--fg-dim)] uppercase font-bold border-b border-[var(--border)] flex items-center justify-between">
             <span>
-              {t('subtitles.selectionActions', 'Akcje dla zaznaczenia ({{count}})', {
+              {t('subtitles.selectionActions', {
+                defaultValue: 'Actions for selection ({{count}})',
                 count: effectiveIndices.length,
               })}
             </span>
@@ -565,7 +566,7 @@ export const SubtitleTableView = ({
               className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
             >
               <Play size={13} color="var(--c-working)" />
-              <span>{t('subtitles.translateSelected', 'Przetłumacz zaznaczone')}</span>
+              <span>{t('subtitles.translateSelected', { defaultValue: 'Translate selected' })}</span>
             </button>
           )}
 
@@ -585,7 +586,7 @@ export const SubtitleTableView = ({
             }`}
           >
             <ArrowUp size={13} color="var(--c-working)" />
-            <span>{t('subtitles.shiftUp', 'Przesuń tłumaczenie w górę (Up)')}</span>
+            <span>{t('subtitles.shiftUp', { defaultValue: 'Shift translation up (Up)' })}</span>
           </button>
 
           <button
@@ -604,7 +605,7 @@ export const SubtitleTableView = ({
             }`}
           >
             <ArrowDown size={13} color="var(--c-working)" />
-            <span>{t('subtitles.shiftDown', 'Przesuń tłumaczenie w dół (Down)')}</span>
+            <span>{t('subtitles.shiftDown', { defaultValue: 'Shift translation down (Down)' })}</span>
           </button>
 
           <div className="border-t border-[var(--border)] my-0.5" />
@@ -618,7 +619,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-awaiting_permission)] text-left transition cursor-pointer"
           >
             <Eraser size={13} />
-            <span>{t('subtitles.clearTranslations', 'Wyczyść tłumaczenia')}</span>
+            <span>{t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}</span>
           </button>
 
           <button
@@ -630,7 +631,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition font-semibold cursor-pointer"
           >
             <Trash2 size={13} />
-            <span>{t('subtitles.deleteEntries', 'Usuń zaznaczone napisy całkowicie')}</span>
+            <span>{t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}</span>
           </button>
 
           <div className="border-t border-[var(--border)] my-0.5" />
@@ -645,7 +646,7 @@ export const SubtitleTableView = ({
               className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
             >
               <Edit3 size={13} color="var(--accent)" />
-              <span>{t('subtitles.manualInputSelected', 'Ręczna korekta / edycja paczki...')}</span>
+              <span>{t('subtitles.manualInputSelected', { defaultValue: 'Manual fix / edit batch...' })}</span>
             </button>
           )}
 
@@ -659,7 +660,7 @@ export const SubtitleTableView = ({
               className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
             >
               <ClipboardPaste size={13} color="var(--accent)" />
-              <span>{t('subtitles.bulkPasteFromHere', 'Wklej masowo od tego wiersza...')}</span>
+              <span>{t('subtitles.bulkPasteFromHere', { defaultValue: 'Bulk paste from this row...' })}</span>
             </button>
           )}
 
@@ -677,7 +678,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
           >
             <Copy size={13} />
-            <span>{t('subtitles.copyOriginal', 'Kopiuj tekst oryginalny')}</span>
+            <span>{t('subtitles.copyOriginal', { defaultValue: 'Copy original text' })}</span>
           </button>
 
           <button
@@ -693,7 +694,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
           >
             <Copy size={13} />
-            <span>{t('subtitles.copyTranslation', 'Kopiuj tłumaczenie')}</span>
+            <span>{t('subtitles.copyTranslation', { defaultValue: 'Copy translation' })}</span>
           </button>
 
           <div className="border-t border-[var(--border)] my-0.5" />
@@ -707,7 +708,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
           >
             <CheckSquare size={13} color="var(--accent)" />
-            <span>{t('subtitles.selectAll', 'Zaznacz wszystko (Ctrl+A)')}</span>
+            <span>{t('subtitles.selectAll', { defaultValue: 'Select all (Ctrl+A)' })}</span>
           </button>
 
           <button
@@ -719,7 +720,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-left transition cursor-pointer"
           >
             <Square size={13} />
-            <span>{t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')}</span>
+            <span>{t('subtitles.deselectAll', { defaultValue: 'Deselect all (Esc)' })}</span>
           </button>
         </div>
       )}
@@ -732,7 +733,7 @@ export const SubtitleTableView = ({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-2 py-1 text-[10px] text-[var(--fg-dim)] uppercase font-bold border-b border-[var(--border)]">
-            {t('subtitles.title', 'Studio napisów')}
+            {t('subtitles.title', { defaultValue: 'Subtitle Studio' })}
           </div>
           <button
             type="button"
@@ -743,7 +744,7 @@ export const SubtitleTableView = ({
             className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
           >
             <CheckSquare size={13} color="var(--accent)" />
-            <span>{t('subtitles.selectAll', 'Zaznacz wszystko (Ctrl+A)')}</span>
+            <span>{t('subtitles.selectAll', { defaultValue: 'Select all (Ctrl+A)' })}</span>
           </button>
           {selectedIndices.length > 0 && (
             <button
@@ -755,7 +756,7 @@ export const SubtitleTableView = ({
               className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-left transition cursor-pointer"
             >
               <Square size={13} />
-              <span>{t('subtitles.deselectAll', 'Odznacz wszystkie (Esc)')}</span>
+              <span>{t('subtitles.deselectAll', { defaultValue: 'Deselect all (Esc)' })}</span>
             </button>
           )}
           {onClearAllTranslations && (
@@ -770,7 +771,7 @@ export const SubtitleTableView = ({
                 className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition cursor-pointer"
               >
                 <Eraser size={13} />
-                <span>{t('subtitles.clearAllTranslations', 'Wyczyść wszystkie tłumaczenia')}</span>
+                <span>{t('subtitles.clearAllTranslations', { defaultValue: 'Clear all translations' })}</span>
               </button>
             </>
           )}

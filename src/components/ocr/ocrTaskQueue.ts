@@ -145,8 +145,14 @@ export function cancelPendingOcrTasks(
 export function isOcrStatusError(message: string): boolean {
   if (!message) return false;
   const trimmed = message.trim();
+  const normalized = trimmed
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0142\u0141]/g, 'l');
   return (
-    /^(Błąd|Error|Fehler|خطأ)(?:\s|:|$)/i.test(trimmed) ||
-    /(Błąd:|Error:|Fehler:|خطأ:)/i.test(trimmed)
+    /^(Blad|Error|Fehler)(?:\s|:|$)/i.test(normalized) ||
+    /(Blad:|Error:|Fehler:)/i.test(normalized) ||
+    /^خطأ(?:\s|:|$)/.test(trimmed) ||
+    trimmed.includes('خطأ:')
   );
 }

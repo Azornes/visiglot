@@ -562,7 +562,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <span>
             {t('benchmarks.textOnlyOverlayNotice', {
               defaultValue:
-                'Ten silnik zwraca wyłącznie tekst bez współrzędnych ramek (IoU 0%). Podgląd nakładki oraz wskaźnik układu wykorzystują wzorcowe ramki sceny (Ground Truth) — w praktyce silnik nie wykrywa położenia bloków na ekranie.',
+                'This engine returns text only without bounding box coordinates (0% IoU). The overlay preview and layout score use reference Ground Truth boxes — in practice this engine does not detect block positions on screen.',
             })}
           </span>
         </div>
@@ -727,29 +727,40 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-bold text-[var(--fg-heading)]">
-                    Test Anty-Halucynacji (0 znaków)
+                    {t('benchmarks.inspector.antiHallucinationTitle', {
+                      defaultValue: 'Anti-Hallucination Test (0 chars)',
+                    })}
                   </span>
                   {fp ? (
                     <span className="text-[11px] font-mono font-bold tabular-nums">
                       {fp.falsePositiveScore}/100
                     </span>
                   ) : (
-                    <span className="text-[10px] font-mono text-amber-400">Oczekuje</span>
+                    <span className="text-[10px] font-mono text-amber-400">
+                      {t('benchmarks.pendingCount', { defaultValue: 'Pending' })}
+                    </span>
                   )}
                 </div>
                 {fp ? (
                   fp.falsePositiveDetected ? (
                     <span className="text-[11px] text-red-300">
-                      Wykryto {fp.hallucinatedLinesCount} fałszywych linii.
+                      {t('benchmarks.inspector.falsePositivesDetected', {
+                        count: fp.hallucinatedLinesCount,
+                        defaultValue: 'Detected {{count}} hallucinated lines.',
+                      })}
                     </span>
                   ) : (
                     <span className="text-[11px] text-emerald-300">
-                      Czysty wynik — brak fałszywego tekstu.
+                      {t('benchmarks.inspector.cleanNoFalseText', {
+                        defaultValue: 'Clean result — no hallucinated text.',
+                      })}
                     </span>
                   )
                 ) : (
                   <span className="text-[11px] text-[var(--fg-dim)]">
-                    Kliknij „Skanuj”, aby sprawdzić halucynacje na pustym tle.
+                    {t('benchmarks.inspector.clickScanForHallucinations', {
+                      defaultValue: 'Click "Scan" to check for hallucinations on an empty background.',
+                    })}
                   </span>
                 )}
               </div>
@@ -831,8 +842,8 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               >
                 <span>
                   {showTechDetails
-                    ? t('benchmarks.hideDetails', { defaultValue: 'Ukryj szczegóły' })
-                    : t('benchmarks.showDetails', { defaultValue: 'Szczegóły pomiaru' })}
+                    ? t('benchmarks.hideDetails', { defaultValue: 'Hide details' })
+                    : t('benchmarks.showDetails', { defaultValue: 'Measurement details' })}
                 </span>
                 {showTechDetails ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </button>
@@ -871,7 +882,11 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] tabular-nums">
                     {blkWcag && (
                       <span
-                        title={`Kontrast WCAG: ${blkWcag.effectiveContrastRatio}:1 (${blkWcag.grade})`}
+                        title={t('benchmarks.inspector.wcagContrastTooltip', {
+                          ratio: blkWcag.effectiveContrastRatio,
+                          grade: blkWcag.grade,
+                          defaultValue: 'WCAG Contrast: {{ratio}}:1 ({{grade}})',
+                        })}
                         className={`px-1 py-0.5 rounded border ${
                           blkWcag.grade === 'AAA' || blkWcag.grade === 'AA'
                             ? 'border-emerald-500/35 text-emerald-400 bg-emerald-500/10'
@@ -907,7 +922,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <div className="flex items-center gap-2">
             <Sliders size={15} className="text-[var(--accent)]" />
             <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-              Test A/B Ustawień Visiglot (Layout Engine &amp; Inpainting)
+              {t('benchmarks.inspector.settingsAbTitle', {
+                defaultValue: 'Visiglot Settings A/B Test (Layout Engine & Inpainting)',
+              })}
             </h3>
             <span
               data-testid="ab-winner-badge"
@@ -920,17 +937,19 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               }`}
             >
               {abReport.recommendedWinner === 'B'
-                ? 'Wygrywa Wariant B'
+                ? t('benchmarks.inspector.abWinnerB', { defaultValue: 'Variant B wins' })
                 : abReport.recommendedWinner === 'A'
-                  ? 'Wygrywa Wariant A'
-                  : 'Remis (≈0 pkt)'}
+                  ? t('benchmarks.inspector.abWinnerA', { defaultValue: 'Variant A wins' })
+                  : t('benchmarks.inspector.abTie', { defaultValue: 'Tie (≈0 pts)' })}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
               data-testid="ab-variant-a-select"
-              aria-label="Wariant A ustawień Visiglot"
+              aria-label={t('benchmarks.inspector.abVariantAAria', {
+                defaultValue: 'Visiglot settings variant A',
+              })}
               value={abVariantAId}
               onChange={(e) => setAbVariantAId(e.target.value)}
               className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-heading)]"
@@ -944,7 +963,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             <span className="text-[11px] font-mono text-[var(--fg-dim)]">vs</span>
             <select
               data-testid="ab-variant-b-select"
-              aria-label="Wariant B ustawień Visiglot"
+              aria-label={t('benchmarks.inspector.abVariantBAria', {
+                defaultValue: 'Visiglot settings variant B',
+              })}
               value={abVariantBId}
               onChange={(e) => setAbVariantBId(e.target.value)}
               className="px-2 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-heading)]"
@@ -967,7 +988,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
-                Bieżąca scena
+                {t('benchmarks.inspector.abScopeCurrent', { defaultValue: 'Current scene' })}
               </button>
               <button
                 type="button"
@@ -979,7 +1000,10 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
-                {VISUAL_BENCHMARK_SCENES.length} scen HUD
+                {t('benchmarks.inspector.abScopeHudScenes', {
+                  count: VISUAL_BENCHMARK_SCENES.length,
+                  defaultValue: '{{count}} HUD scenes',
+                })}
               </button>
             </div>
           </div>
@@ -1009,10 +1033,13 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
 
           <div className="p-2.5 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)]">
-            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">Układ Tekstu (A → B)</span>
+            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">
+              {t('benchmarks.inspector.abTextLayoutLabel', { defaultValue: 'Text Layout (A → B)' })}
+            </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
-                {abReport.metricsA.avgTypographyScore} → {abReport.metricsB.avgTypographyScore} pkt
+                {abReport.metricsA.avgTypographyScore} → {abReport.metricsB.avgTypographyScore}{' '}
+                {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
               </span>
               <span
                 data-testid="ab-delta-typography"
@@ -1025,7 +1052,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                 }`}
               >
                 Δ {abReport.deltaTypographyScore >= 0 ? '+' : ''}
-                {abReport.deltaTypographyScore} pkt
+                {abReport.deltaTypographyScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
               </span>
             </div>
           </div>
@@ -1053,7 +1080,9 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           </div>
 
           <div className="p-2.5 rounded-lg bg-[var(--control-bg)]/60 border border-[var(--border)]">
-            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">PSNR Łatki (A → B)</span>
+            <span className="text-[9.5px] uppercase text-[var(--fg-dim)] block">
+              {t('benchmarks.inspector.abPatchPsnrLabel', { defaultValue: 'Patch PSNR (A → B)' })}
+            </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <span className="font-bold text-[var(--fg-heading)]">
                 {abReport.metricsA.estimatedPsnrDb} → {abReport.metricsB.estimatedPsnrDb} dB

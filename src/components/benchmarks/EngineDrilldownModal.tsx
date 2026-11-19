@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Modal } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
 import {
   buildEngineDrilldownReport,
@@ -32,64 +33,66 @@ export interface EngineDrilldownModalProps {
 const SampleDiagnosticCard: React.FC<{
   item: EngineDrilldownSampleItem;
   tone: 'worst' | 'best';
-}> = ({ item, tone }) => (
-  <div
-    data-testid={`drilldown-${tone}-item-${item.id}`}
-    className={`p-3 rounded-xl border flex flex-col gap-1.5 text-[11.5px] ${
-      tone === 'worst'
-        ? 'bg-red-500/8 border-red-500/30'
-        : 'bg-emerald-500/8 border-emerald-500/30'
-    }`}
-  >
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="font-bold text-[var(--fg-heading)] truncate">{item.label}</span>
-        <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.subLabel}</span>
+}> = ({ item, tone }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-testid={`drilldown-${tone}-item-${item.id}`}
+      className={`p-3 rounded-xl border flex flex-col gap-1.5 text-[11.5px] ${
+        tone === 'worst'
+          ? 'bg-red-500/8 border-red-500/30'
+          : 'bg-emerald-500/8 border-emerald-500/30'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-bold text-[var(--fg-heading)] truncate">{item.label}</span>
+          <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.subLabel}</span>
+        </div>
+        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0">
+          {item.durationMs > 0 && (
+            <span className="text-[var(--fg-dim)]">{item.durationMs} ms</span>
+          )}
+          <span
+            className={`px-1.5 py-0.5 rounded font-bold ${
+              item.score >= 85
+                ? 'bg-emerald-500/15 text-emerald-400'
+                : item.score >= 60
+                  ? 'bg-amber-500/15 text-amber-400'
+                  : 'bg-red-500/15 text-red-400'
+            }`}
+          >
+            {item.score} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
+          </span>
+        </div>
       </div>
-      <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0">
-        {item.durationMs > 0 && (
-          <span className="text-[var(--fg-dim)]">{item.durationMs} ms</span>
-        )}
-        <span
-          className={`px-1.5 py-0.5 rounded font-bold ${
-            item.score >= 85
-              ? 'bg-emerald-500/15 text-emerald-400'
-              : item.score >= 60
-                ? 'bg-amber-500/15 text-amber-400'
-                : 'bg-red-500/15 text-red-400'
-          }`}
-        >
-          {item.score} pkt
-        </span>
-      </div>
-    </div>
 
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] pt-1">
-      <div className="bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2">
-        <span className="text-[9.5px] uppercase font-bold text-[var(--fg-dim)] block mb-0.5">
-          Źródło / Oczekiwane
-        </span>
-        <span className="text-[var(--fg)] select-text break-words line-clamp-3">
-          {item.sourceText}
-        </span>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] pt-1">
+        <div className="bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2">
+          <span className="text-[9.5px] uppercase font-bold text-[var(--fg-dim)] block mb-0.5">
+            {t('benchmarks.drilldown.sourceExpected', { defaultValue: 'Source / Expected' })}
+          </span>
+          <span className="text-[var(--fg)] select-text break-words line-clamp-3">
+            {item.sourceText}
+          </span>
+        </div>
+        <div className="bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2">
+          <span className="text-[9.5px] uppercase font-bold text-[var(--fg-dim)] block mb-0.5">
+            {t('benchmarks.drilldown.engineOutput', { defaultValue: 'Engine output' })}
+          </span>
+          <span className="text-[var(--fg-heading)] font-medium select-text break-words line-clamp-3">
+            {item.outputText}
+          </span>
+        </div>
+        <div className="bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2">
+          <span className="text-[9.5px] uppercase font-bold text-[var(--fg-dim)] block mb-0.5">
+            {t('benchmarks.drilldown.referenceTarget', { defaultValue: 'Ground-truth reference' })}
+          </span>
+          <span className="text-[var(--fg-dim)] select-text break-words line-clamp-3">
+            {item.referenceText}
+          </span>
+        </div>
       </div>
-      <div className="bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2">
-        <span className="text-[9.5px] uppercase font-bold text-[var(--fg-dim)] block mb-0.5">
-          Wynik silnika
-        </span>
-        <span className="text-[var(--fg-heading)] font-medium select-text break-words line-clamp-3">
-          {item.outputText}
-        </span>
-      </div>
-      <div className="bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2">
-        <span className="text-[9.5px] uppercase font-bold text-[var(--fg-dim)] block mb-0.5">
-          Referencja wzorcowa
-        </span>
-        <span className="text-[var(--fg-dim)] select-text break-words line-clamp-3">
-          {item.referenceText}
-        </span>
-      </div>
-    </div>
 
     {item.issues.length > 0 && (
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -102,9 +105,10 @@ const SampleDiagnosticCard: React.FC<{
           </span>
         ))}
       </div>
-    )}
-  </div>
-);
+      )}
+    </div>
+  );
+};
 
 export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
   isOpen,
@@ -114,6 +118,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
   engineId,
   diffEngineBId,
 }) => {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<'drilldown' | 'diff'>(initialMode);
   const [selectedAId, setSelectedAId] = useState<string>(engineId);
   const [selectedBId, setSelectedBId] = useState<string>(() => {
@@ -166,13 +171,27 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
       icon={mode === 'diff' ? <GitCompare size={17} /> : <Activity size={17} />}
       title={
         mode === 'diff'
-          ? `Porównanie A ↔ B (${engineType === 'ocr' ? 'Silniki OCR' : 'Tłumacze'})`
-          : `Diagnostyka silnika: ${report?.engineName || selectedAId}`
+          ? t('benchmarks.drilldown.diffTitle', {
+              group:
+                engineType === 'ocr'
+                  ? t('benchmarks.ocrEnginesGroup', { defaultValue: 'OCR Engines' })
+                  : t('benchmarks.translatorsGroup', { defaultValue: 'Translators' }),
+              defaultValue: 'A ↔ B Comparison ({{group}})',
+            })
+          : t('benchmarks.drilldown.title', {
+              name: report?.engineName || selectedAId,
+              defaultValue: 'Engine Diagnostics: {{name}}',
+            })
       }
       subtitle={
         mode === 'diff'
-          ? 'Bezpośrednie porównanie wyników na wspólnych próbkach i scenach testowych'
-          : 'Rozbicie punktacji („Dlaczego taki wynik?”), stabilność ogona P95/P50 oraz najgorsze próbki'
+          ? t('benchmarks.drilldown.diffSubtitle', {
+              defaultValue: 'Direct side-by-side comparison on shared test samples and scenes',
+            })
+          : t('benchmarks.drilldown.subtitle', {
+              defaultValue:
+                'Score breakdown ("Why this score?"), P95/P50 tail stability, and worst samples',
+            })
       }
       headerActions={
         <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[11px]">
@@ -186,7 +205,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
             }`}
           >
-            Diagnostyka i próbki
+            {t('benchmarks.drilldown.tabDiagnostics', { defaultValue: 'Diagnostics & Samples' })}
           </button>
           <button
             type="button"
@@ -198,7 +217,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
             }`}
           >
-            Porównaj A ↔ B
+            {t('benchmarks.drilldown.tabDiff', { defaultValue: 'Compare A ↔ B' })}
           </button>
         </div>
       }
@@ -214,14 +233,16 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <select
-                    aria-label="Wybierz silnik do diagnostyki"
+                    aria-label={t('benchmarks.drilldown.selectEngineAria', {
+                      defaultValue: 'Select engine to diagnose',
+                    })}
                     value={selectedAId}
                     onChange={(e) => setSelectedAId(e.target.value)}
                     className="px-2 py-0.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[13px] font-bold text-[var(--fg-heading)]"
                   >
                     {testedCandidates.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} ({c.overallScore} pkt)
+                        {c.name} ({c.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })})
                       </option>
                     ))}
                   </select>
@@ -230,7 +251,14 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                   </span>
                 </div>
                 <span className="text-[11px] text-[var(--fg-dim)] font-mono mt-0.5">
-                  {report.badge} • Przetestowane: {report.worstSamples.length > 0 ? 'tak' : 'brak danych'}
+                  {report.badge} •{' '}
+                  {t('benchmarks.drilldown.testedStatus', {
+                    status:
+                      report.worstSamples.length > 0
+                        ? t('common.yes', { defaultValue: 'yes' })
+                        : t('benchmarks.drilldown.noData', { defaultValue: 'no data' }),
+                    defaultValue: 'Tested: {{status}}',
+                  })}
                 </span>
               </div>
             </div>
@@ -238,10 +266,10 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
             <div className="flex items-center gap-3">
               <div className="text-right font-mono tabular-nums">
                 <span className="text-[10px] uppercase text-[var(--fg-dim)] block">
-                  Wynik główny
+                  {t('benchmarks.drilldown.overallScore', { defaultValue: 'Overall score' })}
                 </span>
                 <span className="text-[20px] font-bold text-[var(--accent)]">
-                  {report.overallScore} pkt
+                  {report.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
                 </span>
               </div>
               <button
@@ -251,12 +279,12 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <ArrowLeftRight size={13} />
-                <span>Zestaw A ↔ B</span>
+                <span>{t('benchmarks.drilldown.compareAB', { defaultValue: 'Compare A ↔ B' })}</span>
               </button>
             </div>
           </div>
 
-          {/* 1. Score Attribution Breakdown ("Dlaczego taki wynik?") */}
+          {/* 1. Score Attribution Breakdown ("Why this score?") */}
           {report.attribution && (
             <div
               data-testid="drilldown-attribution-panel"
@@ -266,7 +294,9 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 <div className="flex items-center gap-1.5">
                   <Calculator size={15} className="text-[var(--accent)]" />
                   <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                    Dlaczego taki wynik? (Rozbicie punktacji)
+                    {t('benchmarks.drilldown.whyThisScore', {
+                      defaultValue: 'Why this score? (Score breakdown)',
+                    })}
                   </h4>
                 </div>
                 <span className="text-[11px] font-mono font-bold text-[var(--fg)] bg-[var(--control-bg)] px-2 py-0.5 rounded border border-[var(--border)] tabular-nums">
@@ -329,10 +359,16 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
               />
               <div className="flex flex-col">
                 <span className="text-[12px] font-bold text-[var(--fg-heading)]">
-                  Stabilność ogona opóźnień (P95 / P50): {report.tailStability.label}
+                  {t('benchmarks.drilldown.tailStabilityTitle', {
+                    label: report.tailStability.label,
+                    defaultValue: 'Tail latency stability (P95 / P50): {{label}}',
+                  })}
                 </span>
                 <span className="text-[10.5px] text-[var(--fg-dim)]">
-                  Mediana pokazuje typową klatkę, natomiast P95/P99 ostrzega przed nagłymi przycięciami API lub dysku.
+                  {t('benchmarks.drilldown.tailStabilityDesc', {
+                    defaultValue:
+                      'Median shows a typical frame, while P95/P99 warns about sudden API or disk spikes.',
+                  })}
                 </span>
               </div>
             </div>
@@ -370,14 +406,19 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 <div className="flex items-center gap-1.5">
                   <Copy size={14} className="text-rose-400" />
                   <h4 className="text-[12.5px] font-bold text-rose-300">
-                    Dowody zbieżności z{' '}
-                    {report.cloneOfEngineId || report.similarToOcrId} (
-                    {report.cloneOverlapPct || report.ocrSimilarityPct}%)
+                    {t('benchmarks.drilldown.cloneEvidenceTitle', {
+                      target: report.cloneOfEngineId || report.similarToOcrId,
+                      pct: report.cloneOverlapPct || report.ocrSimilarityPct,
+                      defaultValue: 'Overlap evidence with {{target}} ({{pct}}%)',
+                    })}
                   </h4>
                 </div>
                 <span className="text-[10px] font-mono text-[var(--fg-dim)]">
-                  {report.cloneEvidence.filter((x) => x.exactMatch).length}/
-                  {report.cloneEvidence.length} identycznych próbek 1:1
+                  {t('benchmarks.drilldown.identicalSamplesCount', {
+                    exact: report.cloneEvidence.filter((x) => x.exactMatch).length,
+                    total: report.cloneEvidence.length,
+                    defaultValue: '{{exact}}/{{total}} identical 1:1 samples',
+                  })}
                 </span>
               </div>
 
@@ -422,11 +463,22 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
             <div className="flex items-center gap-1.5">
               <AlertTriangle size={14} className="text-red-400" />
               <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                Najgorsze {report.worstSamples.length} {engineType === 'ocr' ? 'sceny' : 'próbki'} (Bottom-3)
+                {t('benchmarks.drilldown.worstSamplesTitle', {
+                  count: report.worstSamples.length,
+                  unit:
+                    engineType === 'ocr'
+                      ? t('benchmarks.drilldown.unitScenes', { defaultValue: 'scenes' })
+                      : t('benchmarks.drilldown.unitSamples', { defaultValue: 'samples' }),
+                  defaultValue: 'Worst {{count}} {{unit}} (Bottom-3)',
+                })}
               </h4>
             </div>
             {report.worstSamples.length === 0 ? (
-              <span className="text-[11px] text-[var(--fg-dim)]">Brak szczegółowych próbek w zapisie.</span>
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                {t('benchmarks.drilldown.noDetailedSamples', {
+                  defaultValue: 'No detailed samples recorded.',
+                })}
+              </span>
             ) : (
               <div className="flex flex-col gap-2">
                 {report.worstSamples.map((item) => (
@@ -442,7 +494,9 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <Award size={14} className="text-emerald-400" />
                 <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                  Najlepsze trafienia (Top-2)
+                  {t('benchmarks.drilldown.bestSamplesTitle', {
+                    defaultValue: 'Best matches (Top-2)',
+                  })}
                 </h4>
               </div>
               <div className="flex flex-col gap-2">
@@ -460,21 +514,23 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <select
                 data-testid="diff-select-a"
-                aria-label="Silnik A"
+                aria-label={t('benchmarks.drilldown.engineAAria', { defaultValue: 'Engine A' })}
                 value={selectedAId}
                 onChange={(e) => setSelectedAId(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[12px] font-bold text-[var(--fg-heading)]"
               >
                 {testedCandidates.map((c) => (
                   <option key={c.id} value={c.id}>
-                    A: {c.name} ({c.overallScore} pkt)
+                    A: {c.name} ({c.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })})
                   </option>
                 ))}
               </select>
 
               <button
                 type="button"
-                aria-label="Zamień silniki A i B"
+                aria-label={t('benchmarks.drilldown.swapEnginesAria', {
+                  defaultValue: 'Swap engines A and B',
+                })}
                 onClick={() => {
                   const prevA = selectedAId;
                   setSelectedAId(selectedBId);
@@ -487,14 +543,14 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
 
               <select
                 data-testid="diff-select-b"
-                aria-label="Silnik B"
+                aria-label={t('benchmarks.drilldown.engineBAria', { defaultValue: 'Engine B' })}
                 value={selectedBId}
                 onChange={(e) => setSelectedBId(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[12px] font-bold text-[var(--fg-heading)]"
               >
                 {testedCandidates.map((c) => (
                   <option key={c.id} value={c.id}>
-                    B: {c.name} ({c.overallScore} pkt)
+                    B: {c.name} ({c.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })})
                   </option>
                 ))}
               </select>
@@ -502,23 +558,42 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
 
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
               <span className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 font-bold">
-                A wygrywa: {diffReport.aWinsCount}
+                {t('benchmarks.drilldown.aWins', {
+                  count: diffReport.aWinsCount,
+                  defaultValue: 'A wins: {{count}}',
+                })}
               </span>
               <span className="px-2 py-1 rounded bg-[var(--panel)] text-[var(--fg-dim)] border border-[var(--border)]">
-                Remis: {diffReport.tiesCount}
+                {t('benchmarks.drilldown.ties', {
+                  count: diffReport.tiesCount,
+                  defaultValue: 'Ties: {{count}}',
+                })}
               </span>
               <span className="px-2 py-1 rounded bg-sky-500/15 text-sky-400 border border-sky-500/35 font-bold">
-                B wygrywa: {diffReport.bWinsCount}
+                {t('benchmarks.drilldown.bWins', {
+                  count: diffReport.bWinsCount,
+                  defaultValue: 'B wins: {{count}}',
+                })}
               </span>
               <span className="px-2 py-1 rounded bg-[var(--panel)] border border-[var(--border)] text-[var(--fg-heading)] font-bold">
-                Śr. Δ (A−B): {diffReport.avgDeltaAB >= 0 ? `+${diffReport.avgDeltaAB}` : diffReport.avgDeltaAB} pkt
+                {t('benchmarks.drilldown.avgDeltaAB', {
+                  delta: diffReport.avgDeltaAB >= 0 ? `+${diffReport.avgDeltaAB}` : diffReport.avgDeltaAB,
+                  defaultValue: 'Avg Δ (A−B): {{delta}} pts',
+                })}
               </span>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11.5px] text-[var(--fg-dim)]">
-              Wspólne {engineType === 'ocr' ? 'sceny' : 'próbki'}: <strong>{diffReport.comparedCount}</strong> (posortowane od największej różnicy wyników)
+              {t('benchmarks.drilldown.sharedItemsCount', {
+                unit:
+                  engineType === 'ocr'
+                    ? t('benchmarks.drilldown.unitScenes', { defaultValue: 'scenes' })
+                    : t('benchmarks.drilldown.unitSamples', { defaultValue: 'samples' }),
+                count: diffReport.comparedCount,
+                defaultValue: 'Shared {{unit}}: {{count}} (sorted by largest score difference)',
+              })}
             </span>
             <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--fg)] cursor-pointer select-none">
               <input
@@ -527,14 +602,20 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 onChange={(e) => setDiffOnlyNotable(e.target.checked)}
                 className="accent-[var(--accent)] cursor-pointer"
               />
-              <span>Tylko różnice ≥ 3 pkt</span>
+              <span>
+                {t('benchmarks.drilldown.onlyNotableDelta', {
+                  defaultValue: 'Only differences ≥ 3 pts',
+                })}
+              </span>
             </label>
           </div>
 
           <div className="flex flex-col gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
             {visibleDiffItems.length === 0 ? (
               <div className="p-4 rounded-xl bg-[var(--control-bg)]/40 border border-dashed border-[var(--border)] text-center text-[11.5px] text-[var(--fg-dim)]">
-                Brak wspólnych próbek o wybranych kryteriach.
+                {t('benchmarks.drilldown.noMatchingSharedSamples', {
+                  defaultValue: 'No shared samples match the selected criteria.',
+                })}
               </div>
             ) : (
               visibleDiffItems.map((it) => (
@@ -547,11 +628,11 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                     <span className="font-bold text-[var(--fg-heading)]">{it.label}</span>
                     <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
                       <span className="text-emerald-400 font-bold">
-                        A: {it.scoreA} pkt ({it.durationMsA}ms)
+                        A: {it.scoreA} {t('benchmarks.ptsShort', { defaultValue: 'pts' })} ({it.durationMsA}ms)
                       </span>
                       <span className="text-[var(--fg-dim)]">vs</span>
                       <span className="text-sky-400 font-bold">
-                        B: {it.scoreB} pkt ({it.durationMsB}ms)
+                        B: {it.scoreB} {t('benchmarks.ptsShort', { defaultValue: 'pts' })} ({it.durationMsB}ms)
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded font-bold border ${
@@ -568,7 +649,10 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                   </div>
 
                   <div className="text-[10.5px] text-[var(--fg-dim)] bg-[var(--control-bg)]/40 rounded px-2 py-1 select-text">
-                    <strong className="text-[var(--fg)]">Źródło:</strong> {it.sourceText}
+                    <strong className="text-[var(--fg)]">
+                      {t('benchmarks.drilldown.sourceLabel', { defaultValue: 'Source:' })}
+                    </strong>{' '}
+                    {it.sourceText}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -597,9 +681,16 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
       ) : (
         <div className="p-6 text-center text-[12px] text-[var(--fg-dim)] flex flex-col items-center gap-2">
           <Sparkles size={20} className="text-[var(--accent)]" />
-          <span>Brak danych diagnostycznych dla wybranego silnika. Uruchom test na żywo.</span>
+          <span>
+            {t('benchmarks.drilldown.noDiagnosticsForEngine', {
+              defaultValue: 'No diagnostic data for the selected engine. Run a live benchmark first.',
+            })}
+          </span>
           <span className="inline-flex items-center gap-1 text-[10.5px]">
-            <CheckCircle2 size={12} /> Wybierz inny przetestowany silnik z listy.
+            <CheckCircle2 size={12} />{' '}
+            {t('benchmarks.drilldown.chooseOtherEngine', {
+              defaultValue: 'Select another tested engine from the list.',
+            })}
           </span>
         </div>
       )}

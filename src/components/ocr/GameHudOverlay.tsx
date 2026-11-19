@@ -561,7 +561,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
         {copied && (
           <div className="absolute bottom-1 right-1.5 text-[9px] bg-black/85 text-emerald-400 font-mono px-1.5 py-0.5 rounded border border-emerald-500/40 pointer-events-none">
-            Skopiowano!
+            {t('common.copiedBang', { defaultValue: 'Copied!' })}
           </div>
         )}
       </div>
@@ -579,7 +579,9 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       onContextMenu={handleContextMenu}
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
-      title="Przeciągaj myszą. Zamknij prawym przyciskiem lub kółkiem."
+      title={t('hud.dragAndCloseTooltip', {
+        defaultValue: 'Drag with mouse. Right-click or scroll wheel to close.',
+      })}
       className="w-full h-full flex items-center justify-center select-none box-border cursor-move p-1 overflow-hidden"
       style={{
         backgroundColor: 'rgba(16, 20, 28, 0.72)',
@@ -615,7 +617,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
       {copied && (
         <div className="absolute bottom-1 right-1.5 text-[9px] bg-black/85 text-emerald-400 font-mono px-1.5 py-0.5 rounded border border-emerald-500/40 pointer-events-none">
-          Skopiowano!
+          {t('common.copiedBang', { defaultValue: 'Copied!' })}
         </div>
       )}
     </div>

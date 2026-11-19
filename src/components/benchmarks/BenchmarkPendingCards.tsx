@@ -28,6 +28,7 @@ export interface PendingStatusBadgeProps {
 }
 
 export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }) => {
+  const { t } = useTranslation();
   const classification = classifyBenchmarkError(engine.pendingReason, engine.failedOnUserPc);
   if (!engine.failedOnUserPc && classification.category === 'pending') {
     return (
@@ -36,7 +37,9 @@ export const PendingStatusBadge: React.FC<PendingStatusBadgeProps> = ({ engine }
         title={engine.pendingReason || ''}
       >
         <Clock size={13} className="shrink-0 text-amber-400" />
-        <span className="font-semibold shrink-0">Oczekuje na przetestowanie:</span>
+        <span className="font-semibold shrink-0">
+          {t('benchmarks.awaitingTestLabel', { defaultValue: 'Awaiting test:' })}
+        </span>
         <span className="text-[var(--fg-dim)] truncate">
           {engine.pendingReason || classification.description}
         </span>
@@ -93,13 +96,13 @@ export const PendingFilterBar: React.FC<PendingFilterBarProps> = ({
   }> = [
     {
       id: 'all',
-      label: t('benchmarks.filterAll', { defaultValue: 'Wszystkie' }),
+      label: t('benchmarks.filterAll', { defaultValue: 'All' }),
       icon: null,
       activeClass: 'bg-[var(--accent)] text-white border-[var(--accent)]',
     },
     {
       id: 'missing_config',
-      label: t('benchmarks.filterConfig', { defaultValue: 'Wymaga konfiguracji / klucza' }),
+      label: t('benchmarks.filterConfig', { defaultValue: 'Requires config / key' }),
       icon: <KeyRound size={11} />,
       activeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
     },
@@ -111,25 +114,25 @@ export const PendingFilterBar: React.FC<PendingFilterBarProps> = ({
     },
     {
       id: 'rate_limit',
-      label: t('benchmarks.filterRateLimit', { defaultValue: 'Limit zapytań (429)' }),
+      label: t('benchmarks.filterRateLimit', { defaultValue: 'Rate limit (429)' }),
       icon: <Hourglass size={11} />,
       activeClass: 'bg-orange-500/20 text-orange-300 border-orange-500/50',
     },
     {
       id: 'script_bug',
-      label: t('benchmarks.filterScriptBug', { defaultValue: 'Błąd skryptu (Do poprawy)' }),
+      label: t('benchmarks.filterScriptBug', { defaultValue: 'Script bug (Needs fix)' }),
       icon: <Bug size={11} />,
       activeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
     },
     {
       id: 'runtime_error',
-      label: t('benchmarks.filterRuntime', { defaultValue: 'Błąd wykonania' }),
+      label: t('benchmarks.filterRuntime', { defaultValue: 'Runtime error' }),
       icon: <AlertCircle size={11} />,
       activeClass: 'bg-red-500/20 text-red-300 border-red-500/50',
     },
     {
       id: 'pending',
-      label: t('benchmarks.filterPending', { defaultValue: 'Oczekujące na test' }),
+      label: t('benchmarks.filterPending', { defaultValue: 'Pending test' }),
       icon: <Clock size={11} />,
       activeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
     },
@@ -178,9 +181,9 @@ export const PendingFilterBar: React.FC<PendingFilterBarProps> = ({
           value={searchVal}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={t('benchmarks.filterErrorsPlaceholder', {
-            defaultValue: 'Filtruj błędy lub nazwę silnika...',
+            defaultValue: 'Filter errors or engine name...',
           })}
-          aria-label="Filtruj listę silników"
+          aria-label={t('benchmarks.filterEnginesAria', { defaultValue: 'Filter engine list' })}
           className="w-full pl-7 pr-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
         />
       </div>
@@ -243,9 +246,11 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
               type="button"
               onClick={onNavigateSettings}
               className="px-2 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-amber-500/40 text-amber-300 text-[9.5px] font-bold transition-colors cursor-pointer"
-              title="Przejdź do Ustawień, aby skonfigurować klucz API lub ścieżkę"
+              title={t('benchmarks.goToSettingsTooltip', {
+                defaultValue: 'Go to Settings to configure API key or path',
+              })}
             >
-              {t('benchmarks.goToSettings', { defaultValue: 'Ustawienia' })}
+              {t('benchmarks.goToSettings', { defaultValue: 'Settings' })}
             </button>
           )}
           <BenchmarkTestButton
@@ -287,7 +292,7 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
         <div className="mt-auto text-[10.5px] text-[var(--fg)] bg-[var(--panel)]/70 border border-[var(--border)]/60 rounded-lg p-2 flex flex-col gap-1">
           <div className="flex items-start gap-1.5">
             <span className="font-bold text-[var(--fg-heading)] shrink-0">
-              {t('benchmarks.diagnosis', { defaultValue: 'Diagnoza:' })}
+              {t('benchmarks.diagnosis', { defaultValue: 'Diagnosis:' })}
             </span>
             <span className="leading-snug text-[var(--fg)]">{classification.actionHint}</span>
           </div>
@@ -304,12 +309,12 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
                 onClick={() => {
                   navigator.clipboard?.writeText(engine.pendingReason || '');
                   onShowToast?.(
-                    t('benchmarks.errorCopied', { defaultValue: 'Skopiowano treść błędu do schowka' }),
+                    t('benchmarks.errorCopied', { defaultValue: 'Error details copied to clipboard' }),
                     'info'
                   );
                 }}
                 className="text-[9px] text-[var(--fg-dim)] hover:text-[var(--fg)] shrink-0 px-1 py-0.5 rounded bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] cursor-pointer"
-                title={t('benchmarks.copyError', { defaultValue: 'Kopiuj błąd' })}
+                title={t('benchmarks.copyError', { defaultValue: 'Copy error' })}
               >
                 <Copy size={10} />
               </button>

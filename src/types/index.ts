@@ -84,6 +84,18 @@ export interface GrokWebStatus {
   error?: string | null;
 }
 
+export interface GlossaryEntry {
+  id: string;
+  source: string;
+  target: string;
+  source_lang?: string;
+  target_lang?: string;
+  case_sensitive?: boolean;
+  is_regex?: boolean;
+  enabled: boolean;
+  notes?: string;
+}
+
 export interface TranslationSettings {
   active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "GrokWeb" | "Multi" | "Disabled"
   source_language: string;
@@ -113,6 +125,8 @@ export interface TranslationSettings {
   clipboard_dedup?: boolean;
   text_translation_mode?: 'live' | 'manual' | string;
   text_active_glossary?: string;
+  glossary_enabled?: boolean;
+  glossary_entries?: GlossaryEntry[];
   hook_thread_mode?: 'auto' | 'manual' | string;
   hook_delay_ms?: number;
   hook_selected_thread?: string;
@@ -556,6 +570,7 @@ export interface HistoryItem {
   source_lang?: string;
   target_lang?: string;
   is_favorite?: boolean;
+  tags?: string[];
 }
 
 export interface ChatMessage {

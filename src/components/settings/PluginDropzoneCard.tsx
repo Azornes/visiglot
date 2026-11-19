@@ -117,14 +117,20 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
 
           const res = await api.installPluginFile(file.name, fileBytes, localPath);
           installedNames.push(res.file_name);
-          logger.info('PluginDropzone', `Zainstalowano wtyczkę: ${res.file_name} -> ${res.destination_path}`);
+          logger.info('PluginDropzone', `Installed plugin: ${res.file_name} -> ${res.destination_path}`);
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           errors.push(`${file.name}: ${msg}`);
-          logger.error('PluginDropzone', `Błąd instalacji wtyczki: ${file.name}`, msg);
+          logger.error('PluginDropzone', `Plugin installation failed: ${file.name}`, msg);
         }
       } else {
-        errors.push(`${file.name}: ${t('plugin.installError', { error: 'Obsługiwane są tylko pliki .dll, .js, .json' })}`);
+        errors.push(
+          `${file.name}: ${t('plugin.installError', {
+            error: t('plugin.onlySupportedExtensions', {
+              defaultValue: 'Only .dll, .js, .json files are supported',
+            }),
+          })}`
+        );
       }
     }
 

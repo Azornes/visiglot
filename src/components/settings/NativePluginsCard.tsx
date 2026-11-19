@@ -1,7 +1,7 @@
 import React from 'react';
 import { Cpu, RefreshCw, Check, Gamepad2, MessageSquare } from 'lucide-react';
 import type { NativePluginInfo } from '../../types';
-import { useTranslation, pluralizePolish } from '../../i18n';
+import { useTranslation } from '../../i18n';
 import { cleanPluginName as defaultCleanPluginName } from '../../utils/engineCategories';
 import { CollapsibleCard } from '../../shared-ui';
 
@@ -39,36 +39,39 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
   const getSelectLabel = () => {
     switch (kind) {
       case 'ocr':
-        return 'Wybrany silnik OCR';
+        return t('plugin.selectedOcrEngine', { defaultValue: 'Selected OCR engine' });
       case 'translator':
-        return 'Wybrany tłumacz';
+        return t('plugin.selectedTranslator', { defaultValue: 'Selected translator' });
       case 'speech':
-        return 'Wybrany silnik mowy';
+        return t('plugin.selectedSpeechEngine', { defaultValue: 'Selected speech engine' });
       case 'tts':
-        return 'Wybrany lektor TTS';
+        return t('plugin.selectedTtsVoice', { defaultValue: 'Selected TTS voice' });
     }
   };
 
   const getSelectButtonLabel = () => {
-    return 'Wybierz jako główny';
+    return t('plugin.selectAsMain', { defaultValue: 'Select as primary' });
   };
 
   const getEmptyLabel = () => {
     switch (kind) {
       case 'ocr':
-        return 'Brak plików OCR .dll w folderze plugins/.';
+        return t('plugin.emptyNativeOcr', { defaultValue: 'No OCR .dll files found in plugins/ folder.' });
       case 'translator':
-        return 'Brak plików tłumaczy .dll w folderze plugins/.';
+        return t('plugin.emptyNativeTranslator', { defaultValue: 'No translator .dll files found in plugins/ folder.' });
       case 'speech':
-        return 'Brak plików mowy STT .dll w folderze plugins/.';
+        return t('plugin.emptyNativeSpeech', { defaultValue: 'No STT speech .dll files found in plugins/ folder.' });
       case 'tts':
-        return 'Brak plików syntezy mowy TTS .dll w folderze plugins/.';
+        return t('plugin.emptyNativeTts', { defaultValue: 'No TTS speech synthesis .dll files found in plugins/ folder.' });
     }
   };
 
   const badge = (
     <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
-      {plugins.length} {pluralizePolish(plugins.length, 'wtyczka', 'wtyczki', 'wtyczek')}
+      {plugins.length}{' '}
+      {plugins.length === 1
+        ? t('plugin.singlePlugin', { defaultValue: 'plugin' })
+        : t('plugin.manyPlugins', { defaultValue: 'plugins' })}
     </span>
   );
 
@@ -82,10 +85,10 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
         onClick={onReload}
         disabled={isReloading}
         className="button button-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
-        title="Przeładuj pliki .dll w locie z folderu plugins/"
+        title={t('plugin.reloadDllTooltip', { defaultValue: 'Hot-reload .dll files from plugins/ folder' })}
       >
         <RefreshCw size={12} className={isReloading ? 'animate-spin' : ''} />
-        <span>Przeładuj (.dll)</span>
+        <span>{t('plugin.reloadDllBtn', { defaultValue: 'Reload (.dll)' })}</span>
       </button>
     </>
   );
@@ -148,22 +151,22 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                         </span>
                       ) : (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400 border border-zinc-500/20 font-semibold flex items-center gap-1" title={t('tooltips.floatingHudBubble')}>
-                          <MessageSquare size={10} /> Dymek
+                          <MessageSquare size={10} /> {t('plugin.hudBubbleBadge', { defaultValue: 'Bubble' })}
                         </span>
                       ))}
                       {kind === 'translator' && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
-                          Tłumacz
+                          {t('plugin.categoryTranslator', { defaultValue: 'Translator' })}
                         </span>
                       )}
                       {kind === 'speech' && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
-                          Głos / STT
+                          {t('plugin.categorySpeech', { defaultValue: 'Voice / STT' })}
                         </span>
                       )}
                       {kind === 'tts' && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded select-badge-free font-semibold">
-                          Synteza / TTS
+                          {t('plugin.categoryTts', { defaultValue: 'Synthesis / TTS' })}
                         </span>
                       )}
                     </div>
@@ -172,7 +175,7 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                   <div className="pt-2 border-t border-[var(--border)]/60 flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-medium text-[10px]">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      <span>{t('plugin.statusReady') || 'Gotowa'}</span>
+                      <span>{t('plugin.statusReady', { defaultValue: 'Ready' })}</span>
                     </span>
                     {kind === 'ocr' ? (
                       plugin.has_ocr ? (
@@ -191,7 +194,9 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                           </button>
                         )
                       ) : plugin.has_text_hook ? (
-                        <span className="text-[11px] text-[var(--fg-dim)] italic">Dostępny w widoku OCR</span>
+                        <span className="text-[11px] text-[var(--fg-dim)] italic">
+                          {t('plugin.availableInOcrView', { defaultValue: 'Available in OCR view' })}
+                        </span>
                       ) : null
                     ) : (
                       selected ? (

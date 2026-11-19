@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowUpDown, ArrowDown, ArrowUp, Check, AlertTriangle, Sparkles, ArrowRight } from 'lucide-react';
 import { Modal } from '../../shared-ui';
 import type { SubtitleEntry } from '../../types';
+import { useTranslation } from '../../i18n';
 
 interface ShiftLinesDialogProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export const ShiftLinesDialog = ({
   selectedIndex,
   onApplyShift,
 }: ShiftLinesDialogProps) => {
+  const { t } = useTranslation();
   const initialLine = selectedIndex !== undefined && selectedIndex >= 0 ? selectedIndex + 1 : 1;
   const [startLine, setStartLine] = useState<number>(initialLine);
   const [direction, setDirection] = useState<'down' | 'up'>('down');
@@ -36,11 +38,14 @@ export const ShiftLinesDialog = ({
     onClose();
   };
 
+  const emptyPlaceholder = t('subtitles.shiftEmptyPlaceholder', { defaultValue: '— (none) —' });
+  const newEmptyLineLabel = t('subtitles.shiftNewEmptyLine', { defaultValue: '[NEW EMPTY LINE]' });
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Korekta przesunięcia wierszy (Shift ±1)"
+      title={t('subtitles.shiftLinesTitle', { defaultValue: 'Line Shift Correction (Shift ±1)' })}
       icon={<ArrowUpDown size={15} color="var(--accent)" />}
       maxWidth="520px"
       footer={
@@ -50,7 +55,7 @@ export const ShiftLinesDialog = ({
             onClick={onClose}
             className="btn-secondary text-xs py-2 px-3"
           >
-            Anuluj
+            {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
           <button
             type="button"
@@ -58,19 +63,24 @@ export const ShiftLinesDialog = ({
             className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold"
           >
             <Check size={14} />
-            <span>Zastosuj przesunięcie</span>
+            <span>{t('subtitles.applyShift', { defaultValue: 'Apply shift' })}</span>
           </button>
         </div>
       }
     >
       <div className="flex flex-col gap-2.5">
         <div className="text-xs text-[var(--fg-dim)] leading-relaxed">
-          Przydatne, gdy model LLM pominął jeden wers lub dodał zbędną linijkę, co rozsynchronizowało tłumaczenia względem oryginalnych kwestii (funkcjonalność znana z narzędzia <code>editsub.py</code>).
+          {t('subtitles.shiftLinesDesc', {
+            defaultValue:
+              'Useful when an LLM skipped a line or added an extra one, desynchronizing translations relative to the original lines (similar to editsub.py).',
+          })}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="form-group">
-            <label className="form-label text-xs">Począwszy od wiersza #:</label>
+            <label className="form-label text-xs">
+              {t('subtitles.shiftFromLineLabel', { defaultValue: 'Starting from line #:' })}
+            </label>
             <input
               type="number"
               min={1}
@@ -79,11 +89,15 @@ export const ShiftLinesDialog = ({
               onChange={(e) => setStartLine(parseInt(e.target.value, 10) || 1)}
               className="form-input font-mono text-sm"
             />
-            <span className="text-[11px] text-[var(--fg-dim)]">Zakres: 1 - {maxLine}</span>
+            <span className="text-[11px] text-[var(--fg-dim)]">
+              {t('subtitles.shiftRange', { max: maxLine, defaultValue: 'Range: 1 - {{max}}' })}
+            </span>
           </div>
 
           <div className="form-group">
-            <label className="form-label text-xs">Kierunek przesunięcia:</label>
+            <label className="form-label text-xs">
+              {t('subtitles.shiftDirectionLabel', { defaultValue: 'Shift direction:' })}
+            </label>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -95,7 +109,7 @@ export const ShiftLinesDialog = ({
                 }`}
               >
                 <ArrowDown size={14} />
-                <span>W dół (+1)</span>
+                <span>{t('subtitles.shiftDownBtn', { defaultValue: 'Down (+1)' })}</span>
               </button>
               <button
                 type="button"
@@ -107,13 +121,13 @@ export const ShiftLinesDialog = ({
                 }`}
               >
                 <ArrowUp size={14} />
-                <span>W górę (-1)</span>
+                <span>{t('subtitles.shiftUpBtn', { defaultValue: 'Up (-1)' })}</span>
               </button>
             </div>
             <span className="text-[11px] text-[var(--fg-dim)]">
               {direction === 'down'
-                ? 'Wstawia pusty wiersz i przesuwa kolejne w dół'
-                : 'Usuwa wiersz i podciąga kolejne w górę'}
+                ? t('subtitles.shiftDownHint', { defaultValue: 'Inserts an empty row and shifts subsequent lines down' })
+                : t('subtitles.shiftUpHint', { defaultValue: 'Deletes the row and pulls subsequent lines up' })}
             </span>
           </div>
         </div>
@@ -121,15 +135,19 @@ export const ShiftLinesDialog = ({
         {/* Live Preview */}
         <div className="border border-[var(--border)] rounded-lg p-3 bg-[var(--control-bg)] flex flex-col gap-2">
           <span className="text-xs font-semibold text-[var(--fg-heading)] flex items-center gap-1">
-            <AlertTriangle size={13} color="orange" /> Podgląd efektu od wiersza #{validStartLine}:
+            <AlertTriangle size={13} color="orange" />{' '}
+            {t('subtitles.shiftPreviewFrom', {
+              line: validStartLine,
+              defaultValue: 'Effect preview from line #{{line}}:',
+            })}
           </span>
           <div className="flex flex-col gap-1 text-[11.5px] font-mono">
             {previewIndices.map((idx) => {
-              const currentText = entries[idx].translated_text || '— (brak) —';
+              const currentText = entries[idx].translated_text || emptyPlaceholder;
               const isNewEmptyLine = direction === 'down' && idx === startIdx;
               const nextText = direction === 'down'
-                ? (isNewEmptyLine ? '[PUSTY NOWY WIERSZ]' : (entries[idx - 1]?.translated_text || '— (brak) —'))
-                : (entries[idx + 1]?.translated_text || '— (brak) —');
+                ? (isNewEmptyLine ? newEmptyLineLabel : (entries[idx - 1]?.translated_text || emptyPlaceholder))
+                : (entries[idx + 1]?.translated_text || emptyPlaceholder);
               return (
                 <div key={idx} className="flex items-center gap-2 py-0.5 border-b border-[var(--border)] last:border-0">
                   <span className="text-[var(--fg-dim)] w-8">#{idx + 1}:</span>

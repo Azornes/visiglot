@@ -66,8 +66,12 @@ export function getPluginMethods(
   type: 'native' | 'dynamic',
   category: 'ocr' | 'translator' | 'speech' | 'tts',
   id: string,
-  dynamicExt?: DynamicExtensionInfo
+  dynamicExt?: DynamicExtensionInfo,
+  t?: (key: string, opts?: Record<string, unknown>) => string
 ): string {
+  const tr = (key: string, fallback: string) =>
+    t ? String(t(key, { defaultValue: fallback })) : fallback;
+
   if (dynamicExt?.highlights && dynamicExt.highlights.length > 0) {
     return dynamicExt.highlights.join(', ');
   }
@@ -75,35 +79,67 @@ export function getPluginMethods(
     return dynamicExt.specialization;
   }
   if (category === 'tts') {
-    if (id.includes('piper')) return 'Neuronowy lektor VITS ONNX, Lokalne generowanie próbek PCM WAV, 0 ms do sieci';
-    if (id.includes('pocket')) return 'Ultralekki model Kyutai Labs (1.9M-18.2M), Niskie zużycie RAM, Lokalne audio';
-    if (id.includes('openai')) return 'OpenAI Audio Speech API, tts-1 / tts-1-hd, Studyjna jakość głosu';
-    return 'Natywna synteza mowy C-ABI, Buforowanie audio RIFF WAVE';
+    if (id.includes('piper')) {
+      return tr('plugin.methodsPiperTts', 'Neural VITS ONNX voice, Local PCM WAV synthesis, 0 ms network latency');
+    }
+    if (id.includes('pocket')) {
+      return tr('plugin.methodsPocketTts', 'Ultralight Kyutai Labs model (1.9M-18.2M), Low RAM footprint, Local audio');
+    }
+    if (id.includes('openai')) {
+      return tr('plugin.methodsOpenaiTts', 'OpenAI Audio Speech API, tts-1 / tts-1-hd, Studio voice quality');
+    }
+    return tr('plugin.methodsNativeTts', 'Native C-ABI speech synthesis, RIFF WAVE audio buffering');
   }
   if (category === 'ocr') {
-    if (id === 'windows_ocr') return 'In-Place HUD Zero-Copy (0 ms), Bitmap direct scan, Windows Media OCR';
-    if (id.includes('google')) return 'Google Cloud Vision REST API, Detekcja akapitów i orientacji tekstu';
-    if (id.includes('tesseract')) return 'Lokalny proces CLI, Wykrywanie ponad 100 języków, LSTM Engine';
-    if (id.includes('rapid')) return 'Lokalny model ONNX Runtime, Detekcja kąta obrotu, Wysoka prędkość CPU';
-    if (id.includes('baidu')) return 'Baidu AIP Chmura, Azjatyckie znaki CJK, Precyzyjne rozpoznawanie';
-    if (id.includes('capture2text')) return 'Lokalny CLI, Wycinanie fragmentów gier i komiksów';
-    return 'Lokalna analiza obrazu, OCR bounding boxes, Formatowanie linii';
+    if (id === 'windows_ocr') {
+      return tr('plugin.methodsWindowsOcr', 'In-Place HUD Zero-Copy (0 ms), Direct bitmap scan, Windows Media OCR');
+    }
+    if (id.includes('google')) {
+      return tr('plugin.methodsGoogleOcr', 'Google Cloud Vision REST API, Paragraph & text orientation detection');
+    }
+    if (id.includes('tesseract')) {
+      return tr('plugin.methodsTesseractOcr', 'Local CLI process, 100+ language recognition, LSTM Engine');
+    }
+    if (id.includes('rapid')) {
+      return tr('plugin.methodsRapidOcr', 'Local ONNX Runtime model, Rotation angle detection, High CPU speed');
+    }
+    if (id.includes('baidu')) {
+      return tr('plugin.methodsBaiduOcr', 'Baidu AIP Cloud, Asian CJK characters, High-precision recognition');
+    }
+    if (id.includes('capture2text')) {
+      return tr('plugin.methodsCapture2Text', 'Local CLI, Cropping game and comic regions');
+    }
+    return tr('plugin.methodsNativeOcr', 'Local image analysis, OCR bounding boxes, Line formatting');
   }
   if (category === 'speech') {
-    if (id.includes('groq')) return 'Groq LPU Inference Cloud, Ultra-niskie opóźnienie, Whisper Large v3';
-    if (id.includes('openai')) return 'OpenAI Whisper API, Wielojęzyczna transkrypcja i tłumaczenie audio';
-    if (id.includes('custom')) return 'Zewnętrzny serwer OpenAI-compatible Whisper, Przechwytywanie WASAPI';
-    return 'Transkrypcja strumieniowa, Przechwytywanie mikrofonu Windows WASAPI';
+    if (id.includes('groq')) {
+      return tr('plugin.methodsGroqStt', 'Groq LPU Inference Cloud, Ultra-low latency, Whisper Large v3');
+    }
+    if (id.includes('openai')) {
+      return tr('plugin.methodsOpenaiStt', 'OpenAI Whisper API, Multilingual audio transcription and translation');
+    }
+    if (id.includes('custom')) {
+      return tr('plugin.methodsCustomStt', 'External OpenAI-compatible Whisper server, WASAPI capture');
+    }
+    return tr('plugin.methodsNativeStt', 'Streaming transcription, Windows WASAPI microphone capture');
   }
   // Translator
   if (type === 'native') {
-    if (id.includes('deepl')) return 'DeepL v2 API, Zachowanie tagów XML/ASS, Precyzyjny dobór słownictwa';
-    if (id.includes('grok')) return 'xAI Grok API, Dogłębna analiza kulturowa, Tłumaczenie idiomów i slangu';
-    if (id.includes('custom_llm')) return 'OpenAI-Compatible Chat Completions, Prompty kontekstowe, Token budgeting';
-    if (id.includes('google')) return 'Google Translate REST, Błyskawiczny czas odpowiedzi, Brak limitu zapytań';
-    return 'Natywne tłumaczenie C-ABI, Cache zapytań, Równoległe przetwarzanie zdań';
+    if (id.includes('deepl')) {
+      return tr('plugin.methodsDeeplTranslator', 'DeepL v2 API, XML/ASS tag preservation, Precise terminology');
+    }
+    if (id.includes('grok')) {
+      return tr('plugin.methodsGrokTranslator', 'xAI Grok API, Deep cultural analysis, Idioms and slang translation');
+    }
+    if (id.includes('custom_llm')) {
+      return tr('plugin.methodsCustomLlmTranslator', 'OpenAI-Compatible Chat Completions, Context prompts, Token budgeting');
+    }
+    if (id.includes('google')) {
+      return tr('plugin.methodsGoogleTranslator', 'Google Translate REST, Instant response time, No request quota');
+    }
+    return tr('plugin.methodsNativeTranslator', 'Native C-ABI translation, Query cache, Parallel sentence processing');
   }
-  return 'Dynamiczny QuickJS Web Scraper, Automatyczna detekcja języka, Bezkluczowy endpoint';
+  return tr('plugin.methodsDynamicScraper', 'Dynamic QuickJS Web Scraper, Automatic language detection, Keyless endpoint');
 }
 
 export function getMethodBadgeClass(type: string): string {

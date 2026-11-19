@@ -23,9 +23,9 @@ export type { BenchmarkButtonVisualState };
 
 /**
  * Robust action button for OCR & Translator benchmarks.
- * When idle, displays the current action label (e.g. "Odśwież pomiar" / "Przetestuj ponownie").
- * When actively testing this engine, displays "Testowanie..." with a spinner.
- * When hovered while testing, dynamically transforms into "Zatrzymaj" (Stop) with danger styling,
+ * When idle, displays the current action label (e.g. "Refresh measurement" / "Test again").
+ * When actively testing this engine, displays "Testing..." with a spinner.
+ * When hovered while testing, dynamically transforms into "Stop" with danger styling,
  * allowing the user to immediately abort/cancel the running benchmark.
  */
 export const BenchmarkTestButton: React.FC<BenchmarkTestButtonProps> = ({
@@ -67,7 +67,7 @@ export const BenchmarkTestButton: React.FC<BenchmarkTestButtonProps> = ({
         className={`min-w-[105px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 font-bold ${sizeClasses} cursor-wait opacity-80 whitespace-nowrap select-none ${className}`}
       >
         <Loader2 size={size === 'sm' ? 10 : 11} className="animate-spin text-amber-400 shrink-0" />
-        <span>{t('benchmarks.stoppingTest', { defaultValue: 'Zatrzymywanie...' })}</span>
+        <span>{t('benchmarks.stoppingTest', { defaultValue: 'Stopping...' })}</span>
       </button>
     );
   }
@@ -85,7 +85,7 @@ export const BenchmarkTestButton: React.FC<BenchmarkTestButtonProps> = ({
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         title={t('benchmarks.clickToStop', {
-          defaultValue: 'Kliknij, aby zatrzymać testowanie tego silnika',
+          defaultValue: 'Click to stop testing this engine',
         })}
         className={`group relative min-w-[105px] inline-flex items-center justify-center rounded-lg border font-bold transition-all whitespace-nowrap cursor-pointer select-none ${sizeClasses} ${
           visualState === 'hover_stop'
@@ -96,17 +96,17 @@ export const BenchmarkTestButton: React.FC<BenchmarkTestButtonProps> = ({
         {visualState === 'hover_stop' ? (
           <span className="inline-flex items-center gap-1.5 text-white">
             <Square size={size === 'sm' ? 9 : 10} className="fill-current shrink-0" />
-            <span>{t('benchmarks.stopTestBtn', { defaultValue: 'Zatrzymaj' })}</span>
+            <span>{t('benchmarks.stopTestBtn', { defaultValue: 'Stop' })}</span>
           </span>
         ) : (
           <>
             <span className="group-hover:hidden inline-flex items-center gap-1.5 text-amber-300">
               <Loader2 size={size === 'sm' ? 10 : 11} className="animate-spin text-amber-400 shrink-0" />
-              <span>{t('benchmarks.testingEngine', { defaultValue: 'Testowanie...' })}</span>
+              <span>{t('benchmarks.testingEngine', { defaultValue: 'Testing...' })}</span>
             </span>
             <span className="hidden group-hover:inline-flex items-center gap-1.5 text-white">
               <Square size={size === 'sm' ? 9 : 10} className="fill-current shrink-0" />
-              <span>{t('benchmarks.stopTestBtn', { defaultValue: 'Zatrzymaj' })}</span>
+              <span>{t('benchmarks.stopTestBtn', { defaultValue: 'Stop' })}</span>
             </span>
           </>
         )}

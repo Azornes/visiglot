@@ -8,6 +8,7 @@ import {
   saveLanguagePresets,
   getLanguageDisplayName,
 } from '../../utils/languages';
+import { useTranslation } from '../../i18n';
 
 interface LanguagePresetsModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
   presets,
   onSelectPreset,
 }) => {
+  const { t } = useTranslation();
   const [customLabel, setCustomLabel] = useState('');
 
   if (!isOpen) return null;
@@ -61,7 +63,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Presety Językowe (Szybki wybór)"
+      title={t('languagePresets.title', { defaultValue: 'Language Presets (Quick Pick)' })}
       icon={<Sparkles size={16} className="text-[var(--accent)]" />}
       maxWidth="448px"
       maxHeight="85vh"
@@ -72,10 +74,12 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
             type="button"
             onClick={handleResetDefaults}
             className="text-[11px] font-medium text-[var(--fg-dim)] hover:text-[var(--accent)] flex items-center gap-1 transition-colors cursor-pointer"
-            title="Przywróć domyślne 4 presety (Chiński, Angielski, Japoński, Koreański -> PL)"
+            title={t('languagePresets.resetTooltip', {
+              defaultValue: 'Restore default 4 presets (Chinese, English, Japanese, Korean -> PL)',
+            })}
           >
             <RotateCcw size={11} />
-            <span>Przywróć domyślne</span>
+            <span>{t('languagePresets.resetDefaults', { defaultValue: 'Restore defaults' })}</span>
           </button>
 
           <button
@@ -84,7 +88,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
             onClick={onClose}
             className="btn btn-secondary text-xs px-3 py-1 cursor-pointer"
           >
-            Gotowe
+            {t('common.done', { defaultValue: 'Done' })}
           </button>
         </div>
       }
@@ -96,7 +100,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[var(--fg-heading)]">
-            Bieżąca para w aplikacji:
+            {t('languagePresets.currentPair', { defaultValue: 'Current app language pair:' })}
           </span>
           <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[var(--accent)] font-semibold inline-flex items-center gap-1">
             <span>{currentFrom.toUpperCase()}</span>
@@ -131,26 +135,28 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
             }`}
             title={
               isCurrentAlreadyInPresets
-                ? 'Ta para jest już na liście presetów'
-                : 'Zapisz jako nowy preset'
+                ? t('languagePresets.alreadyInListTitle', { defaultValue: 'This pair is already in your presets list' })
+                : t('languagePresets.saveAsNewTitle', { defaultValue: 'Save as a new preset' })
             }
           >
             {isCurrentAlreadyInPresets ? (
               <>
                 <Check size={12} />
-                <span>Dodano</span>
+                <span>{t('languagePresets.added', { defaultValue: 'Added' })}</span>
               </>
             ) : (
               <>
                 <Plus size={12} />
-                <span>Dodaj preset</span>
+                <span>{t('languagePresets.addPreset', { defaultValue: 'Add preset' })}</span>
               </>
             )}
           </button>
         </div>
         {isCurrentAlreadyInPresets && (
           <span className="text-[10px] text-[var(--fg-dim)] italic">
-            Ta para językowa znajduje się już na Twojej liście presetów.
+            {t('languagePresets.alreadyExistsNote', {
+              defaultValue: 'This language pair is already on your presets list.',
+            })}
           </span>
         )}
       </div>
@@ -159,17 +165,22 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[var(--fg-heading)]">
-            Twoje aktywne presety ({presets.length}):
+            {t('languagePresets.activePresets', {
+              count: presets.length,
+              defaultValue: 'Your active presets ({{count}}):',
+            })}
           </span>
           <span className="text-[10.5px] text-[var(--fg-dim)]">
-            Kliknij preset, aby go aktywować
+            {t('languagePresets.clickToActivate', { defaultValue: 'Click a preset to activate' })}
           </span>
         </div>
 
         <div className="flex flex-col gap-1 max-h-56 overflow-y-auto pr-0.5">
           {presets.length === 0 ? (
             <div className="py-6 text-center text-xs text-[var(--fg-dim)] border border-dashed border-[var(--border)] rounded-lg">
-              Brak zapisanych presetów. Dodaj bieżącą parę lub przywróć domyślne.
+              {t('languagePresets.empty', {
+                defaultValue: 'No saved presets. Add the current pair or restore defaults.',
+              })}
             </div>
           ) : (
             presets.map((preset) => {
@@ -192,7 +203,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                       onClose();
                     }}
                     className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
-                    title="Ustaw ten preset w aplikacji"
+                    title={t('languagePresets.activateTitle', { defaultValue: 'Apply this preset in the app' })}
                   >
                     <span className="text-xs font-semibold text-[var(--fg-heading)] truncate">
                       {preset.label}
@@ -204,7 +215,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                     </span>
                     {isCurrent && (
                       <span className="text-[9.5px] font-semibold text-emerald-500 flex items-center gap-0.5 shrink-0">
-                        <Check size={11} /> Aktywny
+                        <Check size={11} /> {t('common.active', { defaultValue: 'Active' })}
                       </span>
                     )}
                   </button>
@@ -213,7 +224,7 @@ export const LanguagePresetsModal: React.FC<LanguagePresetsModalProps> = ({
                     type="button"
                     onClick={() => handleDelete(preset.id)}
                     className="p-1 rounded text-[var(--fg-dim)] hover:text-red-500 hover:bg-red-500/10 transition-colors ml-2 cursor-pointer shrink-0"
-                    title="Usuń ten preset"
+                    title={t('languagePresets.deleteTitle', { defaultValue: 'Delete this preset' })}
                   >
                     <Trash2 size={13} />
                   </button>

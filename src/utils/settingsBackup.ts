@@ -1,5 +1,6 @@
 import type { AppSettings, LlmProviderProfile } from '../types/index.ts';
 import type { LanguagePreset } from './languages.ts';
+import { sanitizeGlossaryEntries } from './glossary.ts';
 
 export const SETTINGS_BACKUP_SCHEMA_VERSION = 1;
 
@@ -256,9 +257,13 @@ export function parseAndMergeSettingsBackup(
   }
 
   if (isPlainObject(incomingSettings.translation)) {
+    const incomingTranslation = incomingSettings.translation;
     merged.translation = {
       ...merged.translation,
-      ...incomingSettings.translation,
+      ...incomingTranslation,
+      ...(Array.isArray(incomingTranslation.glossary_entries)
+        ? { glossary_entries: sanitizeGlossaryEntries(incomingTranslation.glossary_entries) }
+        : {}),
     };
     importedSections.push('translation');
   }

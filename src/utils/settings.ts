@@ -62,6 +62,8 @@ export function createDefaultAppSettings(
       grok_profile_dir: '',
       edge_gpt_cookies_path: '',
       opus_models_dir: '',
+      glossary_enabled: false,
+      glossary_entries: [],
       ...overrides.translation,
     },
     llm: {
@@ -282,6 +284,22 @@ export function extractLlmProfile(llm?: Partial<LlmSettings>): LlmProviderProfil
  * Switches the active LLM provider preset while preserving the customized profile
  * of the previous preset, and restoring the target preset's saved profile (or defaults).
  */
+const VALID_LLM_PRESETS: ReadonlySet<NonNullable<LlmSettings['provider_preset']>> = new Set([
+  'openai',
+  'ollama',
+  'lm_studio',
+  'groq',
+  'openrouter',
+  'deepseek',
+  'custom',
+]);
+
+function normalizeLlmProviderPreset(preset: string): NonNullable<LlmSettings['provider_preset']> {
+  return VALID_LLM_PRESETS.has(preset as NonNullable<LlmSettings['provider_preset']>)
+    ? (preset as NonNullable<LlmSettings['provider_preset']>)
+    : 'custom';
+}
+
 export function switchLlmProvider(llm: LlmSettings, nextPreset: string): LlmSettings {
   const currentPreset = llm.provider_preset || 'openai';
   const currentProfile = extractLlmProfile(llm);
@@ -301,7 +319,7 @@ export function switchLlmProvider(llm: LlmSettings, nextPreset: string): LlmSett
   return {
     ...llm,
     ...targetProfile,
-    provider_preset: nextPreset as any,
+    provider_preset: normalizeLlmProviderPreset(nextPreset),
     providers: updatedProviders,
   };
 }

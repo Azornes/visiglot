@@ -39,14 +39,14 @@ export const DualSubSettingsDialog = ({
   const handleBrowseOutputPath = async () => {
     try {
       const selected = await save({
-        title: t('subtitles.chooseExportPath', 'Wybierz lokalizację pliku wyjściowego'),
+        title: t('subtitles.chooseExportPath', { defaultValue: 'Choose output file location' }),
         defaultPath: outputPath || suggestedFileName,
         filters: [
           {
             name:
               mergeDual || outputPath.endsWith('.ass')
                 ? 'Advanced SubStation Alpha (*.ass)'
-                : 'Napisy (*.ass, *.srt)',
+                : t('subtitles.subtitlesFilterLabel', { defaultValue: 'Subtitles (*.ass, *.srt)' }),
             extensions: mergeDual || outputPath.endsWith('.ass') ? ['ass'] : ['ass', 'srt'],
           },
         ],
@@ -55,7 +55,7 @@ export const DualSubSettingsDialog = ({
         setOutputPath(selected.trim());
       }
     } catch (err) {
-      logger.error('DualSubSettingsDialog', 'Błąd wyboru ścieżki eksportu', err);
+      logger.error('DualSubSettingsDialog', 'Export path selection error', err);
     }
   };
 
@@ -76,7 +76,7 @@ export const DualSubSettingsDialog = ({
     <Modal
       isOpen={true}
       onClose={onClose}
-      title={t('subtitles.exportModalTitle', 'Eksport Napisów i Napisy Dwujęzyczne (Dual-Subs)')}
+      title={t('subtitles.exportModalTitle', { defaultValue: 'Subtitle Export & Bilingual Subtitles (Dual-Subs)' })}
       icon={<Download size={18} color="var(--accent)" />}
       maxWidth="560px"
       bodyClassName="text-xs"
@@ -87,7 +87,7 @@ export const DualSubSettingsDialog = ({
             onClick={onClose}
             className="btn-secondary"
           >
-            {t('common.cancel', 'Anuluj')}
+            {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
           <button
             type="button"
@@ -95,13 +95,13 @@ export const DualSubSettingsDialog = ({
             className="btn-primary"
           >
             <Check size={14} />
-            <span>{t('subtitles.saveAndExport', 'Zapisz i eksportuj')}</span>
+            <span>{t('subtitles.saveAndExport', { defaultValue: 'Save & export' })}</span>
           </button>
         </>
       }
     >
       <div className="form-group">
-        <label className="form-label">{t('subtitles.outputPathLabel', 'Ścieżka pliku wyjściowego:')}</label>
+        <label className="form-label">{t('subtitles.outputPathLabel', { defaultValue: 'Output file path:' })}</label>
         <div className="flex gap-2 items-center">
           <input
             type="text"
@@ -114,10 +114,10 @@ export const DualSubSettingsDialog = ({
             onClick={handleBrowseOutputPath}
             className="btn-secondary flex items-center gap-1.5 shrink-0"
             style={{ padding: '6px 12px', fontSize: '11.5px' }}
-            title={t('subtitles.browse', 'Przeglądaj...')}
+            title={t('subtitles.browse', { defaultValue: 'Browse...' })}
           >
             <FolderOpen size={14} color="var(--accent)" />
-            <span>{t('subtitles.browse', 'Przeglądaj...')}</span>
+            <span>{t('subtitles.browse', { defaultValue: 'Browse...' })}</span>
           </button>
         </div>
       </div>
@@ -130,8 +130,8 @@ export const DualSubSettingsDialog = ({
             onChange={(e) => setUseTranslated(e.target.checked)}
           />
           <div className="checkbox-tile-content">
-            <span className="tile-title">{t('subtitles.exportTranslated', 'Eksportuj przetłumaczony tekst')}</span>
-            <span className="tile-desc">{t('subtitles.exportTranslatedDesc', 'Gdy odznaczone: eksportuje napisy z tekstem oryginalnym')}</span>
+            <span className="tile-title">{t('subtitles.exportTranslated', { defaultValue: 'Export translated text' })}</span>
+            <span className="tile-desc">{t('subtitles.exportTranslatedDesc', { defaultValue: 'When unchecked: exports subtitles with original text' })}</span>
           </div>
         </label>
 
@@ -147,8 +147,8 @@ export const DualSubSettingsDialog = ({
             }}
           />
           <div className="checkbox-tile-content">
-            <span className="tile-title text-[var(--accent)]">{t('subtitles.mergeDual', 'Scal napisy dwujęzyczne (Dual-Subs w formacie ASS)')}</span>
-            <span className="tile-desc">{t('subtitles.mergeDualDesc', 'Wyświetla oba języki jednocześnie z konfigurowalną stylizacją')}</span>
+            <span className="tile-title text-[var(--accent)]">{t('subtitles.mergeDual', { defaultValue: 'Merge bilingual subtitles (ASS Dual-Subs)' })}</span>
+            <span className="tile-desc">{t('subtitles.mergeDualDesc', { defaultValue: 'Displays both languages simultaneously with customizable styling' })}</span>
           </div>
         </label>
       </div>
@@ -157,26 +157,26 @@ export const DualSubSettingsDialog = ({
         <div className="settings-card" style={{ padding: '14px' }}>
           <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)] mb-3">
             <Sliders size={15} color="var(--accent)" />
-            {t('subtitles.dualStylingTitle', 'Ustawienia stylizacji napisów dwujęzycznych:')}
+            {t('subtitles.dualStylingTitle', { defaultValue: 'Bilingual subtitle styling settings:' })}
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between text-[var(--fg)]">
-              <span>{t('subtitles.secondaryPosition', 'Pozycja napisów podrzędnych (oryginału):')}</span>
+              <span>{t('subtitles.secondaryPosition', { defaultValue: 'Secondary subtitle position (original):' })}</span>
               <select
                 value={secondaryOnTop ? 'top' : 'bottom'}
                 onChange={(e) => setSecondaryOnTop(e.target.value === 'top')}
                 className="sort-select"
                 style={{ padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
               >
-                <option value="top">{t('subtitles.positionTop', 'Na górze ekranu')}</option>
-                <option value="bottom">{t('subtitles.positionBottom', 'Na dole ekranu (pod tłumaczeniem)')}</option>
+                <option value="top">{t('subtitles.positionTop', { defaultValue: 'Top of screen' })}</option>
+                <option value="bottom">{t('subtitles.positionBottom', { defaultValue: 'Bottom of screen (below translation)' })}</option>
               </select>
             </div>
 
             <div>
               <div className="flex justify-between text-[var(--fg-dim)] mb-1">
-                <span>{t('subtitles.secondaryScale', 'Skala wielkości napisów podrzędnych:')}</span>
+                <span>{t('subtitles.secondaryScale', { defaultValue: 'Secondary subtitle size scale:' })}</span>
                 <span className="font-mono text-[var(--accent)] font-semibold">{secondaryScale}%</span>
               </div>
               <input
@@ -191,7 +191,7 @@ export const DualSubSettingsDialog = ({
 
             <div>
               <div className="flex justify-between text-[var(--fg-dim)] mb-1">
-                <span>{t('subtitles.secondaryAlpha', 'Przezroczystość napisów podrzędnych (Alpha):')}</span>
+                <span>{t('subtitles.secondaryAlpha', { defaultValue: 'Secondary subtitle transparency (Alpha):' })}</span>
                 <span className="font-mono text-[var(--accent)] font-semibold">{secondaryAlpha}%</span>
               </div>
               <input
@@ -206,8 +206,8 @@ export const DualSubSettingsDialog = ({
 
             <div>
               <div className="flex justify-between text-[var(--fg-dim)] mb-1">
-                <span>{t('subtitles.lineCharLimit', 'Limit znaków w linii (zawijanie wierszy):')}</span>
-                <span className="font-mono text-[var(--accent)] font-semibold">{lineCharLimit} {t('subtitles.charsUnit', 'znaków')}</span>
+                <span>{t('subtitles.lineCharLimit', { defaultValue: 'Line character limit (word wrap):' })}</span>
+                <span className="font-mono text-[var(--accent)] font-semibold">{lineCharLimit} {t('subtitles.charsUnit', { defaultValue: 'chars' })}</span>
               </div>
               <input
                 type="range"

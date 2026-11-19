@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import { downloadTextFile, formatHistoryAsTxt, exportHistoryTxtFile } from './download.ts';
 import type { HistoryItem } from '../types/index.ts';
 
+interface MockAnchor {
+  href: string;
+  download: string;
+  click: () => void;
+}
+
+interface MockDocument {
+  createElement: (tag: string) => MockAnchor;
+  body: {
+    appendChild: (el: MockAnchor) => void;
+    removeChild: (el: MockAnchor) => void;
+  };
+}
+
+const globalWithDoc = globalThis as unknown as { document?: Document | MockDocument };
+
 test('downloadTextFile creates blob, triggers anchor click and cleans up resources', () => {
   let createdElementTag = '';
   let appended = false;
@@ -10,7 +26,7 @@ test('downloadTextFile creates blob, triggers anchor click and cleans up resourc
   let removed = false;
   let revokedUrl = '';
 
-  const mockAnchor: any = {
+  const mockAnchor: MockAnchor = {
     href: '',
     download: '',
     click: () => {
@@ -18,20 +34,20 @@ test('downloadTextFile creates blob, triggers anchor click and cleans up resourc
     },
   };
 
-  const origDocument = (globalThis as any).document;
+  const origDocument = globalWithDoc.document;
   const origRevoke = URL.revokeObjectURL;
 
   try {
-    (globalThis as any).document = {
+    globalWithDoc.document = {
       createElement: (tag: string) => {
         createdElementTag = tag;
         return mockAnchor;
       },
       body: {
-        appendChild: (el: any) => {
+        appendChild: (el: MockAnchor) => {
           if (el === mockAnchor) appended = true;
         },
-        removeChild: (el: any) => {
+        removeChild: (el: MockAnchor) => {
           if (el === mockAnchor) removed = true;
         },
       },
@@ -51,7 +67,7 @@ test('downloadTextFile creates blob, triggers anchor click and cleans up resourc
     assert.equal(removed, true);
     assert.equal(revokedUrl, mockAnchor.href);
   } finally {
-    (globalThis as any).document = origDocument;
+    globalWithDoc.document = origDocument;
     URL.revokeObjectURL = origRevoke;
   }
 });
@@ -61,6 +77,7 @@ test('formatHistoryAsTxt formats entries with separators and index markers', () 
     {
       id: 'h1',
       timestamp: '2026-11-08 10:00:00',
+      type: 'translation',
       provider: 'GoogleFree',
       source_text: 'Hello world',
       translated_text: 'Witaj świecie',
@@ -70,6 +87,7 @@ test('formatHistoryAsTxt formats entries with separators and index markers', () 
     {
       id: 'h2',
       timestamp: '2026-11-08 10:01:00',
+      type: 'translation',
       provider: 'DeepL',
       source_text: 'Second line',
       translated_text: 'Druga linia',
@@ -87,15 +105,15 @@ test('formatHistoryAsTxt formats entries with separators and index markers', () 
 });
 
 test('exportHistoryTxtFile triggers download for non-empty items', () => {
-  const origDocument = (globalThis as any).document;
-  const mockAnchor: any = {
+  const origDocument = globalWithDoc.document;
+  const mockAnchor: MockAnchor = {
     href: '',
     download: '',
     click: () => {},
   };
 
   try {
-    (globalThis as any).document = {
+    globalWithDoc.document = {
       createElement: () => mockAnchor,
       body: {
         appendChild: () => {},
@@ -108,6 +126,7 @@ test('exportHistoryTxtFile triggers download for non-empty items', () => {
       {
         id: 'h1',
         timestamp: '2026-11-08',
+        type: 'ocr',
         provider: 'GoogleFree',
         source_text: 'Test',
         translated_text: 'Test',
@@ -118,6 +137,6 @@ test('exportHistoryTxtFile triggers download for non-empty items', () => {
     assert.ok(mockAnchor.download.startsWith('ocr-selected-'));
     assert.ok(mockAnchor.download.endsWith('.txt'));
   } finally {
-    (globalThis as any).document = origDocument;
+    globalWithDoc.document = origDocument;
   }
 });

@@ -175,7 +175,7 @@ export const VideoExtractDialog = ({
         multiple: false,
         filters: [
           {
-            name: 'Pliki wideo z napisami',
+            name: t('subtitles.videoFilesFilter', { defaultValue: 'Video files with subtitles' }),
             extensions: ['mkv', 'mp4', 'webm', 'avi', 'mov', 'm4v', 'ts', 'flv'],
           },
         ],
@@ -185,7 +185,12 @@ export const VideoExtractDialog = ({
         await loadTracks(selected);
       }
     } catch (err) {
-      setErrorMessage(`Nie udało się otworzyć pliku: ${err}`);
+      setErrorMessage(
+        t('subtitles.openFileError', {
+          error: String(err),
+          defaultValue: 'Failed to open file: {{error}}',
+        })
+      );
     }
   };
 
@@ -263,14 +268,16 @@ export const VideoExtractDialog = ({
           </div>
           <div className="flex flex-col min-w-0">
             <h2 className="text-sm font-bold text-[var(--fg-heading)] truncate">
-              {t('subtitles.extractDialogTitle', 'Wyodrębnij napisy z filmu (FFmpeg)')}
+              {t('subtitles.extractDialogTitle', { defaultValue: 'Extract Subtitles from Video (FFmpeg)' })}
             </h2>
             <p className="text-xs text-[var(--fg-dim)] truncate">
               {tracks.length > 0
                 ? t('subtitles.availableTracks', { count: tracks.length })
                 : videoPath
                 ? fileName
-                : t('subtitles.selectVideoPrompt', 'Wybierz plik wideo, aby wykryć i wyodrębnić wbudowane napisy')}
+                : t('subtitles.selectVideoPrompt', {
+                    defaultValue: 'Select a video file to detect and extract embedded subtitles',
+                  })}
             </p>
           </div>
         </div>
@@ -280,8 +287,8 @@ export const VideoExtractDialog = ({
           onClick={onCancel}
           className="icon-btn"
           style={{ width: '28px', height: '28px' }}
-          title={t('common.close', 'Zamknij')}
-          aria-label={t('common.close', 'Zamknij')}
+          title={t('common.close', { defaultValue: 'Close' })}
+          aria-label={t('common.close', { defaultValue: 'Close' })}
         >
           <X size={15} />
         </button>
@@ -292,7 +299,7 @@ export const VideoExtractDialog = ({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Film size={15} className="text-[var(--accent)] shrink-0" />
           <span className="text-[var(--fg-dim)] shrink-0 font-medium">
-            {t('subtitles.extractVideoPathLabel', 'Plik wideo:')}
+            {t('subtitles.extractVideoPathLabel', { defaultValue: 'Video file:' })}
           </span>
           <span className="font-semibold text-[var(--fg-heading)] truncate" title={videoPath}>
             {fileName || videoPath || '—'}
@@ -305,7 +312,7 @@ export const VideoExtractDialog = ({
           className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
         >
           <FolderOpen size={13} />
-          <span>{t('subtitles.changeVideo', 'Zmień plik...')}</span>
+          <span>{t('subtitles.changeVideo', { defaultValue: 'Change file...' })}</span>
         </button>
       </div>
 
@@ -315,7 +322,9 @@ export const VideoExtractDialog = ({
         {isLoading && (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 text-xs text-[var(--fg-dim)]">
             <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
-            <span className="font-medium">{t('subtitles.loadingPreview', 'Wczytywanie ścieżek z pliku wideo...')}</span>
+            <span className="font-medium">
+              {t('subtitles.loadingTracks', { defaultValue: 'Loading tracks from video file...' })}
+            </span>
           </div>
         )}
 
@@ -327,10 +336,14 @@ export const VideoExtractDialog = ({
             </div>
             <div className="flex flex-col gap-1 max-w-md">
               <h3 className="text-sm font-bold text-[var(--fg-heading)]">
-                {t('subtitles.selectVideoPrompt', 'Wybierz plik wideo, aby wykryć i wyodrębnić wbudowane napisy')}
+                {t('subtitles.selectVideoPrompt', {
+                  defaultValue: 'Select a video file to detect and extract embedded subtitles',
+                })}
               </h3>
               <p className="text-xs text-[var(--fg-dim)]">
-                {t('subtitles.supportedVideoFormats', 'Obsługiwane formaty: MKV, MP4, WebM, AVI, MOV, M4V, TS, FLV')}
+                {t('subtitles.supportedVideoFormats', {
+                  defaultValue: 'Supported formats: MKV, MP4, WebM, AVI, MOV, M4V, TS, FLV',
+                })}
               </p>
             </div>
             <button
@@ -339,7 +352,7 @@ export const VideoExtractDialog = ({
               className="btn-primary flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer"
             >
               <FolderOpen size={15} />
-              <span>{t('subtitles.browseVideoFile', 'Wybierz plik wideo')}</span>
+              <span>{t('subtitles.browseVideoFile', { defaultValue: 'Select video file' })}</span>
             </button>
           </div>
         )}
@@ -352,7 +365,9 @@ export const VideoExtractDialog = ({
             </div>
             <div className="flex flex-col gap-1 max-w-md">
               <h3 className="text-sm font-bold text-[var(--fg-heading)]">
-                {t('subtitles.noTracksDetected', 'W tym pliku wideo nie wykryto żadnych wbudowanych ścieżek napisów.')}
+                {t('subtitles.noTracksDetected', {
+                  defaultValue: 'No embedded subtitle tracks were detected in this video file.',
+                })}
               </h3>
             </div>
             <button
@@ -361,7 +376,7 @@ export const VideoExtractDialog = ({
               className="btn-secondary flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer"
             >
               <FolderOpen size={15} />
-              <span>{t('subtitles.changeVideo', 'Zmień plik...')}</span>
+              <span>{t('subtitles.changeVideo', { defaultValue: 'Change file...' })}</span>
             </button>
           </div>
         )}
@@ -441,7 +456,7 @@ export const VideoExtractDialog = ({
                         <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)] pl-6">
                           <span>
                             {cached.isGraphic
-                              ? 'Napisy graficzne (bitmapy)'
+                              ? t('subtitles.graphicSubtitlesBitmap', { defaultValue: 'Graphic subtitles (bitmap)' })
                               : t('subtitles.totalTrackLines', { count: cached.totalLines })}
                           </span>
                         </div>
@@ -458,7 +473,7 @@ export const VideoExtractDialog = ({
               <div className="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[var(--fg)] truncate">
                   <Eye size={14} className="text-[var(--accent)] shrink-0" />
-                  <span>{t('subtitles.trackPreviewTitle', 'Podgląd zawartości ścieżki')}</span>
+                  <span>{t('subtitles.trackPreviewTitle', { defaultValue: 'Track content preview' })}</span>
                   {selectedTrack && (
                     <span className="text-[11px] font-mono text-[var(--fg-dim)] font-normal truncate">
                       ({selectedTrack.language.toUpperCase()} • {selectedTrack.codec_name})
@@ -478,7 +493,9 @@ export const VideoExtractDialog = ({
                 {isLoadingPreview ? (
                   <div className="flex-1 flex flex-col items-center justify-center gap-2.5 py-12 text-[var(--fg-dim)]">
                     <Loader2 size={24} className="animate-spin text-[var(--accent)]" />
-                    <span className="text-xs">{t('subtitles.loadingPreview', 'Wczytywanie próbki dialogów...')}</span>
+                    <span className="text-xs">
+                      {t('subtitles.loadingPreview', { defaultValue: 'Loading dialogue sample...' })}
+                    </span>
                   </div>
                 ) : currentPreview?.isGraphic ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center p-8 gap-3">
@@ -486,7 +503,9 @@ export const VideoExtractDialog = ({
                       <AlertTriangle size={28} />
                     </div>
                     <div className="flex flex-col gap-1.5 max-w-md">
-                      <h4 className="font-bold text-sm text-[var(--fg-heading)]">Napisy graficzne (PGS / VobSub)</h4>
+                      <h4 className="font-bold text-sm text-[var(--fg-heading)]">
+                        {t('subtitles.graphicSubtitlesTitle', { defaultValue: 'Graphic subtitles (PGS / VobSub)' })}
+                      </h4>
                       <p className="text-xs text-[var(--fg-dim)] leading-relaxed">
                         {t('subtitles.graphicSubtitleNotice')}
                       </p>
@@ -527,7 +546,9 @@ export const VideoExtractDialog = ({
                   </div>
                 ) : (
                   <div className="flex-1 flex items-center justify-center text-[var(--fg-dim)] text-xs select-none">
-                    {t('subtitles.selectTrackToPreview', 'Wybierz ścieżkę, aby zobaczyć podgląd dialogów')}
+                    {t('subtitles.selectTrackToPreview', {
+                      defaultValue: 'Select a track to see a dialogue preview',
+                    })}
                   </div>
                 )}
               </div>
@@ -547,7 +568,9 @@ export const VideoExtractDialog = ({
       {/* Sub-view Footer */}
       <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
         <span className="text-xs text-[var(--fg-dim)] hidden sm:inline">
-          {t('subtitles.doubleClickHint', 'Wskazówka: Podwójne kliknięcie na ścieżce od razu ją ładuje')}
+          {t('subtitles.doubleClickHint', {
+            defaultValue: 'Tip: Double-clicking a track loads it immediately',
+          })}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -556,7 +579,7 @@ export const VideoExtractDialog = ({
             disabled={isExtracting}
             className="btn-secondary text-xs py-2 px-3.5 cursor-pointer"
           >
-            {t('common.cancel', 'Anuluj')}
+            {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
           <button
             type="button"
@@ -567,12 +590,12 @@ export const VideoExtractDialog = ({
             {isExtracting ? (
               <>
                 <Loader2 size={14} className="animate-spin" />
-                <span>{t('subtitles.extracting', 'Wyodrębnianie napisów...')}</span>
+                <span>{t('subtitles.extracting', { defaultValue: 'Extracting subtitles...' })}</span>
               </>
             ) : (
               <>
                 <Check size={14} />
-                <span>{t('subtitles.extractAndLoad', 'Załaduj wybrane napisy')}</span>
+                <span>{t('subtitles.extractAndLoad', { defaultValue: 'Load selected subtitles' })}</span>
               </>
             )}
           </button>
