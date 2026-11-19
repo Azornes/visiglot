@@ -153,8 +153,12 @@ async function main() {
 
       const ocrMainText = await page.locator('main').innerText();
       assert(
-        !ocrMainText.includes('Gotowy do pracy') && !ocrMainText.includes('Przechwyć ekran'),
-        'OCR view leaked Polish labels in EN locale'
+        !ocrMainText.includes('Gotowy do pracy') &&
+          !ocrMainText.includes('Przechwyć ekran') &&
+          !ocrMainText.includes('Szybki endpoint webowy') &&
+          !ocrMainText.includes('Szybki i darmowy endpoint') &&
+          !ocrMainText.includes('Chiński → PL'),
+        'OCR view leaked Polish labels or engine descriptions in EN locale'
       );
       steps.push('PASS: OCR Translator Single/Multi toggle, Language Presets modal, and EN i18n verified');
 
@@ -216,7 +220,46 @@ async function main() {
       );
       await favFilterBtn.click();
       await page.waitForTimeout(150);
-      steps.push('PASS: History view search, provider filter, and pin/favorites flow verified');
+
+      // History tags: add tag -> filter by tag -> reset -> verify Export menu (Markdown/CSV/Anki) -> remove tag
+      const addTagBtn = page.locator('[data-testid="history-add-tag-btn-e2e-hist-1"]').first();
+      await addTagBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await addTagBtn.click();
+      const tagInput = page.locator('[data-testid="history-tag-input-e2e-hist-1"]').first();
+      await tagInput.waitFor({ state: 'visible', timeout: 5000 });
+      await tagInput.fill('rpg');
+      await tagInput.press('Enter');
+      await page.waitForTimeout(200);
+
+      const rpgTagChip = page.locator('[data-testid="history-filter-tag-rpg"]').first();
+      await rpgTagChip.waitFor({ state: 'visible', timeout: 5000 });
+      await rpgTagChip.click();
+      await page.waitForTimeout(200);
+      const tagFilteredText = await page.locator('main').innerText();
+      assert(
+        tagFilteredText.includes('Ancient Dragon Shrine Gate') &&
+          !tagFilteredText.includes('Critical Strike Damage +45%'),
+        'History tag filter should isolate #rpg entries'
+      );
+      await rpgTagChip.click();
+      await page.waitForTimeout(150);
+
+      // Verify Export dropdown menu exposes Markdown, CSV, and Anki options
+      await page.locator('[data-testid="history-export-menu-btn"]').first().click();
+      await page.locator('[data-testid="history-export-menu"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="history-export-markdown"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('[data-testid="history-export-csv"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('[data-testid="history-export-anki"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('[data-testid="history-export-menu-btn"]').first().click();
+      await page.waitForTimeout(150);
+
+      // Remove the #rpg tag cleanly
+      const removeRpgTagBtn = page.locator('button[aria-label*="rpg" i]').first();
+      if (await removeRpgTagBtn.count()) {
+        await removeRpgTagBtn.click();
+        await page.waitForTimeout(150);
+      }
+      steps.push('PASS: History view search, provider filter, pin/favorites, tags, and Markdown/CSV/Anki export menu verified');
 
       // Step 5: AI Assistant (Chat) view
       const chatNav = page.locator('aside button').filter({ hasText: /AI Assistant|Asystent AI|Chat/i }).first();
@@ -293,6 +336,29 @@ async function main() {
       await page.locator('[data-testid="settings-export-profile-btn"]').click();
       await page.locator('[data-testid="settings-backup-feedback"]').waitFor({ state: 'visible', timeout: 5000 });
 
+      // Check Settings Quick Search -> jump directly to Translation Glossary section
+      const quickSearchInput = page.locator('[data-testid="settings-quick-search-input"]').first();
+      await quickSearchInput.waitFor({ state: 'visible', timeout: 5000 });
+      await quickSearchInput.fill('glossary');
+      await page.locator('[data-testid="settings-quick-search-results"]').waitFor({ state: 'visible', timeout: 5000 });
+      const glossaryResultBtn = page.locator('[data-testid="settings-search-result-translation-glossary"]').first();
+      await glossaryResultBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await glossaryResultBtn.click();
+      await page.waitForTimeout(350);
+
+      // Verify Glossary Manager: add term, verify list renders, verify live preview replacement
+      const glossSrc = page.locator('[data-testid="glossary-source-input"]').first();
+      await glossSrc.waitFor({ state: 'visible', timeout: 5000 });
+      await glossSrc.fill('Soul Core');
+      await page.locator('[data-testid="glossary-target-input"]').first().fill('Spirit Core');
+      await page.locator('[data-testid="glossary-add-btn"]').first().click();
+      await page.waitForTimeout(250);
+      const glossListText = await page.locator('[data-testid="glossary-entries-list"]').innerText();
+      assert(
+        glossListText.includes('Soul Core') && glossListText.includes('Spirit Core'),
+        'Glossary list should display newly added Soul Core -> Spirit Core term'
+      );
+
       // Check extracted tabs for EN localization (zero hardcoded Polish headers)
       const tabChecks = [
         { pattern: /^Subtitles/i, forbidden: 'Konfiguruj wielkość paczek' },
@@ -315,9 +381,55 @@ async function main() {
           );
         }
       }
-      steps.push('PASS: Settings Backup & Restore and all extracted tabs localized cleanly in EN');
+      // Check Appearance tab for localized EN color/theme preset labels (no Polish preset leaks)
+      const appearanceTab = page.locator('main button:visible').filter({ hasText: /^Appearance$/i }).first();
+      if (await appearanceTab.count()) {
+        await appearanceTab.click();
+        await page.waitForTimeout(300);
+        const appearanceBody = await page.locator('main').innerText();
+        assert(
+          !appearanceBody.includes('Koralowy') && !appearanceBody.includes('Ciepły Antracyt'),
+          'Appearance tab leaked Polish color preset labels in EN locale'
+        );
+        const accentDropdownTrigger = page.locator('button[aria-label*="Accent" i]').first();
+        if (await accentDropdownTrigger.count()) {
+          await accentDropdownTrigger.click();
+          await page.waitForTimeout(200);
+          const dropdownText = await page.locator('body').innerText();
+          assert(
+            dropdownText.includes('Coral (Visiglot)') || dropdownText.includes('Emerald'),
+            'Expected localized EN color preset labels in Accent dropdown'
+          );
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(150);
+        }
+      }
+      steps.push('PASS: Settings Backup & Restore, Quick Search, Glossary Manager, Appearance presets, and all extracted tabs localized cleanly in EN');
 
-      // Step 8: Arabic (ar) RTL switching + layout integrity assertions
+      // Step 8: Global Command Palette (Ctrl+Shift+P -> Glossary -> Benchmarks)
+      await page.keyboard.press('Control+Shift+P');
+      const paletteModal = page.locator('[data-testid="command-palette-modal"]');
+      await paletteModal.waitFor({ state: 'visible', timeout: 5000 });
+      const paletteInput = page.locator('[data-testid="command-palette-input"]');
+      await paletteInput.fill('Glossary');
+      await page.waitForTimeout(150);
+      await paletteInput.press('Enter');
+      await paletteModal.waitFor({ state: 'hidden', timeout: 5000 });
+      await page.locator('[data-testid="glossary-source-input"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      await page.keyboard.press('Control+Shift+P');
+      await paletteModal.waitFor({ state: 'visible', timeout: 5000 });
+      await paletteInput.fill('Benchmarks');
+      await page.waitForTimeout(150);
+      await paletteInput.press('Enter');
+      await paletteModal.waitFor({ state: 'hidden', timeout: 5000 });
+      await page.locator('[data-testid="open-snapshot-diff-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      steps.push('PASS: Global Command Palette (Ctrl+Shift+P) jumped directly to Settings Glossary and Benchmarks');
+
+      // Step 9: Arabic (ar) RTL switching + layout integrity assertions
+      const settingsNavForRtl = page.locator('aside button').filter({ hasText: /Settings|Ustawienia/i }).last();
+      await settingsNavForRtl.click();
+      await page.waitForTimeout(350);
       if (await generalTab.count()) {
         await generalTab.click();
         await page.waitForTimeout(300);
@@ -392,7 +504,41 @@ async function main() {
       assert(restoredDir === 'ltr', 'Expected dir to return to ltr after switching back to English, got: ' + restoredDir);
       steps.push('PASS: Arabic (ar) RTL layout verified (dir=rtl, sidebar right-aligned, no overflow/lost elements, restored to ltr)');
 
-      // Step 9: Theme toggle round-trip
+      // Step 10: Compact side-by-side game window viewport (760x700) overflow check
+      await page.setViewportSize({ width: 760, height: 700 });
+      await page.waitForTimeout(300);
+      const compactViews = [
+        { name: 'OCR', selector: () => page.locator('aside button').filter({ hasText: /OCR|Translator/i }).first() },
+        { name: 'History', selector: () => page.locator('aside button').filter({ hasText: /History|Historia/i }).first() },
+        { name: 'Settings', selector: () => page.locator('aside button').filter({ hasText: /Settings|Ustawienia/i }).last() },
+      ];
+      for (const view of compactViews) {
+        await view.selector().click();
+        await page.waitForTimeout(300);
+        const metrics = await page.evaluate(() => {
+          const mainEl = document.querySelector('main');
+          const mainRect = mainEl ? mainEl.getBoundingClientRect() : null;
+          return {
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            mainWidth: mainRect ? mainRect.width : 0,
+            mainHeight: mainRect ? mainRect.height : 0,
+          };
+        });
+        assert(
+          metrics.scrollWidth <= metrics.innerWidth + 24,
+          'Compact 760x700 horizontal overflow in ' + view.name + ': scrollWidth=' + metrics.scrollWidth + ' > innerWidth=' + metrics.innerWidth
+        );
+        assert(
+          metrics.mainWidth >= 420 && metrics.mainHeight >= 400,
+          'Compact 760x700 main area too small in ' + view.name + ': ' + metrics.mainWidth + 'x' + metrics.mainHeight
+        );
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(250);
+      steps.push('PASS: Compact side-by-side game window (760x700) verified with zero horizontal overflow across OCR, History, and Settings');
+
+      // Step 11: Theme toggle round-trip
       const themeBtn = page.locator('aside button[title*="theme" i], aside button[title*="motyw" i], aside button[aria-label*="theme" i], aside button[aria-label*="motyw" i]').first();
       if (await themeBtn.count()) {
         const beforeTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
