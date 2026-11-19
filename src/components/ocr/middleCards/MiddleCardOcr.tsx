@@ -74,12 +74,12 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
             }`}
             title={
               hideUnreadyOcr
-                ? `Ukryto ${hiddenCount} nieskonfigurowanych silników OCR. Kliknij, aby pokazać wszystkie.`
-                : 'Ukryj silniki OCR wymagające konfiguracji (brak pliku exe lub klucza API)'
+                ? t('ocr.hiddenOcrEnginesTooltip', { count: hiddenCount })
+                : t('ocr.hideUnreadyOcrEnginesTooltip')
             }
           >
             {hideUnreadyOcr ? <EyeOff size={11} /> : <Eye size={11} />}
-            <span>{hideUnreadyOcr ? 'Gotowe' : 'Wszystkie'}</span>
+            <span>{hideUnreadyOcr ? t('ocr.filterReady') : t('ocr.filterAll')}</span>
             {hideUnreadyOcr && hiddenCount > 0 && (
               <span className="px-1 py-0 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-bold">
                 -{hiddenCount}
@@ -91,6 +91,7 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
           <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[11px]">
             <button
               type="button"
+              data-testid="ocr-mode-single"
               onClick={() => handleToggleMultiOcr(false)}
               className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
                 !isMultiOcr
@@ -99,10 +100,11 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
               }`}
               title={t('tooltips.singleOcrMode')}
             >
-              <span>Single</span>
+              <span>{t('ocr.modeSingle')}</span>
             </button>
             <button
               type="button"
+              data-testid="ocr-mode-multi"
               onClick={() => handleToggleMultiOcr(true)}
               className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
                 isMultiOcr
@@ -111,7 +113,7 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
               }`}
               title={t('tooltips.multiOcrMode')}
             >
-              <span>Multi</span>
+              <span>{t('ocr.modeMulti')}</span>
               {isMultiOcr && (
                 <span className="px-1 py-0 rounded-full bg-white/20 text-[9px]">
                   {selectedMultiOcrEngines.length}
@@ -150,15 +152,21 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
                 });
               }}
               groups={ocrGroups}
-              placeholder={isMultiOcr ? 'Wybierz silniki do równoległego OCR...' : 'Wybierz silnik OCR...'}
-              searchPlaceholder="Szukaj silnika OCR (Windows, Google, Rapid, Mirage)..."
+              placeholder={
+                isMultiOcr
+                  ? t('ocr.selectMultiOcrPlaceholder')
+                  : t('ocr.selectOcrPlaceholder')
+              }
+              searchPlaceholder={t('ocr.searchOcrPlaceholder')}
               variant="card-tile"
             />
 
             {/* Multi-Engine Selected Quick Pills */}
             {isMultiOcr && selectedMultiOcrEngines.length > 0 && (
               <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">Aktywne:</span>
+                <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">
+                  {t('ocr.activeListLabel')}
+                </span>
                 {selectedMultiOcrEngines.map((oid) => {
                   const allOpts = ocrGroups.flatMap((g) => g.options);
                   const opt = allOpts.find((o) => o.value === oid || canonicalizeOcrId(o.value) === canonicalizeOcrId(oid));
@@ -178,7 +186,7 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
                             toggleMultiOcrEngine(oid);
                           }}
                           className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ml-0.5 text-xs leading-none font-bold"
-                          title="Usuń z puli silników OCR"
+                          title={t('ocr.removeFromOcrPool')}
                         >
                           ×
                         </button>
@@ -199,45 +207,45 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
               <div className="flex items-center gap-1.5 min-w-0">
                 <ShieldCheck size={14} className="text-amber-400 shrink-0" />
-                <span className="truncate text-[11px]">Wymaga Google reCAPTCHA</span>
+                <span className="truncate text-[11px]">{t('ocr.requiresRecaptcha')}</span>
               </div>
               <button
                 type="button"
                 onClick={async () => {
                   try {
-                    logger.info('reCAPTCHA', 'Otwieranie okna mini-resolvera Google reCAPTCHA...');
+                    logger.info('reCAPTCHA', 'Opening Google reCAPTCHA mini-resolver...');
                     await api.openGoogleCaptchaResolver('online');
-                    setStatusMessage('Otwarto lekki Mini-Resolver reCAPTCHA.');
-                    onShowToast?.('Otwarto lekki Mini-Resolver reCAPTCHA. Rozwiąż captcha w oknie.', 'info');
+                    setStatusMessage(t('ocr.recaptchaOpenedStatus'));
+                    onShowToast?.(t('ocr.recaptchaOpenedToast'), 'info');
                   } catch (err: unknown) {
                     const msg = err instanceof Error ? err.message : String(err);
-                    logger.error('reCAPTCHA', `Błąd otwierania resolvera reCAPTCHA: ${msg}`, err);
-                    setStatusMessage(`Błąd reCAPTCHA: ${msg}`);
-                    onShowToast?.(`Błąd resolvera reCAPTCHA: ${msg}`, 'error', err);
+                    logger.error('reCAPTCHA', `reCAPTCHA resolver error: ${msg}`, err);
+                    setStatusMessage(t('ocr.recaptchaErrorStatus', { error: msg }));
+                    onShowToast?.(t('ocr.recaptchaErrorToast', { error: msg }), 'error', err);
                   }
                 }}
                 className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 transition-all cursor-pointer shrink-0"
-                title="Rozwiąż reCAPTCHA w osobnym oknie"
+                title={t('ocr.solveRecaptchaTooltip')}
               >
-                Rozwiąż reCAPTCHA
+                {t('ocr.solveRecaptchaBtn')}
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Card Footer: Obszar ROI */}
+      {/* Card Footer: ROI Area */}
       <div className="dense-card-footer">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg)] shrink-0">
           <Crop size={13} color="var(--accent)" />
-          <span>Obszar ROI:</span>
+          <span>{t('ocr.roiAreaLabel')}</span>
         </div>
         <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px]">
           {(
             [
-              { mode: 'off', label: 'Zaznacz', title: 'Zaznacz celownikiem nowy obszar za każdym razem' },
-              { mode: 'on', label: 'Zapisz nowy', title: 'Zaznacz celownikiem i zapamiętaj jako domyślny obszar' },
-              { mode: 'saved', label: 'Użyj zapisany', title: 'Błyskawiczny OCR z ostatnio zapisanego obszaru ekranu' },
+              { mode: 'off', label: t('ocr.roiModeSelect'), title: t('ocr.roiModeSelectTooltip') },
+              { mode: 'on', label: t('ocr.roiModeSaveNew'), title: t('ocr.roiModeSaveNewTooltip') },
+              { mode: 'saved', label: t('ocr.roiModeUseSaved'), title: t('ocr.roiModeUseSavedTooltip') },
             ] as const
           ).map((item) => (
             <button
