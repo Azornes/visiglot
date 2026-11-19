@@ -478,4 +478,8 @@ export function resolveBenchmarkButtonState(
   return 'idle';
 }
 
+const CHART_SERIES_COLORS = ['#d97757', '#38bdf8', '#10b981', '#a855f7'];
 
+export function getSeriesColor(index: number): string {
+  return CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length];
+}

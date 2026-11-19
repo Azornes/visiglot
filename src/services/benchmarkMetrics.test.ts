@@ -10,7 +10,6 @@ import {
   matchOcrLinesToBlocks,
   resolveSceneOcrLang,
   computeOcrCoverageAdjustedScore,
-  parseSubtitleChunkResponse,
   evaluateSubtitleChunkBatch,
   evaluateFrameStability,
   assessTranslationPenalties,

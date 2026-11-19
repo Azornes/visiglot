@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, Suspense } from 'react';
 import {
   Award,
   BarChart3,
@@ -193,19 +193,37 @@ import {
   type ContrastiveSuiteResult,
   type PairwiseLlmJudgeResult,
 } from '../../services/benchmarkEngine';
-import { getSeriesColor } from './BenchmarkCharts';
 import type { InspectorLayerMode } from './OverlayInspectorCanvas';
 import {
   computeMissingBenchmarksSummary,
+  getSeriesColor,
   mergeTranslatorSampleMaps,
   resolveDefaultComparedIds,
   type MissingBenchmarksSummary,
 } from './benchmarkPresentation';
+import {
+  computeMultiRunStats,
+  selectQuickSmokeOcrScenes,
+  selectQuickSmokeTranslatorSamples,
+  summarizeEngineAvailability,
+  type BenchmarkRepeatMode,
+  type MultiRunStats,
+} from '../../services/benchmarkEnhancements';
 import { AdvisorTab } from './AdvisorTab';
-import { ChartsMatrixTab, type MatrixDomainMode, type MatrixStatusFilter } from './ChartsMatrixTab';
-import { OverlayInspectorTab } from './OverlayInspectorTab';
-import { LiveRunnerTab } from './LiveRunnerTab';
-import { EngineDrilldownModal } from './EngineDrilldownModal';
+import type { MatrixDomainMode, MatrixStatusFilter } from './ChartsMatrixTab';
+
+const ChartsMatrixTab = React.lazy(() =>
+  import('./ChartsMatrixTab').then((m) => ({ default: m.ChartsMatrixTab }))
+);
+const OverlayInspectorTab = React.lazy(() =>
+  import('./OverlayInspectorTab').then((m) => ({ default: m.OverlayInspectorTab }))
+);
+const LiveRunnerTab = React.lazy(() =>
+  import('./LiveRunnerTab').then((m) => ({ default: m.LiveRunnerTab }))
+);
+const EngineDrilldownModal = React.lazy(() =>
+  import('./EngineDrilldownModal').then((m) => ({ default: m.EngineDrilldownModal }))
+);
 
 function parseHexRgbaLocal(hex: string): [number, number, number, number] {
   const clean = (hex || '#000000').replace('#', '').trim();
@@ -247,16 +265,22 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   // Hydrate any saved measurements from AppSettings.plugin_configs on mount
   useEffect(() => {
+    let cancelled = false;
     const savedJson = settings.plugin_configs?.visiglot_measured_benchmarks?.json;
     if (typeof savedJson === 'string' && savedJson) {
       if (hydrateUserMeasuredBenchmarksFromJson(savedJson)) {
-        setCatalogRevision((r) => r + 1);
+        Promise.resolve().then(() => {
+          if (!cancelled) setCatalogRevision((r) => r + 1);
+        });
       }
     }
     Promise.all([
       api.reloadDynamicTranslators().catch(() => []),
       api.reloadDynamicOcrEngines().catch(() => []),
     ]).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [settings.plugin_configs?.visiglot_measured_benchmarks?.json]);
 
   const [activeSubTab, setActiveSubTab] = useState<BenchmarkSubTab>('advisor');
@@ -304,6 +328,12 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [testingEngineId, setTestingEngineId] = useState<string | null>(null);
   const [testingProgressText, setTestingProgressText] = useState<string>('');
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
+  const [isQuickTestingActivePair, setIsQuickTestingActivePair] = useState<boolean>(false);
+  const [repeatMode, setRepeatMode] = useState<BenchmarkRepeatMode>(1);
+  const [lastMultiRunStats, setLastMultiRunStats] = useState<{
+    engineId: string;
+    stats: MultiRunStats;
+  } | null>(null);
   const cancelBatchRef = useRef<boolean>(false);
   const [isStopping, setIsStopping] = useState<boolean>(false);
 
@@ -537,6 +567,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [baselineSnapshotJson, setBaselineSnapshotJson] = useState<string | null>(null);
   const [baselineSnapshotLabel, setBaselineSnapshotLabel] = useState<string>('Migawka Bazowa A');
   const snapshotDiffReport: SnapshotDiffReport | null = useMemo(() => {
+    void catalogRevision;
     if (!baselineSnapshotJson) return null;
     return compareBenchmarkSnapshotJson(baselineSnapshotJson, baselineSnapshotLabel);
   }, [baselineSnapshotJson, baselineSnapshotLabel, catalogRevision]);
@@ -560,14 +591,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       ),
     [blindMatches, selectedCorpusSampleId, blindSeed]
   );
-  const blindEloStandings = useMemo(
-    () =>
-      computeEloStandings(
-        blindMatches,
-        TRANSLATOR_ENGINE_BENCHMARKS.filter((t) => t.tested).map((t) => t.id)
-      ),
-    [blindMatches, catalogRevision]
-  );
+  const blindEloStandings = useMemo(() => {
+    void catalogRevision;
+    return computeEloStandings(
+      blindMatches,
+      TRANSLATOR_ENGINE_BENCHMARKS.filter((t) => t.tested).map((t) => t.id)
+    );
+  }, [blindMatches, catalogRevision]);
 
   // Sync current empirical store to AppSettings.plugin_configs
   const syncEmpiricalStoreToSettings = useCallback(() => {
@@ -586,36 +616,29 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     }
   }, [settings, onUpdateSettings]);
 
-  const testedOcrCount = useMemo(
-    () => OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).length,
-    [catalogRevision]
-  );
-  const pendingOcrCount = useMemo(
-    () => OCR_ENGINE_BENCHMARKS.filter((e) => !e.tested).length,
-    [catalogRevision]
-  );
-  const testedTranslatorCount = useMemo(
-    () => TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested).length,
-    [catalogRevision]
-  );
-  const pendingTranslatorCount = useMemo(
-    () => TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => !e.tested).length,
-    [catalogRevision]
-  );
+  const availabilitySummary = useMemo(() => {
+    void catalogRevision;
+    return summarizeEngineAvailability(OCR_ENGINE_BENCHMARKS, TRANSLATOR_ENGINE_BENCHMARKS);
+  }, [catalogRevision]);
 
-  const useCaseRanking = useMemo(
-    () => getTopEnginesForUseCase(selectedUseCaseId, { includeSimulated }),
-    [selectedUseCaseId, includeSimulated, catalogRevision]
-  );
+  const testedOcrCount = availabilitySummary.ocrTested;
+  const pendingOcrCount = OCR_ENGINE_BENCHMARKS.length - testedOcrCount;
+  const testedTranslatorCount = availabilitySummary.trTested;
+  const pendingTranslatorCount = TRANSLATOR_ENGINE_BENCHMARKS.length - testedTranslatorCount;
 
-  const testedOcrIds = useMemo(
-    () => OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => e.id),
-    [catalogRevision]
-  );
-  const testedTranslatorIds = useMemo(
-    () => TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => e.id),
-    [catalogRevision]
-  );
+  const useCaseRanking = useMemo(() => {
+    void catalogRevision;
+    return getTopEnginesForUseCase(selectedUseCaseId, { includeSimulated });
+  }, [selectedUseCaseId, includeSimulated, catalogRevision]);
+
+  const testedOcrIds = useMemo(() => {
+    void catalogRevision;
+    return OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => e.id);
+  }, [catalogRevision]);
+  const testedTranslatorIds = useMemo(() => {
+    void catalogRevision;
+    return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => e.id);
+  }, [catalogRevision]);
 
   const effectiveComparedOcrIds = useMemo(
     () => resolveDefaultComparedIds(testedOcrIds, comparedOcrIds, 3),
@@ -648,19 +671,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return counts;
   }, [ocrPendingCategorized]);
 
-  useEffect(() => {
-    if (ocrPendingFilter !== 'all' && (ocrCategoryCounts[ocrPendingFilter] || 0) === 0) {
-      setOcrPendingFilter('all');
-    }
-  }, [ocrPendingFilter, ocrCategoryCounts]);
+  const effectiveOcrPendingFilter: 'all' | BenchmarkErrorCategory =
+    ocrPendingFilter !== 'all' && (ocrCategoryCounts[ocrPendingFilter] || 0) === 0
+      ? 'all'
+      : ocrPendingFilter;
 
   const filteredOcrPending = useMemo(() => {
-    const activeCat =
-      ocrPendingFilter !== 'all' && (ocrCategoryCounts[ocrPendingFilter] || 0) === 0
-        ? 'all'
-        : ocrPendingFilter;
     return ocrPendingCategorized.filter(({ engine, classification }) => {
-      if (activeCat !== 'all' && classification.category !== activeCat) {
+      if (effectiveOcrPendingFilter !== 'all' && classification.category !== effectiveOcrPendingFilter) {
         return false;
       }
       if (ocrSearchQuery.trim()) {
@@ -672,7 +690,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
       return true;
     });
-  }, [ocrPendingCategorized, ocrPendingFilter, ocrCategoryCounts, ocrSearchQuery]);
+  }, [ocrPendingCategorized, effectiveOcrPendingFilter, ocrSearchQuery]);
 
   // Memoized categorized Translator pending items with diagnosis & counts
   const translatorPendingCategorized = useMemo(() => {
@@ -696,23 +714,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return counts;
   }, [translatorPendingCategorized]);
 
-  useEffect(() => {
-    if (
-      translatorPendingFilter !== 'all' &&
-      (translatorCategoryCounts[translatorPendingFilter] || 0) === 0
-    ) {
-      setTranslatorPendingFilter('all');
-    }
-  }, [translatorPendingFilter, translatorCategoryCounts]);
+  const effectiveTranslatorPendingFilter: 'all' | BenchmarkErrorCategory =
+    translatorPendingFilter !== 'all' &&
+    (translatorCategoryCounts[translatorPendingFilter] || 0) === 0
+      ? 'all'
+      : translatorPendingFilter;
 
   const filteredTranslatorPending = useMemo(() => {
-    const activeCat =
-      translatorPendingFilter !== 'all' &&
-      (translatorCategoryCounts[translatorPendingFilter] || 0) === 0
-        ? 'all'
-        : translatorPendingFilter;
     return translatorPendingCategorized.filter(({ engine, classification }) => {
-      if (activeCat !== 'all' && classification.category !== activeCat) {
+      if (
+        effectiveTranslatorPendingFilter !== 'all' &&
+        classification.category !== effectiveTranslatorPendingFilter
+      ) {
         return false;
       }
       if (translatorSearchQuery.trim()) {
@@ -724,7 +737,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
       return true;
     });
-  }, [translatorPendingCategorized, translatorPendingFilter, translatorCategoryCounts, translatorSearchQuery]);
+  }, [translatorPendingCategorized, effectiveTranslatorPendingFilter, translatorSearchQuery]);
 
   const selectedScene = useMemo(() => {
     void catalogRevision;
@@ -735,22 +748,27 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     );
   }, [selectedSceneId, catalogRevision]);
 
-  const inspectorEvaluation = useMemo(
-    () =>
-      evaluateOverlayAndGhosting(
-        selectedScene,
-        inspectorOcrId,
-        inspectorTranslatorId,
-        fontSizeOffset
-      ),
-    [selectedScene, inspectorOcrId, inspectorTranslatorId, fontSizeOffset, catalogRevision]
-  );
+  const inspectorEvaluation = useMemo(() => {
+    void catalogRevision;
+    return evaluateOverlayAndGhosting(
+      selectedScene,
+      inspectorOcrId,
+      inspectorTranslatorId,
+      fontSizeOffset
+    );
+  }, [selectedScene, inspectorOcrId, inspectorTranslatorId, fontSizeOffset, catalogRevision]);
 
   useEffect(() => {
     if (!pixelInpaintQuality || selectedScene.isEmptyFrame) return;
+    let cancelled = false;
     if (saveUserPixelInpaintReport(inspectorOcrId, selectedScene.id, pixelInpaintQuality)) {
-      setCatalogRevision((r) => r + 1);
+      Promise.resolve().then(() => {
+        if (!cancelled) setCatalogRevision((r) => r + 1);
+      });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [inspectorOcrId, selectedScene.id, selectedScene.isEmptyFrame, pixelInpaintQuality]);
 
   const activeBlockEval = useMemo(() => {
@@ -883,15 +901,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     async (
       engineId: string,
       silentToast = false,
-      options?: { onlyMissing?: boolean }
+      options?: { onlyMissing?: boolean; onlySampleIds?: string[] }
     ): Promise<boolean> => {
       const existingRecord = getMergedEmpiricalStore().translators[engineId];
       const existingSamples = existingRecord?.samples;
-      const samplesToRun = options?.onlyMissing
-        ? TRANSLATION_BENCHMARK_CORPUS.filter(
-            (s) => !existingSamples?.[s.rawSampleKey]?.success
-          )
-        : TRANSLATION_BENCHMARK_CORPUS;
+      const samplesToRun =
+        options?.onlySampleIds && options.onlySampleIds.length > 0
+          ? TRANSLATION_BENCHMARK_CORPUS.filter((s) => options.onlySampleIds!.includes(s.id))
+          : options?.onlyMissing
+            ? TRANSLATION_BENCHMARK_CORPUS.filter(
+                (s) => !existingSamples?.[s.rawSampleKey]?.success
+              )
+            : TRANSLATION_BENCHMARK_CORPUS;
 
       if (samplesToRun.length === 0) {
         return options?.onlyMissing ? false : Boolean(existingRecord?.tested);
@@ -903,70 +924,99 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       }
       setTestingEngineId(engineId);
       setTestingProgressText(
-        `Testowanie tłumacza ${engineId} (0/${samplesToRun.length})...`
+        `Testing ${engineId} (0/${samplesToRun.length}${repeatMode > 1 ? ` • ${repeatMode}×` : ''})...`
       );
 
       try {
-        // Zawsze upewnij się, że wtyczki dynamiczne na dysku są załadowane na świeżo przed testem
         await api.reloadDynamicTranslators().catch(() => []);
 
         const resBefore = await api.getProcessResourceMetrics().catch(() => null);
         const tRunStart = performance.now();
 
         const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
+        const multiRunDurations: number[] = [];
         let newSuccessCount = 0;
         let lastError: string | null = null;
+        const effectiveRepeats = options?.onlySampleIds ? 1 : repeatMode;
 
         for (let i = 0; i < samplesToRun.length; i++) {
           if (cancelBatchRef.current) break;
           const sample = samplesToRun[i];
           setTestingProgressText(
-            `Testowanie ${engineId}: próbka ${i + 1}/${samplesToRun.length} (${sample.domainLabel})...`
+            `Testing ${engineId}: ${i + 1}/${samplesToRun.length} (${sample.domainLabel})${effectiveRepeats > 1 ? ` • ${effectiveRepeats}×` : ''}...`
           );
 
-          const t0 = performance.now();
-          try {
-            const out = await api.translateText(
-              sample.sourceText,
-              sample.sourceLang,
-              sample.targetLang,
-              engineId
-            );
+          const sampleRunDurations: number[] = [];
+          let lastGoodOut = '';
+          let failedMsg: string | null = null;
+
+          for (let r = 0; r < effectiveRepeats; r++) {
             if (cancelBatchRef.current) break;
-            const durationMs = Math.max(1, Math.round(performance.now() - t0));
-            const cleanOut = (out || '').trim();
-            const stubCheck = detectStubOrEchoTranslation(
-              cleanOut,
-              sample.sourceText,
-              sample.sourceLang,
-              sample.targetLang
-            );
+            const t0 = performance.now();
+            try {
+              const out = await api.translateText(
+                sample.sourceText,
+                sample.sourceLang,
+                sample.targetLang,
+                engineId
+              );
+              if (cancelBatchRef.current) break;
+              const dur = Math.max(1, Math.round(performance.now() - t0));
+              const cleanOut = (out || '').trim();
+              const stubCheck = detectStubOrEchoTranslation(
+                cleanOut,
+                sample.sourceText,
+                sample.sourceLang,
+                sample.targetLang
+              );
 
-            if (stubCheck.isStubOrEcho) {
-              throw new Error(stubCheck.detail || stubCheck.reason || 'Zwrócono nieprzetłumaczony lub pusty tekst');
+              if (stubCheck.isStubOrEcho) {
+                throw new Error(
+                  stubCheck.detail || stubCheck.reason || 'Empty or untranslated output'
+                );
+              }
+              lastGoodOut = cleanOut;
+              sampleRunDurations.push(dur);
+              multiRunDurations.push(dur);
+            } catch (err) {
+              const dur = Math.max(1, Math.round(performance.now() - t0));
+              failedMsg = err instanceof Error ? err.message : String(err);
+              if (sampleRunDurations.length === 0) {
+                sampleRunDurations.push(dur);
+              }
+              break;
             }
+          }
 
+          if (cancelBatchRef.current) break;
+          if (lastGoodOut) {
+            const stats = computeMultiRunStats(sampleRunDurations);
             newSamples[sample.rawSampleKey] = {
               success: true,
-              translatedText: cleanOut,
-              durationMs,
+              translatedText: lastGoodOut,
+              durationMs: stats.median,
             };
             newSuccessCount++;
-          } catch (err) {
-            const durationMs = Math.max(1, Math.round(performance.now() - t0));
-            const msg = err instanceof Error ? err.message : String(err);
-            lastError = msg;
+          } else {
+            lastError = failedMsg || 'Connection error';
             newSamples[sample.rawSampleKey] = {
               success: false,
               translatedText: '',
-              durationMs,
-              error: msg,
+              durationMs: sampleRunDurations[0] ?? 1,
+              error: lastError,
             };
             // If first 2 samples fail with connection/auth error, stop early to save time
             if (i === 1 && newSuccessCount === 0) {
               break;
             }
           }
+        }
+
+        if (effectiveRepeats > 1 && multiRunDurations.length >= 2) {
+          setLastMultiRunStats({
+            engineId,
+            stats: computeMultiRunStats(multiRunDurations),
+          });
         }
 
         const wasCancelled = cancelBatchRef.current;
@@ -1044,7 +1094,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         setTestingProgressText('');
       }
     },
-    [comparedTranslatorIds, isBatchRunning, onShowToast, syncEmpiricalStoreToSettings, t]
+    [comparedTranslatorIds, isBatchRunning, onShowToast, repeatMode, syncEmpiricalStoreToSettings, t]
   );
 
   const getActiveExecutionProfile = useCallback(
@@ -1242,11 +1292,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         }
       }
 
+      const effectiveOcrRepeats = onlySceneId || options?.onlySceneIds ? 1 : repeatMode;
+      const ocrMultiRunDurations: number[] = [];
+
       for (let i = 0; i < scenesToRun.length; i++) {
         if (cancelBatchRef.current) break;
         const scene = scenesToRun[i];
         setTestingProgressText(
-          `OCR na żywo (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD Kompresja' : 'Czysty PNG'}): scena ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})...`
+          `OCR (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD' : 'PNG'}): ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})${effectiveOcrRepeats > 1 ? ` • ${effectiveOcrRepeats}×` : ''}...`
         );
 
         // Render PNG BEFORE starting performance.now() so Canvas/image decoding is never billed to OCR latency
@@ -1254,40 +1307,60 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           realismLevel: effectiveRealism,
         });
         const ocrLang = resolveSceneOcrLang(scene);
-        const t0 = performance.now();
-        try {
-          const structured = await api.ocrImageStructured(base64Png, ocrLang, engineId);
+        const sceneRunDurations: number[] = [];
+        let lastLines: ReturnType<typeof mapRawLines> = [];
+        let lastRecognizedText = '';
+        let failedMsg: string | null = null;
+
+        for (let r = 0; r < effectiveOcrRepeats; r++) {
           if (cancelBatchRef.current) break;
-          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          const t0 = performance.now();
+          try {
+            const structured = await api.ocrImageStructured(base64Png, ocrLang, engineId);
+            if (cancelBatchRef.current) break;
+            const dur = Math.max(1, Math.round(performance.now() - t0));
+            const rawLines = Array.isArray(structured.lines) ? structured.lines : [];
+            const recognizedText = (
+              structured.recognized_text || rawLines.map((l) => l.text).join('\n')
+            ).trim();
 
-          const rawLines = Array.isArray(structured.lines) ? structured.lines : [];
-          const recognizedText = (
-            structured.recognized_text || rawLines.map((l) => l.text).join('\n')
-          ).trim();
+            if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
+              throw new Error(
+                engineId === 'pp_doclayout'
+                  ? 'PP-DocLayout-S detected no layout regions on this scene'
+                  : 'OCR engine returned no text or bounding lines'
+              );
+            }
 
-          if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
-            throw new Error(
-              engineId === 'pp_doclayout'
-                ? 'Detektor układu PP-DocLayout-S nie wykrył żadnych kontenerów na tej scenie (niska pewność lub brak pliku modelu)'
-                : 'Silnik OCR nie zwrócił żadnego tekstu ani linii'
-            );
+            sceneRunDurations.push(dur);
+            ocrMultiRunDurations.push(dur);
+            lastLines = mapRawLines(rawLines);
+            lastRecognizedText = recognizedText;
+          } catch (err) {
+            const dur = Math.max(1, Math.round(performance.now() - t0));
+            failedMsg = err instanceof Error ? err.message : String(err);
+            if (sceneRunDurations.length === 0) sceneRunDurations.push(dur);
+            break;
           }
+        }
 
-          warmLatencies.push(durationMs);
+        if (cancelBatchRef.current) break;
+        if (!failedMsg && sceneRunDurations.length > 0) {
+          const stats = computeMultiRunStats(sceneRunDurations);
+          warmLatencies.push(stats.median);
           existingScenes[scene.id] = {
             success: true,
-            durationMs,
-            recognizedText,
-            lines: mapRawLines(rawLines),
+            durationMs: stats.median,
+            recognizedText: lastRecognizedText,
+            lines: lastLines,
           };
           newSuccessCount++;
-        } catch (err) {
-          const durationMs = Math.max(1, Math.round(performance.now() - t0));
-          const msg = err instanceof Error ? err.message : String(err);
+        } else {
+          const msg = failedMsg || 'OCR error';
           lastError = msg;
           existingScenes[scene.id] = {
             success: false,
-            durationMs,
+            durationMs: sceneRunDurations[0] ?? 1,
             recognizedText: '',
             lines: [],
             error: msg,
@@ -1297,6 +1370,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             break;
           }
         }
+      }
+
+      if (effectiveOcrRepeats > 1 && ocrMultiRunDurations.length >= 2) {
+        setLastMultiRunStats({
+          engineId,
+          stats: computeMultiRunStats(ocrMultiRunDurations),
+        });
       }
 
       const emptyFrameIds = new Set(EMPTY_FRAME_BENCHMARK_SCENES.map((s) => s.id));
@@ -1426,8 +1506,67 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       isBatchRunning,
       onShowToast,
       realismLevel,
+      repeatMode,
       syncEmpiricalStoreToSettings,
       t,
+    ]
+  );
+
+  const handleQuickTestActivePair = useCallback(
+    async (ocrId: string, translatorId: string) => {
+      if (isBatchRunning || isQuickTestingActivePair || testingEngineId) return;
+      cancelBatchRef.current = false;
+      setIsQuickTestingActivePair(true);
+      try {
+        const smokeScenes = selectQuickSmokeOcrScenes(ALL_VISUAL_BENCHMARK_SCENES, 3).map(
+          (s) => s.id
+        );
+        const smokeSamples = selectQuickSmokeTranslatorSamples(
+          TRANSLATION_BENCHMARK_CORPUS,
+          3
+        ).map((s) => s.id);
+        const ocrOk = await handleTestSingleOcr(ocrId, undefined, true, {
+          onlySceneIds: smokeScenes,
+        });
+        let trOk = false;
+        if (!cancelBatchRef.current) {
+          trOk = await handleTestSingleTranslator(translatorId, true, {
+            onlySampleIds: smokeSamples,
+          });
+        }
+        if (cancelBatchRef.current) {
+          onShowToast?.(
+            t('benchmarks.testCancelled', {
+              engine: `${ocrId} + ${translatorId}`,
+              defaultValue: `Testing stopped for ${ocrId} + ${translatorId}.`,
+            }),
+            'info'
+          );
+        } else if (ocrOk || trOk) {
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            `${ocrId} (${ocrOk ? 'OK' : '—'}) + ${translatorId} (${trOk ? 'OK' : '—'})`,
+            'success'
+          );
+        } else {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            `${ocrId} + ${translatorId}: no live response in this environment.`,
+            'error'
+          );
+        }
+      } finally {
+        setIsQuickTestingActivePair(false);
+      }
+    },
+    [
+      handleTestSingleOcr,
+      handleTestSingleTranslator,
+      isBatchRunning,
+      isQuickTestingActivePair,
+      onShowToast,
+      t,
+      testingEngineId,
     ]
   );
 
@@ -3760,6 +3899,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
 
   // Filtered & sorted OCR or Translator list for Heatmap Matrix
   const filteredOcrList = useMemo(() => {
+    void catalogRevision;
     const q = searchQuery.trim().toLowerCase();
     return OCR_ENGINE_BENCHMARKS.filter((e) => {
       if (!includeSimulated && e.tested && e.isSimulated) return false;
@@ -3808,6 +3948,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision, includeSimulated]);
 
   const filteredTranslatorList = useMemo(() => {
+    void catalogRevision;
     const q = searchQuery.trim().toLowerCase();
     return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => {
       if (!includeSimulated && e.tested && e.isSimulated) return false;
@@ -4140,10 +4281,16 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     tested: boolean;
     failedOnUserPc?: boolean;
   }) => {
-    if (testingEngineId === engine.id) return 'Testowanie...';
-    if (engine.tested) return 'Odśwież pomiar';
-    if (engine.failedOnUserPc) return 'Przetestuj ponownie';
-    return 'Przetestuj na tym PC';
+    if (testingEngineId === engine.id) {
+      return t('benchmarks.testingEngine', { defaultValue: 'Testing...' });
+    }
+    if (engine.tested) {
+      return t('benchmarks.refreshMeasurementBtn', { defaultValue: 'Refresh' });
+    }
+    if (engine.failedOnUserPc) {
+      return t('benchmarks.retestBtn', { defaultValue: 'Retry test' });
+    }
+    return t('benchmarks.testOnPcBtn', { defaultValue: 'Test on PC' });
   };
 
   const handleSort = (col: string) => {
@@ -4164,23 +4311,24 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const radarAxes =
     matrixMode === 'ocr'
       ? [
-          'Tekst (100-CER)',
-          'Ramki (IoU)',
-          'Brak Przebijania',
-          'Układ (Layout)',
-          'Azjatyckie CJK',
-          'Szybkość Live',
+          t('benchmarks.radarAxisAccuracy', { defaultValue: 'Recognition' }),
+          t('benchmarks.radarAxisBounds', { defaultValue: 'Box IoU' }),
+          t('benchmarks.radarAxisGhosting', { defaultValue: 'No Ghosting' }),
+          t('benchmarks.inspectorLayoutKpi', { defaultValue: 'Layout' }),
+          t('benchmarks.radarAxisCjk', { defaultValue: 'CJK / Manga' }),
+          t('benchmarks.radarAxisSpeed', { defaultValue: 'Live Speed' }),
         ]
       : [
-          'Jakość (chrF++)',
-          'Terminologia',
-          'Zwięzłość HUD',
-          'Tagi ASS/SRT',
-          'Języki CJK',
-          'Szybkość Live',
+          t('benchmarks.radarAxisChrf', { defaultValue: 'Quality (chrF++)' }),
+          t('benchmarks.radarAxisTerms', { defaultValue: 'Terminology' }),
+          t('benchmarks.radarAxisHud', { defaultValue: 'HUD Concise' }),
+          t('benchmarks.radarAxisAss', { defaultValue: 'ASS/SRT Tags' }),
+          t('benchmarks.radarAxisCjkTr', { defaultValue: 'CJK Languages' }),
+          t('benchmarks.radarAxisSpeed', { defaultValue: 'Live Speed' }),
         ];
 
   const radarSeries = useMemo(() => {
+    void catalogRevision;
     if (matrixMode === 'ocr') {
       return effectiveComparedOcrIds
         .map((id, idx) => {
@@ -4225,6 +4373,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision]);
 
   const scatterPoints = useMemo(() => {
+    void catalogRevision;
     if (matrixMode === 'ocr') {
       return OCR_ENGINE_BENCHMARKS.filter((e) => e.tested).map((e) => ({
         id: e.id,
@@ -4255,6 +4404,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   }, [matrixMode, effectiveComparedOcrIds, effectiveComparedTranslatorIds, catalogRevision]);
 
   const filteredCorpusSamples = useMemo((): TranslationBenchmarkSample[] => {
+    void catalogRevision;
     if (corpusDirection === 'main') {
       return corpusDomainFilter === 'all'
         ? TRANSLATION_BENCHMARK_CORPUS
@@ -4277,7 +4427,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
         id: item.id,
         rawSampleKey: item.rawSampleKey,
         domain: item.domain as BenchmarkUseCaseId,
-        domainLabel: corpusDirection === 'dictionary' ? 'Słownik' : 'Cross-Lang',
+        domainLabel: corpusDirection === 'dictionary' ? 'Dictionary' : 'Cross-Lang',
         sourceLang: item.sourceLang,
         targetLang: item.targetLang,
         sourceText: item.sourceText,
@@ -4332,15 +4482,52 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             <h1 className="text-[15.5px] font-bold text-[var(--fg-heading)]">
               {t('benchmarks.title', {
                 defaultValue:
-                  'Centrum Rzeczywistych Benchmarków (OCR, Układ In-Place & Translatory)',
+                  'Real Benchmark Center (OCR, In-Place Layout & Translators)',
               })}
             </h1>
-            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              {testedOcrCount} OCR • {testedTranslatorCount} Tłumaczy
+            <span
+              data-testid="header-tested-badge"
+              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 tabular-nums"
+            >
+              {t('benchmarks.headerTestedBadge', {
+                ocr: testedOcrCount,
+                tr: testedTranslatorCount,
+                defaultValue: `${testedOcrCount} OCR • ${testedTranslatorCount} Translators`,
+              })}
             </span>
-            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
-              Oczekuje: {pendingOcrCount} OCR • {pendingTranslatorCount} Tłumaczy
-            </span>
+            {availabilitySummary.totalNeedsKey > 0 && (
+              <span
+                data-testid="header-needs-key-badge"
+                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 tabular-nums"
+              >
+                {t('benchmarks.headerNeedsKeyBadge', {
+                  count: availabilitySummary.totalNeedsKey,
+                  defaultValue: `API key: ${availabilitySummary.totalNeedsKey}`,
+                })}
+              </span>
+            )}
+            {availabilitySummary.totalBlocked > 0 && (
+              <span
+                data-testid="header-blocked-badge"
+                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 tabular-nums"
+              >
+                {t('benchmarks.headerBlockedBadge', {
+                  count: availabilitySummary.totalBlocked,
+                  defaultValue: `Blocked: ${availabilitySummary.totalBlocked}`,
+                })}
+              </span>
+            )}
+            {availabilitySummary.totalPending > 0 && (
+              <span
+                data-testid="header-pending-badge"
+                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 tabular-nums"
+              >
+                {t('benchmarks.headerPendingBadge', {
+                  count: availabilitySummary.totalPending,
+                  defaultValue: `Pending: ${availabilitySummary.totalPending}`,
+                })}
+              </span>
+            )}
           </div>
 
           <button
@@ -4350,7 +4537,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <HelpCircle size={13} className="text-[var(--accent)]" />
-            <span>Jak mierzymy?</span>
+            <span>{t('benchmarks.howWeMeasure', { defaultValue: 'How we measure' })}</span>
             {showMethodology ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
         </div>
@@ -4360,8 +4547,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             data-testid="methodology-details"
             className="text-[12px] text-[var(--fg-dim)] leading-relaxed bg-[var(--control-bg)]/50 border border-[var(--border)] rounded-lg px-3 py-2"
           >
-            Wszystkie wyniki liczbowe pochodzą wyłącznie z <strong>rzeczywistych uruchomień silników</strong>. Silniki nieprzetestowane mają status{' '}
-            <span className="text-amber-400 font-semibold">„Oczekuje na przetestowanie”</span>, silniki bez klucza API / lokalnego serwera wymagają uzupełnienia danych w <strong>Ustawieniach</strong>, a część darmowych scraperów może być blokowana przez zewnętrzne bramki WAF/Cloudflare.
+            {t('benchmarks.methodologyBody', {
+              defaultValue:
+                'All numerical scores come exclusively from real engine runs. Untested engines appear as Pending, engines without an API key or local server require setup in Settings, and some free web scrapers may be blocked upstream by WAF/Cloudflare.',
+            })}
           </p>
         )}
 
@@ -4481,7 +4670,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
               </button>
             )}
             <span className="text-[11px] font-mono text-[var(--accent)]">
-              Wykonywanie prawdziwego pomiaru...
+              {t('benchmarks.realMeasurementRunning', {
+                defaultValue: 'Running real measurement...',
+              })}
             </span>
           </div>
         </div>
@@ -4494,6 +4685,18 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onSelectUseCase={setSelectedUseCaseId}
           useCaseRanking={useCaseRanking}
           onRunTrueE2ePipelineFromAdvisor={handleRunTrueE2ePipelineFromAdvisor}
+          onQuickTestActivePair={() => {
+            const activeOcrRaw = settings.ocr.active_engine || 'windows_ocr';
+            const resolvedOcr =
+              activeOcrRaw === 'pp_ocrv6'
+                ? `pp_ocrv6:${settings.ocr.pp_ocrv6_tier || 'small'}`
+                : activeOcrRaw === 'google_free'
+                  ? 'google_vision_free'
+                  : activeOcrRaw;
+            const resolvedTr = settings.translation.active_provider || 'GoogleFree';
+            void handleQuickTestActivePair(resolvedOcr, resolvedTr);
+          }}
+          isQuickTestingActivePair={isQuickTestingActivePair}
           testingEngineId={testingEngineId}
           isBatchRunning={isBatchRunning}
           onStopTest={handleStopTest}
@@ -4515,13 +4718,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
             setInspectorOcrId('pp_doclayout');
             setActiveSubTab('inspector');
           }}
-          ocrPendingFilter={ocrPendingFilter}
+          ocrPendingFilter={effectiveOcrPendingFilter}
           setOcrPendingFilter={setOcrPendingFilter}
           ocrSearchQuery={ocrSearchQuery}
           setOcrSearchQuery={setOcrSearchQuery}
           ocrCategoryCounts={ocrCategoryCounts}
           filteredOcrPending={filteredOcrPending}
-          translatorPendingFilter={translatorPendingFilter}
+          translatorPendingFilter={effectiveTranslatorPendingFilter}
           setTranslatorPendingFilter={setTranslatorPendingFilter}
           translatorSearchQuery={translatorSearchQuery}
           setTranslatorSearchQuery={setTranslatorSearchQuery}
@@ -4536,7 +4739,14 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       )}
 
       {activeSubTab === 'charts' && (
-        <ChartsMatrixTab
+        <Suspense
+          fallback={
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-6 text-[12px] text-[var(--fg-dim)] text-center">
+              {t('common.loading', { defaultValue: 'Loading...' })}
+            </div>
+          }
+        >
+          <ChartsMatrixTab
           matrixMode={matrixMode}
           onChangeMatrixMode={(mode) => {
             setMatrixMode(mode);
@@ -4574,9 +4784,17 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           onInspectEngine={handleInspectEngine}
           onOpenHeadToHeadDiff={handleOpenHeadToHeadDiff}
         />
+        </Suspense>
       )}
 
       {activeSubTab === 'inspector' && (
+        <Suspense
+          fallback={
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-6 text-[12px] text-[var(--fg-dim)] text-center">
+              {t('common.loading', { defaultValue: 'Loading...' })}
+            </div>
+          }
+        >
         <OverlayInspectorTab
           selectedSceneId={selectedSceneId}
           onChangeSceneId={setSelectedSceneId}
@@ -4612,14 +4830,25 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           }}
           isRunningBatchPixelAudit={isRunningBatchPixelAudit}
         />
+        </Suspense>
       )}
 
       {activeSubTab === 'runner' && (
+        <Suspense
+          fallback={
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-6 text-[12px] text-[var(--fg-dim)] text-center">
+              {t('common.loading', { defaultValue: 'Loading...' })}
+            </div>
+          }
+        >
         <LiveRunnerTab
           settings={settings}
           hardwareInfo={hardwareInfo}
           realismLevel={realismLevel}
           onChangeRealismLevel={setRealismLevel}
+          repeatMode={repeatMode}
+          onChangeRepeatMode={setRepeatMode}
+          lastMultiRunStats={lastMultiRunStats}
           testedOcrCount={testedOcrCount}
           pendingOcrCount={pendingOcrCount}
           testedTranslatorCount={testedTranslatorCount}
@@ -4787,17 +5016,21 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
           }}
           getScoreCellColor={getScoreCellColor}
         />
+        </Suspense>
       )}
 
       {drilldownModal && (
-        <EngineDrilldownModal
-          isOpen={Boolean(drilldownModal)}
-          onClose={() => setDrilldownModal(null)}
-          initialMode={drilldownModal.mode}
-          engineType={drilldownModal.engineType}
-          engineId={drilldownModal.engineId}
-          diffEngineBId={drilldownModal.diffEngineBId}
-        />
+        <Suspense fallback={null}>
+          <EngineDrilldownModal
+            key={`${drilldownModal.mode}:${drilldownModal.engineType}:${drilldownModal.engineId}:${drilldownModal.diffEngineBId ?? ''}`}
+            isOpen={Boolean(drilldownModal)}
+            onClose={() => setDrilldownModal(null)}
+            initialMode={drilldownModal.mode}
+            engineType={drilldownModal.engineType}
+            engineId={drilldownModal.engineId}
+            diffEngineBId={drilldownModal.diffEngineBId}
+          />
+        </Suspense>
       )}
     </div>
   );

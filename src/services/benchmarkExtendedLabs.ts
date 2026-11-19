@@ -1008,7 +1008,7 @@ export const FUZZY_CACHE_SCENARIOS: FuzzyCacheScenario[] = [
 function normalizeForFuzzyCacheKey(raw: string): string {
   return cleanOcrTextVisiglot(raw)
     .cleaned.toLowerCase()
-    .replace(/[^a-z0-9\p{L}\[\]]+/giu, ' ')
+    .replace(/[^a-z0-9\p{L}[\]]+/giu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

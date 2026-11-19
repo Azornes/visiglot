@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
-import { HelpTip } from '../../shared-ui';
+import { HelpTip, Switch } from '../../shared-ui';
 import {
   buildLanguageDomainHeatmap,
   classifyBenchmarkError,
@@ -22,6 +22,10 @@ import {
   type OcrEngineBenchmarkProfile,
   type TranslatorEngineBenchmarkProfile,
 } from '../../services/benchmarkEngine';
+import {
+  estimateEngineCost,
+  formatUsdEstimate,
+} from '../../services/benchmarkEnhancements';
 import {
   EngineRadarChart,
   LatencyQualityScatterChart,
@@ -173,6 +177,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
 
   // Compute real counts per status for the active domain so 0-count chips never clutter UI
   const statusCounts = useMemo(() => {
+    void testedOcrCount;
+    void testedTranslatorCount;
     const source =
       matrixMode === 'ocr' ? OCR_ENGINE_BENCHMARKS : TRANSLATOR_ENGINE_BENCHMARKS;
     const counts: Record<string, number> = {
@@ -229,10 +235,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
     [filteredTranslatorList]
   );
 
-  const heatmapMatrix = useMemo(
-    () => buildLanguageDomainHeatmap(matrixMode, { includeSimulated }),
-    [matrixMode, includeSimulated, testedOcrCount, testedTranslatorCount]
-  );
+  const heatmapMatrix = useMemo(() => {
+    void testedOcrCount;
+    void testedTranslatorCount;
+    return buildLanguageDomainHeatmap(matrixMode, { includeSimulated });
+  }, [matrixMode, includeSimulated, testedOcrCount, testedTranslatorCount]);
 
   const handleTriggerDiff = () => {
     if (!onOpenHeadToHeadDiff) return;
@@ -272,7 +279,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           >
             <Eye size={14} />
             <span>
-              Silniki OCR ({testedOcrCount}/{OCR_ENGINE_BENCHMARKS.length})
+              {t('benchmarks.ocrEnginesCount', { defaultValue: 'OCR Engines' })} ({testedOcrCount}/{OCR_ENGINE_BENCHMARKS.length})
             </span>
           </button>
 
@@ -288,7 +295,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           >
             <Globe size={14} />
             <span>
-              Tłumacze ({testedTranslatorCount}/{TRANSLATOR_ENGINE_BENCHMARKS.length})
+              {t('benchmarks.translatorsCount', { defaultValue: 'Translators' })} ({testedTranslatorCount}/{TRANSLATOR_ENGINE_BENCHMARKS.length})
             </span>
           </button>
         </div>
@@ -298,7 +305,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             <div className="flex items-center gap-1 pr-2 border-r border-[var(--border)]">
               {(
                 [
-                  { id: 'all', label: 'Wszystkie' },
+                  { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'All' }) },
                   { id: 'gpu', label: 'GPU' },
                   { id: 'cpu', label: 'CPU' },
                   { id: 'cloud', label: 'Cloud' },
@@ -347,8 +354,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onChangeSearchQuery(e.target.value)}
-              placeholder="Szukaj silnika..."
-              aria-label="Szukaj silnika w tabeli benchmarków"
+              placeholder={t('benchmarks.matrixSearchPlaceholder', {
+                defaultValue: 'Search engine...',
+              })}
+              aria-label={t('benchmarks.matrixSearchPlaceholder', {
+                defaultValue: 'Search engine...',
+              })}
               className="pl-7 pr-3 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11.5px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] w-40"
             />
           </div>
@@ -362,11 +373,14 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             <div className="flex items-center gap-2">
               <Radar size={16} className="text-[var(--accent)]" />
               <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                Porównanie Profili ({radarSeries.length})
+                {t('benchmarks.radarTitle', {
+                  count: radarSeries.length,
+                  defaultValue: `Profile Comparison (${radarSeries.length})`,
+                })}
               </h3>
             </div>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Kliknij wiersz tabeli (max 4)
+              {t('benchmarks.radarClickHint', { defaultValue: 'Click table rows (max 4)' })}
             </span>
           </div>
 
@@ -378,11 +392,15 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             <div className="flex items-center gap-2">
               <Clock size={16} className="text-[var(--accent)]" />
               <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                Jakość vs Szybkość Odpowiedzi (ms)
+                {t('benchmarks.scatterTitle', {
+                  defaultValue: 'Quality vs Response Latency (ms)',
+                })}
               </h3>
             </div>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Lewy górny róg = szybkość i jakość
+              {t('benchmarks.scatterCornerHint', {
+                defaultValue: 'Top-left = fast & high quality',
+              })}
             </span>
           </div>
 
@@ -403,11 +421,16 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           <div className="flex flex-col gap-0.5">
             <h3 className="text-[13.5px] font-bold text-[var(--fg-heading)]">
               {matrixMode === 'ocr'
-                ? 'Zestawienie Silników OCR'
-                : 'Zestawienie Silników Tłumaczy'}
+                ? t('benchmarks.matrixOcrTableTitle', { defaultValue: 'OCR Engine Matrix' })
+                : t('benchmarks.matrixTranslatorTableTitle', {
+                    defaultValue: 'Translator Engine Matrix',
+                  })}
             </h3>
             <span className="text-[11px] text-[var(--fg-dim)]">
-              Wyłącznie autentyczne pomiary. Zaznacz do 4 przetestowanych silników, aby porównać je na wykresie radarowym.
+              {t('benchmarks.matrixTableSubtitle', {
+                defaultValue:
+                  'Authentic measurements only. Select up to 4 tested engines to compare on the radar chart.',
+              })}
             </span>
           </div>
 
@@ -420,7 +443,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[11px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <GitCompare size={13} />
-                <span>Porównaj A ↔ B</span>
+                <span>{t('benchmarks.compareAbBtn', { defaultValue: 'Compare A ↔ B' })}</span>
               </button>
             )}
 
@@ -435,23 +458,27 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               }`}
             >
               <Grid3X3 size={13} />
-              <span>Mapa języków i domen</span>
+              <span>{t('benchmarks.heatmapToggleBtn', { defaultValue: 'Language & Domain Map' })}</span>
             </button>
 
             {onToggleIncludeSimulated && (
-              <label
+              <div
                 data-testid="matrix-include-simulated-label"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-medium text-[var(--fg)] cursor-pointer select-none"
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11px] font-medium text-[var(--fg)]"
               >
-                <input
-                  type="checkbox"
-                  data-testid="matrix-include-simulated-toggle"
+                <Switch
                   checked={includeSimulated}
-                  onChange={(ev) => onToggleIncludeSimulated(ev.target.checked)}
-                  className="accent-[var(--accent)] cursor-pointer"
+                  onChange={onToggleIncludeSimulated}
+                  aria-label={t('benchmarks.includeSimulatedToggle', {
+                    defaultValue: 'Include browser simulations (Mock)',
+                  })}
                 />
-                <span>Uwzględnij symulacje (Mock)</span>
-              </label>
+                <span>
+                  {t('benchmarks.includeSimulatedToggle', {
+                    defaultValue: 'Include browser simulations (Mock)',
+                  })}
+                </span>
+              </div>
             )}
 
             {/* Simple vs Expert Toggle */}
@@ -466,7 +493,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
-                {t('benchmarks.simpleView', { defaultValue: 'Widok prosty' })}
+                {t('benchmarks.simpleView', { defaultValue: 'Simple view' })}
               </button>
               <button
                 type="button"
@@ -478,7 +505,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
               >
-                {t('benchmarks.expertView', { defaultValue: 'Widok ekspercki' })}
+                {t('benchmarks.expertView', { defaultValue: 'Expert view' })}
               </button>
             </div>
           </div>
@@ -488,15 +515,17 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           <table className="w-full text-left border-collapse min-w-[640px]">
             <thead>
               <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                <th className="py-2 px-2">Silnik OCR</th>
+                <th className="py-2 px-2">
+                  {t('benchmarks.ocrLabel', { defaultValue: 'OCR Engine' })}
+                </th>
                 <th
                   className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                   onClick={() => onSort('overallScore')}
                 >
                   <span className="inline-flex items-center gap-1">
-                    Ogółem <ArrowUpDown size={11} />
+                    {t('benchmarks.colOverall', { defaultValue: 'Overall' })} <ArrowUpDown size={11} />
                     <HelpTip
-                      text="Wzór rankingu OCR: 55% sceny syntetyczne Canvas + 45% Real-World PNG − kara za halucynacje na pustych klatkach (FP)."
+                      text="OCR ranking formula: 55% Canvas synthetic scenes + 45% Real-World PNG minus empty-frame hallucination penalty."
                       size={11}
                     />
                   </span>
@@ -507,19 +536,22 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('textAccuracy')}
                     >
-                      Dokładność tekstu
+                      {t('benchmarks.metricRecognition', { defaultValue: 'Recognition' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('warmP50Ms')}
                     >
-                      Szybkość
+                      {t('benchmarks.metricSpeed', { defaultValue: 'Speed' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('ghostingFree')}
                     >
-                      Czystość tła
+                      {t('benchmarks.metricBgClean', { defaultValue: 'Background' })}
+                    </th>
+                    <th className="py-2 px-2">
+                      {t('benchmarks.colCost', { defaultValue: 'Cost / Value' })}
                     </th>
                   </>
                 ) : (
@@ -529,7 +561,8 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       onClick={() => onSort('textAccuracy')}
                     >
                       <span className="inline-flex items-center gap-1">
-                        Tekst <HelpTip text="100 - Character Error Rate (CER)" size={11} />
+                        {t('benchmarks.radarAxisAccuracy', { defaultValue: 'Recognition' })}{' '}
+                        <HelpTip text="100 - Character Error Rate (CER)" size={11} />
                       </span>
                     </th>
                     <th
@@ -537,20 +570,20 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       onClick={() => onSort('boundsIoU')}
                     >
                       <span className="inline-flex items-center gap-1">
-                        IoU <HelpTip text="Intersection over Union dopasowania ramek tekstu" size={11} />
+                        IoU <HelpTip text="Bounding-box Intersection over Union" size={11} />
                       </span>
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('ghostingFree')}
                     >
-                      Brak Przebijania
+                      {t('benchmarks.radarAxisGhosting', { defaultValue: 'No Ghosting' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('layoutFit')}
                     >
-                      Układ
+                      {t('benchmarks.inspectorLayoutKpi', { defaultValue: 'Layout' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
@@ -562,9 +595,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('separationScore')}
                     >
-                      Separacja
+                      Sep.
                     </th>
-                    <th className="py-2 px-2">FP Puste</th>
+                    <th className="py-2 px-2">FP Empty</th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('warmP50Ms')}
@@ -573,7 +606,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     </th>
                   </>
                 )}
-                <th className="py-2 px-2 text-right">Akcja</th>
+                <th className="py-2 px-2 text-right">
+                  {t('benchmarks.colAction', { defaultValue: 'Action' })}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
@@ -584,6 +619,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 const warmMs = e.warmP50Ms || e.avgLatencyMs;
                 const speedVerdict = formatSpeedVerdict(warmMs);
                 const accVerdict = formatAccuracyVerdict(e.scores.textAccuracy);
+                const ocrCost = estimateEngineCost({
+                  engineId: e.id,
+                  kind: 'ocr',
+                  qualityScore: e.overallScore,
+                  category: e.category,
+                });
 
                 return (
                   <tr
@@ -630,7 +671,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                 data-testid={`ocr-text-only-badge-${e.id}`}
                                 className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border bg-amber-500/15 text-amber-300 border-amber-500/35"
                               >
-                                Tylko tekst
+                                {t('benchmarks.textOnlyBadge', { defaultValue: 'Text only' })}
                               </span>
                             )}
                             {e.tested && e.provenanceLabel && (
@@ -714,7 +755,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                     : 'bg-amber-500/15 text-amber-400'
                               }`}
                             >
-                              {e.overallScore} pkt
+                              {e.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
                             </span>
                           </td>
                           <td className="py-2.5 px-2 tabular-nums">
@@ -737,6 +778,25 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           </td>
                           <td className="py-2.5 px-2">
                             <MetricBarCell value={e.scores.ghostingFree} />
+                          </td>
+                          <td className="py-2.5 px-2 font-mono text-[10.5px] tabular-nums whitespace-nowrap">
+                            <span
+                              title={t('benchmarks.costTooltip', {
+                                defaultValue:
+                                  'Estimated API cost based on 180 HUD frames/h or 1 full movie SRT.',
+                              })}
+                              className={`px-1.5 py-0.5 rounded border font-bold ${
+                                ocrCost.isFree
+                                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                                  : 'bg-amber-500/12 text-amber-300 border-amber-500/35'
+                              }`}
+                            >
+                              {ocrCost.isFree
+                                ? ocrCost.tier === 'free_offline'
+                                  ? t('benchmarks.costFreeOffline', { defaultValue: '$0 (Offline)' })
+                                  : t('benchmarks.costFreeWeb', { defaultValue: '$0 (Free)' })
+                                : `${formatUsdEstimate(ocrCost.usdPerHourLiveHud)}/h`}
+                            </span>
                           </td>
                         </>
                       ) : (
@@ -816,7 +876,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         </>
                       )
                     ) : (
-                      <td colSpan={tableViewMode === 'simple' ? 4 : 9} className="py-2 px-2">
+                      <td colSpan={tableViewMode === 'simple' ? 5 : 9} className="py-2 px-2">
                         {renderPendingStatusBadge(e)}
                       </td>
                     )}
@@ -831,11 +891,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             type="button"
                             data-testid={`inspect-ocr-${e.id}`}
                             onClick={() => onInspectEngine('ocr', e.id)}
-                            title="Rozbicie wyniku, stabilność P95/P50 oraz najgorsze sceny"
+                            title={t('benchmarks.fullDiagnosticsBtn', {
+                              defaultValue: 'Full diagnostics & worst cases',
+                            })}
                             className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                           >
                             <Activity size={11} className="text-[var(--accent)]" />
-                            <span>Diagnostyka</span>
+                            <span>{t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}</span>
                           </button>
                         )}
                         {e.tested && consistency.missingCount > 0 && (
@@ -847,7 +909,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             }
                             className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/35 text-sky-300 text-[10px] font-bold transition-colors cursor-pointer"
                           >
-                            Doprofiluj ({consistency.missingCount})
+                            {t('benchmarks.fillMissingScenesBtn', {
+                              count: consistency.missingCount,
+                              defaultValue: `Missing (${consistency.missingCount})`,
+                            })}
                           </button>
                         )}
                         <BenchmarkTestButton
@@ -871,15 +936,17 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           <table className="w-full text-left border-collapse min-w-[640px]">
             <thead>
               <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
-                <th className="py-2 px-2">Silnik Tłumacza</th>
+                <th className="py-2 px-2">
+                  {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
+                </th>
                 <th
                   className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                   onClick={() => onSort('overallScore')}
                 >
                   <span className="inline-flex items-center gap-1">
-                    Ogółem <ArrowUpDown size={11} />
+                    {t('benchmarks.colOverall', { defaultValue: 'Overall' })} <ArrowUpDown size={11} />
                     <HelpTip
-                      text="Wzór rankingu: (55–80%) × jakość przekładu (chrF++/terminologia/HUD) + 10% szybkość + 10% kompletność korpusu."
+                      text="Ranking formula: translation quality (chrF++/terminology/HUD) + speed + corpus completeness."
                       size={11}
                     />
                   </span>
@@ -890,19 +957,24 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('supportedQualityScore')}
                     >
-                      Jakość przekładu
+                      {t('benchmarks.metricTranslationQuality', {
+                        defaultValue: 'Translation quality',
+                      })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('warmP50Ms')}
                     >
-                      Szybkość
+                      {t('benchmarks.metricSpeed', { defaultValue: 'Speed' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('hudLengthFit')}
                     >
-                      Zwięzłość HUD
+                      {t('benchmarks.metricHudFit', { defaultValue: 'HUD fit' })}
+                    </th>
+                    <th className="py-2 px-2">
+                      {t('benchmarks.colCost', { defaultValue: 'Cost / Value' })}
                     </th>
                   </>
                 ) : (
@@ -911,13 +983,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('supportedQualityScore')}
                     >
-                      Jakość par
+                      {t('benchmarks.metricTranslationQuality', { defaultValue: 'Pair quality' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('reliabilityScore')}
                     >
-                      Kompletność
+                      {t('benchmarks.coverageShort', { defaultValue: 'Coverage' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
@@ -929,19 +1001,19 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('domainTerminology')}
                     >
-                      Terminologia
+                      {t('benchmarks.radarAxisTerms', { defaultValue: 'Terminology' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('hudLengthFit')}
                     >
-                      Zwięzłość HUD
+                      {t('benchmarks.metricHudFit', { defaultValue: 'HUD fit' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('formattingPreservation')}
                     >
-                      Tagi ASS/SRT
+                      {t('benchmarks.radarAxisAss', { defaultValue: 'ASS/SRT' })}
                     </th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
@@ -949,7 +1021,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     >
                       JA / ZH / KO
                     </th>
-                    <th className="py-2 px-2">Kontrast.</th>
+                    <th className="py-2 px-2">Contrast.</th>
                     <th
                       className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
                       onClick={() => onSort('warmP50Ms')}
@@ -958,7 +1030,9 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     </th>
                   </>
                 )}
-                <th className="py-2 px-2 text-right">Akcja</th>
+                <th className="py-2 px-2 text-right">
+                  {t('benchmarks.colAction', { defaultValue: 'Action' })}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
@@ -967,6 +1041,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 const warmMs = e.warmP50Ms || e.avgLatencyMs;
                 const speedVerdict = formatSpeedVerdict(warmMs);
                 const qualVerdict = formatAccuracyVerdict(e.supportedQualityScore);
+                const trCost = estimateEngineCost({
+                  engineId: e.id,
+                  kind: 'translator',
+                  qualityScore: e.overallScore,
+                  category: e.category,
+                });
 
                 return (
                   <tr
@@ -1078,12 +1158,15 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                     : 'bg-amber-500/15 text-amber-400'
                               }`}
                             >
-                              {e.overallScore} pkt
+                              {e.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
                             </span>
                           </td>
                           <td className="py-2.5 px-2 tabular-nums">
                             <div className="flex items-center gap-2">
-                              <MetricBarCell value={e.supportedQualityScore} suffix=" pkt" />
+                              <MetricBarCell
+                                value={e.supportedQualityScore}
+                                suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
+                              />
                               <span className="text-[10.5px] text-[var(--fg-dim)]">
                                 {t(qualVerdict.labelKey, { defaultValue: qualVerdict.defaultLabel })}
                               </span>
@@ -1101,6 +1184,29 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           </td>
                           <td className="py-2.5 px-2">
                             <MetricBarCell value={e.scores.hudLengthFit} />
+                          </td>
+                          <td className="py-2.5 px-2 font-mono text-[10.5px] tabular-nums whitespace-nowrap">
+                            <span
+                              title={
+                                trCost.isFree
+                                  ? t('benchmarks.costTooltip', {
+                                      defaultValue:
+                                        'Estimated API cost based on 180 HUD frames/h or 1 full movie SRT.',
+                                    })
+                                  : `$${trCost.usdPer1MChars}/1M • ${formatUsdEstimate(trCost.usdPerSrtFile)}/SRT`
+                              }
+                              className={`px-1.5 py-0.5 rounded border font-bold ${
+                                trCost.isFree
+                                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                                  : 'bg-amber-500/12 text-amber-300 border-amber-500/35'
+                              }`}
+                            >
+                              {trCost.isFree
+                                ? trCost.tier === 'free_offline'
+                                  ? t('benchmarks.costFreeOffline', { defaultValue: '$0 (Offline)' })
+                                  : t('benchmarks.costFreeWeb', { defaultValue: '$0 (Free)' })
+                                : `${formatUsdEstimate(trCost.usdPerSrtFile)}/SRT`}
+                            </span>
                           </td>
                         </>
                       ) : (
@@ -1153,7 +1259,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         </>
                       )
                     ) : (
-                      <td colSpan={tableViewMode === 'simple' ? 4 : 10} className="py-2 px-2">
+                      <td colSpan={tableViewMode === 'simple' ? 5 : 10} className="py-2 px-2">
                         {renderPendingStatusBadge(e)}
                       </td>
                     )}
@@ -1168,11 +1274,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                             type="button"
                             data-testid={`inspect-translator-${e.id}`}
                             onClick={() => onInspectEngine('translator', e.id)}
-                            title="Rozbicie wyniku, stabilność P95/P50, dowody klonowania oraz najgorsze próbki"
+                            title={t('benchmarks.fullDiagnosticsBtn', {
+                              defaultValue: 'Full diagnostics & worst cases',
+                            })}
                             className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
                           >
                             <Activity size={11} className="text-[var(--accent)]" />
-                            <span>Diagnostyka</span>
+                            <span>{t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}</span>
                           </button>
                         )}
                         <BenchmarkTestButton
@@ -1205,21 +1313,22 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             <div className="flex items-center gap-2">
               <Grid3X3 size={15} className="text-[var(--accent)]" />
               <h3 className="text-[13px] font-bold text-[var(--fg-heading)]">
-                {matrixMode === 'ocr'
-                  ? 'Heatmapa Skuteczności OCR wg Domen i Scen'
-                  : 'Heatmapa Jakości Tłumaczy wg Par Językowych i Domen'}
+                {t('benchmarks.heatmapToggleBtn', { defaultValue: 'Language & Domain Map' })} (
+                {matrixMode === 'ocr' ? 'OCR' : t('benchmarks.translatorLabel', { defaultValue: 'Translator' })})
               </h3>
             </div>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              Kliknij wiersz silnika, aby otworzyć pełną diagnostykę próbek
+              {t('benchmarks.fullDiagnosticsBtn', {
+                defaultValue: 'Full diagnostics & worst cases',
+              })}
             </span>
           </div>
 
           <table className="w-full text-left border-collapse min-w-[640px] text-[11px]">
             <thead>
               <tr className="border-b border-[var(--border)] text-[10px] uppercase text-[var(--fg-dim)] font-bold">
-                <th className="py-1.5 px-2">Silnik</th>
-                <th className="py-1.5 px-2 text-center">Ogółem</th>
+                <th className="py-1.5 px-2">{t('benchmarks.colEngine', { defaultValue: 'Engine' })}</th>
+                <th className="py-1.5 px-2 text-center">{t('benchmarks.colOverall', { defaultValue: 'Overall' })}</th>
                 {heatmapMatrix.columns.map((col) => (
                   <th key={col.key} className="py-1.5 px-2 text-center whitespace-nowrap">
                     {col.label}
