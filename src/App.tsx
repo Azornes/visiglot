@@ -28,10 +28,12 @@ import {
   AppErrorBoundary,
   lazyWithRetry,
   soundEffects,
+  useAppTheme,
+  useGlobalShortcuts,
+  useToast,
   type SidebarNavItem,
   type TopNavigationBreadcrumb,
   type TopNavigationHistoryEntry,
-  type ToastMessage,
 } from './shared-ui';
 import type { OcrItemHistory } from './components/ocr/OcrView';
 import {
@@ -56,7 +58,7 @@ import {
 import { useTranslation } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
 import { createDefaultAppSettings } from './utils/settings';
-import { applyThemeToDom, THEME_PRESETS, getPresetPalette, type ThemePresetId } from './utils/themeEngine';
+import { type ThemePresetId } from './utils/themeEngine';
 
 const OcrView = lazyWithRetry(
   () => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })),
@@ -185,16 +187,7 @@ export function App() {
   const forwardEntriesRaw = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
 
   const { t } = useTranslation();
-
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      const saved = localStorage.getItem('ocr_theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-    } catch {}
-    return 'dark';
-  });
-
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const { toast, showToast, dismissToast } = useToast();
 
   const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
   const [logViewerFilter, setLogViewerFilter] = useState<LogLevel | 'all' | 'backend'>('all');
@@ -212,20 +205,23 @@ export function App() {
       setErrorCount(logger.getErrorCount());
     });
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
-        e.preventDefault();
-        setIsLogViewerOpen((prev) => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-
     return () => {
       unsub();
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  useGlobalShortcuts(
+    useMemo(
+      () => [
+        {
+          combo: 'Mod+Shift+L',
+          allowInInputs: true,
+          handler: () => setIsLogViewerOpen((prev) => !prev),
+        },
+      ],
+      []
+    )
+  );
 
   useEffect(() => {
     let title = 'Visiglot';
@@ -252,35 +248,6 @@ export function App() {
     } catch {}
   }, [activeTab]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('ocr_theme', theme);
-      document.documentElement.setAttribute('data-theme', theme);
-      document.body.setAttribute('data-theme', theme);
-    } catch {}
-  }, [theme]);
-
-  const [uiScaling, setUiScaling] = useState<string>(() => {
-    try {
-      return localStorage.getItem('ocr_ui_scale') || '100%';
-    } catch {
-      return '100%';
-    }
-  });
-
-  useEffect(() => {
-    const raw = uiScaling || '100%';
-    const parsed = parseFloat(raw);
-    if (!isNaN(parsed) && parsed >= 50 && parsed <= 250) {
-      document.documentElement.style.zoom = `${parsed / 100}`;
-    } else {
-      document.documentElement.style.zoom = '1';
-    }
-    try {
-      localStorage.setItem('ocr_ui_scale', raw);
-    } catch {}
-  }, [uiScaling]);
-
   const [settings, setSettings] = useState<AppSettings>(() => {
     let initialTheme: AppSettings['ui']['theme'] = 'dark';
     try {
@@ -302,6 +269,21 @@ export function App() {
     });
   });
 
+  const handleUpdateThemeUi = useCallback((nextUi: AppSettings['ui']) => {
+    setSettings((prev) => {
+      const updated: AppSettings = { ...prev, ui: nextUi };
+      api.saveSettings(updated).catch(() => {});
+      return updated;
+    });
+  }, []);
+
+  const { resolvedTheme: theme, toggleTheme: handleToggleTheme } = useAppTheme({
+    ui: settings.ui,
+    storagePrefix: 'ocr_',
+    defaultPresetId: 'visiglot',
+    onUpdateUi: handleUpdateThemeUi,
+  });
+
   const [history, setHistory] = useState<HistoryItem[]>(() => {
     try {
       const saved = localStorage.getItem('visiglot_history') || localStorage.getItem('ocr_translator_history');
@@ -310,10 +292,6 @@ export function App() {
       return [];
     }
   });
-
-  useEffect(() => {
-    applyThemeToDom();
-  }, []);
 
   useEffect(() => {
     api
@@ -325,44 +303,9 @@ export function App() {
           llm: s.llm || prev.llm,
           tts: s.tts ? { ...prev.tts, ...s.tts } : prev.tts,
         }));
-        if (s.ui?.theme === 'light' || s.ui?.theme === 'dark') {
-          setTheme(s.ui.theme);
-        }
-        if (s.ui?.scaling) {
-          setUiScaling(s.ui.scaling);
-        }
-        if (s.ui) {
-          applyThemeToDom(s.ui);
-        }
       })
       .catch((err) => console.error('Failed to load settings:', err));
   }, []);
-
-  useEffect(() => {
-    if (settings.ui?.scaling && settings.ui.scaling !== uiScaling) {
-      setUiScaling(settings.ui.scaling);
-    }
-  }, [settings.ui?.scaling, uiScaling]);
-
-  useEffect(() => {
-    if (settings.ui) {
-      applyThemeToDom(settings.ui);
-    }
-  }, [settings.ui]);
-
-  useEffect(() => {
-    if (settings.ui?.theme === 'light' || settings.ui?.theme === 'dark') {
-      if (settings.ui.theme !== theme) {
-        setTheme(settings.ui.theme);
-      }
-    } else if (settings.ui?.theme === 'system') {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const effectiveTheme = prefersDark ? 'dark' : 'light';
-      if (effectiveTheme !== theme) {
-        setTheme(effectiveTheme);
-      }
-    }
-  }, [settings.ui?.theme, theme]);
 
   useEffect(() => {
     soundEffects.setEnabled(settings.ui?.sound_cues_enabled ?? true);
@@ -397,20 +340,6 @@ export function App() {
       }
     };
   }, [handleSelectTab]);
-
-  const showToast = useCallback(
-    (message: string, type: 'success' | 'error' | 'info' = 'info', details?: unknown) => {
-      setToast({ message, type, details });
-      if (type === 'error') {
-        logger.error('App', message, details);
-      }
-      const timeoutMs = type === 'error' ? 8000 : 3200;
-      setTimeout(() => {
-        setToast((curr) => (curr?.message === message ? null : curr));
-      }, timeoutMs);
-    },
-    []
-  );
 
   const handleAddHistory = useCallback(
     (item: OcrItemHistory) => {
@@ -485,32 +414,6 @@ export function App() {
       }
     };
   }, [showToast]);
-
-  const handleToggleTheme = () => {
-    const nextTheme: 'dark' | 'light' = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-
-    const activePresetId = (settings.ui?.theme_preset as ThemePresetId) || 'visiglot';
-    const preset = THEME_PRESETS.find((p) => p.id === activePresetId) || THEME_PRESETS[0];
-    const palette = getPresetPalette(preset, nextTheme);
-
-    const updatedUi = {
-      ...settings.ui,
-      theme: nextTheme,
-      theme_preset: activePresetId,
-      accent_color: palette.accent,
-      bg_color: palette.bg,
-      fg_color: palette.fgHeading,
-    };
-
-    const updated: AppSettings = {
-      ...settings,
-      ui: updatedUi,
-    };
-    setSettings(updated);
-    applyThemeToDom(updatedUi);
-    api.saveSettings(updated).catch(() => {});
-  };
 
   const handleUpdateSettings = useCallback((newSettings: AppSettings) => {
     setSettings(newSettings);
@@ -860,7 +763,7 @@ export function App() {
         />
       )}
       toast={toast}
-      onDismissToast={() => setToast(null)}
+      onDismissToast={dismissToast}
       toastExtraActions={(currentToast) =>
         currentToast.type === 'error' ? (
           <button
