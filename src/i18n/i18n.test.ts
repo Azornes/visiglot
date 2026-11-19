@@ -148,3 +148,50 @@ test('formatRelativeTime formats relative times with locale awareness', () => {
   // Invalid date
   assert.equal(formatRelativeTime('invalid-date', 'en', base), '');
 });
+
+test('all 4 locale bundles maintain strict key, leaf-type, and placeholder parity', () => {
+  const locales = ['en', 'pl', 'de', 'ar'] as const;
+  const flatten = (obj: Record<string, unknown>, prefix = ''): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const [k, v] of Object.entries(obj)) {
+      const fullKey = prefix ? `${prefix}.${k}` : k;
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        for (const [nk, nv] of flatten(v as Record<string, unknown>, fullKey)) {
+          out.set(nk, nv);
+        }
+      } else {
+        assert.equal(typeof v, 'string', `Leaf "${fullKey}" must be a string (not array/object)`);
+        assert.ok((v as string).trim().length > 0, `Leaf "${fullKey}" must not be empty`);
+        out.set(fullKey, v as string);
+      }
+    }
+    return out;
+  };
+
+  const getBundle = (loc: string) =>
+    (i18n.getResourceBundle(loc, 'translation') || {}) as Record<string, unknown>;
+
+  const enMap = flatten(getBundle('en'));
+  assert.ok(enMap.size > 1000, 'Expected merged English bundle to contain >1000 keys');
+
+  for (const loc of locales) {
+    if (loc === 'en') continue;
+    const targetMap = flatten(getBundle(loc));
+    for (const [k, enVal] of enMap.entries()) {
+      assert.ok(targetMap.has(k), `Locale "${loc}" is missing key "${k}"`);
+      const enParams = new Set((enVal.match(/\{\{([^}]+)\}\}/g) || []).map((m) => m.slice(2, -2).trim()));
+      const locParams = new Set(
+        ((targetMap.get(k) || '').match(/\{\{([^}]+)\}\}/g) || []).map((m) => m.slice(2, -2).trim())
+      );
+      assert.deepEqual(
+        Array.from(locParams).sort(),
+        Array.from(enParams).sort(),
+        `Interpolation placeholder mismatch in "${loc}" for key "${k}"`
+      );
+    }
+    for (const k of targetMap.keys()) {
+      assert.ok(enMap.has(k), `Locale "${loc}" has extraneous key "${k}" not present in "en"`);
+    }
+  }
+});
+
