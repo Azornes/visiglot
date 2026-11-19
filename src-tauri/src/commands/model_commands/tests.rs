@@ -1,0 +1,167 @@
+use super::downloader::{
+    format_error_chain, parse_content_range_total, parse_retry_after_secs, part_file_path,
+    ppocrv6_asset_urls, validate_file_magic,
+};
+use super::*;
+use std::path::Path;
+
+#[test]
+fn test_canonical_engine_name_aliases() {
+    assert_eq!(canonical_engine_name("pp_doclayout"), "pp_doclayout");
+    assert_eq!(canonical_engine_name("doclayout"), "pp_doclayout");
+    assert_eq!(canonical_engine_name("whistle_speech"), "whistle");
+    assert_eq!(canonical_engine_name("whistle_stt"), "whistle");
+    assert_eq!(canonical_engine_name("mirage_ocr"), "mirage");
+    assert_eq!(canonical_engine_name("opus_mt_translator"), "opus_mt");
+    assert_eq!(canonical_engine_name("tesseract_ocr"), "tesseract");
+    assert_eq!(canonical_engine_name("capture2text_ocr"), "capture2text");
+}
+
+#[test]
+fn test_validate_file_magic() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_magic_test_{}", uuid::Uuid::new_v4()));
+    let _ = std::fs::create_dir_all(&tmp_dir);
+
+    let zip_file = tmp_dir.join("ok.zip");
+    std::fs::write(&zip_file, b"PK\x03\x04dummy").unwrap();
+    assert!(validate_file_magic(&zip_file, b"PK\x03\x04", "archiwum ZIP").is_ok());
+
+    let html_file = tmp_dir.join("bad.zip");
+    std::fs::write(&html_file, b"<!DOCTYPE html>").unwrap();
+    assert!(validate_file_magic(&html_file, b"PK\x03\x04", "archiwum ZIP").is_err());
+
+    let exe_file = tmp_dir.join("setup.exe");
+    std::fs::write(&exe_file, b"MZ\x90\x00").unwrap();
+    assert!(validate_file_magic(&exe_file, b"MZ", "plikem EXE").is_ok());
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_to_clean_abs_path_strips_verbatim_prefix() {
+    let cwd = std::env::current_dir().unwrap();
+    let cleaned = to_clean_abs_path(&cwd);
+    let s = cleaned.to_string_lossy();
+    assert!(!s.starts_with(r"\\?\"), "Path should not retain \\\\?\\ prefix: {}", s);
+}
+
+#[test]
+fn test_normalize_ppocr_tier() {
+    assert_eq!(normalize_ppocr_tier("tiny"), "tiny");
+    assert_eq!(normalize_ppocr_tier("small"), "small");
+    assert_eq!(normalize_ppocr_tier("medium"), "medium");
+    assert_eq!(normalize_ppocr_tier("base"), "medium");
+    assert_eq!(normalize_ppocr_tier("server"), "medium");
+    assert_eq!(normalize_ppocr_tier(""), "small");
+}
+
+#[test]
+fn test_part_file_path_appends_part_suffix() {
+    let p = Path::new("models/pp_ocrv6/PP-OCRv6_det_tiny.onnx");
+    assert_eq!(
+        part_file_path(p),
+        PathBuf::from("models/pp_ocrv6/PP-OCRv6_det_tiny.onnx.part")
+    );
+    let json_p = Path::new("models/piper/pl_PL-gosia-medium.onnx.json");
+    assert_eq!(
+        part_file_path(json_p),
+        PathBuf::from("models/piper/pl_PL-gosia-medium.onnx.json.part")
+    );
+}
+
+#[test]
+fn test_parse_content_range_total() {
+    assert_eq!(parse_content_range_total("bytes 0-1023/1829618"), Some(1829618));
+    assert_eq!(parse_content_range_total("bytes */4096"), Some(4096));
+    assert_eq!(parse_content_range_total("bytes 0-10/*"), None);
+    assert_eq!(parse_content_range_total("bytes */0"), None);
+    assert_eq!(parse_content_range_total("invalid"), None);
+}
+
+#[test]
+fn test_parse_retry_after_secs() {
+    assert_eq!(parse_retry_after_secs("3"), Some(3));
+    assert_eq!(parse_retry_after_secs("1.2"), Some(2));
+    assert_eq!(parse_retry_after_secs("120"), Some(10));
+    assert_eq!(parse_retry_after_secs("0"), None);
+    assert_eq!(parse_retry_after_secs("Wed, 21 Oct 2026 07:28:00 GMT"), None);
+}
+
+#[test]
+fn test_format_error_chain_includes_nested_sources() {
+    #[derive(Debug)]
+    struct Outer(std::io::Error);
+    impl std::fmt::Display for Outer {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "outer failure")
+        }
+    }
+    impl std::error::Error for Outer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    let err = Outer(std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timed out"));
+    assert_eq!(format_error_chain(&err), "outer failure -> connect timed out");
+}
+
+#[test]
+fn test_ppocrv6_asset_urls_prefers_huggingface_and_github_mirrors() {
+    let tiny = ppocrv6_asset_urls("tiny");
+    assert_eq!(tiny.det_file, "PP-OCRv6_det_tiny.onnx");
+    assert_eq!(tiny.rec_file, "PP-OCRv6_rec_tiny.onnx");
+    assert_eq!(tiny.dict_file, "ppocrv6_tiny_dict.txt");
+    assert!(tiny.det_urls[0].starts_with("https://huggingface.co/"));
+    assert!(tiny.det_urls.iter().any(|u| u.contains("modelscope.cn")));
+    assert!(tiny.dict_urls[0].starts_with("https://raw.githubusercontent.com/"));
+
+    let small = ppocrv6_asset_urls("small");
+    assert_eq!(small.dict_file, "ppocrv6_dict.txt");
+    assert!(small.rec_urls[0].starts_with("https://huggingface.co/"));
+}
+
+#[test]
+fn test_resolve_engine_models_dir_aliases_and_fallback() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_models_dir_test_{}", uuid::Uuid::new_v4()));
+    for sub in ["whistle", "tesseract", "capture2text"] {
+        std::fs::create_dir_all(tmp_dir.join(sub)).unwrap();
+    }
+    let sm = SettingsManager::new(tmp_dir.clone());
+    sm.update(|s| {
+        s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+    })
+    .unwrap();
+
+    assert_eq!(resolve_engine_models_dir("whistle_speech", &sm), tmp_dir.join("whistle"));
+    assert_eq!(resolve_engine_models_dir("whistle_stt", &sm), tmp_dir.join("whistle"));
+    assert_eq!(resolve_engine_models_dir("tesseract_ocr", &sm), tmp_dir.join("tesseract"));
+    assert_eq!(resolve_engine_models_dir("capture2text_ocr", &sm), tmp_dir.join("capture2text"));
+    assert_eq!(resolve_engine_models_dir("custom_unknown", &sm), tmp_dir.join("custom_unknown"));
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_find_tesseract_and_capture2text_in_custom_dirs() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_exe_find_test_{}", uuid::Uuid::new_v4()));
+    let tess_dir = tmp_dir.join("tess");
+    let c2t_dir = tmp_dir.join("c2t");
+    std::fs::create_dir_all(tess_dir.join("bin")).unwrap();
+    std::fs::create_dir_all(c2t_dir.join("Capture2Text")).unwrap();
+
+    let tess_exe = tess_dir.join("bin").join("tesseract.exe");
+    let c2t_exe = c2t_dir.join("Capture2Text").join("Capture2Text_CLI.exe");
+    std::fs::write(&tess_exe, b"MZ").unwrap();
+    std::fs::write(&c2t_exe, b"MZ").unwrap();
+
+    let found_tess = find_tesseract_exe(&tess_dir, None, false).expect("Should find tesseract.exe in bin/");
+    assert!(found_tess.ends_with("tesseract.exe"));
+    assert!(!found_tess.to_string_lossy().starts_with(r"\\?\"));
+
+    let found_c2t = find_capture2text_exe(&c2t_dir, None, false).expect("Should find Capture2Text_CLI.exe");
+    assert!(found_c2t.ends_with("Capture2Text_CLI.exe"));
+    assert!(!found_c2t.to_string_lossy().starts_with(r"\\?\"));
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
