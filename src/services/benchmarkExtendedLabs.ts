@@ -15,6 +15,7 @@ import {
   levenshtein,
   type CredibilitySceneSpec,
 } from './benchmarkCredibility.ts';
+import { bt } from './benchmarkI18n.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Game HUD Multi-Block Batching Benchmark (1 Call vs N Individual Calls)
@@ -56,7 +57,7 @@ export interface HudBatchBenchmarkResult {
 export const HUD_BATCH_BENCHMARK_PACKS: HudBatchPack[] = [
   {
     id: 'hud_batch_rpg_6',
-    title: 'RPG HUD Batch (6 bloków w 1 zapytaniu: Akcje + Statystyki + Keybindy)',
+    get title() { return bt('benchmarks.labsMeta.hud_batch_rpg_6_title'); },
     sourceLang: 'en',
     targetLang: 'pl',
     blocks: [
@@ -106,7 +107,7 @@ export const HUD_BATCH_BENCHMARK_PACKS: HudBatchPack[] = [
   },
   {
     id: 'hud_batch_scifi_5',
-    title: 'Sci-Fi FPS HUD Batch (5 bloków taktycznych w 1 zapytaniu)',
+    get title() { return bt('benchmarks.labsMeta.hud_batch_scifi_5_title'); },
     sourceLang: 'en',
     targetLang: 'pl',
     blocks: [
@@ -224,10 +225,9 @@ export function evaluateHudBatchTranslation(params: {
 export const DIACRITICS_RTL_OCR_SCENES: CredibilitySceneSpec[] = [
   {
     id: 'scene_diacritics_eu_pl_de',
-    title: 'DR-1. Diakrytyki PL / DE / FR (ąęćłńóśźż • äöüß • éàç)',
-    categoryLabel: 'Diakrytyki EU (PL/DE/FR)',
-    description:
-      'Testuje zachowanie znaków diakrytycznych w języku polskim, niemieckim i francuskim (częsty błąd OCR: zamiana ł→l, ó→o, ß→B).',
+    get title() { return bt('benchmarks.labsMeta.scene_diacritics_eu_pl_de_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_diacritics_eu_pl_de_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_diacritics_eu_pl_de_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'dark_ui_cards',
@@ -308,10 +308,9 @@ export const DIACRITICS_RTL_OCR_SCENES: CredibilitySceneSpec[] = [
   },
   {
     id: 'scene_arabic_cyrillic_rtl',
-    title: 'DR-2. Cyrylica (RU/UK) & Arabski RTL HUD',
-    categoryLabel: 'Cyrylica & Arabski RTL',
-    description:
-      'Dwujędz. scena gry: rosyjskie/ukraińskie komunikaty systemowe (cyrylica) oraz baner misji po arabsku (RTL) bez odwracania kolejności znaków.',
+    get title() { return bt('benchmarks.labsMeta.scene_arabic_cyrillic_rtl_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_arabic_cyrillic_rtl_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_arabic_cyrillic_rtl_desc'); },
     width: 760,
     height: 420,
     backgroundKind: '3d_game_banner',
@@ -502,26 +501,26 @@ export interface DegradationSweepStageSpec {
 export const DEGRADATION_SWEEP_STAGES: DegradationSweepStageSpec[] = [
   {
     id: 'native_clean',
-    label: '100% Natywny PNG',
+    get label() { return bt('benchmarks.labsMeta.degrad_native_clean'); },
     scale: 1.0,
     realismLevel: 'clean',
   },
   {
     id: 'jpeg_q55',
-    label: 'Stream JPEG Q55',
+    get label() { return bt('benchmarks.labsMeta.degrad_jpeg_q55'); },
     scale: 1.0,
     jpegQuality: 0.55,
     realismLevel: 'compressed_hud',
   },
   {
     id: 'downscale_075',
-    label: 'Skala 0.75× (720p HUD)',
+    get label() { return bt('benchmarks.labsMeta.degrad_downscale_075'); },
     scale: 0.75,
     realismLevel: 'clean',
   },
   {
     id: 'noisy_alpha',
-    label: '0.85× + Rozmycie + Szum',
+    get label() { return bt('benchmarks.labsMeta.degrad_noisy_alpha'); },
     scale: 0.85,
     blurPx: 0.6,
     realismLevel: 'compressed_hud',
@@ -615,7 +614,7 @@ export function evaluateDegradationSweep(params: {
     testedAt: new Date().toISOString(),
     stages,
     breakingPointStageId: breakStage ? breakStage.stageId : null,
-    breakingPointLabel: breakStage ? breakStage.label : 'Odporny na wszystkie 4 etapy',
+    breakingPointLabel: breakStage ? breakStage.label : bt('benchmarks.labsMeta.degradResilientAll'),
     avgAccuracyPct,
     resilienceScore100,
   };
@@ -661,7 +660,7 @@ export interface AssSrtDeepAuditResult {
 export const ASS_SRT_AUDIT_PACKS: AssSrtAuditPack[] = [
   {
     id: 'ass_deep_anime_4',
-    title: 'ASS Deep Audit (\\pos, \\c&H, wektory \\p1, \\N + limit 20 CPS)',
+    get title() { return bt('benchmarks.labsMeta.ass_deep_anime_4_title'); },
     maxCps: 20,
     sourceLang: 'en',
     targetLang: 'pl',
@@ -830,7 +829,7 @@ export interface GlossaryComplianceResult {
 export const GLOSSARY_COMPLIANCE_PACKS: GlossaryCompliancePack[] = [
   {
     id: 'glossary_rpg_aetheria',
-    title: 'Glosariusz RPG: Aetheria / Wardens / Shadowveil (5 linii)',
+    get title() { return bt('benchmarks.labsMeta.glossary_rpg_aetheria_title'); },
     sourceLang: 'en',
     targetLang: 'pl',
     glossary: [
@@ -987,7 +986,7 @@ export interface FuzzyCacheBenchmarkResult {
 export const FUZZY_CACHE_SCENARIOS: FuzzyCacheScenario[] = [
   {
     id: 'fuzzy_cache_rpg_jitter_12',
-    title: 'Sesja RPG HUD (12 klatek: drganie ikon + zamiany 1 znaku)',
+    get title() { return bt('benchmarks.labsMeta.fuzzy_cache_rpg_jitter_12_title'); },
     frames: [
       { frameIndex: 1, groupKey: 'loot', noisyOcrText: 'PRESS [E] TO LOOT' },
       { frameIndex: 2, groupKey: 'loot', noisyOcrText: '| PRESS [E] TO LOOT' },
@@ -1151,28 +1150,28 @@ export interface LayoutSettingsAbReport {
 export const LAYOUT_SETTINGS_PRESETS: LayoutSettingsVariant[] = [
   {
     id: 'default',
-    label: 'Domyślny Visiglot (+0px pad, +0px font)',
+    get label() { return bt('benchmarks.labsMeta.layoutPreset_default'); },
     inpaintPaddingDeltaPx: 0,
     fontOffsetDeltaPx: 0,
     scrimOpacityBoost: 0,
   },
   {
     id: 'wide_inpaint',
-    label: 'Szerszy Inpainting (+4px pad, 0px font)',
+    get label() { return bt('benchmarks.labsMeta.layoutPreset_wide_inpaint'); },
     inpaintPaddingDeltaPx: 4,
     fontOffsetDeltaPx: 0,
     scrimOpacityBoost: 0.08,
   },
   {
     id: 'compact_font',
-    label: 'Kompaktowa Czcionka (+2px pad, -2px font)',
+    get label() { return bt('benchmarks.labsMeta.layoutPreset_compact_font'); },
     inpaintPaddingDeltaPx: 2,
     fontOffsetDeltaPx: -2,
     scrimOpacityBoost: 0.05,
   },
   {
     id: 'solid_hud_mask',
-    label: 'Kryjąca Łatka HUD (+5px pad, -1px font)',
+    get label() { return bt('benchmarks.labsMeta.layoutPreset_solid_hud_mask'); },
     inpaintPaddingDeltaPx: 5,
     fontOffsetDeltaPx: -1,
     scrimOpacityBoost: 0.15,

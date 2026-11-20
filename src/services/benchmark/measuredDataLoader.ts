@@ -34,10 +34,18 @@ export function onMeasuredBenchmarkDataLoaded(listener: () => void): () => void 
 export async function loadMeasuredBenchmarkData(): Promise<void> {
   if (loaded) return;
   if (!loadingPromise) {
-    loadingPromise = Promise.all([
-      import('../../data/measuredTranslatorRaw.json', { with: { type: 'json' } }),
-      import('../../data/measuredOcrRaw.json', { with: { type: 'json' } }),
-    ])
+    const loadPair =
+      typeof window !== 'undefined'
+        ? Promise.all([
+            import('../../data/measuredTranslatorRaw.json'),
+            import('../../data/measuredOcrRaw.json'),
+          ])
+        : Promise.all([
+            import('../../data/measuredTranslatorRaw.json', { with: { type: 'json' } }),
+            import('../../data/measuredOcrRaw.json', { with: { type: 'json' } }),
+          ]);
+
+    loadingPromise = loadPair
       .then(([trMod, ocrMod]) => {
         const trData = (trMod as { default?: unknown }).default ?? trMod;
         const ocrData = (ocrMod as { default?: unknown }).default ?? ocrMod;

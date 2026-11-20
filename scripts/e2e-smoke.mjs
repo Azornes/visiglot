@@ -32,7 +32,7 @@ function pw(args, { allowFail = false } = {}) {
     return execFileSync('playwright-cli', [`-s=${SESSION}`, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 90000,
+      timeout: 180000,
     });
   } catch (err) {
     if (allowFail) return '';
@@ -67,9 +67,12 @@ async function main() {
     const runCode = `async (page) => {
       const consoleErrors = [];
       const pageErrors = [];
+      const uiPerfLogs = [];
+      page.setDefaultTimeout(15000);
       page.on('console', (msg) => {
+        const text = msg.text();
+        if (text.includes('[UI-Perf]')) uiPerfLogs.push(text);
         if (msg.type() === 'error') {
-          const text = msg.text();
           if (!text.includes('WebSocket')) consoleErrors.push(text);
         }
       });
@@ -156,6 +159,21 @@ async function main() {
       await page.locator('[data-testid="language-presets-close-btn"]').click();
       await page.locator('[data-testid="language-presets-modal-body"]').waitFor({ state: 'hidden', timeout: 5000 });
 
+      // Step 2a: Game / Scene Profiles Bar & Watch ROI toggle
+      await page.locator('[data-testid="game-profiles-bar"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="ocr-watch-roi-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="game-profile-save-btn"]').click();
+      const profileNameInput = page.locator('[data-testid="game-profile-name-input"]');
+      await profileNameInput.waitFor({ state: 'visible', timeout: 5000 });
+      await profileNameInput.fill('E2E Custom RPG');
+      await page.locator('[data-testid="game-profile-confirm-save-btn"]').click();
+      await page.waitForTimeout(200);
+      const deleteProfileBtn = page.locator('[data-testid="game-profile-delete-btn"]');
+      await deleteProfileBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await deleteProfileBtn.click();
+      await page.waitForTimeout(150);
+      steps.push('PASS: Game Profiles bar (save/delete) and Watch ROI toggle verified');
+
       // Step 2b: Verify TranslatorInfoCard renders 100% localized EN content on hover
       const providerTrigger = page.locator('#ocr-translation-provider').first();
       await providerTrigger.waitFor({ state: 'visible', timeout: 5000 });
@@ -233,8 +251,22 @@ async function main() {
       await page.locator('[data-testid="quick-glossary-save-btn"]').click();
       await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      // Reset OCR view back to single mode / screen mode
+      // Reset OCR view back to single mode, test Translation Memory cache hit + force re-translate
       await page.locator('[data-testid="ocr-translation-mode-single"]').first().click();
+      await page.waitForTimeout(200);
+      await ocrTextarea.fill('Eternal Starlight Blade');
+      await page.locator('[data-testid="ocr-translate-now-btn"]').click();
+      await page.waitForTimeout(900);
+      // Translate the identical phrase again -> should hit local Translation Memory (0 ms)
+      await page.locator('[data-testid="ocr-translate-now-btn"]').click();
+      const tmBadge = page.locator('[data-testid="ocr-tm-hit-badge"]').first();
+      await tmBadge.waitFor({ state: 'visible', timeout: 5000 });
+      const forceRetranslateBtn = page.locator('[data-testid="ocr-force-retranslate-btn"]').first();
+      await forceRetranslateBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await forceRetranslateBtn.click();
+      await tmBadge.waitFor({ state: 'hidden', timeout: 6000 });
+      steps.push('PASS: Local Translation Memory hit badge and force re-translate verified');
+
       await page.locator('[data-testid="ocr-input-mode-screen"]').first().click();
       await page.waitForTimeout(200);
 
@@ -263,18 +295,39 @@ async function main() {
       await page.locator('#sub-row-1').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('#sub-row-4').waitFor({ state: 'visible', timeout: 5000 });
 
-      // Bulk paste translations starting at row #3
+      // Bulk paste translations starting at row #3 (with fixable batch numbering prefix for QA check)
       await page.locator('#sub-row-3').click();
       await page.locator('[data-testid="subtitles-bulk-paste-btn"]').click();
       const bulkTextarea = page.locator('[data-testid="subtitles-bulk-paste-textarea"]');
       await bulkTextarea.waitFor({ state: 'visible', timeout: 5000 });
-      await bulkTextarea.fill('Sprawdź kompas i ruszaj na północ.' + String.fromCharCode(10) + 'Nie łam pieczęci przed końcem rytuału.');
+      await bulkTextarea.fill('[3] Sprawdź kompas i ruszaj na północ.' + String.fromCharCode(10) + 'Nie łam pieczęci przed końcem rytuału.');
       await page.locator('[data-testid="subtitles-bulk-paste-apply-btn"]').click();
       await bulkTextarea.waitFor({ state: 'hidden', timeout: 5000 });
       const row3Text = await page.locator('#sub-row-3').innerText();
       const row4Text = await page.locator('#sub-row-4').innerText();
       assert(row3Text.includes('Sprawdź kompas'), 'Bulk paste should populate translation in row #3, got: ' + row3Text);
       assert(row4Text.includes('Nie łam pieczęci'), 'Bulk paste should populate translation in row #4, got: ' + row4Text);
+
+      // Subtitle QA Panel + Auto-Fix + Undo/Redo round-trip
+      await page.locator('[data-testid="subtitles-qa-toggle-btn"]').click();
+      await page.locator('[data-testid="subtitles-qa-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+      const qaAutofixBtn = page.locator('[data-testid="subtitles-qa-autofix-btn"]');
+      await qaAutofixBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await qaAutofixBtn.click();
+      await page.waitForTimeout(250);
+      const row3AfterFix = await page.locator('#sub-row-3').innerText();
+      assert(!row3AfterFix.includes('[3] Sprawdź'), 'QA Auto-Fix should strip batch numbering prefix from row #3, got: ' + row3AfterFix);
+      await page.locator('[data-testid="subtitles-undo-btn"]').click();
+      await page.waitForTimeout(200);
+      const row3AfterUndo = await page.locator('#sub-row-3').innerText();
+      assert(row3AfterUndo.includes('[3] Sprawdź'), 'Subtitle Undo should restore pre-fix row #3 text, got: ' + row3AfterUndo);
+      await page.locator('[data-testid="subtitles-redo-btn"]').click();
+      await page.waitForTimeout(200);
+      const row3AfterRedo = await page.locator('#sub-row-3').innerText();
+      assert(!row3AfterRedo.includes('[3] Sprawdź'), 'Subtitle Redo should re-apply QA Auto-Fix to row #3, got: ' + row3AfterRedo);
+      await page.locator('[data-testid="subtitles-qa-toggle-btn"]').click();
+      await page.waitForTimeout(150);
+      steps.push('PASS: Subtitle QA Panel auto-fix and Undo/Redo stack verified');
 
       // Find phrase via FindDialog
       await page.locator('[data-testid="subtitles-find-btn"]').click();
@@ -426,15 +479,23 @@ async function main() {
       );
       steps.push('PASS: AI Assistant (Chat) channel switching, prompt template, and send flow verified');
 
-      // Step 6: Benchmarks view + Snapshot Diff + Markdown + History & Trends
+      // Step 6: Benchmarks view + EN i18n check + Snapshot Diff + Markdown + History & Trends
       const benchNav = page.locator('aside button').filter({ hasText: /Benchmarks|Benchmark/i }).first();
       await benchNav.click();
       await page.waitForTimeout(700);
+      const benchMainText = await page.locator('main').innerText();
+      assert(
+        !benchMainText.includes('Wiarygodność') &&
+          !benchMainText.includes('Brak wyników') &&
+          !benchMainText.includes('Średni błąd'),
+        'Benchmarks view leaked Polish lab labels in EN locale'
+      );
 
       const diffBtn = page.locator('[data-testid="open-snapshot-diff-btn"]').first();
       await diffBtn.waitFor({ state: 'visible', timeout: 8000 });
       await diffBtn.click();
       await page.locator('[data-testid="snapshot-diff-modal-body"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.waitForTimeout(300);
 
       await page.locator('[data-testid="snapshot-capture-baseline-btn"]').click();
       await page.locator('[data-testid="snapshot-diff-results"]').waitFor({ state: 'visible', timeout: 5000 });
@@ -450,6 +511,7 @@ async function main() {
       await page.locator('[data-testid="trends-run-label-input"]').fill('E2E Run #1');
       await page.locator('[data-testid="trends-save-run-btn"]').click();
       await page.locator('[data-testid="trends-runs-list"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="benchmark-trends-panel"] svg[role="img"]').first().waitFor({ state: 'visible', timeout: 5000 });
       const svgCount = await page.locator('[data-testid="benchmark-trends-panel"] svg[role="img"]').count();
       assert(svgCount >= 4, 'Expected at least 4 SVG sparklines in History & Trends panel, found ' + svgCount);
       steps.push('PASS: History & Trends saved run and rendered ' + svgCount + ' SVG sparklines');
@@ -502,6 +564,26 @@ async function main() {
           glossListText.includes('Critical Strike Damage +45%'),
         'Glossary list should display Soul Core -> Spirit Core and the entry added from History'
       );
+
+      // Glossary CSV/JSON Export buttons & Import with live duplicate preview + merge mode
+      await page.locator('[data-testid="glossary-export-json-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="glossary-export-csv-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="glossary-import-toggle-btn"]').click();
+      const glossImportTa = page.locator('[data-testid="glossary-import-textarea"]');
+      await glossImportTa.waitFor({ state: 'visible', timeout: 5000 });
+      await glossImportTa.fill('source,target' + String.fromCharCode(10) + 'Soul Core,Updated Spirit Core' + String.fromCharCode(10) + 'Void Blade,Ostrze Pustki');
+      await page.locator('[data-testid="glossary-import-preview"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="glossary-import-merge-mode"]').selectOption('overwrite');
+      await page.locator('[data-testid="glossary-import-confirm-btn"]').click();
+      await page.waitForTimeout(250);
+      const glossListAfterImport = await page.locator('[data-testid="glossary-entries-list"]').innerText();
+      assert(
+        glossListAfterImport.includes('Void Blade') &&
+          glossListAfterImport.includes('Ostrze Pustki') &&
+          glossListAfterImport.includes('Updated Spirit Core'),
+        'Glossary CSV import with overwrite merge mode should add Void Blade and update Soul Core, got: ' + glossListAfterImport.slice(0, 200)
+      );
+      steps.push('PASS: Glossary CSV/JSON export & import with live duplicate preview and overwrite merge mode verified');
 
       // Check extracted tabs for EN localization (zero hardcoded Polish headers)
       const tabChecks = [
@@ -697,6 +779,7 @@ async function main() {
 
       assert(consoleErrors.length === 0, 'Console errors detected: ' + consoleErrors.join(' | '));
       assert(pageErrors.length === 0, 'Uncaught page errors detected: ' + pageErrors.join(' | '));
+      assert(uiPerfLogs.length === 0, 'Unexpected [UI-Perf] debug spam in default production console: ' + uiPerfLogs.join(' | '));
 
       return { ok: true, steps };
     }`;

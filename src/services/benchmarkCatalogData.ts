@@ -14,6 +14,16 @@ import {
 import {
   DIACRITICS_RTL_OCR_SCENES,
 } from './benchmarkExtendedLabs.ts';
+import { bt } from './benchmarkI18n.ts';
+
+function getUseCaseKeyMetrics(id: string): string[] {
+  return [
+    bt(`benchmarks.useCases.${id}.metrics.0`),
+    bt(`benchmarks.useCases.${id}.metrics.1`),
+    bt(`benchmarks.useCases.${id}.metrics.2`),
+    bt(`benchmarks.useCases.${id}.metrics.3`),
+  ];
+}
 
 // ---------------------------------------------------------------------------
 // Use-Case Catalog (10 Core Scenarios)
@@ -23,122 +33,112 @@ export const BENCHMARK_USE_CASES: BenchmarkUseCaseMeta[] = [
   {
     id: 'inplace_game_hud',
     titleKey: 'benchmarks.useCases.inplace_game_hud.title',
-    defaultTitle: 'Gry i Nakładka In-Place HUD (Na Żywo)',
+    get defaultTitle() { return bt('benchmarks.useCases.inplace_game_hud.title'); },
     descriptionKey: 'benchmarks.useCases.inplace_game_hud.desc',
-    defaultDescription:
-      'Natychmiastowe wymazywanie oryginalnych napisów w grach (Onion-Peel Inpainting) i nakładanie tłumaczenia dokładnie w miejscu oryginału bez wychodzenia poza ramki przycisków.',
+    get defaultDescription() { return bt('benchmarks.useCases.inplace_game_hud.desc'); },
     iconName: 'Gamepad2',
     recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Ghosting < 2%', 'IoU Ramek', 'Opóźnienie ms', 'Zwięzłość HUD'],
+    get keyMetrics() { return getUseCaseKeyMetrics('inplace_game_hud'); },
   },
   {
     id: 'manga_ja',
     titleKey: 'benchmarks.useCases.manga_ja.title',
-    defaultTitle: 'Manga, Anime i Visual Novels (Japoński)',
+    get defaultTitle() { return bt('benchmarks.useCases.manga_ja.title'); },
     descriptionKey: 'benchmarks.useCases.manga_ja.desc',
-    defaultDescription:
-      'Rozpoznawanie tekstu w pionowych i okrągłych dymkach komiksowych na rastrze (screentone) oraz przekład z zachowaniem form grzecznościowych (keigo), slangu i onomatopei.',
+    get defaultDescription() { return bt('benchmarks.useCases.manga_ja.desc'); },
     iconName: 'BookOpen',
     recommendedOcrIds: ['pp_doclayout', 'pp_ocrv6', 'windows_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Wsparcie CJK', 'Detekcja Dymków', 'Kontekst i Keigo', 'Czysty Raster'],
+    get keyMetrics() { return getUseCaseKeyMetrics('manga_ja'); },
   },
   {
     id: 'manhua_zh',
     titleKey: 'benchmarks.useCases.manhua_zh.title',
-    defaultTitle: 'Manhua, Donghua i Xianxia / Wuxia (Chiński)',
+    get defaultTitle() { return bt('benchmarks.useCases.manhua_zh.title'); },
     descriptionKey: 'benchmarks.useCases.manhua_zh.desc',
-    defaultDescription:
-      'Specjalistyczna terminologia kultywacji (Qi, Dantian, Nascent Soul, sekty), 4-znakowe idiomy (chengyu) oraz gęste czcionki chińskie uproszczone i tradycyjne.',
+    get defaultDescription() { return bt('benchmarks.useCases.manhua_zh.desc'); },
     iconName: 'Sparkles',
     recommendedOcrIds: ['pp_ocrv6', 'rapid_ocr', 'windows_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Terminologia Xianxia', 'Idiomy Chengyu', 'OCR Hanzi', 'Zachowanie Pojęć'],
+    get keyMetrics() { return getUseCaseKeyMetrics('manhua_zh'); },
   },
   {
     id: 'manhwa_ko',
     titleKey: 'benchmarks.useCases.manhwa_ko.title',
-    defaultTitle: 'Manhwa i Webtoony (Koreański)',
+    get defaultTitle() { return bt('benchmarks.useCases.manhwa_ko.title'); },
     descriptionKey: 'benchmarks.useCases.manhwa_ko.desc',
-    defaultDescription:
-      'Długie pionowe paski Webtoon z dużymi odstępami, okienka systemowe z gier typu „Tower / Hunter” oraz naturalny koreański dialog potoczny.',
+    get defaultDescription() { return bt('benchmarks.useCases.manhwa_ko.desc'); },
     iconName: 'Smartphone',
     recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Koreański Hangul', 'System Windows RPG', 'Slang Webtoon', 'Brak Przebijania'],
+    get keyMetrics() { return getUseCaseKeyMetrics('manhwa_ko'); },
   },
   {
     id: 'dark_ui_buttons',
     titleKey: 'benchmarks.useCases.dark_ui_buttons.title',
-    defaultTitle: 'Ciemne Interfejsy, Przyciski i Małe Czcionki',
+    get defaultTitle() { return bt('benchmarks.useCases.dark_ui_buttons.title'); },
     descriptionKey: 'benchmarks.useCases.dark_ui_buttons.desc',
-    defaultDescription:
-      'Aplikacje desktopowe, IDE i strony SaaS w trybie ciemnym: pigułki z ikonami (Q Search, Filter ▼), cienkie ramki 1px oraz wyśrodkowane kolumny menu.',
+    get defaultDescription() { return bt('benchmarks.useCases.dark_ui_buttons.desc'); },
     iconName: 'Monitor',
     recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Detekcja Safe-Bounds', 'Separacja Ikon UI', 'Wyrównanie Center/Left', 'Małe 10px'],
+    get keyMetrics() { return getUseCaseKeyMetrics('dark_ui_buttons'); },
   },
   {
     id: 'ghosting_3d_shadows',
     titleKey: 'benchmarks.useCases.ghosting_3d_shadows.title',
-    defaultTitle: 'Tekst 3D z Cieniem i Brak Przebijania Oryginału',
+    get defaultTitle() { return bt('benchmarks.useCases.ghosting_3d_shadows.title'); },
     descriptionKey: 'benchmarks.useCases.ghosting_3d_shadows.desc',
-    defaultDescription:
-      'Duże nagłówki i tytuły z ciemnym cieniem rzucanym na tekstury, gradienty i tła z gier — testuje pełne zakrycie starych liter i cieni, gdy tłumaczenie jest krótsze.',
+    get defaultDescription() { return bt('benchmarks.useCases.ghosting_3d_shadows.desc'); },
     iconName: 'Layers',
     recommendedOcrIds: ['pp_ocrv6', 'rapid_ocr', 'windows_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['0% Przebijania Cieni', 'Maska Per-Letter', 'Rekonstrukcja Skali', 'Kontrast Cienia'],
+    get keyMetrics() { return getUseCaseKeyMetrics('ghosting_3d_shadows'); },
   },
   {
     id: 'subtitles_srt_ass',
     titleKey: 'benchmarks.useCases.subtitles_srt_ass.title',
-    defaultTitle: 'Napisy Filmowe SRT / ASS (Paczki i Style)',
+    get defaultTitle() { return bt('benchmarks.useCases.subtitles_srt_ass.title'); },
     descriptionKey: 'benchmarks.useCases.subtitles_srt_ass.desc',
-    defaultDescription:
-      'Tłumaczenie wieloliniowych napisów filmowych z zachowaniem znaczników pozycjonowania {\\an8}, kolorów ASS, numeracji paczek i limitu znaków w linii.',
+    get defaultDescription() { return bt('benchmarks.useCases.subtitles_srt_ass.desc'); },
     iconName: 'Subtitles',
     recommendedOcrIds: ['windows_ocr', 'pp_ocrv6', 'rapid_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['100% Tagów ASS', 'Naturalne Dialogi', 'Limit Znaków Linii', 'Spójność Paczek'],
+    get keyMetrics() { return getUseCaseKeyMetrics('subtitles_srt_ass'); },
   },
   {
     id: 'rpg_items_tech',
     titleKey: 'benchmarks.useCases.rpg_items_tech.title',
-    defaultTitle: 'Ekwipunek RPG, Statystyki i Dokumentacja IT',
+    get defaultTitle() { return bt('benchmarks.useCases.rpg_items_tech.title'); },
     descriptionKey: 'benchmarks.useCases.rpg_items_tech.desc',
-    defaultDescription:
-      'Karty przedmiotów z wielokolorowymi statystykami (+45% Crit), drzewka umiejętności, logi konsoli oraz dokumentacja programistyczna z kodem.',
+    get defaultDescription() { return bt('benchmarks.useCases.rpg_items_tech.desc'); },
     iconName: 'Cpu',
     recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Wiersze Key-Value', 'Kolory Akcentów', 'Terminologia Tech/MMO', 'Brak Łączenia Kodu'],
+    get keyMetrics() { return getUseCaseKeyMetrics('rpg_items_tech'); },
   },
   {
     id: 'offline_privacy',
     titleKey: 'benchmarks.useCases.offline_privacy.title',
-    defaultTitle: '100% Offline i Pełna Prywatność (Lokalne .DLL / ONNX)',
+    get defaultTitle() { return bt('benchmarks.useCases.offline_privacy.title'); },
     descriptionKey: 'benchmarks.useCases.offline_privacy.desc',
-    defaultDescription:
-      'Przetwarzanie poufnych dokumentów, ekranów firmowych i gier całkowicie lokalnie na CPU/GPU użytkownika — przetestuj lokalne silniki ONNX/WinRT bezpośrednio na swoim komputerze.',
+    get defaultDescription() { return bt('benchmarks.useCases.offline_privacy.desc'); },
     iconName: 'Lock',
     recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr', 'mirage_ocr'],
     recommendedTranslatorIds: ['opus_mt', 'CustomLLM'],
-    keyMetrics: ['0 B Wysłanych w Sieć', 'Niskie Zużycie RAM', 'Lokalny ONNX/WinRT', 'Test na Twoim PC'],
+    get keyMetrics() { return getUseCaseKeyMetrics('offline_privacy'); },
   },
   {
     id: 'nordic_arabic_slavic',
     titleKey: 'benchmarks.useCases.nordic_arabic_slavic.title',
-    defaultTitle: 'Języki Regionalne: Cyrylica, Arabski RTL i Nordyckie',
+    get defaultTitle() { return bt('benchmarks.useCases.nordic_arabic_slavic.title'); },
     descriptionKey: 'benchmarks.useCases.nordic_arabic_slavic.desc',
-    defaultDescription:
-      'Przekład z języka rosyjskiego/ukraińskiego (Cyrylica), arabskiego (RTL) oraz języków ugrofińskich i bałtyckich (FI, ET, LV, LT).',
+    get defaultDescription() { return bt('benchmarks.useCases.nordic_arabic_slavic.desc'); },
     iconName: 'Globe',
     recommendedOcrIds: ['pp_ocrv6', 'windows_ocr', 'rapid_ocr'],
     recommendedTranslatorIds: ['GoogleFree', 'DeepL', 'CustomLLM'],
-    keyMetrics: ['Morfologia Słowiańska', 'Układ RTL Arabski', 'Precyzja Regionalna', 'Wierność Fleksji'],
+    get keyMetrics() { return getUseCaseKeyMetrics('nordic_arabic_slavic'); },
   },
 ];
 
@@ -499,10 +499,9 @@ export const BASE_CORPUS_DEFINITIONS: Omit<TranslationBenchmarkSample, 'engineOu
 export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   {
     id: 'scene_game_main_menu',
-    title: '1. Menu Główne Gry RPG (Przyciski Wyśrodkowane + Tytuł 3D z Cieniem)',
-    categoryLabel: 'Gry & Cienie 3D',
-    description:
-      'Testuje najważniejszy przypadek dla In-Place HUD: duży tytuł z głębokim cieniem 3D oraz pionowy stos wyśrodkowanych przycisków, gdzie polskie tłumaczenie ma inną długość niż oryginał („WISHLIST ON STEAM STORE” -> „LISTA ŻYCZEŃ NA STEAM”). Sprawdza na podstawie realnego OCR, czy stare litery i cienie 3D nie wystają spod łatki inpaintingu.',
+    get title() { return bt('benchmarks.labsMeta.scene_game_main_menu_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_game_main_menu_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_game_main_menu_desc'); },
     width: 760,
     height: 420,
     backgroundKind: '3d_game_banner',
@@ -610,10 +609,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_dark_saas_toolbar',
-    title: '2. Ciemny Interfejs Aplikacji (Pigułki z Ikonami, Karty i Wąskie Przyciski)',
-    categoryLabel: 'Ciemne UI & Przyciski',
-    description:
-      'Testuje ochronę ikon UI (np. lupka „Q Search”, strzałka „Filter ▼”) oraz zachowanie bezpiecznych granic (safe_bounds) wewnątrz ciemnych przycisków z obramowaniem 1px.',
+    get title() { return bt('benchmarks.labsMeta.scene_dark_saas_toolbar_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_dark_saas_toolbar_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_dark_saas_toolbar_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'dark_ui_cards',
@@ -746,10 +744,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_manga_bubbles',
-    title: '3. Strona Mangi / Manhua (Dymki Komiksowe + Raster Screentone + Okrzyk SFX)',
-    categoryLabel: 'Manga & Manhua',
-    description:
-      'Testuje dopasowanie wieloliniowego tekstu wewnątrz wąskich, wysokich dymków komiksowych oraz wymazywanie tekstu na kropkowanym rastrze (screentone) bez zostawiania białych plam.',
+    get title() { return bt('benchmarks.labsMeta.scene_manga_bubbles_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_manga_bubbles_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_manga_bubbles_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'manga_screentone',
@@ -832,10 +829,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_rpg_item_tooltip',
-    title: '4. Karta Przedmiotu RPG (Kolorowe Statystyki Key-Value + Opis Fabularny)',
-    categoryLabel: 'RPG & Ekwipunek',
-    description:
-      'Testuje separację wierszy statystyk (aby nie zostały sklejone w jeden akapit przez group_lines_into_smart_blocks) oraz zachowanie złotych, zielonych i fioletowych kolorów tekstu.',
+    get title() { return bt('benchmarks.labsMeta.scene_rpg_item_tooltip_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_rpg_item_tooltip_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_rpg_item_tooltip_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'rpg_tooltip',
@@ -952,10 +948,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_two_column_article',
-    title: '5. Dokument Dwukolumnowy i Tabela (Ochrona Kolumn i Wyrównane Łamanie Linii)',
-    categoryLabel: 'Układ Kolumnowy',
-    description:
-      'Testuje, czy OCR i solver układu zachowują szerokość wąskich kolumn tekstu (bez łączenia lewej kolumny z prawą w jedną długą linię!) oraz jak dynamiczne programowanie (breakLinesBalanced) łamie wiersze.',
+    get title() { return bt('benchmarks.labsMeta.scene_two_column_article_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_two_column_article_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_two_column_article_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'two_column_doc',
@@ -1037,10 +1032,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_visual_novel_subtitles',
-    title: '6. Visual Novel & Napisy w Grze (Półprzezroczysty HUD + Imię Postaci)',
-    categoryLabel: 'Napisy & Dialogi',
-    description:
-      'Testuje dolne okno dialogowe na tle sceny 3D z wyodrębnioną tabliczką imienia postaci oraz dwuliniowym dialogiem z emocjonalną interpunkcją.',
+    get title() { return bt('benchmarks.labsMeta.scene_visual_novel_subtitles_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_visual_novel_subtitles_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_visual_novel_subtitles_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'visual_novel_hud',
@@ -1091,10 +1085,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_code_editor_docs',
-    title: '7. Edytor Kodu i Konfiguracja YAML (Ochrona Numerów Linii i Wcięć)',
-    categoryLabel: 'Kod & Dokumentacja IT',
-    description:
-      'Testuje reguły z layout_engine.rs: numery linii w marginesie (10, 11, 12) oraz klucze YAML zakończone dwukropkiem nigdy nie mogą zostać sklejone z komentarzami obok.',
+    get title() { return bt('benchmarks.labsMeta.scene_code_editor_docs_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_code_editor_docs_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_code_editor_docs_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'code_editor',
@@ -1157,10 +1150,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_low_contrast_stress',
-    title: '8. Stress-Test: Niski Kontrast, Gradient i Drobny Tekst (11px)',
-    categoryLabel: 'Trudne Tła & Mały Tekst',
-    description:
-      'Ekstremalny test dla detekcji obrysu i OCR: jasnoszary tekst na mglistym gradiencie oraz drobne przypisy 11px. Weryfikuje, które silniki gubią litery lub zostawiają smugi tła.',
+    get title() { return bt('benchmarks.labsMeta.scene_low_contrast_stress_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_low_contrast_stress_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_low_contrast_stress_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'low_contrast_noisy',
@@ -1226,10 +1218,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_arpg_loot_drops',
-    title: '9. Etykiety Łupów na Ziemi w ARPG i Skróty Klawiszowe ([E], [ALT])',
-    categoryLabel: 'Gry HUD & Łupy ARPG',
-    description:
-      'Testuje gęsto ułożone pigułki przedmiotów leżących na ziemi w grach typu Diablo / Path of Exile. Wymaga zachowania znaczników klawiszy [E] i [ALT] oraz braku nachodzenia na siebie sąsiednich ramek.',
+    get title() { return bt('benchmarks.labsMeta.scene_arpg_loot_drops_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_arpg_loot_drops_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_arpg_loot_drops_desc'); },
     width: 760,
     height: 420,
     backgroundKind: '3d_game_banner',
@@ -1313,10 +1304,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_manhwa_system_window',
-    title: '10. Okno Systemowe Zadania z Manhwy / RPG (Przyciski Obok Siebie)',
-    categoryLabel: 'Manhwa & Okna Systemowe',
-    description:
-      'Testuje niebieskie okno systemowe znane z Webtoonów (Solo Leveling / Omniscient Reader): wyśrodkowany nagłówek alarmu, treść misji z licznikiem (7/10) oraz dwa sąsiadujące przyciski wyboru [ACCEPT] / [DECLINE].',
+    get title() { return bt('benchmarks.labsMeta.scene_manhwa_system_window_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_manhwa_system_window_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_manhwa_system_window_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'rpg_tooltip',
@@ -1415,10 +1405,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_fps_tactical_hud',
-    title: '11. Taktyczny HUD Strzelanki FPS (Komunikaty Radiowe i Cel Misji)',
-    categoryLabel: 'Taktyczny HUD & FPS',
-    description:
-      'Testuje narożne widżety HUD w dynamicznych grach akcji: aktualny cel misji w lewym górnym rogu, komunikat radiowy dowództwa oraz status uzbrojenia i trybu ognia.',
+    get title() { return bt('benchmarks.labsMeta.scene_fps_tactical_hud_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_fps_tactical_hud_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_fps_tactical_hud_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'low_contrast_noisy',
@@ -1483,10 +1472,9 @@ export const VISUAL_BENCHMARK_SCENES: VisualBenchmarkScene[] = [
   },
   {
     id: 'scene_table_patch_notes',
-    title: '12. Tabela Zmian Balansu Gry (Patch Notes & Wartości Liczbowe)',
-    categoryLabel: 'Tabele & Patch Notes',
-    description:
-      'Testuje wyrównanie wierszy tabelarycznych i zachowanie wartości procentowych oraz strzałek zmian (+18%, 24s -> 18s) w opisach aktualizacji gier MMO/MOBA.',
+    get title() { return bt('benchmarks.labsMeta.scene_table_patch_notes_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.scene_table_patch_notes_cat'); },
+    get description() { return bt('benchmarks.labsMeta.scene_table_patch_notes_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'dark_ui_cards',

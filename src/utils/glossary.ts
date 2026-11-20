@@ -324,3 +324,342 @@ export function upsertGlossaryEntry(
   };
 }
 
+export type GlossaryImportFormat = 'json' | 'csv' | 'tsv' | 'text';
+export type GlossaryMergeMode = 'overwrite' | 'skip';
+
+export interface GlossaryAutoImportResult {
+  format: GlossaryImportFormat;
+  entries: GlossaryEntry[];
+  error?: string;
+}
+
+export interface GlossaryImportPreview {
+  totalIncoming: number;
+  newCount: number;
+  updatedCount: number;
+  identicalCount: number;
+  entries: GlossaryEntry[];
+}
+
+function escapeCsvCell(value: string): string {
+  const clean = value.replace(/\r\n/g, '\n');
+  if (/[",\n\r]/.test(clean)) {
+    return `"${clean.replace(/"/g, '""')}"`;
+  }
+  return clean;
+}
+
+/**
+ * Formats glossary entries as RFC 4180 CSV with full metadata columns.
+ */
+export function formatGlossaryAsCsv(entries: readonly GlossaryEntry[]): string {
+  const header = 'source,target,source_lang,target_lang,case_sensitive,is_regex,enabled,notes';
+  const rows = entries.map((e) =>
+    [
+      e.source,
+      e.target,
+      e.source_lang || '',
+      e.target_lang || '',
+      e.case_sensitive ? 'true' : 'false',
+      e.is_regex ? 'true' : 'false',
+      e.enabled ? 'true' : 'false',
+      e.notes || '',
+    ]
+      .map((cell) => escapeCsvCell(cell))
+      .join(',')
+  );
+  return [header, ...rows].join('\n');
+}
+
+/**
+ * Formats glossary entries as pretty-printed versioned JSON.
+ */
+export function formatGlossaryAsJson(entries: readonly GlossaryEntry[]): string {
+  return JSON.stringify(
+    {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      entries: entries.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        source_lang: e.source_lang || '',
+        target_lang: e.target_lang || '',
+        case_sensitive: Boolean(e.case_sensitive),
+        is_regex: Boolean(e.is_regex),
+        enabled: e.enabled !== false,
+        notes: e.notes || '',
+      })),
+    },
+    null,
+    2
+  );
+}
+
+/**
+ * Parses an RFC 4180 CSV string (supporting quoted fields, escaped quotes, and embedded commas/newlines).
+ */
+function parseCsvRows(raw: string): string[][] {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentCell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (raw[i + 1] === '"') {
+          currentCell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        currentCell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      currentRow.push(currentCell);
+      currentCell = '';
+    } else if (ch === '\r') {
+      if (raw[i + 1] === '\n') i += 1;
+      currentRow.push(currentCell);
+      rows.push(currentRow);
+      currentRow = [];
+      currentCell = '';
+    } else if (ch === '\n') {
+      currentRow.push(currentCell);
+      rows.push(currentRow);
+      currentRow = [];
+      currentCell = '';
+    } else {
+      currentCell += ch;
+    }
+  }
+
+  if (currentCell.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentCell);
+    rows.push(currentRow);
+  }
+  return rows;
+}
+
+function parseBoolCell(raw: string | undefined, defaultValue: boolean): boolean {
+  if (!raw || !raw.trim()) return defaultValue;
+  const v = raw.trim().toLowerCase();
+  if (v === 'true' || v === '1' || v === 'yes') return true;
+  if (v === 'false' || v === '0' || v === 'no') return false;
+  return defaultValue;
+}
+
+/**
+ * Parses RFC 4180 CSV glossary text into GlossaryEntry items.
+ */
+export function parseGlossaryCsv(raw: string): GlossaryEntry[] {
+  const rows = parseCsvRows(raw).filter(
+    (cells) => cells.some((c) => c.trim().length > 0) && !cells[0]?.trim().startsWith('#')
+  );
+  if (rows.length === 0) return [];
+
+  const first = rows[0].map((c) => c.trim().toLowerCase());
+  const hasHeader = first[0] === 'source' && first[1] === 'target';
+  const startRow = hasHeader ? 1 : 0;
+  const hasExtendedCols = hasHeader && first.includes('case_sensitive');
+
+  const entries: GlossaryEntry[] = [];
+  for (let i = startRow; i < rows.length; i++) {
+    const cells = rows[i].map((c) => c.trim());
+    const source = cells[0] || '';
+    const target = cells[1] || '';
+    if (!source || !target) continue;
+
+    if (hasExtendedCols) {
+      entries.push({
+        id: `gloss-csv-${Date.now()}-${i}`,
+        source,
+        target,
+        source_lang: cells[2] || '',
+        target_lang: cells[3] || '',
+        case_sensitive: parseBoolCell(cells[4], false),
+        is_regex: parseBoolCell(cells[5], false),
+        enabled: parseBoolCell(cells[6], true),
+        notes: cells[7] || '',
+      });
+    } else {
+      entries.push({
+        id: `gloss-csv-${Date.now()}-${i}`,
+        source,
+        target,
+        source_lang: cells[2] || '',
+        target_lang: cells[3] || '',
+        case_sensitive: false,
+        is_regex: false,
+        enabled: true,
+        notes: cells[4] || '',
+      });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Auto-detects JSON, RFC 4180 CSV, TSV, or "source => target" text and parses into GlossaryEntry[].
+ */
+export function parseGlossaryAutoImport(raw: string): GlossaryAutoImportResult {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { format: 'text', entries: [] };
+  }
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { entries?: unknown }).entries)
+        ? (parsed as { entries: unknown[] }).entries
+        : null;
+      if (!list) {
+        return { format: 'json', entries: [], error: 'invalid_json_shape' };
+      }
+      return { format: 'json', entries: sanitizeGlossaryEntries(list) };
+    } catch {
+      return { format: 'json', entries: [], error: 'invalid_json' };
+    }
+  }
+
+  const firstNonEmpty =
+    trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0 && !l.startsWith('#')) || '';
+
+  if (firstNonEmpty.includes('\t')) {
+    return { format: 'tsv', entries: parseGlossaryTextImport(trimmed) };
+  }
+  if (firstNonEmpty.includes('=>')) {
+    return { format: 'text', entries: parseGlossaryTextImport(trimmed) };
+  }
+  if (firstNonEmpty.includes(',')) {
+    return { format: 'csv', entries: parseGlossaryCsv(trimmed) };
+  }
+  return { format: 'text', entries: parseGlossaryTextImport(trimmed) };
+}
+
+function makeGlossaryDedupKey(entry: Pick<GlossaryEntry, 'source' | 'source_lang' | 'target_lang'>): string {
+  return [
+    entry.source.trim().toLowerCase(),
+    normalizeLangTag(entry.source_lang),
+    normalizeLangTag(entry.target_lang),
+  ].join('\u0001');
+}
+
+/**
+ * Compares incoming entries against existing glossary entries to preview new, updated, and identical counts.
+ */
+export function previewGlossaryImport(
+  existing: readonly GlossaryEntry[],
+  incoming: readonly GlossaryEntry[]
+): GlossaryImportPreview {
+  const existingMap = new Map<string, GlossaryEntry>();
+  for (const item of existing) {
+    existingMap.set(makeGlossaryDedupKey(item), item);
+  }
+
+  const seenIncoming = new Map<string, GlossaryEntry>();
+  for (const item of incoming) {
+    if (!item.source.trim() || !item.target.trim()) continue;
+    seenIncoming.set(makeGlossaryDedupKey(item), item);
+  }
+
+  let newCount = 0;
+  let updatedCount = 0;
+  let identicalCount = 0;
+  const dedupedIncoming: GlossaryEntry[] = [];
+
+  for (const [key, item] of seenIncoming.entries()) {
+    dedupedIncoming.push(item);
+    const match = existingMap.get(key);
+    if (!match) {
+      newCount += 1;
+    } else if (
+      match.target.trim() === item.target.trim() &&
+      Boolean(match.case_sensitive) === Boolean(item.case_sensitive) &&
+      Boolean(match.is_regex) === Boolean(item.is_regex) &&
+      (match.notes || '').trim() === (item.notes || '').trim()
+    ) {
+      identicalCount += 1;
+    } else {
+      updatedCount += 1;
+    }
+  }
+
+  return {
+    totalIncoming: dedupedIncoming.length,
+    newCount,
+    updatedCount,
+    identicalCount,
+    entries: dedupedIncoming,
+  };
+}
+
+/**
+ * Merges incoming glossary entries into existing ones using either 'overwrite' or 'skip' for duplicates.
+ */
+export function mergeGlossaryImport(
+  existing: readonly GlossaryEntry[],
+  incoming: readonly GlossaryEntry[],
+  mode: GlossaryMergeMode = 'overwrite'
+): GlossaryEntry[] {
+  const result = [...existing];
+  const indexByKey = new Map<string, number>();
+  result.forEach((item, idx) => {
+    indexByKey.set(makeGlossaryDedupKey(item), idx);
+  });
+
+  const additions: GlossaryEntry[] = [];
+  for (const item of incoming) {
+    const source = item.source.trim();
+    const target = item.target.trim();
+    if (!source || !target) continue;
+
+    const key = makeGlossaryDedupKey(item);
+    const existingIdx = indexByKey.get(key);
+
+    if (existingIdx !== undefined) {
+      if (mode === 'overwrite') {
+        const prev = result[existingIdx];
+        result[existingIdx] = {
+          ...prev,
+          source,
+          target,
+          source_lang: item.source_lang ?? prev.source_lang,
+          target_lang: item.target_lang ?? prev.target_lang,
+          case_sensitive: item.case_sensitive ?? prev.case_sensitive,
+          is_regex: item.is_regex ?? prev.is_regex,
+          enabled: item.enabled !== false,
+          notes: item.notes?.trim() ? item.notes.trim() : prev.notes,
+        };
+      }
+      continue;
+    }
+
+    const fresh: GlossaryEntry = {
+      ...item,
+      id: item.id || `gloss-imp-${Date.now()}-${additions.length}`,
+      source,
+      target,
+    };
+    indexByKey.set(key, -1);
+    additions.push(fresh);
+  }
+
+  return [...additions, ...result];
+}
+
+

@@ -9,11 +9,17 @@
       (function() {
         const start = performance.now();
         window.__visiglot_perf_log = [];
+        let debugPerfConsole = false;
+        try {
+          debugPerfConsole = localStorage.getItem('visiglot_debug_perf') === '1';
+        } catch {}
         function logStage(stage, detail) {
           const ms = Math.round(performance.now() - start);
           const msg = `[UI-Perf +${ms}ms] [${stage}] ${detail || ''}`;
           window.__visiglot_perf_log.push(msg);
-          console.log(msg);
+          if (debugPerfConsole) {
+            console.log(msg);
+          }
           try {
             if (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) {
               window.__TAURI_INTERNALS__.invoke('log_client_message', {

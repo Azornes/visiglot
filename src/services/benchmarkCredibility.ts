@@ -8,6 +8,7 @@ import {
   parseSubtitleChunkResponse,
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
+import { bt } from './benchmarkI18n.ts';
 
 // ---------------------------------------------------------------------------
 // Standalone lightweight pure metrics (zero circular dependency on benchmarkEngine)
@@ -150,10 +151,9 @@ export interface CredibilitySceneSpec {
 export const REAL_WORLD_BENCHMARK_SCENES: CredibilitySceneSpec[] = [
   {
     id: 'rw_rpg_quest_hud',
-    title: 'RW-1. Real-World PNG: RPG Quest HUD (Ikona Herbu + Minimap + Cień)',
-    categoryLabel: 'Real-World PNG • RPG HUD',
-    description:
-      'Prawdziwy plik PNG z wielowarstwowym tłem 3D, radarem minimapy (bez tekstu), półprzezroczystym panelem zadania i ikoną miecza tuż obok nagłówka.',
+    get title() { return bt('benchmarks.labsMeta.rw_rpg_quest_hud_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.rw_rpg_quest_hud_cat'); },
+    get description() { return bt('benchmarks.labsMeta.rw_rpg_quest_hud_desc'); },
     width: 760,
     height: 420,
     backgroundKind: '3d_game_banner',
@@ -222,10 +222,9 @@ export const REAL_WORLD_BENCHMARK_SCENES: CredibilitySceneSpec[] = [
   },
   {
     id: 'rw_manga_screentone_spread',
-    title: 'RW-2. Real-World PNG: Manga Screentone & Linie Prędkości (JA)',
-    categoryLabel: 'Real-World PNG • Manga JA',
-    description:
-      'Prawdziwy plik PNG strony mangi z gęstymi liniami akcji, rastrem halftone i dwoma dymkami dialogowymi + ramką tytułu rozdziału.',
+    get title() { return bt('benchmarks.labsMeta.rw_manga_screentone_spread_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.rw_manga_screentone_spread_cat'); },
+    get description() { return bt('benchmarks.labsMeta.rw_manga_screentone_spread_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'manga_screentone',
@@ -290,10 +289,9 @@ export const REAL_WORLD_BENCHMARK_SCENES: CredibilitySceneSpec[] = [
   },
   {
     id: 'rw_arpg_inventory_glass',
-    title: 'RW-3. Real-World PNG: Karta Ekwipunku ARPG (Półprzezroczysty HUD + Przeplot)',
-    categoryLabel: 'Real-World PNG • Loot ARPG',
-    description:
-      'Prawdziwy plik PNG z kartą przedmiotu na przeplotowanym tle, ikoną runicznego ostrza obok tytułu oraz dwuliniowymi statystykami i opisem fabularnym.',
+    get title() { return bt('benchmarks.labsMeta.rw_arpg_inventory_glass_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.rw_arpg_inventory_glass_cat'); },
+    get description() { return bt('benchmarks.labsMeta.rw_arpg_inventory_glass_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'rpg_tooltip',
@@ -367,10 +365,9 @@ export const REAL_WORLD_BENCHMARK_SCENES: CredibilitySceneSpec[] = [
 export const EMPTY_FRAME_BENCHMARK_SCENES: CredibilitySceneSpec[] = [
   {
     id: 'empty_hud_chrome_notext',
-    title: 'FP-1. Pusta Klatka: Ramki HUD i Ikony Bez Tekstu (Anty-Halucynacje)',
-    categoryLabel: 'Pusta Klatka FP • HUD Chrome',
-    description:
-      'Ekran gry z paskami HP/Mana, radarem minimapy, ikonami miecza/tarczy/mikstury i obramowaniami — dokładnie 0 liter. Sprawdza, czy OCR nie halucynuje fałszywego tekstu ze kształtów UI.',
+    get title() { return bt('benchmarks.labsMeta.empty_hud_chrome_notext_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.empty_hud_chrome_notext_cat'); },
+    get description() { return bt('benchmarks.labsMeta.empty_hud_chrome_notext_desc'); },
     width: 760,
     height: 420,
     backgroundKind: '3d_game_banner',
@@ -383,10 +380,9 @@ export const EMPTY_FRAME_BENCHMARK_SCENES: CredibilitySceneSpec[] = [
   },
   {
     id: 'empty_manga_halftone_notext',
-    title: 'FP-2. Pusta Klatka: Raster Halftone i Puste Dymki (Anty-Halucynacje)',
-    categoryLabel: 'Pusta Klatka FP • Halftone Manga',
-    description:
-      'Strona komiksu z gęstym rastrem kropek screentone, dynamicznymi liniami prędkości i pustymi obrysami dymków — 0 znaków tekstu. Bada podatność na fałszywe detekcje.',
+    get title() { return bt('benchmarks.labsMeta.empty_manga_halftone_notext_title'); },
+    get categoryLabel() { return bt('benchmarks.labsMeta.empty_manga_halftone_notext_cat'); },
+    get description() { return bt('benchmarks.labsMeta.empty_manga_halftone_notext_desc'); },
     width: 760,
     height: 420,
     backgroundKind: 'manga_screentone',
@@ -728,13 +724,12 @@ export interface ContextualDialoguePack {
 export const CONTEXTUAL_DIALOGUE_PACKS: ContextualDialoguePack[] = [
   {
     id: 'ctx_fem_commander_gender',
-    title: 'Dialog RPG (5 linii): Ciągłość Płci Żeńskiej Dowódczyni Lyry (EN → PL)',
-    description:
-      'Pierwsza linia przedstawia kobietę (Commander Lyra), a kolejne 4 używają „I / my” w 1. osobie. Bez pamięci kontekstu tłumacze gubią rodzaj żeński i wracają do form męskich (np. „byłem” zamiast „byłam”).',
+    get title() { return bt('benchmarks.labsMeta.ctx_fem_commander_gender_title'); },
+    get description() { return bt('benchmarks.labsMeta.ctx_fem_commander_gender_desc'); },
     sourceLang: 'en',
     targetLang: 'pl',
     lineCharLimit: 72,
-    focusRule: 'Spójność rodzaju żeńskiego (Lyra -> byłam / gotowa / powiedziałam)',
+    get focusRule() { return bt('benchmarks.labsMeta.ctx_fem_commander_gender_focus'); },
     turns: [
       {
         index: 1,
@@ -780,13 +775,12 @@ export const CONTEXTUAL_DIALOGUE_PACKS: ContextualDialoguePack[] = [
   },
   {
     id: 'ctx_polite_keigo_register',
-    title: 'Dwór & Keigo (4 linie): Spójność Rejestru Grzecznościowego (JA → PL)',
-    description:
-      'Giermek zwraca się z szacunkiem do Pana/Dowódcy przez 4 kolejne kwestie. Wykrywa skoki rejestru (raz „Pan / Wasza Wysokość”, raz potoczne „ty”).',
+    get title() { return bt('benchmarks.labsMeta.ctx_polite_keigo_register_title'); },
+    get description() { return bt('benchmarks.labsMeta.ctx_polite_keigo_register_desc'); },
     sourceLang: 'ja',
     targetLang: 'pl',
     lineCharLimit: 68,
-    focusRule: 'Spójny rejestr formalny / grzecznościowy (bez skoków Pan ↔ ty)',
+    get focusRule() { return bt('benchmarks.labsMeta.ctx_polite_keigo_register_focus'); },
     turns: [
       {
         index: 1,
@@ -824,13 +818,12 @@ export const CONTEXTUAL_DIALOGUE_PACKS: ContextualDialoguePack[] = [
   },
   {
     id: 'ctx_arpg_terminology_chain',
-    title: 'Lore ARPG (4 linie): Spójność Terminologii Własnej Między Linijkami (EN → PL)',
-    description:
-      'Termin „Blighted Core” i „Riftgate” pojawiają się wielokrotnie w 4 linijkach dialogu. Test sprawdza, czy tłumacz zachowuje tę samą nazwę zamiast tłumaczyć ją raz jako „Zaraza”, raz „Zepsucie”.',
+    get title() { return bt('benchmarks.labsMeta.ctx_arpg_terminology_chain_title'); },
+    get description() { return bt('benchmarks.labsMeta.ctx_arpg_terminology_chain_desc'); },
     sourceLang: 'en',
     targetLang: 'pl',
     lineCharLimit: 72,
-    focusRule: 'Jednolity glosariusz Blighted Core + Riftgate przez cały dialog',
+    get focusRule() { return bt('benchmarks.labsMeta.ctx_arpg_terminology_chain_focus'); },
     turns: [
       {
         index: 1,
@@ -947,8 +940,8 @@ export function evaluateContextualDialoguePack(params: {
         genderOk = false;
         issues.push(
           wrongHit
-            ? 'Błąd płci gramatycznej (forma męska zamiast żeńskiej)'
-            : 'Brak oczekiwanego znacznika rodzaju żeńskiego'
+            ? bt('benchmarks.labsMeta.ctxIssueGenderWrong')
+            : bt('benchmarks.labsMeta.ctxIssueGenderMissing')
         );
       } else {
         genderPass++;
@@ -968,7 +961,7 @@ export function evaluateContextualDialoguePack(params: {
       const needsExp = (turn.expectedRegisterTerms?.length ?? 0) > 0;
       if (!hyp || badReg || (needsExp && expReg.hits === 0)) {
         registerOk = false;
-        issues.push('Niespójny rejestr grzecznościowy (zmiana formy Pan ↔ ty)');
+        issues.push(bt('benchmarks.labsMeta.ctxIssueRegister'));
       } else {
         registerPass++;
       }
@@ -981,7 +974,7 @@ export function evaluateContextualDialoguePack(params: {
       termPass += trRes.hits;
       if (trRes.hits < trRes.total) {
         termsOk = false;
-        issues.push(`Brak spójnej terminologii (${trRes.hits}/${trRes.total})`);
+        issues.push(bt('benchmarks.labsMeta.ctxIssueTerminology', { hits: trRes.hits, total: trRes.total }));
       }
     }
 
@@ -1327,7 +1320,7 @@ export const DICTIONARY_BENCHMARK_SAMPLES: ExtendedCorpusSample[] = [
     referenceTranslations: ['zasadzka', 'czatowanie', 'zrobić zasadzkę'],
     requiredTerms: ['zasadzk'],
     maxHudLengthRatio: 2.4,
-    notes: 'Pojedynczy termin RPG / akcji: słownik musi zwrócić hasło „zasadzka” zamiast abstrakcji.',
+    get notes() { return bt('benchmarks.labsMeta.note_dict_ambush'); },
   },
   {
     id: 'dict_shield',
@@ -1340,7 +1333,7 @@ export const DICTIONARY_BENCHMARK_SAMPLES: ExtendedCorpusSample[] = [
     referenceTranslations: ['tarcza', 'osłona', 'chronić'],
     requiredTerms: ['tarcz'],
     maxHudLengthRatio: 2.2,
-    notes: 'Rzeczownik ekwipunku RPG: tarcza / osłona.',
+    get notes() { return bt('benchmarks.labsMeta.note_dict_shield'); },
   },
   {
     id: 'dict_potion',
@@ -1353,7 +1346,7 @@ export const DICTIONARY_BENCHMARK_SAMPLES: ExtendedCorpusSample[] = [
     referenceTranslations: ['eliksir', 'mikstura', 'napój leczniczy'],
     requiredTerms: ['eliksir'],
     maxHudLengthRatio: 2.2,
-    notes: 'Przedmiot alchemiczny w grach fantasy.',
+    get notes() { return bt('benchmarks.labsMeta.note_dict_potion'); },
   },
   {
     id: 'dict_resilient',
@@ -1366,7 +1359,7 @@ export const DICTIONARY_BENCHMARK_SAMPLES: ExtendedCorpusSample[] = [
     referenceTranslations: ['odporny', 'wytrzymały', 'elastyczny'],
     requiredTerms: ['odporn'],
     maxHudLengthRatio: 2.2,
-    notes: 'Przymiotnik cechy postaci / pancerza.',
+    get notes() { return bt('benchmarks.labsMeta.note_dict_resilient'); },
   },
   {
     id: 'dict_artifact',
@@ -1379,7 +1372,7 @@ export const DICTIONARY_BENCHMARK_SAMPLES: ExtendedCorpusSample[] = [
     referenceTranslations: ['artefakt', 'relikt'],
     requiredTerms: ['artefakt'],
     maxHudLengthRatio: 2.0,
-    notes: 'Klasyczny termin RPG / sci-fi.',
+    get notes() { return bt('benchmarks.labsMeta.note_dict_artifact'); },
   },
 ];
 
@@ -1402,7 +1395,7 @@ export const CROSS_LANG_TRANSLATION_SAMPLES: ExtendedCorpusSample[] = [
     ],
     requiredTerms: ['nascent soul', 'senior'],
     maxHudLengthRatio: 2.3,
-    notes: 'Kultywacja Xianxia ZH->EN: poprawne „Nascent Soul” (元婴) oraz zwrot „Senior Brother”.',
+    get notes() { return bt('benchmarks.labsMeta.note_cross_zh_en_xianxia'); },
   },
   {
     id: 'cross_ja_en_keigo',
@@ -1418,7 +1411,7 @@ export const CROSS_LANG_TRANSLATION_SAMPLES: ExtendedCorpusSample[] = [
     ],
     requiredTerms: ['reckless'],
     maxHudLengthRatio: 2.2,
-    notes: 'Manga JA->EN: zachowanie tonu ostrzeżenia i grzecznościowego Senpai.',
+    get notes() { return bt('benchmarks.labsMeta.note_cross_ja_en_keigo'); },
   },
   {
     id: 'cross_ko_en_system',
@@ -1434,7 +1427,7 @@ export const CROSS_LANG_TRANSLATION_SAMPLES: ExtendedCorpusSample[] = [
     ],
     requiredTerms: ['system', 'dungeon', 'gate'],
     maxHudLengthRatio: 2.0,
-    notes: 'Manhwa System KO->EN: zachowanie nawiasu systemowego [System ...] oraz rangi S.',
+    get notes() { return bt('benchmarks.labsMeta.note_cross_ko_en_system'); },
   },
   {
     id: 'cross_en_de_hud',
@@ -1450,7 +1443,7 @@ export const CROSS_LANG_TRANSLATION_SAMPLES: ExtendedCorpusSample[] = [
     ],
     requiredTerms: ['[SHIFT]', '[E]', 'tresor'],
     maxHudLengthRatio: 1.5,
-    notes: 'Kierunek EN->DE HUD: nienaruszone tokeny klawiszy [SHIFT] + [E] i zwięzłość.',
+    get notes() { return bt('benchmarks.labsMeta.note_cross_en_de_hud'); },
   },
 ];
 
@@ -1480,8 +1473,8 @@ export function classifyExecutionProvenance(
   if (!tested) {
     return {
       kind: 'unknown',
-      label: 'Brak pomiaru (oczekuje na test)',
-      badgeText: 'Oczekuje',
+      label: bt('benchmarks.labsMeta.provUntestedLabel'),
+      badgeText: bt('benchmarks.labsMeta.provUntestedBadge'),
       isSimulated: false,
       isLocalPc: false,
     };
@@ -1490,8 +1483,8 @@ export function classifyExecutionProvenance(
   if (norm === 'browser_polyfill_sim' || norm.includes('polyfill') || norm.includes('sim')) {
     return {
       kind: 'browser_polyfill_sim',
-      label: 'Symulacja przeglądarkowa (Mock Polyfill)',
-      badgeText: 'Symulacja Web',
+      label: bt('benchmarks.labsMeta.provSimLabel'),
+      badgeText: bt('benchmarks.labsMeta.provSimBadge'),
       isSimulated: true,
       isLocalPc: false,
     };
@@ -1499,8 +1492,8 @@ export function classifyExecutionProvenance(
   if (norm === 'user_pc_live') {
     return {
       kind: 'user_pc_live',
-      label: 'Twój PC (Natywny Tauri Live)',
-      badgeText: 'Twój PC Live',
+      label: bt('benchmarks.labsMeta.provUserPcLabel'),
+      badgeText: bt('benchmarks.labsMeta.provUserPcBadge'),
       isSimulated: false,
       isLocalPc: true,
     };
@@ -1508,8 +1501,8 @@ export function classifyExecutionProvenance(
   if (norm === 'linux_chromium_canvas_live') {
     return {
       kind: 'linux_chromium_canvas_live',
-      label: 'Baseline Referencyjny (Chromium Canvas Live)',
-      badgeText: 'Baseline Canvas',
+      label: bt('benchmarks.labsMeta.provBaselineCanvasLabel'),
+      badgeText: bt('benchmarks.labsMeta.provBaselineCanvasBadge'),
       isSimulated: false,
       isLocalPc: false,
     };
@@ -1517,16 +1510,18 @@ export function classifyExecutionProvenance(
   if (norm === 'linux_node_live') {
     return {
       kind: 'linux_node_live',
-      label: 'Baseline Referencyjny (Node Live)',
-      badgeText: 'Baseline Live',
+      label: bt('benchmarks.labsMeta.provBaselineNodeLabel'),
+      badgeText: bt('benchmarks.labsMeta.provBaselineNodeBadge'),
       isSimulated: false,
       isLocalPc: false,
     };
   }
   return {
     kind: 'unknown',
-    label: env ? `Środowisko: ${env}` : 'Nieznane pochodzenie pomiaru',
-    badgeText: env || 'Nieznane',
+    label: env
+      ? bt('benchmarks.labsMeta.provCustomEnvLabel', { env })
+      : bt('benchmarks.labsMeta.provUnknownLabel'),
+    badgeText: env || bt('benchmarks.labsMeta.provUnknownBadge'),
     isSimulated: false,
     isLocalPc: false,
   };
@@ -1694,7 +1689,7 @@ export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
   {
     id: 'ctr_negation_flip',
     category: 'negation_flip',
-    label: 'Negacja rozkazu (Do NOT open ↔ Open)',
+    get label() { return bt('benchmarks.labsMeta.ctr_negation_flip'); },
     sourceLang: 'en',
     targetLang: 'pl',
     variantA: {
@@ -1713,7 +1708,7 @@ export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
   {
     id: 'ctr_quantifier_only_all',
     category: 'quantifier',
-    label: 'Kwantyfikator (Only ↔ All)',
+    get label() { return bt('benchmarks.labsMeta.ctr_quantifier_only_all'); },
     sourceLang: 'en',
     targetLang: 'pl',
     variantA: {
@@ -1732,7 +1727,7 @@ export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
   {
     id: 'ctr_gender_pronoun',
     category: 'gender_consistency',
-    label: 'Rodzaj gramatyczny (She stood alone ↔ He stood alone)',
+    get label() { return bt('benchmarks.labsMeta.ctr_gender_pronoun'); },
     sourceLang: 'en',
     targetLang: 'pl',
     variantA: {
@@ -1751,7 +1746,7 @@ export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
   {
     id: 'ctr_conditional_unless_until',
     category: 'conditional',
-    label: 'Warunek logiczny (unless ↔ until)',
+    get label() { return bt('benchmarks.labsMeta.ctr_conditional_unless_until'); },
     sourceLang: 'en',
     targetLang: 'pl',
     variantA: {
@@ -1770,7 +1765,7 @@ export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
   {
     id: 'ctr_keybind_number',
     category: 'keybind_integrity',
-    label: 'Klawisze i liczby ([E] / 50 ↔ [R] / 150)',
+    get label() { return bt('benchmarks.labsMeta.ctr_keybind_number'); },
     sourceLang: 'en',
     targetLang: 'pl',
     variantA: {
@@ -1789,7 +1784,7 @@ export const CONTRASTIVE_TRANSLATION_PAIRS: ContrastiveTranslationPair[] = [
   {
     id: 'ctr_temporal_before_after',
     category: 'temporal_order',
-    label: 'Kolejność czasowa (before ↔ after)',
+    get label() { return bt('benchmarks.labsMeta.ctr_temporal_before_after'); },
     sourceLang: 'en',
     targetLang: 'pl',
     variantA: {
@@ -1815,21 +1810,21 @@ function validateContrastiveVariant(
   variant: ContrastivePairVariant
 ): { valid: boolean; reason?: string } {
   const clean = (hyp || '').trim();
-  if (!clean) return { valid: false, reason: 'Puste tłumaczenie' };
+  if (!clean) return { valid: false, reason: bt('benchmarks.labsMeta.ctrIssueEmpty') };
 
   const pol = detectPolarityMismatch(sourceText, clean, sourceLang);
   if (pol.mismatch) {
-    return { valid: false, reason: pol.detail || 'Odwrócenie polaryzacji/negacji' };
+    return { valid: false, reason: pol.detail || bt('benchmarks.labsMeta.ctrIssuePolarity') };
   }
 
   for (const req of variant.requiredMarkers) {
     if (!matchesTermBoundary(clean, req)) {
-      return { valid: false, reason: `Brak wymaganego znacznika: ${req}` };
+      return { valid: false, reason: bt('benchmarks.labsMeta.ctrIssueMissingMarker', { marker: req }) };
     }
   }
   for (const bad of variant.forbiddenMarkers) {
     if (matchesTermBoundary(clean, bad, true)) {
-      return { valid: false, reason: `Wykryto zakazany znacznik pary przeciwnej: ${bad}` };
+      return { valid: false, reason: bt('benchmarks.labsMeta.ctrIssueForbiddenMarker', { marker: bad }) };
     }
   }
   return { valid: true };
@@ -1869,10 +1864,10 @@ export function evaluateContrastivePairs(params: {
     if (passed) passedCount++;
 
     const issues: string[] = [];
-    if (!resA.valid && resA.reason) issues.push(`Wariant A: ${resA.reason}`);
-    if (!resB.valid && resB.reason) issues.push(`Wariant B: ${resB.reason}`);
+    if (!resA.valid && resA.reason) issues.push(bt('benchmarks.labsMeta.ctrVariantA', { reason: resA.reason }));
+    if (!resB.valid && resB.reason) issues.push(bt('benchmarks.labsMeta.ctrVariantB', { reason: resB.reason }));
     if (outA && outB && !distinctTranslations) {
-      issues.push('Model zwrócił identyczne tłumaczenie dla obu przeciwnych wariantów');
+      issues.push(bt('benchmarks.labsMeta.ctrIssueIdentical'));
     }
 
     pairEvals.push({
@@ -2008,8 +2003,11 @@ export function evaluatePairwiseSwapConsistency(params: {
     p1.winner === mappedPass2Winner ? p1.winner : 'tie';
 
   const confidenceNote = !positionBiasDetected
-    ? 'Spójna ocena po zamianie A↔B (brak biasu pozycji)'
-    : `Wykryto bias pozycji przy zamianie A↔B (Pass1: ${p1.winner.toUpperCase()}, Pass2 po zamianie: ${mappedPass2Winner.toUpperCase()}) → unieważniono jako Remis`;
+    ? bt('benchmarks.labsMeta.pairwiseConsistent')
+    : bt('benchmarks.labsMeta.pairwiseBiasDetected', {
+        p1: p1.winner.toUpperCase(),
+        p2: mappedPass2Winner.toUpperCase(),
+      });
 
   return {
     sampleId: params.sampleId,

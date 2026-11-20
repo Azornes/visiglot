@@ -249,7 +249,7 @@ test('Multi-line contextual dialogue packs check gender continuity, polite regis
     durationMs: 310,
   });
   assert.ok(keigoBad.registerConsistencyPct < 100);
-  assert.ok(keigoBad.turns.some((t) => t.issues.some((i) => i.includes('rejestr'))));
+  assert.ok(keigoBad.turns.some((t) => t.issues.some((i) => /rejestr|register/i.test(i))));
 
   const termPack = CONTEXTUAL_DIALOGUE_PACKS.find((p) => p.id === 'ctx_arpg_terminology_chain')!;
   const termConsistentRaw = termPack.turns.map((t) => `${t.index}. ${t.referenceTranslation}`).join('\n');
