@@ -5,6 +5,9 @@ import {
   filterActiveGlossaryEntries,
   buildGlossaryPromptInstruction,
   applyGlossaryPostProcess,
+  applyGlossaryPreProcess,
+  restoreGlossaryPlaceholders,
+  findGlossaryViolations,
   parseGlossaryTextImport,
   formatGlossaryAsTsv,
   formatGlossaryAsCsv,
@@ -250,4 +253,38 @@ test('previewGlossaryImport and mergeGlossaryImport classify new, updated, and i
   const mergedSkip = mergeGlossaryImport(SAMPLE_ENTRIES, incoming, 'skip');
   assert.equal(mergedSkip.length, SAMPLE_ENTRIES.length + 1);
   assert.equal(mergedSkip.find((e) => e.source === 'Qi')?.target, 'Energia Qi');
+});
+
+test('applyGlossaryPreProcess and restoreGlossaryPlaceholders shield terms through machine translators with whitespace tolerance', () => {
+  const pre = applyGlossaryPreProcess('Absorb Spirit Qi and gain HP 120.', SAMPLE_ENTRIES, {
+    sourceLang: 'en',
+    targetLang: 'pl',
+  });
+  assert.equal(pre.appliedCount, 2);
+  assert.equal(pre.shieldedText, 'Absorb [[VG0]] and gain [[VG1]].');
+
+  // Simulate machine translator adding spaces inside brackets
+  const simulatedMtOutput = 'Wchłoń [[ VG 0 ]] i zdobądź [[VG1]].';
+  const restored = restoreGlossaryPlaceholders(simulatedMtOutput, pre.tokenMap);
+  assert.equal(restored, 'Wchłoń Duchowe Qi i zdobądź PŻ 120.');
+});
+
+test('findGlossaryViolations flags missing target glossary terms when source terms appear', () => {
+  const violations = findGlossaryViolations(
+    'The disciple channels Spirit Qi.',
+    'Uczeń kieruje energią duchową.',
+    SAMPLE_ENTRIES,
+    { sourceLang: 'en', targetLang: 'pl' }
+  );
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].source, 'Spirit Qi');
+  assert.equal(violations[0].expectedTarget, 'Duchowe Qi');
+
+  const clean = findGlossaryViolations(
+    'The disciple channels Spirit Qi.',
+    'Uczeń kieruje Duchowe Qi.',
+    SAMPLE_ENTRIES,
+    { sourceLang: 'en', targetLang: 'pl' }
+  );
+  assert.equal(clean.length, 0);
 });

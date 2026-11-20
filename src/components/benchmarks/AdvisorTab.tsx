@@ -53,6 +53,14 @@ import {
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
 } from './benchmarkPresentation';
+import { BookmarkPlus } from 'lucide-react';
+import {
+  createProfileFromBenchmarkCombo,
+  loadGameProfiles,
+  saveActiveGameProfileId,
+  saveGameProfiles,
+  upsertGameProfile,
+} from '../../utils/gameProfiles';
 import { AdvisorHybridAndDictionaryCards } from './AdvisorHybridAndDictionaryCards';
 import { AdvisorPendingEnginesSection } from './AdvisorPendingEnginesSection';
 
@@ -79,6 +87,7 @@ export interface AdvisorTabProps {
   includeSimulated?: boolean;
   onToggleIncludeSimulated?: (val: boolean) => void;
   onApplyCombo: (ocrId: string, translatorId: string) => void;
+  onSaveComboAsProfile?: (ocrId: string, translatorId: string, useCaseTitle: string) => void;
   onApplySingleOcr: (ocrId: string) => void;
   onApplySingleTranslator: (translatorId: string) => void;
   onTestSingleOcr: (
@@ -206,6 +215,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   includeSimulated = false,
   onToggleIncludeSimulated,
   onApplyCombo,
+  onSaveComboAsProfile,
   onApplySingleOcr,
   onApplySingleTranslator,
   onTestSingleOcr,
@@ -240,6 +250,32 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   const [showAllOcr, setShowAllOcr] = useState(false);
   const [showAllTranslators, setShowAllTranslators] = useState(false);
   const [freeOfflineOnly, setFreeOfflineOnly] = useState(false);
+  const [savedProfileFlash, setSavedProfileFlash] = useState<string | null>(null);
+
+  const handleSaveComboProfile = (ocrId: string, translatorId: string, useCaseTitle: string) => {
+    if (onSaveComboAsProfile) {
+      onSaveComboAsProfile(ocrId, translatorId, useCaseTitle);
+    } else {
+      const existing = loadGameProfiles();
+      const created = createProfileFromBenchmarkCombo({
+        name: useCaseTitle,
+        ocrEngine: ocrId,
+        translationProvider: translatorId,
+        sourceLang: settings.translation.source_language,
+        targetLang: settings.translation.target_language,
+        gameMode: true,
+        gameHudMode: settings.translation.game_hud_mode === 'floating' ? 'floating' : 'inplace',
+      });
+      const updated = upsertGameProfile(existing, created);
+      const saved = updated.find(
+        (p) => p.name.trim().toLowerCase() === created.name.trim().toLowerCase()
+      );
+      saveGameProfiles(updated);
+      saveActiveGameProfileId(saved?.id ?? created.id);
+    }
+    setSavedProfileFlash(useCaseTitle);
+    window.setTimeout(() => setSavedProfileFlash(null), 2600);
+  };
 
   const selectedUseCase = useMemo(
     () =>
@@ -573,6 +609,44 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                     </span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  data-testid="save-combo-as-profile-btn"
+                  onClick={() =>
+                    handleSaveComboProfile(
+                      heroOcrItem.engine.id,
+                      heroTranslatorItem.engine.id,
+                      t(selectedUseCase.titleKey, {
+                        defaultValue: selectedUseCase.defaultTitle,
+                      })
+                    )
+                  }
+                  className="px-3 py-2 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] font-bold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  title={t('benchmarks.saveAsProfileTooltip', {
+                    defaultValue: 'Save this recommended OCR + Translator pair as a Game Profile',
+                  })}
+                >
+                  {savedProfileFlash ? (
+                    <>
+                      <Check size={13} className="text-emerald-400" />
+                      <span className="text-emerald-400">
+                        {t('benchmarks.savedAsProfileBtn', {
+                          defaultValue: 'Saved Profile',
+                        })}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <BookmarkPlus size={13} className="text-[var(--accent)]" />
+                      <span>
+                        {t('benchmarks.saveAsProfileBtn', {
+                          defaultValue: 'Save as Profile',
+                        })}
+                      </span>
+                    </>
+                  )}
+                </button>
 
                 <button
                   type="button"

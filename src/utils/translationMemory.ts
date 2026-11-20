@@ -1,4 +1,9 @@
 import type { GlossaryEntry } from '../types/index.ts';
+import {
+  clearPersistentTmEntries,
+  loadPersistentTmEntries,
+  scheduleSavePersistentTmEntries,
+} from './persistentStore.ts';
 
 export interface TranslationMemoryEntry {
   key: string;
@@ -36,7 +41,7 @@ export interface TranslationMemoryStats {
 
 const STORAGE_KEY = 'visiglot_translation_memory_v1';
 const ENABLED_KEY = 'visiglot_tm_enabled_v1';
-const DEFAULT_MAX_ENTRIES = 500;
+const DEFAULT_MAX_ENTRIES = 5000;
 const DEFAULT_FUZZY_THRESHOLD = 0.9;
 
 export function normalizeTmText(text: string): string {
@@ -109,46 +114,70 @@ export class TranslationMemoryCache {
   private entries: TranslationMemoryEntry[] = [];
   private maxEntries: number;
   private persistToStorage: boolean;
+  private idbHydrated = false;
 
   constructor(options: { maxEntries?: number; persistToStorage?: boolean } = {}) {
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     this.persistToStorage = options.persistToStorage ?? true;
     if (this.persistToStorage) {
-      this.hydrate();
+      this.hydrateSyncFallback();
+      void this.hydrateFromPersistentStore();
     }
   }
 
-  private hydrate(): void {
+  private filterValid(parsed: unknown): TranslationMemoryEntry[] {
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is TranslationMemoryEntry =>
+          Boolean(item) &&
+          typeof item.key === 'string' &&
+          typeof item.contextKey === 'string' &&
+          typeof item.sourceText === 'string' &&
+          typeof item.normalizedSource === 'string' &&
+          typeof item.translatedText === 'string'
+      )
+      .slice(0, this.maxEntries);
+  }
+
+  private hydrateSyncFallback(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      this.entries = parsed
-        .filter(
-          (item): item is TranslationMemoryEntry =>
-            Boolean(item) &&
-            typeof item.key === 'string' &&
-            typeof item.contextKey === 'string' &&
-            typeof item.sourceText === 'string' &&
-            typeof item.normalizedSource === 'string' &&
-            typeof item.translatedText === 'string'
-        )
-        .slice(0, this.maxEntries);
+      this.entries = this.filterValid(JSON.parse(raw));
     } catch {
       this.entries = [];
     }
   }
 
+  async hydrateFromPersistentStore(): Promise<number> {
+    if (!this.persistToStorage || this.idbHydrated) return this.entries.length;
+    this.idbHydrated = true;
+    try {
+      const loaded = await loadPersistentTmEntries<TranslationMemoryEntry>();
+      if (loaded && loaded.length > 0) {
+        const valid = this.filterValid(loaded);
+        // Merge without clobbering any newer in-memory entries created before async hydration finished
+        const seen = new Set(this.entries.map((e) => e.key));
+        const merged = [...this.entries];
+        for (const entry of valid) {
+          if (!seen.has(entry.key)) {
+            seen.add(entry.key);
+            merged.push(entry);
+          }
+        }
+        this.entries = merged.slice(0, this.maxEntries);
+      }
+    } catch {
+      // Keep sync-hydrated entries
+    }
+    return this.entries.length;
+  }
+
   private persist(): void {
     if (!this.persistToStorage) return;
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.entries));
-    } catch {
-      // Ignore quota errors gracefully
-    }
+    scheduleSavePersistentTmEntries(this.entries);
   }
 
   lookup(params: TranslationMemoryLookupParams): TranslationMemoryHit | null {
@@ -265,7 +294,32 @@ export class TranslationMemoryCache {
 
   clear(): void {
     this.entries = [];
+    if (this.persistToStorage) {
+      void clearPersistentTmEntries();
+    }
+  }
+
+  exportEntries(): TranslationMemoryEntry[] {
+    return [...this.entries];
+  }
+
+  importEntries(incoming: readonly TranslationMemoryEntry[]): number {
+    const valid = this.filterValid(incoming);
+    if (valid.length === 0) return 0;
+    const seen = new Set(this.entries.map((e) => e.key));
+    let added = 0;
+    for (const item of valid) {
+      if (!seen.has(item.key)) {
+        seen.add(item.key);
+        this.entries.push(item);
+        added += 1;
+      }
+    }
+    if (this.entries.length > this.maxEntries) {
+      this.entries.length = this.maxEntries;
+    }
     this.persist();
+    return added;
   }
 
   getStats(): TranslationMemoryStats {

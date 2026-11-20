@@ -168,6 +168,133 @@ export function applyGlossaryPostProcess(
   return { text: result, appliedCount, matchedIds };
 }
 
+export interface GlossaryPreProcessResult {
+  shieldedText: string;
+  tokenMap: Array<{ token: string; target: string; entryId: string }>;
+  appliedCount: number;
+}
+
+/**
+ * Shields glossary source terms with opaque ASCII placeholders (`[[VG0]]`) BEFORE sending text
+ * to non-LLM machine translators (GoogleFree, DeepL, Opus-MT) so proper nouns aren't mangled.
+ * Call `restoreGlossaryPlaceholders` on the translated output afterwards.
+ */
+export function applyGlossaryPreProcess(
+  sourceText: string,
+  entries: readonly GlossaryEntry[] | undefined,
+  options: GlossaryMatchOptions = {}
+): GlossaryPreProcessResult {
+  if (!sourceText) return { shieldedText: sourceText, tokenMap: [], appliedCount: 0 };
+  const active = filterActiveGlossaryEntries(entries, options);
+  if (active.length === 0) return { shieldedText: sourceText, tokenMap: [], appliedCount: 0 };
+
+  let shielded = sourceText;
+  const tokenMap: Array<{ token: string; target: string; entryId: string }> = [];
+
+  for (const entry of active) {
+    try {
+      const flags = entry.case_sensitive ? 'g' : 'gi';
+      const pattern = entry.is_regex
+        ? new RegExp(entry.source, flags)
+        : new RegExp(
+            /^[A-Za-z0-9_]+$/.test(entry.source.trim())
+              ? `\\b${escapeRegExp(entry.source.trim())}\\b`
+              : escapeRegExp(entry.source.trim()),
+            flags
+          );
+
+      shielded = shielded.replace(pattern, (matched: string) => {
+        const resolvedTarget = entry.is_regex
+          ? matched.replace(new RegExp(entry.source, entry.case_sensitive ? '' : 'i'), entry.target)
+          : entry.target;
+        const token = `[[VG${tokenMap.length}]]`;
+        tokenMap.push({ token, target: resolvedTarget, entryId: entry.id });
+        return token;
+      });
+    } catch {
+      // Ignore malformed user regexes safely
+    }
+  }
+
+  return { shieldedText: shielded, tokenMap, appliedCount: tokenMap.length };
+}
+
+/**
+ * Restores `[[VGn]]` placeholders produced by `applyGlossaryPreProcess` back into exact target terms,
+ * tolerating minor whitespace injected by machine translators (e.g. `[[ VG 0 ]]`).
+ */
+export function restoreGlossaryPlaceholders(
+  translatedText: string,
+  tokenMap: readonly { token: string; target: string }[]
+): string {
+  if (!translatedText || tokenMap.length === 0) return translatedText;
+  let result = translatedText;
+  for (let i = 0; i < tokenMap.length; i++) {
+    const { target } = tokenMap[i];
+    const tolerantRe = new RegExp(`\\[\\s*\\[\\s*VG\\s*${i}\\s*\\]\\s*\\]`, 'gi');
+    result = result.replace(tolerantRe, () => target);
+  }
+  return result;
+}
+
+export interface GlossaryViolation {
+  entryId: string;
+  source: string;
+  expectedTarget: string;
+}
+
+/**
+ * Detects glossary consistency violations where `sourceText` contains a glossary term
+ * but `translatedText` does not include its expected target equivalent.
+ */
+export function findGlossaryViolations(
+  sourceText: string,
+  translatedText: string,
+  entries: readonly GlossaryEntry[] | undefined,
+  options: GlossaryMatchOptions = {}
+): GlossaryViolation[] {
+  if (!sourceText.trim() || !translatedText.trim()) return [];
+  const active = filterActiveGlossaryEntries(entries, options);
+  if (active.length === 0) return [];
+
+  const violations: GlossaryViolation[] = [];
+  // Mask longer matched spans as we scan (active is already sorted longest-first)
+  // so multi-word entries like "Spirit Qi" don't falsely trigger shorter substrings like "Qi".
+  let remainingSource = sourceText;
+  for (const entry of active) {
+    if (entry.is_regex) continue; // Regex transformations are non-trivial to reverse-check
+    try {
+      const srcFlags = entry.case_sensitive ? 'g' : 'gi';
+      const srcPattern = new RegExp(
+        /^[A-Za-z0-9_]+$/.test(entry.source.trim())
+          ? `\\b${escapeRegExp(entry.source.trim())}\\b`
+          : escapeRegExp(entry.source.trim()),
+        srcFlags
+      );
+      if (!srcPattern.test(remainingSource)) continue;
+
+      // Consume matched spans in remainingSource
+      srcPattern.lastIndex = 0;
+      remainingSource = remainingSource.replace(srcPattern, '\uE002');
+
+      const targetNeedle = entry.target.trim();
+      const hasTarget = entry.case_sensitive
+        ? translatedText.includes(targetNeedle)
+        : translatedText.toLowerCase().includes(targetNeedle.toLowerCase());
+      if (!hasTarget) {
+        violations.push({
+          entryId: entry.id,
+          source: entry.source.trim(),
+          expectedTarget: targetNeedle,
+        });
+      }
+    } catch {
+      // Ignore malformed patterns
+    }
+  }
+  return violations;
+}
+
 /**
  * Parses CSV/TSV lines ("source,target" or "source\ttarget") into GlossaryEntry items.
  */

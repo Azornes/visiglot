@@ -42,12 +42,16 @@ import { speakText } from '../../utils/speech';
 import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
 import type { QuickGlossaryDraft } from '../../utils/glossary';
 import {
-  collectAllHistoryTags,
-  normalizeHistoryTag,
   formatHistoryAsAnkiTsv,
   formatHistoryAsCsv,
   formatHistoryAsMarkdown,
+  collectAllHistoryTags,
+  normalizeHistoryTag,
 } from '../../utils/historyExport';
+import {
+  searchHistoryEntries,
+  type PersistentHistoryItem,
+} from '../../utils/persistentStore';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import {
   formatTimestamp,
@@ -115,6 +119,7 @@ export const HistoryView = ({
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
+  const [previewThumbnailUrl, setPreviewThumbnailUrl] = useState<string | null>(null);
   const [recentlyDeleted, setRecentlyDeleted] = useState<{ item: HistoryItem; index: number } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -146,39 +151,20 @@ export const HistoryView = ({
 
   // Filtered and sorted history items
   const filtered = useMemo(() => {
-    let result = history.filter((item) => {
-      // Today filter
-      if (onlyToday && !isToday(item.timestamp)) {
-        return false;
-      }
-      // Favorites filter
-      if (onlyFavorites && !item.is_favorite) {
-        return false;
-      }
-      // Provider filter
-      if (selectedProvider !== 'all' && item.provider !== selectedProvider) {
-        return false;
-      }
-      // Tag filter
-      if (selectedTag !== 'all' && !(item.tags || []).includes(selectedTag)) {
-        return false;
-      }
-      // Search term
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const matchesSrc = item.source_text.toLowerCase().includes(q);
-        const matchesTrans = item.translated_text
-          ? item.translated_text.toLowerCase().includes(q)
-          : false;
-        const matchesProv = item.provider ? item.provider.toLowerCase().includes(q) : false;
-        const matchesTag = (item.tags || []).some((tag) => tag.toLowerCase().includes(q));
-        return matchesSrc || matchesTrans || matchesProv || matchesTag;
-      }
+    const preFiltered = history.filter((item) => {
+      if (onlyToday && !isToday(item.timestamp)) return false;
+      if (onlyFavorites && !item.is_favorite) return false;
+      if (selectedProvider !== 'all' && item.provider !== selectedProvider) return false;
+      if (selectedTag !== 'all' && !(item.tags || []).includes(selectedTag)) return false;
       return true;
     });
 
+    const searched = searchTerm.trim()
+      ? searchHistoryEntries(preFiltered as PersistentHistoryItem[], searchTerm)
+      : preFiltered;
+
     // Sorting
-    result = [...result].sort((a, b) => {
+    return [...searched].sort((a, b) => {
       // Pinned / Favorites stay at top if sorting newest
       if (a.is_favorite && !b.is_favorite) return -1;
       if (!a.is_favorite && b.is_favorite) return 1;
@@ -187,8 +173,6 @@ export const HistoryView = ({
       const timeB = parseCustomDate(b.timestamp)?.getTime() || 0;
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
-
-    return result;
   }, [history, selectedProvider, selectedTag, onlyFavorites, onlyToday, searchTerm, sortOrder]);
 
   const virtualList = useVirtualList({
@@ -618,16 +602,26 @@ export const HistoryView = ({
     setShowExportMenu(false);
   };
 
-  // Export as Anki Flashcards TSV
+  // Export as Anki Flashcards TSV (embeds compressed OCR thumbnails when available)
   const handleExportAnki = () => {
-    const sourceItems =
+    const sourceItems = (
       isSelectionMode && selectedIds.size > 0
         ? history.filter((i) => selectedIds.has(i.id))
-        : filtered;
+        : filtered
+    ) as PersistentHistoryItem[];
     if (sourceItems.length === 0) return;
+
+    const enriched = sourceItems.map((item) =>
+      item.thumbnail_base64
+        ? {
+            ...item,
+            source_text: `${item.source_text}<br><img src="${item.thumbnail_base64}" />`,
+          }
+        : item
+    );
     const dateStr = new Date().toISOString().slice(0, 10);
     downloadTextFile(
-      formatHistoryAsAnkiTsv(sourceItems),
+      formatHistoryAsAnkiTsv(enriched),
       `visiglot-anki-${dateStr}.tsv`,
       'text/tab-separated-values;charset=utf-8'
     );
@@ -1517,6 +1511,27 @@ export const HistoryView = ({
                         </div>
                       </div>
 
+                      {/* Optional compressed OCR screenshot thumbnail */}
+                      {(item as PersistentHistoryItem).thumbnail_base64 && (
+                        <button
+                          type="button"
+                          data-testid={`history-thumb-${item.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewThumbnailUrl((item as PersistentHistoryItem).thumbnail_base64 || null);
+                          }}
+                          className="mb-2 block rounded-md overflow-hidden border border-[var(--border)] hover:border-[var(--accent)] transition cursor-pointer max-w-[180px]"
+                          title={t('history.viewThumbnailTooltip')}
+                        >
+                          <img
+                            src={(item as PersistentHistoryItem).thumbnail_base64}
+                            alt={t('history.thumbnailAlt')}
+                            className="max-h-16 w-auto object-contain bg-black/30"
+                            loading="lazy"
+                          />
+                        </button>
+                      )}
+
                       {/* Text content directly on dark card background */}
                       <div
                         className={`text-[var(--fg)] text-[12.5px] leading-relaxed whitespace-pre-wrap select-text ${
@@ -1720,6 +1735,34 @@ export const HistoryView = ({
         onUndoDelete={handleUndoDelete}
         onUndoBatchDelete={handleUndoBatchDelete}
       />
+      {/* OCR Thumbnail Lightbox Modal */}
+      {previewThumbnailUrl && (
+        <div
+          data-testid="history-thumbnail-lightbox"
+          onClick={() => setPreviewThumbnailUrl(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-3xl max-h-[85vh] rounded-xl border border-[var(--border-strong)] bg-[var(--panel)] p-2 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewThumbnailUrl(null)}
+              aria-label={t('common.close')}
+              className="absolute top-2 right-2 icon-btn icon-btn-sm bg-black/60 text-white"
+            >
+              <X size={14} />
+            </button>
+            <img
+              src={previewThumbnailUrl}
+              alt={t('history.thumbnailAlt')}
+              className="max-h-[80vh] max-w-full rounded-lg object-contain"
+            />
+          </div>
+        </div>
+      )}
+
       {/* Quick Add Glossary Modal */}
       {onQuickAddGlossary && (
         <QuickGlossaryModal

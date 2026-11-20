@@ -5,8 +5,13 @@ import {
   applySubtitleQaAutoFix,
   computeSubtitleCps,
   getMaxVisualLineLength,
+  smartWrapSubtitleLine,
+  shiftSubtitleTimings,
+  discoverGlossaryCandidates,
+  applyTranslationMemoryToSubtitles,
 } from './subtitleQa.ts';
-import type { SubtitleEntry } from '../types/index.ts';
+import { TranslationMemoryCache, computeGlossaryFingerprint } from '../utils/translationMemory.ts';
+import type { GlossaryEntry, SubtitleEntry } from '../types/index.ts';
 
 function makeEntry(overrides: Partial<SubtitleEntry> & { index: number }): SubtitleEntry {
   return {
@@ -71,25 +76,162 @@ test('analyzeSubtitleQa detects untranslated, high CPS, long line, missing ASS t
   assert.equal(report.countsByKind.high_cps, 1);
   assert.equal(report.countsByKind.long_line, 1);
   assert.equal(report.countsByKind.untranslated, 1);
-  assert.equal(report.fixableCount, 2);
+  // batch_artifact + tag_mismatch + long_line (Smart Line Wrap) are all fixable
+  assert.equal(report.fixableCount, 3);
   assert.deepEqual([...report.affectedIndices].sort((a, b) => a - b), [1, 2]);
 });
 
-test('applySubtitleQaAutoFix strips batch prefix and restores leading ASS override tags cleanly', () => {
+test('applySubtitleQaAutoFix strips batch prefix, restores leading ASS tags, smart-wraps long lines, and fixes timing overlaps', () => {
   const entries: SubtitleEntry[] = [
     makeEntry({
       index: 1,
-      original_text: '{\\an8}Watch out!',
-      translated_text: '12. Uważaj!',
+      start_ms: 1000,
+      end_ms: 3500,
+      original_text: '{\\an8}Watch out for the crimson dragon guarding the ancient gate!',
+      translated_text: '12. Uważaj na szkarłatnego smoka strzegącego starożytnej bramy!',
+    }),
+    makeEntry({
+      index: 2,
+      start_ms: 3100, // overlaps cue #1 by 400ms
+      end_ms: 5200,
+      original_text: 'Run now!',
+      translated_text: 'Uciekaj teraz!',
     }),
   ];
-  const report = analyzeSubtitleQa(entries);
-  const { updatedEntries, fixedCount } = applySubtitleQaAutoFix(entries, report.issues);
-  assert.equal(fixedCount, 2);
-  assert.equal(updatedEntries[0].translated_text, '{\\an8}Uważaj!');
-  assert.equal(updatedEntries[0].is_edited, true);
 
-  const afterReport = analyzeSubtitleQa(updatedEntries);
+  const report = analyzeSubtitleQa(entries, { maxLineChars: 42, isAssFormat: true });
+  assert.equal(report.countsByKind.timing_overlap, 1);
+  assert.equal(report.countsByKind.long_line, 1);
+
+  const { updatedEntries, fixedCount } = applySubtitleQaAutoFix(entries, report.issues, {
+    maxLineChars: 42,
+    isAssFormat: true,
+  });
+  assert.equal(fixedCount, 4);
+  assert.ok(updatedEntries[0].translated_text.startsWith('{\\an8}'));
+  assert.ok(!updatedEntries[0].translated_text.includes('12. '));
+  assert.ok(updatedEntries[0].translated_text.includes('\\N'));
+  assert.ok(getMaxVisualLineLength(updatedEntries[0].translated_text) <= 42);
+  assert.equal(updatedEntries[1].start_ms, 3500);
+
+  const afterReport = analyzeSubtitleQa(updatedEntries, { maxLineChars: 42, isAssFormat: true });
   assert.equal(afterReport.countsByKind.batch_artifact, 0);
   assert.equal(afterReport.countsByKind.tag_mismatch, 0);
+  assert.equal(afterReport.countsByKind.long_line, 0);
+  assert.equal(afterReport.countsByKind.timing_overlap, 0);
+});
+
+test('smartWrapSubtitleLine balances SRT and ASS lines cleanly without breaking words', () => {
+  const srtWrapped = smartWrapSubtitleLine(
+    'This is a deliberately long subtitle sentence that must be split cleanly.',
+    42,
+    false
+  );
+  assert.ok(srtWrapped.includes('\n'));
+  assert.ok(getMaxVisualLineLength(srtWrapped) <= 42);
+
+  const assWrapped = smartWrapSubtitleLine(
+    '{\\an8}This is a deliberately long ASS subtitle sentence for testing.',
+    42,
+    true
+  );
+  assert.ok(assWrapped.startsWith('{\\an8}'));
+  assert.ok(assWrapped.includes('\\N'));
+  assert.ok(getMaxVisualLineLength(assWrapped) <= 42);
+});
+
+test('analyzeSubtitleQa flags timing_duration and glossary_mismatch issues', () => {
+  const glossary: GlossaryEntry[] = [
+    { id: 'g1', source: 'Soul Core', target: 'Rdzeń Duszy', source_lang: 'en', target_lang: 'pl', enabled: true },
+  ];
+  const entries: SubtitleEntry[] = [
+    makeEntry({
+      index: 1,
+      start_ms: 0,
+      end_ms: 400, // too short (< 700ms)
+      original_text: 'Protect the Soul Core.',
+      translated_text: 'Chroń jądro duszy.', // missing "Rdzeń Duszy"
+    }),
+    makeEntry({
+      index: 2,
+      start_ms: 1000,
+      end_ms: 9500, // too long (> 7000ms)
+      original_text: 'The Soul Core shines.',
+      translated_text: 'Rdzeń Duszy lśni.',
+    }),
+  ];
+
+  const report = analyzeSubtitleQa(entries, {
+    glossaryEntries: glossary,
+    sourceLang: 'en',
+    targetLang: 'pl',
+  });
+  assert.equal(report.countsByKind.timing_duration, 2);
+  assert.equal(report.countsByKind.glossary_mismatch, 1);
+});
+
+test('shiftSubtitleTimings shifts all or selected rows and clamps negative starts at 0', () => {
+  const entries = [
+    makeEntry({ index: 1, start_ms: 300, end_ms: 1300 }),
+    makeEntry({ index: 2, start_ms: 2000, end_ms: 4000 }),
+  ];
+
+  const allShifted = shiftSubtitleTimings(entries, -500);
+  assert.equal(allShifted.shiftedCount, 2);
+  assert.equal(allShifted.updatedEntries[0].start_ms, 0);
+  assert.equal(allShifted.updatedEntries[0].end_ms, 1000); // duration preserved
+  assert.equal(allShifted.updatedEntries[1].start_ms, 1500);
+  assert.equal(allShifted.updatedEntries[1].end_ms, 3500);
+
+  const selectedOnly = shiftSubtitleTimings(entries, 250, [2]);
+  assert.equal(selectedOnly.shiftedCount, 1);
+  assert.equal(selectedOnly.updatedEntries[0].start_ms, 300);
+  assert.equal(selectedOnly.updatedEntries[1].start_ms, 2250);
+});
+
+test('discoverGlossaryCandidates extracts recurring proper nouns and excludes existing glossary terms', () => {
+  const entries = [
+    makeEntry({ index: 1, original_text: 'Elder Wang entered the Crimson Sect hall.' }),
+    makeEntry({ index: 2, original_text: 'The Crimson Sect respects Elder Wang deeply.' }),
+    makeEntry({ index: 3, original_text: 'Wait for Elder Wang near the gate.' }),
+  ];
+  const existing: GlossaryEntry[] = [
+    { id: '1', source: 'Crimson Sect', target: 'Szkarłatna Sekta', enabled: true },
+  ];
+
+  const candidates = discoverGlossaryCandidates(entries, existing, 2);
+  assert.ok(candidates.some((c) => c.term === 'Elder Wang' && c.count === 3));
+  assert.ok(!candidates.some((c) => c.term === 'Crimson Sect'));
+});
+
+test('applyTranslationMemoryToSubtitles pre-fills only untranslated rows from shared TM', () => {
+  const tm = new TranslationMemoryCache({ persistToStorage: false });
+  const fp = computeGlossaryFingerprint(false, []);
+  tm.record({
+    text: 'Opening theme song',
+    translatedText: 'Piosenka otwierająca',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    provider: 'DeepL',
+    glossaryFingerprint: fp,
+  });
+
+  const entries = [
+    makeEntry({ index: 1, original_text: 'Opening theme song', translated_text: '', is_translated: false }),
+    makeEntry({ index: 2, original_text: 'Opening theme song', translated_text: 'Już przetłumaczone', is_translated: true }),
+    makeEntry({ index: 3, original_text: 'Unseen line', translated_text: '', is_translated: false }),
+  ];
+
+  const { updatedEntries, filledCount } = applyTranslationMemoryToSubtitles(entries, tm, {
+    sourceLang: 'en',
+    targetLang: 'pl',
+    provider: 'DeepL',
+    glossaryFingerprint: fp,
+  });
+
+  assert.equal(filledCount, 1);
+  assert.equal(updatedEntries[0].translated_text, 'Piosenka otwierająca');
+  assert.equal(updatedEntries[0].is_translated, true);
+  assert.equal(updatedEntries[1].translated_text, 'Już przetłumaczone');
+  assert.equal(updatedEntries[2].translated_text, '');
 });

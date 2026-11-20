@@ -20,6 +20,14 @@ import {
 } from 'lucide-react';
 import type { AppSettings, ClipboardCapturedPayload, GlossaryEntry, HistoryItem } from './types';
 import { upsertGlossaryEntry, type QuickGlossaryDraft } from './utils/glossary';
+import {
+  MAX_PERSISTENT_HISTORY_ITEMS,
+  clearPersistentHistory,
+  generateStableId,
+  loadPersistentHistory,
+  scheduleSavePersistentHistory,
+  type PersistentHistoryItem,
+} from './utils/persistentStore';
 import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import {
@@ -291,14 +299,37 @@ export function App() {
     onUpdateUi: handleUpdateThemeUi,
   });
 
-  const [history, setHistory] = useState<HistoryItem[]>(() => {
+  const [history, setHistory] = useState<PersistentHistoryItem[]>(() => {
     try {
       const saved = localStorage.getItem('visiglot_history') || localStorage.getItem('ocr_translator_history');
-      return saved ? JSON.parse(saved) : [];
+      return saved ? (JSON.parse(saved) as PersistentHistoryItem[]) : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadPersistentHistory().then((loaded) => {
+      if (cancelled || loaded.length === 0) return;
+      setHistory((prev) => {
+        if (prev.length === 0) return loaded;
+        const seen = new Set(prev.map((item) => item.id));
+        const extra = loaded.filter((item) => !seen.has(item.id));
+        return extra.length > 0
+          ? [...prev, ...extra].slice(0, MAX_PERSISTENT_HISTORY_ITEMS)
+          : prev.map((item) => {
+              const idbMatch = loaded.find((l) => l.id === item.id);
+              return idbMatch?.thumbnail_base64 && !item.thumbnail_base64
+                ? { ...item, thumbnail_base64: idbMatch.thumbnail_base64 }
+                : item;
+            });
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     api
@@ -350,8 +381,8 @@ export function App() {
 
   const handleAddHistory = useCallback(
     (item: OcrItemHistory) => {
-      const newItem: HistoryItem = {
-        id: Math.random().toString(),
+      const newItem: PersistentHistoryItem = {
+        id: generateStableId('hist'),
         timestamp: new Date().toLocaleString(),
         type: item.type,
         source_text: item.source_text,
@@ -359,11 +390,12 @@ export function App() {
         provider: item.provider,
         source_lang: item.source_lang,
         target_lang: item.target_lang,
+        ...(item.thumbnail_base64 ? { thumbnail_base64: item.thumbnail_base64 } : {}),
       };
 
       setHistory((prev) => {
-        const updated = [newItem, ...prev].slice(0, 500);
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
+        const updated = [newItem, ...prev].slice(0, MAX_PERSISTENT_HISTORY_ITEMS);
+        scheduleSavePersistentHistory(updated);
         return updated;
       });
 
@@ -496,17 +528,14 @@ export function App() {
 
   const handleClearHistory = () => {
     setHistory([]);
-    localStorage.removeItem('visiglot_history');
-    localStorage.removeItem('ocr_translator_history');
+    void clearPersistentHistory();
     showToast(t('history.clearedHistory'), 'info');
   };
 
   const handleDeleteHistoryItem = (id: string) => {
     setHistory((prev) => {
       const updated = prev.filter((item) => item.id !== id);
-      try {
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      } catch {}
+      scheduleSavePersistentHistory(updated);
       return updated;
     });
     showToast(t('history.deleteItem'), 'info');
@@ -516,9 +545,7 @@ export function App() {
     const idSet = new Set(ids);
     setHistory((prev) => {
       const updated = prev.filter((item) => !idSet.has(item.id));
-      try {
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      } catch {}
+      scheduleSavePersistentHistory(updated);
       return updated;
     });
     showToast(t('history.batchDeleted', { count: ids.length }), 'info');
@@ -529,9 +556,7 @@ export function App() {
       const updated = prev.map((item) =>
         item.id === id ? { ...item, is_favorite: !item.is_favorite } : item
       );
-      try {
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      } catch {}
+      scheduleSavePersistentHistory(updated);
       return updated;
     });
   };
@@ -539,24 +564,20 @@ export function App() {
   const handleUpdateHistoryTags = (id: string, tags: string[]) => {
     setHistory((prev) => {
       const updated = prev.map((item) => (item.id === id ? { ...item, tags } : item));
-      try {
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      } catch {}
+      scheduleSavePersistentHistory(updated);
       return updated;
     });
   };
 
   const handleRestoreHistoryItem = (item: HistoryItem, index?: number) => {
     setHistory((prev) => {
-      let updated: HistoryItem[];
+      let updated: PersistentHistoryItem[];
       if (typeof index === 'number' && index >= 0 && index <= prev.length) {
         updated = [...prev.slice(0, index), item, ...prev.slice(index)];
       } else {
         updated = [item, ...prev];
       }
-      try {
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      } catch {}
+      scheduleSavePersistentHistory(updated);
       return updated;
     });
     showToast(t('history.restoredItem'), 'success');
@@ -567,9 +588,7 @@ export function App() {
       const currentIds = new Set(prev.map((i) => i.id));
       const toAdd = items.filter((i) => !currentIds.has(i.id));
       const updated = [...toAdd, ...prev];
-      try {
-        localStorage.setItem('visiglot_history', JSON.stringify(updated));
-      } catch {}
+      scheduleSavePersistentHistory(updated);
       return updated;
     });
     showToast(t('history.restoredItem'), 'success');
@@ -1005,7 +1024,7 @@ export function App() {
                     saveUserCustomScene(scene);
                     if (settings) {
                       const nextConfigs = {
-                        ...(settings.plugin_configs || {}),
+                        ...settings.plugin_configs,
                         visiglot_measured_benchmarks: {
                           json: exportAllMeasuredBenchmarksJson(),
                         },

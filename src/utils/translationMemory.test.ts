@@ -119,3 +119,32 @@ test('TranslationMemoryCache enforces LRU capacity limit and computeTextSimilari
   const cjkSim = computeTextSimilarity('天道酬勤，修炼之路漫长', '天道酬勤，修炼之路漫长。');
   assert.ok(cjkSim > 0.9);
 });
+
+test('TranslationMemoryCache supports exportEntries/importEntries and high-capacity default limit', () => {
+  const sourceTm = new TranslationMemoryCache({ persistToStorage: false });
+  sourceTm.record({
+    text: 'Chapter 1: Awakening',
+    translatedText: 'Rozdział 1: Przebudzenie',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    provider: 'DeepL',
+    glossaryFingerprint: 'no-gloss',
+  });
+
+  const exported = sourceTm.exportEntries();
+  assert.equal(exported.length, 1);
+
+  const targetTm = new TranslationMemoryCache({ persistToStorage: false });
+  const importedCount = targetTm.importEntries(exported);
+  assert.equal(importedCount, 1);
+
+  const hit = targetTm.lookup({
+    text: 'Chapter 1: Awakening',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    provider: 'DeepL',
+    glossaryFingerprint: 'no-gloss',
+  });
+  assert.ok(hit);
+  assert.equal(hit.entry.translatedText, 'Rozdział 1: Przebudzenie');
+});

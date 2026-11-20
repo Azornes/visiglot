@@ -1,5 +1,6 @@
 mod download;
 mod downloader;
+pub mod integrity;
 mod status;
 mod types;
 #[cfg(test)]
@@ -13,6 +14,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
+pub use integrity::{
+    compute_resume_offset, parse_content_range_total, resolve_part_path, sha256_file,
+    verify_and_commit_part, verify_file_sha256,
+};
 pub use types::{
     canonical_engine_name, check_file_info, find_piper_exe, has_ppocrv6_det_in_config,
     normalize_ppocr_tier, parse_piper_voice_id, resolve_engine_models_dir, resolve_opus_pair,

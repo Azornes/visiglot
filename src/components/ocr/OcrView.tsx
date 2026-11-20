@@ -79,12 +79,18 @@ import { speakText } from '../../utils/speech';
 import { OcrSourceCard, type OcrInputMode } from './OcrSourceCard';
 import { OcrProviderCard } from './OcrProviderCard';
 import { GameProfilesBar } from './GameProfilesBar';
+import { OcrSessionControlsBar } from './OcrSessionControlsBar';
 import {
   loadGameProfiles,
   saveGameProfiles,
   loadActiveGameProfileId,
   saveActiveGameProfileId,
+  loadAutoSwitchProfilesEnabled,
+  saveAutoSwitchProfilesEnabled,
   applyProfileToSettings,
+  applyRoiSlotToSettings,
+  matchProfileForWindow,
+  type GameProfileRoiSlot,
   type GameSceneProfile,
 } from '../../utils/gameProfiles';
 import { isOcrStatusError } from './ocrTaskQueue';
@@ -109,6 +115,7 @@ export interface OcrItemHistory {
   provider: string;
   source_lang?: string;
   target_lang?: string;
+  thumbnail_base64?: string;
 }
 
 export const OcrView = ({
@@ -171,6 +178,11 @@ export const OcrView = ({
   const [activeGameProfileId, setActiveGameProfileId] = useState<string | null>(() =>
     loadActiveGameProfileId()
   );
+  const [autoSwitchProfiles, setAutoSwitchProfiles] = useState<boolean>(() =>
+    loadAutoSwitchProfilesEnabled()
+  );
+  const [detectedWindowLabel, setDetectedWindowLabel] = useState<string | null>(null);
+  const syncProfilePipelineRef = useRef<(profile: GameSceneProfile) => void>(() => {});
 
   const handleSelectGameProfile = useCallback(
     (profile: GameSceneProfile) => {
@@ -178,6 +190,7 @@ export const OcrView = ({
       onUpdateSettings(updated);
       setActiveGameProfileId(profile.id);
       saveActiveGameProfileId(profile.id);
+      syncProfilePipelineRef.current(profile);
       setStatusMessage(t('ocr.gameProfileAppliedStatus', { name: profile.name }));
     },
     [settings, onUpdateSettings, setStatusMessage, t]
@@ -192,6 +205,120 @@ export const OcrView = ({
     },
     []
   );
+
+  const handleSelectRoiSlot = useCallback(
+    (slot: GameProfileRoiSlot) => {
+      const updatedSettings = applyRoiSlotToSettings(settings, slot);
+      onUpdateSettings(updatedSettings);
+      if (activeGameProfileId) {
+        const nextProfiles = gameProfiles.map((p) =>
+          p.id === activeGameProfileId
+            ? { ...p, activeRoiSlotId: slot.id, roiBounds: slot.bounds, roiMode: 'saved' as const }
+            : p
+        );
+        setGameProfiles(nextProfiles);
+        saveGameProfiles(nextProfiles);
+      }
+      setStatusMessage(t('ocr.roiSlotActivatedStatus', { name: slot.name }));
+    },
+    [settings, onUpdateSettings, activeGameProfileId, gameProfiles, setStatusMessage, t]
+  );
+
+  const handleToggleAutoSwitch = useCallback(() => {
+    setAutoSwitchProfiles((prev) => {
+      const next = !prev;
+      saveAutoSwitchProfilesEnabled(next);
+      if (!next) setDetectedWindowLabel(null);
+      return next;
+    });
+  }, []);
+
+  // Sync profiles created from other views (e.g. Benchmark Advisor "Save as Profile")
+  useEffect(() => {
+    const onProfilesUpdated = (e: Event) => {
+      const custom = e as CustomEvent<GameSceneProfile[]>;
+      if (Array.isArray(custom.detail)) {
+        setGameProfiles(custom.detail);
+      } else {
+        setGameProfiles(loadGameProfiles());
+      }
+    };
+    window.addEventListener('visiglot-game-profiles-updated', onProfilesUpdated);
+    return () => window.removeEventListener('visiglot-game-profiles-updated', onProfilesUpdated);
+  }, []);
+
+  // Multi-ROI slot hotkeys (Alt+1..6)
+  const handleSelectRoiSlotRef = useRef(handleSelectRoiSlot);
+  useEffect(() => {
+    handleSelectRoiSlotRef.current = handleSelectRoiSlot;
+  }, [handleSelectRoiSlot]);
+
+  useEffect(() => {
+    const activeProfile = gameProfiles.find((p) => p.id === activeGameProfileId);
+    const slots = activeProfile?.roiSlots;
+    if (!slots || slots.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const num = Number(e.key);
+      if (!Number.isInteger(num) || num < 1 || num > 6) return;
+      const targetSlot = slots.find((s, idx) => (s.shortcutIndex ?? idx + 1) === num);
+      if (targetSlot) {
+        e.preventDefault();
+        handleSelectRoiSlotRef.current(targetSlot);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gameProfiles, activeGameProfileId]);
+
+  // Auto-Switch Game Profiles based on active foreground OS window/process
+  const handleSelectGameProfileRef = useRef(handleSelectGameProfile);
+  useEffect(() => {
+    handleSelectGameProfileRef.current = handleSelectGameProfile;
+  }, [handleSelectGameProfile]);
+
+  useEffect(() => {
+    if (!autoSwitchProfiles) return;
+    const extendedApi = api as unknown as {
+      getForegroundWindowInfo?: () => Promise<{
+        process_name: string;
+        window_title: string;
+      } | null>;
+    };
+    if (typeof extendedApi.getForegroundWindowInfo !== 'function') return;
+
+    let cancelled = false;
+    const pollWindow = async () => {
+      try {
+        const info = await extendedApi.getForegroundWindowInfo?.();
+        if (cancelled || !info) return;
+        const label = info.process_name || info.window_title || '';
+        setDetectedWindowLabel(label || null);
+        const matched = matchProfileForWindow(gameProfiles, info.process_name, info.window_title);
+        if (matched && matched.id !== activeGameProfileId) {
+          handleSelectGameProfileRef.current(matched);
+          onShowToast?.(
+            t('ocr.gameProfileAutoSwitchedToast', {
+              profile: matched.name,
+              window: label,
+            }),
+            'info'
+          );
+        }
+      } catch {
+        // Ignore transient OS window query errors
+      }
+    };
+
+    const timer = setInterval(() => {
+      void pollWindow();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [autoSwitchProfiles, gameProfiles, activeGameProfileId, onShowToast, t]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -893,26 +1020,20 @@ export const OcrView = ({
   const [isFetchingProcesses, setIsFetchingProcesses] = useState(false);
   const [antiCheatWarningProc, setAntiCheatWarningProc] = useState<HookProcessInfo | null>(null);
 
+  const runTranslationForHookRef = useRef<(text: string) => Promise<void>>(async () => {});
+
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     listen<TextHookEventPayload>('text_hook_received', async (event) => {
       const { text, process_name } = event.payload;
-      if (!text) return;
+      if (!text || !text.trim()) return;
       setOcrText(text);
-      setStatusMessage(`Przechwycono z gry [${process_name}]`);
+      setStatusMessage(t('ocr.statusGameHookCaptured', { process: process_name }));
 
       if (settings.translation.active_provider !== 'Disabled') {
         try {
-          const trans = await api.translateText(
-            text,
-            settings.translation.source_language,
-            settings.translation.target_language,
-            settings.translation.active_provider
-          );
-          setTranslatedText(trans);
-          if (settings.translation.game_mode) {
-            await api.showGameHud(trans);
-          }
+          // Route Game Text Hooker through the full pipeline (TM, Glossary, Failover, Rolling Context, History, Auto-TTS, HUD)
+          await runTranslationForHookRef.current(text);
         } catch (err) {
           console.error('Failed to auto-translate game hook text:', err);
         }
@@ -926,7 +1047,7 @@ export const OcrView = ({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [settings.translation, setStatusMessage]);
+  }, [settings.translation.active_provider, setStatusMessage, t]);
 
   const refreshHookableProcesses = async () => {
     try {
@@ -980,6 +1101,14 @@ export const OcrView = ({
     isWatchingRoi,
     watchStatus,
     toggleWatchRoi,
+    rollingContextEnabled,
+    rollingContextCount,
+    setRollingContextEnabled,
+    toggleRollingContextEnabled,
+    clearRollingContext,
+    fallbackProviders,
+    updateFallbackProviders,
+    lastFailoverNotice,
   } = useOcrCapturePipeline({
     settings,
     inputMode,
@@ -1006,6 +1135,21 @@ export const OcrView = ({
     onToggleVoiceRecording: () => toggleVoiceRecordingRef.current(),
     t,
   });
+
+  useEffect(() => {
+    runTranslationForHookRef.current = (text: string) => runTranslation(text);
+  });
+
+  useEffect(() => {
+    syncProfilePipelineRef.current = (profile: GameSceneProfile) => {
+      if (profile.rollingContextEnabled !== undefined) {
+        setRollingContextEnabled(profile.rollingContextEnabled);
+      }
+      if (profile.fallbackProviders && profile.fallbackProviders.length > 0) {
+        updateFallbackProviders(profile.fallbackProviders);
+      }
+    };
+  }, [setRollingContextEnabled, updateFallbackProviders]);
 
   const {
     isRecording,
@@ -1070,6 +1214,22 @@ export const OcrView = ({
         activeProfileId={activeGameProfileId}
         onSelectProfile={handleSelectGameProfile}
         onSaveProfiles={handleSaveGameProfiles}
+        onSelectRoiSlot={handleSelectRoiSlot}
+        autoSwitchEnabled={autoSwitchProfiles}
+        onToggleAutoSwitch={handleToggleAutoSwitch}
+        detectedWindowLabel={detectedWindowLabel}
+      />
+
+      {/* Rolling Dialogue Context & Provider Failover Chain Controls */}
+      <OcrSessionControlsBar
+        activeProvider={settings.translation.active_provider}
+        rollingContextEnabled={rollingContextEnabled}
+        rollingContextCount={rollingContextCount}
+        onToggleRollingContext={toggleRollingContextEnabled}
+        onClearRollingContext={clearRollingContext}
+        fallbackProviders={fallbackProviders}
+        onUpdateFallbackProviders={updateFallbackProviders}
+        lastFailoverNotice={lastFailoverNotice}
       />
 
       {/* Top 3 Cards in High-Density Studio Grid */}

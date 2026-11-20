@@ -10,7 +10,21 @@ import { listen } from '@tauri-apps/api/event';
 import { api } from '../../api/tauri';
 import { translateLineSmart } from '../../services/smartLineFilter';
 import { soundEffects, readTextFromClipboard } from '../../shared-ui';
-import { applyGlossaryPostProcess } from '../../utils/glossary';
+import {
+  applyGlossaryPostProcess,
+  applyGlossaryPreProcess,
+  restoreGlossaryPlaceholders,
+} from '../../utils/glossary';
+import { createCompressedThumbnailDataUrl } from '../../utils/persistentStore';
+import {
+  isLlmTranslatorProvider,
+  rollingContextBuffer,
+  loadRollingContextEnabled,
+  saveRollingContextEnabled,
+  loadFallbackProviders,
+  saveFallbackProviders,
+  providerFailoverChain,
+} from '../../utils/translationResilience';
 import { getOcrDisplayName } from '../../utils/engineCategories';
 import { speakText } from '../../utils/speech';
 import {
@@ -125,6 +139,48 @@ export function useOcrCapturePipeline({
     setStatusMessage(t('ocr.tmClearedStatus'));
   }, [setStatusMessage, t]);
 
+  // Rolling dialogue context for LLM providers
+  const [rollingContextEnabled, setRollingContextEnabledState] = useState<boolean>(() =>
+    loadRollingContextEnabled()
+  );
+  const [rollingContextCount, setRollingContextCount] = useState<number>(() =>
+    rollingContextBuffer.size()
+  );
+
+  const setRollingContextEnabled = useCallback((next: boolean) => {
+    setRollingContextEnabledState(next);
+    saveRollingContextEnabled(next);
+  }, []);
+
+  const toggleRollingContextEnabled = useCallback(() => {
+    setRollingContextEnabledState((prev) => {
+      const next = !prev;
+      saveRollingContextEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const clearRollingContext = useCallback(() => {
+    rollingContextBuffer.clear();
+    setRollingContextCount(0);
+    setStatusMessage(t('ocr.rollingContextClearedStatus'));
+  }, [setStatusMessage, t]);
+
+  // Provider Failover Chain state
+  const [fallbackProviders, setFallbackProviders] = useState<string[]>(() =>
+    loadFallbackProviders()
+  );
+  const [lastFailoverNotice, setLastFailoverNotice] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
+
+  const updateFallbackProviders = useCallback((providers: string[]) => {
+    const clean = Array.from(new Set(providers.map((p) => p.trim()).filter(Boolean)));
+    setFallbackProviders(clean);
+    saveFallbackProviders(clean);
+  }, []);
+
   // Stable ROI Change Detection Watch Mode
   const [isWatchingRoi, setIsWatchingRoi] = useState(false);
   const [watchStatus, setWatchStatus] = useState<RoiChangeEvaluation['status']>('initial');
@@ -219,6 +275,7 @@ export function useOcrCapturePipeline({
     coords,
     linesToUse,
     colorProfileToUse,
+    imageBase64,
   }: {
     translatedText: string;
     sourceText: string;
@@ -228,6 +285,7 @@ export function useOcrCapturePipeline({
     coords: ScreenBounds;
     linesToUse?: DetectedLine[];
     colorProfileToUse?: TextColorProfile;
+    imageBase64?: string;
   }) => {
     setTranslatedText(textToUse);
 
@@ -250,6 +308,10 @@ export function useOcrCapturePipeline({
 
     soundEffects.playSuccessChime();
 
+    const thumbnailBase64 = await createCompressedThumbnailDataUrl(
+      imageBase64 ?? lastCapturedImage
+    );
+
     onAddHistory({
       type: 'ocr',
       source_text: sourceText,
@@ -257,6 +319,7 @@ export function useOcrCapturePipeline({
       provider: providerLabel,
       source_lang: settings.translation.source_language,
       target_lang: settings.translation.target_language,
+      ...(thumbnailBase64 ? { thumbnail_base64: thumbnailBase64 } : {}),
     });
   };
 
@@ -266,7 +329,8 @@ export function useOcrCapturePipeline({
     overrideLines?: DetectedLine[],
     overrideColorProfile?: TextColorProfile,
     overrideGlossaryEntries?: GlossaryEntry[],
-    forceRefresh = false
+    forceRefresh = false,
+    imageBase64Override?: string
   ) {
     if (!text || !text.trim()) {
       setStatusMessage(t('ocr.statusNoTextToTranslate'));
@@ -324,6 +388,7 @@ export function useOcrCapturePipeline({
           coords,
           linesToUse,
           colorProfileToUse,
+          imageBase64: imageBase64Override,
         });
       } else {
         const providerName = `${settings.translation.active_provider}`;
@@ -337,6 +402,7 @@ export function useOcrCapturePipeline({
           });
           if (hit) {
             setLastTmHit(hit);
+            setLastFailoverNotice(null);
             setTmStats(translationMemory.getStats());
             await finalizeTranslationResult({
               translatedText: hit.entry.translatedText,
@@ -350,24 +416,103 @@ export function useOcrCapturePipeline({
               coords,
               linesToUse,
               colorProfileToUse,
+              imageBase64: imageBase64Override,
             });
             return;
           }
         }
 
         setLastTmHit(null);
-        const rawTrans = await api.translateText(
-          text,
-          settings.translation.source_language,
-          settings.translation.target_language
-        );
-        const trans = useGlossary
-          ? applyGlossaryPostProcess(rawTrans, glossaryEntries, {
-              sourceLang: settings.translation.source_language,
-              targetLang: settings.translation.target_language,
-            }).text
-          : rawTrans;
+        const glossaryOpts = {
+          sourceLang: settings.translation.source_language,
+          targetLang: settings.translation.target_language,
+        };
+        const extendedApi = api as unknown as {
+          translateTextWithContext?: (
+            inputText: string,
+            sourceLang: string,
+            targetLang: string,
+            provider: string,
+            contextPrompt: string
+          ) => Promise<string>;
+        };
+
+        const failoverResult = await providerFailoverChain.execute({
+          primaryProvider: providerName,
+          fallbackProviders,
+          translateFn: async (candidateProvider) => {
+            const isLlm = isLlmTranslatorProvider(candidateProvider);
+            const preProcessed =
+              useGlossary && !isLlm
+                ? applyGlossaryPreProcess(text, glossaryEntries, glossaryOpts)
+                : null;
+            const payloadText = preProcessed ? preProcessed.shieldedText : text;
+
+            let rawTranslated: string;
+            const contextBlock =
+              isLlm && rollingContextEnabled
+                ? rollingContextBuffer.buildPromptBlock(
+                    settings.translation.source_language,
+                    settings.translation.target_language,
+                    4
+                  )
+                : '';
+
+            if (contextBlock && typeof extendedApi.translateTextWithContext === 'function') {
+              rawTranslated = await extendedApi.translateTextWithContext(
+                payloadText,
+                settings.translation.source_language,
+                settings.translation.target_language,
+                candidateProvider,
+                contextBlock
+              );
+            } else {
+              rawTranslated = await api.translateText(
+                payloadText,
+                settings.translation.source_language,
+                settings.translation.target_language,
+                candidateProvider
+              );
+            }
+
+            const restored = preProcessed
+              ? restoreGlossaryPlaceholders(rawTranslated, preProcessed.tokenMap)
+              : rawTranslated;
+
+            return useGlossary
+              ? applyGlossaryPostProcess(restored, glossaryEntries, glossaryOpts).text
+              : restored;
+          },
+        });
+
+        const trans = failoverResult.text;
         const transMs = Math.round(performance.now() - t0);
+
+        if (failoverResult.fellBackFrom) {
+          setLastFailoverNotice({
+            from: failoverResult.fellBackFrom,
+            to: failoverResult.providerUsed,
+          });
+          onShowToast?.(
+            t('ocr.failoverSwitchedToast', {
+              from: failoverResult.fellBackFrom,
+              to: failoverResult.providerUsed,
+            }),
+            'info'
+          );
+        } else {
+          setLastFailoverNotice(null);
+        }
+
+        if (rollingContextEnabled) {
+          rollingContextBuffer.push({
+            source: text,
+            translated: trans,
+            sourceLang: settings.translation.source_language,
+            targetLang: settings.translation.target_language,
+          });
+          setRollingContextCount(rollingContextBuffer.size());
+        }
 
         if (tmEnabled) {
           translationMemory.record({
@@ -375,21 +520,28 @@ export function useOcrCapturePipeline({
             translatedText: trans,
             sourceLang: settings.translation.source_language,
             targetLang: settings.translation.target_language,
-            provider: providerName,
+            provider: failoverResult.providerUsed,
             glossaryFingerprint,
           });
           setTmStats(translationMemory.getStats());
         }
 
+        const effectiveLabel = failoverResult.fellBackFrom
+          ? `${failoverResult.providerUsed} (Fallback)`
+          : failoverResult.providerUsed;
+
         await finalizeTranslationResult({
           translatedText: trans,
           sourceText: text,
-          providerLabel: providerName,
+          providerLabel: effectiveLabel,
           transMs,
-          statusDetail: t('ocr.statusTranslationDetail'),
+          statusDetail: failoverResult.fellBackFrom
+            ? t('ocr.failoverStatusDetail', { provider: failoverResult.providerUsed })
+            : t('ocr.statusTranslationDetail'),
           coords,
           linesToUse,
           colorProfileToUse,
+          imageBase64: imageBase64Override,
         });
       }
     } catch (err: unknown) {
@@ -460,7 +612,7 @@ export function useOcrCapturePipeline({
           ? t('ocr.statusMultiOcrTiming', { count: multiResults.length, ms: ocrMs ?? 0 })
           : `OCR: ${ocrMs ? `${ocrMs}ms` : ''}`;
       setStatusMessage(t('ocr.statusOcrThenTranslating', { ocrInfo }));
-      await executeTranslation(recognized, bounds, lines, colorProfile);
+      await executeTranslation(recognized, bounds, lines, colorProfile, undefined, false, imgBase64);
     } else {
       soundEffects.playSuccessChime();
       setStatusMessage(
@@ -828,10 +980,27 @@ export function useOcrCapturePipeline({
     }
 
     let cancelled = false;
+    const extendedApi = api as unknown as {
+      probeRoiChange?: () => Promise<{
+        status: RoiChangeEvaluation['status'];
+        should_trigger_ocr: boolean;
+      }>;
+    };
+
     const poll = async () => {
       if (cancelled || watchInFlightRef.current) return;
       watchInFlightRef.current = true;
       try {
+        // Fast-path: use Rust pixel-level dHash + luma grid probe BEFORE running OCR
+        if (typeof extendedApi.probeRoiChange === 'function') {
+          const probe = await extendedApi.probeRoiChange();
+          if (cancelled) return;
+          setWatchStatus(probe.status);
+          if (!probe.should_trigger_ocr) {
+            return;
+          }
+        }
+
         const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
         const multiEnginesParam = isMultiOcr
           ? selectedMultiOcrEngines.length > 0
@@ -845,6 +1014,24 @@ export function useOcrCapturePipeline({
           multiEnginesParam
         );
         if (cancelled) return;
+
+        if (typeof extendedApi.probeRoiChange === 'function') {
+          if (res.recognized_text.trim()) {
+            const ocrMs = Math.round(performance.now() - t0);
+            setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+            await handleOcrResultRef.current(
+              res.recognized_text,
+              res.image_base64,
+              ocrMs,
+              res.multi_results,
+              res.bounds,
+              res.lines,
+              res.color_profile
+            );
+          }
+          return;
+        }
+
         const sigPayload = res.image_base64 || res.recognized_text || '';
         const evalResult = roiTrackerRef.current.evaluate(
           computeFrameSignature(sigPayload),
@@ -905,5 +1092,13 @@ export function useOcrCapturePipeline({
     watchStatus,
     toggleWatchRoi,
     stopWatchRoi,
+    rollingContextEnabled,
+    rollingContextCount,
+    setRollingContextEnabled,
+    toggleRollingContextEnabled,
+    clearRollingContext,
+    fallbackProviders,
+    updateFallbackProviders,
+    lastFailoverNotice,
   };
 }

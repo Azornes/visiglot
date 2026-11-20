@@ -20,6 +20,7 @@ import {
   Undo2,
   Redo2,
   ShieldAlert,
+  Clock,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -33,6 +34,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { SubtitleQaPanel } from './SubtitleQaPanel';
+import { SubtitleTimeShiftBar } from './SubtitleTimeShiftBar';
 import { SubtitleConfirmModals } from './SubtitleConfirmModals';
 import { ManualInputDialog } from './ManualInputDialog';
 import { BulkPasteDialog } from './BulkPasteDialog';
@@ -58,8 +60,13 @@ import {
 import {
   analyzeSubtitleQa,
   applySubtitleQaAutoFix,
+  shiftSubtitleTimings,
+  discoverGlossaryCandidates,
+  applyTranslationMemoryToSubtitles,
   type SubtitleQaIssue,
 } from '../../services/subtitleQa';
+import { upsertGlossaryEntry } from '../../utils/glossary';
+import { translationMemory, computeGlossaryFingerprint } from '../../utils/translationMemory';
 import {
   createSubtitleUndoState,
   pushSubtitleUndoSnapshot,
@@ -163,8 +170,10 @@ export const SubtitleView = ({
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
 
-  // QA Panel & Undo/Redo history
+  // QA Panel, Timing/Glossary Tools & Undo/Redo history
   const [showQaPanel, setShowQaPanel] = useState(false);
+  const [showToolsDrawer, setShowToolsDrawer] = useState(false);
+  const [shorteningRowIndex, setShorteningRowIndex] = useState<number | null>(null);
   const [qaFilterOnlyIssues, setQaFilterOnlyIssues] = useState(false);
   const [undoState, setUndoState] = useState<SubtitleUndoState>(() => createSubtitleUndoState());
   const undoStateRef = useRef<SubtitleUndoState>(undoState);
@@ -633,7 +642,9 @@ export const SubtitleView = ({
         multiple: false,
         filters: [
           {
-            name: 'Napisy i Kontenery Wideo',
+            name: t('subtitles.fileDialogFilterName', {
+              defaultValue: 'Subtitles & Video Containers',
+            }),
             extensions: ['srt', 'ass', 'ssa', 'mkv', 'mp4', 'webm', 'avi'],
           },
         ],
@@ -1139,12 +1150,37 @@ export const SubtitleView = ({
     }
   };
 
+  const isAssProject =
+    project?.format?.toLowerCase() === 'ass' || project?.format?.toLowerCase() === 'ssa';
+
   const qaSummary = useMemo(
     () =>
       analyzeSubtitleQa(project?.entries ?? [], {
         maxLineChars: settings.subtitles.line_char_limit || 42,
+        glossaryEntries: settings.translation.glossary_enabled
+          ? settings.translation.glossary_entries
+          : undefined,
+        sourceLang: settings.translation.source_language,
+        targetLang: settings.translation.target_language,
+        isAssFormat: isAssProject,
       }),
-    [project?.entries, settings.subtitles.line_char_limit]
+    [
+      project?.entries,
+      settings.subtitles.line_char_limit,
+      settings.translation.glossary_enabled,
+      settings.translation.glossary_entries,
+      settings.translation.source_language,
+      settings.translation.target_language,
+      isAssProject,
+    ]
+  );
+
+  const glossaryCandidates = useMemo(
+    () =>
+      showToolsDrawer && project
+        ? discoverGlossaryCandidates(project.entries, settings.translation.glossary_entries || [], 2)
+        : [],
+    [showToolsDrawer, project, settings.translation.glossary_entries]
   );
 
   const qaIssuesByRow = useMemo(() => {
@@ -1167,12 +1203,134 @@ export const SubtitleView = ({
     if (!project) return;
     const { updatedEntries, fixedCount } = applySubtitleQaAutoFix(
       project.entries,
-      qaSummary.issues
+      qaSummary.issues,
+      {
+        maxLineChars: settings.subtitles.line_char_limit || 42,
+        isAssFormat: isAssProject,
+      }
     );
     if (fixedCount === 0) return;
     commitProjectEntries(updatedEntries);
     setStatusMessage(t('subtitles.qaAutoFixedStatus', { count: fixedCount }));
-  }, [project, qaSummary.issues, commitProjectEntries, t]);
+  }, [
+    project,
+    qaSummary.issues,
+    settings.subtitles.line_char_limit,
+    isAssProject,
+    commitProjectEntries,
+    t,
+  ]);
+
+  const handleTimeShift = useCallback(
+    (deltaMs: number, onlySelected: boolean) => {
+      if (!project) return;
+      const { updatedEntries, shiftedCount } = shiftSubtitleTimings(
+        project.entries,
+        deltaMs,
+        onlySelected ? selectedIndices : undefined
+      );
+      if (shiftedCount === 0) return;
+      commitProjectEntries(updatedEntries);
+      setStatusMessage(
+        t('subtitles.timeShiftedStatus', {
+          ms: deltaMs > 0 ? `+${deltaMs}` : `${deltaMs}`,
+          count: shiftedCount,
+        })
+      );
+    },
+    [project, selectedIndices, commitProjectEntries, t]
+  );
+
+  const handleApplyTmPrefill = useCallback(() => {
+    if (!project) return;
+    const glossaryFingerprint = computeGlossaryFingerprint(
+      Boolean(settings.translation.glossary_enabled),
+      settings.translation.glossary_entries
+    );
+    const { updatedEntries, filledCount } = applyTranslationMemoryToSubtitles(
+      project.entries,
+      translationMemory,
+      {
+        sourceLang: settings.translation.source_language,
+        targetLang: settings.translation.target_language,
+        provider: settings.translation.active_provider,
+        glossaryFingerprint,
+      }
+    );
+    if (filledCount === 0) {
+      setStatusMessage(t('subtitles.tmPrefillNoneStatus'));
+      return;
+    }
+    commitProjectEntries(updatedEntries);
+    setStatusMessage(t('subtitles.tmPrefillAppliedStatus', { count: filledCount }));
+  }, [project, settings.translation, commitProjectEntries, t]);
+
+  const handleAddDiscoveredGlossary = useCallback(
+    (source: string, target: string) => {
+      const result = upsertGlossaryEntry(settings.translation.glossary_entries, {
+        source,
+        target,
+        source_lang: settings.translation.source_language,
+        target_lang: settings.translation.target_language,
+      });
+      if (!result) return;
+      onUpdateSettings({
+        ...settings,
+        translation: {
+          ...settings.translation,
+          glossary_enabled: true,
+          glossary_entries: result.entries,
+        },
+      });
+      setStatusMessage(
+        t('subtitles.glossaryCandidateAddedStatus', { source, target })
+      );
+    },
+    [settings, onUpdateSettings, t]
+  );
+
+  const handleShortenHighCps = useCallback(
+    async (entryIndex: number) => {
+      if (!project) return;
+      const entry = project.entries.find((e) => e.index === entryIndex);
+      if (!entry || !entry.translated_text.trim()) return;
+
+      setShorteningRowIndex(entryIndex);
+      try {
+        const leadingAss = entry.translated_text.trim().match(/^((?:\{\\[^}]*\})+)/)?.[1] || '';
+        const body = entry.translated_text.trim().slice(leadingAss.length).trim();
+        const durationSec = Math.max(0.5, (entry.end_ms - entry.start_ms) / 1000);
+        const maxChars = Math.max(16, Math.floor(durationSec * 20));
+        const prompt = `Condense this subtitle line to at most ${maxChars} characters while keeping the exact meaning and language. Output ONLY the shortened subtitle text:\n${body}`;
+
+        const shortened = await api.translateText(
+          prompt,
+          settings.translation.target_language,
+          settings.translation.target_language,
+          settings.translation.active_provider
+        );
+        const cleaned = shortened.trim().replace(/^["']|["']$/g, '').trim();
+        if (!cleaned) return;
+
+        const nextEntries = project.entries.map((e) =>
+          e.index === entryIndex
+            ? {
+                ...e,
+                translated_text: `${leadingAss}${cleaned}`,
+                is_edited: true,
+              }
+            : e
+        );
+        commitProjectEntries(nextEntries);
+        setStatusMessage(t('subtitles.qaShortenedStatus', { row: entryIndex }));
+      } catch (err) {
+        setStatusMessage(t('subtitles.qaShortenErrorStatus', { error: String(err) }));
+      } finally {
+        setShorteningRowIndex(null);
+      }
+    },
+    [project, settings.translation, commitProjectEntries, t]
+  );
 
   const handleJumpToQaRow = useCallback((entryIndex: number) => {
     setSelectedIndices([entryIndex]);
@@ -1469,6 +1627,17 @@ export const SubtitleView = ({
             </button>
             <button
               type="button"
+              data-testid="subtitles-tools-toggle-btn"
+              disabled={!project}
+              onClick={() => setShowToolsDrawer((prev) => !prev)}
+              className={`filter-chip ${showToolsDrawer ? 'active' : ''} disabled:opacity-40`}
+              title={t('subtitles.toolsToggleTooltip')}
+            >
+              <Clock size={13} />
+              <span>{t('subtitles.toolsBtn')}</span>
+            </button>
+            <button
+              type="button"
               data-testid="subtitles-qa-toggle-btn"
               disabled={!project}
               onClick={() => setShowQaPanel((prev) => !prev)}
@@ -1690,6 +1859,20 @@ export const SubtitleView = ({
         />
       )}
 
+      {/* Optional Timing ±ms, Shared TM & Auto-Glossary Tools Drawer */}
+      {project && showToolsDrawer && (
+        <SubtitleTimeShiftBar
+          selectedCount={selectedIndices.length}
+          untranslatedCount={Math.max(0, totalCount - translatedCount)}
+          tmEntryCount={translationMemory.getStats().entryCount}
+          glossaryCandidates={glossaryCandidates}
+          onShiftTime={handleTimeShift}
+          onApplyTmPrefill={handleApplyTmPrefill}
+          onAddGlossaryCandidate={handleAddDiscoveredGlossary}
+          onClose={() => setShowToolsDrawer(false)}
+        />
+      )}
+
       {/* Optional QA Diagnostics Drawer */}
       {project && showQaPanel && (
         <SubtitleQaPanel
@@ -1698,6 +1881,8 @@ export const SubtitleView = ({
           onToggleFilterOnlyIssues={() => setQaFilterOnlyIssues((prev) => !prev)}
           onJumpToRow={handleJumpToQaRow}
           onAutoFixAll={handleQaAutoFixAll}
+          onShortenHighCps={handleShortenHighCps}
+          shorteningIndex={shorteningRowIndex}
           onClose={() => setShowQaPanel(false)}
         />
       )}
