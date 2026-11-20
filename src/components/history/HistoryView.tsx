@@ -23,7 +23,6 @@ import {
   SlidersHorizontal,
   Star,
   Volume2,
-  RotateCcw,
   CheckSquare,
   FlaskConical,
   Tag,
@@ -32,7 +31,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import type { GlossaryEntry, HistoryItem } from '../../types';
-import { useTranslation, normalizeLocale, formatDate, formatRelativeTime } from '../../i18n';
+import { useTranslation, normalizeLocale } from '../../i18n';
 import { useClipboard } from '../../shared-ui';
 import { writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
@@ -50,6 +49,14 @@ import {
   formatHistoryAsMarkdown,
 } from '../../utils/historyExport';
 import { useVirtualList } from '../../hooks/useVirtualList';
+import {
+  formatTimestamp,
+  getTextStats,
+  highlightMatch,
+  isToday,
+  parseCustomDate,
+} from './historyHelpers';
+import { HistoryBatchToolbar } from './HistoryBatchToolbar';
 
 interface HistoryViewProps {
   history: HistoryItem[];
@@ -64,95 +71,6 @@ interface HistoryViewProps {
   onAddToBenchmark?: (item: HistoryItem) => void;
   onQuickAddGlossary?: (draft: QuickGlossaryDraft) => GlossaryEntry[] | null | Promise<GlossaryEntry[] | null>;
   isActive?: boolean;
-}
-
-// Helper: Calculate text statistics (words & characters)
-function getTextStats(text: string) {
-  const trimmed = text.trim();
-  if (!trimmed) return { words: 0, chars: 0 };
-  const words = trimmed.split(/\s+/).filter(Boolean).length;
-  const chars = trimmed.length;
-  return { words, chars };
-}
-
-// Helper: Parse date string handling European DD.MM.YYYY, ISO, and standard locales
-function parseCustomDate(raw: string): Date | null {
-  if (!raw) return null;
-  // Match DD.MM.YYYY or DD/MM/YYYY with optional time
-  const dmyMatch = raw.match(
-    /^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[,\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/
-  );
-  if (dmyMatch) {
-    const [, d, m, y, h, min, s] = dmyMatch;
-    const date = new Date(
-      Number(y),
-      Number(m) - 1,
-      Number(d),
-      Number(h || 0),
-      Number(min || 0),
-      Number(s || 0)
-    );
-    if (!isNaN(date.getTime())) return date;
-  }
-  const fallback = new Date(raw);
-  return isNaN(fallback.getTime()) ? null : fallback;
-}
-
-// Helper: Check if raw timestamp occurred today in local time
-function isToday(raw: string): boolean {
-  const d = parseCustomDate(raw);
-  if (!d) return false;
-  const now = new Date();
-  return (
-    d.getDate() === now.getDate() &&
-    d.getMonth() === now.getMonth() &&
-    d.getFullYear() === now.getFullYear()
-  );
-}
-
-// Helper: Format raw timestamp into localized date & human relative time
-function formatTimestamp(raw: string, locale: string): { formatted: string; relative: string } {
-  const d = parseCustomDate(raw);
-  if (!d) {
-    return { formatted: raw, relative: '' };
-  }
-
-  const relative = formatRelativeTime(d, locale);
-  const formatted = formatDate(
-    d,
-    {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    },
-    locale
-  );
-
-  return { formatted, relative };
-}
-
-// Helper: Highlight matching query inside text
-function highlightMatch(text: string, query: string): React.ReactNode {
-  if (!query || !query.trim()) return text;
-  const trimmed = query.trim();
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-
-  return parts.map((part, i) =>
-    part.toLowerCase() === trimmed.toLowerCase() ? (
-      <mark
-        key={i}
-        className="bg-amber-500/35 text-amber-100 font-semibold px-0.5 rounded border-b border-amber-400/80"
-      >
-        {part}
-      </mark>
-    ) : (
-      part
-    )
-  );
 }
 
 export const HistoryView = ({
@@ -1783,128 +1701,25 @@ export const HistoryView = ({
         )}
       </div>
 
-      {/* Floating Batch Selection Toolbar */}
-      {isSelectionMode && (
-        <div className="absolute bottom-4 inset-x-3 sm:inset-x-6 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 bg-[var(--menu-bg)]/95 border border-[var(--border-strong)] shadow-2xl rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-40 animate-in slide-in-from-bottom-4 duration-150 backdrop-blur-md">
-          {/* Left: Counter & Select/Deselect All & Shortcut hints */}
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-heading)]">
-              <CheckSquare size={14} className="text-[var(--accent)]" />
-              <span>{t('history.selectedCount', { count: selectedIds.size })}</span>
-            </span>
-
-            <button
-              type="button"
-              onClick={handleToggleSelectAll}
-              className="text-[11px] text-[var(--accent)] hover:underline font-medium px-1.5 py-0.5 rounded hover:bg-[var(--accent)]/10 transition-colors"
-            >
-              {selectedIds.size === filtered.length && filtered.length > 0
-                ? t('history.deselectAll')
-                : `${t('history.selectAll')} (${filtered.length})`}
-            </button>
-
-            {/* Desktop Shortcut Badges */}
-            <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-[var(--border)] text-[10.5px] text-[var(--fg-dim)] select-none">
-              <span className="flex items-center gap-1" title={t('history.rangeSelectHint')}>
-                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Shift+Click</kbd>
-                <span>{t('history.rangeSelect')}</span>
-              </span>
-              <span className="flex items-center gap-1" title={t('history.selectAll')}>
-                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Ctrl+A</kbd>
-                <span>{t('common.all')}</span>
-              </span>
-              <span className="flex items-center gap-1" title={t('history.deleteSelectedTooltip', { defaultValue: 'Delete selected entries' })}>
-                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Del</kbd>
-                <span>{t('common.delete')}</span>
-              </span>
-              <span className="flex items-center gap-1" title={t('history.copySelectedTooltip', { defaultValue: 'Copy selected entries to clipboard' })}>
-                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Ctrl+C</kbd>
-                <span>{t('common.copy')}</span>
-              </span>
-              <span className="flex items-center gap-1" title={t('history.exitSelectionTooltip', { defaultValue: 'Clear selection and exit selection mode' })}>
-                <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Esc</kbd>
-                <span>{t('common.close')}</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Right: Actions */}
-          <div className="flex items-center gap-1.5">
-            {/* Copy Selected */}
-            <button
-              type="button"
-              disabled={selectedIds.size === 0}
-              onClick={handleCopySelected}
-              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg disabled:opacity-40"
-              title={`${t('history.copySelected')} (Ctrl+C)`}
-            >
-              {copiedBatch ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-              <span>{t('history.copySelected')}</span>
-            </button>
-
-            {/* Export Selected */}
-            <button
-              type="button"
-              disabled={selectedIds.size === 0}
-              onClick={handleExportSelected}
-              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg disabled:opacity-40"
-              title={t('history.exportSelected')}
-            >
-              <Download size={12} />
-              <span>{t('history.exportSelected')}</span>
-            </button>
-
-            {/* Delete Selected */}
-            <button
-              type="button"
-              disabled={selectedIds.size === 0}
-              onClick={handleDeleteSelected}
-              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg text-red-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 transition-colors"
-              title={`${t('history.deleteSelected')} (Del)`}
-            >
-              <Trash2 size={12} />
-              <span>{t('history.deleteSelected')}</span>
-            </button>
-
-            {/* Exit Selection Mode Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsSelectionMode(false);
-                setSelectedIds(new Set());
-                setLastSelectedId(null);
-              }}
-              className="p-1 rounded-lg text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors ml-1"
-              title={`${t('common.cancel')} (Esc)`}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Undo Toast Notification */}
-      {(recentlyDeleted || recentlyDeletedBatch) && (
-        <div
-          className={`absolute ${
-            isSelectionMode ? 'bottom-16' : 'bottom-5'
-          } left-1/2 -translate-x-1/2 bg-[var(--panel)] border border-[var(--border-strong)] text-[var(--fg)] text-xs px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 z-50 animate-in slide-in-from-bottom-3 duration-200`}
-        >
-          <span>
-            {recentlyDeletedBatch
-              ? t('history.batchDeleted', { count: recentlyDeletedBatch.items.length })
-              : t('history.itemDeleted')}
-          </span>
-          <button
-            type="button"
-            onClick={recentlyDeletedBatch ? handleUndoBatchDelete : handleUndoDelete}
-            className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors text-[11.5px]"
-          >
-            <RotateCcw size={11} />
-            <span>{t('history.undo')}</span>
-          </button>
-        </div>
-      )}
+      <HistoryBatchToolbar
+        isSelectionMode={isSelectionMode}
+        selectedCount={selectedIds.size}
+        filteredCount={filtered.length}
+        copiedBatch={copiedBatch}
+        onToggleSelectAll={handleToggleSelectAll}
+        onCopySelected={handleCopySelected}
+        onExportSelected={handleExportSelected}
+        onDeleteSelected={handleDeleteSelected}
+        onExitSelectionMode={() => {
+          setIsSelectionMode(false);
+          setSelectedIds(new Set());
+          setLastSelectedId(null);
+        }}
+        recentlyDeleted={recentlyDeleted}
+        recentlyDeletedBatch={recentlyDeletedBatch}
+        onUndoDelete={handleUndoDelete}
+        onUndoBatchDelete={handleUndoBatchDelete}
+      />
       {/* Quick Add Glossary Modal */}
       {onQuickAddGlossary && (
         <QuickGlossaryModal

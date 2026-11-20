@@ -7,6 +7,12 @@ import {
   applyGlossaryPostProcess,
   parseGlossaryTextImport,
   formatGlossaryAsTsv,
+  formatGlossaryAsCsv,
+  formatGlossaryAsJson,
+  parseGlossaryCsv,
+  parseGlossaryAutoImport,
+  previewGlossaryImport,
+  mergeGlossaryImport,
   sanitizeGlossaryEntries,
   upsertGlossaryEntry,
 } from './glossary.ts';
@@ -150,4 +156,98 @@ test('upsertGlossaryEntry prepends new terms, updates existing case-insensitivel
   assert.ok(g1);
   assert.equal(g1.target, 'Esencja Qi');
   assert.equal(g1.notes, 'Cultivation term');
+});
+
+test('formatGlossaryAsCsv and parseGlossaryCsv round-trip RFC 4180 quoted commas, quotes, and flags', () => {
+  const entries: GlossaryEntry[] = [
+    {
+      id: 'c1',
+      source: 'Blade, "Eternal"',
+      target: 'Ostrze, "Wieczne"',
+      source_lang: 'en',
+      target_lang: 'pl',
+      case_sensitive: true,
+      is_regex: false,
+      enabled: true,
+      notes: 'Boss drop, act 2',
+    },
+  ];
+  const csv = formatGlossaryAsCsv(entries);
+  const parsed = parseGlossaryCsv(csv);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].source, 'Blade, "Eternal"');
+  assert.equal(parsed[0].target, 'Ostrze, "Wieczne"');
+  assert.equal(parsed[0].case_sensitive, true);
+  assert.equal(parsed[0].is_regex, false);
+  assert.equal(parsed[0].enabled, true);
+  assert.equal(parsed[0].notes, 'Boss drop, act 2');
+});
+
+test('formatGlossaryAsJson and parseGlossaryAutoImport handle JSON, CSV, and invalid JSON safely', () => {
+  const json = formatGlossaryAsJson(SAMPLE_ENTRIES.slice(0, 2));
+  const resJson = parseGlossaryAutoImport(json);
+  assert.equal(resJson.format, 'json');
+  assert.equal(resJson.error, undefined);
+  assert.equal(resJson.entries.length, 2);
+  assert.equal(resJson.entries[0].source, 'Spirit Qi');
+
+  const resBad = parseGlossaryAutoImport('{not valid json');
+  assert.equal(resBad.format, 'json');
+  assert.equal(resBad.error, 'invalid_json');
+  assert.equal(resBad.entries.length, 0);
+
+  const resCsv = parseGlossaryAutoImport('source,target,notes\nMana,Mana,Resource');
+  assert.equal(resCsv.format, 'csv');
+  assert.equal(resCsv.entries.length, 1);
+  assert.equal(resCsv.entries[0].source, 'Mana');
+});
+
+test('previewGlossaryImport and mergeGlossaryImport classify new, updated, and identical entries and honor overwrite/skip', () => {
+  const incoming: GlossaryEntry[] = [
+    {
+      id: 'i1',
+      source: 'Spirit Qi',
+      target: 'Duchowe Qi',
+      source_lang: 'en',
+      target_lang: 'pl',
+      case_sensitive: false,
+      is_regex: false,
+      enabled: true,
+      notes: 'Cultivation term',
+    },
+    {
+      id: 'i2',
+      source: 'Qi',
+      target: 'Moc Qi',
+      source_lang: 'en',
+      target_lang: 'pl',
+      case_sensitive: true,
+      is_regex: false,
+      enabled: true,
+    },
+    {
+      id: 'i3',
+      source: 'Void Crystal',
+      target: 'Kryształ Pustki',
+      source_lang: 'en',
+      target_lang: 'pl',
+      case_sensitive: false,
+      is_regex: false,
+      enabled: true,
+    },
+  ];
+
+  const preview = previewGlossaryImport(SAMPLE_ENTRIES, incoming);
+  assert.equal(preview.newCount, 1);
+  assert.equal(preview.updatedCount, 1);
+  assert.equal(preview.identicalCount, 1);
+
+  const mergedOverwrite = mergeGlossaryImport(SAMPLE_ENTRIES, incoming, 'overwrite');
+  assert.equal(mergedOverwrite.length, SAMPLE_ENTRIES.length + 1);
+  assert.equal(mergedOverwrite.find((e) => e.source === 'Qi')?.target, 'Moc Qi');
+  assert.equal(mergedOverwrite[0].source, 'Void Crystal');
+
+  const mergedSkip = mergeGlossaryImport(SAMPLE_ENTRIES, incoming, 'skip');
+  assert.equal(mergedSkip.length, SAMPLE_ENTRIES.length + 1);
+  assert.equal(mergedSkip.find((e) => e.source === 'Qi')?.target, 'Energia Qi');
 });

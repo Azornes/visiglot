@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   FileText,
   FolderOpen,
@@ -9,7 +9,6 @@ import {
   Download,
   Search,
   ClipboardPaste,
-  HelpCircle,
   Layers,
   Film,
   Hash,
@@ -17,9 +16,10 @@ import {
   Languages,
   X,
   Eraser,
-  AlertTriangle,
-  Trash2,
   UploadCloud,
+  Undo2,
+  Redo2,
+  ShieldAlert,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -32,6 +32,8 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
+import { SubtitleQaPanel } from './SubtitleQaPanel';
+import { SubtitleConfirmModals } from './SubtitleConfirmModals';
 import { ManualInputDialog } from './ManualInputDialog';
 import { BulkPasteDialog } from './BulkPasteDialog';
 import { FindDialog } from './FindDialog';
@@ -42,7 +44,7 @@ import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { VideoExtractDialog } from './VideoExtractDialog';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { useSubtitleTranslation } from './useSubtitleTranslation';
-import { Modal, soundEffects } from '../../shared-ui';
+import { soundEffects } from '../../shared-ui';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,
@@ -53,6 +55,18 @@ import {
   isDragEventWithFiles,
   resolveSuggestedExportPath,
 } from '../../services/subtitleOperations';
+import {
+  analyzeSubtitleQa,
+  applySubtitleQaAutoFix,
+  type SubtitleQaIssue,
+} from '../../services/subtitleQa';
+import {
+  createSubtitleUndoState,
+  pushSubtitleUndoSnapshot,
+  applySubtitleUndo,
+  applySubtitleRedo,
+  type SubtitleUndoState,
+} from '../../services/subtitleUndo';
 
 interface SubtitleViewProps {
   settings: AppSettings;
@@ -149,6 +163,15 @@ export const SubtitleView = ({
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
 
+  // QA Panel & Undo/Redo history
+  const [showQaPanel, setShowQaPanel] = useState(false);
+  const [qaFilterOnlyIssues, setQaFilterOnlyIssues] = useState(false);
+  const [undoState, setUndoState] = useState<SubtitleUndoState>(() => createSubtitleUndoState());
+  const undoStateRef = useRef<SubtitleUndoState>(undoState);
+  useEffect(() => {
+    undoStateRef.current = undoState;
+  }, [undoState]);
+
   const openVideoExtract = useCallback(
     (filePath: string | null) => {
       activeVideoPathRef.current = filePath;
@@ -221,7 +244,45 @@ export const SubtitleView = ({
     showQueuePanelRef.current = showQueuePanel;
   }, [showQueuePanel]);
 
-  // Global keydown shortcuts matching desktop subtitle apps (Ctrl+G, Ctrl+F, Ctrl+Shift+V, Ctrl+S, Ctrl+E, F5, Esc)
+  const commitProjectEntries = useCallback(
+    (nextEntries: SubtitleEntry[], recordUndo = true) => {
+      const current = projectRef.current;
+      if (!current) return;
+      if (recordUndo) {
+        setUndoState((prev) => pushSubtitleUndoSnapshot(prev, current.entries));
+      }
+      const updatedProject = { ...current, entries: nextEntries };
+      setProject(updatedProject);
+      api.saveProgress(updatedProject);
+    },
+    []
+  );
+
+  const handleUndo = useCallback(() => {
+    const current = projectRef.current;
+    if (!current) return;
+    const result = applySubtitleUndo(undoStateRef.current, current.entries);
+    if (!result.entries) return;
+    setUndoState(result.state);
+    const updatedProject = { ...current, entries: result.entries };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
+    setStatusMessage(t('subtitles.undoAppliedStatus'));
+  }, [t]);
+
+  const handleRedo = useCallback(() => {
+    const current = projectRef.current;
+    if (!current) return;
+    const result = applySubtitleRedo(undoStateRef.current, current.entries);
+    if (!result.entries) return;
+    setUndoState(result.state);
+    const updatedProject = { ...current, entries: result.entries };
+    setProject(updatedProject);
+    api.saveProgress(updatedProject);
+    setStatusMessage(t('subtitles.redoAppliedStatus'));
+  }, [t]);
+
+  // Global keydown shortcuts matching desktop subtitle apps (Ctrl+Z, Ctrl+Y, Ctrl+G, Ctrl+F, Ctrl+Shift+V, Ctrl+S, Ctrl+E, F5, Esc)
   useEffect(() => {
     if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -232,6 +293,20 @@ export const SubtitleView = ({
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable);
 
+      if (!isInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if (
+        !isInput &&
+        (e.ctrlKey || e.metaKey) &&
+        (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))
+      ) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         setShowGoToLine(true);
@@ -281,7 +356,7 @@ export const SubtitleView = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, project, isTranslating, selectedIndices, t]);
+  }, [isActive, project, isTranslating, selectedIndices, t, handleUndo, handleRedo]);
 
   // Auto-save interval (e.g. every 5 minutes)
   useEffect(() => {
@@ -320,9 +395,7 @@ export const SubtitleView = ({
     const { updatedEntries, changed } = shiftTranslationsRange(project.entries, startIndex, direction);
     if (!changed) return;
 
-    const updatedProject = { ...project, entries: updatedEntries };
-    setProject(updatedProject);
-    api.saveProgress(updatedProject);
+    commitProjectEntries(updatedEntries);
     setStatusMessage(
       t('subtitles.shiftedLines', {
         direction:
@@ -654,6 +727,8 @@ export const SubtitleView = ({
   const loadProjectDirect = async (filePath: string) => {
     const loaded = await api.loadSubtitles(filePath);
     setProject(loaded);
+    setUndoState(createSubtitleUndoState());
+    setQaFilterOnlyIssues(false);
     setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
     setStatusMessage(
       t('subtitles.loadedSuccessCount', {
@@ -680,6 +755,8 @@ export const SubtitleView = ({
         loaded.source_file = originVideoPath.replace(/\.[^.]+$/, `.${ext}`);
       }
       setProject(loaded);
+      setUndoState(createSubtitleUndoState());
+      setQaFilterOnlyIssues(false);
       setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
       setStatusMessage(
         t('subtitles.loadedSuccessCount', {
@@ -708,6 +785,8 @@ export const SubtitleView = ({
       try {
         const loaded = await api.loadProgress(path);
         setProject(loaded);
+        setUndoState(createSubtitleUndoState());
+        setQaFilterOnlyIssues(false);
         setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
         setStatusMessage(
           t('subtitles.resumedProjectStatus', {
@@ -772,9 +851,7 @@ export const SubtitleView = ({
       return e;
     });
 
-    const updatedProject = { ...project, entries: updatedEntries };
-    setProject(updatedProject);
-    api.saveProgress(updatedProject);
+    commitProjectEntries(updatedEntries);
   };
 
   const handleShiftTranslationsUp = (indices: number[]) => {
@@ -782,10 +859,8 @@ export const SubtitleView = ({
     const { updatedEntries, newIndices, changed } = shiftTranslationsByIndices(project.entries, indices, 'up');
     if (!changed) return;
 
-    const updatedProject = { ...project, entries: updatedEntries };
-    setProject(updatedProject);
+    commitProjectEntries(updatedEntries);
     setSelectedIndices(newIndices);
-    api.saveProgress(updatedProject);
     setStatusMessage(t('subtitles.shiftedUpStatus', { defaultValue: 'Shifted translations up by 1 row' }));
   };
 
@@ -794,10 +869,8 @@ export const SubtitleView = ({
     const { updatedEntries, newIndices, changed } = shiftTranslationsByIndices(project.entries, indices, 'down');
     if (!changed) return;
 
-    const updatedProject = { ...project, entries: updatedEntries };
-    setProject(updatedProject);
+    commitProjectEntries(updatedEntries);
     setSelectedIndices(newIndices);
-    api.saveProgress(updatedProject);
     setStatusMessage(t('subtitles.shiftedDownStatus', { defaultValue: 'Shifted translations down by 1 row' }));
   };
 
@@ -810,9 +883,7 @@ export const SubtitleView = ({
       return e;
     });
 
-    const updatedProject = { ...project, entries: updated };
-    setProject(updatedProject);
-    api.saveProgress(updatedProject);
+    commitProjectEntries(updated);
     setStatusMessage(
       t('subtitles.clearedRowsStatus', {
         count: indices.length,
@@ -877,9 +948,7 @@ export const SubtitleView = ({
       is_translated: false,
       is_edited: false,
     }));
-    const updatedProject = { ...project, entries: updatedEntries };
-    setProject(updatedProject);
-    api.saveProgress(updatedProject);
+    commitProjectEntries(updatedEntries);
     setShowClearAllConfirm(false);
     setStatusMessage(
       t('subtitles.allTranslationsCleared', { defaultValue: 'Cleared all translations in project' })
@@ -897,12 +966,10 @@ export const SubtitleView = ({
     const filtered = project.entries.filter((e) => !indices.includes(e.index));
     const reindexed = filtered.map((e, i) => ({ ...e, index: i + 1 }));
 
-    const updatedProject = { ...project, entries: reindexed };
-    setProject(updatedProject);
+    commitProjectEntries(reindexed);
     setSelectedIndices(
       reindexed.length > 0 ? [Math.min(indices[0], reindexed.length)] : []
     );
-    api.saveProgress(updatedProject);
     setStatusMessage(
       t('subtitles.deletedEntriesMsg', {
         defaultValue: 'Permanently deleted {{count}} subtitles',
@@ -916,7 +983,7 @@ export const SubtitleView = ({
     if (!project || selectedIndices.length === 0) return;
     const startIdx = selectedIndices[0] - 1; // 0-based
 
-    const updated = [...project.entries];
+    const updated = project.entries.map((e) => ({ ...e }));
     let appliedCount = 0;
     for (let i = 0; i < pastedLines.length && startIdx + i < updated.length; i++) {
       updated[startIdx + i].translated_text = pastedLines[i];
@@ -925,9 +992,7 @@ export const SubtitleView = ({
       appliedCount++;
     }
 
-    const updatedProject = { ...project, entries: updated };
-    setProject(updatedProject);
-    api.saveProgress(updatedProject);
+    commitProjectEntries(updated);
     setShowBulkPaste(false);
     setStatusMessage(
       t('subtitles.bulkPastedStatus', {
@@ -1073,6 +1138,49 @@ export const SubtitleView = ({
       );
     }
   };
+
+  const qaSummary = useMemo(
+    () =>
+      analyzeSubtitleQa(project?.entries ?? [], {
+        maxLineChars: settings.subtitles.line_char_limit || 42,
+      }),
+    [project?.entries, settings.subtitles.line_char_limit]
+  );
+
+  const qaIssuesByRow = useMemo(() => {
+    const map = new Map<number, SubtitleQaIssue[]>();
+    for (const issue of qaSummary.issues) {
+      const list = map.get(issue.entryIndex);
+      if (list) list.push(issue);
+      else map.set(issue.entryIndex, [issue]);
+    }
+    return map;
+  }, [qaSummary.issues]);
+
+  const displayedEntries = useMemo(() => {
+    if (!project) return [];
+    if (!qaFilterOnlyIssues) return project.entries;
+    return project.entries.filter((e) => qaSummary.affectedIndices.has(e.index));
+  }, [project, qaFilterOnlyIssues, qaSummary.affectedIndices]);
+
+  const handleQaAutoFixAll = useCallback(() => {
+    if (!project) return;
+    const { updatedEntries, fixedCount } = applySubtitleQaAutoFix(
+      project.entries,
+      qaSummary.issues
+    );
+    if (fixedCount === 0) return;
+    commitProjectEntries(updatedEntries);
+    setStatusMessage(t('subtitles.qaAutoFixedStatus', { count: fixedCount }));
+  }, [project, qaSummary.issues, commitProjectEntries, t]);
+
+  const handleJumpToQaRow = useCallback((entryIndex: number) => {
+    setSelectedIndices([entryIndex]);
+    setTimeout(() => {
+      const row = document.getElementById(`sub-row-${entryIndex}`);
+      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+  }, []);
 
   const translatedCount = project
     ? project.entries.filter((e) => e.is_translated).length
@@ -1222,115 +1330,17 @@ export const SubtitleView = ({
         />
       )}
 
-      {/* Resume Progress Dialog */}
-      <Modal
-        isOpen={Boolean(showResumePrompt)}
-        onClose={() => handleResumeProgress(false)}
-        title={t('subtitles.resumeProgressTitle', { defaultValue: 'Saved Progress Found' })}
-        icon={<HelpCircle size={18} color="var(--accent)" />}
-        maxWidth="480px"
-        bodyClassName="text-xs"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => handleResumeProgress(false)}
-              className="btn-secondary"
-            >
-              {t('subtitles.startFresh', { defaultValue: 'Start fresh' })}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleResumeProgress(true)}
-              className="btn-primary"
-            >
-              {t('subtitles.resumeProgressBtn', { defaultValue: 'Resume progress' })}
-            </button>
-          </>
-        }
-      >
-        <p>
-          {t('subtitles.resumeProgressBody', {
-            defaultValue:
-              'A saved state file (.progress.json) exists for this file. Would you like to resume translating from where you left off?',
-          })}
-        </p>
-      </Modal>
-
-      {/* Clear All Translations Modal */}
-      <Modal
-        isOpen={showClearAllConfirm}
-        onClose={() => setShowClearAllConfirm(false)}
-        title={t('subtitles.clearAllTranslationsConfirmTitle', { defaultValue: 'Clear all translations?' })}
-        icon={<AlertTriangle size={18} color="var(--c-errored)" />}
-        maxWidth="480px"
-        bodyClassName="text-xs"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setShowClearAllConfirm(false)}
-              className="btn-secondary"
-            >
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </button>
-            <button
-              type="button"
-              onClick={confirmClearAllTranslations}
-              className="btn-primary"
-              style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
-            >
-              <Eraser size={14} />
-              <span>{t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}</span>
-            </button>
-          </>
-        }
-      >
-        <p className="text-[var(--fg-dim)] leading-relaxed">
-          {t('subtitles.clearAllTranslationsConfirmMsg', {
-            defaultValue:
-              'Are you sure you want to clear all translated text in this project? Original lines and timestamps will remain untouched. This action cannot be undone.',
-          })}
-        </p>
-      </Modal>
-
-      {/* Delete Entries Confirm Modal */}
-      <Modal
-        isOpen={Boolean(deleteEntriesConfirm)}
-        onClose={() => setDeleteEntriesConfirm(null)}
-        title={t('subtitles.deleteEntriesConfirmTitle', { defaultValue: 'Delete selected subtitles' })}
-        icon={<AlertTriangle size={18} color="var(--c-errored)" />}
-        maxWidth="480px"
-        bodyClassName="text-xs"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setDeleteEntriesConfirm(null)}
-              className="btn-secondary"
-            >
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </button>
-            <button
-              type="button"
-              onClick={confirmDeleteEntries}
-              className="btn-primary"
-              style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
-            >
-              <Trash2 size={14} />
-              <span>{t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}</span>
-            </button>
-          </>
-        }
-      >
-        <p className="text-[var(--fg-dim)] leading-relaxed">
-          {t('subtitles.deleteEntriesConfirmMsg', {
-            defaultValue:
-              'Are you sure you want to permanently delete {{count}} selected subtitles (including timestamps and text)? Remaining subtitles will be renumbered.',
-            count: deleteEntriesConfirm?.length || 0,
-          })}
-        </p>
-      </Modal>
+      {/* Resume, Clear All, and Delete Confirmation Modals */}
+      <SubtitleConfirmModals
+        showResumePrompt={showResumePrompt}
+        onResumeProgress={handleResumeProgress}
+        showClearAllConfirm={showClearAllConfirm}
+        onCloseClearAll={() => setShowClearAllConfirm(false)}
+        onConfirmClearAll={confirmClearAllTranslations}
+        deleteEntriesConfirm={deleteEntriesConfirm}
+        onCloseDeleteEntries={() => setDeleteEntriesConfirm(null)}
+        onConfirmDeleteEntries={confirmDeleteEntries}
+      />
 
       {/* Project Status & Top Control Panel (Agent Monitor Style) */}
       <div className="settings-card">
@@ -1388,6 +1398,29 @@ export const SubtitleView = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              data-testid="subtitles-undo-btn"
+              onClick={handleUndo}
+              disabled={!project || undoState.past.length === 0}
+              className="icon-btn disabled:opacity-35"
+              title={t('subtitles.undoTooltip')}
+              aria-label={t('subtitles.undoTooltip')}
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              type="button"
+              data-testid="subtitles-redo-btn"
+              onClick={handleRedo}
+              disabled={!project || undoState.future.length === 0}
+              className="icon-btn disabled:opacity-35"
+              title={t('subtitles.redoTooltip')}
+              aria-label={t('subtitles.redoTooltip')}
+            >
+              <Redo2 size={14} />
+            </button>
+            <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
+            <button
+              type="button"
               onClick={() => setShowGoToLine(true)}
               disabled={!project}
               className="icon-btn"
@@ -1433,6 +1466,19 @@ export const SubtitleView = ({
               title={t('subtitles.clearAllTranslations', { defaultValue: 'Clear all translations' })}
             >
               <Eraser size={14} />
+            </button>
+            <button
+              type="button"
+              data-testid="subtitles-qa-toggle-btn"
+              disabled={!project}
+              onClick={() => setShowQaPanel((prev) => !prev)}
+              className={`filter-chip ${showQaPanel ? 'active' : ''} disabled:opacity-40`}
+              title={t('subtitles.qaToggleTooltip')}
+            >
+              <ShieldAlert size={13} className={qaSummary.errorCount > 0 ? 'text-rose-400' : qaSummary.warningCount > 0 ? 'text-amber-400' : ''} />
+              <span>
+                {t('subtitles.qaBtn', { count: qaSummary.issues.length })}
+              </span>
             </button>
             <button
               type="button"
@@ -1644,10 +1690,22 @@ export const SubtitleView = ({
         />
       )}
 
+      {/* Optional QA Diagnostics Drawer */}
+      {project && showQaPanel && (
+        <SubtitleQaPanel
+          summary={qaSummary}
+          filterOnlyIssues={qaFilterOnlyIssues}
+          onToggleFilterOnlyIssues={() => setQaFilterOnlyIssues((prev) => !prev)}
+          onJumpToRow={handleJumpToQaRow}
+          onAutoFixAll={handleQaAutoFixAll}
+          onClose={() => setShowQaPanel(false)}
+        />
+      )}
+
       {/* Main Table Area */}
       {project ? (
         <SubtitleTableView
-          entries={project.entries}
+          entries={displayedEntries}
           selectedIndices={selectedIndices}
           activeTranslatingIndices={activeTranslatingIndices}
           onSelectIndex={handleSelectIndex}
@@ -1662,6 +1720,7 @@ export const SubtitleView = ({
           onManualInputSelected={handleManualInputSelected}
           onBulkPasteFromIndex={handleBulkPasteFromIndex}
           onClearAllTranslations={handleClearAllTranslations}
+          qaIssuesByRow={qaIssuesByRow}
         />
       ) : (
         <div className="flex-1 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">

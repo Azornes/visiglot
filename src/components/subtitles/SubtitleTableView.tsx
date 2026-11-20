@@ -13,8 +13,11 @@ import {
   Edit3,
   ClipboardPaste,
   Eraser,
+  AlertCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import { writeTextToClipboard } from '../../shared-ui';
+import type { SubtitleQaIssue } from '../../services/subtitleQa';
 
 interface SubtitleTableViewProps {
   entries: SubtitleEntry[];
@@ -32,6 +35,7 @@ interface SubtitleTableViewProps {
   onManualInputSelected?: (indices: number[]) => void;
   onBulkPasteFromIndex?: (index: number) => void;
   onClearAllTranslations?: () => void;
+  qaIssuesByRow?: Map<number, SubtitleQaIssue[]>;
 }
 
 export const SubtitleTableView = ({
@@ -50,6 +54,7 @@ export const SubtitleTableView = ({
   onManualInputSelected,
   onBulkPasteFromIndex,
   onClearAllTranslations,
+  qaIssuesByRow,
 }: SubtitleTableViewProps) => {
   const { t } = useTranslation();
 
@@ -441,6 +446,9 @@ export const SubtitleTableView = ({
                   rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
                 }
 
+                const rowIssues = qaIssuesByRow?.get(entry.index);
+                const hasQaError = rowIssues?.some((i) => i.severity === 'error');
+
                 return (
                   <div
                     key={entry.index}
@@ -450,9 +458,21 @@ export const SubtitleTableView = ({
                     style={{ height: `${ROW_HEIGHT}px` }}
                     className={`grid grid-cols-[54px_180px_1fr_1fr] px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
                   >
-                    {/* Index */}
-                    <div className="text-center text-[var(--fg-dim)] select-none font-semibold text-[11px]">
-                      {entry.index}
+                    {/* Index + QA badge */}
+                    <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
+                      <span>{entry.index}</span>
+                      {rowIssues && rowIssues.length > 0 && (
+                        <span
+                          title={rowIssues.map((i) => i.kind).join(', ')}
+                          className="inline-flex items-center"
+                        >
+                          {hasQaError ? (
+                            <AlertCircle size={11} className="text-rose-400" />
+                          ) : (
+                            <AlertTriangle size={11} className="text-amber-400" />
+                          )}
+                        </span>
+                      )}
                     </div>
 
                     {/* Timestamp */}

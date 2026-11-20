@@ -28,14 +28,11 @@ import { HelpTip, Switch } from '../../shared-ui';
 import {
   BENCHMARK_USE_CASES,
   computeHudFrameBudget,
-  groupPendingEnginesByAction,
-  PENDING_ACTION_BUCKET_META,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
   type HybridCropEvaluation,
   type OcrEngineBenchmarkProfile,
-  type PendingActionBucketId,
   type RecommendedE2eCombo,
   type TranslatorEngineBenchmarkProfile,
 } from '../../services/benchmarkEngine';
@@ -56,7 +53,8 @@ import {
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
 } from './benchmarkPresentation';
-import { BenchmarkTestButton } from './BenchmarkTestButton';
+import { AdvisorHybridAndDictionaryCards } from './AdvisorHybridAndDictionaryCards';
+import { AdvisorPendingEnginesSection } from './AdvisorPendingEnginesSection';
 
 export interface AdvisorTabProps {
   settings: AppSettings;
@@ -242,9 +240,6 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
   const [showAllOcr, setShowAllOcr] = useState(false);
   const [showAllTranslators, setShowAllTranslators] = useState(false);
   const [freeOfflineOnly, setFreeOfflineOnly] = useState(false);
-  const [isHybridExpanded, setIsHybridExpanded] = useState(false);
-  const [showPendingSection, setShowPendingSection] = useState(false);
-  const [pendingViewMode, setPendingViewMode] = useState<'buckets' | 'filter'>('buckets');
 
   const selectedUseCase = useMemo(
     () =>
@@ -326,30 +321,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     ? filteredTranslatorRanked
     : filteredTranslatorRanked.slice(0, 3);
 
-  const totalPendingCount =
-    useCaseRanking.ocrPending.length + useCaseRanking.translatorPending.length;
   const hasNoTestedPair =
     filteredOcrRanked.length === 0 || filteredTranslatorRanked.length === 0;
-  const shouldShowPendingContent = showPendingSection || hasNoTestedPair;
-
-  const pendingActionBuckets = useMemo(() => {
-    const ocrGrouped = groupPendingEnginesByAction(useCaseRanking.ocrPending);
-    const transGrouped = groupPendingEnginesByAction(useCaseRanking.translatorPending);
-    return {
-      needs_user_config: [
-        ...ocrGrouped.needs_user_config.map((e) => ({ kind: 'ocr' as const, engine: e })),
-        ...transGrouped.needs_user_config.map((e) => ({ kind: 'translator' as const, engine: e })),
-      ],
-      needs_web_session: [
-        ...ocrGrouped.needs_web_session.map((e) => ({ kind: 'ocr' as const, engine: e })),
-        ...transGrouped.needs_web_session.map((e) => ({ kind: 'translator' as const, engine: e })),
-      ],
-      upstream_blocked: [
-        ...ocrGrouped.upstream_blocked.map((e) => ({ kind: 'ocr' as const, engine: e })),
-        ...transGrouped.upstream_blocked.map((e) => ({ kind: 'translator' as const, engine: e })),
-      ],
-    };
-  }, [useCaseRanking.ocrPending, useCaseRanking.translatorPending]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -1654,506 +1627,43 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         </div>
       </div>
 
-      {/* 4. 2-Stage Hybrid Pipeline Card */}
-      {hybridCombo &&
-        (HYBRID_SHOWCASE_CASES.includes(selectedUseCaseId) ||
-          useCaseRanking.layoutDetectors.length > 0) && (
-          <div
-            data-testid="hybrid-pipeline-card"
-            className="bg-[var(--panel)] border border-purple-500/35 rounded-xl p-3 flex flex-col gap-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-500/35 flex items-center justify-center text-purple-400 shrink-0">
-                  <Layers size={15} />
-                </div>
-                <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400">
-                    {t('benchmarks.advisor.hybridBadge', { defaultValue: '2-STAGE HYBRID' })}
-                  </span>
-                  <span className="text-[12px] font-bold text-[var(--fg-heading)]">
-                    PP-DocLayout-S + {hybridCombo.recognizerName}
-                  </span>
-                  <span className="text-[10.5px] font-mono tabular-nums text-[var(--fg-dim)]">
-                    {t('benchmarks.advisor.hybridStats', {
-                      warmMs: hybridCombo.estimatedWarmMs,
-                      sep: hybridCombo.projectedSeparationScore,
-                      iou: hybridCombo.projectedBoundsIoU,
-                      defaultValue: 'Warm ~{{warmMs}} ms • Separation {{sep}}% • IoU ~{{iou}}%',
-                    })}
-                  </span>
-                </div>
-              </div>
+      <AdvisorHybridAndDictionaryCards
+        showHybridShowcase={HYBRID_SHOWCASE_CASES.includes(selectedUseCaseId)}
+        hybridCombo={hybridCombo}
+        hybridRunResult={hybridRunResult}
+        layoutDetectors={useCaseRanking.layoutDetectors}
+        dictionaryEngines={useCaseRanking.dictionaryEngines}
+        testingEngineId={testingEngineId}
+        isBatchRunning={isBatchRunning}
+        isStopping={isStopping}
+        onStopTest={onStopTest}
+        onRunHybridPipeline={onRunHybridPipeline}
+        onOpenInspectorForDocLayout={onOpenInspectorForDocLayout}
+        onTestSingleTranslator={onTestSingleTranslator}
+      />
 
-              <div className="flex flex-wrap items-center gap-2 max-w-full xl:shrink-0 text-[10.5px] font-mono">
-                <button
-                  type="button"
-                  data-testid="run-hybrid-pipeline-btn"
-                  disabled={Boolean(testingEngineId) || isBatchRunning}
-                  onClick={() => onRunHybridPipeline(hybridCombo.recognizerId)}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-bold cursor-pointer transition-colors"
-                >
-                  {t('benchmarks.advisor.testHybridBtn', { defaultValue: 'Test 2-Stage Hybrid' })}
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenInspectorForDocLayout}
-                  className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-[var(--fg-heading)] font-bold cursor-pointer transition-colors"
-                >
-                  {t('benchmarks.advisor.inspectorBtn', { defaultValue: 'Inspector' })}
-                </button>
-                <button
-                  type="button"
-                  data-testid="toggle-hybrid-details-btn"
-                  onClick={() => setIsHybridExpanded((v) => !v)}
-                  className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <span>{t('benchmarks.advisor.detailsBtn', { defaultValue: 'Details' })}</span>
-                  {isHybridExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                </button>
-              </div>
-            </div>
-
-            {isHybridExpanded && (
-              <div className="pt-2 border-t border-purple-500/20 flex flex-col gap-1.5">
-                <p className="text-[11px] text-[var(--fg-dim)] leading-snug">
-                  {hybridCombo.rationale}
-                </p>
-                {useCaseRanking.layoutDetectors.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {useCaseRanking.layoutDetectors.map((det) => (
-                      <span
-                        key={det.id}
-                        data-testid={`layout-detector-chip-${det.id}`}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--control-bg)] border border-purple-500/30 text-[var(--fg-dim)]"
-                      >
-                        {t('benchmarks.advisor.layoutDetectorChip', {
-                          name: det.name,
-                          done: det.testedScenesCount,
-                          total: det.totalScenesCount,
-                          iou: det.scores.boundsIoU,
-                          warmMs: det.warmP50Ms || det.avgLatencyMs,
-                          defaultValue:
-                            '{{name}}: Coverage {{done}}/{{total}} • IoU {{iou}}% • Warm {{warmMs}}ms',
-                        })}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {hybridRunResult && (
-              <div
-                data-testid="hybrid-run-result-strip"
-                className="pt-2 border-t border-purple-500/25 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums"
-              >
-                <span className="text-[var(--fg-heading)]">
-                  {t('benchmarks.advisor.hybridMeasuredLive', {
-                    scene: hybridRunResult.sceneId,
-                    detector: hybridRunResult.detectorId,
-                    recognizer: hybridRunResult.recognizerId,
-                    defaultValue: 'Measured live ({{scene}} • {{detector}} + {{recognizer}}):',
-                  })}
-                </span>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-emerald-400 font-bold">
-                    {t('benchmarks.advisor.hybridScoreVal', {
-                      score: hybridRunResult.hybridScore,
-                      defaultValue: 'Score: {{score}}/100',
-                    })}
-                  </span>
-                  <span className="text-[var(--fg)]">
-                    {t('benchmarks.advisor.hybridCroppedTextVal', {
-                      pct: hybridRunResult.croppedTextAccuracyPct,
-                      done: hybridRunResult.cropSuccessCount,
-                      total: hybridRunResult.cropTotalCount,
-                      defaultValue: 'Cropped text: {{pct}}% ({{done}}/{{total}})',
-                    })}
-                  </span>
-                  <span className="text-[var(--fg)]">
-                    {t('benchmarks.advisor.hybridTimeVal', {
-                      ms: hybridRunResult.totalWarmMs,
-                      defaultValue: 'Time: {{ms}} ms',
-                    })}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-      {/* 4b. Dedicated Context Dictionary Engines Card */}
-      {(useCaseRanking.dictionaryEngines?.length ?? 0) > 0 && (
-        <div
-          data-testid="dictionary-engines-card"
-          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3 flex flex-col gap-2.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <BookOpen size={15} className="text-purple-400 shrink-0" />
-              <h3 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                {t('benchmarks.dictionarySectionTitle', {
-                  defaultValue: 'Context dictionaries & terms (single words)',
-                })}
-              </h3>
-              <span className="text-[10px] font-mono text-[var(--fg-dim)]">
-                ({useCaseRanking.dictionaryEngines?.length ?? 0})
-              </span>
-            </div>
-            <span className="text-[10.5px] text-[var(--fg-dim)]">
-              {t('benchmarks.advisor.dictionaryRoleNote', {
-                defaultValue:
-                  'Separate role: excluded from full-sentence MT translator rankings',
-              })}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {useCaseRanking.dictionaryEngines?.map((dict) => (
-              <div
-                key={dict.id}
-                data-testid={`dictionary-engine-card-${dict.id}`}
-                className="p-2.5 rounded-xl bg-[var(--control-bg)]/45 border border-[var(--border)] flex items-center justify-between gap-2.5"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-[var(--panel)] border border-[var(--border)] flex items-center justify-center shrink-0">
-                    <EngineIcon id={dict.id} size={15} />
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[12px] font-bold text-[var(--fg-heading)] truncate">
-                        {dict.name}
-                      </span>
-                      <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35">
-                        {t('benchmarks.advisor.dictionaryBadge', { defaultValue: 'DICTIONARY' })}
-                      </span>
-                    </div>
-                    <span className="text-[10.5px] text-[var(--fg-dim)] truncate">
-                      {dict.dictionaryScore !== null && dict.dictionaryScore !== undefined
-                        ? t('benchmarks.advisor.dictionaryQualityVal', {
-                            score: dict.dictionaryScore,
-                            done: dict.dictionaryTestedCount ?? 0,
-                            defaultValue: 'Entry quality: {{score}}/100 ({{done}}/5)',
-                          })
-                        : dict.specialization}
-                    </span>
-                  </div>
-                </div>
-
-                <BenchmarkTestButton
-                  engineId={dict.id}
-                  testingEngineId={testingEngineId}
-                  isStopping={isStopping}
-                  isBatchRunning={isBatchRunning}
-                  testActionLabel={
-                    dict.tested
-                      ? t('common.refresh', { defaultValue: 'Refresh' })
-                      : t('benchmarks.advisor.testDictionaryBtn', {
-                          defaultValue: 'Test dictionary',
-                        })
-                  }
-                  onTest={() => onTestSingleTranslator(dict.id)}
-                  onStopTest={onStopTest}
-                  size="sm"
-                  className="shrink-0"
-                  data-testid={`test-dict-${dict.id}`}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 5. Collapsible Pending / Untested Engines Section */}
-      {totalPendingCount > 0 && (
-        <div
-          data-testid="pending-engines-section"
-          className="bg-[var(--panel)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col gap-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <FlaskConical size={15} className="text-amber-400 shrink-0" />
-              <span className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                {t('benchmarks.pendingSectionTitle', {
-                  defaultValue: 'Engines pending testing or requiring configuration ({{count}})',
-                  count: totalPendingCount,
-                })}
-              </span>
-              <span className="text-[11px] font-mono text-[var(--fg-dim)] tabular-nums">
-                ({useCaseRanking.ocrPending.length} OCR • {useCaseRanking.translatorPending.length}{' '}
-                {t('benchmarks.translatorsGroup', { defaultValue: 'Translators' })})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {shouldShowPendingContent && (
-                <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[10.5px]">
-                  <button
-                    type="button"
-                    data-testid="pending-mode-buckets"
-                    onClick={() => setPendingViewMode('buckets')}
-                    className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
-                      pendingViewMode === 'buckets'
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    {t('benchmarks.advisor.pendingBucketsMode', {
-                      defaultValue: '3 action groups',
-                    })}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="pending-mode-filter"
-                    onClick={() => setPendingViewMode('filter')}
-                    className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
-                      pendingViewMode === 'filter'
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    {t('benchmarks.advisor.pendingSplitMode', {
-                      defaultValue: 'OCR / Translators split',
-                    })}
-                  </button>
-                </div>
-              )}
-
-              <button
-                type="button"
-                data-testid="toggle-pending-section-btn"
-                onClick={() => setShowPendingSection((v) => !v)}
-                className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] font-semibold text-[var(--fg)] flex items-center gap-1 cursor-pointer"
-              >
-                <span>
-                  {shouldShowPendingContent
-                    ? t('benchmarks.hideList', { defaultValue: 'Collapse list' })
-                    : t('benchmarks.showList', { defaultValue: 'Expand list' })}
-                </span>
-                {shouldShowPendingContent ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-            </div>
-          </div>
-
-          {shouldShowPendingContent && pendingViewMode === 'buckets' && (
-            <div data-testid="pending-action-buckets" className="flex flex-col gap-4 pt-2 border-t border-[var(--border)]">
-              {(
-                ['needs_user_config', 'needs_web_session', 'upstream_blocked'] as PendingActionBucketId[]
-              ).map((bucketId) => {
-                const items = pendingActionBuckets[bucketId];
-                const meta = PENDING_ACTION_BUCKET_META[bucketId];
-                return (
-                  <div
-                    key={bucketId}
-                    data-testid={`pending-bucket-${bucketId}`}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--control-bg)]/25 p-3 flex flex-col gap-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border ${
-                              bucketId === 'needs_user_config'
-                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                                : bucketId === 'needs_web_session'
-                                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-                                  : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                            }`}
-                          >
-                            {t('benchmarks.advisor.enginesCountBadge', {
-                              count: items.length,
-                              defaultValue: '{{count}} engines',
-                            })}
-                          </span>
-                          <h4 className="text-[12.5px] font-bold text-[var(--fg-heading)]">
-                            {meta.title}
-                          </h4>
-                        </div>
-                        <span className="text-[11px] text-[var(--fg-dim)]">{meta.subtitle}</span>
-                      </div>
-                      {bucketId === 'needs_user_config' && onNavigateSettings && (
-                        <button
-                          type="button"
-                          data-testid="bucket-open-settings-btn"
-                          onClick={onNavigateSettings}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--panel)] hover:bg-[var(--accent)] hover:text-white border border-amber-500/40 text-amber-300 text-[10.5px] font-bold cursor-pointer transition-colors"
-                        >
-                          {t('benchmarks.advisor.openSettingsKeysModels', {
-                            defaultValue: 'Open Settings (keys / models)',
-                          })}
-                        </button>
-                      )}
-                    </div>
-
-                    {items.length === 0 ? (
-                      <span className="text-[11px] text-[var(--fg-dim)] italic">
-                        {t('benchmarks.advisor.noEnginesInGroup', {
-                          defaultValue: 'No engines in this group.',
-                        })}
-                      </span>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                        {items.map(({ kind, engine }) => {
-                          const classification = engine.errorClassification || {
-                            category: 'pending' as const,
-                            label: meta.actionHint,
-                            badgeLabel:
-                              kind === 'ocr'
-                                ? 'OCR'
-                                : t('benchmarks.translatorLabel', { defaultValue: 'Translator' }),
-                            shortHint: meta.actionHint,
-                            description: engine.pendingReason || meta.subtitle,
-                            actionHint: meta.actionHint,
-                            colorClass: 'text-[var(--fg-dim)]',
-                            borderClass: 'border-[var(--border)]',
-                            bgClass: 'bg-[var(--control-bg)]/40',
-                            badgeClass: 'bg-[var(--panel)] text-[var(--fg-dim)]',
-                            iconName: 'clock' as const,
-                          };
-                          return renderPendingEngineCard(
-                            engine,
-                            classification,
-                            () =>
-                              kind === 'ocr'
-                                ? onTestSingleOcr(engine.id)
-                                : onTestSingleTranslator(engine.id),
-                            kind === 'ocr'
-                              ? t('benchmarks.advisor.testOcrBtn', { defaultValue: 'Test OCR' })
-                              : t('benchmarks.advisor.testTranslatorBtn', {
-                                  defaultValue: 'Test Translator',
-                                })
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {shouldShowPendingContent && pendingViewMode === 'filter' && (
-            <div className="flex flex-col gap-5 pt-2 border-t border-[var(--border)]">
-              {useCaseRanking.ocrPending.length > 0 && (
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <Eye size={14} className="text-amber-400" />
-                    <h3 className="text-[12px] font-bold text-amber-400 uppercase tracking-wide">
-                      {t('benchmarks.ocrEnginesGroup', { defaultValue: 'OCR Engines' })} (
-                      {useCaseRanking.ocrPending.length})
-                    </h3>
-                  </div>
-
-                  {renderPendingFilterBar(
-                    ocrPendingFilter,
-                    setOcrPendingFilter,
-                    ocrSearchQuery,
-                    setOcrSearchQuery,
-                    ocrCategoryCounts,
-                    useCaseRanking.ocrPending.length
-                  )}
-
-                  {filteredOcrPending.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
-                      <span className="text-[11px] text-[var(--fg-dim)]">
-                        {t('benchmarks.advisor.noOcrInFilter', {
-                          defaultValue: 'No OCR engines in the selected filter category.',
-                        })}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOcrPendingFilter('all');
-                          setOcrSearchQuery('');
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
-                      >
-                        {t('benchmarks.advisor.showAllCount', {
-                          count: useCaseRanking.ocrPending.length,
-                          defaultValue: 'Show all ({{count}})',
-                        })}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                      {filteredOcrPending.map(({ engine, classification }) =>
-                        renderPendingEngineCard(
-                          engine,
-                          classification,
-                          () => onTestSingleOcr(engine.id),
-                          t('benchmarks.testOnPc', { defaultValue: 'Test on PC' })
-                        )
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {useCaseRanking.translatorPending.length > 0 && (
-                <div
-                  className={`flex flex-col gap-2.5 ${
-                    useCaseRanking.ocrPending.length > 0 ? 'pt-4 border-t border-[var(--border)]' : ''
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Globe size={14} className="text-amber-400" />
-                    <h3 className="text-[12px] font-bold text-amber-400 uppercase tracking-wide">
-                      {t('benchmarks.advisor.translatorEnginesGroup', {
-                        defaultValue: 'Translator Engines',
-                      })}{' '}
-                      ({useCaseRanking.translatorPending.length})
-                    </h3>
-                  </div>
-
-                  {renderPendingFilterBar(
-                    translatorPendingFilter,
-                    setTranslatorPendingFilter,
-                    translatorSearchQuery,
-                    setTranslatorSearchQuery,
-                    translatorCategoryCounts,
-                    useCaseRanking.translatorPending.length
-                  )}
-
-                  {filteredTranslatorPending.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
-                      <span className="text-[11px] text-[var(--fg-dim)]">
-                        {t('benchmarks.advisor.noTranslatorsInFilter', {
-                          defaultValue: 'No translator engines in the selected filter category.',
-                        })}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTranslatorPendingFilter('all');
-                          setTranslatorSearchQuery('');
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
-                      >
-                        {t('benchmarks.advisor.showAllCount', {
-                          count: useCaseRanking.translatorPending.length,
-                          defaultValue: 'Show all ({{count}})',
-                        })}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                      {filteredTranslatorPending.map(({ engine, classification }) =>
-                        renderPendingEngineCard(
-                          engine,
-                          classification,
-                          () => onTestSingleTranslator(engine.id),
-                          t('benchmarks.testOnPc', { defaultValue: 'Test on PC' })
-                        )
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      <AdvisorPendingEnginesSection
+        ocrPending={useCaseRanking.ocrPending}
+        translatorPending={useCaseRanking.translatorPending}
+        hasNoTestedPair={hasNoTestedPair}
+        ocrPendingFilter={ocrPendingFilter}
+        setOcrPendingFilter={setOcrPendingFilter}
+        ocrSearchQuery={ocrSearchQuery}
+        setOcrSearchQuery={setOcrSearchQuery}
+        ocrCategoryCounts={ocrCategoryCounts}
+        filteredOcrPending={filteredOcrPending}
+        translatorPendingFilter={translatorPendingFilter}
+        setTranslatorPendingFilter={setTranslatorPendingFilter}
+        translatorSearchQuery={translatorSearchQuery}
+        setTranslatorSearchQuery={setTranslatorSearchQuery}
+        translatorCategoryCounts={translatorCategoryCounts}
+        filteredTranslatorPending={filteredTranslatorPending}
+        renderPendingFilterBar={renderPendingFilterBar}
+        renderPendingEngineCard={renderPendingEngineCard}
+        onTestSingleOcr={onTestSingleOcr}
+        onTestSingleTranslator={onTestSingleTranslator}
+        onNavigateSettings={onNavigateSettings}
+      />
     </div>
   );
 };

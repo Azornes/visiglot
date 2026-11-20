@@ -287,9 +287,45 @@ if (uiLeakCount === 0) {
   console.log(`  ✓ Zero hardcoded Polish diacritics found across ${uiFiles.length} UI source files`);
 }
 
-// 3. Verify every static t('namespace.key') referenced in app source exists in merged en.json
+// 2b. Scan benchmark lab services for hardcoded Polish diacritics in UI-facing metadata properties
+const benchmarkMetaFiles = [
+  path.join(srcRoot, 'services', 'benchmarkAdvanced.ts'),
+  path.join(srcRoot, 'services', 'benchmarkCatalogData.ts'),
+  path.join(srcRoot, 'services', 'benchmarkCredibility.ts'),
+  path.join(srcRoot, 'services', 'benchmarkExtendedLabs.ts'),
+].filter((p) => fs.existsSync(p));
+
+const BENCHMARK_META_PROP_RE =
+  /\b(?:title|categoryLabel|description|defaultTitle|defaultDescription|label|badgeText|focusRule|keyMetrics|notes|confidenceNote|rationale)\s*:/;
+let benchmarkMetaLeakCount = 0;
+console.log(
+  `\nScanning ${benchmarkMetaFiles.length} benchmark service files for hardcoded Polish UI metadata...`
+);
+for (const filePath of benchmarkMetaFiles) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const stripped = stripCommentsPreserveLines(raw);
+  const lines = stripped.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!BENCHMARK_META_PROP_RE.test(line)) continue;
+    if (!POLISH_DIACRITICS_RE.test(line)) continue;
+    const rel = path.relative(path.resolve(__dirname, '..'), filePath);
+    console.error(
+      `  ❌ Hardcoded Polish metadata in benchmark service at ${rel}:${i + 1}: ${line.trim().slice(0, 120)}`
+    );
+    benchmarkMetaLeakCount++;
+    totalErrors++;
+  }
+}
+if (benchmarkMetaLeakCount === 0) {
+  console.log(
+    `  ✓ Zero hardcoded Polish UI metadata found across ${benchmarkMetaFiles.length} benchmark service files`
+  );
+}
+
+// 3. Verify every static t('namespace.key') and bt('namespace.key') referenced in app source exists in merged en.json
 const allAppFiles = collectSourceFiles(srcRoot);
-const staticKeyRe = /\bt\(\s*['"]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_-]+)+)['"]/g;
+const staticKeyRe = /\bb?t\(\s*['"]([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_-]+)+)['"]/g;
 const missingCodeKeys = new Map();
 for (const filePath of allAppFiles) {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -303,15 +339,15 @@ for (const filePath of allAppFiles) {
     }
   }
 }
-console.log(`\nChecking static t('...') key coverage across ${allAppFiles.length} app source files...`);
+console.log(`\nChecking static t()/bt() key coverage across ${allAppFiles.length} app source files...`);
 if (missingCodeKeys.size > 0) {
-  console.error(`  ❌ Found ${missingCodeKeys.size} static t() key(s) missing from merged en.json:`);
+  console.error(`  ❌ Found ${missingCodeKeys.size} static t()/bt() key(s) missing from merged en.json:`);
   for (const [k, rel] of missingCodeKeys.entries()) {
     console.error(`     - ${k} (referenced in ${rel})`);
   }
   totalErrors += missingCodeKeys.size;
 } else {
-  console.log(`  ✓ 100% of static t('...') keys referenced in source exist in all 4 locales`);
+  console.log(`  ✓ 100% of static t()/bt() keys referenced in source exist in all 4 locales`);
 }
 
 if (totalErrors > 0) {

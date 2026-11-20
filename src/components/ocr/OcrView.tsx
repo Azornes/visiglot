@@ -20,6 +20,10 @@ import {
   Download,
   RefreshCw,
   BookOpen,
+  Eye,
+  EyeOff,
+  Database,
+  RotateCcw,
 } from 'lucide-react';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { logger } from '../../services/logger';
@@ -74,6 +78,15 @@ import { writeTextToClipboard } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
 import { OcrSourceCard, type OcrInputMode } from './OcrSourceCard';
 import { OcrProviderCard } from './OcrProviderCard';
+import { GameProfilesBar } from './GameProfilesBar';
+import {
+  loadGameProfiles,
+  saveGameProfiles,
+  loadActiveGameProfileId,
+  saveActiveGameProfileId,
+  applyProfileToSettings,
+  type GameSceneProfile,
+} from '../../utils/gameProfiles';
 import { isOcrStatusError } from './ocrTaskQueue';
 import { useOcrTaskQueue } from './useOcrTaskQueue';
 
@@ -152,6 +165,33 @@ export const OcrView = ({
   // Language presets state and real-time synchronization
   const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
   const [showPresetModal, setShowPresetModal] = useState(false);
+
+  // Game / Scene Profiles state
+  const [gameProfiles, setGameProfiles] = useState<GameSceneProfile[]>(() => loadGameProfiles());
+  const [activeGameProfileId, setActiveGameProfileId] = useState<string | null>(() =>
+    loadActiveGameProfileId()
+  );
+
+  const handleSelectGameProfile = useCallback(
+    (profile: GameSceneProfile) => {
+      const updated = applyProfileToSettings(settings, profile);
+      onUpdateSettings(updated);
+      setActiveGameProfileId(profile.id);
+      saveActiveGameProfileId(profile.id);
+      setStatusMessage(t('ocr.gameProfileAppliedStatus', { name: profile.name }));
+    },
+    [settings, onUpdateSettings, setStatusMessage, t]
+  );
+
+  const handleSaveGameProfiles = useCallback(
+    (nextProfiles: GameSceneProfile[], newActiveId: string | null) => {
+      setGameProfiles(nextProfiles);
+      saveGameProfiles(nextProfiles);
+      setActiveGameProfileId(newActiveId);
+      saveActiveGameProfileId(newActiveId);
+    },
+    []
+  );
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -932,6 +972,14 @@ export const OcrView = ({
     handleReRunOcr,
     runTranslation,
     handleTranslateClipboardNow,
+    tmEnabled,
+    toggleTmEnabled,
+    clearTmCache,
+    tmStats,
+    lastTmHit,
+    isWatchingRoi,
+    watchStatus,
+    toggleWatchRoi,
   } = useOcrCapturePipeline({
     settings,
     inputMode,
@@ -1014,6 +1062,15 @@ export const OcrView = ({
           onCancel={() => setCaptureModalData(null)}
         />
       )}
+
+      {/* Game / Scene Profiles Quick Bar */}
+      <GameProfilesBar
+        settings={settings}
+        profiles={gameProfiles}
+        activeProfileId={activeGameProfileId}
+        onSelectProfile={handleSelectGameProfile}
+        onSaveProfiles={handleSaveGameProfiles}
+      />
 
       {/* Top 3 Cards in High-Density Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 items-stretch">
@@ -1146,16 +1203,16 @@ export const OcrView = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 flex-1 min-h-[360px]">
         {/* Left Card: OCR Text */}
         <div className="dense-card flex flex-col h-full">
-          <div className="dense-card-header">
-            <div className="dense-card-title">
-              <Layers size={14} color="var(--accent)" />
-              <h3 className="text-xs font-semibold">{t('ocr.recognizedTextTitle')}</h3>
-              <span className="text-[11px] text-[var(--fg-dim)] font-mono">
+          <div className="dense-card-header flex-wrap gap-y-1.5">
+            <div className="dense-card-title flex-wrap">
+              <Layers size={14} color="var(--accent)" className="shrink-0" />
+              <h3 className="text-xs font-semibold whitespace-nowrap">{t('ocr.recognizedTextTitle')}</h3>
+              <span className="text-[11px] text-[var(--fg-dim)] font-mono whitespace-nowrap">
                 {t('ocr.wordCharStats', { words: countWords(ocrText), chars: ocrText.length })}
               </span>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {/* Multi-Engine OCR Toggle Button */}
               <button
                 type="button"
@@ -1419,6 +1476,30 @@ export const OcrView = ({
               </span>
             )}
             <div className="flex items-center gap-1.5">
+              {inputMode === 'screen' && (
+                <button
+                  type="button"
+                  data-testid="ocr-watch-roi-toggle"
+                  aria-pressed={isWatchingRoi}
+                  onClick={toggleWatchRoi}
+                  className={`btn-secondary inline-flex items-center gap-1 ${
+                    isWatchingRoi ? '!border-[var(--accent)] !text-[var(--accent)]' : ''
+                  }`}
+                  style={{ padding: '3px 8px', fontSize: '11px' }}
+                  title={t('ocr.watchRoiTooltip')}
+                >
+                  {isWatchingRoi ? (
+                    <EyeOff size={11} className="animate-pulse shrink-0" />
+                  ) : (
+                    <Eye size={11} className="shrink-0" />
+                  )}
+                  <span>
+                    {isWatchingRoi
+                      ? t('ocr.watchRoiActiveBtn', { status: watchStatus })
+                      : t('ocr.watchRoiBtn')}
+                  </span>
+                </button>
+              )}
               {lastCapturedImage && (
                 <button
                   type="button"
@@ -1433,6 +1514,7 @@ export const OcrView = ({
               )}
               <button
                 type="button"
+                data-testid="ocr-translate-now-btn"
                 onClick={() => runTranslation(ocrText)}
                 disabled={!ocrText.trim() || isLoading}
                 className="btn-secondary"
@@ -1446,19 +1528,46 @@ export const OcrView = ({
 
         {/* Right Card: Translated Text */}
         <div className="dense-card flex flex-col h-full">
-          <div className="dense-card-header">
-            <div className="dense-card-title">
-              <Sparkles size={14} color="var(--accent)" />
-              <h3 className="text-xs font-semibold">{t('ocr.translatedTextTitle')}</h3>
-              <span className="text-[11px] text-[var(--fg-dim)] font-mono">
+          <div className="dense-card-header flex-wrap gap-y-1.5">
+            <div className="dense-card-title flex-wrap">
+              <Sparkles size={14} color="var(--accent)" className="shrink-0" />
+              <h3 className="text-xs font-semibold whitespace-nowrap">{t('ocr.translatedTextTitle')}</h3>
+              <span className="text-[11px] text-[var(--fg-dim)] font-mono whitespace-nowrap">
                 {t('ocr.wordCharStats', {
                   words: countWords(translatedText),
                   chars: translatedText.length,
                 })}
               </span>
+              {lastTmHit && (
+                <span
+                  data-testid="ocr-tm-hit-badge"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[10px] font-mono font-medium whitespace-nowrap shrink-0"
+                  title={t('ocr.tmHitBadgeTooltip')}
+                >
+                  <Database size={10} className="shrink-0" />
+                  <span>
+                    {lastTmHit.matchType === 'exact'
+                      ? t('ocr.tmHitExactBadge')
+                      : t('ocr.tmHitFuzzyBadge', { pct: lastTmHit.similarityPct })}
+                  </span>
+                </span>
+              )}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              {lastTmHit && ocrText.trim() && (
+                <button
+                  type="button"
+                  data-testid="ocr-force-retranslate-btn"
+                  onClick={() => runTranslation(ocrText, undefined, undefined, undefined, undefined, true)}
+                  disabled={isLoading}
+                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-40"
+                  title={t('ocr.tmForceRetranslateTooltip')}
+                >
+                  <RotateCcw size={11} className="text-[var(--accent)] shrink-0" />
+                  <span>{t('ocr.tmForceRetranslateBtn')}</span>
+                </button>
+              )}
               {/* Quick Add to RPG Glossary */}
               {onQuickAddGlossary && (
                 <button
@@ -1477,10 +1586,10 @@ export const OcrView = ({
                     });
                   }}
                   disabled={!ocrText.trim() && !translatedText.trim()}
-                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs disabled:opacity-40"
+                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-40"
                   title={t('quickGlossary.buttonTooltip')}
                 >
-                  <BookOpen size={11} className="text-[var(--accent)]" />
+                  <BookOpen size={11} className="text-[var(--accent)] shrink-0" />
                   <span>{t('quickGlossary.buttonLabel')}</span>
                 </button>
               )}
@@ -1490,11 +1599,11 @@ export const OcrView = ({
                 type="button"
                 data-testid="trans-mode-multi"
                 onClick={() => setIsMultiEngine(!isMultiEngine)}
-                className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs ${isMultiEngine ? 'active' : ''}`}
+                className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 ${isMultiEngine ? 'active' : ''}`}
                 style={isMultiEngine ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
                 title={t('tooltips.toggleMultiEngine')}
               >
-                <Layers size={12} />
+                <Layers size={12} className="shrink-0" />
                 <span>{isMultiEngine ? t('ocr.modeMultiEngine') : t('ocr.modeSingle')}</span>
               </button>
 
@@ -1692,24 +1801,58 @@ export const OcrView = ({
           </div>
 
           <div className="dense-card-footer">
-            <span className="text-[11px] text-[var(--fg-dim)]">
-              {isMultiEngine ? (
-                <>
-                  {t('ocr.footerActiveEnginesLabel')}{' '}
-                  <strong className="text-[var(--fg-heading)]">
-                    {selectedMultiProviders.length}
-                  </strong>
-                </>
-              ) : (
-                <>
-                  {t('ocr.footerProviderLabel')}{' '}
-                  <strong className="text-[var(--fg-heading)]">
-                    {settings.translation.active_provider}
-                  </strong>
-                </>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--fg-dim)]">
+              <span>
+                {isMultiEngine ? (
+                  <>
+                    {t('ocr.footerActiveEnginesLabel')}{' '}
+                    <strong className="text-[var(--fg-heading)]">
+                      {selectedMultiProviders.length}
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    {t('ocr.footerProviderLabel')}{' '}
+                    <strong className="text-[var(--fg-heading)]">
+                      {settings.translation.active_provider}
+                    </strong>
+                  </>
+                )}
+                {perfMetrics?.transMs !== undefined ? ` (${perfMetrics.transMs}ms)` : ''}
+              </span>
+
+              <button
+                type="button"
+                data-testid="ocr-tm-toggle-btn"
+                aria-pressed={tmEnabled}
+                onClick={toggleTmEnabled}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono transition cursor-pointer ${
+                  tmEnabled
+                    ? 'bg-[var(--accent)]/12 border-[var(--accent)]/35 text-[var(--accent)]'
+                    : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
+                }`}
+                title={t('ocr.tmToggleTooltip')}
+              >
+                <Database size={10} />
+                <span>
+                  {tmEnabled
+                    ? t('ocr.tmOnBadge', { count: tmStats.entryCount })
+                    : t('ocr.tmOffBadge')}
+                </span>
+              </button>
+
+              {tmStats.entryCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="ocr-tm-clear-btn"
+                  onClick={clearTmCache}
+                  className="text-[10px] text-[var(--fg-dim)] hover:text-rose-400 underline cursor-pointer"
+                  title={t('ocr.tmClearTooltip')}
+                >
+                  {t('ocr.tmClearBtn')}
+                </button>
               )}
-              {perfMetrics?.transMs ? ` (${perfMetrics.transMs}ms)` : ''}
-            </span>
+            </div>
             <span className="text-[11px] text-[var(--fg-dim)] inline-flex items-center gap-1.5">
               <LocaleFlagIcon code={settings.translation.source_language} size={13} variant="circle" />
               <span>{getLanguageDisplayName(settings.translation.source_language)}</span>

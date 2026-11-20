@@ -13,6 +13,19 @@ import { soundEffects, readTextFromClipboard } from '../../shared-ui';
 import { applyGlossaryPostProcess } from '../../utils/glossary';
 import { getOcrDisplayName } from '../../utils/engineCategories';
 import { speakText } from '../../utils/speech';
+import {
+  translationMemory,
+  computeGlossaryFingerprint,
+  loadTranslationMemoryEnabled,
+  saveTranslationMemoryEnabled,
+  type TranslationMemoryHit,
+  type TranslationMemoryStats,
+} from '../../utils/translationMemory';
+import {
+  RoiStabilityTracker,
+  computeFrameSignature,
+  type RoiChangeEvaluation,
+} from '../../utils/roiChangeDetector';
 import type {
   AppSettings,
   ClipboardCapturedPayload,
@@ -90,6 +103,52 @@ export function useOcrCapturePipeline({
   });
   const [detectedLines, setDetectedLines] = useState<DetectedLine[]>([]);
   const [detectedColorProfile, setDetectedColorProfile] = useState<TextColorProfile | undefined>();
+
+  // Local Translation Memory (LRU + Fuzzy cache)
+  const [tmEnabled, setTmEnabled] = useState<boolean>(() => loadTranslationMemoryEnabled());
+  const [lastTmHit, setLastTmHit] = useState<TranslationMemoryHit | null>(null);
+  const [tmStats, setTmStats] = useState<TranslationMemoryStats>(() => translationMemory.getStats());
+
+  const toggleTmEnabled = useCallback(() => {
+    setTmEnabled((prev) => {
+      const next = !prev;
+      saveTranslationMemoryEnabled(next);
+      if (!next) setLastTmHit(null);
+      return next;
+    });
+  }, []);
+
+  const clearTmCache = useCallback(() => {
+    translationMemory.clear();
+    setLastTmHit(null);
+    setTmStats(translationMemory.getStats());
+    setStatusMessage(t('ocr.tmClearedStatus'));
+  }, [setStatusMessage, t]);
+
+  // Stable ROI Change Detection Watch Mode
+  const [isWatchingRoi, setIsWatchingRoi] = useState(false);
+  const [watchStatus, setWatchStatus] = useState<RoiChangeEvaluation['status']>('initial');
+  const roiTrackerRef = useRef<RoiStabilityTracker>(new RoiStabilityTracker());
+  const watchInFlightRef = useRef(false);
+
+  const stopWatchRoi = useCallback(() => {
+    setIsWatchingRoi(false);
+    roiTrackerRef.current.reset();
+  }, []);
+
+  const toggleWatchRoi = useCallback(() => {
+    setIsWatchingRoi((prev) => {
+      const next = !prev;
+      roiTrackerRef.current.reset();
+      if (next) {
+        setWatchStatus('initial');
+        setStatusMessage(t('ocr.watchRoiStartedStatus'));
+      } else {
+        setStatusMessage(t('ocr.watchRoiStoppedStatus'));
+      }
+      return next;
+    });
+  }, [setStatusMessage, t]);
 
   const dispatchGameHudUpdate = async (
     translated: string,
@@ -206,7 +265,8 @@ export function useOcrCapturePipeline({
     overrideBounds?: ScreenBounds,
     overrideLines?: DetectedLine[],
     overrideColorProfile?: TextColorProfile,
-    overrideGlossaryEntries?: GlossaryEntry[]
+    overrideGlossaryEntries?: GlossaryEntry[],
+    forceRefresh = false
   ) {
     if (!text || !text.trim()) {
       setStatusMessage(t('ocr.statusNoTextToTranslate'));
@@ -219,11 +279,13 @@ export function useOcrCapturePipeline({
     const glossaryEntries = overrideGlossaryEntries ?? settings.translation.glossary_entries;
     const useGlossary =
       Boolean(overrideGlossaryEntries) || Boolean(settings.translation.glossary_enabled);
+    const glossaryFingerprint = computeGlossaryFingerprint(useGlossary, glossaryEntries);
     setIsLoading(true);
     const t0 = performance.now();
 
     try {
       if (isMultiEngine) {
+        setLastTmHit(null);
         const activeList =
           selectedMultiProviders.length > 0 ? selectedMultiProviders : ['GoogleFree'];
         setStatusMessage(t('ocr.statusParallelTranslating', { count: activeList.length }));
@@ -264,6 +326,36 @@ export function useOcrCapturePipeline({
           colorProfileToUse,
         });
       } else {
+        const providerName = `${settings.translation.active_provider}`;
+        if (tmEnabled && !forceRefresh) {
+          const hit = translationMemory.lookup({
+            text,
+            sourceLang: settings.translation.source_language,
+            targetLang: settings.translation.target_language,
+            provider: providerName,
+            glossaryFingerprint,
+          });
+          if (hit) {
+            setLastTmHit(hit);
+            setTmStats(translationMemory.getStats());
+            await finalizeTranslationResult({
+              translatedText: hit.entry.translatedText,
+              sourceText: text,
+              providerLabel: `${providerName} (TM)`,
+              transMs: 0,
+              statusDetail:
+                hit.matchType === 'exact'
+                  ? t('ocr.tmExactHitDetail')
+                  : t('ocr.tmFuzzyHitDetail', { pct: hit.similarityPct }),
+              coords,
+              linesToUse,
+              colorProfileToUse,
+            });
+            return;
+          }
+        }
+
+        setLastTmHit(null);
         const rawTrans = await api.translateText(
           text,
           settings.translation.source_language,
@@ -277,10 +369,22 @@ export function useOcrCapturePipeline({
           : rawTrans;
         const transMs = Math.round(performance.now() - t0);
 
+        if (tmEnabled) {
+          translationMemory.record({
+            text,
+            translatedText: trans,
+            sourceLang: settings.translation.source_language,
+            targetLang: settings.translation.target_language,
+            provider: providerName,
+            glossaryFingerprint,
+          });
+          setTmStats(translationMemory.getStats());
+        }
+
         await finalizeTranslationResult({
           translatedText: trans,
           sourceText: text,
-          providerLabel: `${settings.translation.active_provider}`,
+          providerLabel: providerName,
           transMs,
           statusDetail: t('ocr.statusTranslationDetail'),
           coords,
@@ -301,7 +405,8 @@ export function useOcrCapturePipeline({
     overrideBounds?: ScreenBounds,
     overrideLines?: DetectedLine[],
     overrideColorProfile?: TextColorProfile,
-    overrideGlossaryEntries?: GlossaryEntry[]
+    overrideGlossaryEntries?: GlossaryEntry[],
+    forceRefresh = false
   ) {
     await enqueueTask('translate', t('ocr.taskLabelTranslate'), () =>
       executeTranslation(
@@ -309,7 +414,8 @@ export function useOcrCapturePipeline({
         overrideBounds,
         overrideLines,
         overrideColorProfile,
-        overrideGlossaryEntries
+        overrideGlossaryEntries,
+        forceRefresh
       )
     );
   }
@@ -708,6 +814,80 @@ export function useOcrCapturePipeline({
     };
   }, [settings.translation, setOcrText, setStatusMessage, t]);
 
+  // Stable ROI Change Detection polling loop
+  const handleOcrResultRef = useRef(handleOcrResult);
+  useEffect(() => {
+    handleOcrResultRef.current = handleOcrResult;
+  });
+
+  useEffect(() => {
+    if (!isWatchingRoi) return;
+    if (inputMode !== 'screen') {
+      queueMicrotask(() => setIsWatchingRoi(false));
+      return;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      if (cancelled || watchInFlightRef.current) return;
+      watchInFlightRef.current = true;
+      try {
+        const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
+        const multiEnginesParam = isMultiOcr
+          ? selectedMultiOcrEngines.length > 0
+            ? selectedMultiOcrEngines
+            : ['windows_ocr', 'google_free', 'rapid_ocr']
+          : undefined;
+        const t0 = performance.now();
+        const res = await api.ocrLastSavedArea(
+          settings.translation.source_language,
+          engineParam,
+          multiEnginesParam
+        );
+        if (cancelled) return;
+        const sigPayload = res.image_base64 || res.recognized_text || '';
+        const evalResult = roiTrackerRef.current.evaluate(
+          computeFrameSignature(sigPayload),
+          Date.now()
+        );
+        setWatchStatus(evalResult.status);
+        if (evalResult.shouldTriggerOcr && res.recognized_text.trim()) {
+          const ocrMs = Math.round(performance.now() - t0);
+          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
+          await handleOcrResultRef.current(
+            res.recognized_text,
+            res.image_base64,
+            ocrMs,
+            res.multi_results,
+            res.bounds,
+            res.lines,
+            res.color_profile
+          );
+        }
+      } catch {
+        // Silently ignore transient capture errors during watch loop
+      } finally {
+        watchInFlightRef.current = false;
+      }
+    };
+
+    const timer = setInterval(() => {
+      void poll();
+    }, 550);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [
+    isWatchingRoi,
+    inputMode,
+    isMultiOcr,
+    activeSingleOcrEngine,
+    selectedMultiOcrEngines,
+    settings.translation.source_language,
+    setPerfMetrics,
+  ]);
+
   return {
     handleStart,
     handleRegionSelected,
@@ -716,5 +896,14 @@ export function useOcrCapturePipeline({
     executeTranslation,
     runTranslation,
     handleTranslateClipboardNow,
+    tmEnabled,
+    toggleTmEnabled,
+    clearTmCache,
+    tmStats,
+    lastTmHit,
+    isWatchingRoi,
+    watchStatus,
+    toggleWatchRoi,
+    stopWatchRoi,
   };
 }
