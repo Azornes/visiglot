@@ -54,11 +54,32 @@
           } catch {}
         });
 
+        const isBrowserExtensionError = (filename, err) => {
+          const src = String(filename || '');
+          const stack = String((err && err.stack) || '');
+          return (
+            src.startsWith('chrome-extension://') ||
+            src.startsWith('moz-extension://') ||
+            src.startsWith('safari-extension://') ||
+            stack.includes('chrome-extension://') ||
+            stack.includes('moz-extension://') ||
+            stack.includes('safari-extension://')
+          );
+        };
+
         window.addEventListener('error', (e) => {
+          if (isBrowserExtensionError(e.filename, e.error)) {
+            e.preventDefault();
+            return;
+          }
           logStage('WINDOW_ERROR', `${e.message} at ${e.filename}:${e.lineno}`);
-        });
+        }, true);
 
         window.addEventListener('unhandledrejection', (e) => {
+          if (isBrowserExtensionError('', e.reason)) {
+            e.preventDefault();
+            return;
+          }
           const reason = e.reason instanceof Error ? e.reason.message : String(e.reason);
           logStage('UNHANDLED_REJECTION', reason);
         });
