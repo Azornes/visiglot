@@ -8,6 +8,7 @@ use super::downloader::{
     ppocrv6_asset_urls, run_installer_elevated_and_wait, validate_file_magic, DownloadMeta,
     DEFAULT_BROWSER_USER_AGENT,
 };
+use super::integrity::{read_sidecar_sha256, verify_file_sha256};
 use super::status::check_model_status_impl;
 use super::types::{
     find_piper_exe, normalize_ppocr_tier, parse_piper_voice_id, resolve_engine_models_dir,
@@ -81,7 +82,7 @@ pub(super) async fn download_model_impl(
                 let _ = std::fs::remove_file(&target_zip);
 
                 if let Err(e) = extract_res {
-                    log::warn!("Nie udało się automatycznie rozpakować piper_windows_amd64.zip: {}", e);
+                    log::warn!("Failed to extract piper_windows_amd64.zip automatically: {}", e);
                 } else {
                     // If files extracted to models/piper/piper/*, move them up or verify
                     let sub_piper = dir.join("piper");
@@ -338,7 +339,13 @@ pub(super) async fn download_model_impl(
 
             download_file_with_progress(client, setup_url, &installer_path, &engine, "tesseract", &app_handle)
                 .await?;
-            if let Err(e) = validate_file_magic(&installer_path, b"MZ", "plikiem wykonywalnym (.exe)") {
+            if let Err(e) = validate_file_magic(&installer_path, b"MZ", "Windows executable (.exe)") {
+                let _ = std::fs::remove_file(&installer_path);
+                return Err(e);
+            }
+            if let Some(expected_sha) = read_sidecar_sha256(&installer_path)
+                && let Err(e) = verify_file_sha256(&installer_path, Some(&expected_sha))
+            {
                 let _ = std::fs::remove_file(&installer_path);
                 return Err(e);
             }
@@ -346,7 +353,7 @@ pub(super) async fn download_model_impl(
             let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: "tesseract" };
             emit_progress(
                 &meta,
-                "Instalacja Tesseract OCR (może pojawić się okno UAC)...",
+                "Installing Tesseract OCR (UAC prompt may appear)...",
                 0,
                 0,
                 100.0,
@@ -354,7 +361,7 @@ pub(super) async fn download_model_impl(
                 None,
             );
 
-            // NSIS /D= musi być ostatnim argumentem i bez cudzysłowów (nawet przy spacjach w ścieżce)
+            // NSIS /D= must be the last argument and unquoted (even when path contains spaces)
             let nsis_params = format!("/S /D={}", abs_dir.display());
             let exit_code = run_installer_elevated_and_wait(&installer_path, &nsis_params).await?;
 
@@ -366,7 +373,7 @@ pub(super) async fn download_model_impl(
 
             let Some(exe_path) = installed_exe else {
                 return Err(format!(
-                    "Instalator zakończył działanie (kod {}), ale nie odnaleziono tesseract.exe. Możesz uruchomić pobrany instalator ręcznie: {}",
+                    "Installer exited (code {}), but tesseract.exe was not found. You can run the installer manually: {}",
                     exit_code,
                     installer_path.display()
                 ));
@@ -404,9 +411,9 @@ pub(super) async fn download_model_impl(
                         .await;
                         if let Err(err) = dl_res {
                             if required_lang {
-                                log::warn!("Nie udało się pobrać {}: {}", fname, err);
+                                log::warn!("Failed to download {}: {}", fname, err);
                             } else {
-                                log::warn!("Pominięto opcjonalny pakiet {}: {}", fname, err);
+                                log::warn!("Skipped optional language pack {}: {}", fname, err);
                             }
                         }
                     }
@@ -438,7 +445,13 @@ pub(super) async fn download_model_impl(
             )
             .await?;
 
-            if let Err(e) = validate_file_magic(&target_zip, b"PK\x03\x04", "archiwum ZIP") {
+            if let Err(e) = validate_file_magic(&target_zip, b"PK\x03\x04", "ZIP archive") {
+                let _ = std::fs::remove_file(&target_zip);
+                return Err(e);
+            }
+            if let Some(expected_sha) = read_sidecar_sha256(&target_zip)
+                && let Err(e) = verify_file_sha256(&target_zip, Some(&expected_sha))
+            {
                 let _ = std::fs::remove_file(&target_zip);
                 return Err(e);
             }
@@ -450,7 +463,7 @@ pub(super) async fn download_model_impl(
             let _ = std::fs::remove_file(&target_zip);
             extract_res?;
 
-            // Jeśli archiwum wypakowało się do podfolderu (np. Capture2Text_v4.6.3_64bit/), przenieś zawartość wyżej
+            // If archive extracted into a nested subfolder (e.g. Capture2Text_v4.6.3_64bit/), flatten it
             if !abs_dir.join("Capture2Text_CLI.exe").is_file()
                 && let Some(nested_cli) = find_capture2text_in_dir(&abs_dir)
                 && let Some(nested_dir) = nested_cli.parent()
@@ -467,14 +480,14 @@ pub(super) async fn download_model_impl(
             }
 
             let exe_path = find_capture2text_in_dir(&abs_dir)
-                .ok_or_else(|| "W pobranym archiwum Capture2Text nie odnaleziono pliku Capture2Text_CLI.exe".to_string())?;
+                .ok_or_else(|| "Capture2Text_CLI.exe was not found in the downloaded archive".to_string())?;
 
             sync_ocr_exe_path_in_settings(settings_manager, "capture2text_ocr", &exe_path);
             let mut status = check_model_status_impl(engine.clone(), "capture2text".to_string(), settings_manager)?;
             status.resolved_binary_path = Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
             ("capture2text".to_string(), status)
         }
-        _ => return Err(format!("Nieobsługiwany silnik do pobrania: {}", engine)),
+        _ => return Err(format!("Unsupported engine for download: {}", engine)),
     };
 
     let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: &resolved_id };

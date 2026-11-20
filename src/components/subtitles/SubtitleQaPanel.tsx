@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   AlertCircle,
   X,
+  Scissors,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import type { SubtitleQaIssue, SubtitleQaKind, SubtitleQaSummary } from '../../services/subtitleQa';
@@ -17,12 +18,17 @@ export interface SubtitleQaPanelProps {
   onToggleFilterOnlyIssues: () => void;
   onJumpToRow: (entryIndex: number) => void;
   onAutoFixAll: () => void;
+  onShortenHighCps?: (entryIndex: number) => void;
+  shorteningIndex?: number | null;
   onClose: () => void;
 }
 
 const QA_KINDS: SubtitleQaKind[] = [
   'batch_artifact',
   'tag_mismatch',
+  'timing_overlap',
+  'timing_duration',
+  'glossary_mismatch',
   'high_cps',
   'long_line',
   'untranslated',
@@ -34,6 +40,8 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
   onToggleFilterOnlyIssues,
   onJumpToRow,
   onAutoFixAll,
+  onShortenHighCps,
+  shorteningIndex = null,
   onClose,
 }) => {
   const { t } = useTranslation();
@@ -56,6 +64,12 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
         return t('subtitles.qaKindLongLine');
       case 'untranslated':
         return t('subtitles.qaKindUntranslated');
+      case 'timing_overlap':
+        return t('subtitles.qaKindTimingOverlap');
+      case 'timing_duration':
+        return t('subtitles.qaKindTimingDuration');
+      case 'glossary_mismatch':
+        return t('subtitles.qaKindGlossaryMismatch');
     }
   };
 
@@ -79,6 +93,22 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
         });
       case 'untranslated':
         return t('subtitles.qaDescUntranslated');
+      case 'timing_overlap':
+        return t('subtitles.qaDescTimingOverlap', { ms: issue.metricValue ?? 0 });
+      case 'timing_duration':
+        return issue.detail === 'short'
+          ? t('subtitles.qaDescDurationShort', {
+              ms: issue.metricValue ?? 0,
+              limit: issue.limitValue ?? 700,
+            })
+          : t('subtitles.qaDescDurationLong', {
+              ms: issue.metricValue ?? 0,
+              limit: issue.limitValue ?? 7000,
+            });
+      case 'glossary_mismatch':
+        return t('subtitles.qaDescGlossaryMismatch', {
+          pair: issue.detail || '',
+        });
     }
   };
 
@@ -176,17 +206,19 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
 
           <div
             data-testid="subtitles-qa-issues-list"
-            className="max-h-32 overflow-y-auto divide-y divide-[var(--border)]/60 rounded border border-[var(--border)] bg-[var(--bg)]/60"
+            className="max-h-36 overflow-y-auto divide-y divide-[var(--border)]/60 rounded border border-[var(--border)] bg-[var(--bg)]/60"
           >
             {visibleIssues.slice(0, 80).map((issue) => (
-              <button
+              <div
                 key={issue.id}
-                type="button"
-                data-testid={`subtitles-qa-issue-${issue.entryIndex}-${issue.kind}`}
-                onClick={() => onJumpToRow(issue.entryIndex)}
-                className="w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 text-[11px] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
+                className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] hover:bg-[var(--panel-hover)] transition-colors"
               >
-                <span className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  data-testid={`subtitles-qa-issue-${issue.entryIndex}-${issue.kind}`}
+                  onClick={() => onJumpToRow(issue.entryIndex)}
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+                >
                   {issue.severity === 'error' ? (
                     <AlertCircle size={12} className="text-rose-400 shrink-0" />
                   ) : (
@@ -196,11 +228,30 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
                     #{issue.entryIndex}
                   </span>
                   <span className="text-[var(--fg)] truncate">{describeIssue(issue)}</span>
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shrink-0">
-                  {getKindLabel(issue.kind)}
-                </span>
-              </button>
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {issue.kind === 'high_cps' && onShortenHighCps && (
+                    <button
+                      type="button"
+                      data-testid={`subtitles-qa-shorten-${issue.entryIndex}`}
+                      disabled={shorteningIndex === issue.entryIndex}
+                      onClick={() => onShortenHighCps(issue.entryIndex)}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 hover:bg-[var(--accent)] hover:text-white border border-[var(--accent)]/40 text-[var(--accent)] text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                      title={t('subtitles.qaShortenTooltip')}
+                    >
+                      <Scissors size={10} />
+                      <span>
+                        {shorteningIndex === issue.entryIndex
+                          ? t('subtitles.qaShorteningBtn')
+                          : t('subtitles.qaShortenBtn')}
+                      </span>
+                    </button>
+                  )}
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] shrink-0">
+                    {getKindLabel(issue.kind)}
+                  </span>
+                </div>
+              </div>
             ))}
           </div>
         </>

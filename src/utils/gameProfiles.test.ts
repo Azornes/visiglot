@@ -4,7 +4,12 @@ import type { AppSettings } from '../types/index.ts';
 import {
   BUILTIN_GAME_PROFILES,
   createProfileFromSettings,
+  createProfileFromBenchmarkCombo,
   applyProfileToSettings,
+  applyRoiSlotToSettings,
+  upsertProfileRoiSlot,
+  removeProfileRoiSlot,
+  matchProfileForWindow,
   upsertGameProfile,
   deleteGameProfile,
 } from './gameProfiles.ts';
@@ -123,4 +128,52 @@ test('upsertGameProfile updates matching profile names case-insensitively and de
 
   const afterDelete = deleteGameProfile(list2, 'p-bg3');
   assert.equal(afterDelete.length, BUILTIN_GAME_PROFILES.length);
+});
+
+test('Multi-ROI slots upsert, apply to settings, and remove with shortcut re-indexing', () => {
+  const settings = createMockSettings();
+  const base = createProfileFromSettings('JRPG', settings, { id: 'p-jrpg' });
+  const withTwo = upsertProfileRoiSlot(base, {
+    name: 'Item Tooltip',
+    bounds: { x: 800, y: 120, x2: 1240, y2: 420 },
+  });
+
+  assert.equal(withTwo.roiSlots?.length, 2);
+  assert.equal(withTwo.roiSlots?.[0].shortcutIndex, 1);
+  assert.equal(withTwo.roiSlots?.[1].shortcutIndex, 2);
+
+  const applied = applyRoiSlotToSettings(settings, withTwo.roiSlots![1]);
+  assert.equal(applied.ocr.last_ocr_area_mode, 'saved');
+  assert.equal(applied.ocr.last_ocr_x, 800);
+  assert.equal(applied.ocr.last_ocr_y2, 420);
+
+  const afterRemove = removeProfileRoiSlot(withTwo, withTwo.roiSlots![0].id);
+  assert.equal(afterRemove.roiSlots?.length, 1);
+  assert.equal(afterRemove.roiSlots?.[0].name, 'Item Tooltip');
+  assert.equal(afterRemove.roiSlots?.[0].shortcutIndex, 1);
+});
+
+test('matchProfileForWindow prioritizes exact exe match over title substring and createProfileFromBenchmarkCombo builds valid profile', () => {
+  const settings = createMockSettings();
+  const custom = createProfileFromSettings('Elden Ring', settings, {
+    id: 'p-er',
+    processMatch: 'eldenring.exe, Elden Ring',
+  });
+  const list = [custom, ...BUILTIN_GAME_PROFILES];
+
+  assert.equal(matchProfileForWindow(list, 'ELDENRING.EXE', 'Some Window')?.id, 'p-er');
+  assert.equal(matchProfileForWindow(list, 'mpv.exe', 'Donghua Ep 1')?.id, 'builtin-donghua-zh-pl');
+  assert.equal(matchProfileForWindow(list, 'other.exe', 'Playing Elden Ring DLC')?.id, 'p-er');
+  assert.equal(matchProfileForWindow(list, 'notepad.exe', 'Untitled'), null);
+
+  const fromBench = createProfileFromBenchmarkCombo({
+    name: 'In-Place Game HUD',
+    ocrEngine: 'pp_ocrv6',
+    translationProvider: 'DeepL',
+    sourceLang: 'ja',
+    targetLang: 'pl',
+  });
+  assert.equal(fromBench.ocrEngine, 'pp_ocrv6');
+  assert.equal(fromBench.translationProvider, 'DeepL');
+  assert.equal(fromBench.rollingContextEnabled, true);
 });
