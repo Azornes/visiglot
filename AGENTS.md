@@ -15,26 +15,31 @@ Always run verification before committing:
 - **Automated E2E UI Smoke Test (Chromium via `playwright-cli`)**:
   `npm run test:e2e` (against running dev server at `E2E_BASE_URL`, default `http://localhost:3000`; verifies boot, OCR Translator Single/Multi & Presets modal, Subtitles EN i18n, History search/filter/pin, AI Assistant Chat, Benchmarks Diff/Markdown/Trends sparklines, Settings Backup & Restore and extracted tabs, Arabic `ar` RTL layout & bounds, and theme toggle with 0 console/page errors)
 - **Dev / Preview / Release**:
-  - `npm run dev` — Vite dev server on `0.0.0.0` with automatic port resolution (`VITE_PORT`/`PORT` > `3000` in Google AI Studio > default local `5173` for Tauri `devUrl: http://127.0.0.1:5173`).
+  - `npm run dev` — Vite dev server on `0.0.0.0` with automatic port resolution (`VITE_PORT` in Tauri > automatic `3000` in Google AI Studio > `PORT` > default local `5173` for Tauri `devUrl: http://127.0.0.1:5173`).
   - `npm run preview` — serves production `dist/` on `0.0.0.0` using the same dynamic port resolution.
   - `npm run tauri dev` | `npm run tauri build` | `cargo build --manifest-path src-tauri/Cargo.toml [--release]`
+- **GitHub Push & Status (`scripts/push-github.sh`)**:
+  - `bash scripts/push-github.sh --status` — fast pre-commit overview (`safe.directory`, local `.git/info/exclude`, `TOKEN_STATUS`, last-commit author, main repo & submodule `git status -sb`).
+  - `bash scripts/push-github.sh --dry-run` — run all token & secret-hygiene checks without pushing.
+  - `bash scripts/push-github.sh` — verify zero secret leaks, push ahead submodules first, then push main repo and print final verification.
 - **Launchers (Human CLI/GUI)**: `START_MENU.bat [dev|build|test|diag|clean]` and `START_DEV_GUI.bat`.
 
-## Git Policy (Mandatory Auto-Commit & Auto-Push)
+## Git Policy (Mandatory Auto-Commit & Auto-Push via `scripts/push-github.sh`)
 
-After **every** code modification, refactoring, bug fix, or new feature — once all quality gates pass — the AI agent **MUST automatically commit and push** (do **NOT** leave completed work uncommitted or unpushed, and do **NOT** wait for the user to ask):
+After **every** verified and working code modification, bug fix, refactoring, or new feature — once all quality gates pass — the AI agent **MUST automatically commit and push** (do **NOT** leave completed work uncommitted or unpushed, and do **NOT** wait for the user to ask):
 
-1. **Inspect repository & submodule status first**:
-   - Run `git status` in the main repository and `git submodule status` + `git -C src/shared-ui status --short`.
-2. **Submodule (`src/shared-ui`) push-first rule**:
-   - If intentional changes were made inside `src/shared-ui`:
-     1. Stage, commit (Conventional Commits), and push **inside the submodule first** (`git -C src/shared-ui add ...`, `git -C src/shared-ui commit -m "..."`, `git -C src/shared-ui push origin main` — or the submodule's active branch).
-     2. Then stage the updated submodule pointer in the main repository (`git add src/shared-ui`) so the main repo **never** points to an unpushed submodule commit.
-   - If `src/shared-ui` was **not** intentionally modified, `git -C src/shared-ui status --short` MUST remain completely empty.
-3. **Commit & push main repository**:
-   - Stage only files belonging to your task (never blind `git add -A` if unrelated user edits or temporary files exist).
-   - Commit using **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `perf:`, `docs:`, `chore:`, `test:`).
-   - Push automatically to the main repository (`git push origin master`).
+1. **Pre-commit inspection via `scripts/push-github.sh --status`**:
+   - Run `bash scripts/push-github.sh --status` (one command configures `safe.directory`, locally excludes `github_token.local.txt` in `.git/info/exclude`, and prints `TOKEN_STATUS`, `AUTHOR_NAME`/`AUTHOR_EMAIL` from the last commit, and `git status -sb` for the main repository and all submodules).
+   - If `TOKEN_STATUS=NEED_TOKEN` (or exit code `2`), **STOP** and ask the user to paste their token into `github_token.local.txt` (`GITHUB_SECRET=...`). **NEVER** bypass the script, paste tokens in commands/responses, or delete `github_token.local.txt`.
+2. **Selective staging (NEVER blind `git add .` or `git add -A`)**:
+   - Stage only files belonging to your task. Always exclude environment & AI Studio artifacts: `metadata.json`, `bun.lock`, `public/assets/`, `.playwright-cli/`, `.aistudio/`, and `github_token.local.txt`.
+   - Do **NOT** add `github_token.local.txt` permanently to `.gitignore` — `scripts/push-github.sh` manages it locally via `.git/info/exclude` and aborts if it is ever tracked in the git index.
+3. **Commit & push in a single shell command (submodules first, then main repo)**:
+   - Commit using **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `perf:`, `docs:`, `chore:`, `test:`) with one-shot author flags `-c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL"` taken from the last commit, then run `bash scripts/push-github.sh`:
+     - **If intentional changes were made inside a submodule (`src/shared-ui`)**: commit inside the submodule first, then stage the updated submodule pointer (`git add src/shared-ui`) along with the remaining main-repo changes.
+     - If `src/shared-ui` was **not** intentionally modified, `git -C src/shared-ui status --short` MUST remain empty (`scripts/push-github.sh` automatically skips clean submodules).
+   - `bash scripts/push-github.sh` verifies zero secret leaks (`ghp_` / `github_pat_`) in `.git/config`, `.gitmodules`, and unpushed diffs, pushes ahead submodules first (to their active/configured branch), then pushes the main repository (`master`) and prints final verification.
+   - Always use `bash scripts/push-github.sh` for pushing (never manual `git push` with an embedded token).
 4. **Strict quality gate — NEVER push unverified code**:
    - No commit or push is allowed if `npm test`, `npm run lint` (`oxlint --deny-warnings`), `tsc --noEmit` / `npm run build`, or (when Rust files changed) `cargo test --manifest-path src-tauri/Cargo.toml --lib` report errors.
 5. **Exceptions**: Skip commit/push **only** when the user explicitly requests not to commit/push, or when a verification gate fails.
@@ -44,27 +49,26 @@ After **every** code modification, refactoring, bug fix, or new feature — once
 When operating inside **Google AI Studio** (`DISABLE_HMR=true`, `APP_URL` present, or working directory `/app/applet`):
 
 - **ALWAYS load/sync this repository directly into the active workspace root (`/app/applet`)** — **NEVER** into `/tmp/` or a nested subdirectory — so the AI Studio live preview panel immediately serves Visiglot on port `3000`.
-- **Standard AI Studio startup sequence** (note: `Azornes/visiglot` default branch is `master`; submodule `src/shared-ui` tracks `main`):
+- **Standard token-safe AI Studio startup sequence** (reads `GITHUB_SECRET` strictly inside bash from local `github_token.local.txt`, never passing raw tokens in chat or `.git/config`; note: `Azornes/visiglot` default branch is `master`, submodule `src/shared-ui` tracks `main`):
   ```bash
+  set -euo pipefail
   git init -b master
   git config --global --add safe.directory "$(pwd)"
+  mkdir -p .git/info
+  grep -qxF 'github_token.local.txt' .git/info/exclude 2>/dev/null || echo 'github_token.local.txt' >> .git/info/exclude
   git remote add origin https://github.com/Azornes/visiglot.git 2>/dev/null || git remote set-url origin https://github.com/Azornes/visiglot.git
-  git -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" fetch origin master
+  GITHUB_SECRET="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?GITHUB_SECRET[[:space:]]*=[[:space:]]*["'\'']?([^"'\''[:space:]]+)["'\'']?[[:space:]]*$/\2/p' github_token.local.txt | head -n 1)"
+  test -n "$GITHUB_SECRET" || { echo "NEED_TOKEN: paste GITHUB_SECRET=... into github_token.local.txt"; exit 2; }
+  GIT_TERMINAL_PROMPT=0 git -c "url.https://x-access-token:${GITHUB_SECRET}@github.com/.insteadOf=https://github.com/" fetch origin master
   git checkout -f -B master origin/master
-  git -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" submodule update --init --recursive
+  GIT_TERMINAL_PROMPT=0 git -c "url.https://x-access-token:${GITHUB_SECRET}@github.com/.insteadOf=https://github.com/" submodule update --init --recursive
   npm install
   # Then restart the dev server (`restart_dev_server`) so AI Studio serves Visiglot live on http://localhost:3000
   ```
-- **One-shot authenticated push (never persist PAT on disk)**:
-  ```bash
-  # Only if src/shared-ui was intentionally changed (push submodule first):
-  git -C src/shared-ui -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" push origin main
-  # Main repository:
-  git -c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/" push origin master
-  ```
+- **All subsequent pushes**: use exclusively `bash scripts/push-github.sh` (never manual `git push` with a token).
 - **Strict rules for AI Studio compatibility & secrets hygiene**:
-  - **NEVER** hardcode `--port=...` (including `--port=3000`) in `package.json` or hardcode port `3000` unconditionally in `vite.config.ts` — always preserve `resolveDevPort()` (`VITE_PORT`/`PORT` > `3000` in AI Studio > `5173` locally for Tauri).
-  - **NEVER** store a GitHub PAT/token in `.git/config`, `.gitmodules`, `AGENTS.md`, or any file inside the repository. Always keep `origin` clean (`https://github.com/Azornes/visiglot.git`) and pass credentials only via per-command `-c url."https://<TOKEN>@github.com/".insteadOf="https://github.com/"`.
+  - **NEVER** hardcode `--port=...` (including `--port=3000`) in `package.json` or hardcode port `3000` unconditionally in `vite.config.ts` — always preserve `resolveDevPort()` (`VITE_PORT` > automatic `3000` in AI Studio > `PORT` > `5173` locally for Tauri).
+  - **NEVER** store, commit, or print a GitHub PAT/token in `.git/config`, `.gitmodules`, `AGENTS.md`, agent responses, or any tracked file. Always keep `origin` clean (`https://github.com/Azornes/visiglot.git`).
   - Keep `.aistudio/` and `.playwright-cli/` ignored in `.gitignore` so container artifacts are never committed.
 
 

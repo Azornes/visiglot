@@ -13,14 +13,32 @@ process.stdin.on = function (event: string, ...args: unknown[]) {
 }
 
 const DEFAULT_LOCAL_PORT = 5173
+const AI_STUDIO_PORT = 3000
+
+function parseValidPort(value: string | undefined): number | null {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : null
+}
+
+function isAiStudioEnv(): boolean {
+  return (
+    process.env.DISABLE_HMR === 'true' ||
+    Boolean(process.env.APP_URL) ||
+    Boolean(process.env.DEFAULT_APP_PORT)
+  )
+}
 
 function resolveDevPort(): number {
-  const envPort = Number(process.env.VITE_PORT || process.env.PORT)
-  if (Number.isInteger(envPort) && envPort > 0) {
-    return envPort
+  const explicitVitePort = parseValidPort(process.env.VITE_PORT)
+  if (explicitVitePort !== null) {
+    return explicitVitePort
   }
-  if (process.env.DISABLE_HMR === 'true' || Boolean(process.env.APP_URL)) {
-    return 3000
+  if (isAiStudioEnv()) {
+    return parseValidPort(process.env.DEFAULT_APP_PORT) ?? AI_STUDIO_PORT
+  }
+  const envPort = parseValidPort(process.env.PORT)
+  if (envPort !== null) {
+    return envPort
   }
   return DEFAULT_LOCAL_PORT
 }
