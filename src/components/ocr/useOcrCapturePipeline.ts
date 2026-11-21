@@ -11,14 +11,14 @@ import { api } from '../../api/tauri';
 import { translateLineSmart } from '../../services/smartLineFilter';
 import { soundEffects, readTextFromClipboard } from '../../shared-ui';
 import {
-  applyGlossaryPostProcess,
   applyGlossaryPreProcess,
   restoreGlossaryPlaceholders,
 } from '../../utils/glossary';
+import { computeCleanupRulesFingerprint } from '../../utils/textCleanupRules';
 import {
-  applyTextCleanupRules,
-  computeCleanupRulesFingerprint,
-} from '../../utils/textCleanupRules';
+  prepareTextForTranslation,
+  finalizeTranslatedText,
+} from '../../utils/translationTextPipeline';
 import { createCompressedThumbnailDataUrl } from '../../utils/persistentStore';
 import {
   isLlmTranslatorProvider,
@@ -350,8 +350,10 @@ export function useOcrCapturePipeline({
       Boolean(overrideGlossaryEntries) || Boolean(settings.translation.glossary_enabled);
     const cleanupEnabled = Boolean(settings.translation.cleanup_rules_enabled);
     const cleanupRules = settings.translation.cleanup_rules;
-    const preCleanedCandidate = applyTextCleanupRules(text, cleanupRules, 'pre', cleanupEnabled).text;
-    const preparedSourceText = preCleanedCandidate.trim() ? preCleanedCandidate : text;
+    const preparedSourceText = prepareTextForTranslation(text, {
+      cleanupEnabled,
+      cleanupRules,
+    });
     const glossaryFingerprint = `${computeGlossaryFingerprint(useGlossary, glossaryEntries)}|${computeCleanupRulesFingerprint(cleanupEnabled, cleanupRules)}`;
     setIsLoading(true);
     const t0 = performance.now();
@@ -370,19 +372,17 @@ export function useOcrCapturePipeline({
         );
         const processedResults = results.map((r) => {
           if (!r.success || !r.text) return r;
-          const afterGlossary = useGlossary
-            ? applyGlossaryPostProcess(r.text, glossaryEntries, {
-                sourceLang: settings.translation.source_language,
-                targetLang: settings.translation.target_language,
-              }).text
-            : r.text;
-          const afterCleanup = applyTextCleanupRules(
-            afterGlossary,
-            cleanupRules,
-            'post',
-            cleanupEnabled
-          ).text;
-          return { ...r, text: afterCleanup };
+          return {
+            ...r,
+            text: finalizeTranslatedText(r.text, {
+              sourceLang: settings.translation.source_language,
+              targetLang: settings.translation.target_language,
+              glossaryEnabled: useGlossary,
+              glossaryEntries,
+              cleanupEnabled,
+              cleanupRules,
+            }),
+          };
         });
         const transMs = Math.round(performance.now() - t0);
         setMultiResults(processedResults);
@@ -491,16 +491,14 @@ export function useOcrCapturePipeline({
               ? restoreGlossaryPlaceholders(rawTranslated, preProcessed.tokenMap)
               : rawTranslated;
 
-            const afterGlossary = useGlossary
-              ? applyGlossaryPostProcess(restored, glossaryEntries, glossaryOpts).text
-              : restored;
-
-            return applyTextCleanupRules(
-              afterGlossary,
+            return finalizeTranslatedText(restored, {
+              sourceLang: settings.translation.source_language,
+              targetLang: settings.translation.target_language,
+              glossaryEnabled: useGlossary,
+              glossaryEntries,
+              cleanupEnabled,
               cleanupRules,
-              'post',
-              cleanupEnabled
-            ).text;
+            });
           },
         });
 

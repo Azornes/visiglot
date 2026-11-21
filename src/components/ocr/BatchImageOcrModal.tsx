@@ -31,8 +31,10 @@ import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { solveBlockLayout } from '../../layoutSolver';
 import { downloadTextFile } from '../../utils/download';
-import { applyGlossaryPostProcess } from '../../utils/glossary';
-import { applyTextCleanupRules } from '../../utils/textCleanupRules';
+import {
+  prepareTextForTranslation,
+  finalizeTranslatedText,
+} from '../../utils/translationTextPipeline';
 import {
   buildComicArchiveFilename,
   createZipArchive,
@@ -325,13 +327,10 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
 
         const cleanupEnabled = Boolean(settings.translation.cleanup_rules_enabled);
         const cleanupRules = settings.translation.cleanup_rules;
-        const preCleanedCandidate = applyTextCleanupRules(
-          recognized,
+        const sourceForTranslation = prepareTextForTranslation(recognized, {
+          cleanupEnabled,
           cleanupRules,
-          'pre',
-          cleanupEnabled
-        ).text;
-        const sourceForTranslation = preCleanedCandidate.trim() ? preCleanedCandidate : recognized;
+        });
 
         let translated = '';
         if (sourceForTranslation && settings.translation.active_provider !== 'Disabled') {
@@ -341,18 +340,14 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
             settings.translation.target_language,
             settings.translation.active_provider
           );
-          const afterGlossary = settings.translation.glossary_enabled
-            ? applyGlossaryPostProcess(rawTranslated, settings.translation.glossary_entries || [], {
-                sourceLang: settings.translation.source_language,
-                targetLang: settings.translation.target_language,
-              }).text
-            : rawTranslated;
-          translated = applyTextCleanupRules(
-            afterGlossary,
+          translated = finalizeTranslatedText(rawTranslated, {
+            sourceLang: settings.translation.source_language,
+            targetLang: settings.translation.target_language,
+            glossaryEnabled: Boolean(settings.translation.glossary_enabled),
+            glossaryEntries: settings.translation.glossary_entries,
+            cleanupEnabled,
             cleanupRules,
-            'post',
-            cleanupEnabled
-          ).text;
+          });
         } else {
           translated = sourceForTranslation;
         }
