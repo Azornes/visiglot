@@ -29,7 +29,7 @@ const FAILOVER_CANDIDATES = [
   { id: 'CustomLLM', label: 'Custom LLM' },
 ];
 
-export const OcrSessionControlsBar: React.FC<OcrSessionControlsBarProps> = ({
+export const OcrSessionControlsBar: React.FC<OcrSessionControlsBarProps> = React.memo(({
   activeProvider,
   rollingContextEnabled,
   rollingContextCount,
@@ -333,4 +333,4 @@ export const OcrSessionControlsBar: React.FC<OcrSessionControlsBarProps> = ({
       )}
     </div>
   );
-};
+});

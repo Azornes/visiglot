@@ -37,7 +37,7 @@ export interface GameProfilesBarProps {
   variant?: 'bar' | 'header';
 }
 
-export const GameProfilesBar: React.FC<GameProfilesBarProps> = ({
+export const GameProfilesBar: React.FC<GameProfilesBarProps> = React.memo(({
   settings,
   profiles,
   activeProfileId,
@@ -801,4 +801,4 @@ export const GameProfilesBar: React.FC<GameProfilesBarProps> = ({
       )}
     </div>
   );
-};
+});

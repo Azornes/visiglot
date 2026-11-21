@@ -30,11 +30,35 @@ export function useOcrVoiceCapture({
 
   const [audioVolume, setAudioVolume] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const lastVolumeUpdateTsRef = useRef(0);
+  const lastVolumeValueRef = useRef(0);
   const isDictationHotKeyTriggered = useRef(false);
   const recorderRef = useRef<AudioRecorder | null>(null);
   const webSpeechStopRef = useRef<(() => void) | null>(null);
   const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
+
+  const updateAudioVolumeThrottled = (rawVol: number) => {
+    const quantized = Math.round(rawVol);
+    if (quantized === 0) {
+      if (lastVolumeValueRef.current !== 0) {
+        lastVolumeValueRef.current = 0;
+        lastVolumeUpdateTsRef.current = performance.now();
+        setAudioVolume(0);
+      }
+      return;
+    }
+    const now = performance.now();
+    if (
+      quantized === lastVolumeValueRef.current ||
+      now - lastVolumeUpdateTsRef.current < 85
+    ) {
+      return;
+    }
+    lastVolumeValueRef.current = quantized;
+    lastVolumeUpdateTsRef.current = now;
+    setAudioVolume(quantized);
+  };
 
   const getWebSpeechErrorMessage = (err: string): string => {
     if (err === 'network') {
@@ -80,6 +104,8 @@ export function useOcrVoiceCapture({
       recordingTimerRef.current = null;
     }
     setIsRecording(false);
+    lastVolumeValueRef.current = 0;
+    lastVolumeUpdateTsRef.current = 0;
     setAudioVolume(0);
 
     if (chromeSpeechUnlistenRef.current) {
@@ -276,7 +302,7 @@ export function useOcrVoiceCapture({
       const recorder = new AudioRecorder();
       recorderRef.current = recorder;
       await recorder.start(
-        (vol) => setAudioVolume(vol),
+        (vol) => updateAudioVolumeThrottled(vol),
         settings.speech?.microphone_device_id
       );
     } catch (err: unknown) {

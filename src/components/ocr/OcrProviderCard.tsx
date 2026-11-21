@@ -27,7 +27,7 @@ export interface OcrProviderCardProps {
   onUpdateSettings: (settings: AppSettings) => void;
   inputMode: OcrInputMode;
   isLoading: boolean;
-  ocrText: string;
+  hasOcrText: boolean;
   isRecording: boolean;
   recordingSeconds: number;
   audioVolume: number;
@@ -50,12 +50,12 @@ export interface OcrProviderCardProps {
   onStart: () => void;
 }
 
-export const OcrProviderCard: React.FC<OcrProviderCardProps> = ({
+export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
   settings,
   onUpdateSettings,
   inputMode,
   isLoading,
-  ocrText,
+  hasOcrText,
   isRecording,
   recordingSeconds,
   audioVolume,
@@ -427,7 +427,7 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = ({
             type="button"
             data-testid="ocr-translate-text-btn"
             onClick={onStart}
-            disabled={isLoading || !ocrText.trim()}
+            disabled={isLoading || !hasOcrText}
             className="btn-primary h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all hover:brightness-110 active:scale-95 cursor-pointer disabled:opacity-50"
             title={t('ocr.actionTranslateTextTooltip')}
           >
@@ -457,4 +457,4 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -183,7 +183,7 @@ function downloadDataUrl(dataUrl: string, filename: string) {
   document.body.removeChild(link);
 }
 
-export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
+export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(({
   isOpen,
   onClose,
   settings,
@@ -1114,4 +1114,4 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
         )}
     </Modal>
   );
-};
+});

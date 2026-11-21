@@ -31,7 +31,7 @@ export interface MiddleCardOcrProps {
   toggleMultiOcrEngine: (id: string) => void;
 }
 
-export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
+export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
   settings,
   onUpdateSettings,
   activeSingleOcrEngine,
@@ -271,4 +271,4 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = ({
       </div>
     </div>
   );
-};
+});

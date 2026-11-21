@@ -118,7 +118,7 @@ export interface BenchmarkViewProps {
   onNavigateSettings?: () => void;
 }
 
-export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
+export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
   settings,
   onUpdateSettings,
   onShowToast,
@@ -1675,4 +1675,4 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       )}
     </div>
   );
-};
+});

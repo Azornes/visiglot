@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, useDeferredValue } from 'react';
 import {
   History,
   Trash2,
@@ -69,7 +69,7 @@ interface HistoryViewProps {
   isActive?: boolean;
 }
 
-export const HistoryView = ({
+export const HistoryView = React.memo(({
   history,
   onClearHistory,
   onDeleteItem,
@@ -89,6 +89,7 @@ export const HistoryView = ({
 
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [selectedProvider, setSelectedProvider] = useState<string>('all');
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -142,6 +143,15 @@ export const HistoryView = ({
     return history.filter((i) => isToday(i.timestamp)).length;
   }, [history]);
 
+  // Precompute parsed timestamps once per history update (O(N) instead of O(N log N) inside sort)
+  const timestampMsById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of history) {
+      map.set(item.id, parseCustomDate(item.timestamp)?.getTime() || 0);
+    }
+    return map;
+  }, [history]);
+
   // Filtered and sorted history items
   const filtered = useMemo(() => {
     const preFiltered = history.filter((item) => {
@@ -152,8 +162,8 @@ export const HistoryView = ({
       return true;
     });
 
-    const searched = searchTerm.trim()
-      ? searchHistoryEntries(preFiltered as PersistentHistoryItem[], searchTerm)
+    const searched = deferredSearchTerm.trim()
+      ? searchHistoryEntries(preFiltered as PersistentHistoryItem[], deferredSearchTerm)
       : preFiltered;
 
     // Sorting
@@ -162,11 +172,20 @@ export const HistoryView = ({
       if (a.is_favorite && !b.is_favorite) return -1;
       if (!a.is_favorite && b.is_favorite) return 1;
 
-      const timeA = parseCustomDate(a.timestamp)?.getTime() || 0;
-      const timeB = parseCustomDate(b.timestamp)?.getTime() || 0;
+      const timeA = timestampMsById.get(a.id) ?? 0;
+      const timeB = timestampMsById.get(b.id) ?? 0;
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
-  }, [history, selectedProvider, selectedTag, onlyFavorites, onlyToday, searchTerm, sortOrder]);
+  }, [
+    history,
+    selectedProvider,
+    selectedTag,
+    onlyFavorites,
+    onlyToday,
+    deferredSearchTerm,
+    sortOrder,
+    timestampMsById,
+  ]);
 
   const virtualList = useVirtualList({
     containerRef: listContainerRef,
@@ -185,28 +204,49 @@ export const HistoryView = ({
       .map((item, i) => ({ item, idx: virtualList.startIndex + i }));
   }, [filtered, virtualList.isVirtualized, virtualList.startIndex, virtualList.endIndex]);
 
-  const handleCommitTag = (item: HistoryItem) => {
-    const clean = normalizeHistoryTag(tagDraft);
-    if (clean && onUpdateTags) {
-      const current = item.tags || [];
-      if (!current.includes(clean)) {
-        onUpdateTags(item.id, [...current, clean]);
+  const tagDraftRef = useRef(tagDraft);
+  const selectedTagRef = useRef(selectedTag);
+  const historyRef = useRef(history);
+  const filteredRef = useRef(filtered);
+  const lastSelectedIdRef = useRef(lastSelectedId);
+  const isSelectionModeRef = useRef(isSelectionMode);
+  useEffect(() => {
+    tagDraftRef.current = tagDraft;
+    selectedTagRef.current = selectedTag;
+    historyRef.current = history;
+    filteredRef.current = filtered;
+    lastSelectedIdRef.current = lastSelectedId;
+    isSelectionModeRef.current = isSelectionMode;
+  });
+
+  const handleCommitTag = useCallback(
+    (item: HistoryItem) => {
+      const clean = normalizeHistoryTag(tagDraftRef.current);
+      if (clean && onUpdateTags) {
+        const current = item.tags || [];
+        if (!current.includes(clean)) {
+          onUpdateTags(item.id, [...current, clean]);
+        }
       }
-    }
-    setTagDraft('');
-    setAddingTagForId(null);
-  };
+      setTagDraft('');
+      setAddingTagForId(null);
+    },
+    [onUpdateTags]
+  );
 
-  const handleRemoveTag = (item: HistoryItem, tagToRemove: string) => {
-    if (!onUpdateTags) return;
-    const next = (item.tags || []).filter((tVal) => tVal !== tagToRemove);
-    onUpdateTags(item.id, next);
-    if (selectedTag === tagToRemove && next.length === 0) {
-      setSelectedTag('all');
-    }
-  };
+  const handleRemoveTag = useCallback(
+    (item: HistoryItem, tagToRemove: string) => {
+      if (!onUpdateTags) return;
+      const next = (item.tags || []).filter((tVal) => tVal !== tagToRemove);
+      onUpdateTags(item.id, next);
+      if (selectedTagRef.current === tagToRemove && next.length === 0) {
+        setSelectedTag('all');
+      }
+    },
+    [onUpdateTags]
+  );
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = useCallback((id: string) => {
     setIsSelectionMode(true);
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -215,7 +255,7 @@ export const HistoryView = ({
       return next;
     });
     setLastSelectedId(id);
-  };
+  }, []);
 
   const handleCopySelected = useCallback(() => {
     const selectedItems = history.filter((i) => selectedIds.has(i.id));
@@ -254,97 +294,102 @@ export const HistoryView = ({
   }, [history, selectedIds, onDeleteBatchItems, onDeleteItem, setSelectedIds, setLastSelectedId]);
 
   // Professional standardized desktop selection handler (Ctrl, Shift, Checkbox, Range)
-  const handleItemSelect = (
-    e: React.MouseEvent,
-    item: HistoryItem,
-    index: number,
-    isDirectCheckboxClick: boolean = false
-  ) => {
-    // If clicking on text and user made a text selection (highlight), ignore row click
-    if (!isDirectCheckboxClick) {
-      const sel = window.getSelection()?.toString();
-      if (sel && sel.trim().length > 0) {
+  const handleItemSelect = useCallback(
+    (
+      e: React.MouseEvent,
+      item: HistoryItem,
+      index: number,
+      isDirectCheckboxClick: boolean = false
+    ) => {
+      // If clicking on text and user made a text selection (highlight), ignore row click
+      if (!isDirectCheckboxClick) {
+        const sel = window.getSelection()?.toString();
+        if (sel && sel.trim().length > 0) {
+          return;
+        }
+      }
+
+      const isShift = e.shiftKey;
+      const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+      const currentFiltered = filteredRef.current;
+      const currentLastSelectedId = lastSelectedIdRef.current;
+
+      // 1. Shift + Click -> Standard Range Selection
+      if (isShift) {
+        e.preventDefault();
+        setIsSelectionMode(true);
+
+        const anchorIndex = currentLastSelectedId
+          ? currentFiltered.findIndex((i) => i.id === currentLastSelectedId)
+          : -1;
+
+        const start = anchorIndex !== -1 ? Math.min(anchorIndex, index) : 0;
+        const end = anchorIndex !== -1 ? Math.max(anchorIndex, index) : index;
+        const rangeIds = currentFiltered.slice(start, end + 1).map((i) => i.id);
+
+        setSelectedIds((prev) => {
+          if (isCtrlOrMeta) {
+            // Shift + Ctrl adds the range to existing selections
+            const next = new Set(prev);
+            rangeIds.forEach((id) => next.add(id));
+            return next;
+          } else {
+            // Standard Shift+Click replaces selection with the range
+            return new Set(rangeIds);
+          }
+        });
+
+        // Keep original anchor if it exists, otherwise set to current
+        if (!currentLastSelectedId) {
+          setLastSelectedId(item.id);
+        }
         return;
       }
-    }
 
-    const isShift = e.shiftKey;
-    const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+      // 2. Ctrl / Cmd + Click -> Toggle individual entry without clearing others
+      if (isCtrlOrMeta) {
+        e.preventDefault();
+        setIsSelectionMode(true);
 
-    // 1. Shift + Click -> Standard Range Selection
-    if (isShift) {
-      e.preventDefault();
-      setIsSelectionMode(true);
-
-      const anchorIndex = lastSelectedId
-        ? filtered.findIndex((i) => i.id === lastSelectedId)
-        : -1;
-
-      const start = anchorIndex !== -1 ? Math.min(anchorIndex, index) : 0;
-      const end = anchorIndex !== -1 ? Math.max(anchorIndex, index) : index;
-      const rangeIds = filtered.slice(start, end + 1).map((i) => i.id);
-
-      setSelectedIds((prev) => {
-        if (isCtrlOrMeta) {
-          // Shift + Ctrl adds the range to existing selections
+        setSelectedIds((prev) => {
           const next = new Set(prev);
-          rangeIds.forEach((id) => next.add(id));
+          if (next.has(item.id)) {
+            next.delete(item.id);
+          } else {
+            next.add(item.id);
+          }
           return next;
-        } else {
-          // Standard Shift+Click replaces selection with the range
-          return new Set(rangeIds);
-        }
-      });
+        });
 
-      // Keep original anchor if it exists, otherwise set to current
-      if (!lastSelectedId) {
         setLastSelectedId(item.id);
+        return;
       }
-      return;
-    }
 
-    // 2. Ctrl / Cmd + Click -> Toggle individual entry without clearing others
-    if (isCtrlOrMeta) {
-      e.preventDefault();
-      setIsSelectionMode(true);
+      // 3. Direct Checkbox Click -> Toggle item and activate selection mode
+      if (isDirectCheckboxClick) {
+        setIsSelectionMode(true);
 
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(item.id)) {
-          next.delete(item.id);
-        } else {
-          next.add(item.id);
-        }
-        return next;
-      });
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(item.id)) {
+            next.delete(item.id);
+          } else {
+            next.add(item.id);
+          }
+          return next;
+        });
 
-      setLastSelectedId(item.id);
-      return;
-    }
+        setLastSelectedId(item.id);
+        return;
+      }
 
-    // 3. Direct Checkbox Click -> Toggle item and activate selection mode
-    if (isDirectCheckboxClick) {
-      setIsSelectionMode(true);
-
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(item.id)) {
-          next.delete(item.id);
-        } else {
-          next.add(item.id);
-        }
-        return next;
-      });
-
-      setLastSelectedId(item.id);
-      return;
-    }
-
-    // 4. Regular row click in Selection Mode -> Toggle item
-    if (isSelectionMode) {
-      toggleSelect(item.id);
-    }
-  };
+      // 4. Regular row click in Selection Mode -> Toggle item
+      if (isSelectionModeRef.current) {
+        toggleSelect(item.id);
+      }
+    },
+    [toggleSelect]
+  );
 
   // Global & Batch Keyboard Shortcuts (Ctrl+F, Esc, Ctrl+A, Del, Ctrl+C, Shift+Arrows)
   useEffect(() => {
@@ -506,29 +551,38 @@ export const HistoryView = ({
   };
 
   // Copy helper
-  const copyText = (id: string, text: string) => {
-    copyToClipboard(text, id);
-  };
+  const copyText = useCallback(
+    (id: string, text: string) => {
+      copyToClipboard(text, id);
+    },
+    [copyToClipboard]
+  );
 
   // Copy paired source + translation
-  const copyPair = (item: HistoryItem) => {
-    const pair = `[${t('history.source')}]\n${item.source_text}\n\n[${t('history.translation')}]\n${
-      item.translated_text || ''
-    }`;
-    copyText(`${item.id}-pair`, pair);
-  };
+  const copyPair = useCallback(
+    (item: HistoryItem) => {
+      const pair = `[${t('history.source')}]\n${item.source_text}\n\n[${t('history.translation')}]\n${
+        item.translated_text || ''
+      }`;
+      copyText(`${item.id}-pair`, pair);
+    },
+    [copyText, t]
+  );
 
   // Safe delete with undo
-  const handleDeleteWithUndo = (item: HistoryItem) => {
-    const index = history.findIndex((i) => i.id === item.id);
-    onDeleteItem?.(item.id);
+  const handleDeleteWithUndo = useCallback(
+    (item: HistoryItem) => {
+      const index = historyRef.current.findIndex((i) => i.id === item.id);
+      onDeleteItem?.(item.id);
 
-    setRecentlyDeleted({ item, index });
-    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
-    undoTimeoutRef.current = setTimeout(() => {
-      setRecentlyDeleted(null);
-    }, 5500);
-  };
+      setRecentlyDeleted({ item, index });
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current);
+      undoTimeoutRef.current = setTimeout(() => {
+        setRecentlyDeleted(null);
+      }, 5500);
+    },
+    [onDeleteItem]
+  );
 
   // Restore deleted item
   const handleUndoDelete = () => {
@@ -622,14 +676,28 @@ export const HistoryView = ({
   };
 
   // Toggle card expansion
-  const toggleExpand = (id: string) => {
+  const toggleExpand = useCallback((id: string) => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
+
+  const handleToggleTagFilter = useCallback((tag: string) => {
+    setSelectedTag((prev) => (prev === tag ? 'all' : tag));
+  }, []);
+
+  const handleStartAddTag = useCallback((id: string) => {
+    setAddingTagForId(id);
+    setTagDraft('');
+  }, []);
+
+  const handleCancelAddTag = useCallback(() => {
+    setTagDraft('');
+    setAddingTagForId(null);
+  }, []);
 
   return (
     <div className="flex flex-col h-full p-3 md:p-5 gap-3 overflow-hidden relative">
@@ -1047,12 +1115,12 @@ export const HistoryView = ({
                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2 min-w-0 w-full text-xs">
                     <div className="truncate text-[var(--fg)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--border)]/60 select-text">
                       <span className="text-[9.5px] uppercase font-semibold text-[var(--fg-dim)] mr-1">SRC:</span>
-                      {highlightMatch(item.source_text.replace(/\s+/g, ' '), searchTerm)}
+                      {highlightMatch(item.source_text.replace(/\s+/g, ' '), deferredSearchTerm)}
                     </div>
                     {item.translated_text ? (
                       <div className="truncate text-[var(--fg-heading)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--accent)]/30 select-text">
                         <span className="text-[9.5px] uppercase font-semibold text-[var(--accent)] mr-1">TR:</span>
-                        {highlightMatch(item.translated_text.replace(/\s+/g, ' '), searchTerm)}
+                        {highlightMatch(item.translated_text.replace(/\s+/g, ' '), deferredSearchTerm)}
                       </div>
                     ) : (
                       <div className="text-[var(--fg-dim)] text-[10.5px] italic px-2 py-1">
@@ -1156,46 +1224,44 @@ export const HistoryView = ({
                 : undefined
             }
           >
-          {visibleItems.map(({ item, idx }) => (
-            <HistoryEntryCard
-              key={item.id}
-              item={item}
-              idx={idx}
-              currentLocale={currentLocale}
-              searchTerm={searchTerm}
-              isSelectionMode={isSelectionMode}
-              isSelected={selectedIds.has(item.id)}
-              isExpanded={expandedIds.has(item.id)}
-              isMonospace={isMonospace}
-              copiedId={copiedId}
-              addingTagForId={addingTagForId}
-              tagDraft={tagDraft}
-              onSelect={handleItemSelect}
-              onToggleFavorite={onToggleFavorite}
-              onCopyText={copyText}
-              onCopyPair={copyPair}
-              onSelectForOcr={onSelectForOcr}
-              onOpenGlossaryDraft={onQuickAddGlossary ? setGlossaryDraft : undefined}
-              onAskAiExplain={onAskAiExplain}
-              onAddToBenchmark={onAddToBenchmark}
-              onDeleteWithUndo={onDeleteItem ? handleDeleteWithUndo : undefined}
-              onPreviewThumbnail={(url) => setPreviewThumbnailUrl(url)}
-              onToggleExpand={toggleExpand}
-              onToggleTagFilter={(tag) => setSelectedTag(selectedTag === tag ? 'all' : tag)}
-              onUpdateTags={onUpdateTags}
-              onRemoveTag={handleRemoveTag}
-              onStartAddTag={(id) => {
-                setAddingTagForId(id);
-                setTagDraft('');
-              }}
-              onChangeTagDraft={setTagDraft}
-              onCommitTag={handleCommitTag}
-              onCancelAddTag={() => {
-                setTagDraft('');
-                setAddingTagForId(null);
-              }}
-            />
-          ))}
+          {visibleItems.map(({ item, idx }) => {
+            const isAddingTag = addingTagForId === item.id;
+            const itemCopiedId = copiedId && copiedId.startsWith(`${item.id}-`) ? copiedId : null;
+            return (
+              <HistoryEntryCard
+                key={item.id}
+                item={item}
+                idx={idx}
+                currentLocale={currentLocale}
+                searchTerm={deferredSearchTerm}
+                isSelectionMode={isSelectionMode}
+                isSelected={selectedIds.has(item.id)}
+                isExpanded={expandedIds.has(item.id)}
+                isMonospace={isMonospace}
+                copiedId={itemCopiedId}
+                addingTagForId={isAddingTag ? addingTagForId : null}
+                tagDraft={isAddingTag ? tagDraft : ''}
+                onSelect={handleItemSelect}
+                onToggleFavorite={onToggleFavorite}
+                onCopyText={copyText}
+                onCopyPair={copyPair}
+                onSelectForOcr={onSelectForOcr}
+                onOpenGlossaryDraft={onQuickAddGlossary ? setGlossaryDraft : undefined}
+                onAskAiExplain={onAskAiExplain}
+                onAddToBenchmark={onAddToBenchmark}
+                onDeleteWithUndo={onDeleteItem ? handleDeleteWithUndo : undefined}
+                onPreviewThumbnail={setPreviewThumbnailUrl}
+                onToggleExpand={toggleExpand}
+                onToggleTagFilter={handleToggleTagFilter}
+                onUpdateTags={onUpdateTags}
+                onRemoveTag={handleRemoveTag}
+                onStartAddTag={handleStartAddTag}
+                onChangeTagDraft={setTagDraft}
+                onCommitTag={handleCommitTag}
+                onCancelAddTag={handleCancelAddTag}
+              />
+            );
+          })}
           </div>
         )}
       </div>
@@ -1273,9 +1339,9 @@ export const HistoryView = ({
       )}
 
       {/* Quick Add Glossary Modal */}
-      {onQuickAddGlossary && (
+      {onQuickAddGlossary && glossaryDraft !== null && (
         <QuickGlossaryModal
-          isOpen={glossaryDraft !== null}
+          isOpen={true}
           initialDraft={glossaryDraft}
           onClose={() => setGlossaryDraft(null)}
           onSave={async (draft) => {
@@ -1285,4 +1351,4 @@ export const HistoryView = ({
       )}
     </div>
   );
-};
+});

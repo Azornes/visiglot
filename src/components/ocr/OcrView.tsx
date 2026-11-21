@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { memo, Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   Copy,
@@ -28,7 +28,7 @@ import {
   Images,
   Upload,
 } from 'lucide-react';
-import { LocaleFlagIcon } from '../../shared-ui';
+import { LocaleFlagIcon, lazyWithRetry } from '../../shared-ui';
 import { logger } from '../../services/logger';
 import type {
   AppSettings,
@@ -50,7 +50,6 @@ import { soundEffects } from '../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { applyGlossaryPostProcess, type QuickGlossaryDraft } from '../../utils/glossary';
-import { QuickGlossaryModal } from '../common/QuickGlossaryModal';
 import { getOcrDisplayName, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import {
   getOcrModelConfig,
@@ -59,15 +58,11 @@ import {
   resolvePluginModelId,
   type OcrModelConfig,
 } from '../../utils/pluginSchemas';
-import { ScreenSelectorModal } from './ScreenSelectorModal';
-import { LanguagePresetsModal } from './LanguagePresetsModal';
 import { MultiResultGrid } from '../common/MultiResultGrid';
 import {
   mapMultiOcrToGridItems,
   mapMultiTranslationToGridItems,
 } from '../../utils/multiResults';
-import { TextHookerModal } from './TextHookerModal';
-import { AntiCheatWarningModal } from './AntiCheatWarningModal';
 import { CopyButton } from '../../shared-ui';
 import {
   MiddleCardOcr,
@@ -98,7 +93,6 @@ import {
 } from '../../utils/gameProfiles';
 import { isOcrStatusError } from './ocrTaskQueue';
 import { useOcrTaskQueue } from './useOcrTaskQueue';
-import { BatchImageOcrModal } from './BatchImageOcrModal';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 import {
   extractImageFilesFromTransfer,
@@ -130,7 +124,37 @@ export interface OcrItemHistory {
   thumbnail_base64?: string;
 }
 
-export const OcrView = ({
+const loadBatchImageOcrModal = () =>
+  import('./BatchImageOcrModal').then((m) => ({ default: m.BatchImageOcrModal }));
+const loadLanguagePresetsModal = () =>
+  import('./LanguagePresetsModal').then((m) => ({ default: m.LanguagePresetsModal }));
+
+const BatchImageOcrModal = lazyWithRetry(loadBatchImageOcrModal, {
+  label: 'BatchImageOcrModal',
+  reloadPath: '/src/components/ocr/BatchImageOcrModal.tsx',
+});
+const LanguagePresetsModal = lazyWithRetry(loadLanguagePresetsModal, {
+  label: 'LanguagePresetsModal',
+  reloadPath: '/src/components/ocr/LanguagePresetsModal.tsx',
+});
+const TextHookerModal = lazyWithRetry(
+  () => import('./TextHookerModal').then((m) => ({ default: m.TextHookerModal })),
+  { label: 'TextHookerModal', reloadPath: '/src/components/ocr/TextHookerModal.tsx' }
+);
+const AntiCheatWarningModal = lazyWithRetry(
+  () => import('./AntiCheatWarningModal').then((m) => ({ default: m.AntiCheatWarningModal })),
+  { label: 'AntiCheatWarningModal', reloadPath: '/src/components/ocr/AntiCheatWarningModal.tsx' }
+);
+const QuickGlossaryModal = lazyWithRetry(
+  () => import('../common/QuickGlossaryModal').then((m) => ({ default: m.QuickGlossaryModal })),
+  { label: 'QuickGlossaryModal', reloadPath: '/src/components/common/QuickGlossaryModal.tsx' }
+);
+const ScreenSelectorModal = lazyWithRetry(
+  () => import('./ScreenSelectorModal').then((m) => ({ default: m.ScreenSelectorModal })),
+  { label: 'ScreenSelectorModal', reloadPath: '/src/components/ocr/ScreenSelectorModal.tsx' }
+);
+
+export const OcrView = memo(({
   settings,
   onUpdateSettings,
   onAddHistory,
@@ -148,6 +172,7 @@ export const OcrView = ({
   const [translatedText, setTranslatedText] = useState('');
   const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [hasOpenedBatchModal, setHasOpenedBatchModal] = useState(false);
   const [batchPreloadFiles, setBatchPreloadFiles] = useState<File[]>([]);
   const [isImageDragOver, setIsImageDragOver] = useState(false);
   const dragDepthRef = useRef(0);
@@ -362,44 +387,50 @@ export const OcrView = ({
 
   const activeSingleOcrEngine = canonicalizeOcrId(settings.ocr.active_engine || 'windows_ocr');
 
-  const toggleMultiOcrEngine = (id: string) => {
-    setSelectedMultiOcrEngines((prev) => {
-      const updated = prev.includes(id)
-        ? prev.length <= 1
+  const toggleMultiOcrEngine = useCallback(
+    (id: string) => {
+      setSelectedMultiOcrEngines((prev) => {
+        const updated = prev.includes(id)
+          ? prev.length <= 1
+            ? prev
+            : prev.filter((p) => p !== id)
+          : prev.length >= 6
           ? prev
-          : prev.filter((p) => p !== id)
-        : prev.length >= 6
-        ? prev
-        : [...prev, id];
+          : [...prev, id];
 
+        onUpdateSettings({
+          ...settings,
+          ocr: {
+            ...settings.ocr,
+            selected_multi_engines: updated,
+            windows_local: updated.includes('windows_ocr'),
+            google_free: updated.includes('google_free'),
+            tesseract: updated.includes('tesseract'),
+            rapid_ocr: updated.includes('rapid_ocr'),
+            mirage_ocr: updated.includes('mirage_ocr'),
+            baidu: updated.includes('baidu'),
+            capture2text: updated.includes('capture2text'),
+          },
+        });
+        return updated;
+      });
+    },
+    [settings, onUpdateSettings]
+  );
+
+  const handleToggleMultiOcr = useCallback(
+    (enabled: boolean) => {
+      setIsMultiOcr(enabled);
       onUpdateSettings({
         ...settings,
         ocr: {
           ...settings.ocr,
-          selected_multi_engines: updated,
-          windows_local: updated.includes('windows_ocr'),
-          google_free: updated.includes('google_free'),
-          tesseract: updated.includes('tesseract'),
-          rapid_ocr: updated.includes('rapid_ocr'),
-          mirage_ocr: updated.includes('mirage_ocr'),
-          baidu: updated.includes('baidu'),
-          capture2text: updated.includes('capture2text'),
+          is_multi_engine: enabled,
         },
       });
-      return updated;
-    });
-  };
-
-  const handleToggleMultiOcr = (enabled: boolean) => {
-    setIsMultiOcr(enabled);
-    onUpdateSettings({
-      ...settings,
-      ocr: {
-        ...settings.ocr,
-        is_multi_engine: enabled,
-      },
-    });
-  };
+    },
+    [settings, onUpdateSettings]
+  );
 
   const setActiveSingleOcrEngine = useCallback(
     (engineId: string) => {
@@ -501,144 +532,169 @@ export const OcrView = ({
     }
   }, [isMultiOcr, multiModelConfigs, checkModelStatus]);
 
-  const renderOcrModelSelector = (cfg: OcrModelConfig, isMulti: boolean) => {
-    const statusKey = `${cfg.engineId}:${cfg.modelId}`;
-    const status = modelStatuses[statusKey];
-    const isDownloading = Boolean(modelDownloading[statusKey]);
-    const progress = modelProgresses[statusKey];
+  const inPlaceSupportedOcrIds = [
+    'windows_ocr',
+    'google_free',
+    'google_vision_ocr',
+    'mirage_ocr',
+    'rapid_ocr',
+    'pp_ocrv6',
+    'pp_doclayout',
+  ];
+  const isCurrentInPlaceSupported = isMultiOcr
+    ? selectedMultiOcrEngines.some((id) => inPlaceSupportedOcrIds.includes(canonicalizeOcrId(id)))
+    : inPlaceSupportedOcrIds.includes(canonicalizeOcrId(activeSingleOcrEngine));
 
-    return (
-      <div
-        key={`ocr-model-${cfg.engineId}`}
-        className="flex flex-col gap-1 w-full min-w-0"
-      >
-        <div className="h-[16px] min-h-[16px] flex items-center justify-between gap-1.5 text-xs min-w-0 leading-none">
-          <label
-            htmlFor={`ocr-model-select-${cfg.engineId}`}
-            className="flex items-center gap-1.5 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none"
-          >
-            <span className="truncate">
-              {isMulti
-                ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: 'Model variant ({{engine}})' })
-                : t('ocr.modelVariant', { defaultValue: 'Model variant' })}:
-            </span>
-          </label>
+  const renderOcrModelSelector = useCallback(
+    (cfg: OcrModelConfig, isMulti: boolean) => {
+      const statusKey = `${cfg.engineId}:${cfg.modelId}`;
+      const status = modelStatuses[statusKey];
+      const isDownloading = Boolean(modelDownloading[statusKey]);
+      const progress = modelProgresses[statusKey];
 
-          {/* Status Badge & Download Action & In-Place Indicator */}
-          <div className="flex items-center gap-1.5 shrink-0 leading-none">
-            {isCurrentInPlaceSupported && (
-              <span
-                className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium leading-none mr-1"
-                title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Engine supports rendering translated text directly on the image (In-Place)' })}
-              >
-                <Gamepad2 size={11} />
-                <span>{t('ocr.supportsInPlace', { defaultValue: 'Supports In-Place' })}</span>
+      return (
+        <div
+          key={`ocr-model-${cfg.engineId}`}
+          className="flex flex-col gap-1 w-full min-w-0"
+        >
+          <div className="h-[16px] min-h-[16px] flex items-center justify-between gap-1.5 text-xs min-w-0 leading-none">
+            <label
+              htmlFor={`ocr-model-select-${cfg.engineId}`}
+              className="flex items-center gap-1.5 min-w-0 form-label text-[10.5px] font-medium text-[var(--fg-dim)] truncate cursor-pointer mb-0 leading-none"
+            >
+              <span className="truncate">
+                {isMulti
+                  ? t('ocr.modelVariantForEngine', { engine: cfg.engineTitle, defaultValue: 'Model variant ({{engine}})' })
+                  : t('ocr.modelVariant', { defaultValue: 'Model variant' })}:
               </span>
-            )}
-            {isDownloading ? (
-              <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] font-medium leading-none animate-pulse">
-                <RefreshCw size={10} className="animate-spin" />
-                <span>{progress ? `${progress.percent}%` : t('common.downloading', { defaultValue: 'Downloading...' })}</span>
-              </span>
-            ) : status ? (
-              status.installed ? (
-                <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-400 font-medium leading-none">
-                  <Check size={11} />
-                  <span>{t('ocr.modelReady', { defaultValue: 'Ready' })}</span>
+            </label>
+
+            {/* Status Badge & Download Action & In-Place Indicator */}
+            <div className="flex items-center gap-1.5 shrink-0 leading-none">
+              {isCurrentInPlaceSupported && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium leading-none mr-1"
+                  title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Engine supports rendering translated text directly on the image (In-Place)' })}
+                >
+                  <Gamepad2 size={11} />
+                  <span>{t('ocr.supportsInPlace', { defaultValue: 'Supports In-Place' })}</span>
                 </span>
-              ) : (
-                <div className="flex items-center gap-1 leading-none">
-                  <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-400 font-medium leading-none">
-                    <AlertCircle size={10} />
-                    <span>{t('ocr.needsDownload', { defaultValue: 'Download required' })}</span>
+              )}
+              {isDownloading ? (
+                <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] font-medium leading-none animate-pulse">
+                  <RefreshCw size={10} className="animate-spin" />
+                  <span>{progress ? `${progress.percent}%` : t('common.downloading', { defaultValue: 'Downloading...' })}</span>
+                </span>
+              ) : status ? (
+                status.installed ? (
+                  <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-400 font-medium leading-none">
+                    <Check size={11} />
+                    <span>{t('ocr.modelReady', { defaultValue: 'Ready' })}</span>
                   </span>
-                  {cfg.canDownload && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadModel(cfg.engineId, cfg.modelId)}
-                      className="px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs flex items-center gap-0.5 transition-all cursor-pointer leading-none"
-                      title={t('ocr.downloadModelTooltip', { defaultValue: 'Download weights for selected model' })}
-                    >
-                      <Download size={10} />
-                      <span>{t('ocr.downloadModel', { defaultValue: 'Download' })}</span>
-                    </button>
-                  )}
-                </div>
-              )
-            ) : null}
-          </div>
-        </div>
-
-        {/* Dropdown / Model Selector & Optional Hardware Toggle */}
-        <div className="flex items-center gap-1.5 w-full min-w-0">
-          <div className="flex-1 min-w-0">
-            <SearchableSelect
-              id={`ocr-model-select-${cfg.engineId}`}
-              value={cfg.currentValue}
-              onChange={(val) => handleSelectModel(cfg.engineId, cfg.fieldId, val)}
-              options={cfg.options.map((opt) => ({
-                value: opt.value,
-                label: opt.label,
-                description: opt.hint,
-                badge: opt.badge || opt.value.toUpperCase(),
-                badgeType: 'neural',
-              }))}
-              hideSearch={cfg.options.length <= 4}
-              placeholder={t('ocr.selectModel', { defaultValue: 'Select OCR model...' })}
-              className="w-full"
-              buttonClassName="!h-[36px] !py-1 text-xs"
-            />
+                ) : (
+                  <div className="flex items-center gap-1 leading-none">
+                    <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-400 font-medium leading-none">
+                      <AlertCircle size={10} />
+                      <span>{t('ocr.needsDownload', { defaultValue: 'Download required' })}</span>
+                    </span>
+                    {cfg.canDownload && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadModel(cfg.engineId, cfg.modelId)}
+                        className="px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs flex items-center gap-0.5 transition-all cursor-pointer leading-none"
+                        title={t('ocr.downloadModelTooltip', { defaultValue: 'Download weights for selected model' })}
+                      >
+                        <Download size={10} />
+                        <span>{t('ocr.downloadModel', { defaultValue: 'Download' })}</span>
+                      </button>
+                    )}
+                  </div>
+                )
+              ) : null}
+            </div>
           </div>
 
-          {/* Hardware Device Toggle (CPU / GPU) */}
-          {cfg.deviceFieldId && (
-            <div className="inline-flex h-[36px] p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0 items-center">
-              <button
-                type="button"
-                onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'cpu')}
-                className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
-                  cfg.currentDevice !== 'gpu'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('ocr.hardwareCpuTooltip', { defaultValue: 'CPU (Multi-threaded, safe for games — 0% GPU load)' })}
-              >
-                CPU
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'gpu')}
-                className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
-                  cfg.currentDevice === 'gpu'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('ocr.hardwareGpuTooltip', { defaultValue: 'GPU (DirectML — DirectX 12 acceleration)' })}
-              >
-                GPU
-              </button>
+          {/* Dropdown / Model Selector & Optional Hardware Toggle */}
+          <div className="flex items-center gap-1.5 w-full min-w-0">
+            <div className="flex-1 min-w-0">
+              <SearchableSelect
+                id={`ocr-model-select-${cfg.engineId}`}
+                value={cfg.currentValue}
+                onChange={(val) => handleSelectModel(cfg.engineId, cfg.fieldId, val)}
+                options={cfg.options.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  description: opt.hint,
+                  badge: opt.badge || opt.value.toUpperCase(),
+                  badgeType: 'neural',
+                }))}
+                hideSearch={cfg.options.length <= 4}
+                placeholder={t('ocr.selectModel', { defaultValue: 'Select OCR model...' })}
+                className="w-full"
+                buttonClassName="!h-[36px] !py-1 text-xs"
+              />
+            </div>
+
+            {/* Hardware Device Toggle (CPU / GPU) */}
+            {cfg.deviceFieldId && (
+              <div className="inline-flex h-[36px] p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0 items-center">
+                <button
+                  type="button"
+                  onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'cpu')}
+                  className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
+                    cfg.currentDevice !== 'gpu'
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                  title={t('ocr.hardwareCpuTooltip', { defaultValue: 'CPU (Multi-threaded, safe for games — 0% GPU load)' })}
+                >
+                  CPU
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'gpu')}
+                  className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
+                    cfg.currentDevice === 'gpu'
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                  title={t('ocr.hardwareGpuTooltip', { defaultValue: 'GPU (DirectML — DirectX 12 acceleration)' })}
+                >
+                  GPU
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Download progress bar if downloading */}
+          {isDownloading && progress && (
+            <div className="w-full flex flex-col gap-1 mt-0.5">
+              <div className="w-full h-1.5 rounded-full bg-[var(--bg)] overflow-hidden border border-[var(--border)]">
+                <div
+                  className="h-full bg-[var(--accent)] transition-all duration-200"
+                  style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[9.5px] text-[var(--fg-dim)] font-mono">
+                <span className="truncate">{progress.file_name}</span>
+                <span className="shrink-0">{progress.percent}%</span>
+              </div>
             </div>
           )}
         </div>
-
-        {/* Download progress bar if downloading */}
-        {isDownloading && progress && (
-          <div className="w-full flex flex-col gap-1 mt-0.5">
-            <div className="w-full h-1.5 rounded-full bg-[var(--bg)] overflow-hidden border border-[var(--border)]">
-              <div
-                className="h-full bg-[var(--accent)] transition-all duration-200"
-                style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-[9.5px] text-[var(--fg-dim)] font-mono">
-              <span className="truncate">{progress.file_name}</span>
-              <span className="shrink-0">{progress.percent}%</span>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
+      );
+    },
+    [
+      modelStatuses,
+      modelDownloading,
+      modelProgresses,
+      isCurrentInPlaceSupported,
+      handleDownloadModel,
+      handleSelectModel,
+      handleSelectDevice,
+      t,
+    ]
+  );
 
   const toggleMultiProvider = (id: string) => {
     setSelectedMultiProviders((prev) => {
@@ -689,13 +745,13 @@ export const OcrView = ({
     return stored === null ? true : stored === 'true';
   });
 
-  const toggleHideUnreadyOcr = () => {
+  const toggleHideUnreadyOcr = useCallback(() => {
     setHideUnreadyOcr((prev) => {
       const next = !prev;
       localStorage.setItem('ocr_hide_unready', String(next));
       return next;
     });
-  };
+  }, []);
 
   useEffect(() => {
     api.checkOcrEnginesAvailability()
@@ -781,18 +837,7 @@ export const OcrView = ({
     return Math.max(0, totalOptions - visibleOptions);
   }, [allOcrGroups, ocrGroups]);
 
-  const inPlaceSupportedOcrIds = [
-    'windows_ocr',
-    'google_free',
-    'google_vision_ocr',
-    'mirage_ocr',
-    'rapid_ocr',
-    'pp_ocrv6',
-    'pp_doclayout',
-  ];
-  const isCurrentInPlaceSupported = isMultiOcr
-    ? selectedMultiOcrEngines.some((id) => inPlaceSupportedOcrIds.includes(canonicalizeOcrId(id)))
-    : inPlaceSupportedOcrIds.includes(canonicalizeOcrId(activeSingleOcrEngine));
+  // isCurrentInPlaceSupported computed earlier for renderOcrModelSelector memoization
 
   const activeEngineHasCaptcha = useMemo(() => {
     if (isMultiOcr) {
@@ -857,13 +902,13 @@ export const OcrView = ({
     return stored === null ? true : stored === 'true';
   });
 
-  const toggleHideUnreadyTranslation = () => {
+  const toggleHideUnreadyTranslation = useCallback(() => {
     setHideUnreadyTranslation((prev) => {
       const next = !prev;
       localStorage.setItem('translation_hide_unready', String(next));
       return next;
     });
-  };
+  }, []);
 
   const allTranslationGroups = useMemo<SearchableSelectGroup[]>(
     () =>
@@ -1060,7 +1105,7 @@ export const OcrView = ({
     };
   }, [settings.translation.active_provider, setStatusMessage, t]);
 
-  const refreshHookableProcesses = async () => {
+  const refreshHookableProcesses = useCallback(async () => {
     try {
       setIsFetchingProcesses(true);
       const list = await api.getHookableProcesses();
@@ -1071,22 +1116,25 @@ export const OcrView = ({
     } finally {
       setIsFetchingProcesses(false);
     }
-  };
+  }, [setStatusMessage, t]);
 
-  const handleAttachProcess = async (proc: HookProcessInfo) => {
-    try {
-      await api.attachTextHook(proc.pid, proc.name);
-      const status = await api.getTextHookStatus();
-      setHookStatus(status);
-      setShowHookModal(false);
-      setStatusMessage(t('ocr.statusHookAttached', { name: proc.name, pid: proc.pid }));
-    } catch (err) {
-      console.error('Failed to attach process:', err);
-      setStatusMessage(t('ocr.statusHookAttachError', { error: String(err) }));
-    }
-  };
+  const handleAttachProcess = useCallback(
+    async (proc: HookProcessInfo) => {
+      try {
+        await api.attachTextHook(proc.pid, proc.name);
+        const status = await api.getTextHookStatus();
+        setHookStatus(status);
+        setShowHookModal(false);
+        setStatusMessage(t('ocr.statusHookAttached', { name: proc.name, pid: proc.pid }));
+      } catch (err) {
+        console.error('Failed to attach process:', err);
+        setStatusMessage(t('ocr.statusHookAttachError', { error: String(err) }));
+      }
+    },
+    [setStatusMessage, t]
+  );
 
-  const handleDetachProcess = async () => {
+  const handleDetachProcess = useCallback(async () => {
     try {
       await api.detachTextHook();
       setHookStatus({ is_attached: false });
@@ -1094,7 +1142,7 @@ export const OcrView = ({
     } catch (err) {
       console.error('Failed to detach process:', err);
     }
-  };
+  }, [setStatusMessage, t]);
 
   const toggleVoiceRecordingRef = useRef<() => void>(() => {});
 
@@ -1176,25 +1224,77 @@ export const OcrView = ({
     t,
   });
 
+  const handleStartRef = useRef(handleStart);
+  const handleTranslateClipboardNowRef = useRef(handleTranslateClipboardNow);
   useEffect(() => {
     toggleVoiceRecordingRef.current = toggleVoiceRecording;
-  }, [toggleVoiceRecording]);
+    handleStartRef.current = handleStart;
+    handleTranslateClipboardNowRef.current = handleTranslateClipboardNow;
+  }, [toggleVoiceRecording, handleStart, handleTranslateClipboardNow]);
+
+  const handleToggleVoiceRecordingStable = useCallback(() => {
+    toggleVoiceRecordingRef.current();
+  }, []);
+
+  const handleStartStable = useCallback(() => {
+    void handleStartRef.current();
+  }, []);
+
+  const handleTranslateClipboardNowStable = useCallback(() => {
+    void handleTranslateClipboardNowRef.current();
+  }, []);
+
+  const handleOpenPresetsModal = useCallback(() => {
+    void loadLanguagePresetsModal().catch(() => {});
+    setShowPresetModal(true);
+  }, []);
+
+  const handleOpenHookModal = useCallback(() => {
+    setShowHookModal(true);
+    void refreshHookableProcesses();
+  }, [refreshHookableProcesses]);
+
+  const handleOpenBatchModal = useCallback(() => {
+    setHasOpenedBatchModal(true);
+    setShowBatchModal(true);
+  }, []);
+
+  const hasOcrText = ocrText.trim().length > 0;
+
+  const gameProfilesHeaderSlot = useMemo(
+    () => (
+      <GameProfilesBar
+        variant="header"
+        settings={settings}
+        profiles={gameProfiles}
+        activeProfileId={activeGameProfileId}
+        onSelectProfile={handleSelectGameProfile}
+        onSaveProfiles={handleSaveGameProfiles}
+        onSelectRoiSlot={handleSelectRoiSlot}
+        autoSwitchEnabled={autoSwitchProfiles}
+        onToggleAutoSwitch={handleToggleAutoSwitch}
+        detectedWindowLabel={detectedWindowLabel}
+      />
+    ),
+    [
+      settings,
+      gameProfiles,
+      activeGameProfileId,
+      handleSelectGameProfile,
+      handleSaveGameProfiles,
+      handleSelectRoiSlot,
+      autoSwitchProfiles,
+      handleToggleAutoSwitch,
+      detectedWindowLabel,
+    ]
+  );
 
   const countWords = (text: string) => {
     const trimmed = text.trim();
     return trimmed ? trimmed.split(/\s+/).length : 0;
   };
 
-  const handleSwapTexts = () => {
-    const prevOcr = ocrText;
-    const prevTrans = translatedText;
-    setOcrText(prevTrans);
-    setTranslatedText(prevOcr);
-    swapLanguages();
-    setStatusMessage(t('ocr.statusSwappedTexts'));
-  };
-
-  const swapLanguages = () => {
+  const swapLanguages = useCallback(() => {
     const from = settings.translation.source_language;
     const to = settings.translation.target_language;
     onUpdateSettings({
@@ -1205,6 +1305,15 @@ export const OcrView = ({
         target_language: from === 'auto' ? 'en' : from,
       },
     });
+  }, [settings, onUpdateSettings]);
+
+  const handleSwapTexts = () => {
+    const prevOcr = ocrText;
+    const prevTrans = translatedText;
+    setOcrText(prevTrans);
+    setTranslatedText(prevOcr);
+    swapLanguages();
+    setStatusMessage(t('ocr.statusSwappedTexts'));
   };
 
   const handleConsumeBatchPreload = useCallback(() => {
@@ -1217,6 +1326,7 @@ export const OcrView = ({
 
       if (files.length > 1) {
         setBatchPreloadFiles(files);
+        setHasOpenedBatchModal(true);
         setShowBatchModal(true);
         return;
       }
@@ -1350,11 +1460,13 @@ export const OcrView = ({
 
       {/* Interactive Selection Canvas Modal */}
       {captureModalData && (
-        <ScreenSelectorModal
-          captureData={captureModalData}
-          onSelect={handleRegionSelected}
-          onCancel={() => setCaptureModalData(null)}
-        />
+        <Suspense fallback={null}>
+          <ScreenSelectorModal
+            captureData={captureModalData}
+            onSelect={handleRegionSelected}
+            onCancel={() => setCaptureModalData(null)}
+          />
+        </Suspense>
       )}
 
       {/* Top 3 Cards in High-Density Studio Grid */}
@@ -1369,20 +1481,7 @@ export const OcrView = ({
           isRecording={isRecording}
           recordingSeconds={recordingSeconds}
           isCurrentInPlaceSupported={isCurrentInPlaceSupported}
-          headerSlot={
-            <GameProfilesBar
-              variant="header"
-              settings={settings}
-              profiles={gameProfiles}
-              activeProfileId={activeGameProfileId}
-              onSelectProfile={handleSelectGameProfile}
-              onSaveProfiles={handleSaveGameProfiles}
-              onSelectRoiSlot={handleSelectRoiSlot}
-              autoSwitchEnabled={autoSwitchProfiles}
-              onToggleAutoSwitch={handleToggleAutoSwitch}
-              detectedWindowLabel={detectedWindowLabel}
-            />
-          }
+          headerSlot={gameProfilesHeaderSlot}
         />
 
         {/* Card 2: Dynamic Middle Card depending on inputMode */}
@@ -1469,7 +1568,7 @@ export const OcrView = ({
           onUpdateSettings={onUpdateSettings}
           inputMode={inputMode}
           isLoading={isLoading}
-          ocrText={ocrText}
+          hasOcrText={hasOcrText}
           isRecording={isRecording}
           recordingSeconds={recordingSeconds}
           audioVolume={audioVolume}
@@ -1484,15 +1583,12 @@ export const OcrView = ({
           translationGroups={translationGroups}
           languagePresets={languagePresets}
           onSwapLanguages={swapLanguages}
-          onOpenPresetsModal={() => setShowPresetModal(true)}
-          onToggleVoiceRecording={toggleVoiceRecording}
+          onOpenPresetsModal={handleOpenPresetsModal}
+          onToggleVoiceRecording={handleToggleVoiceRecordingStable}
           onDetachProcess={handleDetachProcess}
-          onOpenHookModal={() => {
-            setShowHookModal(true);
-            refreshHookableProcesses();
-          }}
-          onTranslateClipboardNow={handleTranslateClipboardNow}
-          onStart={handleStart}
+          onOpenHookModal={handleOpenHookModal}
+          onTranslateClipboardNow={handleTranslateClipboardNowStable}
+          onStart={handleStartStable}
         />
       </div>
 
@@ -1817,7 +1913,10 @@ export const OcrView = ({
               <button
                 type="button"
                 data-testid="ocr-open-batch-btn"
-                onClick={() => setShowBatchModal(true)}
+                onMouseEnter={() => {
+                  void loadBatchImageOcrModal().catch(() => {});
+                }}
+                onClick={handleOpenBatchModal}
                 className="btn-secondary flex items-center gap-1"
                 style={{ padding: '3px 8px', fontSize: '11px' }}
                 title={t('ocr.batchOpenBtnTooltip')}
@@ -2227,87 +2326,104 @@ export const OcrView = ({
       </div>
 
       {/* Game Text Hooker Process Selection Modal */}
-      <TextHookerModal
-        isOpen={showHookModal}
-        onClose={() => setShowHookModal(false)}
-        hookableProcesses={hookableProcesses}
-        hookStatus={hookStatus}
-        isFetchingProcesses={isFetchingProcesses}
-        onRefresh={refreshHookableProcesses}
-        onAttachProcess={handleAttachProcess}
-        onAntiCheatWarning={(proc) => setAntiCheatWarningProc(proc)}
-      />
+      {showHookModal && (
+        <Suspense fallback={null}>
+          <TextHookerModal
+            isOpen={showHookModal}
+            onClose={() => setShowHookModal(false)}
+            hookableProcesses={hookableProcesses}
+            hookStatus={hookStatus}
+            isFetchingProcesses={isFetchingProcesses}
+            onRefresh={refreshHookableProcesses}
+            onAttachProcess={handleAttachProcess}
+            onAntiCheatWarning={(proc) => setAntiCheatWarningProc(proc)}
+          />
+        </Suspense>
+      )}
 
       {/* Anti-Cheat Safety Warning Modal */}
-      <AntiCheatWarningModal
-        proc={antiCheatWarningProc}
-        onClose={() => setAntiCheatWarningProc(null)}
-        onSwitchToScreenOcr={(proc) => {
-          setAntiCheatWarningProc(null);
-          setShowHookModal(false);
-          setInputMode('screen');
-          setStatusMessage(t('ocr.statusSafeSwitchScreenOcr', { name: proc.name }));
-        }}
-        onProceedAttach={(proc) => {
-          setAntiCheatWarningProc(null);
-          handleAttachProcess(proc);
-        }}
-      />
-      {/* Language Presets Management Modal */}
-      <LanguagePresetsModal
-        isOpen={showPresetModal}
-        onClose={() => setShowPresetModal(false)}
-        currentFrom={settings.translation.source_language}
-        currentTo={settings.translation.target_language}
-        presets={languagePresets}
-        onSelectPreset={(preset) => {
-          onUpdateSettings({
-            ...settings,
-            translation: {
-              ...settings.translation,
-              source_language: preset.from,
-              target_language: preset.to,
-            },
-          });
-        }}
-      />
-      {/* Quick Add RPG Glossary Modal */}
-      {onQuickAddGlossary && (
-        <QuickGlossaryModal
-          isOpen={glossaryDraft !== null}
-          initialDraft={glossaryDraft}
-          showRefreshLabel={Boolean(ocrText.trim())}
-          onClose={() => setGlossaryDraft(null)}
-          onSave={async (draft) => {
-            const updatedEntries = await onQuickAddGlossary(draft);
-            if (!updatedEntries) return;
-            const glossaryOpts = {
-              sourceLang: settings.translation.source_language,
-              targetLang: settings.translation.target_language,
-            };
-            if (translatedText.trim()) {
-              setTranslatedText(
-                applyGlossaryPostProcess(translatedText, updatedEntries, glossaryOpts).text
-              );
-            }
-            if (multiResults.length > 0) {
-              setMultiResults((prev) =>
-                prev.map((r) =>
-                  r.success && r.text
-                    ? {
-                        ...r,
-                        text: applyGlossaryPostProcess(r.text, updatedEntries, glossaryOpts).text,
-                      }
-                    : r
-                )
-              );
-            }
-            if (ocrText.trim()) {
-              void runTranslation(ocrText, undefined, undefined, undefined, updatedEntries);
-            }
-          }}
-        />
+      {antiCheatWarningProc !== null && (
+        <Suspense fallback={null}>
+          <AntiCheatWarningModal
+            proc={antiCheatWarningProc}
+            onClose={() => setAntiCheatWarningProc(null)}
+            onSwitchToScreenOcr={(proc) => {
+              setAntiCheatWarningProc(null);
+              setShowHookModal(false);
+              setInputMode('screen');
+              setStatusMessage(t('ocr.statusSafeSwitchScreenOcr', { name: proc.name }));
+            }}
+            onProceedAttach={(proc) => {
+              setAntiCheatWarningProc(null);
+              void handleAttachProcess(proc);
+            }}
+          />
+        </Suspense>
       )}
+
+      {/* Language Presets Management Modal */}
+      {showPresetModal && (
+        <Suspense fallback={null}>
+          <LanguagePresetsModal
+            isOpen={showPresetModal}
+            onClose={() => setShowPresetModal(false)}
+            currentFrom={settings.translation.source_language}
+            currentTo={settings.translation.target_language}
+            presets={languagePresets}
+            onSelectPreset={(preset) => {
+              onUpdateSettings({
+                ...settings,
+                translation: {
+                  ...settings.translation,
+                  source_language: preset.from,
+                  target_language: preset.to,
+                },
+              });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Quick Add RPG Glossary Modal */}
+      {onQuickAddGlossary && glossaryDraft !== null && (
+        <Suspense fallback={null}>
+          <QuickGlossaryModal
+            isOpen={true}
+            initialDraft={glossaryDraft}
+            showRefreshLabel={hasOcrText}
+            onClose={() => setGlossaryDraft(null)}
+            onSave={async (draft) => {
+              const updatedEntries = await onQuickAddGlossary(draft);
+              if (!updatedEntries) return;
+              const glossaryOpts = {
+                sourceLang: settings.translation.source_language,
+                targetLang: settings.translation.target_language,
+              };
+              if (translatedText.trim()) {
+                setTranslatedText(
+                  applyGlossaryPostProcess(translatedText, updatedEntries, glossaryOpts).text
+                );
+              }
+              if (multiResults.length > 0) {
+                setMultiResults((prev) =>
+                  prev.map((r) =>
+                    r.success && r.text
+                      ? {
+                          ...r,
+                          text: applyGlossaryPostProcess(r.text, updatedEntries, glossaryOpts).text,
+                        }
+                      : r
+                  )
+                );
+              }
+              if (ocrText.trim()) {
+                void runTranslation(ocrText, undefined, undefined, undefined, updatedEntries);
+              }
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* Floating Selection Action Toolbar for highlighted words/phrases in OCR editors */}
       <TextSelectionToolbar
         containerRef={editorsContainerRef}
@@ -2340,16 +2456,21 @@ export const OcrView = ({
             : undefined
         }
       />
+
       {/* Batch Image / Manga / Comics OCR Modal */}
-      <BatchImageOcrModal
-        isOpen={showBatchModal}
-        onClose={() => setShowBatchModal(false)}
-        settings={settings}
-        ocrEngine={activeSingleOcrEngine}
-        initialFiles={batchPreloadFiles}
-        onConsumeInitialFiles={handleConsumeBatchPreload}
-        onShowToast={onShowToast}
-      />
+      {(showBatchModal || hasOpenedBatchModal) && (
+        <Suspense fallback={null}>
+          <BatchImageOcrModal
+            isOpen={showBatchModal}
+            onClose={() => setShowBatchModal(false)}
+            settings={settings}
+            ocrEngine={activeSingleOcrEngine}
+            initialFiles={batchPreloadFiles}
+            onConsumeInitialFiles={handleConsumeBatchPreload}
+            onShowToast={onShowToast}
+          />
+        </Suspense>
+      )}
     </div>
   );
-};
+});

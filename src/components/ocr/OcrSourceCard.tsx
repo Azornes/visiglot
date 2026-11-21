@@ -27,7 +27,7 @@ export interface OcrSourceCardProps {
   headerSlot?: React.ReactNode;
 }
 
-export const OcrSourceCard: React.FC<OcrSourceCardProps> = ({
+export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
   settings,
   onUpdateSettings,
   inputMode,
@@ -311,4 +311,4 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = ({
       </div>
     </div>
   );
-};
+});
