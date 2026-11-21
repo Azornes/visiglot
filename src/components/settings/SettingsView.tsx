@@ -1,4 +1,4 @@
-import { memo, Suspense, useCallback, useEffect, useState, useRef, useMemo } from 'react';
+import { memo, startTransition, Suspense, useCallback, useEffect, useState, useRef, useMemo, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from 'react';
 import {
   Camera,
   Languages,
@@ -79,38 +79,88 @@ import type { SettingsTabId, PluginSubTabId } from '../../utils/tabHistory';
 
 export type { SettingsTabId, PluginSubTabId };
 
-const GeneralSettingsTab = lazyWithRetry(
-  () => import('./tabs/GeneralSettingsTab').then((m) => ({ default: m.GeneralSettingsTab })),
-  { label: 'GeneralSettingsTab', reloadPath: '/src/components/settings/tabs/GeneralSettingsTab.tsx' }
-);
-const SubtitlesSettingsTab = lazyWithRetry(
-  () => import('./tabs/SubtitlesSettingsTab').then((m) => ({ default: m.SubtitlesSettingsTab })),
-  { label: 'SubtitlesSettingsTab', reloadPath: '/src/components/settings/tabs/SubtitlesSettingsTab.tsx' }
-);
-const TranslationSettingsTab = lazyWithRetry(
-  () => import('./tabs/TranslationSettingsTab').then((m) => ({ default: m.TranslationSettingsTab })),
-  { label: 'TranslationSettingsTab', reloadPath: '/src/components/settings/tabs/TranslationSettingsTab.tsx' }
-);
-const LlmSettingsTab = lazyWithRetry(
-  () => import('./tabs/LlmSettingsTab').then((m) => ({ default: m.LlmSettingsTab })),
-  { label: 'LlmSettingsTab', reloadPath: '/src/components/settings/tabs/LlmSettingsTab.tsx' }
-);
-const OcrSettingsTab = lazyWithRetry(
-  () => import('./tabs/OcrSettingsTab').then((m) => ({ default: m.OcrSettingsTab })),
-  { label: 'OcrSettingsTab', reloadPath: '/src/components/settings/tabs/OcrSettingsTab.tsx' }
-);
-const SpeechSettingsTab = lazyWithRetry(
-  () => import('./tabs/SpeechSettingsTab').then((m) => ({ default: m.SpeechSettingsTab })),
-  { label: 'SpeechSettingsTab', reloadPath: '/src/components/settings/tabs/SpeechSettingsTab.tsx' }
-);
-const TtsSettingsTab = lazyWithRetry(
-  () => import('./tabs/TtsSettingsTab').then((m) => ({ default: m.TtsSettingsTab })),
-  { label: 'TtsSettingsTab', reloadPath: '/src/components/settings/tabs/TtsSettingsTab.tsx' }
-);
-const PluginsSettingsTab = lazyWithRetry(
-  () => import('./tabs/PluginsSettingsTab').then((m) => ({ default: m.PluginsSettingsTab })),
-  { label: 'PluginsSettingsTab', reloadPath: '/src/components/settings/tabs/PluginsSettingsTab.tsx' }
-);
+const loadGeneralSettingsTab = () =>
+  import('./tabs/GeneralSettingsTab').then((m) => ({ default: m.GeneralSettingsTab }));
+const loadSubtitlesSettingsTab = () =>
+  import('./tabs/SubtitlesSettingsTab').then((m) => ({ default: m.SubtitlesSettingsTab }));
+const loadTranslationSettingsTab = () =>
+  import('./tabs/TranslationSettingsTab').then((m) => ({ default: m.TranslationSettingsTab }));
+const loadLlmSettingsTab = () =>
+  import('./tabs/LlmSettingsTab').then((m) => ({ default: m.LlmSettingsTab }));
+const loadOcrSettingsTab = () =>
+  import('./tabs/OcrSettingsTab').then((m) => ({ default: m.OcrSettingsTab }));
+const loadSpeechSettingsTab = () =>
+  import('./tabs/SpeechSettingsTab').then((m) => ({ default: m.SpeechSettingsTab }));
+const loadTtsSettingsTab = () =>
+  import('./tabs/TtsSettingsTab').then((m) => ({ default: m.TtsSettingsTab }));
+const loadPluginsSettingsTab = () =>
+  import('./tabs/PluginsSettingsTab').then((m) => ({ default: m.PluginsSettingsTab }));
+
+const SETTINGS_TAB_PREFETCH_LOADERS: Partial<Record<SettingsTabId, () => Promise<unknown>>> = {
+  general: loadGeneralSettingsTab,
+  subtitles: loadSubtitlesSettingsTab,
+  translation: loadTranslationSettingsTab,
+  llm: loadLlmSettingsTab,
+  ocr: loadOcrSettingsTab,
+  speech: loadSpeechSettingsTab,
+  tts: loadTtsSettingsTab,
+  plugins: loadPluginsSettingsTab,
+};
+
+const SETTINGS_IDLE_PREFETCH_ORDER: readonly SettingsTabId[] = [
+  'general',
+  'ocr',
+  'translation',
+  'llm',
+  'plugins',
+  'subtitles',
+  'speech',
+  'tts',
+];
+
+const prefetchedSettingsTabs = new Set<SettingsTabId>();
+
+function prefetchSettingsTabChunk(tab: SettingsTabId): Promise<unknown> {
+  const loader = SETTINGS_TAB_PREFETCH_LOADERS[tab];
+  if (!loader || prefetchedSettingsTabs.has(tab)) return Promise.resolve();
+  prefetchedSettingsTabs.add(tab);
+  return loader().catch(() => {
+    prefetchedSettingsTabs.delete(tab);
+  });
+}
+
+const GeneralSettingsTab = lazyWithRetry(loadGeneralSettingsTab, {
+  label: 'GeneralSettingsTab',
+  reloadPath: '/src/components/settings/tabs/GeneralSettingsTab.tsx',
+});
+const SubtitlesSettingsTab = lazyWithRetry(loadSubtitlesSettingsTab, {
+  label: 'SubtitlesSettingsTab',
+  reloadPath: '/src/components/settings/tabs/SubtitlesSettingsTab.tsx',
+});
+const TranslationSettingsTab = lazyWithRetry(loadTranslationSettingsTab, {
+  label: 'TranslationSettingsTab',
+  reloadPath: '/src/components/settings/tabs/TranslationSettingsTab.tsx',
+});
+const LlmSettingsTab = lazyWithRetry(loadLlmSettingsTab, {
+  label: 'LlmSettingsTab',
+  reloadPath: '/src/components/settings/tabs/LlmSettingsTab.tsx',
+});
+const OcrSettingsTab = lazyWithRetry(loadOcrSettingsTab, {
+  label: 'OcrSettingsTab',
+  reloadPath: '/src/components/settings/tabs/OcrSettingsTab.tsx',
+});
+const SpeechSettingsTab = lazyWithRetry(loadSpeechSettingsTab, {
+  label: 'SpeechSettingsTab',
+  reloadPath: '/src/components/settings/tabs/SpeechSettingsTab.tsx',
+});
+const TtsSettingsTab = lazyWithRetry(loadTtsSettingsTab, {
+  label: 'TtsSettingsTab',
+  reloadPath: '/src/components/settings/tabs/TtsSettingsTab.tsx',
+});
+const PluginsSettingsTab = lazyWithRetry(loadPluginsSettingsTab, {
+  label: 'PluginsSettingsTab',
+  reloadPath: '/src/components/settings/tabs/PluginsSettingsTab.tsx',
+});
 const ScaffoldPluginModal = lazyWithRetry(
   () => import('./ScaffoldPluginModal').then((m) => ({ default: m.ScaffoldPluginModal })),
   { label: 'ScaffoldPluginModal', reloadPath: '/src/components/settings/ScaffoldPluginModal.tsx' }
@@ -217,6 +267,68 @@ export const SettingsView = memo(({
   const activeTab = activeTabProp ?? localActiveTab;
   const pluginSubTab = pluginSubTabProp ?? localPluginSubTab;
   const selectedPluginKey = selectedPluginKeyProp !== undefined ? selectedPluginKeyProp : localSelectedPluginKey;
+  const [visitedSettingsTabs, setVisitedSettingsTabs] = useState<Set<SettingsTabId>>(
+    () => new Set<SettingsTabId>([activeTab])
+  );
+
+  useEffect(() => {
+    if (visitedSettingsTabs.has(activeTab)) return;
+    startTransition(() => {
+      setVisitedSettingsTabs((prev) => {
+        if (prev.has(activeTab)) return prev;
+        const next = new Set(prev);
+        next.add(activeTab);
+        return next;
+      });
+    });
+  }, [activeTab, visitedSettingsTabs]);
+
+  useEffect(() => {
+    const lifecycle = { cancelled: false };
+    let startTimerId: number | null = null;
+    let stepTimerId: number | null = null;
+    let idleId: number | null = null;
+    let idx = 0;
+
+    const scheduleNext = () => {
+      if (lifecycle.cancelled) return;
+      while (
+        idx < SETTINGS_IDLE_PREFETCH_ORDER.length &&
+        prefetchedSettingsTabs.has(SETTINGS_IDLE_PREFETCH_ORDER[idx])
+      ) {
+        idx += 1;
+      }
+      if (idx >= SETTINGS_IDLE_PREFETCH_ORDER.length) return;
+      const nextTab = SETTINGS_IDLE_PREFETCH_ORDER[idx];
+      idx += 1;
+
+      const runStep = () => {
+        if (lifecycle.cancelled) return;
+        void prefetchSettingsTabChunk(nextTab).finally(() => {
+          if (!lifecycle.cancelled) {
+            scheduleNext();
+          }
+        });
+      };
+
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(runStep, { timeout: 2000 });
+      } else {
+        stepTimerId = window.setTimeout(runStep, 150);
+      }
+    };
+
+    startTimerId = window.setTimeout(scheduleNext, 300);
+
+    return () => {
+      lifecycle.cancelled = true;
+      if (startTimerId !== null) window.clearTimeout(startTimerId);
+      if (stepTimerId !== null) window.clearTimeout(stepTimerId);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, []);
 
   const navigateSettingsView = useCallback(
     (next: {
@@ -226,6 +338,7 @@ export const SettingsView = memo(({
       selectedPluginName?: string | null;
     }) => {
       const targetTab = next.settingsTab ?? activeTab;
+      void prefetchSettingsTabChunk(targetTab);
       const targetSubTab: PluginSubTabId =
         targetTab === 'plugins' ? (next.pluginSubTab ?? 'installed') : 'installed';
       const targetPluginKey =
@@ -1356,6 +1469,60 @@ export const SettingsView = memo(({
     ]
   );
 
+  const labelToSettingsTabMap = useMemo(() => {
+    const map = new Map<string, SettingsTabId>();
+    for (const group of navGroups) {
+      for (const item of group.items) {
+        map.set(item.label, item.id);
+      }
+    }
+    return map;
+  }, [navGroups]);
+
+  const resolveSettingsNavButton = useCallback(
+    (target: HTMLElement | null): { tabId: SettingsTabId; button: HTMLButtonElement } | null => {
+      if (!target) return null;
+      const btn = target.closest<HTMLButtonElement>('.chatgpt-settings-sidebar button.chatgpt-nav-item');
+      if (!btn) return null;
+      const label =
+        btn.getAttribute('title') ||
+        btn.getAttribute('data-tooltip') ||
+        btn.querySelector('span')?.textContent?.trim() ||
+        '';
+      if (!label) return null;
+      const tabId = labelToSettingsTabMap.get(label);
+      if (!tabId) return null;
+      return { tabId, button: btn };
+    },
+    [labelToSettingsTabMap]
+  );
+
+  const handleSettingsNavPrefetch = useCallback(
+    (e: SyntheticEvent<HTMLElement>) => {
+      if (prefetchedSettingsTabs.size >= SETTINGS_IDLE_PREFETCH_ORDER.length) return;
+      const resolved = resolveSettingsNavButton(e.target as HTMLElement | null);
+      if (resolved) {
+        void prefetchSettingsTabChunk(resolved.tabId);
+      }
+    },
+    [resolveSettingsNavButton]
+  );
+
+  const handleSettingsNavPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const resolved = resolveSettingsNavButton(e.target as HTMLElement | null);
+      if (!resolved || resolved.button.disabled) return;
+      navigateSettingsView({
+        settingsTab: resolved.tabId,
+        pluginSubTab: 'installed',
+        selectedPluginKey: null,
+        selectedPluginName: null,
+      });
+    },
+    [navigateSettingsView, resolveSettingsNavButton]
+  );
+
   const uiScale = Math.max(1, (formData.ui.ui_font_size ?? 14) / 14);
 
   const tabFallback = (
@@ -1366,6 +1533,12 @@ export const SettingsView = memo(({
 
   return (
     <>
+      <div
+        className="contents"
+        onMouseOver={handleSettingsNavPrefetch}
+        onFocus={handleSettingsNavPrefetch}
+        onPointerDown={handleSettingsNavPointerDown}
+      >
       <SettingsLayout<SettingsTabId>
         title={t('settings.pageTitle', { defaultValue: 'Settings' })}
         navGroups={navGroups}
@@ -1416,22 +1589,32 @@ export const SettingsView = memo(({
           </div>
         )}
 
-        <Suspense fallback={tabFallback}>
-          {activeTab === 'general' && (
-            <GeneralSettingsTab
-              selectedLang={selectedLang}
-              onLanguageChange={handleLanguageChange}
-              globalModelsDir={formData.global_models_dir || ''}
-              onGlobalModelsDirChange={(val) => {
-                setFormData((prev) => ({ ...prev, global_models_dir: val }));
-                onUpdateSettings({ ...formData, global_models_dir: val });
-              }}
-              onExportProfile={handleExportProfile}
-              onImportProfileJson={handleImportProfileJson}
-            />
-          )}
+        {visitedSettingsTabs.has('general') && (
+          <div
+            className={activeTab === 'general' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'general' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <GeneralSettingsTab
+                selectedLang={selectedLang}
+                onLanguageChange={handleLanguageChange}
+                globalModelsDir={formData.global_models_dir || ''}
+                onGlobalModelsDirChange={(val) => {
+                  setFormData((prev) => ({ ...prev, global_models_dir: val }));
+                  onUpdateSettings({ ...formData, global_models_dir: val });
+                }}
+                onExportProfile={handleExportProfile}
+                onImportProfileJson={handleImportProfileJson}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'appearance' && (
+        {visitedSettingsTabs.has('appearance') && (
+          <div
+            className={activeTab === 'appearance' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'appearance' ? undefined : 'none' }}
+          >
             <AppearanceSettingsSection
               ui={formData.ui}
               onChange={handleAppearanceUiChange}
@@ -1502,9 +1685,14 @@ export const SettingsView = memo(({
                 </div>
               }
             />
-          )}
+          </div>
+        )}
 
-          {activeTab === 'hotkeys' && (
+        {visitedSettingsTabs.has('hotkeys') && (
+          <div
+            className={activeTab === 'hotkeys' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'hotkeys' ? undefined : 'none' }}
+          >
             <HotkeysSettingsSection
               subtitle={t('settings.hotkeysSubtitle')}
               sectionTitle={t('settings.hotkeysSectionTitle')}
@@ -1555,193 +1743,247 @@ export const SettingsView = memo(({
                 });
               }}
             />
-          )}
+          </div>
+        )}
 
-          {activeTab === 'ocr' && (
-            <OcrSettingsTab
-              formData={formData}
-              ocrSelectGroups={ocrSelectGroups}
-              dynamicOcrEngines={dynamicOcrEngines}
-              modelStatuses={modelStatuses}
-              modelDownloading={modelDownloading}
-              testFilterInput={testFilterInput}
-              testFilterOutput={testFilterOutput}
-              onTestFilterInputChange={setTestFilterInput}
-              updateSetting={updateSetting}
-              renderActiveEngineCard={renderActiveEngineCard}
-              onNavigateToPluginSettings={navigateToPluginSettings}
-              onDownloadModel={handleDownloadModel}
-            />
-          )}
+        {visitedSettingsTabs.has('ocr') && (
+          <div
+            className={activeTab === 'ocr' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'ocr' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <OcrSettingsTab
+                formData={formData}
+                ocrSelectGroups={ocrSelectGroups}
+                dynamicOcrEngines={dynamicOcrEngines}
+                modelStatuses={modelStatuses}
+                modelDownloading={modelDownloading}
+                testFilterInput={testFilterInput}
+                testFilterOutput={testFilterOutput}
+                onTestFilterInputChange={setTestFilterInput}
+                updateSetting={updateSetting}
+                renderActiveEngineCard={renderActiveEngineCard}
+                onNavigateToPluginSettings={navigateToPluginSettings}
+                onDownloadModel={handleDownloadModel}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'translation' && (
-            <TranslationSettingsTab
-              formData={formData}
-              dynamicTranslators={dynamicTranslators}
-              nativeTranslatorPlugins={nativeTranslatorPlugins}
-              languagePresets={languagePresets}
-              normalizedTranslationProvider={normalizedTranslationProvider}
-              modelStatuses={modelStatuses}
-              modelDownloading={modelDownloading}
-              updateSetting={updateSetting}
-              updateSection={updateSection}
-              onOpenLanguagePresets={() => setShowLanguagePresetsModal(true)}
-              renderActiveEngineCard={renderActiveEngineCard}
-              onNavigateToLlm={() => navigateSettingsView({ settingsTab: 'llm' })}
-              onNavigateToPluginSettings={navigateToPluginSettings}
-              onNavigateToInstalledPlugins={() =>
-                navigateSettingsView({
-                  settingsTab: 'plugins',
-                  pluginSubTab: 'installed',
-                  selectedPluginKey: null,
-                  selectedPluginName: null,
-                })
-              }
-              onDownloadModel={handleDownloadModel}
-            />
-          )}
+        {visitedSettingsTabs.has('translation') && (
+          <div
+            className={activeTab === 'translation' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'translation' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <TranslationSettingsTab
+                formData={formData}
+                dynamicTranslators={dynamicTranslators}
+                nativeTranslatorPlugins={nativeTranslatorPlugins}
+                languagePresets={languagePresets}
+                normalizedTranslationProvider={normalizedTranslationProvider}
+                modelStatuses={modelStatuses}
+                modelDownloading={modelDownloading}
+                updateSetting={updateSetting}
+                updateSection={updateSection}
+                onOpenLanguagePresets={() => setShowLanguagePresetsModal(true)}
+                renderActiveEngineCard={renderActiveEngineCard}
+                onNavigateToLlm={() => navigateSettingsView({ settingsTab: 'llm' })}
+                onNavigateToPluginSettings={navigateToPluginSettings}
+                onNavigateToInstalledPlugins={() =>
+                  navigateSettingsView({
+                    settingsTab: 'plugins',
+                    pluginSubTab: 'installed',
+                    selectedPluginKey: null,
+                    selectedPluginName: null,
+                  })
+                }
+                onDownloadModel={handleDownloadModel}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'llm' && (
-            <LlmSettingsTab
-              formData={formData}
-              llmPresetSelectGroups={llmPresetSelectGroups}
-              showApiKey={showApiKey}
-              onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
-              fetchingModels={fetchingModels}
-              llmTesting={llmTesting}
-              llmTestResult={llmTestResult}
-              availableModels={availableModels}
-              grokWebStatus={grokWebStatus}
-              grokWebLoading={grokWebLoading}
-              grokTestLoading={grokTestLoading}
-              grokTestResult={grokTestResult}
-              autoDetectedGrokProfile={autoDetectedGrokProfile}
-              grokCopyLoading={grokCopyLoading}
-              updateSetting={updateSetting}
-              updateSection={updateSection}
-              onSwitchLlmProvider={handleSwitchLlmProvider}
-              onResetLlmProvider={handleResetLlmProvider}
-              onFetchLlmModels={handleFetchLlmModels}
-              onTestLlmConnection={handleTestLlmConnection}
-              onLaunchGrokWeb={handleLaunchGrokWeb}
-              onCheckGrokWebStatus={handleCheckGrokWebStatus}
-              onTestGrokWeb={handleTestGrokWeb}
-              onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
-              onCopyGrokProfile={handleCopyGrokProfile}
-            />
-          )}
+        {visitedSettingsTabs.has('llm') && (
+          <div
+            className={activeTab === 'llm' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'llm' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <LlmSettingsTab
+                formData={formData}
+                llmPresetSelectGroups={llmPresetSelectGroups}
+                showApiKey={showApiKey}
+                onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
+                fetchingModels={fetchingModels}
+                llmTesting={llmTesting}
+                llmTestResult={llmTestResult}
+                availableModels={availableModels}
+                grokWebStatus={grokWebStatus}
+                grokWebLoading={grokWebLoading}
+                grokTestLoading={grokTestLoading}
+                grokTestResult={grokTestResult}
+                autoDetectedGrokProfile={autoDetectedGrokProfile}
+                grokCopyLoading={grokCopyLoading}
+                updateSetting={updateSetting}
+                updateSection={updateSection}
+                onSwitchLlmProvider={handleSwitchLlmProvider}
+                onResetLlmProvider={handleResetLlmProvider}
+                onFetchLlmModels={handleFetchLlmModels}
+                onTestLlmConnection={handleTestLlmConnection}
+                onLaunchGrokWeb={handleLaunchGrokWeb}
+                onCheckGrokWebStatus={handleCheckGrokWebStatus}
+                onTestGrokWeb={handleTestGrokWeb}
+                onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
+                onCopyGrokProfile={handleCopyGrokProfile}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'speech' && (
-            <SpeechSettingsTab
-              formData={formData}
-              speechSelectGroups={speechSelectGroups}
-              audioDevices={audioDevices}
-              isLoadingDevices={isLoadingDevices}
-              onRefreshAudioDevices={refreshAudioDevices}
-              edgeModelStatus={edgeModelStatus}
-              isCheckingEdgeModel={isCheckingEdgeModel}
-              isInstallingEdgeModel={isInstallingEdgeModel}
-              edgeModelFeedback={edgeModelFeedback}
-              onCheckEdgeModel={() => handleCheckEdgeModel()}
-              onInstallEdgeModel={() => handleInstallEdgeModel()}
-              isTestingMic={isTestingMic}
-              micVolume={micVolume}
-              onToggleMicTest={handleToggleMicTest}
-              isTestingStt={isTestingStt}
-              sttTestSeconds={sttTestSeconds}
-              onToggleSttTest={handleToggleSttTest}
-              sttFeedback={sttFeedback}
-              updateSetting={updateSetting}
-              renderActiveEngineCard={renderActiveEngineCard}
-              onNavigateToPluginSettings={navigateToPluginSettings}
-            />
-          )}
+        {visitedSettingsTabs.has('speech') && (
+          <div
+            className={activeTab === 'speech' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'speech' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <SpeechSettingsTab
+                formData={formData}
+                speechSelectGroups={speechSelectGroups}
+                audioDevices={audioDevices}
+                isLoadingDevices={isLoadingDevices}
+                onRefreshAudioDevices={refreshAudioDevices}
+                edgeModelStatus={edgeModelStatus}
+                isCheckingEdgeModel={isCheckingEdgeModel}
+                isInstallingEdgeModel={isInstallingEdgeModel}
+                edgeModelFeedback={edgeModelFeedback}
+                onCheckEdgeModel={() => handleCheckEdgeModel()}
+                onInstallEdgeModel={() => handleInstallEdgeModel()}
+                isTestingMic={isTestingMic}
+                micVolume={micVolume}
+                onToggleMicTest={handleToggleMicTest}
+                isTestingStt={isTestingStt}
+                sttTestSeconds={sttTestSeconds}
+                onToggleSttTest={handleToggleSttTest}
+                sttFeedback={sttFeedback}
+                updateSetting={updateSetting}
+                renderActiveEngineCard={renderActiveEngineCard}
+                onNavigateToPluginSettings={navigateToPluginSettings}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'tts' && (
-            <TtsSettingsTab
-              formData={formData}
-              ttsSelectGroups={ttsSelectGroups}
-              systemVoices={systemVoices}
-              onRefreshSystemVoices={refreshSystemVoices}
-              allPluginItems={allPluginItems}
-              modelStatuses={modelStatuses}
-              ttsTestText={ttsTestText}
-              onTtsTestTextChange={setTtsTestText}
-              isTestingTts={isTestingTts}
-              onToggleTtsTest={handleToggleTtsTest}
-              ttsFeedback={ttsFeedback}
-              updateSetting={updateSetting}
-              renderActiveEngineCard={renderActiveEngineCard}
-              onNavigateToPluginSettings={navigateToPluginSettings}
-            />
-          )}
+        {visitedSettingsTabs.has('tts') && (
+          <div
+            className={activeTab === 'tts' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'tts' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <TtsSettingsTab
+                formData={formData}
+                ttsSelectGroups={ttsSelectGroups}
+                systemVoices={systemVoices}
+                onRefreshSystemVoices={refreshSystemVoices}
+                allPluginItems={allPluginItems}
+                modelStatuses={modelStatuses}
+                ttsTestText={ttsTestText}
+                onTtsTestTextChange={setTtsTestText}
+                isTestingTts={isTestingTts}
+                onToggleTtsTest={handleToggleTtsTest}
+                ttsFeedback={ttsFeedback}
+                updateSetting={updateSetting}
+                renderActiveEngineCard={renderActiveEngineCard}
+                onNavigateToPluginSettings={navigateToPluginSettings}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'subtitles' && (
-            <SubtitlesSettingsTab
-              subtitles={formData.subtitles}
-              translation={formData.translation}
-              dynamicTranslators={dynamicTranslators}
-              onUpdateSubtitleSetting={(key, value) => updateSetting('subtitles', key, value)}
-            />
-          )}
+        {visitedSettingsTabs.has('subtitles') && (
+          <div
+            className={activeTab === 'subtitles' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'subtitles' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <SubtitlesSettingsTab
+                subtitles={formData.subtitles}
+                translation={formData.translation}
+                dynamicTranslators={dynamicTranslators}
+                onUpdateSubtitleSetting={(key, value) => updateSetting('subtitles', key, value)}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'plugins' && (
-            <PluginsSettingsTab
-              formData={formData}
-              onUpdateSettingsImmediate={(updated) => {
-                setFormData(updated);
-                onUpdateSettings(updated);
-              }}
-              onUpdateSettingsPersist={(updated) => {
-                setFormData(updated);
-                onUpdateSettings(updated);
-                api.saveSettings(updated).catch((err) => logger.error('Settings', 'Failed to persist settings', err));
-              }}
-              pluginSubTab={pluginSubTab}
-              allPluginItems={allPluginItems}
-              activePluginDetail={activePluginDetail}
-              pluginUpdates={pluginUpdates}
-              isCheckingUpdates={isCheckingUpdates}
-              updatingPluginId={updatingPluginId}
-              testingPluginId={testingPluginId}
-              pluginTestResults={pluginTestResults}
-              onClearPluginTestResult={(pluginId) => {
-                setPluginTestResults((prev) => {
-                  const next = { ...prev };
-                  delete next[pluginId];
-                  return next;
-                });
-              }}
-              isTestingAll={isTestingAll}
-              isReloadingNative={isReloadingNative}
-              isReloadingPlugins={isReloadingPlugins}
-              isReloadingOcr={isReloadingOcr}
-              alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
-              modelStatuses={modelStatuses}
-              modelDownloading={modelDownloading}
-              modelProgresses={modelProgresses}
-              modelDownloadFeedback={modelDownloadFeedback}
-              getPluginReadiness={getPluginReadiness}
-              getMethodIcon={getMethodIcon}
-              onNavigateSettingsView={navigateSettingsView}
-              onReloadNativePlugins={handleReloadNativePlugins}
-              onReloadPlugins={handleReloadPlugins}
-              onReloadOcr={handleReloadOcr}
-              onCheckPluginUpdates={handleCheckPluginUpdates}
-              onUpdateSinglePlugin={handleUpdateSinglePlugin}
-              onTestPluginHealth={handleTestPluginHealth}
-              onTestAllPlugins={handleTestAllPlugins}
-              onExportBundle={handleExportBundle}
-              onDownloadModel={handleDownloadModel}
-              onOpenPluginLogs={(pluginId) => {
-                setPluginLogsFilter(pluginId);
-                setIsPluginLogViewerOpen(true);
-              }}
-              onOpenScaffoldModal={() => setShowScaffoldModal(true)}
-            />
-          )}
+        {visitedSettingsTabs.has('plugins') && (
+          <div
+            className={activeTab === 'plugins' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'plugins' ? undefined : 'none' }}
+          >
+            <Suspense fallback={tabFallback}>
+              <PluginsSettingsTab
+                formData={formData}
+                onUpdateSettingsImmediate={(updated) => {
+                  setFormData(updated);
+                  onUpdateSettings(updated);
+                }}
+                onUpdateSettingsPersist={(updated) => {
+                  setFormData(updated);
+                  onUpdateSettings(updated);
+                  api.saveSettings(updated).catch((err) => logger.error('Settings', 'Failed to persist settings', err));
+                }}
+                pluginSubTab={pluginSubTab}
+                allPluginItems={allPluginItems}
+                activePluginDetail={activePluginDetail}
+                pluginUpdates={pluginUpdates}
+                isCheckingUpdates={isCheckingUpdates}
+                updatingPluginId={updatingPluginId}
+                testingPluginId={testingPluginId}
+                pluginTestResults={pluginTestResults}
+                onClearPluginTestResult={(pluginId) => {
+                  setPluginTestResults((prev) => {
+                    const next = { ...prev };
+                    delete next[pluginId];
+                    return next;
+                  });
+                }}
+                isTestingAll={isTestingAll}
+                isReloadingNative={isReloadingNative}
+                isReloadingPlugins={isReloadingPlugins}
+                isReloadingOcr={isReloadingOcr}
+                alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
+                modelStatuses={modelStatuses}
+                modelDownloading={modelDownloading}
+                modelProgresses={modelProgresses}
+                modelDownloadFeedback={modelDownloadFeedback}
+                getPluginReadiness={getPluginReadiness}
+                getMethodIcon={getMethodIcon}
+                onNavigateSettingsView={navigateSettingsView}
+                onReloadNativePlugins={handleReloadNativePlugins}
+                onReloadPlugins={handleReloadPlugins}
+                onReloadOcr={handleReloadOcr}
+                onCheckPluginUpdates={handleCheckPluginUpdates}
+                onUpdateSinglePlugin={handleUpdateSinglePlugin}
+                onTestPluginHealth={handleTestPluginHealth}
+                onTestAllPlugins={handleTestAllPlugins}
+                onExportBundle={handleExportBundle}
+                onDownloadModel={handleDownloadModel}
+                onOpenPluginLogs={(pluginId) => {
+                  setPluginLogsFilter(pluginId);
+                  setIsPluginLogViewerOpen(true);
+                }}
+                onOpenScaffoldModal={() => setShowScaffoldModal(true)}
+              />
+            </Suspense>
+          </div>
+        )}
 
-          {activeTab === 'diagnostics' && (
+        {visitedSettingsTabs.has('diagnostics') && (
+          <div
+            className={activeTab === 'diagnostics' ? undefined : 'hidden'}
+            style={{ display: activeTab === 'diagnostics' ? undefined : 'none' }}
+          >
             <DiagnosticsSettingsSection
               onOpenLogViewer={onOpenLogViewer}
               onOpenLogsFolder={() => api.openLogsFolder()}
@@ -1751,9 +1993,10 @@ export const SettingsView = memo(({
               appName="Visiglot Desktop"
               environmentLabel="Visiglot Desktop (Tauri 2 + Rust)"
             />
-          )}
-        </Suspense>
+          </div>
+        )}
       </SettingsLayout>
+      </div>
 
       {showLanguagePresetsModal && (
         <Suspense fallback={null}>
