@@ -1,3 +1,5 @@
+import { normalizeSearchText } from '../shared-ui/utils/quickSearch.ts';
+
 export interface CommandPaletteEntry {
   id: string;
   title: string;
@@ -7,23 +9,8 @@ export interface CommandPaletteEntry {
   priority?: number;
 }
 
-/**
- * Normalizes text for accent- and case-insensitive command palette search.
- * Explicitly folds Polish ł/Ł since Unicode NFD does not decompose them.
- */
-export function normalizePaletteText(input: string): string {
-  return input
-    .replace(/ł/g, 'l')
-    .replace(/Ł/g, 'l')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function tokenizeQuery(query: string): string[] {
-  const normalized = normalizePaletteText(query);
+  const normalized = normalizeSearchText(query);
   return normalized ? normalized.split(' ') : [];
 }
 
@@ -37,10 +24,10 @@ export function scoreCommandEntry(entry: CommandPaletteEntry, query: string): nu
     return entry.priority ?? 0;
   }
 
-  const title = normalizePaletteText(entry.title);
-  const subtitle = normalizePaletteText(entry.subtitle ?? '');
-  const badge = normalizePaletteText(entry.badge ?? '');
-  const keywords = (entry.keywords ?? []).map(normalizePaletteText).filter(Boolean);
+  const title = normalizeSearchText(entry.title);
+  const subtitle = normalizeSearchText(entry.subtitle ?? '');
+  const badge = normalizeSearchText(entry.badge ?? '');
+  const keywords = (entry.keywords ?? []).map(normalizeSearchText).filter(Boolean);
   const titleWords = title ? title.split(' ') : [];
 
   let totalScore = 0;
