@@ -1357,34 +1357,9 @@ export const OcrView = ({
         />
       )}
 
-      {/* Game / Scene Profiles Quick Bar */}
-      <GameProfilesBar
-        settings={settings}
-        profiles={gameProfiles}
-        activeProfileId={activeGameProfileId}
-        onSelectProfile={handleSelectGameProfile}
-        onSaveProfiles={handleSaveGameProfiles}
-        onSelectRoiSlot={handleSelectRoiSlot}
-        autoSwitchEnabled={autoSwitchProfiles}
-        onToggleAutoSwitch={handleToggleAutoSwitch}
-        detectedWindowLabel={detectedWindowLabel}
-      />
-
-      {/* Rolling Dialogue Context & Provider Failover Chain Controls */}
-      <OcrSessionControlsBar
-        activeProvider={settings.translation.active_provider}
-        rollingContextEnabled={rollingContextEnabled}
-        rollingContextCount={rollingContextCount}
-        onToggleRollingContext={toggleRollingContextEnabled}
-        onClearRollingContext={clearRollingContext}
-        fallbackProviders={fallbackProviders}
-        onUpdateFallbackProviders={updateFallbackProviders}
-        lastFailoverNotice={lastFailoverNotice}
-      />
-
       {/* Top 3 Cards in High-Density Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 items-stretch">
-        {/* Card 1: Input Mode & HUD Presentation */}
+        {/* Card 1: Input Mode & HUD Presentation (with compact Game Profiles in header) */}
         <OcrSourceCard
           settings={settings}
           onUpdateSettings={onUpdateSettings}
@@ -1394,6 +1369,20 @@ export const OcrView = ({
           isRecording={isRecording}
           recordingSeconds={recordingSeconds}
           isCurrentInPlaceSupported={isCurrentInPlaceSupported}
+          headerSlot={
+            <GameProfilesBar
+              variant="header"
+              settings={settings}
+              profiles={gameProfiles}
+              activeProfileId={activeGameProfileId}
+              onSelectProfile={handleSelectGameProfile}
+              onSaveProfiles={handleSaveGameProfiles}
+              onSelectRoiSlot={handleSelectRoiSlot}
+              autoSwitchEnabled={autoSwitchProfiles}
+              onToggleAutoSwitch={handleToggleAutoSwitch}
+              detectedWindowLabel={detectedWindowLabel}
+            />
+          }
         />
 
         {/* Card 2: Dynamic Middle Card depending on inputMode */}
@@ -1851,7 +1840,7 @@ export const OcrView = ({
         </div>
 
         {/* Right Card: Translated Text */}
-        <div className="dense-card flex flex-col h-full">
+        <div className="dense-card !overflow-visible flex flex-col h-full">
           <div className="dense-card-header flex-wrap gap-y-1.5">
             <div className="dense-card-title flex-wrap">
               <Sparkles size={14} color="var(--accent)" className="shrink-0" />
@@ -2147,19 +2136,19 @@ export const OcrView = ({
             )}
           </div>
 
-          <div className="dense-card-footer">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--fg-dim)]">
-              <span>
+          <div className="dense-card-footer !h-auto min-h-[40px] py-1 flex-wrap gap-x-2 gap-y-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--fg-dim)]">
+              <span className="whitespace-nowrap">
                 {isMultiEngine ? (
                   <>
-                    {t('ocr.footerActiveEnginesLabel')}{' '}
+                    <span className="hidden 2xl:inline">{t('ocr.footerActiveEnginesLabel')} </span>
                     <strong className="text-[var(--fg-heading)]">
                       {selectedMultiProviders.length}
                     </strong>
                   </>
                 ) : (
                   <>
-                    {t('ocr.footerProviderLabel')}{' '}
+                    <span className="hidden 2xl:inline">{t('ocr.footerProviderLabel')} </span>
                     <strong className="text-[var(--fg-heading)]">
                       {settings.translation.active_provider}
                     </strong>
@@ -2173,7 +2162,7 @@ export const OcrView = ({
                 data-testid="ocr-tm-toggle-btn"
                 aria-pressed={tmEnabled}
                 onClick={toggleTmEnabled}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono transition cursor-pointer whitespace-nowrap ${
                   tmEnabled
                     ? 'bg-[var(--accent)]/12 border-[var(--accent)]/35 text-[var(--accent)]'
                     : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
@@ -2193,19 +2182,45 @@ export const OcrView = ({
                   type="button"
                   data-testid="ocr-tm-clear-btn"
                   onClick={clearTmCache}
-                  className="text-[10px] text-[var(--fg-dim)] hover:text-rose-400 underline cursor-pointer"
+                  className="text-[10px] text-[var(--fg-dim)] hover:text-rose-400 underline cursor-pointer whitespace-nowrap"
                   title={t('ocr.tmClearTooltip')}
                 >
                   {t('ocr.tmClearBtn')}
                 </button>
               )}
+
+              {/* Compact Rolling Dialogue Context & Failover Controls */}
+              <OcrSessionControlsBar
+                variant="footer"
+                activeProvider={settings.translation.active_provider}
+                rollingContextEnabled={rollingContextEnabled}
+                rollingContextCount={rollingContextCount}
+                onToggleRollingContext={toggleRollingContextEnabled}
+                onClearRollingContext={clearRollingContext}
+                fallbackProviders={fallbackProviders}
+                onUpdateFallbackProviders={updateFallbackProviders}
+                lastFailoverNotice={lastFailoverNotice}
+              />
             </div>
-            <span className="text-[11px] text-[var(--fg-dim)] inline-flex items-center gap-1.5">
-              <LocaleFlagIcon code={settings.translation.source_language} size={13} variant="circle" />
-              <span>{getLanguageDisplayName(settings.translation.source_language)}</span>
+            <span
+              className="text-[10.5px] text-[var(--fg-dim)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              title={`${getLanguageDisplayName(settings.translation.source_language)} → ${getLanguageDisplayName(settings.translation.target_language)}`}
+            >
+              <LocaleFlagIcon code={settings.translation.source_language} size={12} variant="circle" />
+              <span className="hidden 2xl:inline">
+                {getLanguageDisplayName(settings.translation.source_language)}
+              </span>
+              <span className="2xl:hidden font-mono uppercase text-[10px]">
+                {settings.translation.source_language}
+              </span>
               <ArrowRight size={10} className="shrink-0" />
-              <LocaleFlagIcon code={settings.translation.target_language} size={13} variant="circle" />
-              <span>{getLanguageDisplayName(settings.translation.target_language)}</span>
+              <LocaleFlagIcon code={settings.translation.target_language} size={12} variant="circle" />
+              <span className="hidden 2xl:inline">
+                {getLanguageDisplayName(settings.translation.target_language)}
+              </span>
+              <span className="2xl:hidden font-mono uppercase text-[10px]">
+                {settings.translation.target_language}
+              </span>
             </span>
           </div>
         </div>
