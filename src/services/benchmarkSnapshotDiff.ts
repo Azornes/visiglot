@@ -7,9 +7,15 @@ import {
   type UserMeasuredBenchmarksStore,
 } from './benchmarkEngine.ts';
 import { estimateEngineCost } from './benchmarkEnhancements.ts';
+import {
+  SNAPSHOT_DELTA_STATUS_ORDER,
+  classifySnapshotDeltaStatus,
+  indexTestedSnapshotRows,
+  type SnapshotDeltaStatus,
+} from './benchmark/snapshotDiffCore.ts';
 
+export type { SnapshotDeltaStatus };
 export type SnapshotEngineKind = 'ocr' | 'translator';
-export type SnapshotDeltaStatus = 'improved' | 'regressed' | 'unchanged' | 'added' | 'removed';
 
 export interface EnhancedSnapshotEngineRow {
   id: string;
@@ -340,15 +346,8 @@ export function computeDetailedSnapshotDiff(
   const baselineLabel = options?.baselineLabel || 'Baseline (A)';
   const currentLabel = options?.currentLabel || 'Current (B)';
 
-  const baseMap = new Map<string, EnhancedSnapshotEngineRow>();
-  const currMap = new Map<string, EnhancedSnapshotEngineRow>();
-
-  for (const row of baselineRows) {
-    if (row.tested) baseMap.set(`${row.kind}:${row.id}`, row);
-  }
-  for (const row of currentRows) {
-    if (row.tested) currMap.set(`${row.kind}:${row.id}`, row);
-  }
+  const baseMap = indexTestedSnapshotRows(baselineRows);
+  const currMap = indexTestedSnapshotRows(currentRows);
 
   const allKeys = new Set<string>([...baseMap.keys(), ...currMap.keys()]);
   const deltas: DetailedSnapshotEngineDelta[] = [];
@@ -452,15 +451,15 @@ export function computeDetailedSnapshotDiff(
         ghostingDeltaCount++;
       }
 
-      let status: SnapshotDeltaStatus = 'unchanged';
-      const ghostingRegressed = deltaGhostingPct !== null && deltaGhostingPct >= 3.0;
-      const ghostingImproved = deltaGhostingPct !== null && deltaGhostingPct <= -3.0;
-
-      if (deltaScore <= -1.5 || (deltaWarmP50Ms >= 60 && deltaScore <= 0) || ghostingRegressed) {
-        status = 'regressed';
+      const status = classifySnapshotDeltaStatus({
+        deltaScore,
+        deltaWarmP50Ms,
+        extraRegressed: deltaGhostingPct !== null && deltaGhostingPct >= 3.0,
+        extraImproved: deltaGhostingPct !== null && deltaGhostingPct <= -3.0,
+      });
+      if (status === 'regressed') {
         regressedCount++;
-      } else if (deltaScore >= 1.5 || (deltaWarmP50Ms <= -40 && deltaScore >= -0.5) || ghostingImproved) {
-        status = 'improved';
+      } else if (status === 'improved') {
         improvedCount++;
       } else {
         unchangedCount++;
@@ -496,16 +495,9 @@ export function computeDetailedSnapshotDiff(
     }
   }
 
-  const order: Record<SnapshotDeltaStatus, number> = {
-    regressed: 0,
-    improved: 1,
-    added: 2,
-    removed: 3,
-    unchanged: 4,
-  };
   deltas.sort(
     (a, b) =>
-      order[a.status] - order[b.status] ||
+      SNAPSHOT_DELTA_STATUS_ORDER[a.status] - SNAPSHOT_DELTA_STATUS_ORDER[b.status] ||
       Math.abs(b.deltaScore) - Math.abs(a.deltaScore) ||
       Math.abs(b.deltaWarmP50Ms) - Math.abs(a.deltaWarmP50Ms) ||
       a.name.localeCompare(b.name)

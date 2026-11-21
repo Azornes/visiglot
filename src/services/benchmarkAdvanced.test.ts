@@ -179,6 +179,24 @@ test('P99 tail latency and JSON snapshot regression comparator detect improvemen
   const deeplRow = diff.deltas.find((d) => d.id === 'DeepL')!;
   assert.equal(deeplRow.status, 'regressed');
   assert.equal(deeplRow.deltaScore, -7);
+
+  // Latency-only thresholds & removed engine accounting
+  const edgeDiff = diffBenchmarkSnapshots(
+    [
+      { id: 'lat_reg', name: 'LatReg', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 100, p99Ms: 150 },
+      { id: 'lat_imp', name: 'LatImp', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 100, p99Ms: 150 },
+      { id: 'gone', name: 'Gone', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 100, p99Ms: 150 },
+    ],
+    [
+      { id: 'lat_reg', name: 'LatReg', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 160, p99Ms: 210 },
+      { id: 'lat_imp', name: 'LatImp', kind: 'ocr', tested: true, overallScore: 79.5, qualityScore: 80, warmP50Ms: 60, p99Ms: 110 },
+    ]
+  );
+  assert.equal(edgeDiff.deltas.find((d) => d.id === 'lat_reg')?.status, 'regressed');
+  assert.equal(edgeDiff.deltas.find((d) => d.id === 'lat_imp')?.status, 'improved');
+  assert.equal(edgeDiff.deltas.find((d) => d.id === 'gone')?.status, 'removed');
+  assert.equal(edgeDiff.regressedCount, 2); // lat_reg + gone
+  assert.equal(edgeDiff.improvedCount, 1);  // lat_imp
 });
 
 test('Blind A/B Elo rating computation updates standings cleanly and picks differing pairs', () => {

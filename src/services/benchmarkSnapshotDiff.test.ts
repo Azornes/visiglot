@@ -177,6 +177,32 @@ test('computeDetailedSnapshotDiff classifies improved, regressed, added, and rem
   assert.equal(report.deltas[4].status, 'unchanged');
 });
 
+test('computeDetailedSnapshotDiff honors latency-only and ghosting-only boundary thresholds and ignores untested rows', () => {
+  const base: EnhancedSnapshotEngineRow[] = [
+    { ...BASELINE_ROWS[0], id: 'lat_reg', overallScore: 80, warmP50Ms: 100, ghostingRiskPct: 10 },
+    { ...BASELINE_ROWS[0], id: 'lat_imp', overallScore: 80, warmP50Ms: 100, ghostingRiskPct: 10 },
+    { ...BASELINE_ROWS[0], id: 'ghost_reg', overallScore: 80, warmP50Ms: 100, ghostingRiskPct: 10 },
+    { ...BASELINE_ROWS[0], id: 'ghost_imp', overallScore: 80, warmP50Ms: 100, ghostingRiskPct: 10 },
+    { ...BASELINE_ROWS[0], id: 'untested_row', tested: false },
+  ];
+  const curr: EnhancedSnapshotEngineRow[] = [
+    { ...base[0], overallScore: 80.0, warmP50Ms: 160 }, // +60ms & score <= 0 -> regressed
+    { ...base[1], overallScore: 79.5, warmP50Ms: 60 },  // -40ms & score >= -0.5 -> improved
+    { ...base[2], ghostingRiskPct: 13.0 },              // +3.0% ghosting -> regressed
+    { ...base[3], ghostingRiskPct: 7.0 },               // -3.0% ghosting -> improved
+    { ...base[4], tested: false, overallScore: 10 },    // still untested -> ignored
+  ];
+
+  const report = computeDetailedSnapshotDiff(base, curr);
+  assert.equal(report.baselineCount, 4);
+  assert.equal(report.currentCount, 4);
+  assert.equal(report.deltas.find((d) => d.id === 'lat_reg')?.status, 'regressed');
+  assert.equal(report.deltas.find((d) => d.id === 'lat_imp')?.status, 'improved');
+  assert.equal(report.deltas.find((d) => d.id === 'ghost_reg')?.status, 'regressed');
+  assert.equal(report.deltas.find((d) => d.id === 'ghost_imp')?.status, 'improved');
+  assert.equal(report.deltas.find((d) => d.id === 'untested_row'), undefined);
+});
+
 test('formatEnhancedMarkdownReport produces localized English and Polish Markdown with optional diff table', () => {
   const diff = computeDetailedSnapshotDiff(BASELINE_ROWS, [
     { ...BASELINE_ROWS[0], overallScore: 86.0, warmP50Ms: 110, ghostingRiskPct: 5.5 },
