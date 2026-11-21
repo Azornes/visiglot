@@ -839,7 +839,57 @@ async function main() {
           await page.waitForTimeout(150);
         }
       }
-      steps.push('PASS: Settings Backup & Restore, Quick Search, Glossary Manager, Appearance presets, and all extracted tabs localized cleanly in EN');
+      // Check About tab: CMR-style live resource version checker (up-to-date, update available, single refresh, EN localization)
+      let mockSharedUiVersion = '1.9.1';
+      await page.route('https://raw.githubusercontent.com/Azornes/visiglot/master/src-tauri/tauri.conf.json', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ version: '3.1.0' }),
+        });
+      });
+      await page.route('https://raw.githubusercontent.com/Azornes/shared-ui/main/package.json', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ version: mockSharedUiVersion }),
+        });
+      });
+      const aboutTab = page.locator('main button:visible').filter({ hasText: /^About$/i }).first();
+      if (await aboutTab.count()) {
+        await aboutTab.click();
+        await page.locator('[data-testid="about-check-updates-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+        await page.locator('[data-testid="about-resource-version-status"][data-status="update_available"]').first().waitFor({ state: 'visible', timeout: 8000 });
+        const aboutBody = await page.locator('main').innerText();
+        assert(
+          aboutBody.includes('(latest: v3.1.0)') && aboutBody.includes('(update: v1.9.1)'),
+          'About tab should show current Visiglot v3.1.0 and available shared-ui v1.9.1 update, got: ' + aboutBody.slice(0, 300)
+        );
+        assert(
+          !aboutBody.includes('Zasoby i linki') && !aboutBody.includes('Sprawdź aktualizacje'),
+          'About tab leaked Polish labels in EN locale'
+        );
+        const summaryBefore = await page.locator('[data-testid="about-updates-summary"]').innerText();
+        assert(
+          summaryBefore.includes('1 of 2'),
+          'Expected updates summary to report 1 of 2 updates available, got: ' + summaryBefore
+        );
+
+        // Single-resource refresh recovers shared-ui to up-to-date
+        mockSharedUiVersion = '1.9.0';
+        const singleRefreshBtns = page.locator('[data-testid="about-check-single-btn"]');
+        assert((await singleRefreshBtns.count()) === 2, 'Expected 2 per-resource version check buttons');
+        await singleRefreshBtns.nth(1).click();
+        await page.waitForTimeout(350);
+        const summaryAfter = await page.locator('[data-testid="about-updates-summary"]').innerText();
+        assert(
+          summaryAfter.includes('2/2'),
+          'Expected updates summary to report 2/2 up to date after single refresh, got: ' + summaryAfter
+        );
+      }
+      await page.unroute('https://raw.githubusercontent.com/Azornes/visiglot/master/src-tauri/tauri.conf.json');
+      await page.unroute('https://raw.githubusercontent.com/Azornes/shared-ui/main/package.json');
+      steps.push('PASS: Settings Backup & Restore, Quick Search, Glossary Manager, Appearance presets, About resource version checker, and all extracted tabs localized cleanly in EN');
 
       // Step 8: Global Command Palette (Ctrl+Shift+P -> Glossary -> Benchmarks)
       await page.keyboard.press('Control+Shift+P');
