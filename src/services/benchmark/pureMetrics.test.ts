@@ -7,6 +7,8 @@ import {
   computeBoundingBoxIoU,
   computeRectOverflowPct,
   computeChrfScore,
+  normalizeCompareText,
+  findPairwiseTextOverlaps,
 } from './pureMetrics.ts';
 
 test('levenshteinDistance handles empty arrays, identical arrays, and edits', () => {
@@ -63,4 +65,65 @@ test('computeChrfScore handles empty strings, exact matches, short strings, and 
   assert.equal(computeChrfScore('a', 'b'), 0);
   const partial = computeChrfScore('Złam pieczęć', 'Złam obsydianową pieczęć');
   assert.ok(partial > 40 && partial < 90);
+});
+
+test('normalizeCompareText and findPairwiseTextOverlaps enforce priority, tieBreaker, minCompared, and thresholds', () => {
+  assert.equal(normalizeCompareText('  Hello\n  WORLD\t! '), 'hello world !');
+  assert.equal(normalizeCompareText(''), '');
+
+  const baseSamples = {
+    s1: 'Press Shift to sprint',
+    s2: 'Open the ancient gate',
+    s3: 'Inventory is currently full',
+    s4: 'Quest completed successfully',
+  };
+
+  const overlaps = findPairwiseTextOverlaps(
+    [
+      { id: 'wrapper_clone', samples: { ...baseSamples, s1: '  press   shift to sprint ' } },
+      { id: 'canonical_engine', samples: baseSamples },
+      { id: 'too_few_samples', samples: { s1: baseSamples.s1, s2: baseSamples.s2 } },
+      {
+        id: 'distinct_engine',
+        samples: {
+          s1: 'Naciśnij Shift',
+          s2: 'Otwórz bramę',
+          s3: 'Pełny ekwipunek',
+          s4: 'Misja ukończona',
+        },
+      },
+    ],
+    {
+      canonicalPriority: ['canonical_engine'],
+      minCompared: 4,
+      getSamples: (item) => item.samples,
+      isMatch: (stats) => Math.round(stats.avgSimilarity) >= 92,
+    }
+  );
+
+  assert.equal(overlaps['canonical_engine'], undefined);
+  assert.ok(overlaps['wrapper_clone']);
+  assert.equal(overlaps['wrapper_clone'].canonicalId, 'canonical_engine');
+  assert.equal(overlaps['wrapper_clone'].exactMatches, 4);
+  assert.equal(overlaps['wrapper_clone'].exactPct, 100);
+  assert.equal(overlaps['wrapper_clone'].comparedCount, 4);
+  assert.equal(overlaps['too_few_samples'], undefined);
+  assert.equal(overlaps['distinct_engine'], undefined);
+
+  // Tie-breaker picks candidate with more samples when neither is in canonicalPriority
+  const tieRes = findPairwiseTextOverlaps(
+    [
+      { id: 'alpha_small', samples: { s1: 'One', s2: 'Two' } },
+      { id: 'zeta_large', samples: { s1: 'One', s2: 'Two', s3: 'Three' } },
+    ],
+    {
+      canonicalPriority: [],
+      minCompared: 2,
+      getSamples: (item) => item.samples,
+      tieBreaker: (a, b) => Object.keys(b.samples).length - Object.keys(a.samples).length,
+      isMatch: (stats) => stats.exactPct >= 100,
+    }
+  );
+  assert.equal(tieRes['zeta_large'], undefined);
+  assert.equal(tieRes['alpha_small']?.canonicalId, 'zeta_large');
 });
