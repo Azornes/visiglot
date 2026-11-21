@@ -383,6 +383,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
                   alt={t('history.thumbnailAlt')}
                   className="max-h-16 w-auto object-contain bg-black/30"
                   loading="lazy"
+                  decoding="async"
                 />
               </button>
             )}
