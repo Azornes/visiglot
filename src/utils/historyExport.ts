@@ -1,4 +1,5 @@
 import type { HistoryItem } from '../types/index.ts';
+import { escapeCsvCell } from './textFormat.ts';
 
 function sanitizeAnkiField(raw: string): string {
   return raw
@@ -6,14 +7,6 @@ function sanitizeAnkiField(raw: string): string {
     .replace(/\t/g, ' ')
     .trim()
     .replace(/\n/g, '<br>');
-}
-
-function escapeCsvCell(raw: string): string {
-  const normalized = raw.replace(/\r\n/g, '\n').trim();
-  if (/[",\n]/.test(normalized)) {
-    return `"${normalized.replace(/"/g, '""')}"`;
-  }
-  return normalized;
 }
 
 export function normalizeHistoryTag(raw: string): string {
@@ -80,7 +73,7 @@ export function formatHistoryAsCsv(items: readonly HistoryItem[]): string {
       item.is_favorite ? 'true' : 'false',
       (item.tags || []).join(' '),
     ]
-      .map(escapeCsvCell)
+      .map((cell) => escapeCsvCell(cell, { trim: true }))
       .join(',')
   );
   return [header, ...rows].join('\n');
