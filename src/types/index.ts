@@ -571,6 +571,22 @@ export interface HistoryItem {
   target_lang?: string;
   is_favorite?: boolean;
   tags?: string[];
+  thumbnail_base64?: string;
+}
+
+export type RoiFrameStatus = 'Initial' | 'Unchanged' | 'Animating' | 'Stabilized';
+
+export interface RoiWatchEvaluation {
+  status: RoiFrameStatus;
+  should_run_ocr: boolean;
+  frame_hash: number;
+  hamming_distance: number;
+}
+
+export interface ForegroundWindowInfo {
+  title: string;
+  process_name: string;
+  pid: number;
 }
 
 export interface ChatMessage {

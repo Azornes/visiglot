@@ -1,12 +1,23 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Volume2, X, Sparkles, RotateCw, ArrowRightLeft, ArrowRight } from 'lucide-react';
+import {
+  Volume2,
+  X,
+  Sparkles,
+  RotateCw,
+  ArrowRightLeft,
+  ArrowRight,
+  BookMarked,
+  Check,
+} from 'lucide-react';
 import { AppLogo } from '../common/AppLogo';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { api } from '../../api/tauri';
+import { logger } from '../../services/logger';
 import { writeTextToClipboard } from '../../shared-ui';
 import { CopyButton } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
+import { upsertGlossaryEntry } from '../../utils/glossary';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
   getLanguageDisplayName,
@@ -31,6 +42,10 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showGlossaryForm, setShowGlossaryForm] = useState(false);
+  const [glossarySource, setGlossarySource] = useState('');
+  const [glossaryTarget, setGlossaryTarget] = useState('');
+  const [glossarySaved, setGlossarySaved] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Synchronize active theme from settings onto root HTML elements
@@ -111,7 +126,38 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       await new Promise((r) => setTimeout(r, 80));
       await api.pasteTextToActiveWindow(translatedText);
     } catch (e) {
-      console.error('Failed to replace in active window:', e);
+      logger.error('QuickPopup', 'Failed to replace in active window', e);
+    }
+  };
+
+  const openGlossaryQuickAdd = () => {
+    setGlossarySource(sourceText.trim().slice(0, 120));
+    setGlossaryTarget(translatedText.trim().slice(0, 120));
+    setShowGlossaryForm((prev) => !prev);
+  };
+
+  const handleSaveGlossaryTerm = async () => {
+    if (!glossarySource.trim() || !glossaryTarget.trim()) return;
+    try {
+      const latestSettings = await api.getSettings();
+      const result = upsertGlossaryEntry(latestSettings.translation.glossary_entries, {
+        source: glossarySource.trim(),
+        target: glossaryTarget.trim(),
+      });
+      if (!result) return;
+      await api.saveSettings({
+        ...latestSettings,
+        translation: {
+          ...latestSettings.translation,
+          glossary_enabled: true,
+          glossary_entries: result.entries,
+        },
+      });
+      setShowGlossaryForm(false);
+      setGlossarySaved(true);
+      setTimeout(() => setGlossarySaved(false), 1800);
+    } catch (err) {
+      logger.error('QuickPopup', 'Failed to save glossary entry', err);
     }
   };
 
@@ -297,6 +343,39 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
         </div>
       </div>
 
+      {showGlossaryForm && (
+        <div className="mt-2 p-2 rounded-lg bg-[var(--bg-card)] border border-[var(--accent)]/40 flex flex-col gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={glossarySource}
+              onChange={(e) => setGlossarySource(e.target.value)}
+              placeholder={t('quickGlossary.sourcePlaceholder')}
+              className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+            />
+            <ArrowRight size={11} className="text-[var(--fg-dim)] shrink-0" />
+            <input
+              type="text"
+              value={glossaryTarget}
+              onChange={(e) => setGlossaryTarget(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleSaveGlossaryTerm();
+              }}
+              placeholder={t('quickGlossary.targetPlaceholder')}
+              className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleSaveGlossaryTerm()}
+              disabled={!glossarySource.trim() || !glossaryTarget.trim()}
+              className="px-2 py-1 rounded bg-[var(--accent)] text-white text-[11px] font-medium cursor-pointer disabled:opacity-40"
+            >
+              {t('common.save')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Footer Actions */}
       <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-[var(--border)] shrink-0">
         <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)] select-none">
@@ -318,6 +397,21 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
               <RotateCw size={12} className={isLoading ? 'animate-spin text-[var(--accent)]' : ''} />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={openGlossaryQuickAdd}
+            disabled={!sourceText.trim() || !translatedText.trim() || isLoading}
+            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded-md bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] hover:text-[var(--accent)] disabled:opacity-40 transition-colors cursor-pointer font-medium"
+            title={t('quickPopup.addGlossaryTooltip', { defaultValue: 'Add term pair to Glossary' })}
+          >
+            {glossarySaved ? (
+              <Check size={12} className="text-emerald-400" />
+            ) : (
+              <BookMarked size={12} className="text-[var(--accent)]" />
+            )}
+            <span>{glossarySaved ? t('common.saved') : t('quickPopup.addGlossaryBtn')}</span>
+          </button>
 
           <button
             type="button"

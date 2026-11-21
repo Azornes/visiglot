@@ -213,6 +213,12 @@ pub fn run() {
             let hooker_service = Arc::new(commands::hooker_commands::TextHookerService::new());
             app.manage(hooker_service);
 
+            // Initialize stateful ROI pixel-change watch engine (fast pre-OCR change detection)
+            let roi_watch_engine = std::sync::Mutex::new(screen::RoiChangeWatchEngine::new(
+                screen::RoiWatchConfig::default(),
+            ));
+            app.manage(roi_watch_engine);
+
             // Pre-warm overlay windows in background so WebView2 and event listeners are fully ready
             let _ = get_or_create_game_hud(app.handle());
             let _ = get_or_create_quick_popup(app.handle());
@@ -237,6 +243,9 @@ pub fn run() {
             commands::capture_full_screen,
             commands::start_interactive_snipping,
             commands::capture_and_ocr,
+            commands::probe_roi_change,
+            commands::reset_roi_watch_state,
+            commands::get_foreground_window_info,
             commands::ocr_last_saved_area,
             commands::ocr_image_base64,
             commands::ocr_image_structured,
@@ -256,6 +265,7 @@ pub fn run() {
             commands::drag_game_hud,
             commands::set_game_hud_position,
             commands::resize_game_hud,
+            commands::set_game_hud_click_through,
             commands::get_languages,
             commands::get_dynamic_translators,
             commands::reload_dynamic_translators,

@@ -32,6 +32,8 @@ import type {
   InstallPluginResponse,
   PluginUpdateInfo,
   MarketplaceIndexResponse,
+  RoiWatchEvaluation,
+  ForegroundWindowInfo,
 } from '../types';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
@@ -71,6 +73,35 @@ export const api = {
       engine: engine || null,
       multiEngines: multiEngines && multiEngines.length > 0 ? multiEngines : null,
     });
+  },
+
+  async probeRoiChange(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number
+  ): Promise<RoiWatchEvaluation> {
+    return await invoke<RoiWatchEvaluation>('probe_roi_change', { x1, y1, x2, y2 });
+  },
+
+  async resetRoiWatchState(): Promise<void> {
+    return await invoke<void>('reset_roi_watch_state');
+  },
+
+  async getForegroundWindowInfo(): Promise<ForegroundWindowInfo | null> {
+    try {
+      return await invoke<ForegroundWindowInfo | null>('get_foreground_window_info');
+    } catch {
+      return null;
+    }
+  },
+
+  async setGameHudClickThrough(enabled: boolean): Promise<boolean> {
+    try {
+      return await invoke<boolean>('set_game_hud_click_through', { enabled });
+    } catch {
+      return false;
+    }
   },
 
   async ocrLastSavedArea(

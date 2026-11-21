@@ -459,7 +459,24 @@
     "roiSlotNamePlaceholder": "Dialog / Menu",
     "roiSlotHotkeyTooltip": "Przełącz na strefę ROI ({{hotkey}}, {{w}}×{{h}}px)",
     "roiSlotDeleteAria": "Usuń strefę ROI {{name}}",
-    "roiSlotActivatedStatus": "Aktywowano strefę ROI: {{name}}"
+    "roiSlotActivatedStatus": "Aktywowano strefę ROI: {{name}}",
+    "batchOpenBtn": "Wsadowy / Komiksy",
+    "batchOpenBtnTooltip": "Wsadowy OCR, tłumaczenie i inpainting dla wielu obrazów lub stron mangi",
+    "batchModalTitle": "Wsadowy OCR Obrazów i Komiksów",
+    "batchModalSubtitle": "Upuść wiele zrzutów ekranu, stron mangi lub kadrów komiksu do kolejkowego OCR, tłumaczenia i inpaintingu 2D",
+    "batchAddImagesBtn": "Dodaj obrazy",
+    "batchStartBtn": "Start kolejki",
+    "batchStopBtn": "Zatrzymaj",
+    "batchRetryFailedBtn": "Ponów błędy ({{count}})",
+    "batchProgressSummary": "Przetworzono {{done}} / {{total}} (błędy: {{errors}})",
+    "batchDropzoneTitle": "Upuść obrazy tutaj lub kliknij Dodaj obrazy",
+    "batchDropzoneDesc": "Obsługuje PNG, JPG, WebP — przetwarzane sekwencyjnie z podglądem inpaintingu",
+    "batchStatusDone": "Gotowe",
+    "batchStatusError": "Błąd",
+    "batchStatusQueued": "W kolejce",
+    "batchPreviewBefore": "Przed",
+    "batchPreviewAfter": "Po (Inpainting)",
+    "batchDownloadPngBtn": "Pobierz PNG"
   },
   "subtitles": {
     "title": "Studio napisów",
@@ -773,7 +790,16 @@
     "errorCommunication": "Wystąpił błąd podczas komunikacji z modelem: {{error}}",
     "channelDonghua": "Donghua / Napisy",
     "channelOllama": "Ollama (Lokalny)",
-    "senderYou": "Ty"
+    "senderYou": "Ty",
+    "newThreadDefaultTitle": "Nowa rozmowa",
+    "newThreadBtn": "Nowy",
+    "searchThreadsPlaceholder": "Szukaj wątków...",
+    "toggleThreadsSidebar": "Przełącz panel wątków",
+    "exportMarkdownTooltip": "Eksportuj rozmowę do Markdown",
+    "explainThreadTitle": "Wyjaśnienie tłumaczenia",
+    "explainInAiBtn": "Wyjaśnij w AI",
+    "explainInAiTooltip": "Poproś Asystenta AI o wyjaśnienie gramatyki, idiomów i niuansów",
+    "addGlossaryFromMsgTooltip": "Zapisz termin z tej odpowiedzi do Glosariusza RPG"
   },
   "history": {
     "title": "Historia operacji",
@@ -1372,7 +1398,31 @@
     "glossaryImportPreviewSummary": "Nowe: {{newCount}} · Zaktualizowane: {{updatedCount}} · Identyczne: {{identicalCount}}",
     "glossaryImportMergeLabel": "Duplikaty:",
     "glossaryMergeOverwrite": "Nadpisz istniejące",
-    "glossaryMergeSkip": "Pomiń istniejące"
+    "glossaryMergeSkip": "Pomiń istniejące",
+    "backupScopeLabel": "Zakres kopii zapasowej (All-in-One v2)",
+    "backupScopeDesc": "Wybierz dodatkowe dane lokalne do spakowania razem z ustawieniami i glosariuszem",
+    "backupScopeGameProfiles": "Profile gier / scen",
+    "backupScopeTm": "Pamięć Tłumaczeń (TM)",
+    "backupScopeHistory": "Historia tłumaczeń (tylko tekst)",
+    "backupImportSuccessV2": "Zaimportowano {{sections}} sekcji, {{profiles}} profili gier, {{tm}} wpisów TM oraz {{history}} elementów historii (zachowano {{secrets}} lokalnych kluczy API).",
+    "tmSectionTitle": "Pamięć Tłumaczeń (Lokalny cache TM)",
+    "tmEnableLabel": "Włącz lokalną Pamięć Tłumaczeń",
+    "tmEnableDesc": "Natychmiastowe (0 ms) ponowne użycie wcześniej przetłumaczonych fraz dla tej samej pary języków, silnika i glosariusza",
+    "tmStatsBadge": "{{entries}} wpisów · {{hits}} trafień",
+    "tmSearchPlaceholder": "Filtruj tekst źródłowy lub docelowy...",
+    "tmImportBtn": "Importuj TMX / JSON",
+    "tmExportTmxBtn": "Eksportuj TMX",
+    "tmClearAllBtn": "Wyczyść TM",
+    "tmClearConfirmPrompt": "Czy na pewno usunąć wszystkie zapisane wpisy Pamięci Tłumaczeń?",
+    "tmClearedSuccess": "Pamięć Tłumaczeń została wyczyszczona.",
+    "tmExportedTmx": "Wyeksportowano {{count}} wpisów TM do formatu TMX 1.4b.",
+    "tmExportedJson": "Wyeksportowano {{count}} wpisów TM do JSON.",
+    "tmImportedSuccess": "Zaimportowano {{count}} wpisów do Pamięci Tłumaczeń.",
+    "tmImportError": "Błąd importu TM: {{error}}",
+    "tmEmptyState": "Pamięć Tłumaczeń jest pusta. Przetłumacz frazy w OCR lub Napisach, aby wypełniła się automatycznie.",
+    "tmNoSearchMatches": "Brak wpisów Pamięci Tłumaczeń pasujących do filtra.",
+    "tmHitsCount": "{{count}} trafień",
+    "tmShowMore": "Pokaż więcej (pozostało {{remaining}})"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku wykonywalnego tesseract.exe.",
@@ -2798,7 +2848,9 @@
     "title": "Uwaga: Wykryto system Anti-Cheat!"
   },
   "hud": {
-    "dragAndCloseTooltip": "Przeciągnij myszą. Prawy przycisk lub kółko myszy zamyka."
+    "dragAndCloseTooltip": "Przeciągnij myszą. Prawy przycisk lub kółko myszy zamyka.",
+    "bilingualToggleTooltip": "Przełącz tryb dwujęzyczny (oryginał + tłumaczenie) [Ctrl+Shift+B]",
+    "clickThroughTooltip": "Zablokuj przenikanie kliknięć do gry [Ctrl+Shift+L]"
   },
   "languagePresets": {
     "activateTitle": "Zastosuj ten preset w aplikacji",
@@ -2836,7 +2888,9 @@
     "toClose": "aby zamknąć",
     "translatingText": "Tłumaczenie tekstu...",
     "translationLabel": "Tłumaczenie",
-    "waitingSelection": "Oczekiwanie na zaznaczony tekst ({{hotkey}})..."
+    "waitingSelection": "Oczekiwanie na zaznaczony tekst ({{hotkey}})...",
+    "addGlossaryBtn": "+ Glosariusz",
+    "addGlossaryTooltip": "Dodaj ten termin do Glosariusza RPG"
   },
   "screenSelector": {
     "cancelEsc": "ESC / Anuluj",

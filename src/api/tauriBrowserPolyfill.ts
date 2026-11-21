@@ -797,6 +797,29 @@ export function installTauriBrowserPolyfill(): void {
             sample_rate: sampleRate,
           };
         }
+        case 'probe_roi_change': {
+          return {
+            status: 'Initial',
+            should_run_ocr: true,
+            frame_hash: Date.now() & 0xffff,
+            hamming_distance: 64,
+          };
+        }
+        case 'reset_roi_watch_state': {
+          return null;
+        }
+        case 'get_foreground_window_info': {
+          const mockWindow = (window as unknown as { __VISIGLOT_MOCK_WINDOW__?: unknown }).__VISIGLOT_MOCK_WINDOW__;
+          if (mockWindow) return mockWindow;
+          return {
+            title: typeof document !== 'undefined' ? document.title || 'Visiglot Preview' : 'Visiglot Preview',
+            process_name: 'visiglot-preview.exe',
+            pid: 1000,
+          };
+        }
+        case 'set_game_hud_click_through': {
+          return Boolean(args.enabled);
+        }
         default:
           return null;
       }

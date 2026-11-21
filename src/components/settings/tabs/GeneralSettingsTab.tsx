@@ -15,12 +15,19 @@ export interface BackupFeedbackState {
   message: string;
 }
 
+export interface BackupExportOptions {
+  includeSecrets: boolean;
+  includeGameProfiles: boolean;
+  includeTranslationMemory: boolean;
+  includeHistory: boolean;
+}
+
 export interface GeneralSettingsTabProps {
   selectedLang: SupportedLocale;
   onLanguageChange: (lang: SupportedLocale) => void;
   globalModelsDir: string;
   onGlobalModelsDirChange: (dir: string) => void;
-  onExportProfile?: (includeSecrets: boolean) => BackupFeedbackState;
+  onExportProfile?: (options: BackupExportOptions) => BackupFeedbackState;
   onImportProfileJson?: (rawJson: string) => Promise<BackupFeedbackState>;
 }
 
@@ -34,13 +41,21 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [includeSecretsInExport, setIncludeSecretsInExport] = useState(false);
+  const [includeGameProfiles, setIncludeGameProfiles] = useState(true);
+  const [includeTranslationMemory, setIncludeTranslationMemory] = useState(true);
+  const [includeHistory, setIncludeHistory] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<BackupFeedbackState | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleExportClick = () => {
     if (!onExportProfile) return;
-    const result = onExportProfile(includeSecretsInExport);
+    const result = onExportProfile({
+      includeSecrets: includeSecretsInExport,
+      includeGameProfiles,
+      includeTranslationMemory,
+      includeHistory,
+    });
     setBackupFeedback(result);
   };
 
@@ -192,6 +207,45 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
 
       {onExportProfile && onImportProfileJson && (
         <SettingSection title={t('settings.backupSectionTitle')}>
+          <SettingRow
+            label={t('settings.backupScopeLabel')}
+            description={t('settings.backupScopeDesc')}
+            control={
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--fg)]">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="settings-backup-include-profiles"
+                    checked={includeGameProfiles}
+                    onChange={(e) => setIncludeGameProfiles(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>{t('settings.backupScopeGameProfiles')}</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="settings-backup-include-tm"
+                    checked={includeTranslationMemory}
+                    onChange={(e) => setIncludeTranslationMemory(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>{t('settings.backupScopeTm')}</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="settings-backup-include-history"
+                    checked={includeHistory}
+                    onChange={(e) => setIncludeHistory(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>{t('settings.backupScopeHistory')}</span>
+                </label>
+              </div>
+            }
+          />
+
           <SettingRow
             label={t('settings.backupIncludeSecretsLabel')}
             description={t('settings.backupIncludeSecretsDesc')}

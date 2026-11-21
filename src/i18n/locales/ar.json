@@ -459,7 +459,24 @@
     "roiSlotNamePlaceholder": "حوار / قائمة",
     "roiSlotHotkeyTooltip": "التبديل إلى منطقة ROI هذه ({{hotkey}}، {{w}}×{{h}}px)",
     "roiSlotDeleteAria": "حذف منطقة ROI {{name}}",
-    "roiSlotActivatedStatus": "تم تفعيل منطقة ROI: {{name}}"
+    "roiSlotActivatedStatus": "تم تفعيل منطقة ROI: {{name}}",
+    "batchOpenBtn": "دفعي / قصص مصورة",
+    "batchOpenBtnTooltip": "معالجة OCR وترجمة وطمس نصي دفعي لعدة صور أو صفحات مانغا",
+    "batchModalTitle": "المعالجة الدفعية للصور والقصص المصورة",
+    "batchModalSubtitle": "أسقط عدة لقطات شاشة أو صفحات مانغا أو إطارات قصص مصورة لاستخراج النص وترجمته واستبداله تلقائياً",
+    "batchAddImagesBtn": "إضافة صور",
+    "batchStartBtn": "بدء الدفعة",
+    "batchStopBtn": "إيقاف",
+    "batchRetryFailedBtn": "إعادة المحاولة للفاشلة ({{count}})",
+    "batchProgressSummary": "تمت معالجة {{done}} / {{total}} (أخطاء: {{errors}})",
+    "batchDropzoneTitle": "أسقط الصور هنا أو انقر على إضافة صور",
+    "batchDropzoneDesc": "يدعم PNG وJPG وWebP — تتم المعالجة بالتتابع مع معاينة تلقائية",
+    "batchStatusDone": "مكتمل",
+    "batchStatusError": "خطأ",
+    "batchStatusQueued": "في الانتظار",
+    "batchPreviewBefore": "قبل",
+    "batchPreviewAfter": "بعد (الاستبدال)",
+    "batchDownloadPngBtn": "تنزيل PNG"
   },
   "subtitles": {
     "title": "استوديو الترجمة",
@@ -773,7 +790,16 @@
     "errorCommunication": "حدث خطأ أثناء الاتصال بالنموذج: {{error}}",
     "channelDonghua": "دونغهوا / ترجمة",
     "channelOllama": "Ollama (محلي)",
-    "senderYou": "أنت"
+    "senderYou": "أنت",
+    "newThreadDefaultTitle": "محادثة جديدة",
+    "newThreadBtn": "جديد",
+    "searchThreadsPlaceholder": "ابحث في المحادثات...",
+    "toggleThreadsSidebar": "إظهار أو إخفاء قائمة المحادثات",
+    "exportMarkdownTooltip": "تصدير المحادثة بصيغة Markdown",
+    "explainThreadTitle": "شرح الترجمة",
+    "explainInAiBtn": "اشرح بالذكاء الاصطناعي",
+    "explainInAiTooltip": "اطلب من المساعد الذكي شرح القواعد والتعابير والفروق الدقيقة",
+    "addGlossaryFromMsgTooltip": "حفظ مصطلح من هذه الإجابة في مسرد المصطلحات"
   },
   "history": {
     "title": "سجل العمليات",
@@ -1372,7 +1398,31 @@
     "glossaryImportPreviewSummary": "جديد: {{newCount}} · محدث: {{updatedCount}} · مطابق: {{identicalCount}}",
     "glossaryImportMergeLabel": "التكرارات:",
     "glossaryMergeOverwrite": "استبدال الموجود",
-    "glossaryMergeSkip": "تخطي الموجود"
+    "glossaryMergeSkip": "تخطي الموجود",
+    "backupScopeLabel": "محتوى النسخة الاحتياطية (الكل في واحد v2)",
+    "backupScopeDesc": "اختر البيانات المحلية الإضافية المراد تضمينها مع الإعدادات والمسرد",
+    "backupScopeGameProfiles": "ملفات تعريف الألعاب والمشاهد",
+    "backupScopeTm": "ذاكرة الترجمة (TM)",
+    "backupScopeHistory": "سجل الترجمة (نص فقط)",
+    "backupImportSuccessV2": "تم استيراد {{sections}} أقسام و{{profiles}} ملفات ألعاب و{{tm}} مدخلات ذاكرة ترجمة و{{history}} عناصر سجل (تم الحفاظ على {{secrets}} مفاتيح API محلية).",
+    "tmSectionTitle": "ذاكرة الترجمة (الذاكرة المؤقتة المحلية TM)",
+    "tmEnableLabel": "تفعيل ذاكرة الترجمة المحلية",
+    "tmEnableDesc": "إعادة استخدام فورية خلال 0 مللي ثانية للعبارات المترجمة سابقاً لنفس زوج اللغات والمزود والمسرد",
+    "tmStatsBadge": "{{entries}} مدخل · {{hits}} مطابقة",
+    "tmSearchPlaceholder": "تصفية النص الأصلي أو المترجم...",
+    "tmImportBtn": "استيراد TMX / JSON",
+    "tmExportTmxBtn": "تصدير TMX",
+    "tmClearAllBtn": "مسح الذاكرة",
+    "tmClearConfirmPrompt": "هل تريد حذف جميع مدخلات ذاكرة الترجمة المحفوظة؟",
+    "tmClearedSuccess": "تم مسح ذاكرة الترجمة.",
+    "tmExportedTmx": "تم تصدير {{count}} مدخل إلى ملف TMX 1.4b.",
+    "tmExportedJson": "تم تصدير {{count}} مدخل إلى ملف JSON.",
+    "tmImportedSuccess": "تم استيراد {{count}} مدخل إلى ذاكرة الترجمة.",
+    "tmImportError": "فشل استيراد ذاكرة الترجمة: {{error}}",
+    "tmEmptyState": "ذاكرة الترجمة فارغة. قم بترجمة عبارات في OCR أو الترجمة النصية لتعبئتها تلقائياً.",
+    "tmNoSearchMatches": "لا توجد مدخلات في ذاكرة الترجمة تطابق البحث.",
+    "tmHitsCount": "{{count}} مطابقة",
+    "tmShowMore": "عرض المزيد (متبقي {{remaining}})"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe.",
@@ -2798,7 +2848,9 @@
     "title": "تحذير: تم اكتشاف نظام مكافحة الغش!"
   },
   "hud": {
-    "dragAndCloseTooltip": "اسحب بالفأرة. انقر بالزر الأيمن أو مرّر العجلة للإغلاق."
+    "dragAndCloseTooltip": "اسحب بالفأرة. انقر بالزر الأيمن أو مرّر العجلة للإغلاق.",
+    "bilingualToggleTooltip": "تبديل الوضع ثنائي اللغة (الأصل + الترجمة) [Ctrl+Shift+B]",
+    "clickThroughTooltip": "قفل وضع تمرير النقرات للألعاب [Ctrl+Shift+L]"
   },
   "languagePresets": {
     "activateTitle": "تطبيق هذا الإعداد المسبق في التطبيق",
@@ -2836,7 +2888,9 @@
     "toClose": "للإغلاق",
     "translatingText": "جارٍ ترجمة النص...",
     "translationLabel": "الترجمة",
-    "waitingSelection": "بانتظار النص المحدد ({{hotkey}})..."
+    "waitingSelection": "بانتظار النص المحدد ({{hotkey}})...",
+    "addGlossaryBtn": "+ المسرد",
+    "addGlossaryTooltip": "إضافة هذا المصطلح إلى مسرد المصطلحات"
   },
   "screenSelector": {
     "cancelEsc": "ESC / إلغاء",

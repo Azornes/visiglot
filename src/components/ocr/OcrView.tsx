@@ -24,6 +24,8 @@ import {
   EyeOff,
   Database,
   RotateCcw,
+  Bot,
+  Images,
 } from 'lucide-react';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { logger } from '../../services/logger';
@@ -95,12 +97,15 @@ import {
 } from '../../utils/gameProfiles';
 import { isOcrStatusError } from './ocrTaskQueue';
 import { useOcrTaskQueue } from './useOcrTaskQueue';
+import { BatchImageOcrModal } from './BatchImageOcrModal';
+import type { ExplainNuanceRequest } from '../../utils/chatSessions';
 
 interface OcrViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   onAddHistory: (item: OcrItemHistory) => void;
   onQuickAddGlossary?: (draft: QuickGlossaryDraft) => GlossaryEntry[] | null | Promise<GlossaryEntry[] | null>;
+  onAskAiExplain?: (req: Omit<ExplainNuanceRequest, 'id'>) => void;
   onStatusChange?: (status: string) => void;
   initialOcrText?: string | null;
   onClearInitialOcrText?: () => void;
@@ -123,6 +128,7 @@ export const OcrView = ({
   onUpdateSettings,
   onAddHistory,
   onQuickAddGlossary,
+  onAskAiExplain,
   onStatusChange,
   initialOcrText,
   onClearInitialOcrText,
@@ -134,6 +140,7 @@ export const OcrView = ({
   const [ocrText, setOcrText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
+  const [showBatchModal, setShowBatchModal] = useState(false);
 
   const [prevInitialOcrText, setPrevInitialOcrText] = useState<string | null | undefined>(null);
   if (initialOcrText && initialOcrText !== prevInitialOcrText) {
@@ -280,22 +287,15 @@ export const OcrView = ({
 
   useEffect(() => {
     if (!autoSwitchProfiles) return;
-    const extendedApi = api as unknown as {
-      getForegroundWindowInfo?: () => Promise<{
-        process_name: string;
-        window_title: string;
-      } | null>;
-    };
-    if (typeof extendedApi.getForegroundWindowInfo !== 'function') return;
 
     let cancelled = false;
     const pollWindow = async () => {
       try {
-        const info = await extendedApi.getForegroundWindowInfo?.();
+        const info = await api.getForegroundWindowInfo();
         if (cancelled || !info) return;
-        const label = info.process_name || info.window_title || '';
+        const label = info.process_name || info.title || '';
         setDetectedWindowLabel(label || null);
-        const matched = matchProfileForWindow(gameProfiles, info.process_name, info.window_title);
+        const matched = matchProfileForWindow(gameProfiles, info.process_name, info.title);
         if (matched && matched.id !== activeGameProfileId) {
           handleSelectGameProfileRef.current(matched);
           onShowToast?.(
@@ -1674,6 +1674,17 @@ export const OcrView = ({
               )}
               <button
                 type="button"
+                data-testid="ocr-open-batch-btn"
+                onClick={() => setShowBatchModal(true)}
+                className="btn-secondary flex items-center gap-1"
+                style={{ padding: '3px 8px', fontSize: '11px' }}
+                title={t('ocr.batchOpenBtnTooltip')}
+              >
+                <Images size={11} className="text-[var(--accent)] shrink-0" />
+                <span>{t('ocr.batchOpenBtn')}</span>
+              </button>
+              <button
+                type="button"
                 data-testid="ocr-translate-now-btn"
                 onClick={() => runTranslation(ocrText)}
                 disabled={!ocrText.trim() || isLoading}
@@ -1728,6 +1739,29 @@ export const OcrView = ({
                   <span>{t('ocr.tmForceRetranslateBtn')}</span>
                 </button>
               )}
+              {/* Explain Nuances in AI Assistant */}
+              {onAskAiExplain && (
+                <button
+                  type="button"
+                  data-testid="ocr-explain-ai-btn"
+                  onClick={() =>
+                    onAskAiExplain({
+                      sourceText: ocrText.trim(),
+                      translatedText: translatedText.trim(),
+                      sourceLang: settings.translation.source_language,
+                      targetLang: settings.translation.target_language,
+                      origin: 'ocr',
+                    })
+                  }
+                  disabled={!ocrText.trim()}
+                  className="font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-40"
+                  title={t('chat.explainInAiTooltip')}
+                >
+                  <Bot size={11} className="text-[var(--accent)] shrink-0" />
+                  <span>{t('chat.explainInAiBtn')}</span>
+                </button>
+              )}
+
               {/* Quick Add to RPG Glossary */}
               {onQuickAddGlossary && (
                 <button
@@ -2106,6 +2140,13 @@ export const OcrView = ({
           }}
         />
       )}
+      {/* Batch Image / Manga / Comics OCR Modal */}
+      <BatchImageOcrModal
+        isOpen={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        settings={settings}
+        ocrEngine={activeSingleOcrEngine}
+      />
     </div>
   );
 };

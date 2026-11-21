@@ -37,7 +37,6 @@ import {
 } from '../../utils/translationMemory';
 import {
   RoiStabilityTracker,
-  computeFrameSignature,
   type RoiChangeEvaluation,
 } from '../../utils/roiChangeDetector';
 import type {
@@ -190,12 +189,14 @@ export function useOcrCapturePipeline({
   const stopWatchRoi = useCallback(() => {
     setIsWatchingRoi(false);
     roiTrackerRef.current.reset();
+    api.resetRoiWatchState().catch(() => {});
   }, []);
 
   const toggleWatchRoi = useCallback(() => {
     setIsWatchingRoi((prev) => {
       const next = !prev;
       roiTrackerRef.current.reset();
+      api.resetRoiWatchState().catch(() => {});
       if (next) {
         setWatchStatus('initial');
         setStatusMessage(t('ocr.watchRoiStartedStatus'));
@@ -980,23 +981,29 @@ export function useOcrCapturePipeline({
     }
 
     let cancelled = false;
-    const extendedApi = api as unknown as {
-      probeRoiChange?: () => Promise<{
-        status: RoiChangeEvaluation['status'];
-        should_trigger_ocr: boolean;
-      }>;
-    };
 
     const poll = async () => {
       if (cancelled || watchInFlightRef.current) return;
       watchInFlightRef.current = true;
       try {
         // Fast-path: use Rust pixel-level dHash + luma grid probe BEFORE running OCR
-        if (typeof extendedApi.probeRoiChange === 'function') {
-          const probe = await extendedApi.probeRoiChange();
+        const x1 = settings.ocr.last_ocr_x || 0;
+        const y1 = settings.ocr.last_ocr_y || 0;
+        const x2 = settings.ocr.last_ocr_x2 || 0;
+        const y2 = settings.ocr.last_ocr_y2 || 0;
+        if (x2 > x1 && y2 > y1) {
+          const probe = await api.probeRoiChange(x1, y1, x2, y2);
           if (cancelled) return;
-          setWatchStatus(probe.status);
-          if (!probe.should_trigger_ocr) {
+          const mappedStatus =
+            probe.status === 'Initial'
+              ? 'initial'
+              : probe.status === 'Unchanged'
+                ? 'unchanged'
+                : probe.status === 'Animating'
+                  ? 'changing'
+                  : 'triggered';
+          setWatchStatus(mappedStatus);
+          if (!probe.should_run_ocr) {
             return;
           }
         }
@@ -1015,30 +1022,7 @@ export function useOcrCapturePipeline({
         );
         if (cancelled) return;
 
-        if (typeof extendedApi.probeRoiChange === 'function') {
-          if (res.recognized_text.trim()) {
-            const ocrMs = Math.round(performance.now() - t0);
-            setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-            await handleOcrResultRef.current(
-              res.recognized_text,
-              res.image_base64,
-              ocrMs,
-              res.multi_results,
-              res.bounds,
-              res.lines,
-              res.color_profile
-            );
-          }
-          return;
-        }
-
-        const sigPayload = res.image_base64 || res.recognized_text || '';
-        const evalResult = roiTrackerRef.current.evaluate(
-          computeFrameSignature(sigPayload),
-          Date.now()
-        );
-        setWatchStatus(evalResult.status);
-        if (evalResult.shouldTriggerOcr && res.recognized_text.trim()) {
+        if (res.recognized_text.trim()) {
           const ocrMs = Math.round(performance.now() - t0);
           setPerfMetrics((prev) => ({ ...prev, ocrMs }));
           await handleOcrResultRef.current(
@@ -1072,6 +1056,10 @@ export function useOcrCapturePipeline({
     activeSingleOcrEngine,
     selectedMultiOcrEngines,
     settings.translation.source_language,
+    settings.ocr.last_ocr_x,
+    settings.ocr.last_ocr_y,
+    settings.ocr.last_ocr_x2,
+    settings.ocr.last_ocr_y2,
     setPerfMetrics,
   ]);
 

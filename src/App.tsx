@@ -71,6 +71,7 @@ import { AppCommandPalette } from './components/common/AppCommandPalette';
 import { createDefaultAppSettings } from './utils/settings';
 import { type ThemePresetId } from './utils/themeEngine';
 import type { LanguagePreset } from './utils/languages';
+import type { ExplainNuanceRequest } from './utils/chatSessions';
 
 const OcrView = lazyWithRetry(
   () => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })),
@@ -204,6 +205,7 @@ export function App() {
   const [errorCount, setErrorCount] = useState<number>(() => logger.getErrorCount());
   const [ocrStatus, setOcrStatus] = useState<string>('');
   const [ocrPreloadedText, setOcrPreloadedText] = useState<string | null>(null);
+  const [pendingExplainRequest, setPendingExplainRequest] = useState<ExplainNuanceRequest | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && (window as unknown as { __logStage?: (s: string, d?: string) => void }).__logStage) {
@@ -599,6 +601,21 @@ export function App() {
     handleSelectTab('ocr');
   };
 
+  const handleAskAiExplain = useCallback(
+    (req: Omit<ExplainNuanceRequest, 'id'>) => {
+      setPendingExplainRequest({
+        ...req,
+        id: generateStableId('explain'),
+      });
+      handleSelectTab('chat');
+    },
+    [handleSelectTab]
+  );
+
+  const handleConsumeExplainRequest = useCallback(() => {
+    setPendingExplainRequest(null);
+  }, []);
+
   const getTabLabel = useCallback(
     (tab: AppTab): string => {
       switch (tab) {
@@ -946,6 +963,7 @@ export function App() {
                   onUpdateSettings={handleUpdateSettings}
                   onAddHistory={handleAddHistory}
                   onQuickAddGlossary={handleQuickAddGlossary}
+                  onAskAiExplain={handleAskAiExplain}
                   onStatusChange={setOcrStatus}
                   initialOcrText={ocrPreloadedText}
                   onClearInitialOcrText={() => setOcrPreloadedText(null)}
@@ -970,6 +988,7 @@ export function App() {
                   subtitlesSubView={currentLocation.subtitlesSubView}
                   onNavigateSubView={handleNavigateSubtitles}
                   onGoBack={handleGoBack}
+                  onAskAiExplain={handleAskAiExplain}
                 />
               </div>
             )}
@@ -979,7 +998,12 @@ export function App() {
                 className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'chat' ? '' : 'hidden'}`}
                 style={{ display: activeTab === 'chat' ? undefined : 'none' }}
               >
-                <ChatView settings={settings} />
+                <ChatView
+                  settings={settings}
+                  pendingExplainRequest={pendingExplainRequest}
+                  onConsumeExplainRequest={handleConsumeExplainRequest}
+                  onQuickAddGlossary={handleQuickAddGlossary}
+                />
               </div>
             )}
 
@@ -1013,6 +1037,7 @@ export function App() {
                   onRestoreItem={handleRestoreHistoryItem}
                   onRestoreBatchItems={handleRestoreBatchHistoryItems}
                   onQuickAddGlossary={handleQuickAddGlossary}
+                  onAskAiExplain={handleAskAiExplain}
                   isActive={activeTab === 'history'}
                   onAddToBenchmark={async (item) => {
                     const {
@@ -1048,6 +1073,8 @@ export function App() {
                 <SettingsView
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
+                  history={history}
+                  onImportHistoryItems={handleRestoreBatchHistoryItems}
                   activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
                   pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
                   selectedPluginKey={currentLocation.selectedPluginKey ?? null}
