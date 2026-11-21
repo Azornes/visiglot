@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
-import { downloadTextFile, soundEffects } from '../../shared-ui';
+import { downloadTextFile, soundEffects, writeTextToClipboard } from '../../shared-ui';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import {
   renderSceneSourceToBase64Png,
@@ -1786,7 +1786,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
           }
         : null,
     });
-    navigator.clipboard?.writeText(md).catch(() => {});
+    void writeTextToClipboard(md);
     soundEffects.playSuccessChime();
     onShowToast?.(
       t('benchmarks.labs.markdownCopied', {

@@ -35,7 +35,7 @@ import type {
 import type { PluginSubTabId, SettingsTabId } from '../../../utils/tabHistory';
 import { api } from '../../../api/tauri';
 import { useTranslation } from '../../../i18n';
-import { lazyWithRetry, soundEffects } from '../../../shared-ui';
+import { lazyWithRetry, soundEffects, useClipboard } from '../../../shared-ui';
 import { EngineIcon } from '../../common/EngineIcons';
 import { PluginConfigRenderer } from '../../common/PluginConfigRenderer';
 import {
@@ -170,7 +170,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
   const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginMethodFilter>('all');
   const [onlyEnabledPlugins, setOnlyEnabledPlugins] = useState(false);
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
-  const [copiedPluginId, setCopiedPluginId] = useState(false);
+  const { copy: copyPluginId, isCopied: isPluginIdCopied } = useClipboard({ timeout: 2000 });
   const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
 
@@ -794,14 +794,20 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(activePluginDetail.id);
-                    setCopiedPluginId(true);
-                    setTimeout(() => setCopiedPluginId(false), 2000);
+                    void copyPluginId(activePluginDetail.id, activePluginDetail.id);
                   }}
                   className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5"
                 >
-                  {copiedPluginId ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
-                  <span>{copiedPluginId ? t('plugin.copiedIdBtn') : t('plugin.copyIdBtn')}</span>
+                  {isPluginIdCopied(activePluginDetail.id) ? (
+                    <Check size={13} className="text-emerald-400" />
+                  ) : (
+                    <Copy size={13} />
+                  )}
+                  <span>
+                    {isPluginIdCopied(activePluginDetail.id)
+                      ? t('plugin.copiedIdBtn')
+                      : t('plugin.copyIdBtn')}
+                  </span>
                 </button>
               </div>
             </div>
