@@ -67,11 +67,25 @@ import {
 } from './utils/tabHistory';
 import { useTranslation } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
-import { AppCommandPalette } from './components/common/AppCommandPalette';
 import { createDefaultAppSettings } from './utils/settings';
 import { type ThemePresetId } from './utils/themeEngine';
 import type { LanguagePreset } from './utils/languages';
 import type { ExplainNuanceRequest } from './utils/chatSessions';
+
+const loadAppCommandPalette = () =>
+  import('./components/common/AppCommandPalette').then((m) => ({ default: m.AppCommandPalette }));
+let isCommandPalettePrefetched = false;
+function prefetchCommandPalette() {
+  if (isCommandPalettePrefetched) return;
+  isCommandPalettePrefetched = true;
+  void loadAppCommandPalette().catch(() => {
+    isCommandPalettePrefetched = false;
+  });
+}
+const AppCommandPalette = lazyWithRetry(loadAppCommandPalette, {
+  label: 'AppCommandPalette',
+  reloadPath: '/src/components/common/AppCommandPalette.tsx',
+});
 
 const loadOcrView = () =>
   import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView }));
@@ -350,14 +364,21 @@ export function App() {
         if (prev.length === 0) return loaded;
         const seen = new Set(prev.map((item) => item.id));
         const extra = loaded.filter((item) => !seen.has(item.id));
-        return extra.length > 0
-          ? [...prev, ...extra].slice(0, MAX_PERSISTENT_HISTORY_ITEMS)
-          : prev.map((item) => {
-              const idbMatch = loaded.find((l) => l.id === item.id);
-              return idbMatch?.thumbnail_base64 && !item.thumbnail_base64
-                ? { ...item, thumbnail_base64: idbMatch.thumbnail_base64 }
-                : item;
-            });
+        if (extra.length > 0) {
+          return [...prev, ...extra].slice(0, MAX_PERSISTENT_HISTORY_ITEMS);
+        }
+        const loadedById = new Map(loaded.map((l) => [l.id, l]));
+        let changed = false;
+        const merged = prev.map((item) => {
+          if (item.thumbnail_base64) return item;
+          const idbMatch = loadedById.get(item.id);
+          if (idbMatch?.thumbnail_base64) {
+            changed = true;
+            return { ...item, thumbnail_base64: idbMatch.thumbnail_base64 };
+          }
+          return item;
+        });
+        return changed ? merged : prev;
       });
     });
     return () => {
@@ -993,6 +1014,8 @@ export function App() {
               type="button"
               data-testid="open-command-palette-btn"
               onClick={() => setIsCommandPaletteOpen(true)}
+              onMouseEnter={prefetchCommandPalette}
+              onFocus={prefetchCommandPalette}
               title={t('commandPalette.triggerTooltip', {
                 defaultValue: 'Command Palette (Ctrl+Shift+P)',
               })}
@@ -1048,30 +1071,36 @@ export function App() {
       }
       modalsSlot={
         <>
-          <AppCommandPalette
-            isOpen={isCommandPaletteOpen}
-            onClose={() => setIsCommandPaletteOpen(false)}
-            theme={theme}
-            onSelectTab={handleSelectTab}
-            onNavigateSettings={handleNavigateSettings}
-            onToggleTheme={handleToggleTheme}
-            onOpenLogs={() => {
-              setIsLogViewerOpen(true);
-              setLogViewerFilter('all');
-            }}
-            onApplyLanguagePreset={handleApplyLanguagePreset}
-          />
-          <LogViewerModal
-            isOpen={isLogViewerOpen}
-            onClose={() => setIsLogViewerOpen(false)}
-            initialFilter={logViewerFilter}
-            exportFilePrefix="visiglot"
-            onLoadDiagnostics={() => api.getSystemDiagnostics()}
-            onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
-            onOpenLogsFolder={async () => {
-              await api.openLogsFolder();
-            }}
-          />
+          {isCommandPaletteOpen && (
+            <Suspense fallback={null}>
+              <AppCommandPalette
+                isOpen={isCommandPaletteOpen}
+                onClose={() => setIsCommandPaletteOpen(false)}
+                theme={theme}
+                onSelectTab={handleSelectTab}
+                onNavigateSettings={handleNavigateSettings}
+                onToggleTheme={handleToggleTheme}
+                onOpenLogs={() => {
+                  setIsLogViewerOpen(true);
+                  setLogViewerFilter('all');
+                }}
+                onApplyLanguagePreset={handleApplyLanguagePreset}
+              />
+            </Suspense>
+          )}
+          {isLogViewerOpen && (
+            <LogViewerModal
+              isOpen={isLogViewerOpen}
+              onClose={() => setIsLogViewerOpen(false)}
+              initialFilter={logViewerFilter}
+              exportFilePrefix="visiglot"
+              onLoadDiagnostics={() => api.getSystemDiagnostics()}
+              onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
+              onOpenLogsFolder={async () => {
+                await api.openLogsFolder();
+              }}
+            />
+          )}
         </>
       }
     >

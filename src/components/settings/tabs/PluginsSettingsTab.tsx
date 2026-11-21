@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,7 +35,7 @@ import type {
 import type { PluginSubTabId, SettingsTabId } from '../../../utils/tabHistory';
 import { api } from '../../../api/tauri';
 import { useTranslation } from '../../../i18n';
-import { soundEffects } from '../../../shared-ui';
+import { lazyWithRetry, soundEffects } from '../../../shared-ui';
 import { EngineIcon } from '../../common/EngineIcons';
 import { PluginConfigRenderer } from '../../common/PluginConfigRenderer';
 import {
@@ -46,8 +46,22 @@ import {
   setPluginFieldValue,
 } from '../../../utils/pluginSchemas';
 import { getMethodBadgeClass, type UnifiedPluginItem } from '../settingsPluginMetadata';
-import { MarketplaceView } from '../MarketplaceView';
 import { PluginHeaderDropzone } from '../PluginDropzoneCard';
+
+const loadMarketplaceView = () =>
+  import('../MarketplaceView').then((m) => ({ default: m.MarketplaceView }));
+let isMarketplacePrefetched = false;
+function prefetchMarketplaceView() {
+  if (isMarketplacePrefetched) return;
+  isMarketplacePrefetched = true;
+  void loadMarketplaceView().catch(() => {
+    isMarketplacePrefetched = false;
+  });
+}
+const MarketplaceView = lazyWithRetry(loadMarketplaceView, {
+  label: 'MarketplaceView',
+  reloadPath: '/src/components/settings/MarketplaceView.tsx',
+});
 
 export interface PluginReadinessInfo {
   status: 'ready' | 'needs_config' | 'needs_model' | 'disabled';
@@ -336,6 +350,8 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 
           <button
             type="button"
+            onMouseEnter={prefetchMarketplaceView}
+            onFocus={prefetchMarketplaceView}
             onClick={() => {
               onNavigateSettingsView({
                 settingsTab: 'plugins',
@@ -357,13 +373,15 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
       </div>
 
       {pluginSubTab === 'marketplace' ? (
-        <MarketplaceView
-          onPluginInstalledOrUpdated={() => {
-            onReloadNativePlugins();
-            onReloadPlugins();
-            onReloadOcr();
-          }}
-        />
+        <Suspense fallback={null}>
+          <MarketplaceView
+            onPluginInstalledOrUpdated={() => {
+              onReloadNativePlugins();
+              onReloadPlugins();
+              onReloadOcr();
+            }}
+          />
+        </Suspense>
       ) : activePluginDetail ? (
         <div className="space-y-6">
           {/* Breadcrumbs Navigation */}

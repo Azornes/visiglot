@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback, useDeferredValue } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, useDeferredValue, Suspense } from 'react';
 import {
   History,
   Trash2,
@@ -23,11 +23,14 @@ import {
 } from 'lucide-react';
 import type { GlossaryEntry, HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale } from '../../i18n';
-import { useClipboard } from '../../shared-ui';
-import { writeTextToClipboard } from '../../shared-ui';
+import { lazyWithRetry, useClipboard, writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
-import { QuickGlossaryModal } from '../common/QuickGlossaryModal';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
+
+const QuickGlossaryModal = lazyWithRetry(
+  () => import('../common/QuickGlossaryModal').then((m) => ({ default: m.QuickGlossaryModal })),
+  { label: 'QuickGlossaryModal', reloadPath: '/src/components/common/QuickGlossaryModal.tsx' }
+);
 import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
 import type { QuickGlossaryDraft } from '../../utils/glossary';
 import {
@@ -1340,14 +1343,16 @@ export const HistoryView = React.memo(({
 
       {/* Quick Add Glossary Modal */}
       {onQuickAddGlossary && glossaryDraft !== null && (
-        <QuickGlossaryModal
-          isOpen={true}
-          initialDraft={glossaryDraft}
-          onClose={() => setGlossaryDraft(null)}
-          onSave={async (draft) => {
-            await onQuickAddGlossary(draft);
-          }}
-        />
+        <Suspense fallback={null}>
+          <QuickGlossaryModal
+            isOpen={true}
+            initialDraft={glossaryDraft}
+            onClose={() => setGlossaryDraft(null)}
+            onSave={async (draft) => {
+              await onQuickAddGlossary(draft);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

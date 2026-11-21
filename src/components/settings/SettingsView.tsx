@@ -299,21 +299,37 @@ export const SettingsView = memo(({
 
   const [systemFonts, setSystemFonts] = useState<string[]>([]);
   const [systemFontFamilies, setSystemFontFamilies] = useState<SystemFontFamily[]>([]);
+  const loadedSystemFontsRef = useRef(false);
 
   useEffect(() => {
-    api.getSystemFontFamilies().then((families) => {
-      if (families && families.length > 0) {
-        setSystemFontFamilies(families);
-        setSystemFonts(families.map((f) => f.name));
-      } else {
-        api.getSystemFonts().then((fonts) => {
-          if (fonts && fonts.length > 0) {
-            setSystemFonts(fonts);
-          }
-        });
-      }
-    });
-  }, []);
+    if (activeTab !== 'appearance' || loadedSystemFontsRef.current) return;
+    loadedSystemFontsRef.current = true;
+    let cancelled = false;
+    api
+      .getSystemFontFamilies()
+      .then((families) => {
+        if (cancelled) return;
+        if (families && families.length > 0) {
+          setSystemFontFamilies(families);
+          setSystemFonts(families.map((f) => f.name));
+        } else {
+          api
+            .getSystemFonts()
+            .then((fonts) => {
+              if (!cancelled && fonts && fonts.length > 0) {
+                setSystemFonts(fonts);
+              }
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {
+        loadedSystemFontsRef.current = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   const [isPluginLogViewerOpen, setIsPluginLogViewerOpen] = useState(false);
   const [pluginLogsFilter, setPluginLogsFilter] = useState('');
@@ -724,15 +740,26 @@ export const SettingsView = memo(({
   const [grokTestLoading, setGrokTestLoading] = useState(false);
   const [autoDetectedGrokProfile, setAutoDetectedGrokProfile] = useState<string | null>(null);
   const [grokCopyLoading, setGrokCopyLoading] = useState(false);
+  const loadedGrokProfileRef = useRef(false);
 
   useEffect(() => {
+    if ((activeTab !== 'translation' && activeTab !== 'llm') || loadedGrokProfileRef.current) {
+      return;
+    }
+    loadedGrokProfileRef.current = true;
+    let cancelled = false;
     api
       .autoDetectGrokProfile()
       .then((detected) => {
-        if (detected) setAutoDetectedGrokProfile(detected);
+        if (!cancelled && detected) setAutoDetectedGrokProfile(detected);
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        loadedGrokProfileRef.current = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   const handleCopyGrokProfile = async () => {
     if (!autoDetectedGrokProfile) return;

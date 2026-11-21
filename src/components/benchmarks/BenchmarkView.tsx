@@ -128,9 +128,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
 
   // Revision counter incremented whenever new empirical measurements are saved
   const [catalogRevision, setCatalogRevision] = useState<number>(0);
-  const [liveSummary, setLiveSummary] = useState<LiveBenchmarkRunSummary | null>(() =>
-    runLocalBenchmarkSuite('GoogleFree')
-  );
+  const [liveSummary, setLiveSummary] = useState<LiveBenchmarkRunSummary | null>(null);
 
   // Lazy-load bundled empirical benchmark JSON (~480 kB) and hydrate user measurements on mount
   useEffect(() => {

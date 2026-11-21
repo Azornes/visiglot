@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, type RefObject } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, type RefObject } from 'react';
 import { calculateVirtualRange, type VirtualListRange } from './virtualListMath';
 
 export interface UseVirtualListOptions {
@@ -25,13 +25,28 @@ export function useVirtualList({
   const isVirtualized = itemCount >= threshold;
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(600);
+  const rafIdRef = useRef<number | null>(null);
 
   const onScroll = useCallback(() => {
-    const el = containerRef.current;
-    if (el) {
-      setScrollTop(el.scrollTop);
-    }
-  }, [containerRef]);
+    if (!isVirtualized) return;
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = window.requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      const el = containerRef.current;
+      if (!el) return;
+      const nextTop = el.scrollTop;
+      setScrollTop((prev) => (prev === nextTop ? prev : nextTop));
+    });
+  }, [containerRef, isVirtualized]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -39,10 +54,12 @@ export function useVirtualList({
 
     const updateHeight = () => {
       const h = el.clientHeight;
-      if (h > 0) setViewportHeight(h);
+      if (h > 0) setViewportHeight((prev) => (prev === h ? prev : h));
     };
 
     updateHeight();
+    const initialTop = el.scrollTop;
+    setScrollTop((prev) => (prev === initialTop ? prev : initialTop));
 
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(updateHeight);
