@@ -10,6 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
+import { writeTextToClipboard } from '../../shared-ui';
 import {
   classifyBenchmarkError,
   type BenchmarkErrorCategory,
@@ -307,7 +308,7 @@ export const PendingEngineCard: React.FC<PendingEngineCardProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(engine.pendingReason || '');
+                  void writeTextToClipboard(engine.pendingReason || '');
                   onShowToast?.(
                     t('benchmarks.errorCopied', { defaultValue: 'Error details copied to clipboard' }),
                     'info'
